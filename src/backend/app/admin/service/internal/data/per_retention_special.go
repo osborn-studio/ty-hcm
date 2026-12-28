@@ -56,15 +56,14 @@ func reasonCertificate(ctx context.Context, tx *ent.Tx, link SecretLink, rows []
 	if len(rows) == 0 {
 		return false, nil
 	}
-	allProfile := true
-	for _, row := range rows {
-		if !profileIDReason(row.ScopeKey) {
-			allProfile = false
-			break
+	// 一份更正说明只对应一次操作。含档案键的冲突用途不可借照片核验放行。
+	for _, v := range rows {
+		if strings.HasPrefix(v.ScopeKey, "profile:") || strings.HasPrefix(v.ScopeKey, "profile/") {
+			if len(rows) != 1 || !profileIDReason(v.ScopeKey) || v.EmploymentID == nil || v.ScopeKey != fmt.Sprintf("profile:%d:ID/reason", *v.EmploymentID) {
+				return false, nil
+			}
+			return profileReason(ctx, tx, link, v)
 		}
-	}
-	if allProfile {
-		return true, nil
 	}
 	return recognitionReason(ctx, tx, link)
 }

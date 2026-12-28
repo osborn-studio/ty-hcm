@@ -79,7 +79,7 @@ func scopeRows(ctx context.Context, tx *ent.Tx, links []SecretLink) ([]*ent.HcmP
 		ids[i] = link.ID
 	}
 	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(links[0].Tenant), u.SecretIDIn(ids...)).
-		Select(u.FieldID, u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID, u.FieldCaseID, u.FieldEmploymentID, u.FieldProfileID, u.FieldDueAt).All(ctx)
+		Select(u.FieldID, u.FieldTenantID, u.FieldCompanyKey, u.FieldSecretID, u.FieldSubjectKey, u.FieldScopeKey, u.FieldBookID, u.FieldCaseID, u.FieldEmploymentID, u.FieldProfileID, u.FieldDueAt).All(ctx)
 	if err != nil {
 		return nil, nil, errSecretFault
 	}
