@@ -176,6 +176,8 @@
 | POST | /admin/v1/enterprise-personnel/moves/create | CreatePersonnelMove | PersonnelMoveRequest | PersonnelApprovalReceipt | P12 填写异动原单 |
 | POST | /admin/v1/enterprise-personnel/moves/pay | ReadPersonnelMovePay | PersonnelMovePayQuery | PersonnelMovePayReply | P67 调薪前后对照 |
 | POST | /admin/v1/enterprise-personnel/terms/publish | PublishPersonnelTermRule | PersonnelRuleRequest | FixedRule | P25 发布异动规则 |
+| POST | /admin/v1/enterprise-personnel/assignments/end/preview | PreviewPersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelAssignmentEndPreview | P40、P114 提前结束预览原止日和退额 |
+| POST | /admin/v1/enterprise-personnel/assignments/end | CreatePersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelApprovalReceipt | P40、P114 提前结束提交与审批 |
 | POST | /admin/v1/enterprise-personnel/secondments/create | CreatePersonnelSecondment | PersonnelTermRequest | PersonnelApprovalReceipt | P08、P21、P23 借调、兼职及期间份额 |
 | POST | /admin/v1/enterprise-personnel/secondments/publish | PublishPersonnelSecondmentRule | PersonnelRuleRequest | FixedRule | P08 发布借调与兼职规则 |
 | POST | /admin/v1/enterprise-personnel/resolutions/create | CreatePersonnelResolution | PersonnelTermRequest | PersonnelApprovalReceipt | P02 合并、拆分及身份更正 |
@@ -197,6 +199,13 @@
 | POST | /admin/v1/enterprise-personnel/exports/create | CreatePersonnelExport | PersonnelExportRequest | PersonnelExportReply | P09 当前结果或正式分段名册 |
 | POST | /admin/v1/enterprise-personnel/exports/progress | PersonnelExportProgress | PersonnelExportQuery | PersonnelExportReply | P18、P19 原请求号查签发结果 |
 | POST | /admin/v1/enterprise-personnel/exports/download | DownloadPersonnelExport | PersonnelExportDownloadRequest | PersonnelImportFileReply | P09、P10、P19 版本、摘要与到期重验 |
+
+### 756044 第 7 批 · 提前结束兼岗和支援（b07e，2026-12-27）
+
+- `assignments/end/preview` 与 `assignments/end` 复用 `PersonnelAssignment` 服务、原主职门店授权动作 `secondment`、统一企业锁、请求号、摘要与原单回读。请求传工作号、工作版本、目标段、含末日的最后一天和受控说明；客户端不传原止日，服务端只读回 `originalLast`。
+- 最后一天不早于提交日且严格早于原自然止日；无原止日的兼岗可正常结束，退额只释放实际占用；免占兼岗不产生释放；支援提前结束不另占编制。结束兼岗前先核该段派出的支援是否已结束。
+- 送审、审批、执行、取消、受阻和终止走现有 `approvals/preview|change` 与固定表单 `secondment`。越过原自然止日且尚未批准时按正式退回办理（同请求重放回读原结果）；已批准未生效的先转执行受阻（`PER_BASIS_INVALID`）再独立终止，不改原止日或占用。
+- 动作目录需含 `secondment_approve`、`secondment_return`、`secondment_execute`、`secondment_cancel`、`secondment_cancel_confirm`、`secondment_terminate`；0066 统一登记清单见 `handoff-756044/0045-end-b07e.md`。真实写入总开关保持关闭。
 
 ### 756044 第 2 批 · 资料权限服务（分线联调，未切换）
 

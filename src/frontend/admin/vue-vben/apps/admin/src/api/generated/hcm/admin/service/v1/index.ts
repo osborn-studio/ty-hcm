@@ -3580,6 +3580,12 @@ export interface PersonnelAssignment {
   CreatePersonnelAssignment(
     request: hcmservicev1_PersonnelAssignmentRequest,
   ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  PreviewPersonnelAssignmentEnd(
+    request: hcmservicev1_PersonnelAssignmentEndRequest,
+  ): Promise<hcmservicev1_PersonnelAssignmentEndPreview>;
+  CreatePersonnelAssignmentEnd(
+    request: hcmservicev1_PersonnelAssignmentEndRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
 }
 
 export function createPersonnelAssignmentClient(
@@ -3592,6 +3598,22 @@ export function createPersonnelAssignmentClient(
       return transport.unary(path, 'POST', body, {
         service: 'PersonnelAssignment',
         method: 'CreatePersonnelAssignment',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    PreviewPersonnelAssignmentEnd(request) {
+      const path = `/admin/v1/enterprise-personnel/assignments/end/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelAssignment',
+        method: 'PreviewPersonnelAssignmentEnd',
+      }) as Promise<hcmservicev1_PersonnelAssignmentEndPreview>;
+    },
+    CreatePersonnelAssignmentEnd(request) {
+      const path = `/admin/v1/enterprise-personnel/assignments/end`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelAssignment',
+        method: 'CreatePersonnelAssignmentEnd',
       }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
     },
   };
@@ -3614,6 +3636,34 @@ export type hcmservicev1_PersonnelAssignmentRequest = {
   reason: string | undefined;
   requestId: string | undefined;
   targetObjectId: string | undefined;
+};
+
+// 提前结束只针对当前有效的兼岗或支援，末日和原止日由服务端核对。
+export type hcmservicev1_PersonnelAssignmentEndRequest = {
+  employmentNo: string | undefined;
+  expectedVersion: string | undefined;
+  lastDay: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  segmentNo: string | undefined;
+};
+
+// 提前结束预览只返回原止日、所选末日和将退回的实际占用。
+export type hcmservicev1_PersonnelAssignmentEndPreview = {
+  employmentNo: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  originalLast: string | undefined;
+  releases: hcmservicev1_PersonnelAssignmentEndRelease[] | undefined;
+  segmentNo: string | undefined;
+};
+
+// 预览中的一段实际占用，日期均为包含末日。
+export type hcmservicev1_PersonnelAssignmentEndRelease = {
+  from: string | undefined;
+  quotaKey: string | undefined;
+  until: string | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。

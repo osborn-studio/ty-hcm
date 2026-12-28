@@ -128,9 +128,27 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write, restrict
 	if t.me == nil || t.entryStore(t.body.Object) != t.body.Store {
 		return nil, ErrForbidden
 	}
-	if write && t.previousDocket(q) {
-		return t.replayDocket(q)
+	// 越过自然止日的提前结束按正式退回办理，先定动作再生成命令和摘要。
+	if err := t.forcedReturn(q); err != nil {
+		return nil, err
 	}
+	if out, ok, err := t.replayPrior(q, write); ok || err != nil {
+		return out, err
+	}
+	return t.respondCommand(q, write, restricted)
+}
+
+// replayPrior 原单退回开新稿后，旧请求按原编号回读不能再写新稿。
+func (t *approvalTicket) replayPrior(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, bool, error) {
+	if !write || !t.previousDocket(q) {
+		return nil, false, nil
+	}
+	out, err := t.replayDocket(q)
+	return out, true, err
+}
+
+// respondCommand 原委托在本次会话有效后才允许受理或预览。
+func (t *approvalTicket) respondCommand(q *api.PersonnelApprovalAction, write, restricted bool) (*api.PersonnelApprovalReceipt, error) {
 	if err := t.selectRule(); err != nil {
 		return nil, err
 	}
@@ -138,7 +156,6 @@ func (t *approvalTicket) respond(q *api.PersonnelApprovalAction, write, restrict
 	if q.Action == "REASSIGN" && (t.pool != nil) != (q.Reason != "") {
 		return nil, ErrInvalid
 	}
-	// 原委托也必须在本次会话有效。
 	req, err := t.approvalCommand(q)
 	if err != nil {
 		return nil, err

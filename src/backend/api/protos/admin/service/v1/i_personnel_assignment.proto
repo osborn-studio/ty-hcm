@@ -11,4 +11,10 @@ service PersonnelAssignment {
   rpc CreatePersonnelAssignment(hcm.service.v1.PersonnelAssignmentRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/create" body: "*" };
   }
+  rpc PreviewPersonnelAssignmentEnd(hcm.service.v1.PersonnelAssignmentEndRequest) returns (hcm.service.v1.PersonnelAssignmentEndPreview) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/end/preview" body: "*" };
+  }
+  rpc CreatePersonnelAssignmentEnd(hcm.service.v1.PersonnelAssignmentEndRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/assignments/end" body: "*" };
+  }
 }

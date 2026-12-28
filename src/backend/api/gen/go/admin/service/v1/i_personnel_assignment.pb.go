@@ -26,19 +26,27 @@ var File_admin_service_v1_i_personnel_assignment_proto protoreflect.FileDescript
 
 const file_admin_service_v1_i_personnel_assignment_proto_rawDesc = "" +
 	"\n" +
-	"-admin/service/v1/i_personnel_assignment.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a)hcm/service/v1/personnel_assignment.proto2\xc7\x01\n" +
+	"-admin/service/v1/i_personnel_assignment.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1ehcm/service/v1/personnel.proto\x1a)hcm/service/v1/personnel_assignment.proto2\xbf\x04\n" +
 	"\x13PersonnelAssignment\x12\xaf\x01\n" +
-	"\x19CreatePersonnelAssignment\x12*.hcm.service.v1.PersonnelAssignmentRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel/assignments/createB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x19CreatePersonnelAssignment\x12*.hcm.service.v1.PersonnelAssignmentRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\"<\x82\xd3\xe4\x93\x026:\x01*\"1/admin/v1/enterprise-personnel/assignments/create\x12\xc0\x01\n" +
+	"\x1dPreviewPersonnelAssignmentEnd\x12-.hcm.service.v1.PersonnelAssignmentEndRequest\x1a-.hcm.service.v1.PersonnelAssignmentEndPreview\"A\x82\xd3\xe4\x93\x02;:\x01*\"6/admin/v1/enterprise-personnel/assignments/end/preview\x12\xb2\x01\n" +
+	"\x1cCreatePersonnelAssignmentEnd\x12-.hcm.service.v1.PersonnelAssignmentEndRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel/assignments/endB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_assignment_proto_goTypes = []any{
-	(*v1.PersonnelAssignmentRequest)(nil), // 0: hcm.service.v1.PersonnelAssignmentRequest
-	(*v1.PersonnelApprovalReceipt)(nil),   // 1: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.PersonnelAssignmentRequest)(nil),    // 0: hcm.service.v1.PersonnelAssignmentRequest
+	(*v1.PersonnelAssignmentEndRequest)(nil), // 1: hcm.service.v1.PersonnelAssignmentEndRequest
+	(*v1.PersonnelApprovalReceipt)(nil),      // 2: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.PersonnelAssignmentEndPreview)(nil), // 3: hcm.service.v1.PersonnelAssignmentEndPreview
 }
 var file_admin_service_v1_i_personnel_assignment_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelAssignment.CreatePersonnelAssignment:input_type -> hcm.service.v1.PersonnelAssignmentRequest
-	1, // 1: admin.service.v1.PersonnelAssignment.CreatePersonnelAssignment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: admin.service.v1.PersonnelAssignment.PreviewPersonnelAssignmentEnd:input_type -> hcm.service.v1.PersonnelAssignmentEndRequest
+	1, // 2: admin.service.v1.PersonnelAssignment.CreatePersonnelAssignmentEnd:input_type -> hcm.service.v1.PersonnelAssignmentEndRequest
+	2, // 3: admin.service.v1.PersonnelAssignment.CreatePersonnelAssignment:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	3, // 4: admin.service.v1.PersonnelAssignment.PreviewPersonnelAssignmentEnd:output_type -> hcm.service.v1.PersonnelAssignmentEndPreview
+	2, // 5: admin.service.v1.PersonnelAssignment.CreatePersonnelAssignmentEnd:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	3, // [3:6] is the sub-list for method output_type
+	0, // [0:3] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

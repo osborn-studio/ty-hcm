@@ -173,7 +173,7 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 		return m, flow.ErrConflict
 	}
 	// 派出段及改写范围确定后，另按各轴核对目标公司和岗位。
-	m.Period, m.ParentSegment = period, p.ParentSegment
+	m.Period, m.ParentSegment, m.Segment = period, p.ParentSegment, p.Segment
 	return v.resolveAxis(m)
 }
 
@@ -189,13 +189,17 @@ func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
 			return m, nil
 		}
-		m.Kind = map[string]string{"RELATION": "TYPE", "EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
+		m.Kind = map[string]string{"RELATION": "TYPE", "EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "END_PART": "END_PART",
+			"END_SUPPORT": "END_SUPPORT", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil
 }
 
 // matterPeriod 离职的生效日是首个不在册日。只有支援、兼岗等普通任职把 Last 当期间末日。
 func (p *TermProof) matterPeriod() (orgfacts.Period, error) {
+	if p.Axis == "END_PART" || p.Axis == "END_SUPPORT" {
+		return per.BusinessPeriod(p.Day, p.NaturalLast)
+	}
 	if p.Axis != "EXIT" {
 		return per.BusinessPeriod(p.Day, p.Last)
 	}

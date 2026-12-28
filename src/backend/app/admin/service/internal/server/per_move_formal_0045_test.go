@@ -24,22 +24,34 @@ type formalMove7 struct {
 func moveCatalog7(items []object) []object {
 	stores := items[0]["objects"].([]object)
 	stores[1]["key"] = "4002"
-	add := func(action string, profile object) {
-		items = append(items, object{"id": "per." + action, "name": "异动" + action, "action": action, "objects": stores, "resource": "personnel", "profile": profile})
-	}
-	add("relation_change", moveEdit7("term", false))
-	add("pay_change", moveEdit7("term", true))
-	add("secondment", moveEdit7("assignment", false))
+	items = moveCatalogAdd(items, stores, "relation_change", moveEdit7("term", false))
+	items = moveCatalogAdd(items, stores, "pay_change", moveEdit7("term", true))
+	items = moveCatalogAdd(items, stores, "secondment", moveEdit7("assignment", false))
 	// 操作和审批分别授权，普通审批不具备金额查看权。
-	add("term_approve", approvalProfile("approve", moveFields7("term")))
-	add("term_withdraw", approvalProfile("withdraw", moveFields7("term")))
-	add("secondment_approve", approvalProfile("approve", moveFields7("assignment")))
+	items = moveCatalogAdd(items, stores, "term_approve", approvalProfile("approve", moveFields7("term")))
+	items = moveCatalogAdd(items, stores, "term_withdraw", approvalProfile("withdraw", moveFields7("term")))
+	items = moveCatalogAdd(items, stores, "secondment_approve", approvalProfile("approve", moveFields7("assignment")))
+	items = moveCatalogAdd(items, stores, "secondment_return", approvalProfile("return", moveFields7("assignment")))
+	items = moveCatalogAdd(items, stores, "pay_approve", approvalProfile("approve", movePayFields7()))
+	items = moveCatalogAdd(items, stores, "term_execute", moveExec7("term"))
+	items = moveCatalogAdd(items, stores, "secondment_execute", moveExec7("assignment"))
+	// 提前结束与原支援共用同一表单，取消、复核和终止分别授权。
+	for _, action := range []string{"secondment_cancel", "secondment_cancel_confirm", "secondment_terminate"} {
+		items = moveCatalogAdd(items, stores, action, moveExec7("assignment"))
+	}
+	return receptionItems15(items, "secondment")
+}
+
+// moveCatalogAdd 只追加一个人员动作授权项。
+func moveCatalogAdd(items, stores []object, action string, profile object) []object {
+	return append(items, object{"id": "per." + action, "name": "异动" + action, "action": action, "objects": stores, "resource": "personnel", "profile": profile})
+}
+
+// movePayFields7 调薪审批另需查看前后工资。
+func movePayFields7() object {
 	fields := moveFields7("term")
 	fields["salary"], fields["history.salary"] = []string{"read"}, []string{"read"}
-	add("pay_approve", approvalProfile("approve", fields))
-	add("term_execute", moveExec7("term"))
-	add("secondment_execute", moveExec7("assignment"))
-	return receptionItems15(items, "secondment")
+	return fields
 }
 
 // moveFields7 终审和到期确认读取本次核准字段。
@@ -65,7 +77,13 @@ func moveExec7(field string) object {
 // beginMove7 先从正式目录完成发单、签署、核验、审批及到岗，再推进账套业务日。
 func beginMove7(t *testing.T, opts formalApplicant0037) *formalMove7 {
 	t.Helper()
-	x := startFormalWith0037(t, formalOptions0037{Extend: moveCatalog7})
+	return beginMoveWithCatalog45(t, opts, moveCatalog7)
+}
+
+// beginMoveWithCatalog45 允许用例追加独立权限项，不改变正式入园和到岗流程。
+func beginMoveWithCatalog45(t *testing.T, opts formalApplicant0037, extend func([]object) []object) *formalMove7 {
+	t.Helper()
+	x := startFormalWith0037(t, formalOptions0037{Extend: extend})
 	job := x.employ0037(t, opts)
 	a := &formalMove7{formal0037: x, job: job, entry: job.ValidFrom}
 	// 新开户时还没有任何业务权限。真实授予后重新登录，取得有选账资格的会话。

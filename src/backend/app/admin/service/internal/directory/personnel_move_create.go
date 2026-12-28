@@ -232,17 +232,15 @@ func (v *termChange) recordMove(req flow.Request, in moveInput) (*api.PersonnelA
 // registerMove 每份新修订都有当前经办，锁内核对本人后才允许登记。
 func (v *termChange) registerMove(cmd *ent.HcmCommand, form []byte) error {
 	t, r := v.approvalTicket, v.row
-	row := t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
-		SetRevisionID(r.ID).SetKind("MOVE").SetSubjectKey(v.subject).SetPersonID(v.job.PersonID).SetEmploymentID(v.job.ID).
-		SetCompanyKey(v.job.EmployerKey).SetOrgID(v.segment.OrgID).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
-		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.initialDigest()).SetForm(form)
+	// 原单门店始终取本次授权门店，提前结束派出支援不回写接收店。
+	org, err := moveOrgID(v.body.Store)
+	if err != nil {
+		return err
+	}
+	row := v.moveDocketRow(r, form, org)
 	// 只有实际接收一侧需要登记接收店。
-	if target := v.proof.OtherSide(); target != nil {
-		id, err := per.PlatformID(target.Store)
-		if err != nil {
-			return ErrConflict
-		}
-		row.SetOtherOrgID(int64(id))
+	if err = v.setOtherOrg(row); err != nil {
+		return err
 	}
 	d, err := row.Save(t.ctx)
 	if err != nil {
@@ -250,4 +248,36 @@ func (v *termChange) registerMove(cmd *ent.HcmCommand, form []byte) error {
 	}
 	t.owners = &caseOwners{docket: d}
 	return t.recordHandler(cmd)
+}
+
+// moveOrgID 原单授权门店必须是平台可解析的组织号。
+func moveOrgID(store string) (int64, error) {
+	id, err := per.PlatformID(store)
+	if err != nil {
+		return 0, ErrConflict
+	}
+	return int64(id), nil
+}
+
+// moveDocketRow 组装异动登记索引，进度另由修订和执行计算。
+func (v *termChange) moveDocketRow(r *ent.HcmRevision, form []byte, org int64) *ent.HcmPerDocketCreate {
+	t := v.approvalTicket
+	return t.Tx.HcmPerDocket.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetCaseID(r.CaseID).SetRootCaseID(r.CaseID).
+		SetRevisionID(r.ID).SetKind("MOVE").SetSubjectKey(v.subject).SetPersonID(v.job.PersonID).SetEmploymentID(v.job.ID).
+		SetCompanyKey(v.job.EmployerKey).SetOrgID(org).SetOwnerMember(r.OwnerMemberID).SetOwnerBindingID(r.OwnerBindingID).
+		SetStage("SUBMIT").SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(v.initialDigest()).SetForm(form)
+}
+
+// setOtherOrg 单侧异动没有接收店时不写入另一组织号。
+func (v *termChange) setOtherOrg(row *ent.HcmPerDocketCreate) error {
+	target := v.proof.OtherSide()
+	if target == nil {
+		return nil
+	}
+	id, err := per.PlatformID(target.Store)
+	if err != nil {
+		return ErrConflict
+	}
+	row.SetOtherOrgID(int64(id))
+	return nil
 }
