@@ -79,3 +79,19 @@ func TestPER0036VerifyOwnerArrival(t *testing.T) {
 		t.Fatal("批准后接手不应重开核验")
 	}
 }
+
+// TestPER0036VerifyModernOnly 新格式即使其余九项齐全也不能用旧键凑齐，失去有效期选择同样拒绝。
+func TestPER0036VerifyModernOnly(t *testing.T) {
+	v := fullIntake36(t)
+	verifyAllItems36(t, v)
+	clearOffer36(t, v)
+	q := approvalAction(v.draft, "SUBMIT")
+	db := v.db.Client
+	name := db.HcmPerReview.Query().Where(hcmperreview.ObjectKey("name")).OnlyIDX(v.ctx)
+	db.HcmPerReview.UpdateOneID(name).SetObjectKey("ID_NAME").ExecX(v.ctx)
+	v.reader.call(t, approvalPath+"preview", q, 409)
+	db.HcmPerReview.UpdateOneID(name).SetObjectKey("name").ExecX(v.ctx)
+	// 旧记录缺有效期选择，不允许沿用。
+	db.HcmPerReview.Update().Where(hcmperreview.ObjectKey("identity.expiry")).ClearPhotoState().ExecX(v.ctx)
+	v.reader.call(t, approvalPath+"preview", q, 409)
+}

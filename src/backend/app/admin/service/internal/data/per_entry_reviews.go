@@ -163,14 +163,14 @@ func reviewPhotoField(key string) per.PhotoField { return reviewItemFields[key] 
 // photoRowChecked 同一项照片结论须绑定当前照片版本、完整依据和本项原件来源。
 func photoRowChecked(rows []*ent.HcmPerReview, j per.PhotoRequest) bool {
 	for _, row := range rows {
-		// 旧照片记录与逐项键均按同一字段和当前版本匹配。
+		// 新表单只认逐项键及当前代次，拒绝拼入旧来源。
 		if row.Generation != j.Generation || row.BasisDigest != j.Basis || !reviewPass(row) {
 			continue
 		}
 		if row.MemberID <= 0 || row.BindingID <= 0 || row.CommandID <= 0 || row.DecidedAt == nil || row.SourceKey == nil {
 			continue
 		}
-		if row.ObjectKey != string(j.Field) && row.ObjectKey != reviewItemKey(j.Field) {
+		if row.ObjectKey != reviewItemKey(j.Field) || !confirmedExpiry(row, j.Field) {
 			continue
 		}
 		if *row.SourceKey == fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition) {
@@ -178,6 +178,14 @@ func photoRowChecked(rows []*ent.HcmPerReview, j per.PhotoRequest) bool {
 		}
 	}
 	return false
+}
+
+// confirmedExpiry 到期结论必须包含明确选择，已过期同时保留密封说明。
+func confirmedExpiry(row *ent.HcmPerReview, field per.PhotoField) bool {
+	if field != per.IDExpiry {
+		return true
+	}
+	return row.PhotoState != nil && (*row.PhotoState == "CURRENT" || *row.PhotoState == "EXPIRED" && row.ReasonRef != nil)
 }
 
 // reviewItemKey 新入口的照片字段使用资料目录项目键。
