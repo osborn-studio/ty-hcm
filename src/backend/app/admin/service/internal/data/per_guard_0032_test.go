@@ -80,6 +80,11 @@ var seatMonthDDL string
 //go:embed migrations/per_recut_guard.sql
 var seatRecutDDL string
 
+// 已结束兼岗的整段免占在存量复查前安装。
+//
+//go:embed migrations/per_relation_return.sql
+var seatReturnDDL string
+
 // 保护增量全部生效后复查旧件。
 //
 //go:embed migrations/per_seat_review.sql
@@ -131,7 +136,7 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 		followupActionDDL, seatReferenceDDL, seatKeyDDL, seatPolicyDDL,
 		seatExclusionDDL, seatHistoryDDL, seatIntegrityDDL, seatIncrementDDL,
 		seatReleaseDDL, seatRelationDDL, seatMonthDDL, seatRecutDDL,
-		seatReviewDDL, seatCardOwnerDDL,
+		seatReturnDDL, seatReviewDDL, seatCardOwnerDDL,
 	} {
 		run(script)
 	}

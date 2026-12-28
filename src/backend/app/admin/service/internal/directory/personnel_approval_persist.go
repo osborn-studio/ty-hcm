@@ -181,6 +181,12 @@ func (t *approvalTicket) freeze(u *ent.HcmRevisionUpdateOne) error {
 	if t.docketBasis != nil {
 		snapshot["docket"] = t.docketBasis
 	}
+	// 仅整段退占需要逐片替代清单，部分退占仍沿用释放手续。
+	if t.relation != nil {
+		if plan := t.relation.historyPlan(); len(plan) > 0 {
+			snapshot["seatReplacements"] = plan
+		}
+	}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return err

@@ -83,6 +83,11 @@ var monthGuardDDL string
 //go:embed per_recut_guard.sql
 var recutGuardDDL string
 
+// relationReturnDDL 在复查存量前安装整段免占的授权、切片与回读规则。
+//
+//go:embed per_relation_return.sql
+var relationReturnDDL string
+
 // seatReviewDDL 重装原件核对必须使用最后生效的替代规则。
 //
 //go:embed per_seat_review.sql
@@ -144,7 +149,7 @@ func baseGuardSQL(first bool) string {
 func installGuardDDL(ctx context.Context, tx *sql.Tx, before string) error {
 	const end = "\nSET CONSTRAINTS ALL IMMEDIATE;"
 	ddl := baseGuardSQL(before == per0007TrustedFingerprint) + "\n" + incrementGuardDDL + "\n" + releaseGuardDDL + "\n" + relationGuardDDL + "\n" + monthGuardDDL
-	ddl += "\n" + recutGuardDDL + "\n" + seatReviewDDL + "\n" + cardOwnerDDL
+	ddl += "\n" + recutGuardDDL + "\n" + relationReturnDDL + "\n" + seatReviewDDL + "\n" + cardOwnerDDL
 	_, err := tx.ExecContext(ctx, perInstallSQL(ddl+end))
 	if err != nil {
 		return fmt.Errorf("安装人事保护: %w", err)

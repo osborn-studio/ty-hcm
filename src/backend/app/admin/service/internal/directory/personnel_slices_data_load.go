@@ -26,6 +26,7 @@ type payrollShare struct {
 
 // payrollData 保存一次预览所需的批量事实和受控来源。
 type payrollData struct {
+	returns   map[int64]int64                 // 已核准整段退占的任职及其修订
 	batch     *payrollBatch                   // 冻结契约的当前请求
 	facts     *rosterFacts                    // 复用名册批量加载结果
 	segments  []*ent.HcmPerSegment            // 本月同雇主同工资组的全部正式段
@@ -56,7 +57,7 @@ func newPayrollData(b *payrollBatch) *payrollData {
 
 // load 每个加载步骤至多执行一次批量查询，任何存储故障都终止预览。
 func (d *payrollData) load() error {
-	steps := []func() error{d.loadSegments, d.loadFacts, d.loadBasis, d.loadParents, d.loadSources, d.loadAwaits}
+	steps := []func() error{d.loadSegments, d.loadFacts, d.loadBasis, d.loadReturns, d.loadParents, d.loadSources, d.loadAwaits}
 	for _, step := range steps {
 		// 循环只依次执行固定的批量步骤，不含逐条查询。
 		if err := step(); err != nil {
@@ -209,6 +210,9 @@ func (d *payrollData) sourceIDs() []int64 {
 	var ids []int64
 	for _, segment := range d.segments {
 		ids = append(ids, segment.RevisionID)
+		if rev := d.returns[segment.ID]; rev > 0 {
+			ids = append(ids, rev)
+		}
 		ids = d.employmentSources(ids, segment.EmploymentID)
 		for _, row := range d.basis[segment.ID] {
 			ids = append(ids, row.RevisionID)
