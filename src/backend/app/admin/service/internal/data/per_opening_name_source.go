@@ -69,11 +69,18 @@ func (OpeningNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInp
 // Candidates 同一次锁内重建候选全集，供任务明细和结论回读共用。
 func (OpeningNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
 	call := OpeningNameCall{Context: ctx, Tx: tx, Repo: in.Store, Docket: in.Docket, At: in.At}
-	work, err := call.work(q)
+	if !call.valid() || q.Tenant != in.Docket.TenantID {
+		return perstore.CandidateSet{}, roles.ErrConflict
+	}
+	rows, err := call.otherCandidates(q)
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return work.set, nil
+	// 与共用核证入口同一判定，封闭和待读原件不能自行标为缺件。
+	if err = MarkNamePhotos(ctx, tx, in.Docket, rows); err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	return call.set(rows)
 }
 
 // Originals 只返回本任务候选的独立副本，不借用旧图或别单原件。
@@ -141,12 +148,17 @@ func OpeningNameStateFor(call OpeningNameCall) (OpeningNameState, error) {
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	work, err := call.work(query)
+	in := NameSourceInput{Docket: call.Docket, Store: call.Repo, At: call.At}
+	set, err := (OpeningNameSource{}).Candidates(call.Context, call.Tx, in, query)
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	// 评审组装同一候选摘要、回避范围与逐人证据。
-	names, err := call.namesFor(work)
+	return call.currentState(set)
+}
+
+// currentState 采用前与详情按同一份当前组逐人比对。
+func (call OpeningNameCall) currentState(set perstore.CandidateSet) (OpeningNameState, error) {
+	names, err := call.namesFor(set)
 	if err != nil {
 		return OpeningNameState{}, err
 	}
@@ -154,7 +166,7 @@ func OpeningNameStateFor(call OpeningNameCall) (OpeningNameState, error) {
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	return OpeningNameState{Names: names, Candidates: openingRoots(work.set), Handlers: work.set.Handlers, Members: members}, nil
+	return OpeningNameState{Names: names, Candidates: openingRoots(set), Handlers: set.Handlers, Members: members}, nil
 }
 
 // valid 拒绝缺少事务、密钥、原单或时刻的来源调用。
@@ -214,13 +226,12 @@ func openingNameDoc(value string) string {
 
 // work 锁候选并排除本人，同一次装载摘要和可用原件。
 func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
-	rows, err := LockCandidates(c.Context, c.Tx, query)
+	rows, err := c.otherCandidates(query)
 	if err != nil {
 		return openingNameWork{}, err
 	}
-	// 已识别本人及其根的旧号不进入同名候选，只有其他档案需要人工核对。
-	rows = openingOtherCandidates(rows, c.Docket.SubjectKey)
-	people, err := openingCandidatePeople(c.Context, c.Tx, c.Docket.TenantID, rows)
+	// 仅派发时装载完整副本，冻结后不再二次查询原件。
+	people, err := namePhotoPeople(c.Context, c.Tx, c.Docket, rows)
 	if err != nil {
 		return openingNameWork{}, err
 	}
@@ -229,7 +240,7 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 	if err != nil {
 		return openingNameWork{}, err
 	}
-	openingMarkPhotos(rows, copies)
+	markDispatchPhotos(rows, copies)
 	set, err := c.set(rows)
 	if err != nil {
 		return openingNameWork{}, err
@@ -237,14 +248,13 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 	return openingNameWork{set: set, people: people, copies: copies}, nil
 }
 
-// openingMarkPhotos 只给存在完整可核原件的候选标记可用状态。
-func openingMarkPhotos(rows []perstore.Candidate, copies *nameCopyBatch) {
-	for i := range rows {
-		// 无照片路径由共用入口另行核实，不能在此伪造可用。
-		if state := copies.state(rows[i].ID); state != "" {
-			rows[i].Photo = state
-		}
+// otherCandidates 按当前名单锁定全集，仅排除已确认的本人根及其旧号。
+func (c OpeningNameCall) otherCandidates(query CandidateQuery) ([]perstore.Candidate, error) {
+	rows, err := LockCandidates(c.Context, c.Tx, query)
+	if err != nil {
+		return nil, err
 	}
+	return openingOtherCandidates(rows, c.Docket.SubjectKey), nil
 }
 
 // openingOtherCandidates 排除当前根或已合并到当前根的候选。
@@ -260,69 +270,13 @@ func openingOtherCandidates(rows []perstore.Candidate, subject string) []perstor
 	return out
 }
 
-// openingCandidatePeople 按候选原档一次读回人员版本，缺行即拒绝。
-func openingCandidatePeople(ctx context.Context, tx *ent.Tx, tenant int64, rows []perstore.Candidate) ([]*ent.HcmPerPerson, error) {
-	ids := make([]int64, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.ID)
-	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	// 一次读回全部候选人员，再在内存与摘要对应。
-	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
-	if err != nil || len(people) != len(ids) {
-		return nil, roles.ErrConflict
-	}
-	return people, nil
-}
-
-// set 摘要包含候选现行工作、经办链及本组涉及别名。
+// set 名单和入职共用当前在职范围、实际经办链及归并关系的冻结口径。
 func (c OpeningNameCall) set(rows []perstore.Candidate) (perstore.CandidateSet, error) {
-	if len(rows) > 0 {
-		// 候选工作范围按现行在职事实装入，不从页面可见范围裁剪。
-		if err := (ProfileWorkQuery{Tenant: c.Docket.TenantID, At: c.At}).nameWorks(c.Context, c.Tx, rows); err != nil {
-			return perstore.CandidateSet{}, err
-		}
-	}
 	aliases, err := tenantAliases(c.Context, c.Tx, c.Docket.TenantID)
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	handlers, err := openingNameHandlers(c.Context, c.Tx, c.Docket)
-	if err != nil {
-		return perstore.CandidateSet{}, err
-	}
-	// 组摘要绑定原单、代次、候选和全部经办链。
-	set := perstore.CandidateSet{Tenant: c.Docket.TenantID, Book: c.Docket.BookID, Revision: c.Docket.RevisionID, Binding: c.Docket.OwnerBindingID,
-		Epoch: c.Docket.MatchEpoch, Basis: c.Docket.BasisDigest, Subject: c.Docket.SubjectKey, Handlers: handlers, Rows: rows}
-	set.Aliases = openingAliases(c.Docket.SubjectKey, handlers, rows, aliases)
-	return set, nil
-}
-
-// openingAliases 只投影本组本人、经办和候选涉及的归并链。
-func openingAliases(subject string, handlers []string, rows []perstore.Candidate, aliases map[string]string) map[string]string {
-	keys := append([]string{subject}, handlers...)
-	for _, row := range rows {
-		// 每位候选的原人和现根都要参与归并比对。
-		keys = append(keys, row.Person, row.Owner)
-	}
-	return takeoverAliases(keys, aliases)
-}
-
-// openingNameHandlers 取原单现任与历次经办，排除经办本人核对。
-func openingNameHandlers(ctx context.Context, tx *ent.Tx, docket *ent.HcmPerDocket) ([]string, error) {
-	parties, err := perstore.LoadParties(ctx, tx, docket)
-	if err != nil {
-		return nil, err
-	}
-	b, err := tx.HcmPersonBinding.Get(ctx, docket.OwnerBindingID)
-	if err != nil || b.PersonKey == "" {
-		return nil, roles.ErrConflict
-	}
-	handlers := append(slices.Clone(parties.Handlers), b.PersonKey)
-	slices.Sort(handlers)
-	return slices.Compact(handlers), nil
+	return entryNameSet(c.Context, c.Tx, entrySetInput{Docket: c.Docket, Aliases: aliases, Cands: rows, At: c.At})
 }
 
 // sources 只给现任仍有效的经办派发，无来源时挂起不设默认处理人。
@@ -420,15 +374,15 @@ func (p openingNamePublish) pools(row *ent.HcmPerReview) error {
 }
 
 // namesFor 以同代候选行构造逐人证明，缺失或非异人结论留待继续核对。
-func (c OpeningNameCall) namesFor(work openingNameWork) (perstore.OpeningNames, error) {
-	digest := work.set.Digest()
+func (c OpeningNameCall) namesFor(set perstore.CandidateSet) (perstore.OpeningNames, error) {
+	digest := set.Digest()
 	rows, err := c.nameReviews(digest)
 	if err != nil {
 		return perstore.OpeningNames{}, err
 	}
 	// 预期候选按稳定编号与证明一一对应。
-	expected := openingExpected(work.set)
-	proofs, err := c.proofs(work.set, expected, rows)
+	expected := openingExpected(set)
+	proofs, err := c.proofs(set, expected, rows)
 	if err != nil {
 		return perstore.OpeningNames{}, err
 	}
@@ -525,18 +479,34 @@ func openingSealed(row *ent.HcmPerReview, item perstore.OpeningCandidate, seal *
 	if seal == nil || row.State != "PASSED" || row.Verdict == nil || *row.Verdict != "DIFFERENT" || row.PhotoState == nil || *row.PhotoState != item.Photo {
 		return false
 	}
-	if row.CheckCommandID == nil || seal.CommandID != *row.CheckCommandID || seal.EventKey != fmt.Sprintf("name/%d/%d", row.ID, seal.CommandID) {
+	if seal.EventKey != fmt.Sprintf("name/%d/%d", row.ID, seal.CommandID) {
 		return false
 	}
 	// 原档版本和证据摘要同时对应本次核对。
 	var saved nameSeal
 	return openingSealActor(row, seal) && json.Unmarshal(seal.Basis, &saved) == nil && saved.Review == row.ID &&
-		saved.Candidate == *row.CandidateID && saved.Version == item.Version && digestOK(saved.Digest) && saved.Digest == seal.Digest
+		saved.Candidate == *row.CandidateID && saved.Version == item.Version && digestOK(saved.Digest) && saved.Digest == seal.Digest && openingPhotoSeal(item.Photo, saved.Roster)
+}
+
+// openingPhotoSeal 只有真实照片核看和有凭据的无图核证两种来源。
+func openingPhotoSeal(photo string, roster *nameRosterView) bool {
+	if photo == "AVAILABLE" {
+		return roster == nil
+	}
+	if roster == nil || roster.CandidateState != photo || (photo != "NEVER" && photo != "PURGED") {
+		return false
+	}
+	// 缺件状态和原名册、号码、经历三项都须有对应的核对记录。
+	p := roster.Proof
+	a := p.Archive
+	return (roster.State == "NEVER" || roster.State == "PURGED") && p.MissingProof && p.Register && p.Marker && p.History &&
+		!p.MarkerMatch && a.Comparison == "DIFFERENT" && a.Revision > 0 && len(a.Identifiers) > 0 && len(a.Jobs) > 0
 }
 
 // openingSealActor 实际核对人、成员和实名绑定须与同代凭据一致。
 func openingSealActor(row *ent.HcmPerReview, seal *ent.HcmPerEvidence) bool {
-	return row.CheckActorKey != nil && *row.CheckActorKey == seal.ActorKey && row.CheckMemberID != nil && *row.CheckMemberID == seal.MemberID &&
+	return row.CheckCommandID != nil && seal.CommandID == *row.CheckCommandID &&
+		row.CheckActorKey != nil && *row.CheckActorKey == seal.ActorKey && row.CheckMemberID != nil && *row.CheckMemberID == seal.MemberID &&
 		row.CheckBindingID != nil && *row.CheckBindingID == seal.BindingID && row.CheckPrincipalKey == nil && int64(row.Generation) == seal.Edition
 }
 

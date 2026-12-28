@@ -72,6 +72,7 @@ func (c *sameNameCase60) checkPending(t *testing.T) {
 	require.Len(t, c.task.Candidates, 1)
 	require.Equal(t, c.candidate.PersonID, c.task.Candidates[0].CandidateId)
 	require.NotEmpty(t, c.task.Originals)
+	require.Nil(t, c.task.Roster)
 	// 同名无结论时整组拒绝启用。
 	reviewOpeningName60(t, c.x, c.sent, 409)
 }
@@ -186,6 +187,7 @@ func TestPER0060OpeningRosterReview(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	task := page.Items[0]
 	require.Equal(t, old.PersonID, task.CandidateId)
+	require.Nil(t, task.Roster)
 	// 登录后只列出任务不能留下打开凭证。
 	require.Empty(t, x.db.Client.HcmPerViewLog.Query().Where(hcmperviewlog.ReviewID(task.ReviewId)).AllX(x.ctx))
 	rosterDecision60(t, x, task, 409)
@@ -203,6 +205,7 @@ func checkRosterMissing60(t *testing.T, x *formal0037, task *api.NameTask) {
 	t.Helper()
 	detail := nameTask28(t, x.checker, task.ReviewId)
 	require.Empty(t, detail.Originals)
+	checkOpeningRoster60(t, x, detail, "UNKNOWN")
 	rosterDecision60(t, x, task, 409)
 	q := rosterOpinion60(task)
 	q["verdict"] = "SAME"
@@ -239,6 +242,7 @@ func finishRoster60(t *testing.T, x *formal0037, task *api.NameTask, sent object
 	t.Helper()
 	detail := nameTask28(t, x.checker, task.ReviewId)
 	require.Empty(t, detail.Originals)
+	checkOpeningRoster60(t, x, detail, "DIFFERENT")
 	logs := x.db.Client.HcmPerViewLog.Query().Where(hcmperviewlog.ReviewID(task.ReviewId)).AllX(x.ctx)
 	require.Len(t, logs, 2)
 	for _, log := range logs {
@@ -275,4 +279,20 @@ func checkRosterRevoked60(t *testing.T, x *formal0037, sent object) {
 	reviewOpeningName60(t, x, sent, 409)
 	require.Equal(t, 1, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
 	b.restoreIn(t, x.book.ID, x.checkerHR.User.UserID, "checkName")
+}
+
+// checkOpeningRoster60 资料只取当前候选获准名册、真实号码比对和实际雇佣，不以工号替代号码。
+func checkOpeningRoster60(t *testing.T, x *formal0037, detail *api.NameTask, comparison string) {
+	t.Helper()
+	old := x.db.Client.HcmPerEmployment.Query().Where(hcmperemployment.PersonID(detail.CandidateId)).OnlyX(x.ctx)
+	roster := detail.GetRoster()
+	require.NotNil(t, roster)
+	require.Equal(t, "REVIEW", roster.Source)
+	require.Equal(t, old.RevisionID, roster.SourceRevision)
+	require.NotEqual(t, detail.RevisionId, roster.SourceRevision)
+	require.Equal(t, comparison, roster.Comparison)
+	require.Len(t, roster.History, 1)
+	require.Equal(t, old.EmploymentNo, roster.History[0].EmploymentNo)
+	require.Equal(t, old.ValidFrom.Format(time.DateOnly), roster.History[0].ValidFrom)
+	require.Empty(t, roster.History[0].ValidUntil)
 }

@@ -2,11 +2,12 @@
 package data
 
 import (
+	"encoding/json"
 	"errors"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -142,4 +143,27 @@ func TestPER0060OpeningBookDay(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, !want, old)
 	}
+}
+
+// TestPER0060OpeningSeal 无图旧档采纳异人结论时还要逐项核对留证内容。
+func TestPER0060OpeningSeal(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	_, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	decideRoster28(t, ctx, tx, p)
+	row := tx.HcmPerReview.GetX(ctx, p.Command.Review)
+	proof := tx.HcmPerEvidence.GetX(ctx, *row.ProofID)
+	item := perstore.OpeningCandidate{Photo: "NEVER", Version: p.Command.Check.Version}
+	require.True(t, openingSealed(row, item, proof))
+	// 即便凭据编号相同，缺少比对结果或名册依据也不能启用。
+	var seal nameSeal
+	require.NoError(t, json.Unmarshal(proof.Basis, &seal))
+	seal.Roster.Proof.Archive.Comparison = "UNKNOWN"
+	proof.Basis, err = json.Marshal(seal)
+	require.NoError(t, err)
+	require.False(t, openingSealed(row, item, proof))
+	seal.Roster = nil
+	proof.Basis, err = json.Marshal(seal)
+	require.NoError(t, err)
+	require.False(t, openingSealed(row, item, proof))
 }
