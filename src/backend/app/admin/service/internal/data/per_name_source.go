@@ -104,6 +104,9 @@ func (entryNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInput
 
 // Candidates 同一次锁内查重后按现任经办和历次经办重建整组摘要。
 func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
+	if in.Docket == nil {
+		return perstore.CandidateSet{}, roles.ErrConflict
+	}
 	cands, err := LockCandidates(ctx, tx, q)
 	if err != nil {
 		return perstore.CandidateSet{}, err
@@ -111,7 +114,12 @@ func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSource
 	if err = markNamePhotos(ctx, tx, in.Docket, cands); err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Cands: cands, At: in.At})
+	// 本次详情重读企业归并关系，不继承派发时的身份。
+	aliases, err := tenantAliases(ctx, tx, in.Docket.TenantID)
+	if err != nil {
+		return perstore.CandidateSet{}, err
+	}
+	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Aliases: aliases, Cands: cands, At: in.At})
 }
 
 // markNamePhotos 候选仍有可复制的已办成旧件时，摘要按可核看照片状态冻结。
@@ -169,9 +177,10 @@ func (entryNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceI
 
 // entrySetInput 入职来源重建整组摘要的输入。
 type entrySetInput struct {
-	Docket *ent.HcmPerDocket    // 来源原单
-	Cands  []perstore.Candidate // 已锁定的候选全集
-	At     time.Time            // 本次服务时刻
+	Aliases map[string]string    // 本次锁内核准的归并关系
+	Docket  *ent.HcmPerDocket    // 来源原单
+	Cands   []perstore.Candidate // 已锁定的候选全集
+	At      time.Time            // 本次服务时刻
 }
 
 // entryNameSet 入职来源的摘要包含候选现行工作、现任及历任经办和归并链。
@@ -185,15 +194,11 @@ func entryNameSet(ctx context.Context, tx *ent.Tx, in entrySetInput) (perstore.C
 	if err := q.nameWorks(ctx, tx, in.Cands); err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	aliases, err := tenantAliases(ctx, tx, d.TenantID)
-	if err != nil {
-		return perstore.CandidateSet{}, err
-	}
 	handlers, err := entryNameHandlers(ctx, tx, d)
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return buildEntryNameSet(d, in.Cands, handlers, aliases), nil
+	return buildEntryNameSet(d, in.Cands, handlers, in.Aliases), nil
 }
 
 // buildEntryNameSet 组摘要绑定本单主体、整条经办链和全部候选根。

@@ -100,6 +100,7 @@ func entryScopes(row *ent.HcmPerDocket, form FormContent) (string, string) {
 
 // nameSubmit 提交留证所需的本单、经办和命令。
 type nameSubmit struct {
+	aliases map[string]string // 本次派发和留证共用的企业归并关系
 	Docket  *ent.HcmPerDocket // 提交后的当前原单。
 	Actor   flow.Actor        // 实际提交经办。
 	Command int64             // 本次提交命令。
@@ -119,6 +120,11 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
 	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
 	if err != nil || !ok {
+		return err
+	}
+	// 与核对行共用同一批归并关系，留证时才能还原命中旧号的候选族。
+	in.aliases, err = tenantAliases(ctx, tx, in.Docket.TenantID)
+	if err != nil {
 		return err
 	}
 	if retry {
@@ -279,7 +285,7 @@ func (r SecretRepo) firstNames(ctx context.Context, tx *ent.Tx, in nameSubmit, m
 	if err != nil {
 		return roles.ErrConflict
 	}
-	op := perstore.Takeover{Docket: in.Docket, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
+	op := perstore.Takeover{Docket: in.Docket, Aliases: in.aliases, At: in.At, Officer: in.Actor, Next: in.Actor, InProgress: FirstDockets}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: in.Docket.BasisDigest, Version: rev.Version}
 	return op.FirstNames(ctx, tx, cmd, h)
 }

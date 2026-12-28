@@ -97,7 +97,7 @@ func (w *dispatchWork) prepare() error {
 
 // dispatchSet 候选的现行工作和整条经办链都进同一摘要。
 func (w *dispatchWork) dispatchSet() (perstore.CandidateSet, error) {
-	set, err := entryNameSet(w.ctx, w.tx, entrySetInput{Docket: w.in.Docket, Cands: w.hit.cands, At: w.in.At})
+	set, err := entryNameSet(w.ctx, w.tx, entrySetInput{Docket: w.in.Docket, Aliases: w.in.aliases, Cands: w.hit.cands, At: w.in.At})
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
