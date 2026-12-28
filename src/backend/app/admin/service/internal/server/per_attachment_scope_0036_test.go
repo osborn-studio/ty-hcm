@@ -145,3 +145,36 @@ func assertApprovalMaterials36(t *testing.T, page object) {
 		}
 	}
 }
+
+// TestPER0036AttachmentFieldSet 服务端归单固定所有资料用途，缺少任一依据不得按普通附件交付。
+func TestPER0036AttachmentFieldSet(t *testing.T) {
+	v, reg, mat := materialIntake36(t)
+	// 两类附件来自独立的正式上传，用归单后的真实记录验证分类。
+	fields := checkAttachmentFields36(t, v, reg)
+	checkAttachmentFields36(t, v, mat)
+	target := attachmentTarget36(v, reg)
+	key := v.reader.call(t, verifyPath+"material/view", target, 200)["readKey"].(string)
+	// 只改分类依据，不改变版次。锁内必须重查，旧键和新查阅均应失败。
+	delete(fields, "salary")
+	raw, err := json.Marshal(fields)
+	ensure(t, err)
+	v.db.Client.HcmPerAsset.UpdateOneID(reg.ID).SetFieldSet(raw).ExecX(v.ctx)
+	v.reader.call(t, verifyPath+"material/view", target, 503)
+	v.shown36(t, target, key, 409)
+	require.Equal(t, 2, v.db.Client.HcmPerViewLog.Query().CountX(v.ctx))
+}
+
+// checkAttachmentFields36 独立列出期望用途，避免用生产归类反过来校验自身。
+func checkAttachmentFields36(t *testing.T, v *intake0035, file per.Original) map[string]string {
+	t.Helper()
+	var got map[string]string
+	ensure(t, json.Unmarshal(v.db.Client.HcmPerAsset.GetX(v.ctx, file.ID).FieldSet, &got))
+	// 证件和卡的原文、图片及混合附件分别核对。
+	require.Equal(t, map[string]string{
+		"category": file.Category, "extension": "png",
+		"identity.kind": "read", "identity.number": "read", "identity.photo": "original",
+		"bank.name": "read", "bank.number": "read", "bank.holder": "read", "bank.photo": "original",
+		"salary": "read", "registration": "original", "materials": "original",
+	}, got)
+	return got
+}

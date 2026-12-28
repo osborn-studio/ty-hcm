@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -134,9 +135,9 @@ func (p *viewPiece) matchAsset(rows []*ent.HcmPerAsset) bool {
 		if row.Edition != p.file.Edition || row.Category != p.file.Category || row.SecretID != p.ref.ID || row.SizeBytes <= 0 || row.SizeBytes > per.MaterialLimit {
 			return false
 		}
-		// 0020 只登记这两项，其他字段需要另核权限，不能忽略后整件返回。
+		// 归档资料和用途必须完整吻合，缺项、降级或新增未知内容都拒绝。
 		var info map[string]string
-		if json.Unmarshal(row.FieldSet, &info) != nil || len(info) != 2 || info["category"] != row.Category || info["extension"] == "" {
+		if json.Unmarshal(row.FieldSet, &info) != nil || info["extension"] == "" || !maps.Equal(info, assetFieldSet(row.Category, info["extension"])) {
 			return false
 		}
 		p.version = viewVersion{Asset: row.Version, Sequence: row.Seq, Size: row.SizeBytes, Extension: info["extension"]}
