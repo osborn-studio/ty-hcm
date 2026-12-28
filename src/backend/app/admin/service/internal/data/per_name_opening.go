@@ -7,6 +7,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	x "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmpereffect"
@@ -142,10 +143,14 @@ func openingApprovalLink(s *sql.Selector, person, group *sql.SelectTable) {
 
 // openingExecutionLink 真实执行与生效记录必须一致，不能拿同企业其他名单的成功记录代用。
 func openingExecutionLink(s *sql.Selector, doc, group *sql.SelectTable) {
-	run, effect := sql.Table(x.Table), sql.Table(f.Table)
+	run, effect, origin := sql.Table(x.Table), sql.Table(f.Table), sql.Table(c.Table)
+	// 补缺与首次启用共用原案的对象键，复核组键不能代替执行键。
+	s.Join(origin).OnP(sql.And(sql.ColumnsEQ(origin.C(c.FieldTenantID), doc.C(d.FieldTenantID)),
+		sql.ColumnsEQ(origin.C(c.FieldBookID), doc.C(d.FieldBookID)), sql.ColumnsEQ(origin.C(c.FieldID), doc.C(d.FieldCaseID)),
+		sql.ColumnsEQ(origin.C(c.FieldCompanyKey), doc.C(d.FieldCompanyKey)), sql.EQ(origin.C(c.FieldBusinessCode), "PER")))
 	s.Join(run).OnP(openingRevision(s, run)).Join(effect).OnP(openingRevision(s, effect))
 	s.Where(sql.And(sql.EQ(run.C(x.FieldHandlerCode), "PER_OPENING"), sql.EQ(run.C(x.FieldState), "APPLIED"),
-		sql.ColumnsEQ(run.C(x.FieldInputDigest), doc.C(d.FieldBasisDigest)), sql.ColumnsEQ(run.C(x.FieldEffectKey), group.C(g.FieldGroupKey)),
+		sql.ColumnsEQ(run.C(x.FieldInputDigest), doc.C(d.FieldBasisDigest)), sql.ColumnsEQ(run.C(x.FieldEffectKey), origin.C(c.FieldObjectKey)),
 		sql.ColumnsEQ(effect.C(f.FieldExecutionID), run.C(x.FieldID)), sql.ColumnsEQ(effect.C(f.FieldResultRef), run.C(x.FieldResultRef)),
 		sql.ColumnsEQ(effect.C(f.FieldDigest), group.C(g.FieldDigest)), sql.EQ(effect.C(f.FieldSourceSystem), "PER"), sql.EQ(effect.C(f.FieldSourceKind), "OPENING")))
 	s.AppendSelect(sql.As(run.C(x.FieldID), "execution"), sql.As(effect.C(f.FieldID), "effect"), sql.As(run.C(x.FieldResultRef), "result"))
