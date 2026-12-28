@@ -18,9 +18,20 @@ type KeyCheckInitReport struct {
 // InitializePersonnelKeyChecks 读取受控私有密钥文件，仅为本企业未登记校验值的行生成既有校验值；
 // 已登记但错配、使用重复密钥、宽权限或非普通文件时整份拒绝且不改文件。
 func InitializePersonnelKeyChecks(path string, tenant int64) (KeyCheckInitReport, error) {
-	if tenant <= 0 {
+	if tenant <= 0 || !filepath.IsAbs(path) {
 		return KeyCheckInitReport{}, errSecret
 	}
+	// 锁文件与登记分离，原子替换不会改变其他进程等待的锁对象。
+	lock, err := lockKeyRegistry(path + ".lock")
+	if err != nil {
+		return KeyCheckInitReport{}, errSecret
+	}
+	defer func() { _ = lock.Close() }()
+	return initializeLockedKeys(path, tenant)
+}
+
+// initializeLockedKeys 取锁后才读最新登记，跨企业全局校验和本企业写回都在同一临界区。
+func initializeLockedKeys(path string, tenant int64) (KeyCheckInitReport, error) {
 	var report KeyCheckInitReport
 	rows, err := readKeyRows(path)
 	defer clear(rows)
