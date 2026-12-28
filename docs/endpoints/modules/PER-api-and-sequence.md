@@ -175,11 +175,7 @@
 | POST | /admin/v1/enterprise-personnel/transfers/create | CreatePersonnelTransfer | PersonnelTransferRequest | PersonnelApprovalReceipt | P06、P12、P20 双侧核实与冲突 |
 | POST | /admin/v1/enterprise-personnel/transfers/publish | PublishPersonnelTransferRule | PersonnelRuleRequest | FixedRule | P06 发布调动规则 |
 | POST | /admin/v1/enterprise-personnel/terms/create | CreatePersonnelTerm | PersonnelTermRequest | PersonnelApprovalReceipt | P07、P25 转正和待遇依据 |
-| POST | /admin/v1/enterprise-personnel/moves/create | CreatePersonnelMove | PersonnelMoveRequest | PersonnelApprovalReceipt | P12 填写异动原单 |
-| POST | /admin/v1/enterprise-personnel/moves/pay | ReadPersonnelMovePay | PersonnelMovePayQuery | PersonnelMovePayReply | P67 调薪前后对照 |
 | POST | /admin/v1/enterprise-personnel/terms/publish | PublishPersonnelTermRule | PersonnelRuleRequest | FixedRule | P25 发布异动规则 |
-| POST | /admin/v1/enterprise-personnel/assignments/end/preview | PreviewPersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelAssignmentEndPreview | P40、P114 提前结束预览原止日和退额 |
-| POST | /admin/v1/enterprise-personnel/assignments/end | CreatePersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelApprovalReceipt | P40、P114 提前结束提交与审批 |
 | POST | /admin/v1/enterprise-personnel/secondments/create | CreatePersonnelSecondment | PersonnelTermRequest | PersonnelApprovalReceipt | P08、P21、P23 借调、兼职及期间份额 |
 | POST | /admin/v1/enterprise-personnel/secondments/publish | PublishPersonnelSecondmentRule | PersonnelRuleRequest | FixedRule | P08 发布借调与兼职规则 |
 | POST | /admin/v1/enterprise-personnel/resolutions/create | CreatePersonnelResolution | PersonnelTermRequest | PersonnelApprovalReceipt | P02 合并、拆分及身份更正 |
@@ -201,6 +197,22 @@
 | POST | /admin/v1/enterprise-personnel/exports/create | CreatePersonnelExport | PersonnelExportRequest | PersonnelExportReply | P09 当前结果或正式分段名册 |
 | POST | /admin/v1/enterprise-personnel/exports/progress | PersonnelExportProgress | PersonnelExportQuery | PersonnelExportReply | P18、P19 原请求号查签发结果 |
 | POST | /admin/v1/enterprise-personnel/exports/download | DownloadPersonnelExport | PersonnelExportDownloadRequest | PersonnelImportFileReply | P09、P10、P19 版本、摘要与到期重验 |
+
+### 756044 第 7、8 批异动与离职独立服务
+
+以下七个 POST 入口与 EnterprisePersonnel 共用路径前缀，分别由四个服务注册。0066 按各自的服务描述符、HTTP 注册、OpenAPI 和客户端核对。
+
+| 服务 | HTTP 路径 | RPC | 请求 | 回执 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| PersonnelMove | /admin/v1/enterprise-personnel/moves/create | CreatePersonnelMove | PersonnelMoveRequest | PersonnelApprovalReceipt | P12 填写异动原单 |
+| PersonnelMove | /admin/v1/enterprise-personnel/moves/pay | ReadPersonnelMovePay | PersonnelMovePayQuery | PersonnelMovePayReply | P67 调薪前后对照 |
+| PersonnelAssignment | /admin/v1/enterprise-personnel/assignments/create | CreatePersonnelAssignment | PersonnelAssignmentRequest | PersonnelApprovalReceipt | 兼岗或支援申请 |
+| PersonnelAssignment | /admin/v1/enterprise-personnel/assignments/end/preview | PreviewPersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelAssignmentEndPreview | P40、P114 提前结束预览原止日和退额 |
+| PersonnelAssignment | /admin/v1/enterprise-personnel/assignments/end | CreatePersonnelAssignmentEnd | PersonnelAssignmentEndRequest | PersonnelApprovalReceipt | P40、P114 提前结束提交与审批 |
+| PersonnelRelation | /admin/v1/enterprise-personnel/relations/create | CreatePersonnelRelation | PersonnelRelationRequest | PersonnelApprovalReceipt | 用工类型变更 |
+| PersonnelExit | /admin/v1/enterprise-personnel/exits/issue | IssuePersonnelExit | PersonnelExitIssue | PersonnelApprovalReceipt | 正式离职建稿 |
+
+审批动作使用 PersonnelApprovalAction。姓名补件沿用字段 11、12，离职变更 exitChange 使用字段 13，JSON 名称不变。
 
 ### 756044 第 7 批 · 提前结束兼岗和支援（b07e，2026-12-27）
 
