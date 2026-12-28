@@ -57,11 +57,11 @@ func (c FollowupClose) lock(ctx context.Context, tx *ent.Tx) (*ent.HcmPerFollowu
 
 // mark 同版次及版本才能办结，已完成或已有下游的项不能再次覆盖。
 func (c FollowupClose) mark(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollowup) (*ent.HcmPerFollowup, error) {
-	if f.Edition != c.Edition || f.Version != c.Version || f.Status != "PENDING" || f.Routing != "MANUAL" || f.SupersededAt != nil {
+	if f.Edition != c.Edition || f.Version != c.Version || !c.manual(f) || f.SupersededAt != nil {
 		return nil, roles.ErrConflict
 	}
 	update := tx.HcmPerFollowup.Update().Where(hcmperfollowup.ID(f.ID), hcmperfollowup.TenantID(c.Tenant), hcmperfollowup.BookID(c.Book),
-		hcmperfollowup.Version(c.Version), hcmperfollowup.Status("PENDING"), hcmperfollowup.SupersededAtIsNil())
+		hcmperfollowup.Version(c.Version), hcmperfollowup.Status(f.Status), hcmperfollowup.SupersededAtIsNil())
 	n, err := update.SetStatus("CLOSED").SetClosedAt(c.At).SetProofRef(c.Proof).SetUpdatedAt(c.At).AddVersion(1).Save(ctx)
 	if err != nil {
 		return nil, err
@@ -91,4 +91,15 @@ func (c FollowupClose) closedEvidence(ctx context.Context, tx *ent.Tx, id int64)
 func closeProofKey(followup, edition int64, proof string) string {
 	raw := fmt.Sprintf("%d\x00%d\x00%s", followup, edition, proof)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(raw)))
+}
+
+// manual 只有无逐日覆盖、无报到及下游交接的工作待核项可人工核结。
+func (c FollowupClose) manual(f *ent.HcmPerFollowup) bool {
+	if f.Routing != "MANUAL" || f.ClosedAt != nil {
+		return false
+	}
+	if f.Status == "VERIFY" && (f.FromDay != nil || f.UntilDay != nil || f.ArrivalID != nil || f.HandoffID != nil || f.EmploymentID == nil) {
+		return false
+	}
+	return perstore.ManualCloseAllowed(f.Status, f.Kind, f.ProofRef, c.Proof)
 }
