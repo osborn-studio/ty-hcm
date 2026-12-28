@@ -34,7 +34,11 @@ func (b *NameQueueFacts) match(ctx context.Context, tx *ent.Tx) error {
 	if err := m.documents(ctx, tx, b.Store.Keys.tenant, markers); err != nil {
 		return err
 	}
-	return b.matchPeople(ctx, tx, m.hits(b.Queries))
+	hits := m.hits(b.Queries)
+	if b.refresh && len(hits) != len(b.Queries) {
+		return roles.ErrConflict
+	}
+	return b.matchPeople(ctx, tx, hits)
 }
 
 // matchPeople 可信标记命中不能因姓名不一致漏掉。
@@ -81,8 +85,11 @@ func (m queueMatches) versions(ctx context.Context, tx *ent.Tx, tenant int64, va
 		return err
 	}
 	for _, v := range rows {
+		if v.SecretID == nil {
+			return roles.ErrConflict
+		}
 		sec := values[*v.SecretID]
-		if sec == nil || *sec.PersonID != v.PersonID {
+		if sec == nil || sec.PersonID == nil || sec.Marker == nil || *sec.PersonID != v.PersonID {
 			return roles.ErrConflict
 		}
 		m.adopted[*sec.Marker] = append(m.adopted[*sec.Marker], v.PersonID)
@@ -139,7 +146,7 @@ func (m queueMatches) document(q CandidateQuery) string {
 // families 全批只补查一次根、工作与原件状态，然后按修订恢复各自的候选集。
 func (b *NameQueueFacts) families(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerPerson, hits map[int64]map[int64]bool) error {
 	if len(rows) == 0 {
-		return nil
+		return b.distribute(nil, hits)
 	}
 	q := CandidateQuery{Tenant: b.Store.Keys.tenant}
 	roots, err := q.roots(ctx, tx, rows)
@@ -155,8 +162,18 @@ func (b *NameQueueFacts) families(ctx context.Context, tx *ent.Tx, rows []*ent.H
 	if err = b.details(ctx, tx, rows, cands); err != nil {
 		return err
 	}
-	// 仅用本稿命中集复核归属，不能把其他稿的候选加入本稿。
+	return b.distribute(cands, hits)
+}
+
+// distribute 仅用本稿命中集复核归属，不能把其他稿的候选加入本稿。
+func (b *NameQueueFacts) distribute(cands []perstore.Candidate, hits map[int64]map[int64]bool) error {
 	for rev, owners := range hits {
+		if b.refresh {
+			if err := b.refreshGroup(rev, cands, owners); err != nil {
+				return err
+			}
+			continue
+		}
 		b.groupsFor(rev, cands, owners)
 	}
 	return nil

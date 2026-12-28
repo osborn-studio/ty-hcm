@@ -15,6 +15,7 @@ import (
 
 // NameQueueFacts 按本次待核的修订批量复核内建来源，不产生核看记录。
 type NameQueueFacts struct {
+	refresh bool                           // 送审重算保留强命中，待办展示只接受弱命中组
 	Store   SecretRepo                     // 当前办理人资料仓储
 	At      time.Time                      // 事务时刻
 	Docs    map[int64]*ent.HcmPerDocket    // 已核定的本账套原单

@@ -216,8 +216,28 @@ func (t *approvalTicket) namesReady() error {
 	if err := t.checkHandlerScope(&op); err != nil {
 		return err
 	}
-	for _, r := range op.Names {
-		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+	if t.nameRefresh != nil {
+		return nil
+	}
+	return t.requireNameDecisions(op.Names)
+}
+
+// requireNameDecisions 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
+func (t *approvalTicket) requireNameDecisions(rows []*ent.HcmPerReview) error {
+	if t.row.FormKey == "entry" && len(rows) > 0 && rows[0].State == "BLOCKED" {
+		if t.Value.State != "DRAFT" {
+			return ErrNameReviewersMissing
+		}
+		t.nameRetry = true
+		return nil
+	}
+	return t.passedNames(rows)
+}
+
+// passedNames 核对每行异人结论及当事人与历任经办的回避关系。
+func (t *approvalTicket) passedNames(rows []*ent.HcmPerReview) error {
+	for _, r := range rows {
+		if !nameReviewPassed(r) || r.ProofID == nil || r.SourceKey == nil || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -243,6 +263,10 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
+		// 未能还原本单的核验资料，历史结论即使带着引用号也不能独立放行。
+		if err == nil && len(op.Names) > 0 {
+			return ErrConflict
+		}
 		return err
 	}
 	frozen, err := op.FrozenNames(t.ctx, t.Tx)
@@ -250,6 +274,9 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 		return err
 	}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
+	if m.State == "CANDIDATES" || len(op.Names) > 0 {
+		return t.compareNameGroup(op, h, frozen)
+	}
 	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
 }
 

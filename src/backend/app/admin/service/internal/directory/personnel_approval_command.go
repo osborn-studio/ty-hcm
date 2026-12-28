@@ -136,6 +136,12 @@ func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow
 		}
 		return t.newApproval(q, req, true)
 	}
+	if req.ActionCode == "PER_REDISPATCH" {
+		if !t.canAct(q.Action) {
+			return nil, ErrForbidden
+		}
+		return t.receipt(), nil
+	}
 	return t.approvalReceipt(q, old, restricted)
 }
 
@@ -199,7 +205,10 @@ func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.R
 	}
 	actor, err := t.approvalActor(q)
 	req.ActorKey = actor
-	return req, err
+	if err != nil || q.RequestId == "" || t.row.FormKey != "entry" {
+		return req, err
+	}
+	return t.nameReplayRequest(req)
 }
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
@@ -242,11 +251,22 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
+	if t.nameRetry {
+		return t.answerRedispatch(q, write)
+	}
 	// 同单核实目标公司的旧号归属和实时余量，并核对合拆原件，资料更正不派工号。
 	if err = t.verifyMaterials(q.Action, write); err != nil {
 		return nil, err
 	}
 	t.bindApprovalProof()
+	return t.confirmMove(q, req, move, write)
+}
+
+// confirmMove 补核和办理只确认其中一项，两者签名不可互用。
+func (t *approvalTicket) confirmMove(q *api.PersonnelApprovalAction, req flow.Request, move per.ApprovalMove, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.nameRefresh != nil {
+		return t.confirmNameRefresh(q, req, write, t.proof)
+	}
 	if !write {
 		return t.previewReceipt(), nil
 	}
@@ -255,7 +275,7 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 		return nil, ErrConflict
 	}
 	before := t.Value.Version
-	if err = t.persistMove(move, q); err != nil {
+	if err := t.persistMove(move, q); err != nil {
 		return nil, err
 	}
 	return t.finishApproval(req, before)

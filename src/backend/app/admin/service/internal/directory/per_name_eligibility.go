@@ -29,7 +29,8 @@ func CurrentNameReviewers(ctx context.Context, tx *ent.Tx, in data.NameDispatch,
 			return false, nil
 		}
 	}
-	return true, nil
+	// 所有来源复用签署证据复验，待核不冒充已核。
+	return data.CheckNameEvidence(ctx, tx, in.Set, passedNameRows(rows))
 }
 
 // NameReviewerEligible 比对原核对人的三项身份。只接收锁内已核范围和整组回避的来源，允许另一份仍有效的完整授权。

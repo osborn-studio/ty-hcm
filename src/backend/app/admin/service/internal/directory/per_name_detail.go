@@ -12,12 +12,4 @@ func applyRosterDetail(out *api.NameTask, v *data.NameRosterDetail) {
 	for _, j := range v.History {
 		out.Roster.History = append(out.Roster.History, &api.NameEmployment{EmploymentNo: j.EmploymentNo, ValidFrom: j.ValidFrom, ValidUntil: j.ValidUntil})
 	}
-	// 核查组中的其他人只用于回避。
-	for _, c := range out.Candidates {
-		if c.CandidateId == out.CandidateId {
-			out.Candidates = []*api.NameCandidate{c}
-			return
-		}
-	}
-	out.Candidates = nil
 }
