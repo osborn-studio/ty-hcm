@@ -2500,6 +2500,87 @@ export type PersonnelIssueReply = {
   state: string | undefined;
 };
 
+// 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+export type OldStaffPreparation = {
+  company: string | undefined;
+  digest: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  issue: PersonnelIssueRequest | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  previousId: string | undefined;
+  requestId: string | undefined;
+  size: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+};
+
+// 受控证明分块和归单。
+export type OldStaffUpload = {
+  content: string | undefined;
+  expectedVersion: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 工作台核实原工号。
+export type OldStaffQuery = {
+  mine: boolean | undefined;
+  name: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+};
+
+// 本人、原册和查看凭据按修订重新核验。
+export type OldStaffView = {
+  expectedVersion: string | undefined;
+  readKey: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 复核须逐项确认。
+export type OldStaffDecision = {
+  company: boolean | undefined;
+  decision: string | undefined;
+  expectedVersion: string | undefined;
+  history: boolean | undefined;
+  number: boolean | undefined;
+  person: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 工号核对页只读回本次授权所需资料。
+export type OldStaffReply = {
+  company: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  formerName: string | undefined;
+  from: string | undefined;
+  name: string | undefined;
+  note: string | undefined;
+  number: string | undefined;
+  proof: string | undefined;
+  readKey: string | undefined;
+  registration: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  store: string | undefined;
+  until: string | undefined;
+  version: string | undefined;
+};
+
+// 先授权再分页。
+export type OldStaffPage = {
+  items: OldStaffReply[] | undefined;
+  total: string | undefined;
+};
+
 // 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
 export type PersonnelLegacyQuery = {
   draft: PersonnelDraftRequest | undefined;

@@ -183,6 +183,10 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 
 // classifySource 不同原件与业务关联分别使用自己的计期依据。
 func (f *retentionBatch) classifySource(v *ent.HcmPerRetention, doc *ent.HcmPerDocket, clock per.RetentionClock) PurgeDecision {
+	// 原册只在当前修订待核期间供独立核对，退回及核准后立即关闭。
+	if doc != nil && doc.Kind == "OLD_STAFF" && doc.Stage == "PENDING" && (v.ScopeKey == OldStaffNote || v.ScopeKey == OldStaffProof) && f.revisions[doc.RevisionID].FormKey == "old_staff" {
+		return PurgeKeep
+	}
 	// 启用上级的原批只在本次独立核对的原始截止内可用。
 	if doc != nil && doc.Kind == "REVIEW" {
 		return f.openingSource(v, doc)

@@ -29,6 +29,14 @@ var errEntryDocument = errors.New("证件类型尚未配置核验规则或号码
 
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	if errors.Is(err, directory.ErrOldStaffDenied) {
+		return kerr.Forbidden("PER_FORBIDDEN", directory.ErrOldStaffDenied.Error())
+	}
+	for _, cause := range []error{directory.ErrOldStaffChanged, directory.ErrOldStaffRead, directory.ErrOldStaffPending, directory.ErrOldStaffTaken} {
+		if errors.Is(err, cause) {
+			return kerr.Conflict("PER_CONFLICT", cause.Error())
+		}
+	}
 	var missing MissingEntryFields
 	if errors.As(err, &missing) {
 		return kerr.BadRequest("PER_INVALID", missing.message())

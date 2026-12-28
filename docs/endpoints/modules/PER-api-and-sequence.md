@@ -339,3 +339,20 @@
 - 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
 - 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
 - 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。
+
+### 缺档返聘核实原工号（0030.2）
+
+员工入职 → 发起入职 → 核实原工号。选账模式下使用 `PersonnelIssue` 服务，以下六个请求均为 POST，路径前缀为 `/admin/v1/enterprise-personnel/old-staff/`。编号、版本、字节总数和总行数按十进制字符串传递。只使用合成数据，真实写入关闭。
+
+| 路径末段 | 请求 | 成功结果 |
+| --- | --- | --- |
+| `prepare` | `OldStaffPreparation`。提交直接发单的完整 `issue`、原公司 `company`、原门店 `store`、原姓名 `formerName`、文本原号 `number`、任职 `from` 和 `until`、本人核实说明 `note`、独立 `requestId`、证明的 `extension`、`size`、SHA-256 小写十六进制 `digest`。退补带上次 `previousId` | 独立核对案的 `revisionId`、`version`、`state=DRAFT`。原登记尚未发单 |
+| `upload` | `OldStaffUpload`。本版 `revisionId`、`expectedVersion`。依次提交 `phase=BEGIN`、`PART`、`ATTACH`。只有 PART 传从 1 开始的 `ordinal`、原始块摘要 `partDigest` 与 Base64 `content`。非末块 40 KiB | 单份证明按现有 PROOF 材料规则验真和密封。归单返回新版本及 `PENDING` |
+| `tasks` | `OldStaffQuery`。传 `page`、`pageSize`，从第 1 页起，每页 1 至 100 行。可按 `name` 查当前或原姓名。经办查自己的进度、退补设 `mine=true` | 授权后计数的 `items`、`total`。默认只列当前可核对的待办，含姓名、原公司门店、经历和原号 |
+| `view` | `OldStaffView`。提交待办的 `revisionId`、`expectedVersion` | 本版证明 `content`、`extension`、核实说明 `note` 和 `readKey` |
+| `shown` | 完整展示证明后按同一修订、版本回传 `readKey` | 登记该人本次展示凭据 |
+| `decide` | `OldStaffDecision`。同版提交独立 `requestId`。核准用 `decision=CONFIRM`、`readKey` 并逐项确认 `person`、`company`、`history`、`number`。查不清用 `decision=RETURN`，不传回执及确认项 | `PASS` 返回认领凭据 `proof`，仅关联历史原号。`RETURNED` 由原经办从 prepare 补证，旧版和旧回执失效 |
+
+- 原公司须与本次入职公司一致，门店可不同。原号保留前零。日期用 YYYY-MM-DD，`until` 是离职后首个失效日，不能晚于本次入职日或当前账套业务日。已核来源的同公司同号记录仅用来检查冲突，缺记录仍可依上传证明核对。
+- 发起人须有本次入职 `entry` 权限。另一位 HR 须有 `verify` 及原件核看资格。两人均须能查看原任职，按自然人回避经办和员工本人。工作台 `approvals/desk` 的 `pending` 页签返回“核实原工号”，动作 `OLD_STAFF`，`resultRef` 为核对修订号。核对通过后用原 `issue` 请求调用 `drafts/issue`，后续本人填写、送审、审批及报到仍走既有流程。普通发单不能传工号。
+- 输入或四项核实缺失返回 400。无会话返回 401。自核、失权或原店不可见返回 403。待核先发单、重复提交、依据或登记变化、未核看、原号异主返回 409。按响应提示刷新、重新核实或退补，不能另发新号。

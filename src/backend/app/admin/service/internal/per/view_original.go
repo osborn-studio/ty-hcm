@@ -29,6 +29,10 @@ type OriginalSet struct {
 
 // Valid 按职责验清单，证件两面必须独立或明确同件。
 func (s OriginalSet) Valid(purpose string) bool {
+	// 无档原册只能从核验职责查看独立证明。
+	if s.Document == "OLD_STAFF" {
+		return purpose == "VERIFY" && !s.Other && !s.Confirmed && len(s.Files) == 1 && s.Files[0].Category == "PROOF" && s.Files[0].located()
+	}
 	// 资料更正只核看独立证明，不得混进入职证件集合或其他用途。
 	if s.Document == "PROFILE_PROOF" {
 		return purpose == "APPROVAL" && !s.Other && !s.Confirmed && len(s.Files) == 1 && s.Files[0].Category == "PROOF" && s.Files[0].located()

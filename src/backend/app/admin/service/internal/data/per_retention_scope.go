@@ -101,7 +101,7 @@ func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.H
 		return scope, len(uses) == 1 && file == nil && strings.HasPrefix(uses[0].ScopeKey, "opening:")
 	case "REASON":
 		// 代录说明及核卡意见只允许单一已核用途，不通用放行附件。
-		return scope, len(uses) == 1 && file == nil && (uses[0].ScopeKey == "entry/proxy" || uses[0].ScopeKey == CardOpinionScope)
+		return scope, len(uses) == 1 && file == nil && (uses[0].ScopeKey == "entry/proxy" || uses[0].ScopeKey == CardOpinionScope || uses[0].ScopeKey == OldStaffNote)
 	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
 		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
 		return scope, len(uses) > 0 && file == nil && !scope.Mixed
@@ -116,7 +116,7 @@ func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.H
 // classifyAssetScope 更正证明只允许独立工作用途，证卡仍按原有混件规则核期。
 func classifyAssetScope(uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
 	if file != nil && file.Category == "PROOF" {
-		return scope, len(uses) == 1 && profileProofScope(uses[0].ScopeKey)
+		return scope, len(uses) == 1 && (profileProofScope(uses[0].ScopeKey) || uses[0].ScopeKey == OldStaffProof)
 	}
 	scope.Certificate = certificateAsset(file)
 	scope.Mixed = scope.Mixed || len(uses) > 1

@@ -2802,6 +2802,150 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/decide:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_DecideOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffDecision'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/prepare:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_PrepareOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffPreparation'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/shown:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_ShowOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffView'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/tasks:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_ListOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffPage'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/upload:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_UploadOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffUpload'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/old-staff/view:
+        post:
+            tags:
+                - PersonnelIssue
+            operationId: PersonnelIssue_ViewOldStaff
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/OldStaffView'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/OldStaffReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/payroll/preview:
         post:
             tags:
@@ -7117,6 +7261,147 @@ components:
                 supplementGroupId:
                     type: string
             description: NameTaskQuery 查询本人待办或指定任务。
+        OldStaffDecision:
+            type: object
+            properties:
+                revisionId:
+                    type: string
+                expectedVersion:
+                    type: string
+                requestId:
+                    type: string
+                decision:
+                    type: string
+                readKey:
+                    type: string
+                person:
+                    type: boolean
+                company:
+                    type: boolean
+                history:
+                    type: boolean
+                number:
+                    type: boolean
+            description: 复核须逐项确认。
+        OldStaffPage:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/OldStaffReply'
+                total:
+                    type: string
+            description: 先授权再分页。
+        OldStaffPreparation:
+            type: object
+            properties:
+                issue:
+                    $ref: '#/components/schemas/PersonnelIssueRequest'
+                company:
+                    type: string
+                store:
+                    type: string
+                formerName:
+                    type: string
+                number:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                note:
+                    type: string
+                requestId:
+                    type: string
+                extension:
+                    type: string
+                size:
+                    type: string
+                digest:
+                    type: string
+                previousId:
+                    type: string
+            description: 原号核对只收独立证明和登记依据，不在发单字段中开放填号。
+        OldStaffQuery:
+            type: object
+            properties:
+                name:
+                    type: string
+                page:
+                    type: integer
+                    format: uint32
+                pageSize:
+                    type: integer
+                    format: uint32
+                mine:
+                    type: boolean
+            description: 工作台核实原工号。
+        OldStaffReply:
+            type: object
+            properties:
+                revisionId:
+                    type: string
+                version:
+                    type: string
+                state:
+                    type: string
+                proof:
+                    type: string
+                registration:
+                    type: string
+                name:
+                    type: string
+                formerName:
+                    type: string
+                company:
+                    type: string
+                store:
+                    type: string
+                from:
+                    type: string
+                until:
+                    type: string
+                number:
+                    type: string
+                note:
+                    type: string
+                readKey:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+                extension:
+                    type: string
+            description: 工号核对页只读回本次授权所需资料。
+        OldStaffUpload:
+            type: object
+            properties:
+                revisionId:
+                    type: string
+                expectedVersion:
+                    type: string
+                phase:
+                    type: string
+                ordinal:
+                    type: integer
+                    format: int32
+                partDigest:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+            description: 受控证明分块和归单。
+        OldStaffView:
+            type: object
+            properties:
+                revisionId:
+                    type: string
+                expectedVersion:
+                    type: string
+                readKey:
+                    type: string
+            description: 本人、原册和查看凭据按修订重新核验。
         OpeningReply:
             type: object
             properties:
