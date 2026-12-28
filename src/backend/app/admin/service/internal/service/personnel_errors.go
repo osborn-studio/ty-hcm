@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -32,6 +33,11 @@ func personnelStatus(err error) *kerr.Error {
 	var missing MissingEntryFields
 	if errors.As(err, &missing) {
 		return kerr.BadRequest("PER_INVALID", missing.message())
+	}
+	// 只投影发单时已按当前身份裁剪的冲突提示。
+	var conflict perstore.EntryConflict
+	if errors.As(err, &conflict) {
+		return kerr.Conflict("PER_CONFLICT", conflict.Error())
 	}
 	return personnelWorkflowStatus(err)
 }
