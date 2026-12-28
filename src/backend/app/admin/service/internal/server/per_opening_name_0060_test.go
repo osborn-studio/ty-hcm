@@ -7,15 +7,19 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperinvolvement"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	adminserver "go-wind-admin/app/admin/service/internal/server"
@@ -88,7 +92,10 @@ func (c *sameNameCase60) complete(t *testing.T) {
 	decideName28(t, c.x.checker, c.task)
 	reviewOpeningName60(t, c.x, c.sent, 200)
 	require.Equal(t, "PASSED", c.x.db.Client.HcmPerReview.GetX(c.x.ctx, c.row.ID).State)
-	require.Equal(t, 1, c.x.db.Client.HcmPerPerson.Query().Where(hcmperperson.DisplayName("同名待核员工")).CountX(c.x.ctx))
+	people := c.x.db.Client.HcmPerPerson.Query().Where(hcmperperson.DisplayName("同名待核员工")).IDsX(c.x.ctx)
+	require.Len(t, people, 2)
+	require.Contains(t, people, c.candidate.PersonID)
+	require.Equal(t, 1, c.x.db.Client.HcmPerPerson.Query().Where(hcmperperson.DisplayName("同名待核员工"), hcmperperson.IDNEQ(c.candidate.PersonID)).CountX(c.x.ctx))
 	require.Equal(t, 1, c.x.db.Client.HcmPerEmployment.Query().Where(hcmperemployment.EmployerKey("co1"), hcmperemployment.PersonID(c.candidate.PersonID)).CountX(c.x.ctx))
 }
 
@@ -167,4 +174,105 @@ func (x *formal0037) openingRevision60(t *testing.T, sent object) int64 {
 	group := x.db.Client.HcmPerGroup.GetX(x.ctx, id)
 	require.NotNil(t, group.RevisionID)
 	return *group.RevisionID
+}
+
+// TestPER0060OpeningRosterReview 双方都没有照片时，缺号码、未打开和依据变化均拒绝出结论。
+func TestPER0060OpeningRosterReview(t *testing.T) {
+	x := openingNameEnv60(t)
+	old := openFirst60(t, x)
+	wireOpeningNameHTTP60(t, x)
+	sent := submitOpeningName60(t, x, openingNameRow60("合成上级", "0007", "000099"))
+	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
+	require.Len(t, page.Items, 1)
+	task := page.Items[0]
+	require.Equal(t, old.PersonID, task.CandidateId)
+	// 登录后只列出任务不能留下打开凭证。
+	require.Empty(t, x.db.Client.HcmPerViewLog.Query().Where(hcmperviewlog.ReviewID(task.ReviewId)).AllX(x.ctx))
+	rosterDecision60(t, x, task, 409)
+	checkRosterUnreadable60(t, x, task)
+	checkRosterMissing60(t, x, task)
+	reviewOpeningName60(t, x, sent, 409)
+	// 旧档补齐已核号码后，原来的打开记录不能代替本次查阅。
+	supplyMarker60(t, x, old)
+	rosterDecision60(t, x, task, 409)
+	finishRoster60(t, x, task, sent)
+}
+
+// checkRosterMissing60 有原名册和在职经历但无已核证件标记，两种结论都拒绝。
+func checkRosterMissing60(t *testing.T, x *formal0037, task *api.NameTask) {
+	t.Helper()
+	detail := nameTask28(t, x.checker, task.ReviewId)
+	require.Empty(t, detail.Originals)
+	rosterDecision60(t, x, task, 409)
+	q := rosterOpinion60(task)
+	q["verdict"] = "SAME"
+	x.checker.call(t, "enterprise-personnel/names/decide", q, 409)
+	row := x.db.Client.HcmPerReview.GetX(x.ctx, task.ReviewId)
+	require.Equal(t, "PENDING", row.State)
+	require.Nil(t, row.ProofID)
+}
+
+// supplyMarker60 用原册已核号码模拟有人员标识的旧档，不用 STAFF 号替代。
+func supplyMarker60(t *testing.T, x *formal0037, old *ent.HcmPerEmployment) {
+	t.Helper()
+	marker, err := x.store.Keys.DocumentMarker("OTHER", []byte("000007"))
+	require.NoError(t, err)
+	x.db.Client.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(old.OriginBookID).SetRevisionID(old.RevisionID).
+		SetPersonID(old.PersonID).SetKind("VERIFIED").SetNamespace("OTHER").SetSourceKey("verify").SetValueKey(marker).
+		SetValidFrom(time.Now().UTC().AddDate(0, 0, -1)).SetProofRef(old.RelationProof).ExecX(x.ctx)
+}
+
+// rosterOpinion60 只提交人工意见和任务定位，核对依据全部由服务端取得。
+func rosterOpinion60(task *api.NameTask) object {
+	return object{"reviewId": fmt.Sprint(task.ReviewId), "candidateId": fmt.Sprint(task.CandidateId), "generation": task.Generation,
+		"expected": fmt.Sprint(task.Version), "verdict": "DIFFERENT", "reason": "原名册、证件号码核对结果与工号经历证明是两人", "requestId": rand.Text()}
+}
+
+// rosterDecision60 同一任务每次使用独立命令，避免重放掩盖证据变化。
+func rosterDecision60(t *testing.T, x *formal0037, task *api.NameTask, want int) {
+	t.Helper()
+	x.checker.call(t, "enterprise-personnel/names/decide", rosterOpinion60(task), want)
+}
+
+// finishRoster60 两次实际打开均只留资料记录，核清后原待核组才可采用。
+func finishRoster60(t *testing.T, x *formal0037, task *api.NameTask, sent object) {
+	t.Helper()
+	detail := nameTask28(t, x.checker, task.ReviewId)
+	require.Empty(t, detail.Originals)
+	logs := x.db.Client.HcmPerViewLog.Query().Where(hcmperviewlog.ReviewID(task.ReviewId)).AllX(x.ctx)
+	require.Len(t, logs, 2)
+	for _, log := range logs {
+		require.Equal(t, "NAME_ROSTER", log.FieldCode)
+		require.Nil(t, log.AssetID)
+		require.Equal(t, "OPENED", log.Phase)
+	}
+	// 两名相同姓名的员工各自有一份工作，原档仍属于旧员工。
+	rosterDecision60(t, x, detail, 200)
+	checkRosterRevoked60(t, x, sent)
+	require.Equal(t, "APPLIED", reviewOpeningName60(t, x, sent, 200)["state"])
+	require.Equal(t, 2, x.db.Client.HcmPerPerson.Query().Where(hcmperperson.DisplayName("合成上级")).CountX(x.ctx))
+	require.Equal(t, 2, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
+	require.Equal(t, 1, x.db.Client.HcmPerInvolvement.Query().Where(hcmperinvolvement.RevisionID(task.RevisionId), hcmperinvolvement.RoleCode("HANDLER")).CountX(x.ctx))
+}
+
+// checkRosterUnreadable60 密封名单损坏时不能使用无照片例外，也不能留下已看记录。
+func checkRosterUnreadable60(t *testing.T, x *formal0037, task *api.NameTask) {
+	t.Helper()
+	db := x.db.Client
+	sheet := db.HcmPerSecret.Query().Where(hcmpersecret.CaseID(task.CaseId), hcmpersecret.Item("TEMP")).OnlyX(x.ctx)
+	require.NotNil(t, sheet.Cipher)
+	db.HcmPerSecret.UpdateOneID(sheet.ID).SetCipher([]byte("损坏的合成名单")).ExecX(x.ctx)
+	x.checker.call(t, nameTaskPath, object{"reviewId": fmt.Sprint(task.ReviewId)}, 503)
+	require.Zero(t, db.HcmPerViewLog.Query().Where(hcmperviewlog.ReviewID(task.ReviewId)).CountX(x.ctx))
+	db.HcmPerSecret.UpdateOneID(sheet.ID).SetCipher(*sheet.Cipher).ExecX(x.ctx)
+}
+
+// checkRosterRevoked60 启用核对权仍在但同名核对人失权，旧结论不能放行。
+func checkRosterRevoked60(t *testing.T, x *formal0037, sent object) {
+	t.Helper()
+	b := &crossBook60{x: x}
+	b.revokeIn(t, x.book.ID, x.checkerHR.User.UserID, "checkName")
+	reviewOpeningName60(t, x, sent, 409)
+	require.Equal(t, 1, x.db.Client.HcmPerEmployment.Query().CountX(x.ctx))
+	b.restoreIn(t, x.book.ID, x.checkerHR.User.UserID, "checkName")
 }

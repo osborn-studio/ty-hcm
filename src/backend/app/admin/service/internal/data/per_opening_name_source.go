@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	l "go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
@@ -78,15 +79,36 @@ func (OpeningNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSour
 // Originals 只返回本任务候选的独立副本，不借用旧图或别单原件。
 func (OpeningNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
 	k, d := in.Command, in.Docket
-	if in.Review == nil || d == nil || d.MatchEpoch != k.Set.Epoch || d.OwnerEpoch != v.OwnerEpoch || d.BasisDigest != k.Set.Basis {
+	if tx == nil || !in.matchesRoute(v) || d.Kind != "REVIEW" || d.MatchEpoch != k.Set.Epoch || d.OwnerEpoch != v.OwnerEpoch || d.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
 	}
-	// 候选独立副本按本任务用途复制，原件必须仍开放可读。
+	// 仅已冻结的缺件候选可走无照片核证，不能在原件读取失败后降级。
+	switch candidatePhotoState(k.Set, k.Check.Candidate) {
+	case "NEVER", "PURGED":
+		return openingMissingOriginals(ctx, tx, in, v)
+	case "AVAILABLE":
+		// 候选副本必须仍属于当前任务。
+	default:
+		return nil, roles.ErrConflict
+	}
 	file, err := k.candidateFile(ctx, tx, v)
 	if err != nil {
 		return nil, err
 	}
 	return []per.Original{file}, nil
+}
+
+// openingMissingOriginals 在当前事务重读密封行和两方原件状态，来源不可读或缺少清除凭据均拒绝。
+func openingMissingOriginals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
+	query, err := (OpeningNameSource{}).Query(ctx, tx, in)
+	if err != nil {
+		return nil, err
+	}
+	packet := NamePacket{Repo: ViewRepo{Store: in.Store}, Route: v, Command: in.Command, Query: query}
+	if _, err = packet.rosterDetails(ctx, tx); err != nil {
+		return nil, err
+	}
+	return nil, nil
 }
 
 // DispatchOpeningNames 提交时一次冻结同名候选并派给合格核对人。
@@ -358,9 +380,6 @@ func (p openingNamePublish) one(person *ent.HcmPerPerson) error {
 		if err = p.work.copies.copy(p.call.Context, p.call.Tx, nameCopyRun{repo: p.call.Repo, target: p.call.Docket, person: person, review: row.ID, command: p.command}); err != nil {
 			return err
 		}
-		if err = p.call.Tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(p.call.Context); err != nil {
-			return err
-		}
 	}
 	return p.pools(row)
 }
@@ -375,10 +394,15 @@ func (p openingNamePublish) row(person *ent.HcmPerPerson) (*ent.HcmPerReview, er
 		return nil, roles.ErrConflict
 	}
 	d := p.call.Docket
-	return p.call.Tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
+	b := p.call.Tx.HcmPerReview.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).
 		SetMemberID(d.OwnerMember).SetBindingID(d.OwnerBindingID).SetActorKey(p.actor).SetCommandID(p.command).
 		SetKind("NAME").SetObjectKey(key).SetCandidateID(person.ID).SetMatchEpoch(d.MatchEpoch).SetSetDigest(p.digest).
-		SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(p.state).Save(p.call.Context)
+		SetBasisDigest(d.BasisDigest).SetGeneration(int32(d.MatchEpoch)).SetState(p.state)
+	// 待查状态保持为空，不把无法打开原件计成从未收取。
+	if state := p.work.copies.state(person.ID); state != "" {
+		b.SetPhotoState(state)
+	}
+	return b.Save(p.call.Context)
 }
 
 // pools 同一候选的每个合格来源各建一条任务池。
@@ -403,8 +427,8 @@ func (c OpeningNameCall) namesFor(work openingNameWork) (perstore.OpeningNames, 
 		return perstore.OpeningNames{}, err
 	}
 	// 预期候选按稳定编号与证明一一对应。
-	expected, keys := openingExpected(work.set)
-	proofs, err := c.proofs(work.set, expected, keys, rows)
+	expected := openingExpected(work.set)
+	proofs, err := c.proofs(work.set, expected, rows)
 	if err != nil {
 		return perstore.OpeningNames{}, err
 	}
@@ -419,17 +443,15 @@ func (c OpeningNameCall) nameReviews(digest string) ([]*ent.HcmPerReview, error)
 }
 
 // openingExpected 按候选行生成稳定证明对象并保留编号到业务号对应。
-func openingExpected(set perstore.CandidateSet) ([]perstore.OpeningCandidate, map[int64]string) {
+func openingExpected(set perstore.CandidateSet) []perstore.OpeningCandidate {
 	out := make([]perstore.OpeningCandidate, 0, len(set.Rows))
-	keys := map[int64]string{}
 	for _, row := range set.Rows {
 		// 候选使用原档业务号作为稳定键，避免行位置漂移。
 		key := fmt.Sprint(row.ID)
 		out = append(out, perstore.OpeningCandidate{Key: key, Root: row.Owner, Version: row.Version, Photo: row.Photo})
-		keys[row.ID] = key
 	}
 	slices.SortFunc(out, func(a, b perstore.OpeningCandidate) int { return stringsCompare(a.Key, b.Key) })
-	return out, keys
+	return out
 }
 
 // stringsCompare 按文本比较候选业务号，保证摘要顺序稳定。
@@ -444,114 +466,90 @@ func stringsCompare(a, b string) int {
 	}
 }
 
-// proofs 仅把当前代已通过且异人的结论交给按组判定。
-func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.OpeningCandidate, keys map[int64]string, rows []*ent.HcmPerReview) ([]perstore.OpeningProof, error) {
-	// 逐条核对候选行与预期对象，不把别组结论借入。
-	proofs := make([]perstore.OpeningProof, 0, len(rows))
+// proofs 一次装载本单凭据和仍可核对全组的人员，按候选原号逐项核实。
+func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.OpeningCandidate, rows []*ent.HcmPerReview) ([]perstore.OpeningProof, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	sources, err := c.sources(set)
+	if err != nil {
+		return nil, err
+	}
+	seals, err := c.openingSeals(set)
+	if err != nil {
+		return nil, err
+	}
+	// 只按稳定编号配对，错组、缺件或无效结论交给整组判定拒绝。
+	items := map[string]perstore.OpeningCandidate{}
+	for _, item := range expected {
+		items[item.Key] = item
+	}
+	return openingConclusions(rows, items, sources, seals), nil
+}
+
+// openingSeals 只加载当前修订同代的直接核对凭据，拒绝跨代、代理或借用别的单据。
+func (c OpeningNameCall) openingSeals(set perstore.CandidateSet) (map[int64]*ent.HcmPerEvidence, error) {
+	rows, err := c.Tx.HcmPerEvidence.Query().Where(e.TenantID(set.Tenant), e.BookID(set.Book), e.RevisionID(set.Revision),
+		e.Edition(set.Epoch), e.PrincipalKeyIsNil(), e.EventKeyHasPrefix("name/")).All(c.Context)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]*ent.HcmPerEvidence{}
 	for _, row := range rows {
-		if row.CandidateID == nil || keys[*row.CandidateID] == "" {
+		out[row.ID] = row
+	}
+	return out, nil
+}
+
+// openingConclusions 按实际核对命令将已核的异人结论交回启用判定。
+func openingConclusions(rows []*ent.HcmPerReview, items map[string]perstore.OpeningCandidate, sources []perstore.NameSource, seals map[int64]*ent.HcmPerEvidence) []perstore.OpeningProof {
+	var out []perstore.OpeningProof
+	for _, row := range rows {
+		if row.CandidateID == nil || row.ProofID == nil || row.SetDigest == nil || row.MatchEpoch == nil {
 			continue
 		}
-		item := openingExpectedByKey(expected, keys[*row.CandidateID])
-		// 结论只绑定当前候选和整组摘要。
-		proof, err := c.proof(set, row, item)
-		if err != nil {
-			return nil, err
+		item := items[fmt.Sprint(*row.CandidateID)]
+		seal := seals[*row.ProofID]
+		if !openingSealed(row, item, seal) {
+			continue
 		}
-		proofs = append(proofs, proof)
+		// 有件与无件的证明分别使用，不允许互相替代。
+		out = append(out, perstore.OpeningProof{Candidate: item, Epoch: *row.MatchEpoch, Set: *row.SetDigest, Verdict: "DISTINCT", Evidence: seal.ID,
+			Reviewer: seal.ActorKey, Qualified: openingQualified(row, sources), Viewed: item.Photo == "AVAILABLE", Alternate: item.Photo == "NEVER" || item.Photo == "PURGED"})
 	}
-	return proofs, nil
+	return out
 }
 
-// openingExpectedByKey 按稳定业务号找回预期候选，不能按行位置猜。
-func openingExpectedByKey(expected []perstore.OpeningCandidate, key string) perstore.OpeningCandidate {
-	for _, item := range expected {
-		if item.Key == key {
-			return item
-		}
-	}
-	return perstore.OpeningCandidate{}
-}
-
-// proof 组装一条可核结论，核对人须仍绑定有效且非本人组。
-func (c OpeningNameCall) proof(set perstore.CandidateSet, row *ent.HcmPerReview, item perstore.OpeningCandidate) (perstore.OpeningProof, error) {
-	if item.Key == "" {
-		return perstore.OpeningProof{}, roles.ErrConflict
-	}
-	reviewer, err := openingActorRoot(c.Context, c.Tx, c.Docket.TenantID, row.CheckActorKey)
-	if err != nil {
-		return perstore.OpeningProof{}, err
-	}
-	// 被代理人同样还原到根，结论只接受直接办理人。
-	principal, err := openingActorRoot(c.Context, c.Tx, c.Docket.TenantID, row.CheckPrincipalKey)
-	if err != nil {
-		return perstore.OpeningProof{}, err
-	}
-	// 已核证据和异人结论必须同时成立。
-	evidence, verdict := openingProofState(row)
-	qualified := openingQualified(c.Context, c.Tx, row, reviewer)
-	return perstore.OpeningProof{Candidate: item, Epoch: set.Epoch, Set: set.Digest(), Verdict: verdict, Evidence: evidence,
-		Reviewer: reviewer, Principal: principal, Qualified: qualified, Viewed: evidence > 0, Alternate: false}, nil
-}
-
-// openingProofState 只把通过且异人的核对行转成启用判定结论。
-func openingProofState(row *ent.HcmPerReview) (int64, string) {
-	evidence := int64(0)
-	if row.ProofID != nil {
-		evidence = *row.ProofID
-	}
-	if row.State == "PASSED" && row.Verdict != nil && *row.Verdict == "DIFFERENT" {
-		return evidence, "DISTINCT"
-	}
-	return evidence, ""
-}
-
-// openingActorRoot 将历史别名还原到当前根，空值表示直接办理。
-func openingActorRoot(ctx context.Context, tx *ent.Tx, tenant int64, key *string) (string, error) {
-	if key == nil || *key == "" {
-		return "", nil
-	}
-	row, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.PersonKey(*key)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return openingPersonRoot(ctx, tx, tenant, row)
-}
-
-// openingPersonRoot 未合并记录必须是有效根，已合并记录追到有效根。
-func openingPersonRoot(ctx context.Context, tx *ent.Tx, tenant int64, row *ent.HcmPerPerson) (string, error) {
-	// 未合并档案必须仍是有效根。
-	if row.CanonicalID == nil {
-		if row.State != "ACTIVE" {
-			return "", roles.ErrConflict
-		}
-		return row.PersonKey, nil
-	}
-	root, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.ID(*row.CanonicalID), p.State("ACTIVE"), p.CanonicalIDIsNil()).Only(ctx)
-	if err != nil {
-		return "", roles.ErrConflict
-	}
-	return root.PersonKey, nil
-}
-
-// openingQualified 核对人绑定、成员和证明仍有效时才认可原结论。
-func openingQualified(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, reviewer string) bool {
-	if row.State != "PASSED" || row.CheckActorKey == nil || row.CheckPrincipalKey != nil && *row.CheckPrincipalKey != "" || row.ProofID == nil || reviewer == "" {
+// openingSealed 同名入口已在决定事务核对逐件记录，此处复验原命令、身份和候选版次。
+func openingSealed(row *ent.HcmPerReview, item perstore.OpeningCandidate, seal *ent.HcmPerEvidence) bool {
+	if seal == nil || row.State != "PASSED" || row.Verdict == nil || *row.Verdict != "DIFFERENT" || row.PhotoState == nil || *row.PhotoState != item.Photo {
 		return false
 	}
-	if row.CheckBindingID == nil || row.CheckMemberID == nil {
+	if row.CheckCommandID == nil || seal.CommandID != *row.CheckCommandID || seal.EventKey != fmt.Sprintf("name/%d/%d", row.ID, seal.CommandID) {
 		return false
 	}
-	b, err := tx.HcmPersonBinding.Get(ctx, *row.CheckBindingID)
-	// 换绑或结束的原核对人不能再沿用资格。
-	if err != nil || b.EndedAt != nil || b.PersonKey != *row.CheckActorKey {
-		return false
+	// 原档版本和证据摘要同时对应本次核对。
+	var saved nameSeal
+	return openingSealActor(row, seal) && json.Unmarshal(seal.Basis, &saved) == nil && saved.Review == row.ID &&
+		saved.Candidate == *row.CandidateID && saved.Version == item.Version && digestOK(saved.Digest) && saved.Digest == seal.Digest
+}
+
+// openingSealActor 实际核对人、成员和实名绑定须与同代凭据一致。
+func openingSealActor(row *ent.HcmPerReview, seal *ent.HcmPerEvidence) bool {
+	return row.CheckActorKey != nil && *row.CheckActorKey == seal.ActorKey && row.CheckMemberID != nil && *row.CheckMemberID == seal.MemberID &&
+		row.CheckBindingID != nil && *row.CheckBindingID == seal.BindingID && row.CheckPrincipalKey == nil && int64(row.Generation) == seal.Edition
+}
+
+// openingQualified 复用本次重派资格，实名绑定的 HR 无需另有在册员工档案。
+func openingQualified(row *ent.HcmPerReview, sources []perstore.NameSource) bool {
+	for _, src := range sources {
+		// 同一授权必须仍属于原账号绑定和成员。
+		if row.SourceKey != nil && src.Source == *row.SourceKey && src.Actor.PersonKey == *row.CheckActorKey &&
+			src.Actor.BindingID == *row.CheckBindingID && int64(src.Actor.MemberID) == *row.CheckMemberID {
+			return true
+		}
 	}
-	m, err := tx.Membership.Get(ctx, uint32(*row.CheckMemberID))
-	return err == nil && m.EndAt == nil
+	return false
 }
 
 // openingRoots 列出候选根的稳定去重列表。

@@ -12,6 +12,7 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"strconv"
 	"time"
@@ -270,6 +271,12 @@ func (x *openingSession) dispatchOpeningNames() error {
 	q := x.lookup
 	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
 	if err != nil {
+		return err
+	}
+	// 本修订保留实际经办身份，接手及同名核对均按整条历史回避。
+	actor := flow.Actor{MemberID: x.frozen.Member, BindingID: x.binding, PersonKey: x.frozen.Actor}
+	handler := perstore.DocketParticipant{Docket: doc, CommandID: x.command.ID, Actor: actor, Role: "HANDLER"}
+	if err = handler.Add(x.ctx, x.Tx); err != nil {
 		return err
 	}
 	// 启用名单核对沿用共用任务表，但核对来源由启用原单的现经办范围决定。
