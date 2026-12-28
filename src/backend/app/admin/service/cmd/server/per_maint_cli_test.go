@@ -24,7 +24,7 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// TestPERMaintenanceCLIProcess 以真实二进制覆盖正常、中断重入、清单被改、核账不符和同一人自核。
+// TestPERMaintenanceCLIProcess 以真实二进制覆盖正常、中断重入、清单被改、核账不符、同一人自核和请求规则。
 func TestPERMaintenanceCLIProcess(t *testing.T) {
 	dsn := os.Getenv("PLAT_MAINT_CLI_DSN")
 	if dsn == "" || os.Getenv("PLAT_MAINT_CLI_RESET") != "1" {
@@ -39,6 +39,7 @@ func TestPERMaintenanceCLIProcess(t *testing.T) {
 	t.Run("清单被改", func(t *testing.T) { cliScenarioTampered(t, runner) })
 	t.Run("核账不符", func(t *testing.T) { cliScenarioReconcile(t, runner) })
 	t.Run("同一人自核", func(t *testing.T) { cliScenarioSelfCheck(t, runner) })
+	t.Run("请求规则", func(t *testing.T) { cliScenarioRequestRules(t, runner) })
 }
 
 // buildCLIBinary 只在测试临时目录编译本轮 cmd/server 程序。

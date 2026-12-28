@@ -25,7 +25,7 @@ func TestMaintConversionReplayOriginal(t *testing.T) {
 		t.Fatalf("首次迁出失败：%v %s", err, first)
 	}
 	// 删除源文件登记：若重放仍进入迁出流程会失败，只能返回原受理结果。
-	failSourceFile(t, s, piece.File)
+	failSourceFile(t, s.f, piece.File)
 	second, err := s.call(runConversionTransfer, input, env)
 	if err != nil || second != first || countTable(t, s.f, "hcm_per_archive_map") != 1 {
 		t.Fatalf("同号重放未返回原结果：%v %s / %s", err, second, first)
@@ -33,12 +33,11 @@ func TestMaintConversionReplayOriginal(t *testing.T) {
 }
 
 // failSourceFile 破坏旧源登记，阻止任何实际迁出处理。
-func failSourceFile(t *testing.T, s g1State, fileID int64) {
+func failSourceFile(t *testing.T, f *maintFixture, fileID int64) error {
 	t.Helper()
-	if _, err := s.f.db.MaintenanceSQL().ExecContext(t.Context(),
-		`UPDATE files SET content_hash=repeat('c',64) WHERE tenant_id=$1 AND id=$2`, s.f.tenantID, fileID); err != nil {
-		t.Fatal(err)
-	}
+	_, err := f.db.MaintenanceSQL().ExecContext(t.Context(),
+		`UPDATE files SET content_hash=repeat('c',64) WHERE tenant_id=$1 AND id=$2`, f.tenantID, fileID)
+	return err
 }
 
 // TestMaintConversionSameKeyChangedRejected 同号换清单直接拒绝且不迁出第二件。
