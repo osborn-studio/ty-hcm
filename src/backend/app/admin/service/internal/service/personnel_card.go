@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"time"
 
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -119,49 +119,21 @@ func (s *Platform) ListCardReviews(ctx context.Context, in *api.CardReviewQuery)
 	})
 }
 
-// cardQueue 逐条回读本代本人的有效来源，已关闭来源不再出现在待核。
+// cardQueue 人员换卡在办排他，复核真实来源后才返回唯一待核。
 func cardQueue(session *directory.ProfileSession, person int64) ([]*api.CardReviewItem, error) {
-	o := session.Operator()
-	// 待核只认换卡原单已经关联的修订。
-	ids, err := cardRevisions(session, person)
-	if err != nil || len(ids) == 0 {
+	row, err := session.PendingCard(person)
+	if err != nil || row == nil {
 		return nil, err
 	}
-	// 只看本代仍待核的换卡行，退回或采用后的行不再列出。
-	rows, err := session.Tx().HcmPerReview.Query().Where(rv.Kind("CARD"), rv.State("PENDING"), rv.RevisionIDIn(ids...)).Order(ent.Asc(rv.FieldID)).All(session.Context())
+	// 已失权和从未入池的账号均看不到待核元数据。
+	_, err = session.CurrentCardSource(person, row)
+	if errors.Is(err, roles.ErrForbidden) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*api.CardReviewItem, 0, len(rows))
-	for _, row := range rows {
-		ok, err := cardSourced(session, row, o)
-		if err != nil || !ok {
-			continue
-		}
-		out = append(out, cardItem(row, person))
-	}
-	return out, nil
-}
-
-// cardRevisions 按换卡原单收集本人员已关联的修订。
-func cardRevisions(session *directory.ProfileSession, person int64) ([]int64, error) {
-	dockets, err := session.Tx().HcmPerDocket.Query().Where(d.PersonID(person), d.Kind("CARD")).All(session.Context())
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]int64, 0, len(dockets))
-	for _, row := range dockets {
-		if row.RevisionID > 0 {
-			ids = append(ids, row.RevisionID)
-		}
-	}
-	return ids, nil
-}
-
-// cardSourced 只认当前登录人自己仍开放的来源行。
-func cardSourced(session *directory.ProfileSession, row *ent.HcmPerReview, o data.EntryOperator) (bool, error) {
-	return session.Tx().HcmPerTaskPool.Query().Where(p.ReviewID(row.ID), p.Generation(row.Generation), p.MemberID(int64(o.Actor.MembershipID)),
-		p.BindingID(o.Binding), p.ActorKey(o.Person), p.ClosedAtIsNil()).Exist(session.Context())
+	return []*api.CardReviewItem{cardItem(row, person)}, nil
 }
 
 // cardItem 待核行只给定位、代次、依据摘要和提交时刻。

@@ -129,11 +129,12 @@ func (cardUses27) scopes(_ context.Context, _ *ent.Tx, links []data.SecretLink) 
 
 // cardCase27 换卡照片上传用例的已建人员、授权和预取依据。
 type cardCase27 struct {
-	x      *formal0037
-	person int64
-	old    *ent.HcmPerProfile
-	read   object
-	basis  object
+	x          *formal0037
+	person     int64
+	old        *ent.HcmPerProfile
+	read       object
+	basis      object
+	checkGrant object // 撤回核对权的凭据
 }
 
 // newCardCase27 建立两名在职公司、两份独立授权和一次换卡预取。
@@ -145,9 +146,9 @@ func newCardCase27(t *testing.T) cardCase27 {
 	old := x.cardCurrent27(t, one.PersonID)
 	read := object{"personId": fmt.Sprint(one.PersonID)}
 	perDirect(t, x.fixture, x.maker.User.UserID, "card_edit")
-	perDirect(t, x.fixture, x.account, "card_check")
+	grant := perDirect(t, x.fixture, x.account, "card_check")
 	basis := x.reader.call(t, cardPath27+"basis", read, 200)
-	return cardCase27{x: x, person: one.PersonID, old: old, read: read, basis: basis}
+	return cardCase27{x: x, person: one.PersonID, old: old, read: read, basis: basis, checkGrant: grant}
 }
 
 // TestPER0027CardPhotoUploadHTTP 正式上传后提交、核看并采用，未归单前不建正式原件。
