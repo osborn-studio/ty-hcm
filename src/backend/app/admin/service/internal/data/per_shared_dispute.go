@@ -40,14 +40,13 @@ func SharedDispute(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) (Shar
 	if err != nil {
 		return v, err
 	}
-	return decodeObjection(row, doc)
+	return readSharedDecision(row, doc)
 }
 
-// decodeObjection 先核实证据版本和摘要，再比较经办对争议项的处理。
-func decodeObjection(row *ent.HcmPerEvidence, doc *ent.HcmPerDocket) (SharedObjection, error) {
+// readSharedDecision 依据必须来自原修订，且所有争议项均已换版才可重认。
+func readSharedDecision(row *ent.HcmPerEvidence, doc *ent.HcmPerDocket) (SharedObjection, error) {
 	var v SharedObjection
-	var err error
-	if err = json.Unmarshal(row.Basis, &v); err != nil {
+	if err := json.Unmarshal(row.Basis, &v); err != nil {
 		return v, roles.ErrConflict
 	}
 	raw, _ := json.Marshal(v)
@@ -90,7 +89,7 @@ func (e SelfEntry) sharedAnswer(ctx context.Context, w SelfAnswerWrite, ref int6
 	if prev.State == "CHECK" {
 		return roles.ErrConflict
 	}
-	// 不能把可直接修改的字段夹带进只读值的重认任务。
+	// 只记录本人当前可重认的字段版。
 	v := SharedObjection{Edition: prev.Edition + 1, State: "CHECK", Fields: w.Checked, ReasonRef: ref, Versions: map[string]FormValue{}}
 	for _, key := range w.Checked {
 		if !e.Form.Content.SharedConfirmation(key) {
@@ -131,7 +130,7 @@ func (v SharedObjection) append(ctx context.Context, tx *ent.Tx, doc *ent.HcmPer
 	if err != nil {
 		return err
 	}
-	// 说明与经办分列存储，依据只含引用和版本。
+	// 依据仅含引用，核实说明独立留在受控密文。
 	a := q.Actor
 	err = tx.HcmPerEvidence.Create().SetTenantID(doc.TenantID).SetBookID(doc.BookID).SetRevisionID(doc.RevisionID).
 		SetCommandID(cmd.ID).SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).

@@ -46,23 +46,23 @@ func LoadSelfEntry(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at ti
 	if row.Stage == "CANCELLED" || access.State == "CANCELLED" || access.State == "INVALID" {
 		return SelfEntry{Form: EntryForm{Target: formTarget(row), Stage: row.Stage, Mode: row.FillMode}, Row: row, Access: access}, nil
 	}
-	return (SelfEntry{Row: row, Access: access}).loadForm(ctx, tx, k, at)
-}
-
-// loadForm 动态换版后按本次事务已刷新原单重建定位。
-func (e SelfEntry) loadForm(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at time.Time) (SelfEntry, error) {
-	row, access := e.Row, e.Access
 	form, err := LoadEntryForm(ctx, tx, k, at)
 	if err != nil {
 		return SelfEntry{}, err
 	}
-	if form.Target.Version != row.Version {
-		row, err = tx.HcmPerDocket.Get(ctx, row.ID)
+	return (SelfEntry{Form: form, Row: row, Access: access}).currentForm(ctx, tx)
+}
+
+// currentForm 共用资料重认可能已在同一锁内升版，重读后再交给本人。
+func (e SelfEntry) currentForm(ctx context.Context, tx *ent.Tx) (SelfEntry, error) {
+	if e.Form.Target.Version != e.Row.Version {
+		row, err := tx.HcmPerDocket.Get(ctx, e.Row.ID)
 		if err != nil {
 			return SelfEntry{}, err
 		}
+		e.Row = row
 	}
-	return SelfEntry{Form: form, Row: row, Access: access}, nil
+	return e, nil
 }
 
 // selfScopeReady 专用会话必须带齐入口、版本、绑定、代次和单据。
