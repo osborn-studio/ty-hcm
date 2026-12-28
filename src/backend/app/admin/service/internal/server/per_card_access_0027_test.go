@@ -55,7 +55,7 @@ func TestPER0027TransferRevoked(t *testing.T) {
 	c, item, _ := pendingAccess27(t)
 	req := object{"personId": item["personId"], "reviewId": item["reviewId"], "generation": item["generation"]}
 	first := c.x.checker.call(t, cardPath27+"photo", req, 200)
-	checks := c.revokeAfterFirst27(t)
+	checks := c.revokeAfterFirst27(t, "checker")
 	code, got := postCard27(c.x.checker, cardPath27+"photo", req)
 	require.GreaterOrEqual(t, *checks, 2)
 	require.NotEqual(t, 200, code)
@@ -67,7 +67,7 @@ func TestPER0027TransferRevoked(t *testing.T) {
 }
 
 // revokeAfterFirst27 在授准与第一次续传的事务结束后触发一次撤权。
-func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
+func (c cardCase27) revokeAfterFirst27(t *testing.T, lost string) *int {
 	f := c.x.checker.platform
 	store := f.Materials(1)
 	scopes := store.Uses.Scopes
@@ -76,7 +76,7 @@ func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
 		checks++
 		// 首次续传是只读事务，在实际释放锁以后撤销授权。
 		if checks == 2 {
-			c.revokeOnRollback27(t, tx)
+			c.revokeOnRollback27(t, tx, lost)
 		}
 		return scopes(ctx, tx, links)
 	}
@@ -85,13 +85,13 @@ func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
 }
 
 // revokeOnRollback27 先释放本块事务，再走独立 HTTP 撤权命令。
-func (c cardCase27) revokeOnRollback27(t *testing.T, tx *ent.Tx) {
+func (c cardCase27) revokeOnRollback27(t *testing.T, tx *ent.Tx, lost string) {
 	tx.OnRollback(func(next ent.Rollbacker) ent.Rollbacker {
 		return ent.RollbackFunc(func(ctx context.Context, tx *ent.Tx) error {
 			if err := next.Rollback(ctx, tx); err != nil {
 				return err
 			}
-			revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+			revokeCardGrant27(t, c.x, lost, cardGrants27{checker: c.checkGrant, maker: c.makerGrant})
 			return nil
 		})
 	})

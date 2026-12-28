@@ -18,8 +18,13 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
+// CardSubmissionCheck 用调用时的锁内会话核对原申请，不沿用上一块的检查结果。
+type CardSubmissionCheck func(*ProfileSession, int64, *ent.HcmPerReview) error
+
 // CardView 换卡核看所需的待核行、本代来源和原件定位。
 type CardView struct {
+	check CardSubmissionCheck // 每次核看重新校验提交人及冻结依据
+
 	access     SelfAccess      // 逐块重建当前登录会话
 	basis      string          // 待核依据
 	Tenant     int64           // 企业
@@ -72,15 +77,30 @@ type cardViewParts struct {
 	photo    cardPhotoInfo       // 原件定位
 }
 
+// source 核对人当前仍在池内时，经办授权也可能在两块之间撤销。
+func (check CardSubmissionCheck) source(s *ProfileSession, person int64, row *ent.HcmPerReview) (*ent.HcmPerTaskPool, error) {
+	if check == nil {
+		return nil, roles.ErrForbidden
+	}
+	pool, err := s.CurrentCardSource(person, row)
+	if err != nil {
+		return nil, err
+	}
+	if err = check(s, person, row); err != nil {
+		return nil, err
+	}
+	return pool, nil
+}
+
 // LoadCardView 只读本代仍待核的卡侧来源，缺来源或非本人一律拒绝。
-func (s *ProfileSession) LoadCardView(store data.SecretRepo, person, review int64) (CardView, error) {
+func (s *ProfileSession) LoadCardView(store data.SecretRepo, person, review int64, check CardSubmissionCheck) (CardView, error) {
 	ctx, db, o := s.Context(), s.Tx().Client(), s.Operator()
 	row, err := cardReviewRow(ctx, db, o, review)
 	if err != nil {
 		return CardView{}, err
 	}
 	// 来源由锁内权限及原单共同确定，不接受外部传入的来源。
-	pool, err := s.CurrentCardSource(person, row)
+	pool, err := check.source(s, person, row)
 	if err != nil {
 		return CardView{}, err
 	}
@@ -90,6 +110,7 @@ func (s *ProfileSession) LoadCardView(store data.SecretRepo, person, review int6
 	}
 	parts := cardViewParts{operator: o, row: row, pool: pool, docket: docket, photo: photo}
 	view := parts.view(store)
+	view.check = check
 	view.access = SelfAccess{User: s.x.subject}
 	view.basis = row.BasisDigest
 	return view, nil
@@ -260,7 +281,7 @@ func (v CardView) authorize(ctx context.Context, tx *ent.Tx, route per.ViewRoute
 	if err != nil || row.RevisionID != v.Revision || row.Generation != v.Generation || row.BasisDigest != v.basis {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
-	source, err := session.CurrentCardSource(v.Person, row)
+	source, err := v.check.source(session, v.Person, row)
 	if err != nil || source.ID != v.Pool || source.SourceKey != v.Source || source.MemberID != v.Member ||
 		source.BindingID != v.Binding || source.ActorKey != v.Actor {
 		return per.ViewGrant{}, roles.ErrForbidden

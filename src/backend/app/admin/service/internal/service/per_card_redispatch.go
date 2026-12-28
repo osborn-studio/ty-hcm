@@ -2,6 +2,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -43,18 +44,56 @@ type cardReplacement struct {
 	works   []int64           // 升代需按原工作集重建来源摘要
 }
 
+// reviewCardQueue 核对人仍在原池时也要复查经办和原申请，依据未变才保留原代。
+func reviewCardQueue(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (*ent.HcmPerReview, error) {
+	_, err := s.CurrentCardSource(person, row)
+	if errors.Is(err, roles.ErrForbidden) {
+		// 只有入池资格不符才尝试重派，后续读写错误必须交给外层回滚。
+		return refreshCardPool(s, person, row)
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, valid, err := readCardSubmission(s, person, row)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, recordReplacement(s, person, row, cardReplacement{valid: false})
+	}
+	return row, nil
+}
+
+// readCardSubmission 列表、重派和原照核看都用当前事务中的事实比对原申请。
+func readCardSubmission(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (cardNow, bool, error) {
+	checks := cardChecks{session: s, target: directory.ProfileTarget{Person: person}}
+	payload, err := checks.payload(s.Context(), s.Tx(), row.RevisionID)
+	if err != nil {
+		return cardNow{}, false, err
+	}
+	now, err := checks.current(s.Context(), s.Tx(), row, payload)
+	if err != nil {
+		return cardNow{}, false, err
+	}
+	return now, sameCardSubmission(payload, now), nil
+}
+
+// requireCardSubmission 原照读取和回执不办理结单，无法证明原申请有效就拒绝。
+func requireCardSubmission(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) error {
+	_, valid, err := readCardSubmission(s, person, row)
+	if err == nil && !valid {
+		return roles.ErrForbidden
+	}
+	return err
+}
+
 // replacementPool 只有事实全部读出，才允许判断原申请或筛选替补。
 func replacementPool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (cardReplacement, error) {
 	parties, err := s.CardPartiesFor(person, row)
 	if err != nil {
 		return cardReplacement{}, err
 	}
-	checks := cardChecks{session: s, target: directory.ProfileTarget{Person: person}}
-	payload, err := checks.payload(s.Context(), s.Tx(), row.RevisionID)
-	if err != nil {
-		return cardReplacement{}, err
-	}
-	now, err := checks.current(s.Context(), s.Tx(), row, payload)
+	now, valid, err := readCardSubmission(s, person, row)
 	if err != nil {
 		return cardReplacement{}, err
 	}
@@ -64,7 +103,7 @@ func replacementPool(s *directory.ProfileSession, person int64, row *ent.HcmPerR
 		return cardReplacement{}, err
 	}
 	repo := cardProduction{checkers: candidates, workIDs: profileWorkIDs(now.works)}
-	return cardReplacement{valid: sameCardSubmission(payload, now), sources: repo.cardSources(row, parties), works: repo.workIDs}, nil
+	return cardReplacement{valid: valid, sources: repo.cardSources(row, parties), works: repo.workIDs}, nil
 }
 
 // refreshCardPool 原核对人可触发失权回收，新获完整权限的人可触发恢复。

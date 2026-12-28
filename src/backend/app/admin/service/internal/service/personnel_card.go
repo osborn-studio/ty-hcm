@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -125,16 +124,8 @@ func cardQueue(session *directory.ProfileSession, person int64) ([]*api.CardRevi
 	if err != nil || row == nil {
 		return nil, err
 	}
-	// 已失权和从未入池的账号均看不到待核元数据。
-	_, err = session.CurrentCardSource(person, row)
-	// 失权者无需再次登录才能让其他合格人员接手。
-	if errors.Is(err, roles.ErrForbidden) {
-		row, err = refreshCardPool(session, person, row)
-	}
-	if errors.Is(err, roles.ErrForbidden) || row == nil && err == nil {
-		return nil, nil
-	}
-	if err != nil {
+	row, err = reviewCardQueue(session, person, row)
+	if err != nil || row == nil {
 		return nil, err
 	}
 	item := cardItem(row, person)
