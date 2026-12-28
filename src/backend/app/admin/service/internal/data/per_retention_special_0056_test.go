@@ -131,11 +131,11 @@ func reportFixture56(t *testing.T, scope string) (*specialFixture56, SecretRef) 
 	cmd := s.db.HcmCommand.Create().SetID(3).SetTenantID(1).SetBookID(2).SetActorKey("synthetic").SetActionCode("PER_UPLOAD").
 		SetObjectKey("import").SetRequestKey("upload-report").SetRequestDigest(strings.Repeat("a", 64)).SetTraceID("trace").
 		SetOutcome("COMPLETED").SetResultRef("result").SaveX(s.ctx)
-	upload := s.db.HcmPerUpload.Create().SetID(cmd.ID).SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
+	s.db.HcmPerUpload.Create().SetID(cmd.ID).SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
 		SetCommandID(cmd.ID).SetRootID(cmd.ID).SetAttempt(1).SetTargetKey("import").SetFirstAt(time.Now().UTC()).
 		SetDeadline(time.Now().UTC().Add(time.Hour)).SetExpectedDigest(strings.Repeat("a", 64)).SetState("RECEIVING").SaveX(s.ctx)
 	// 命令号即上传号，按数据库精度核对原上传期限。
-	upload = s.db.HcmPerUpload.GetX(s.ctx, cmd.ID)
+	upload := s.db.HcmPerUpload.GetX(s.ctx, cmd.ID)
 	if scope == "" {
 		scope = fmt.Sprintf("import/%d/report", upload.ID)
 	}
