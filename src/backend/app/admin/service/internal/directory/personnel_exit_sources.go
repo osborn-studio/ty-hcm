@@ -2,9 +2,12 @@
 package directory
 
 import (
+	"entgo.io/ent/dialect/sql"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	gb "go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
@@ -126,9 +129,56 @@ func (x *exitSources) cutOrigins(query *ent.HcmPerAccessLinkQuery) error {
 	for _, row := range rows {
 		x.shared[grantOrigin{row.Kind, row.GrantRowID}] = true
 	}
-	// 先查全量受影响的原件，再在核对成员时过滤仍有来源的撤销操作。
+	// 只有本工作已经真实收口且其他工作仍支持原件时，才免于再次失效会话。
+	done, err := x.closedSharedLinks()
+	if err != nil {
+		return err
+	}
 	for _, row := range x.links {
+		if done[row.ID] {
+			continue
+		}
 		x.revoke[row.Kind] = append(x.revoke[row.Kind], row.GrantRowID)
 	}
 	return x.checkAccess()
 }
+
+// closedSharedLinks 预约链接不可改写结束时刻，改期后以精确依据的历史版本和成功回执识别已停来源。
+func (x *exitSources) closedSharedLinks() (map[int64]bool, error) {
+	var ids []int64
+	for _, row := range x.links {
+		if row.EndedAt != nil && x.shared[grantOrigin{row.Kind, row.GrantRowID}] {
+			ids = append(ids, row.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	// 缺失依据、仍有待收来源或缺少成功回执都不能跳过本次停权。
+	rows, err := x.Tx.HcmPerGrantBasis.Query().Where(gb.TenantID(x.q.Tenant), gb.BookID(x.q.Book), gb.AccessLinkIDIn(ids...),
+		gb.State("WORK"), gb.Kind("WORK"), gb.EndAtLTE(x.Now), x.priorCut).Select(gb.FieldAccessLinkID).All(x.ctx)
+	done := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		done[*row.AccessLinkID] = true
+	}
+	return done, err
+}
+
+// priorCut 按执行时刻查验同一链接是否仍有未结束的依据。
+func (x *exitSources) priorCut(s *sql.Selector) {
+	s.Where(sql.P(func(b *sql.Builder) {
+		b.WriteString(priorCutBasis).Arg(x.Now).WriteString("))")
+	}))
+}
+
+// priorCutBasis 同账同工作对应的成功意图必须实际推进过该依据当前版本，不能仅凭时间推断。
+const priorCutBasis = `EXISTS (
+ SELECT FROM hcm_per_change c JOIN hcm_per_delivery d
+ ON (d.tenant_id,d.book_id,d.command_id)=(c.tenant_id,c.book_id,c.command_id)
+ JOIN hcm_per_access_link l ON (l.tenant_id,l.book_id,l.employment_id::text)=(d.tenant_id,d.book_id,d.target_ref)
+ WHERE l.id=hcm_per_grant_basis.access_link_id AND l.proof_ref=hcm_per_grant_basis.proof_ref
+ AND (c.object_id,c.object_version)=(hcm_per_grant_basis.id,hcm_per_grant_basis.version)
+ AND c.object_kind='GRANT_BASIS' AND d.kind='EXIT_CUT' AND d.state='SUCCESS'
+ AND d.receipt_key IS NOT NULL AND d.receipt_ref IS NOT NULL)
+ AND NOT EXISTS (SELECT FROM hcm_per_grant_basis b
+ WHERE b.access_link_id=hcm_per_grant_basis.access_link_id AND (b.end_at IS NULL OR b.end_at>`

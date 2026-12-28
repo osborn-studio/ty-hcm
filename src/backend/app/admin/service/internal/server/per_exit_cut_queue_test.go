@@ -2,6 +2,8 @@
 package server_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -66,4 +68,45 @@ func (a *exitCut52) invalidCutBatch(t *testing.T) {
 			SetPayloadDigest("invalid").SetTargetRef(fmt.Sprint(a.job.ID)).SetNextAt(time.Now())
 	}
 	db.HcmPerDelivery.CreateBulk(rows...).ExecX(a.ctx)
+}
+
+// TestPERExitCutRotation 首批持续写错时后续健康任务仍须执行，绕回后继续重试原失败项。
+func TestPERExitCutRotation(t *testing.T) {
+	a := newExitCut52(t)
+	a.invalidCutBatch(t)
+	a.issue52(t)
+	cut, task := a.exitTask(t, a.job.ID)
+	a.choose0037(t, a.last.AddDate(0, 0, 1).Format(time.DateOnly))
+	broken := errors.New("合成首批写入失败")
+	failManualReceipt(a.db.Client, broken)
+	a.checkBrokenBatch(t, task, broken)
+	// 下一页只有真实离职意图，回执和权限必须同时提交。
+	n, err := directory.RunDueExitCuts(a.ctx, a.db.Client, task.NextAt)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	a.cutDone(t, cut, task)
+	a.checkBrokenBatch(t, task, broken)
+}
+
+// failManualReceipt 仅拒绝前置异常意图的转人工写入，保留后续真实业务事务。
+func failManualReceipt(db *ent.Client, broken error) {
+	db.HcmPerDelivery.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if state, _ := m.(*ent.HcmPerDeliveryMutation).State(); state == "MANUAL" {
+				return nil, broken
+			}
+			return next.Mutate(ctx, m)
+		})
+	})
+}
+
+// checkBrokenBatch 失败仍如实上报，所有失败项保留原版本和待办状态，未写回执。
+func (a *exitCut52) checkBrokenBatch(t *testing.T, task *ent.HcmPerDelivery, broken error) {
+	t.Helper()
+	n, err := directory.RunDueExitCuts(a.ctx, a.db.Client, task.NextAt)
+	require.ErrorIs(t, err, broken)
+	require.Zero(t, n)
+	count := a.db.Client.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.IDLT(task.ID), d.State("PENDING"),
+		d.Version(1), d.Attempt(0), d.ReceiptKeyIsNil(), d.ReceiptRefIsNil(), d.LeaseUntilIsNil()).CountX(a.ctx)
+	require.Equal(t, 100, count)
 }

@@ -117,3 +117,54 @@ func (a *approvalEnv) exitDelegate(t *testing.T) *ent.HcmDelegation {
 		SetStartAt(time.Now()).ExecX(viewer.NewSystemViewerContext(t.Context()))
 	return row
 }
+
+// TestPERExitCutInventoryMerged 归并只改变人员归属，离职仍引用原档案的工作。
+func TestPERExitCutInventoryMerged(t *testing.T) {
+	t.Run("待核直授", func(t *testing.T) { mergedInventorySession(t, false) })
+	t.Run("另一份工作", func(t *testing.T) { mergedInventorySession(t, true) })
+}
+
+// mergedExitReader 两份档案都从正式入职产生，离职批准后模拟清点时已有的历史归并。
+func mergedExitReader(t *testing.T) (*formalExit52, *formalExit52) {
+	t.Helper()
+	x := startFormalWith0037(t, formalOptions0037{Extend: formalExitCatalog52})
+	old := x.employ0037(t, formalApplicant0037{})
+	root := x.employ0037(t, formalApplicant0037{Company: "co2"})
+	require.NotEqual(t, old.PersonID, root.PersonID)
+	a := x.prepareExit52(t, x.db.Client.HcmPerEmployment.GetX(x.ctx, old.ID))
+	a.issue52(t)
+	people := x.db.Client.HcmPerPerson
+	mergePeople0034(t, x.db.Client, people.GetX(x.ctx, old.PersonID), people.GetX(x.ctx, root.PersonID))
+	return a, &formalExit52{formal0037: x, job: root, last: a.last}
+}
+
+// mergedInventorySession 保留档已有工作不能自动放行无依据的授权。
+func mergedInventorySession(t *testing.T, proven bool) {
+	t.Helper()
+	a, root := mergedExitReader(t)
+	id, login := root.newExitReader(t)
+	want := 403
+	if proven {
+		root.readerGrant(t, id, []int64{root.job.ID})
+		want = 200
+	}
+	a.unverifyExitInventory(t)
+	if !proven {
+		root.pendingReaderGrant(t, id)
+	}
+	// 只推进业务时钟，确认授权投影不依赖异步任务。
+	user, tokens := a.loginHTTP(t, login)
+	checkPERProjection(t, user.call(t, perCapabilitiesPath, nil, 200), "roster")
+	a.choose0037(t, a.last.AddDate(0, 0, 1).Format(time.DateOnly))
+	assertInventorySession(t, &futureCut{user: user, login: login, a: a}, tokens, want)
+}
+
+// assertInventorySession 旧会话、刷新和重新登录均按同一时刻识别本人。
+func assertInventorySession(t *testing.T, f *futureCut, tokens object, want int) {
+	t.Helper()
+	f.user.call(t, perCapabilitiesPath, nil, want)
+	renew := object{"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}
+	f.user.token = f.user.call(t, "refresh-token", renew, 200)["access_token"].(string)
+	f.user.call(t, perCapabilitiesPath, nil, want)
+	f.freshSession(t).call(t, perCapabilitiesPath, nil, want)
+}
