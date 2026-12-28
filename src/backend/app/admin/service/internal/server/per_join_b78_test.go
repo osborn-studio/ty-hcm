@@ -138,7 +138,8 @@ func TestPER0079JointSignedExitAndRaise(t *testing.T) {
 // signedRaiseThenExit78 先按签发引用保留原待遇另立当前行，再离职并保留签发工作主号。
 func signedRaiseThenExit78(t *testing.T) {
 	c := signedExitSetup78(t)
-	use := c.m.signedUse48(t)
+	// 保证签发片越过离职截止，即使入职恰逢月末。
+	use := c.m.signedUse48(t, c.m.entry.AddDate(0, 0, 5))
 	old := signedOldPay78(t, c.m)
 	raiseSigned78(t, c.m)
 	checkSignedRaise78(t, c.m, old)
@@ -153,7 +154,8 @@ func signedRaiseThenExit78(t *testing.T) {
 // signedExitThenRaise78 离职生效后同一工作不得再调薪，签发引用和待遇保持原样。
 func signedExitThenRaise78(t *testing.T) {
 	c := signedExitSetup78(t)
-	use := c.m.signedUse48(t)
+	// 保证签发片越过离职截止，即使入职恰逢月末。
+	use := c.m.signedUse48(t, c.m.entry.AddDate(0, 0, 5))
 	c.e.issue52(t)
 	c.e.confirm51(t)
 	c.m.reload7()

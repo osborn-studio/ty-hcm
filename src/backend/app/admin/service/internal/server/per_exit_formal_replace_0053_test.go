@@ -21,6 +21,8 @@ func TestPER0053FormalReplacement(t *testing.T) {
 	agent := a.approvalAgent(t, "exit_execute")
 	owner := db.HcmPersonBinding.Query().Where(b.PersonKey("m3")).OnlyX(ctx)
 	next := a.officer53(t, agent)
+	// 首管须在开户后 48 小时内完成真实解绑，安排本日离职、次日确认。
+	a.last = a.job.ValidFrom
 	a.issue52(t)
 	done := a.confirm51(t)
 	last := a.last.AddDate(0, 0, 4)
@@ -91,7 +93,7 @@ func (a *formalExit52) replace53(t *testing.T, other *fixture, last time.Time) {
 	if prior.Attempt != 0 || prior.InstructionKey == *cut.CutKey || *prior.RevisionID == cut.RevisionID {
 		t.Fatal("替代未封存旧代未发指令")
 	}
-	a.ready = fresh
+	a.ready, a.last = fresh, last
 	a.confirm51(t)
 	if db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 || db.HcmPerHandoff.Query().CountX(ctx) != len(exitList()) || db.HcmPerFollowup.Query().CountX(ctx) != len(exitList()) {
 		t.Fatal("再次确认未按本次增量退额，或重复交接计期")
