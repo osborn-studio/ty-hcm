@@ -22,7 +22,7 @@ func (k reviewDocket) recheckShared(ctx context.Context, tx *ent.Tx, f *EntryFor
 		return err
 	}
 	changed, err := f.currentValues(rows)
-	if err != nil || len(changed) == 0 {
+	if err != nil || len(changed) == 0 && !f.resumingShared() {
 		return err
 	}
 	return k.acceptShared(ctx, tx, rows, sharedIssue{doc: k.row, form: f, at: now.At, changed: changed})
@@ -35,9 +35,11 @@ func (k reviewDocket) acceptShared(ctx context.Context, tx *ent.Tx, rows []*ent.
 		return err
 	}
 	// 共用资料限于本人有在职用途的版本，按新原单独立登记。
-	if err := grant.authorize(ctx, tx, rows); err != nil {
+	if err := grant.adoptCurrent(ctx, tx, rows); err != nil {
 		return err
 	}
+	// 首次采用现值即把引用和本修订用途一起固化，不依赖后续上传。
+	f.Content.Revision = f.Target.Revision
 	// 保留已有应补项和未涉及的核验，旧确认不再适用于新现值。
 	f.Content.Truth = 0
 	if f.Stage != "FILL" {

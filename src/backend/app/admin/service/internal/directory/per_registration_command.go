@@ -20,6 +20,7 @@ import (
 
 // EntryRegistrationCommand 仅供发单服务调用，正文摘要由资料服务在受控边界按规范内容生成。
 type EntryRegistrationCommand struct {
+	intent    string                     // 正式入口由企业资料密钥签发的业务意图
 	Source    *api.PersonnelDraftRequest // 原核准来源及本次请求号
 	Direct    *api.PersonnelIssueRequest // 直接发起输入，锁内重新核权与安排
 	Request   *api.PersonnelIssueRequest // 正式入口完整请求，锁内重新计算计划和锁键
@@ -191,7 +192,7 @@ func (st *issueRequestState) planAt(ctx context.Context, tx *ent.Tx) (*EntryIssu
 	}
 	// 草稿发起按同一原稿和授权重算计划。
 	e := &entrySession{workSession: w, input: in.GetDraft()}
-	plan, err := e.planIssue(st.s, in)
+	plan, err := e.planIssue(st.s, in, st.q.intent)
 	if err != nil {
 		return nil, err
 	}
@@ -256,11 +257,16 @@ func (q EntryRegistrationCommand) legacyRegistrationWork(s SelfAccess, scope *da
 
 // acceptDirectPlan 使用锁内计划回查原命令或完成首次发单。
 func (q EntryRegistrationCommand) acceptDirectPlan(e *entrySession, plan *EntryIssuePlan, scope *data.PERApprovalScope) error {
+	// 正式入口以本次带密钥的选择核对原受理。
+	if q.intent != "" {
+		plan.Digest = q.intent
+	}
 	req := e.directRequest(q.Request, plan)
 	saved, err := e.prior(req)
 	if err != nil {
 		return err
 	}
+	// 直接发起的回执保存原单号，重试时据此回读当前办理稿。
 	if saved != nil {
 		id, err := strconv.ParseInt(saved.ResultRef, 10, 64)
 		if err != nil || id <= 0 {
@@ -377,12 +383,12 @@ func (e *entrySession) acceptRegistration(q EntryRegistrationCommand, plan *Entr
 	}
 	a.Tenant, a.Book, a.Issuer, a.At = e.Actor.TenantID, e.Actor.BookID, e.owner.MemberID, e.Now
 	v.Binding = e.owner.BindingID
-	return e.issueOrReplay(v, q.sealFor(v, plan))
+	return e.issueOrReplay(v, q.sealFor(v, plan), plan.Digest)
 }
 
 // issueOrReplay 回执只能对应同一修订，重传不会再次密封和开户。
-func (e *entrySession) issueOrReplay(v data.EntryIssue, seal data.SealEntry) error {
-	req := e.registrationRequest(v)
+func (e *entrySession) issueOrReplay(v data.EntryIssue, seal data.SealEntry, intent string) error {
+	req := e.registrationRequest(v, intent)
 	saved, err := e.prior(req)
 	if err != nil {
 		return err
@@ -397,9 +403,13 @@ func (e *entrySession) issueOrReplay(v data.EntryIssue, seal data.SealEntry) err
 }
 
 // registrationRequest 不把登录名和姓名写进命令，绑定经办、原稿、账号选择摘要及填写方式。
-func (e *entrySession) registrationRequest(v data.EntryIssue) flow.Request {
+func (e *entrySession) registrationRequest(v data.EntryIssue, intent string) flow.Request {
 	a := v.Registration
 	digest := orgDigest(a.Key, a.ScopeDigest, a.BodyDigest, v.Store, v.Revision, v.Expected, v.DocketVersion, v.Mode, v.Start, v.Writable, e.digest)
+	// 旧式内部命令没有发单页面，保留其原有受理口径。
+	if intent != "" {
+		digest = orgDigest(digest, intent)
+	}
 	return flow.Request{TenantID: a.Tenant, BookID: a.Book, ActorKey: e.personnelActor(v.Binding), ActionCode: "PER_ENTRY_ISSUE",
 		ObjectKey: fmt.Sprintf("case:%d", a.Case), RequestKey: e.input.RequestId, Digest: digest}
 }

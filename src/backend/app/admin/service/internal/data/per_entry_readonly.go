@@ -30,6 +30,10 @@ func (k reviewDocket) reconcileForm(ctx context.Context, tx *ent.Tx, form EntryF
 	if err != nil {
 		return EntryForm{}, err
 	}
+	// 历史稿可能先于首次上传就已跨过工作截止日。
+	if err = k.bindLegacyShare(ctx, tx, &form, now.At); err != nil {
+		return EntryForm{}, err
+	}
 	if len(uses) == 0 {
 		// 本人入口由 StartRetake 同事务撤用旧件并提升账号代次，代录才由经办重开可填项。
 		if form.Mode == "PROXY" {

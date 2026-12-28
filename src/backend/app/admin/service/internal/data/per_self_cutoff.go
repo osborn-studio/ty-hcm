@@ -211,3 +211,78 @@ func (c *FormContent) retireOriginals(ctx context.Context, tx *ent.Tx, tenant in
 	c.retarget(0, per.IDName, per.IDType, per.IDNumber, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder)
 	return nil
 }
+
+// resumingShared 判定原有转独立副本计划是否已被当前在职范围取代。
+func (f EntryForm) resumingShared() bool {
+	return f.Mode == "SELF" && f.shared && f.Content.Retake
+}
+
+// adoptCurrent 换版才新增用途，恢复时同版也必须重新核对全部在用资料。
+func (k sharedIssue) adoptCurrent(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile) error {
+	if len(k.changed) > 0 {
+		if err := k.authorize(ctx, tx, rows); err != nil {
+			return err
+		}
+	}
+	if !k.form.resumingShared() {
+		return nil
+	}
+	if err := k.checkResumedUses(ctx, tx, rows); err != nil {
+		return err
+	}
+	k.form.Content.resumeShared(k.changed)
+	return nil
+}
+
+// checkResumedUses 恢复后的四类现值必须整组有效，沿用未变化项原有的本单用途。
+func (k sharedIssue) checkResumedUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile) error {
+	current, err := k.form.Content.selectedProfiles(rows)
+	if err != nil {
+		return err
+	}
+	selected := make(map[int64]*ent.HcmPerProfile, len(current))
+	for _, row := range current {
+		selected[*row.SecretID] = row
+	}
+	if k.doc.PersonID == nil || len(selected) != len(current) {
+		return roles.ErrConflict
+	}
+	return k.activeUses(ctx, tx, selected)
+}
+
+// resumeShared 以当前共用版重建只读确认，保留人工退补和与截止无关的材料。
+func (c *FormContent) resumeShared(changed map[string]int64) {
+	if c.Returns == nil {
+		c.Returns = map[string]FormReturn{}
+	}
+	for key, v := range c.Fields {
+		if sharedField(key) && v.Source == "SHARED" {
+			r := c.Returns[key]
+			r.ReadOnly, r.Edition, r.Recollect = true, v.Edition, false
+			c.Returns[key], changed[key] = r, v.Ref
+		}
+	}
+	// 已撤用的照片不能复活，缺件仍可在本单补交。
+	for _, key := range []string{"identity.photo", "bank.photo"} {
+		if c.RetakePhoto(key) {
+			r := c.Returns[key]
+			r.Recollect = true
+			c.Returns[key] = r
+		}
+	}
+	c.Retake = false
+	c.finishSharedPhotos()
+}
+
+// finishSharedPhotos 只移除系统点名且已按本单拍齐的项，分面证件必须双面齐全。
+func (c *FormContent) finishSharedPhotos() {
+	for _, key := range []string{"identity.photo", "bank.photo"} {
+		r := c.Returns[key]
+		if !r.Recollect || r.Reason != 0 || len(r.More) > 0 || c.Fields[key].Edition <= r.Edition {
+			continue
+		}
+		if key == "identity.photo" && c.Originals.Valid("APPROVAL") || key == "bank.photo" && c.Card.ID > 0 {
+			delete(c.Returns, key)
+		}
+	}
+}

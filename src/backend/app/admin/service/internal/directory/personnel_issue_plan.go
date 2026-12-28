@@ -20,7 +20,7 @@ import (
 )
 
 // planIssue 原稿版本、登记主体和实际安排必须来自同一次授权快照。
-func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
+func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest, intent string) (*EntryIssuePlan, error) {
 	if err := e.authorize(s); err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func (e *entrySession) planIssue(s SelfAccess, in *api.PersonnelIssueRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return e.draftPlan(in, b)
+	return e.draftPlan(in, b, intent)
 }
 
 // draftBuild 在同一只读事务复核原稿、登记和安排。
@@ -47,17 +47,26 @@ func (e *entrySession) draftBuild(in *api.PersonnelIssueRequest) (*draftBuild, e
 	if err != nil {
 		return nil, err
 	}
-	// 安排从原稿还原，不信任页面新增值。
-	t, err := e.issueTerms(in, d, g.Subject)
+	// 先还原受理依据，旧号异义须在解释新安排之前拒绝。
+	v, err := e.issueFromDraft(in, d, g)
 	if err != nil {
 		return nil, err
 	}
-	return &draftBuild{Record: d, Registration: g, Terms: t}, nil
+	return &draftBuild{Record: d, Issue: v}, nil
 }
 
-// draftPlan 代录原因和新旧原稿由同一规则确定。
-func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild) (*EntryIssuePlan, error) {
-	v, err := e.issueFromDraft(in, b.Record, b.Registration, b.Terms)
+// draftPlan 旧版请求先核对原受理，再按当前目录复核安排及代录原因。
+func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild, intent string) (*EntryIssuePlan, error) {
+	v := b.Issue
+	if intent == "" {
+		intent = issueDigest(in)
+	}
+	// 异义须早于新安排的合法性检查返回。
+	if err := e.checkDraftRetry(in, b, intent); err != nil {
+		return nil, err
+	}
+	// 安排从原稿还原，不信任页面新增值。
+	terms, err := e.issueTerms(in, b.Record, v.Registration.Subject)
 	if err != nil {
 		return nil, err
 	}
@@ -65,15 +74,25 @@ func (e *entrySession) draftPlan(in *api.PersonnelIssueRequest, b *draftBuild) (
 	if !ok {
 		return nil, roles.ErrInvalid
 	}
-	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: b.Terms.Offer, Catalog: b.Terms.Catalog, Proxy: proxy,
-		Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login, Digest: issueDigest(in)}, nil
+	return &EntryIssuePlan{Source: in.GetDraft(), Issue: v, Offer: terms.Offer, Catalog: terms.Catalog, Proxy: proxy,
+		Tenant: int64(v.Registration.Tenant), Login: v.Registration.Login, Digest: intent}, nil
 }
 
-// draftBuild 原稿、登记和安排的同一快照。
+// checkDraftRetry 只提前拒绝异义，最终回执仍由企业锁内的原单核权和命令查重决定。
+func (e *entrySession) checkDraftRetry(in *api.PersonnelIssueRequest, b *draftBuild, intent string) error {
+	if b.Issue.Expected == b.Record.row.Version {
+		return nil
+	}
+	req := e.registrationRequest(b.Issue, intent)
+	req.RequestKey = in.GetRequestId()
+	_, err := e.prior(req)
+	return entryEditError(err)
+}
+
+// draftBuild 原稿和受理依据来自同一快照。
 type draftBuild struct {
-	Record       entryRecord            // 当前修订
-	Registration data.EntryRegistration // 已核登记
-	Terms        issuePlanTerms         // 已核安排
+	Record entryRecord     // 当前修订
+	Issue  data.EntryIssue // 原登记及受理版本
 }
 
 // checkIssueDraft 页面版本与当前修订必须一致，已发起稿只允许同一命令回查。
@@ -160,7 +179,7 @@ func (e *entrySession) newRegistration(in *api.PersonnelIssueRequest) data.Entry
 }
 
 // issueFromDraft 复用原稿当前版本和办理稿版本，已发起稿仍允许同一命令回查。
-func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryRecord, g data.EntryRegistration, t issuePlanTerms) (data.EntryIssue, error) {
+func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryRecord, g data.EntryRegistration) (data.EntryIssue, error) {
 	// 门店只来自授权快照。
 	store, err := parseStore(e.store)
 	if err != nil {
@@ -182,7 +201,7 @@ func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryReco
 		return data.EntryIssue{}, err
 	}
 	return data.EntryIssue{Registration: g, Store: store, Revision: d.row.ID, Expected: expected, DocketVersion: dv,
-		Start: t.Offer.Start, Mode: in.GetMode(), Writable: w}, nil
+		Binding: e.owner.BindingID, Start: firstText(d.body.Data.GetArrivalDate(), in.GetTerms().GetStart()), Mode: in.GetMode(), Writable: w}, nil
 }
 
 // issueVersions 首次取当前版本，重放按原请求及首次无办理稿版本回查。
