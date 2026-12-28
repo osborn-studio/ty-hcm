@@ -40,12 +40,13 @@ func specialScope(_ SecretLink, uses []*ent.HcmPerRetention) (per.PurgeScope, bo
 }
 
 // classifySpecialScopes 只给能定位到证卡资料或受控上传报告的说明、报告置证卡标记。
-func classifySpecialScopes(ctx context.Context, tx *ent.Tx, links []SecretLink, out map[SecretLink]per.PurgeScope, uses []*ent.HcmPerRetention) error {
+func classifySpecialScopes(ctx context.Context, tx *ent.Tx, out map[SecretLink]per.PurgeScope, uses []*ent.HcmPerRetention) error {
 	group := map[int64][]*ent.HcmPerRetention{}
 	for _, v := range uses {
 		group[v.SecretID] = append(group[v.SecretID], v)
 	}
-	for _, link := range links {
+	for link := range out {
+		// 非特殊类别保留既有证卡分类，不能被本步骤覆盖。
 		if !specialItem(link.Item) {
 			continue
 		}
@@ -140,25 +141,50 @@ func reportCertificate(ctx context.Context, tx *ent.Tx, link SecretLink, rows []
 	if len(rows) == 0 {
 		return false, nil
 	}
-	secret, err := tx.HcmPerSecret.Query().Where(s.TenantID(link.Tenant), s.ID(link.ID)).Select(s.FieldCommandID, s.FieldCaseID).Only(ctx)
-	if err != nil || secret.CommandID == nil || secret.CaseID != nil {
+	command, ok, err := reportCommand(ctx, tx, link)
+	if err != nil || !ok {
 		return false, err
 	}
+	check := reportCheck{ctx: ctx, tx: tx, tenant: link.Tenant, command: command}
+	// 每份用途都必须对应同命令的真实上传记录。
 	for _, row := range rows {
-		uploadID, ok := importReportScope(row.ScopeKey)
-		if !ok {
-			return false, nil
-		}
-		found, err := tx.HcmPerUpload.Query().Where(up.TenantID(link.Tenant), up.ID(uploadID), up.BookID(row.BookID),
-			up.CommandID(*secret.CommandID)).Select(up.FieldID).Only(ctx)
-		if ent.IsNotFound(err) {
-			return false, nil
-		}
-		if err != nil || found.ID != uploadID {
+		ok, err = check.row(row)
+		if err != nil || !ok {
 			return false, err
 		}
 	}
 	return true, nil
+}
+
+// reportCheck 复用同一企业和原命令核对受控上传报告。
+type reportCheck struct {
+	ctx     context.Context
+	tx      *ent.Tx
+	tenant  int64
+	command int64
+}
+
+// reportCommand 读取报告原密文的命令和单据归属，人员单据报告不走此路。
+func reportCommand(ctx context.Context, tx *ent.Tx, link SecretLink) (int64, bool, error) {
+	secret, err := tx.HcmPerSecret.Query().Where(s.TenantID(link.Tenant), s.ID(link.ID)).Select(s.FieldCommandID, s.FieldCaseID).Only(ctx)
+	if err != nil || secret.CommandID == nil || secret.CaseID != nil {
+		return 0, false, err
+	}
+	return *secret.CommandID, true, nil
+}
+
+// row 核对一条用途的上传编号与真实上传命令。
+func (c reportCheck) row(row *ent.HcmPerRetention) (bool, error) {
+	uploadID, ok := importReportScope(row.ScopeKey)
+	if !ok {
+		return false, nil
+	}
+	found, err := c.tx.HcmPerUpload.Query().Where(up.TenantID(c.tenant), up.ID(uploadID), up.BookID(row.BookID),
+		up.CommandID(c.command)).Select(up.FieldID).Only(c.ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil && found.ID == uploadID, err
 }
 
 // importReportScope 只定位预检问题报告的标准用途键。

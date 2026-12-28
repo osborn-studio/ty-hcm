@@ -3,7 +3,6 @@ package service
 
 import (
 	"errors"
-	"sync"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -21,62 +20,81 @@ func TestPER0057ScheduledSweep(t *testing.T) {
 	f.write56(t)
 	f.seedSweep56()
 	upload, key := f.stagedSweep56(t)
-	initial := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version
-	// 首次清理前同时启动两个调度方，物理删除与回执版本只能发生一次。
-	start := make(chan struct{})
+	concurrentFirstSweep57(t, f, upload.ID)
+	f.assertSwept57(t, upload.ID, key)
+	repeatSweep57(t, f, upload.ID, key)
+}
+
+// concurrentFirstSweep57 首次清理前同时启动两个调度方，回执版本只推进一次。
+func concurrentFirstSweep57(t *testing.T, f *dueFixture56, id int64) {
+	t.Helper()
+	initial := f.partVersion57(id)
+	if err := concurrentSweepRuns57(t, f); err != nil {
+		t.Fatal("首次并发暂存清理失败", err)
+	}
+	// 封闭与回填各升一版，竞争方不得重复推进。
+	if got := f.partVersion57(id); got != initial+2 {
+		t.Fatalf("首次并发产生重复回执版本：%d %d", got, initial)
+	}
+}
+
+// sweepOnce57 执行一轮暂存清理，必须有实际进度且无错误。
+func sweepOnce57(f *dueFixture56) error {
+	done, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+	if err == nil && done == 0 {
+		return errSweepNoProgress57
+	}
+	return err
+}
+
+// concurrentSweepRuns57 共用启动屏障并发执行清理，任一错误即失败。
+func concurrentSweepRuns57(t *testing.T, f *dueFixture56) error {
+	t.Helper()
+	start := make(chan struct{}) // 两个调度方同时进入
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
 			<-start
-			done, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
-			if err == nil && done == 0 {
-				err = errSweepNoProgress57
-			}
-			results <- err
+			results <- sweepOnce57(f)
 		}()
 	}
-	close(start)
+	close(start) // 释放竞争方，结果分别回传
+	var first error
 	for range 2 {
-		if err := <-results; err != nil {
-			t.Fatal("首次并发暂存清理失败", err)
+		if err := <-results; err != nil && first == nil {
+			first = err
 		}
 	}
-	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(upload.ID)).OnlyX(f.ctx).Version; got != initial+2 {
-		t.Fatalf("首次并发产生重复回执版本：%d %d", got, initial)
-	}
-	f.assertSwept57(t, upload.ID, key)
-	repeatSweep57(t, f, upload.ID, key)
+	return first
+}
+
+// partVersion57 读取当前分块回执版本。
+func (f *dueFixture56) partVersion57(id int64) int64 {
+	return f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version
 }
 
 // repeatSweep57 重复对账不升版，并发结束仍只有同一物理清理结果。
 func repeatSweep57(t *testing.T, f *dueFixture56, id int64, key string) {
 	t.Helper()
-	version := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version
+	version := f.partVersion57(id)
 	if _, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt); err != nil {
 		t.Fatal("重复清理回查失败", err)
 	}
-	if got := f.db.HcmPerPart.Query().Where(hcmperpart.UploadID(id)).OnlyX(f.ctx).Version; got != version {
+	// 顺序回查不得产生第二份回执。
+	if got := f.partVersion57(id); got != version {
 		t.Fatal("重复清理产生第二份回执", got, version)
 	}
-	// 两个调度方同时回查，不能生成新的清除结果，也不吞错误。
-	var wg sync.WaitGroup
-	errs := make(chan error, 2)
-	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
-			errs <- err
-		}()
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			t.Fatal("重复并发暂存清理失败", err)
-		}
-	}
+	concurrentRepeatSweep57(t, f)
 	f.assertSwept57(t, id, key)
+}
+
+// concurrentRepeatSweep57 两个调度方同时回查，不吞错误。
+func concurrentRepeatSweep57(t *testing.T, f *dueFixture56) {
+	t.Helper()
+	// 重复并发也只回读原回执，错误不能被丢弃。
+	if err := concurrentSweepRuns57(t, f); err != nil {
+		t.Fatal("重复并发暂存清理失败", err)
+	}
 }
 
 // seedSweep56 登记本企业唯一的暂存清理作业身份。

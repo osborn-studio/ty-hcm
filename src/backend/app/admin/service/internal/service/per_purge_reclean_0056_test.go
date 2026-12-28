@@ -10,8 +10,17 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
-// TestPER0056RecleanCommand 水位不足保持原快照，追平后复清，重复命令只回读原回执。
-func TestPER0056RecleanCommand(t *testing.T) {
+// recleanCase56 已恢复快照和核验通过的合成外部进度。
+type recleanCase56 struct {
+	f       *dueFixture56
+	proof   data.RestoreProof
+	journal *journal56
+	gate    func(context.Context) error
+}
+
+// recleanReady56 造出已恢复快照和核验通过的合成外部进度。
+func recleanReady56(t *testing.T) *recleanCase56 {
+	t.Helper()
 	f := dueFacts56(t)
 	f.write56(t)
 	original, retention := f.restorable56()
@@ -23,42 +32,43 @@ func TestPER0056RecleanCommand(t *testing.T) {
 	journal.seed(proof.Seal.Key, proof.Seal.Version, proof.Receipt.Version)
 	gate := func(context.Context) error { return nil }
 	f.restore56(original, retention)
+	return &recleanCase56{f: f, proof: proof, journal: journal, gate: gate}
+}
+
+// TestPER0056RecleanCommand 水位不足保持原快照，追平后复清，重复命令只回读原回执。
+func TestPER0056RecleanCommand(t *testing.T) {
+	c := recleanReady56(t)
 	// 库外进度未追平时不得封闭或删除旧快照。
-	blocked := PersonnelReclean{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: journal, Gate: gate}
-	blocked.Journal = newJournal56(proof.Through - 1)
-	if err := blocked.Run(f.ctx); err == nil || f.row56().EraseState != "OPEN" {
+	blocked := PersonnelReclean{DB: c.f.db, Keys: c.f.keys, At: purgeDueAt, Proof: c.proof, Journal: newJournal56(c.proof.Through - 1), Gate: c.gate}
+	if err := blocked.Run(c.f.ctx); err == nil || c.f.row56().EraseState != "OPEN" {
 		t.Fatal("进度不足仍改动恢复件", err)
 	}
-	if err := (PersonnelReclean{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: journal, Gate: gate}).Run(f.ctx); err != nil {
+	// 进度追平后按原事件复清。
+	job := PersonnelReclean{DB: c.f.db, Keys: c.f.keys, At: purgeDueAt, Proof: c.proof, Journal: c.journal, Gate: c.gate}
+	if err := job.Run(c.f.ctx); err != nil {
 		t.Fatal("复清命令失败", err)
 	}
-	f.assertPurged56(t)
-	if err := (PersonnelReclean{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: journal, Gate: gate}).Run(f.ctx); err != nil {
+	c.f.assertPurged56(t)
+	// 重复命令只回读既有清除回执。
+	if err := job.Run(c.f.ctx); err != nil {
 		t.Fatal("重复复清未回读原回执", err)
 	}
 }
 
 // TestPER0056RecleanRejects 无库外进度、无隔离门禁、回执缺失或隔离门禁失败均不得复清。
 func TestPER0056RecleanRejects(t *testing.T) {
-	f := dueFacts56(t)
-	f.write56(t)
-	original, retention := f.restorable56()
-	if _, err := f.runDue56(t); err != nil {
-		t.Fatal(err)
-	}
-	proof := recleanProof56(retention, f.ref.UID)
-	f.restore56(original, retention)
-	good := newJournal56(proof.Through)
-	good.seed(proof.Seal.Key, proof.Seal.Version, proof.Receipt.Version)
-	gate := func(context.Context) error { return nil }
+	base := recleanReady56(t)
+	failGate := func(context.Context) error { return data.ErrPurgePending }
+	// 每项只缺一种必需凭据，仍必须保持原开放快照。
 	cases := []PersonnelReclean{
-		{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Gate: gate},
-		{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: good},
-		{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: newJournal56(proof.Through), Gate: gate},
-		{DB: f.db, Keys: f.keys, At: purgeDueAt, Proof: proof, Journal: good, Gate: func(context.Context) error { return data.ErrPurgePending }},
+		{DB: base.f.db, Keys: base.f.keys, At: purgeDueAt, Proof: base.proof, Gate: base.gate},
+		{DB: base.f.db, Keys: base.f.keys, At: purgeDueAt, Proof: base.proof, Journal: base.journal},
+		{DB: base.f.db, Keys: base.f.keys, At: purgeDueAt, Proof: base.proof, Journal: newJournal56(base.proof.Through), Gate: base.gate},
+		{DB: base.f.db, Keys: base.f.keys, At: purgeDueAt, Proof: base.proof, Journal: base.journal, Gate: failGate},
 	}
 	for i, c := range cases {
-		if err := c.Run(f.ctx); err == nil || f.row56().EraseState != "OPEN" {
+		// 单凭据缺失不得清除，原行必须保持 OPEN。
+		if err := c.Run(base.f.ctx); err == nil || base.f.row56().EraseState != "OPEN" {
 			t.Fatalf("情形 %d 无完整凭据仍复清", i)
 		}
 	}

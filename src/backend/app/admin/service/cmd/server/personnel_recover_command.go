@@ -53,6 +53,7 @@ type recleanFile struct {
 type recleanRuntime struct {
 	Journal data.PurgeJournal                              // 库外连续副本
 	Gate    func(context.Context, *localdb.Database) error // 隔离库与停写核验
+	Env     func(string) string                            // 本次命令的环境读取器
 }
 
 // recoverPersonnelPurge 正式入口：未接入库外进度或缺少验签配置时拒绝执行。
@@ -61,6 +62,7 @@ func recoverPersonnelPurge(ctx context.Context, db *localdb.Database) error {
 	if db == nil || db.Client == nil || !personnelWritesEnabled() {
 		return errors.New("恢复复清未获本机写入资格")
 	}
+	// 先验部署公钥与私有签名清单，再要求正式接入运行时。
 	public, err := recleanSignKey(os.Getenv)
 	if err != nil {
 		return err
@@ -73,7 +75,7 @@ func recoverPersonnelPurge(ctx context.Context, db *localdb.Database) error {
 	if err != nil {
 		return err
 	}
-	return runPersonnelRecoverProof(ctx, db, os.Getenv, runtime, proof)
+	return runPersonnelRecoverProof(ctx, db, runtime.withEnv(os.Getenv), proof)
 }
 
 // installedRecleanRuntime 正式部署在此接入库外副本、最新进度和隔离停写门禁。
@@ -94,14 +96,21 @@ func runPersonnelRecover(ctx context.Context, db *localdb.Database, env func(str
 	if err != nil {
 		return err
 	}
-	return runPersonnelRecoverProof(ctx, db, env, runtime, proof)
+	return runPersonnelRecoverProof(ctx, db, runtime.withEnv(env), proof)
+}
+
+// withEnv 只把本次命令的环境读取器附加到运行时，不改变部署实现。
+func (r recleanRuntime) withEnv(env func(string) string) recleanRuntime {
+	r.Env = env
+	return r
 }
 
 // runPersonnelRecoverProof 只装配已验签清单，隔离门禁和进度核验由运行时完成。
-func runPersonnelRecoverProof(ctx context.Context, db *localdb.Database, env func(string) string, runtime recleanRuntime, proof data.RestoreProof) error {
-	if runtime.Journal == nil || runtime.Gate == nil {
+func runPersonnelRecoverProof(ctx context.Context, db *localdb.Database, runtime recleanRuntime, proof data.RestoreProof) error {
+	if runtime.Journal == nil || runtime.Gate == nil || runtime.Env == nil {
 		return errRecleanUnconfigured
 	}
+	// 门禁在进入服务复清前由运行时重新核实。
 	job := service.PersonnelReclean{DB: db.Client, Keys: data.InstalledPersonnelKeys(), At: time.Now().UTC(), Proof: proof, Journal: runtime.Journal,
 		Gate: func(c context.Context) error { return runtime.Gate(c, db) }}
 	return job.Run(ctx)
@@ -192,6 +201,20 @@ func validRecleanUses(tenant int64, rows []recleanUse) bool {
 // recleanFileBody 限制清单位置、类型、权限和大小，读取期间复核文件身份。
 func recleanFileBody(path string) ([]byte, error) {
 	const limit = 1 << 20
+	original, err := recleanRegular(path, limit)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return recleanRead(f, original, limit)
+}
+
+// recleanRegular 校验私有普通文件及大小上限。
+func recleanRegular(path string, limit int64) (os.FileInfo, error) {
 	if path == "" || !filepath.IsAbs(path) {
 		return nil, errors.New("恢复清单路径无效")
 	}
@@ -199,17 +222,17 @@ func recleanFileBody(path string) ([]byte, error) {
 	if err != nil || !original.Mode().IsRegular() || original.Mode().Perm()&0077 != 0 || original.Size() > limit {
 		return nil, errors.New("恢复清单不是私有普通文件")
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
+	return original, nil
+}
+
+// recleanRead 读取期间复核文件身份并限制实际字节数。
+func recleanRead(f *os.File, original os.FileInfo, limit int64) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil || !os.SameFile(info, original) {
 		return nil, errors.New("恢复清单读取期间发生变化")
 	}
 	body, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(body) > limit {
+	if err != nil || int64(len(body)) > limit {
 		return nil, errors.New("恢复清单大小无效")
 	}
 	return body, nil

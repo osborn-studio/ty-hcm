@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -153,7 +152,7 @@ func (f *dueFixture56) addMixed56(t *testing.T) {
 // runDue56 从正式定时入口执行一轮，重复与并发均由调用方决定。
 func (f *dueFixture56) runDue56(t *testing.T) (int, error) {
 	t.Helper()
-	return RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal})
+	return RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal})
 }
 
 // row56 读取当前资料行。
@@ -216,59 +215,68 @@ func TestPER0056ScheduledPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 首次 OPEN/SEALED 前同时启动两个调度方，只允许一次清除事件。
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	results := make(chan error, 2)
-	counts := make(chan int, 2)
-	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			n, err := f.runDue56(t)
-			counts <- n
-			results <- err
-		}()
-	}
-	close(start)
-	wg.Wait()
-	close(results)
-	close(counts)
-	total := 0
-	for err := range results {
-		if err != nil {
-			t.Fatal("首次并发清除失败", err)
-		}
-	}
-	for n := range counts {
-		total += n
-	}
-	if total != 1 || f.journal.stageCount("PURGED") != 1 || f.journal.stageCount("SEALED") != 1 {
-		t.Fatalf("首次并发产生重复清除：done=%d 事件=%+v", total, f.journal.stages)
-	}
+	concurrentFirstPurge56(t, f)
 	f.assertPurged56(t)
 	// 同一轮再次执行只核对既有回执。
 	if again, err := f.runDue56(t); err != nil || again != 0 || f.row56().EraseState != "PURGED" {
 		t.Fatal("重复执行产生第二份清除", again, err)
 	}
 	// 已清除后并发也只回读同一回执，且不吞错误。
-	repeatResults := make(chan error, 2)
+	concurrentRepeatPurge56(t, f)
+	f.assertPurged56(t)
+}
+
+// concurrentFirstPurge56 首次清理前同时进入两个调度方，核对一次封闭和一次清除。
+func concurrentFirstPurge56(t *testing.T, f *dueFixture56) {
+	t.Helper()
+	total, err := concurrentPurgeRuns56(t, f)
+	if err != nil {
+		t.Fatal("首次并发清除失败", err)
+	}
+	// 两个并发方合计只允许一次成功计数和一条 PURGED 回执。
+	if total != 1 || f.journal.stageCount("PURGED") != 1 || f.journal.stageCount("SEALED") != 1 {
+		t.Fatalf("首次并发产生重复清除：done=%d 事件=%+v", total, f.journal.stages)
+	}
+}
+
+// concurrentRepeatPurge56 已清除后并发只回读原回执，并显式检查每个错误。
+func concurrentRepeatPurge56(t *testing.T, f *dueFixture56) {
+	t.Helper()
+	// 已清除后本轮不再产生计数，但每个竞争方都必须返回成功。
+	if _, err := concurrentPurgeRuns56(t, f); err != nil || f.row56().EraseState != "PURGED" {
+		t.Fatal("重复并发回读失败", err)
+	}
+}
+
+// purgeRun56 单次并发调度的计数和错误。
+type purgeRun56 struct {
+	total int
+	err   error
+}
+
+// concurrentPurgeRuns56 共用启动屏障并发执行两轮，返回总计数及首个错误。
+func concurrentPurgeRuns56(t *testing.T, f *dueFixture56) (int, error) {
+	t.Helper()
+	start := make(chan struct{})
+	runs := make(chan purgeRun56, 2)
 	for range 2 {
-		wg.Add(1)
 		go func() {
-			defer wg.Done()
-			_, err := f.runDue56(t)
-			repeatResults <- err
+			<-start
+			// 每轮独立执行，计数和错误分别回传。
+			n, err := f.runDue56(t)
+			runs <- purgeRun56{total: n, err: err}
 		}()
 	}
-	wg.Wait()
-	close(repeatResults)
-	for err := range repeatResults {
-		if err != nil || f.row56().EraseState != "PURGED" {
-			t.Fatal("重复并发回读失败", err)
+	close(start)
+	total, first := 0, error(nil)
+	for range 2 {
+		r := <-runs
+		total += r.total
+		if r.err != nil && first == nil {
+			first = r.err
 		}
 	}
-	f.assertPurged56(t)
+	return total, first
 }
 
 // expired56 入口前按真实计期确认该用途确实到期。
@@ -337,14 +345,14 @@ func TestPER0056ScheduledMixed(t *testing.T) {
 // assertMixedReminder56 次日只在系统内补一条提醒，同日重入仍不重复。
 func assertMixedReminder56(t *testing.T, f *dueFixture56) {
 	t.Helper()
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1), DuePurgeDeps{Journal: f.journal}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal}); err != nil {
 		t.Fatal("次日提醒失败", err)
 	}
 	rows := f.db.HcmPerDelivery.Query().Order(ent.Asc(hcmperdelivery.FieldID)).AllX(f.ctx)
 	if len(rows) != 2 || rows[1].Kind != "MIXED_REMIND" || rows[1].State != "PENDING" {
 		t.Fatal("次日未生成系统内提醒", len(rows))
 	}
-	_, _ = RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.AddDate(0, 0, 1), DuePurgeDeps{Journal: f.journal})
+	_, _ = RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.AddDate(0, 0, 1), Journal: f.journal})
 	if n := f.db.HcmPerDelivery.Query().CountX(f.ctx); n != 2 {
 		t.Fatal("提醒在同日重复登记", n)
 	}

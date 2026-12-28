@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
-	gdirect "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/cleanup"
+	gdirect "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/server"
 )
 

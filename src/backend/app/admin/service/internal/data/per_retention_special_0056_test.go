@@ -13,112 +13,142 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
-// writeSpecial56 用真实密钥簿和用途登记一条合成密文。
-func writeSpecial56(t *testing.T, ctx context.Context, r SecretRepo, use SecretUse, item, value string) SecretRef {
+// specialFixture56 独立隔离库和真实密钥簿，特殊类别测试共用。
+type specialFixture56 struct {
+	ctx context.Context // 系统测试上下文
+	db  *ent.Client     // 隔离库
+	r   SecretRepo      // 已装合成企业密钥
+}
+
+// newSpecial56 按需注册本轮密钥用途。
+func newSpecial56(t *testing.T, items ...string) *specialFixture56 {
 	t.Helper()
-	tx, err := r.DB.Tx(ctx)
+	db, ctx := db19(t)
+	return &specialFixture56{ctx: ctx, db: db, r: repo19(t, db, keys19(items...))}
+}
+
+// write 用真实密钥簿和用途登记一条合成密文。
+func (s *specialFixture56) write(t *testing.T, use SecretUse, item, value string) SecretRef {
+	t.Helper()
+	tx, err := s.r.DB.Tx(s.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	ref, err := r.Write(ctx, tx, SecretWrite{Use: use, Item: item, Kind: kindSpecial56(item), Plain: []byte(value)})
+	ref, err := s.r.Write(s.ctx, tx, SecretWrite{Use: use, Item: item, Kind: specialKind56(item), Plain: []byte(value)})
 	if err != nil || tx.Commit() != nil {
 		t.Fatal("合成特殊密文写入失败", err)
 	}
 	return ref
 }
 
-// kindSpecial56 只有证件号需要证件种类。
-func kindSpecial56(item string) string {
+// specialKind56 只有证件号需要证件种类。
+func specialKind56(item string) string {
 	if item == "ID" {
 		return "PASSPORT"
 	}
 	return ""
 }
 
-// purgeScopeSpecial56 走生产守卫读取一次范围，不提交任何修改。
-func purgeScopeSpecial56(t *testing.T, ctx context.Context, db *ent.Client, ref SecretRef) (per.PurgeScope, error) {
+// guard 走生产守卫读取一次范围，不提交任何修改。
+func (s *specialFixture56) guard(t *testing.T, ref SecretRef) (per.PurgeScope, error) {
 	t.Helper()
-	tx, err := db.Tx(ctx)
+	tx, err := s.db.Tx(s.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	return PurgeGuard(ctx, tx, per.PurgeKey{Tenant: ref.Tenant, ID: ref.ID, UID: ref.UID, Item: ref.Item, Epoch: 0})
+	return PurgeGuard(s.ctx, tx, per.PurgeKey{Tenant: ref.Tenant, ID: ref.ID, UID: ref.UID, Item: ref.Item, Epoch: 0})
+}
+
+// reasonUse 返回一条非人员单的合成说明用途。
+func reasonUse56(scope string) SecretUse {
+	use := use19()
+	use.Case, use.Person, use.Scope = 0, 0, scope
+	return use
+}
+
+// assertScope 核对指定说明用途是否取得清除资格。
+func (s *specialFixture56) assertScope(t *testing.T, scope string, want bool) {
+	t.Helper()
+	ref := s.write(t, reasonUse56(scope), "REASON", "synthetic-reason")
+	got, err := s.guard(t, ref)
+	if (err == nil) != want || want && !got.Certificate {
+		t.Fatal("说明定位结果不符", scope, got, err)
+	}
 }
 
 // TestPER0056ReasonScope 仅证件更正原因与证卡照片核验说明可取得清除资格。
 func TestPER0056ReasonScope(t *testing.T) {
-	db, ctx := db19(t)
-	r := repo19(t, db, keys19("REASON", "REPORT", "ID"))
-	use := use19()
-	use.Case, use.Person = 0, 0
-	use.Scope = "profile:31:ID/reason"
-	ref := writeSpecial56(t, ctx, r, use, "REASON", "synthetic-reason")
-	if scope, err := purgeScopeSpecial56(t, ctx, db, ref); err != nil || !scope.Certificate || !scope.Covers("REASON") {
-		t.Fatal("证件更正原因未定位为可清除", scope, err)
-	}
-	for _, scopeKey := range []string{"profile:31:NAME/reason", "profile:31:PHONE/reason", "entry/proxy"} {
-		use.Scope = scopeKey
-		ref = writeSpecial56(t, ctx, r, use, "REASON", "synthetic-reason")
-		if _, err := purgeScopeSpecial56(t, ctx, db, ref); err == nil {
-			t.Fatal("未定位证卡归属的说明被清除", scopeKey)
-		}
+	s := newSpecial56(t, "REASON", "REPORT", "ID")
+	s.assertScope(t, "profile:31:ID/reason", true)
+	// 姓名、手机、代录原因不能借证件期限清除。
+	for _, scope := range []string{"profile:31:NAME/reason", "profile:31:PHONE/reason", "entry/proxy"} {
+		s.assertScope(t, scope, false)
 	}
 }
 
 // TestPER0056RecognitionReasonScope 照片核验说明沿原照片类别判断，非证卡照片不套证件期限。
 func TestPER0056RecognitionReasonScope(t *testing.T) {
-	db, ctx := db19(t)
-	r := repo19(t, db, keys19("REASON", "ID"))
-	assetUse := use19()
-	assetRef := writeSpecial56(t, ctx, r, assetUse, "ID", "synthetic-id")
-	asset := db.HcmPerAsset.Create().SetTenantID(1).SetSecretID(assetRef.ID).SetCategory("ID_FRONT").SetSeq(1).SetEdition(1).
-		SetFieldSet([]byte(`{}`)).SetFirstAt(time.Now().UTC()).SetSizeBytes(2).SaveX(ctx)
-	rev := db.HcmRevision.Query().Order(ent.Asc("id")).FirstX(ctx)
-	reasonUse := use19()
-	reasonUse.Case, reasonUse.Person, reasonUse.Scope = 4, 0, assetUse.Scope
-	reason := writeSpecial56(t, ctx, r, reasonUse, "REASON", "synthetic-review-reason")
-	db.HcmPerReview.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").SetCommandID(3).
+	s := newSpecial56(t, "REASON", "ID")
+	assetRef := s.write(t, use19(), "ID", "synthetic-id")
+	asset := s.db.HcmPerAsset.Create().SetTenantID(1).SetSecretID(assetRef.ID).SetCategory("ID_FRONT").SetSeq(1).SetEdition(1).
+		SetFieldSet([]byte(`{}`)).SetFirstAt(time.Now().UTC()).SetSizeBytes(2).SaveX(s.ctx)
+	rev := s.db.HcmRevision.Query().Order(ent.Asc("id")).FirstX(s.ctx)
+	use := reasonUse56("case/4/card")
+	reason := s.write(t, use, "REASON", "synthetic-review-reason")
+	// 核验说明引用必须回指到本企业证卡照片。
+	s.db.HcmPerReview.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").SetCommandID(3).
 		SetRevisionID(rev.ID).SetKind("FIELD").SetObjectKey("ID").SetGeneration(1).SetBasisDigest(strings.Repeat("a", 64)).
-		SetSourceKey(fmt.Sprintf("ASSET/%d/1", asset.ID)).SetReasonRef(reason.ID).SetState("COMPLETED").ExecX(ctx)
-	if scope, err := purgeScopeSpecial56(t, ctx, db, reason); err != nil || !scope.Certificate || !scope.Covers("REASON") {
-		t.Fatal("证卡照片核验说明未定位为可清除", scope, err)
+		SetSourceKey(fmt.Sprintf("ASSET/%d/1", asset.ID)).SetReasonRef(reason.ID).SetState("COMPLETED").ExecX(s.ctx)
+	if got, err := s.guard(t, reason); err != nil || !got.Certificate || !got.Covers("REASON") {
+		t.Fatal("证卡照片核验说明未定位为可清除", got, err)
 	}
 	// 同一说明若指向非证卡类别，不能借照片核验取得原件最短期限。
-	asset.Update().SetCategory("OTHER").ExecX(ctx)
-	if _, err := purgeScopeSpecial56(t, ctx, db, reason); err == nil {
+	asset.Update().SetCategory("OTHER").ExecX(s.ctx)
+	if _, err := s.guard(t, reason); err == nil {
 		t.Fatal("非证卡照片说明被清除")
 	}
 }
 
+// reportFixture56 建立一条真实上传尝试和其受控问题报告密文。
+func reportFixture56(t *testing.T, scope string) (*specialFixture56, SecretRef) {
+	t.Helper()
+	s := newSpecial56(t, "REPORT")
+	// 先登记真实命令、上传和报告密文，再由调用方核定位。
+	cmd := s.db.HcmCommand.Create().SetID(3).SetTenantID(1).SetBookID(2).SetActorKey("synthetic").SetActionCode("PER_UPLOAD").
+		SetObjectKey("import").SetRequestKey("upload-report").SetRequestDigest(strings.Repeat("a", 64)).SetTraceID("trace").
+		SetOutcome("COMPLETED").SetResultRef("result").SaveX(s.ctx)
+	upload := s.db.HcmPerUpload.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
+		SetCommandID(cmd.ID).SetRootID(1).SetAttempt(1).SetTargetKey("import").SetFirstAt(time.Now().UTC()).
+		SetDeadline(time.Now().UTC().Add(time.Hour)).SetExpectedDigest(strings.Repeat("a", 64)).SetState("RECEIVING").SaveX(s.ctx)
+	upload.Update().SetRootID(upload.ID).ExecX(s.ctx)
+	if scope == "" {
+		scope = fmt.Sprintf("import/%d/report", upload.ID)
+	}
+	use := use19()
+	use.Case, use.Person, use.Scope = 0, 0, scope
+	return s, s.write(t, use, "REPORT", "synthetic-report")
+}
+
 // TestPER0056ReportScope 预检问题报告须与真实上传及原命令对应才可清除。
 func TestPER0056ReportScope(t *testing.T) {
-	db, ctx := db19(t)
-	r := repo19(t, db, keys19("REPORT"))
-	cmd := db.HcmCommand.Create().SetID(3).SetTenantID(1).SetBookID(2).SetActorKey("synthetic").SetActionCode("PER_UPLOAD").
-		SetObjectKey("import").SetRequestKey("upload-report").SetRequestDigest(strings.Repeat("a", 64)).SetTraceID("trace").
-		SetOutcome("COMPLETED").SetResultRef("result").SaveX(ctx)
-	upload := db.HcmPerUpload.Create().SetTenantID(1).SetBookID(2).SetMemberID(3).SetBindingID(9).SetActorKey("synthetic").
-		SetCommandID(cmd.ID).SetRootID(1).SetAttempt(1).SetTargetKey("import").SetFirstAt(time.Now().UTC()).
-		SetDeadline(time.Now().UTC().Add(time.Hour)).SetExpectedDigest(strings.Repeat("a", 64)).SetState("RECEIVING").SaveX(ctx)
-	upload.Update().SetRootID(upload.ID).ExecX(ctx)
-	use := use19()
-	use.Case, use.Person, use.Scope = 0, 0, fmt.Sprintf("import/%d/report", upload.ID)
-	ref := writeSpecial56(t, ctx, r, use, "REPORT", "synthetic-report")
-	if scope, err := purgeScopeSpecial56(t, ctx, db, ref); err != nil || !scope.Certificate || !scope.Covers("REPORT") {
-		t.Fatal("受控上传问题报告未定位为可清除", scope, err)
+	s, ref := reportFixture56(t, "")
+	if got, err := s.guard(t, ref); err != nil || !got.Certificate || !got.Covers("REPORT") {
+		t.Fatal("受控上传问题报告未定位为可清除", got, err)
 	}
 	// 无对应上传记录的伪作用域和普通报告不能套用该资格。
-	for _, scopeKey := range []string{"import/999999/report", "upload/report"} {
-		use.Scope = scopeKey
-		ref = writeSpecial56(t, ctx, r, use, "REPORT", "synthetic-report")
-		if _, err := purgeScopeSpecial56(t, ctx, db, ref); err == nil {
-			t.Fatal("未定位上传报告的说明被清除", scopeKey)
+	for _, scope := range []string{"import/999999/report", "upload/report"} {
+		// 同命令新伪造报告记录，仍须被上传存在性拒绝。
+		bad := reasonUse56(scope)
+		bad.Case, bad.Person = 0, 0
+		other := s.write(t, bad, "REPORT", "synthetic-report")
+		if _, err := s.guard(t, other); err == nil {
+			t.Fatal("未定位上传报告的说明被清除", scope)
 		}
 	}
 	// 已登记用途仍能按既有检查回到未到期，不因定位规则自身删除。
-	if n := db.HcmPerRetention.Query().Where(u.SecretID(ref.ID)).CountX(ctx); n != 1 {
+	if n := s.db.HcmPerRetention.Query().Where(u.SecretID(ref.ID)).CountX(s.ctx); n != 1 {
 		t.Fatal("报告用途登记缺失")
 	}
 }

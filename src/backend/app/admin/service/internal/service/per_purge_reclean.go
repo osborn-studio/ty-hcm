@@ -31,7 +31,7 @@ func (j PersonnelReclean) Run(ctx context.Context) error {
 	if err := j.Gate(ctx); err != nil {
 		return errors.Join(data.ErrPurgePending, err)
 	}
-	repo := data.PurgeAssemblyWithJournal(j.DB, j.Keys, key.Tenant, j.At, j.Journal)
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: j.DB, Keys: j.Keys, Tenant: key.Tenant, At: j.At, Journal: j.Journal})
 	if repo.Store.Keys == nil {
 		return roles.ErrForbidden
 	}

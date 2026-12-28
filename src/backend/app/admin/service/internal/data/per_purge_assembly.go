@@ -30,6 +30,7 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 	if tx == nil || k.Tenant <= 0 || k.ID <= 0 || k.UID == "" || k.Item == "" || k.Epoch < 0 {
 		return per.PurgeScope{}, errSecret
 	}
+	// 用途与载体都核过才允许进入后续封闭或删除。
 	scope, err := purgeReadScope(ctx, tx, k)
 	if err != nil {
 		if errors.Is(err, ErrPurgePending) {
@@ -37,12 +38,14 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 		}
 		return per.PurgeScope{}, errSecret
 	}
+	// 外置载体只有装配删除器时才允许由本流程查证。
 	if purgeCarrierGuard(ctx, tx, k, allowObjects) != nil {
 		return per.PurgeScope{}, errSecret
 	}
 	if !allowObjects {
 		scope.Size = 0
 	}
+	// 位置和库外副本水位由后续受控步骤补齐。
 	scope.Locations = per.AllPurgeLocations
 	scope.Verified = false
 	return scope, nil
@@ -51,7 +54,7 @@ func purgeGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObjects bo
 // purgeReadScope 只按不可变资料身份读取当前用途和内容归类。
 func purgeReadScope(ctx context.Context, tx *ent.Tx, k per.PurgeKey) (per.PurgeScope, error) {
 	link := SecretLink{Tenant: k.Tenant, ID: k.ID, UID: k.UID, Item: k.Item}
-	scopes, err := readPurgeScopes(ctx, tx, []SecretLink{link}, []int64{k.ID})
+	scopes, err := readPurgeScopes(ctx, tx, []SecretLink{link})
 	if err != nil {
 		return per.PurgeScope{}, errSecret
 	}
@@ -85,24 +88,28 @@ func MixedDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (uint3
 	if tx == nil || source.Tenant <= 0 || source.Book <= 0 {
 		return 0, errSecret
 	}
-	var org uint32
-	var err error
-	if source.Case > 0 {
-		org, err = mixedCaseDepartment(ctx, tx, source)
-	} else if source.Batch > 0 {
-		org, err = mixedBatchDepartment(ctx, tx, source)
-	} else {
-		return 0, errSecret
-	}
+	org, err := mixedOrg(ctx, tx, source)
 	if err != nil {
 		return 0, err
 	}
+	// 第二次调用携带负责人，必须重新核其当前人事办理资格。
 	if source.Leader != 0 {
 		if err = mixedLeaderAllowed(ctx, tx, source); err != nil {
 			return 0, err
 		}
 	}
 	return org, nil
+}
+
+// mixedOrg 只按原单或原批定位原经办部门，不在此判断负责人资格。
+func mixedOrg(ctx context.Context, tx *ent.Tx, source MixedSource) (uint32, error) {
+	if source.Case > 0 {
+		return mixedCaseDepartment(ctx, tx, source)
+	}
+	if source.Batch > 0 {
+		return mixedBatchDepartment(ctx, tx, source)
+	}
+	return 0, errSecret
 }
 
 // mixedCaseDepartment 原单只取当前登记门店，不从人员或请求参数猜测。
@@ -126,6 +133,7 @@ func mixedBatchDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
+	// 批次发起成员只在当前有效期间内才是真实经办来源。
 	member, err := tx.Membership.Query().Where(m.TenantID(uint32(source.Tenant)), m.UserID(uint32(batch.OwnerID)),
 		m.StatusEQ("ACTIVE"), m.DeletedAtIsNil(), m.Or(m.StartAtIsNil(), m.StartAtLTE(at)), m.Or(m.EndAtIsNil(), m.EndAtGT(at))).
 		Select(m.FieldOrgUnitID).Only(ctx)
@@ -135,28 +143,33 @@ func mixedBatchDepartment(ctx context.Context, tx *ent.Tx, source MixedSource) (
 	return *member.OrgUnitID, nil
 }
 
+// PurgeAssemblyOptions 是一个企业清除装配的全部受控输入。
+type PurgeAssemblyOptions struct {
+	DB           *ent.Client    // 当前隔离库
+	Keys         *PersonnelKeys // 企业密钥目录
+	Tenant       int64          // 当前企业
+	At           time.Time      // 本轮判定时点
+	Journal      PurgeJournal   // 快照外连续事件副本
+	AllowObjects bool           // 是否装配外置删除器
+}
+
 // PurgeAssembly 按企业返回未接库外副本的清除依赖，业务只能待处理不得删除。
 func PurgeAssembly(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time) PurgeRepo {
-	return PurgeAssemblyWithJournal(db, keys, tenant, at, nil)
+	return PurgeAssemblyWithOptions(PurgeAssemblyOptions{DB: db, Keys: keys, Tenant: tenant, At: at})
 }
 
-// PurgeAssemblyWithJournal 装配受控库外副本接口，缺失或进度不明时保持待处理。
-func PurgeAssemblyWithJournal(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal) PurgeRepo {
-	return purgeAssembly(db, keys, tenant, at, journal, false)
-}
-
-// PurgeAssemblyWithObjects 为已配置删除器的部署允许外置载体查证，仍须库外副本。
-func PurgeAssemblyWithObjects(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal) PurgeRepo {
-	return purgeAssembly(db, keys, tenant, at, journal, true)
-}
-
-// purgeAssembly 统一构建清除依赖，外置删除器是否装配决定允许的载体范围。
-func purgeAssembly(db *ent.Client, keys *PersonnelKeys, tenant int64, at time.Time, journal PurgeJournal, allowObjects bool) PurgeRepo {
-	ring := keys.Tenant(tenant)
-	if db == nil || ring == nil {
+// PurgeAssemblyWithOptions 装配受控库外副本和可选外置删除器，缺失时保持待处理。
+func PurgeAssemblyWithOptions(opt PurgeAssemblyOptions) PurgeRepo {
+	if opt.DB == nil || opt.Keys == nil {
 		return PurgeRepo{}
 	}
-	clock := RetentionRepo{now: func() time.Time { return at }}
-	store := SecretRepo{DB: db, Keys: ring, Uses: clock.Uses()}
-	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(journal, allowObjects), Record: purgeRecordWith(journal), Journal: journal}
+	ring := opt.Keys.Tenant(opt.Tenant)
+	if ring == nil {
+		return PurgeRepo{}
+	}
+	clock := RetentionRepo{now: func() time.Time { return opt.At }}
+	store := SecretRepo{DB: opt.DB, Keys: ring, Uses: clock.Uses()}
+	// 守卫和记录绑定同一副本接口，未注入时不报成功。
+	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(opt.Journal, opt.AllowObjects),
+		Record: purgeRecordWith(opt.Journal), Journal: opt.Journal}
 }

@@ -46,6 +46,7 @@ func (j *journal56) Append(_ context.Context, _ *ent.Tx, event data.PurgeEvent) 
 	if j.fail || event.Key.Tenant <= 0 || event.Key.ID <= 0 || event.Version <= 0 {
 		return 0, data.ErrPurgePending
 	}
+	// 同一对象按版本登记既有回执，再推进连续水位。
 	byVersion := j.events[event.Key]
 	if byVersion == nil {
 		byVersion = map[int64]bool{}
@@ -91,7 +92,7 @@ func (j *journal56) seed(key per.PurgeKey, versions ...int64) {
 func TestPER0056ScheduledPending(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{}); !errors.Is(err, data.ErrPurgePending) {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt}); !errors.Is(err, data.ErrPurgePending) {
 		t.Fatalf("缺少库外副本仍报非待处理：%v", err)
 	}
 	if row := f.row56(); row.EraseState != "OPEN" || row.EraseEpoch != 0 || f.row56().Cipher == nil {
@@ -104,7 +105,7 @@ func TestPER0056ScheduledJournal(t *testing.T) {
 	f := dueFacts56(t)
 	f.write56(t)
 	journal := newJournal56(1)
-	done, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: journal})
+	done, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal})
 	if err != nil || done == 0 || journal.appends < 2 {
 		t.Fatalf("合成副本未完成清除：%d %v %d", done, err, journal.appends)
 	}
@@ -117,18 +118,18 @@ func TestPER0056ScheduledJournalGap(t *testing.T) {
 	f.write56(t)
 	journal := newJournal56(1)
 	journal.fail = true
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
 		t.Fatalf("副本缺口仍清除或未报待处理：%v", err)
 	}
 	// 已封闭件重试时版本回执缺失也不得擦除。
 	journal = newJournal56(1)
 	f.journal = journal
 	failSecondSecretUpdate(f)
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: journal}); err == nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal}); err == nil {
 		t.Fatal("先建立封闭回执失败")
 	}
 	journal.events = map[per.PurgeKey]map[int64]bool{}
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt.Add(time.Second), DuePurgeDeps{Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt.Add(time.Second), Journal: journal}); !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil {
 		t.Fatalf("回执缺失仍清除：%v", err)
 	}
 }
@@ -159,7 +160,7 @@ func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 	row := f.row56()
 	f.journal.seed(per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, row.Version)
 	storage := &storage56{}
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal, Objects: storage}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err != nil {
 		t.Fatalf("删除中查证失败：%v", err)
 	}
 	if storage.probes != 1 || f.row56().EraseState != "PURGED" || f.row56().ObjectKey != nil {
@@ -193,6 +194,7 @@ func TestPER0056ScheduledMixedRevokedHR(t *testing.T) {
 		f.write56(t)
 		f.addMixed56(t)
 		f.grantLeader56(t)
+		// 先登记合法负责人，再单独施加一种失效条件。
 		change(f)
 		if _, err := f.runDue56(t); err == nil || f.db.HcmPerDelivery.Query().CountX(f.ctx) != 0 {
 			t.Fatalf("失效负责人仍接办：%v", err)
@@ -214,10 +216,12 @@ func TestPER0056MixedBatchInactive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// 有效成员只能命中唯一原经办部门。
 	org, err := data.MixedDepartment(f.ctx, tx, data.MixedSource{Tenant: 1, Book: 2, Batch: 3, At: purgeDueAt})
 	if err != nil || org != 1 {
 		t.Fatal("有效批次成员未定位部门", org, err)
 	}
+	// 成员失效后不得继续作为原批来源。
 	f.db.Membership.UpdateOneID(7).SetStatus("DISABLED").ExecX(f.ctx)
 	if _, err := data.MixedDepartment(f.ctx, tx, data.MixedSource{Tenant: 1, Book: 2, Batch: 3, At: purgeDueAt}); err == nil {
 		t.Fatal("失效批次成员仍解析部门")
@@ -234,7 +238,7 @@ func TestPER0056ScheduledSkipsArchive(t *testing.T) {
 	f.db.HcmPerArchiveMap.Create().SetTenantID(1).SetObjectKind("MIXED").SetRowID(f.ref.ID).SetEdition(1).
 		SetFieldCode("ASSET").SetOriginalDigest(digest56("archive")).SetProofRef("archive-proof").SetState("MOVED").SetCommandID(1).
 		SetSecretID(f.ref.ID).ExecX(f.ctx)
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal}); err != nil {
 		t.Fatalf("定时任务触碰旧迁出件：%v", err)
 	}
 	if row := f.row56(); row.EraseState != "SEALED" || row.EraseEpoch != 0 {
@@ -249,7 +253,7 @@ func TestPER0056ScheduledDeletingAlert(t *testing.T) {
 	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("DELETING").SetEraseEpoch(1).ClearCipher().
 		SetObjectKey("synthetic-external").ExecX(f.ctx)
 	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(time.Now().UTC()).ExecX(f.ctx)
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, purgeDueAt, DuePurgeDeps{Journal: f.journal}); !errors.Is(err, ErrPurgeStorage) {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal}); !errors.Is(err, ErrPurgeStorage) {
 		t.Fatalf("删除中无删除器未明确报警：%v", err)
 	}
 	if row := f.row56(); row.EraseState != "DELETING" || row.ObjectKey == nil {

@@ -81,31 +81,47 @@ func (p *purgeTxn) releaseUnlessHeld() {
 
 // load 行号、企业、用途、不可变编号和代次必须同时一致。
 func (p *purgeTxn) load(ctx context.Context) error {
-	k := p.key
-	scope, err := p.repo.Guard(ctx, p.Tx, k)
+	if err := p.loadScope(ctx); err != nil {
+		return err
+	}
+	if err := p.loadRow(ctx); err != nil {
+		return err
+	}
+	// 迁出映射和库外回执都通过后才允许继续。
+	if err := p.bindArchive(ctx); err != nil {
+		return err
+	}
+	return p.verifyJournal(ctx)
+}
+
+// loadScope 只读取守卫核定范围，待处理错误保持原语义。
+func (p *purgeTxn) loadScope(ctx context.Context) error {
+	scope, err := p.repo.Guard(ctx, p.Tx, p.key)
 	if err != nil {
 		if errors.Is(err, ErrPurgePending) {
 			return err
 		}
 		return errSecret
 	}
-	if !scope.Covers(k.Item) {
+	if !scope.Covers(p.key.Item) {
 		return errSecret
 	}
 	p.scope = scope
+	return nil
+}
+
+// loadRow 锁住原行并加载版本、摘要和定位，不加载密文、标记或人员资料。
+func (p *purgeTxn) loadRow(ctx context.Context) error {
+	k := p.key
 	row, err := p.HcmPerSecret.Query().Where(s.ID(k.ID), s.TenantID(k.Tenant), s.UID(k.UID), s.Item(k.Item),
-		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID, s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).
-		ForUpdate().Only(ctx)
+		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID,
+		s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).ForUpdate().Only(ctx)
 	if err != nil || row.Version <= 0 {
 		return errSecret
 	}
-	// 不加载待清除的密文、匹配标记或任何人员资料。
 	p.row = row
 	p.now = time.Now().UTC()
-	if err = p.bindArchive(ctx); err != nil {
-		return err
-	}
-	return p.verifyJournal(ctx)
+	return nil
 }
 
 // verifyJournal 已封闭或已清除版本必须有库外连续副本回执，否则保持待处理。

@@ -78,6 +78,7 @@ func (s PurgeService) run(ctx context.Context, k per.PurgeKey) error {
 		return errPurge
 	}
 	result := errPurge
+	// 整个准备、发送与回执阶段都由同一会话锁覆盖。
 	err := s.WithLock(ctx, k, func(held context.Context) error {
 		order, e := s.Store.Prepare(held, k)
 		if e != nil || order.Key != k {
@@ -90,9 +91,10 @@ func (s PurgeService) run(ctx context.Context, k per.PurgeKey) error {
 			result = nil
 			return nil
 		}
-		// 回调结束前完成查证和登记。
-		result = s.execute(held, order)
-		return result
+		// 回调结束前完成查证和登记，结果与错误一并回传。
+		result = s.execute(held, order) // 同锁内完成查证与回执
+		// 回调返回后不再持有新授权，调用方仅读取本次结果。
+		return result // 仅交回本次结果
 	})
 	return errors.Join(err, result)
 }

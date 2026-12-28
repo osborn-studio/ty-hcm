@@ -232,25 +232,38 @@ func (j *batchJournal56) Confirm(context.Context, *ent.Tx, per.PurgeKey, int64) 
 // TestPER0056ManyUsesBatch 同一原件超过 16 份用途仍需分批复制撤用清单并完成封闭。
 func TestPER0056ManyUsesBatch(t *testing.T) {
 	f := fixture56(t)
-	db, ctx := f.repo.Store.DB, f.ctx
 	const extra = 24
+	addManyUses56(t, f, extra)
+	journal := &batchJournal56{}
+	f.repo.Record = purgeRecordWith(journal)
+	key, err := f.repo.Seal(f.ctx, f.q.Ref)
+	if err != nil || key.Epoch != 1 || !f.hasCipher() {
+		t.Fatal("多份用途无法封闭", key, err)
+	}
+	assertManyUses56(t, f, journal, extra)
+}
+
+// addManyUses56 在同一合成原件上追加独立用途，覆盖超过单批上限的边界。
+func addManyUses56(t *testing.T, f *trial56, extra int) {
+	t.Helper()
+	db, ctx := f.repo.Store.DB, f.ctx
 	for i := 0; i < extra; i++ {
 		tx, err := db.Tx(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
+		// 每份用途使用独立用途键，不能互相覆盖。
 		use := use19()
 		use.Scope = fmt.Sprintf("case/4/many-%d", i)
 		if err := use.retain(ctx, tx, f.q.Ref.ID, time.Now().UTC()); err != nil || tx.Commit() != nil {
 			t.Fatal("登记额外用途失败", i, err)
 		}
 	}
-	journal := &batchJournal56{}
-	f.repo.Record = purgeRecordWith(journal)
-	key, err := f.repo.Seal(ctx, f.q.Ref)
-	if err != nil || key.Epoch != 1 || !f.hasCipher() {
-		t.Fatal("多份用途无法封闭", key, err)
-	}
+}
+
+// assertManyUses56 断言撤用清单已分批复制且原用途全部关闭。
+func assertManyUses56(t *testing.T, f *trial56, journal *batchJournal56, extra int) {
+	t.Helper()
 	total, batches := 0, 0
 	for _, event := range journal.events {
 		if event.Stage == "SEALED" {
@@ -261,7 +274,8 @@ func TestPER0056ManyUsesBatch(t *testing.T) {
 	if batches < 2 || total != extra+1 {
 		t.Fatalf("撤用清单未分批复制：batches=%d total=%d", batches, total)
 	}
-	if n := db.HcmPerRetention.Query().Where(u.SecretID(f.q.Ref.ID), u.State("OPEN")).CountX(ctx); n != 0 {
+	// 事件复制完成后不得残留开放用途。
+	if n := f.repo.Store.DB.HcmPerRetention.Query().Where(u.SecretID(f.q.Ref.ID), u.State("OPEN")).CountX(f.ctx); n != 0 {
 		t.Fatalf("仍有未关闭用途 %d", n)
 	}
 }

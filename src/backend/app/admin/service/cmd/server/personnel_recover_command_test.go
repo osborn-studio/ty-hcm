@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -40,6 +39,7 @@ func writeRecleanFile(t *testing.T, path string, proof recleanProof, priv ed2551
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 清单只交给本机当前用户读写。
 	if err = os.WriteFile(path, body, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestPersonnelRecleanOptions(t *testing.T) {
 	}
 }
 
-// TestPersonnelRecleanInput 清单必须由部署公钥验签，未知字段、清单自报公钥和篡改均拒绝。
+// TestPersonnelRecleanInput 清单必须由部署公钥验签并回读同一内容。
 func TestPersonnelRecleanInput(t *testing.T) {
 	pub, priv := recleanTestKey(t)
 	path := filepath.Join(t.TempDir(), "reclean.json")
@@ -72,75 +72,96 @@ func TestPersonnelRecleanInput(t *testing.T) {
 	if err != nil || got.Through != 9 || got.Seal.Key.UID != "synthetic-uid" || got.Seal.Version != 2 || got.Receipt.Version != 3 || len(got.Seal.Revoked) != 1 {
 		t.Fatal("签名恢复清单读取错误", got, err)
 	}
-	// 未知字段和清单自报公钥都不能借 JSON 兼容绕过。
-	var raw map[string]any
-	body, _ := os.ReadFile(path)
-	if json.Unmarshal(body, &raw) != nil {
-		t.Fatal("读取测试清单失败")
-	}
+}
+
+// TestPersonnelRecleanInputUnknown 拒绝未知字段和清单自报公钥。
+func TestPersonnelRecleanInputUnknown(t *testing.T) {
+	pub, priv := recleanTestKey(t)
+	path := filepath.Join(t.TempDir(), "reclean.json")
+	proof := recleanProofSample()
+	writeRecleanFile(t, path, proof, priv)
+	// 未知顶层字段不能被兼容解析忽略。
+	raw := readRecleanJSON56(t, path)
 	raw["unknown"] = true
-	if err = os.WriteFile(path, mustJSON(t, raw), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = readPersonnelRecleanProof(path, pub); err == nil {
+	writeRecleanJSON56(t, path, raw)
+	if _, err := readPersonnelRecleanProof(path, pub); err == nil {
 		t.Fatal("未知清单字段被接受")
 	}
+	// 公钥只能来自部署侧，清单不能自报。
 	writeRecleanFile(t, path, proof, priv)
-	fileRaw := map[string]any{}
-	body, _ = os.ReadFile(path)
-	if json.Unmarshal(body, &fileRaw) != nil {
-		t.Fatal("读取测试清单失败")
-	}
-	fileRaw["publicKey"] = base64.StdEncoding.EncodeToString(pub)
-	if err = os.WriteFile(path, mustJSON(t, fileRaw), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = readPersonnelRecleanProof(path, pub); err == nil {
+	raw = readRecleanJSON56(t, path)
+	raw["publicKey"] = base64.StdEncoding.EncodeToString(pub)
+	writeRecleanJSON56(t, path, raw)
+	if _, err := readPersonnelRecleanProof(path, pub); err == nil {
 		t.Fatal("清单自报公钥被接受")
 	}
+}
+
+// TestPersonnelRecleanInputSignature 验证错误公钥、缺失公钥和非私有文件权限均拒绝。
+func TestPersonnelRecleanInputSignature(t *testing.T) {
+	pub, priv := recleanTestKey(t)
+	path := filepath.Join(t.TempDir(), "reclean.json")
+	writeRecleanFile(t, path, recleanProofSample(), priv)
 	// 换一把部署公钥必须拒绝原签名。
-	writeRecleanFile(t, path, proof, priv)
 	other, _ := recleanTestKey(t)
-	if _, err = readPersonnelRecleanProof(path, other); err == nil {
+	if _, err := readPersonnelRecleanProof(path, other); err == nil {
 		t.Fatal("错签发公钥仍被接受")
 	}
-	if _, err = readPersonnelRecleanProof(path, nil); err == nil {
+	if _, err := readPersonnelRecleanProof(path, nil); err == nil {
 		t.Fatal("缺少部署公钥仍被接受")
 	}
-	if err = os.Chmod(path, 0644); err != nil {
+	// 权限过宽的文件不得作为私有清单读取。
+	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = readPersonnelRecleanProof(path, pub); err == nil {
+	if _, err := readPersonnelRecleanProof(path, pub); err == nil {
 		t.Fatal("非私有清单被接受")
 	}
 }
 
-// mustJSON 只用于测试清单改写。
-func mustJSON(t *testing.T, v any) []byte {
+// readRecleanJSON56 只供测试改写顶层 JSON 字段。
+func readRecleanJSON56(t *testing.T, path string) map[string]any {
 	t.Helper()
-	body, err := json.Marshal(v)
+	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return body
+	var raw map[string]any
+	if json.Unmarshal(body, &raw) != nil {
+		t.Fatal("读取测试清单失败")
+	}
+	return raw
+}
+
+// writeRecleanJSON56 以私有权限写回测试清单。
+func writeRecleanJSON56(t *testing.T, path string, raw map[string]any) {
+	t.Helper()
+	body, err := json.Marshal(raw)
+	if err != nil || os.WriteFile(path, body, 0600) != nil {
+		t.Fatal("写回测试清单失败", err)
+	}
+}
+
+// singleEnv 构造只返回一个固定键值的部署环境。
+func singleEnv(key, value string) func(string) string {
+	return func(name string) string {
+		if name == key {
+			return value
+		}
+		return ""
+	}
 }
 
 // TestPersonnelRecleanDeployKey 签发公钥只接受部署侧严格 Base64 的 Ed25519 公钥。
 func TestPersonnelRecleanDeployKey(t *testing.T) {
 	pub, _ := recleanTestKey(t)
-	env := func(v string) func(string) string {
-		return func(k string) string {
-			if k == "PLAT_PER_SIGN_KEY" {
-				return v
-			}
-			return ""
-		}
-	}
-	if got, err := recleanSignKey(env(base64.StdEncoding.EncodeToString(pub))); err != nil || string(got) != string(pub) {
+	env := singleEnv("PLAT_PER_SIGN_KEY", base64.StdEncoding.EncodeToString(pub))
+	if got, err := recleanSignKey(env); err != nil || string(got) != string(pub) {
 		t.Fatal("部署公钥读取失败", err)
 	}
+	// 空值、非 Base64 和长度不符均拒绝。
 	for _, raw := range []string{"", "not-base64", base64.StdEncoding.EncodeToString([]byte("short")), base64.StdEncoding.EncodeToString(make([]byte, 31))} {
-		if _, err := recleanSignKey(env(raw)); err == nil {
+		if _, err := recleanSignKey(singleEnv("PLAT_PER_SIGN_KEY", raw)); err == nil {
 			t.Fatal("无效部署公钥被接受", raw)
 		}
 	}
@@ -152,20 +173,14 @@ func TestPersonnelRecleanIsolationOnly(t *testing.T) {
 	if err := db.Prepare(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	env := func(v string) func(string) string {
-		return func(k string) string {
-			if k == "PLAT_PER_RECOVERY_ISOLATED" {
-				return v
-			}
-			return ""
-		}
-	}
-	if err := personnelRecleanGate(env(""), t.Context(), db); err == nil {
+	// 没有部署声明或声明为空时不得放行。
+	if err := personnelRecleanGate(singleEnv("PLAT_PER_RECOVERY_ISOLATED", ""), t.Context(), db); err == nil {
 		t.Fatal("未声明隔离仍放行")
 	}
 	if err := personnelRecleanGate(func(string) string { return "" }, t.Context(), db); err == nil {
 		t.Fatal("缺少隔离声明仍放行")
 	}
+	// 空隔离库才可通过底层检查。
 	if err := db.CheckRecoveryIsolation(t.Context()); err != nil {
 		t.Fatal("空隔离库被误判", err)
 	}
@@ -177,16 +192,16 @@ func TestPersonnelRecleanIsolationActive(t *testing.T) {
 	if err := db.Prepare(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	env := func(string) string { return "1" }
 	tx, err := db.Client.Tx(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// 保持一个未结束事务，随后门禁必须拒绝。
 	if _, err = tx.Client().HcmBook.Query().Count(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err = personnelRecleanGate(env, t.Context(), db); err == nil {
+	if err = personnelRecleanGate(func(string) string { return "1" }, t.Context(), db); err == nil {
 		t.Fatal("存在活动事务仍放行恢复复清")
 	}
 }
@@ -199,6 +214,7 @@ func TestPersonnelRecleanGate(t *testing.T) {
 		t.Fatal("写入关闭时仍执行恢复复清")
 	}
 	enablePersonnelWrites(t)
+	// 写开关打开但缺少签名清单仍拒绝。
 	if err := recoverPersonnelPurge(t.Context(), db); err == nil {
 		t.Fatal("缺少清单仍执行恢复复清")
 	}
@@ -213,8 +229,25 @@ func TestPersonnelRecleanUnconfigured(t *testing.T) {
 	writeRecleanFile(t, path, recleanProofSample(), priv)
 	t.Setenv("PLAT_PER_RECOVERY_FILE", path)
 	t.Setenv("PLAT_PER_SIGN_KEY", base64.StdEncoding.EncodeToString(pub))
+	// 签名有效但运行时未接入时仍必须拒绝。
 	if err := recoverPersonnelPurge(t.Context(), db); err == nil {
 		t.Fatal("未接入库外副本仍执行恢复复清")
+	}
+}
+
+// recoverTestEnv 提供签名清单、部署公钥和隔离声明。
+func recoverTestEnv(path string, public ed25519.PublicKey) func(string) string {
+	return func(key string) string {
+		switch key {
+		case "PLAT_PER_RECOVERY_FILE":
+			return path
+		case "PLAT_PER_SIGN_KEY":
+			return base64.StdEncoding.EncodeToString(public)
+		case "PLAT_PER_RECOVERY_ISOLATED":
+			return "1"
+		default:
+			return ""
+		}
 	}
 }
 
@@ -225,22 +258,11 @@ func TestPersonnelRecleanGateCall(t *testing.T) {
 	pub, priv := recleanTestKey(t)
 	path := filepath.Join(t.TempDir(), "reclean.json")
 	writeRecleanFile(t, path, recleanProofSample(), priv)
-	env := func(k string) string {
-		switch k {
-		case "PLAT_PER_RECOVERY_FILE":
-			return path
-		case "PLAT_PER_SIGN_KEY":
-			return base64.StdEncoding.EncodeToString(pub)
-		case "PLAT_PER_RECOVERY_ISOLATED":
-			return "1"
-		default:
-			return ""
-		}
-	}
 	called := false
 	gate := func(context.Context, *localdb.Database) error { called = true; return data.ErrPurgePending }
 	runtime := recleanRuntime{Journal: &recleanJournalTest{}, Gate: gate}
-	if err := runPersonnelRecover(t.Context(), db, env, runtime); !strings.Contains("资料清除待处理", data.ErrPurgePending.Error()) || !called || err == nil {
+	// 门禁拒绝时必须在进入复清服务前结束。
+	if err := runPersonnelRecover(t.Context(), db, recoverTestEnv(path, pub), runtime); !called || err == nil {
 		t.Fatal("隔离门禁失败仍继续复清", err, called)
 	}
 }

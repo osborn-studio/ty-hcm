@@ -57,29 +57,46 @@ func (j *journalServer56) Confirm(_ context.Context, _ *ent.Tx, key per.PurgeKey
 	return nil
 }
 
-// TestPER0056FormalHTTPScheduledCleanup 经 HTTP 正式入职、未到岗终止并推进三十天后清除证卡密文。
-func TestPER0056FormalHTTPScheduledCleanup(t *testing.T) {
+// cleanup56 一次经 HTTP 终止的合成入职及清除前证卡快照。
+type cleanup56 struct {
+	x       *formal0037
+	a       *registeredExecution
+	assets  []*ent.HcmPerAsset
+	markers int
+}
+
+// newCleanup56 走完正式入职、通知和未到岗终止，记录待清除证卡。
+func newCleanup56(t *testing.T) *cleanup56 {
+	t.Helper()
 	x, a := approved0043(t)
-	before := x.db.Client.HcmPerAsset.Query().Where(as.CategoryIn("ID_BOTH", "BANK_CARD")).AllX(x.ctx)
-	markers := x.db.Client.HcmPerSecret.Query().Where(s.MarkerNotNil()).CountX(x.ctx)
-	if len(before) < 2 {
-		t.Fatalf("正式入职未产生证卡原件 %d", len(before))
+	assets := x.db.Client.HcmPerAsset.Query().Where(as.CategoryIn("ID_BOTH", "BANK_CARD")).AllX(x.ctx)
+	if len(assets) < 2 {
+		t.Fatalf("正式入职未产生证卡原件 %d", len(assets))
 	}
+	// 终止前记录不可逆标记数量，清除不得误删保留标记。
+	markers := x.db.Client.HcmPerSecret.Query().Where(s.MarkerNotNil()).CountX(x.ctx)
 	q := cancel0017(a.ready, "NO_SHOW")
 	q["reason"] = "本人已明确告知门店不会来入职"
 	out := approvalConfirm(t, a.officer, q)
 	if out["execution"] != "TERMINATED" || x.db.Client.HcmPerDocket.GetX(x.ctx, a.docket.ID).Stage != "CANCELLED" {
 		t.Fatal("HTTP 未到岗终止未完成")
 	}
-	// 按正式终止日期推进 31 天，再由定时入口清除。
-	day, err := time.Parse(time.DateOnly, x.today0037())
+	return &cleanup56{x: x, a: a, assets: assets, markers: markers}
+}
+
+// TestPER0056FormalHTTPScheduledCleanup 经 HTTP 正式入职、未到岗终止并推进三十天后清除证卡密文。
+func TestPER0056FormalHTTPScheduledCleanup(t *testing.T) {
+	c := newCleanup56(t)
+	day, err := time.Parse(time.DateOnly, c.x.today0037())
 	if err != nil {
 		t.Fatal(err)
 	}
-	x.choose0037(t, day.AddDate(0, 0, 31).Format(time.DateOnly))
-	at := time.Now().Add(time.Duration(x.offset.Load())).UTC()
+	// 按正式终止日期推进 31 天，再由定时入口清除。
+	c.x.choose0037(t, day.AddDate(0, 0, 31).Format(time.DateOnly))
+	at := time.Now().Add(time.Duration(c.x.offset.Load())).UTC()
 	journal := newJournalServer56()
-	done, err := service.RunDuePurgesWith(x.ctx, x.db.Client, x.keys, at, service.DuePurgeDeps{Journal: journal})
+	done, err := service.RunDuePurgesWith(c.x.ctx, c.x.db.Client, c.x.keys,
+		service.DuePurgeDeps{At: at, Journal: journal})
 	if done == 0 {
 		t.Fatalf("正式定时清除未执行：%d %v", done, err)
 	}
@@ -87,18 +104,26 @@ func TestPER0056FormalHTTPScheduledCleanup(t *testing.T) {
 	if err != nil && !errors.Is(err, data.ErrPurgePending) {
 		t.Fatalf("正式定时清除返回非待处理错误：%v", err)
 	}
-	db := x.db.Client
-	for _, asset := range before {
+	c.assertPurged(t, journal)
+}
+
+// assertPurged 核对证卡载体、不可逆标记和原单历史均符合清除结果。
+func (c *cleanup56) assertPurged(t *testing.T, journal *journalServer56) {
+	t.Helper()
+	db := c.x.db.Client
+	// 载体状态与历史归属用数据库条件核对，避免扫描指针误判。
+	for _, asset := range c.assets {
 		purged := db.HcmPerSecret.Query().Where(s.ID(asset.SecretID), s.EraseState("PURGED"), s.PurgedAtNotNil(),
-			s.CipherIsNil(), s.ObjectKeyIsNil()).CountX(x.ctx)
+			s.CipherIsNil(), s.ObjectKeyIsNil()).CountX(c.x.ctx)
 		if purged != 1 {
 			t.Fatalf("证卡载体未按到期清除：%d", asset.ID)
 		}
 	}
-	if got := db.HcmPerSecret.Query().Where(s.MarkerNotNil()).CountX(x.ctx); markers == 0 || got != markers {
-		t.Fatalf("不可逆标记数量改变：%d %d", markers, got)
+	// 保留标记与原单、修订历史必须仍在。
+	if got := db.HcmPerSecret.Query().Where(s.MarkerNotNil()).CountX(c.x.ctx); c.markers == 0 || got != c.markers {
+		t.Fatalf("不可逆标记数量改变：%d %d", c.markers, got)
 	}
-	if !db.HcmPerDocket.Query().Where().ExistX(x.ctx) || !db.HcmRevision.Query().Where().ExistX(x.ctx) {
+	if !db.HcmPerDocket.Query().Where().ExistX(c.x.ctx) || !db.HcmRevision.Query().Where().ExistX(c.x.ctx) {
 		t.Fatal("清除误删原单或修订历史")
 	}
 	if len(journal.events) == 0 {

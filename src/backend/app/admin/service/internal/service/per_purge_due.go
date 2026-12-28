@@ -23,8 +23,9 @@ const purgeDuePage = 100
 // purgeDuePages 单轮每阶段最多翻页数，避免一次触发占用整轮预算。
 const purgeDuePages = 5
 
-// DuePurgeDeps 是调度方注入的库外副本、删除器和混件部门来源；缺失时不得假报成功。
+// DuePurgeDeps 是调度方注入的时点、库外副本、删除器和混件部门来源；缺失时不得假报成功。
 type DuePurgeDeps struct {
+	At         time.Time                                                        // 本轮判定时点
 	Journal    data.PurgeJournal                                                // 快照外连续事件副本
 	Objects    PurgeStorage                                                     // 外置删除与查证器
 	Department func(context.Context, *ent.Tx, data.MixedSource) (uint32, error) // 混件接办部门资格
@@ -33,17 +34,18 @@ type DuePurgeDeps struct {
 // RunDuePurges 定时入口：先重试已封闭待清除，再按锁内重算封闭到期用途，最后接办混件。
 // 只扫描已登记密钥的企业；未登记密钥时不构造依赖，也不动任何资料。
 func RunDuePurges(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, at time.Time) (int, error) {
-	return RunDuePurgesWith(ctx, db, keys, at, DuePurgeDeps{})
+	return RunDuePurgesWith(ctx, db, keys, DuePurgeDeps{At: at})
 }
 
 // RunDuePurgesWith 允许受控部署注入库外副本和删除器；未注入时按待处理停止。
-func RunDuePurgesWith(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, at time.Time, deps DuePurgeDeps) (int, error) {
-	if db == nil || keys == nil || at.IsZero() {
+func RunDuePurgesWith(ctx context.Context, db *ent.Client, keys *data.PersonnelKeys, deps DuePurgeDeps) (int, error) {
+	if db == nil || keys == nil || deps.At.IsZero() {
 		return 0, roles.ErrInvalid
 	}
 	done, failure := 0, error(nil)
 	for _, tenant := range keys.Tenants() {
-		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: at, deps: deps})
+		// 每个企业独立构造本轮依赖，不共享半成品状态。
+		count, err := runTenantPurge(ctx, tenantPurge{db: db, keys: keys, tenant: tenant, at: deps.At, deps: deps})
 		done += count
 		// 单企业失败不影响其余企业，首个失败由调用方记录后留待下一轮。
 		if err != nil && failure == nil {
@@ -64,13 +66,12 @@ type tenantPurge struct {
 
 // runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
 func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
-	repo := data.PurgeAssemblyWithJournal(in.db, in.keys, in.tenant, in.at, in.deps.Journal)
-	if in.deps.Objects != nil {
-		repo = data.PurgeAssemblyWithObjects(in.db, in.keys, in.tenant, in.at, in.deps.Journal)
-	}
+	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: in.db, Keys: in.keys, Tenant: in.tenant,
+		At: in.at, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil})
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
+	// 同一轮清除、混件共用一份已核依赖和时点。
 	task := purgeDue{repo: repo, at: in.at}
 	task.svc = PurgeService{Store: repo, Objects: in.deps.Objects, WithLock: directLock}
 	department := in.deps.Department
@@ -81,6 +82,7 @@ func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
 	sealed, first := task.retry(ctx, in.tenant)
 	opens, second := task.open(ctx, in.tenant)
 	mixed, third := task.closed(ctx, in.tenant)
+	// 各阶段独立汇总，任一失败仍返回已处理数量。
 	return sealed + opens + mixed, errors.Join(first, second, third)
 }
 
@@ -103,16 +105,16 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 	after := int64(0)
 	for page := 0; page < purgeDuePages; page++ {
 		// 已封闭或删除中件按行号续页；旧系统迁出件和零代件不进入定时任务。
-		rows, err := p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseStateIn("SEALED", "DELETING"),
-			s.EraseEpochGT(0), s.IDGT(after)).Order(ent.Asc(s.FieldID)).
-			Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch, s.FieldEraseState).Limit(purgeDuePage).All(ctx)
+		rows, err := p.retryRows(ctx, tenant, after)
 		if err != nil {
 			return done, err
 		}
+		// 迁出件和零代件在进入重试前排除。
 		rows, err = p.skipArchive(ctx, tenant, rows)
 		if err != nil {
 			return done, err
 		}
+		// 每页逐件执行并对账，下一页沿用原始行号游标。
 		count, first := p.retryPage(ctx, tenant, rows)
 		done, failure = done+count, errors.Join(failure, first)
 		if len(rows) < purgeDuePage {
@@ -123,11 +125,33 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 	return done, failure
 }
 
+// retryRows 取本页待重试对象，旧迁出件和零代件在查询条件中已排除。
+func (p purgeDue) retryRows(ctx context.Context, tenant, after int64) ([]*ent.HcmPerSecret, error) {
+	return p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseStateIn("SEALED", "DELETING"),
+		s.EraseEpochGT(0), s.IDGT(after)).Order(ent.Asc(s.FieldID)).
+		Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch, s.FieldEraseState).Limit(purgeDuePage).All(ctx)
+}
+
 // skipArchive 排除有旧系统迁出凭据的原件，交给独立迁出删除者处理。
 func (p purgeDue) skipArchive(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) ([]*ent.HcmPerSecret, error) {
 	if len(rows) == 0 {
 		return rows, nil
 	}
+	drop, err := p.archiveSet(ctx, tenant, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*ent.HcmPerSecret, 0, len(rows))
+	for _, row := range rows {
+		if !drop[row.ID] {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// archiveSet 批量读取本页旧迁出映射，避免逐件查询。
+func (p purgeDue) archiveSet(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (map[int64]bool, error) {
 	ids := make([]int64, len(rows))
 	for i, row := range rows {
 		ids[i] = row.ID
@@ -140,25 +164,21 @@ func (p purgeDue) skipArchive(ctx context.Context, tenant int64, rows []*ent.Hcm
 	for _, id := range archived {
 		drop[id] = true
 	}
-	out := make([]*ent.HcmPerSecret, 0, len(rows))
-	for _, row := range rows {
-		if !drop[row.ID] {
-			out = append(out, row)
-		}
-	}
-	return out, nil
+	return drop, nil
 }
 
 // retryPage 每份已封闭件单独执行；删除中无删除器时明确报警，不静默跳过。
 func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (int, error) {
 	done, failure := 0, error(nil)
 	for _, row := range rows {
+		// 删除中且未配置删除器时必须明确报警，不能静默跳过。
 		if row.EraseState == "DELETING" && p.svc.Objects == nil {
 			if failure == nil {
 				failure = fmt.Errorf("重试清除 %d: %w", row.ID, ErrPurgeStorage)
 			}
 			continue
 		}
+		// 每份按原对象版本单独执行，失败只记首个错误。
 		key := per.PurgeKey{Tenant: tenant, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: row.EraseEpoch}
 		if err := p.svc.Run(ctx, key); err != nil {
 			if failure == nil {
