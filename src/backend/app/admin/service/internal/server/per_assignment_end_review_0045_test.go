@@ -12,19 +12,28 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperiodlock"
 	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
-	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // endLaterSetup45 建一份自然止日晚于首次提交日的兼岗并在次日后停在第 2 天。
 func endLaterSetup45(t *testing.T) (*formalMove7, string) {
 	t.Helper()
-	return endLaterWithCatalog45(t, moveCatalog7, false)
+	return endLaterWithCatalog45(t, moveCatalog7, false, nil)
 }
 
-// endLaterWithCatalog45 允许撤回等独立动作进入同一正式提前结束场景。
-func endLaterWithCatalog45(t *testing.T, extend func([]object) []object, withdraw bool) (*formalMove7, string) {
+// endLockSetup45 在第 0 天正式核准锁，再建立跨日在途提前结束场景。
+func endLockSetup45(t *testing.T) (*formalMove7, string) {
+	t.Helper()
+	configure := func(a *formalMove7) { a.lock45(t, a.date7(3), a.date7(5), a.lockActivation45(t, a.date7(3))) }
+	return endLaterWithCatalog45(t, moveCatalog7, false, configure)
+}
+
+// endLaterWithCatalog45 允许撤回和锁配置等独立动作进入同一正式提前结束场景。
+func endLaterWithCatalog45(t *testing.T, extend func([]object) []object, withdraw bool, configure func(*formalMove7)) (*formalMove7, string) {
 	t.Helper()
 	a := beginMoveWithCatalog45(t, formalApplicant0037{}, extend)
+	if configure != nil {
+		configure(a)
+	}
 	if withdraw {
 		a.grant7(t, a.reader, "secondment_withdraw", "a")
 	}
@@ -77,7 +86,7 @@ func endWithdrawCatalog45(items []object) []object {
 
 // TestPER0045FormalEndWithdrawLater 撤回后跨日重提保留首次提交日，末日已过仍可恢复原审批。
 func TestPER0045FormalEndWithdrawLater(t *testing.T) {
-	a, segment := endLaterWithCatalog45(t, endWithdrawCatalog45, true)
+	a, segment := endLaterWithCatalog45(t, endWithdrawCatalog45, true, nil)
 	draft := a.reader.call(t, postEnd45, a.end45(segment, a.date7(4)), 200)
 	a.advance7(t, 3)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
@@ -319,11 +328,8 @@ func (a *formalMove7) assertConfigLock45(t *testing.T, code string) {
 
 // TestPER0045FormalEndLockConfig 锁期经正式配置入口发布并在启用后阻断提前结束执行。
 func TestPER0045FormalEndLockConfig(t *testing.T) {
-	a, segment := endLaterSetup45(t)
+	a, segment := endLockSetup45(t)
 	// 锁期先在无在办原单时经真实配置核准，启用日落在在途审批期间。
-	a.grant7(t, a.reader, per.ConfigLoad, "a")
-	a.grant7(t, a.checker, per.ConfigConfirm, "a")
-	a.lock45(t, a.date7(3), a.date7(5), a.lockActivation45(t, a.date7(3)))
 	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(4)))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	a.advance7(t, 4)
