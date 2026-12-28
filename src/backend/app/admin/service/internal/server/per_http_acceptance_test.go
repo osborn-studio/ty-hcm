@@ -189,6 +189,9 @@ func visible0070(t *testing.T, a *approvalEnv, user *fixture, q object) any {
 // TestPER0070Entries 跳过前两组与第九批，剩余入口按同一张表逐一核验。
 func TestPER0070Entries(t *testing.T) { batch0070(t, other0070(t, false)) }
 
+// TestPER0070Imports 同版导入和启用名单最后单列核对。
+func TestPER0070Imports(t *testing.T) { batch0070(t, other0070(t, true)) }
+
 // other0070 与已核组互斥；新路由没有请求样本时禁止默认通过。
 func other0070(t *testing.T, imports bool) map[string]acceptanceSpec {
 	raw, err := os.ReadFile("testdata/per_0070.json")
