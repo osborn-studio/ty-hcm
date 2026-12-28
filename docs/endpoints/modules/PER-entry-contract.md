@@ -420,13 +420,15 @@ TestPER0057FormalIntake、TestPER0058FormalRetransmit、TestPER0059SameNameReord
 
 ### 存量批次、草稿与回查
 
-TestPER0018LegacyImport、TestPER0018SavedReceipt、TestPER0018DraftEdges。
+TestPER0018LegacyImport、TestPER0018SavedReceipt、TestPER0018DraftEdges、TestPER0035DeleteDraftHTTP。
+
+**删除入职草稿**。对已有的未发首稿，向 `drafts/void` 传原来源及修订、当前版本、`requestId` 和 `confirm=true`，无需取消原因。过版、已发、已开户或送审后返回 409。删除清空个人字段、解除原稿材料引用，提交后清理独占文件。保留操作日志，同号重试可继续清理。原经办按原号读到的 `VOID` 仅是作废回执，`data` 为 null，`materials` 为空数组，不能再发单。
 
 | 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
 | --- | --- | --- | --- | --- | --- |
 | `ReadLegacyReceipt` | `/admin/v1/enterprise-personnel-legacy/receipt` POST | [PersonnelLegacyQuery](#msg-personnellegacyquery) → [PersonnelLegacyReceipt](#msg-personnellegacyreceipt) | 原操作者、原账及原动作权限 | `{"operation":"CreatePersonnelDraft","draft":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","origin":"MANUAL","requestId":"r"}}` | 403 `PER_FORBIDDEN` |
-| `ReadPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/read` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 旧稿当前查看权 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"}` | 403 `PER_FORBIDDEN` |
-| `VoidPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/void` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原稿可丢弃且有撤销权 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r","confirm":true}` | 403 `PER_FORBIDDEN` |
+| `ReadPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/read` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 旧稿当前查看权，删除后只返回 VOID 回执 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"}` | 403 `PER_FORBIDDEN` |
+| `VoidPersonnelDraft` | `/admin/v1/enterprise-personnel/drafts/void` POST | [PersonnelDraftRequest](#msg-personneldraftrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 当前经办持本店入职办理权限，只能删除未发单、未开户的首稿 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r","confirm":true}` | 403 `PER_FORBIDDEN` |
 | `UploadPersonnelMaterial` | `/admin/v1/enterprise-personnel/drafts/upload` POST | [PersonnelUploadRequest](#msg-personneluploadrequest) → [PersonnelDraftReply](#msg-personneldraftreply) | 原稿材料上传权及可办状态 | `{"target":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1","requestId":"r"},"content":"eA=="}` | 403 `PER_FORBIDDEN` |
 | `DownloadPersonnelMaterial` | `/admin/v1/enterprise-personnel/drafts/download` POST | [PersonnelDownloadRequest](#msg-personneldownloadrequest) → [PersonnelMaterialBody](#msg-personnelmaterialbody) | 当前原件下载权及有效用途 | `{"target":{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","revisionId":"1","revisionNo":"1","expectedVersion":"1"},"material":{}}` | 403 `PER_FORBIDDEN` |
 | `PersonnelImportTemplate` | `/admin/v1/enterprise-personnel/imports/template` POST | [PersonnelImportTemplateRequest](#msg-personnelimporttemplaterequest) → [PersonnelImportFileReply](#msg-personnelimportfilereply) | 原模板下载权限，切换后勿开新批 | `{}` | 403 `PER_FORBIDDEN` |

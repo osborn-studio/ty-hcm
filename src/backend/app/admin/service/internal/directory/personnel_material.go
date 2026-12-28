@@ -12,10 +12,11 @@ import (
 
 // entryFiles 只在单次请求内流转，重放不再插入新文件。
 type entryFiles struct {
-	staged   *perstore.MaterialObject // 本次临时对象
-	request  *api.PersonnelMaterial   // 申请回读的原件
-	selected perstore.MaterialObject  // 服务端取得的内部定位信息
-	linked   bool                     // 本次临时对象写入了新引用
+	retired  []perstore.MaterialObject // 作废确认提交后可删除的独占对象
+	staged   *perstore.MaterialObject  // 本次临时对象
+	request  *api.PersonnelMaterial    // 申请回读的原件
+	selected perstore.MaterialObject   // 服务端取得的内部定位信息
+	linked   bool                      // 本次临时对象写入了新引用
 }
 
 // AttachEntry 校验人员和材料独立许可后才允许接收原件。
@@ -94,6 +95,13 @@ func (e *entrySession) replyWithFiles(action string, visible bool) (*api.Personn
 	out, err := e.runEntry(action)
 	if err != nil {
 		return nil, err
+	}
+	// 删除与按原号重放都从已核实的修订定位文件，不依赖前端上传或下载权限。
+	if action == "VOID" {
+		return out, e.retireDraft(out.RevisionId)
+	}
+	if out.State == "VOID" {
+		return out, nil
 	}
 	// 引用信息只交给获权的材料经办人。
 	if visible {
