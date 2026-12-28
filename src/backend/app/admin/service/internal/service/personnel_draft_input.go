@@ -32,26 +32,56 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 		return false
 	}
 	var a, b map[string]any
+	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(standard, &b) != nil {
+		return false
+	}
+	// 严格比对默认省略规则，仅到岗亲验允许显式 match=false。
+	return reflect.DeepEqual(a, b) || arrivalExplicitFalse(in, raw)
+}
+
+// arrivalExplicitFalse 只放行到岗亲验显式 false 布尔字段，其他入口保持原严格比对。
+func arrivalExplicitFalse(in proto.Message, raw []byte) bool {
+	// 只有亲验消息需要提交 match=false，其余入口不增加放行面。
+	if _, ok := in.(*api.PersonnelArrivalInspect); !ok {
+		return false
+	}
+	standard, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(in)
+	if err != nil {
+		return false
+	}
+	var a, b map[string]any
 	return json.Unmarshal(raw, &a) == nil && json.Unmarshal(standard, &b) == nil && reflect.DeepEqual(a, b)
 }
 
 // validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
 func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
+	// 来源三类标识必填且不能为空。
 	if q == nil || q.SourceKey == "" || q.SourceVersion == "" || q.ObjectId == "" {
 		return false
 	}
-	hasRevision := q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
+	// 新建稿不得预填修订版本，且只能人工来源。
 	if action == "CREATE" {
-		return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+		return validDraftCreate(q)
 	}
-	// 非新建动作不再接收来源类型。
-	if !hasRevision || q.Origin != "" {
+	// 非新建动作必须齐备原修订字段且不再传来源类型。
+	if !validDraftRevision(q) {
 		return false
 	}
 	if action == "SAVE" {
 		return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
 	}
 	return validDraftTarget(q, action)
+}
+
+// validDraftCreate 新建稿只接受人工来源、明确请求号和原始字段。
+func validDraftCreate(q *api.PersonnelDraftRequest) bool {
+	return q.Origin == "MANUAL" && q.RequestId != "" && validEntryFields(q) &&
+		q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == ""
+}
+
+// validDraftRevision 非新建动作必须带齐修订编号、修订代次和页面版本。
+func validDraftRevision(q *api.PersonnelDraftRequest) bool {
+	return q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != "" && q.Origin == ""
 }
 
 // validDraftTarget 文件、读取和作废不得夹带业务字段。

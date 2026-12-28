@@ -63,6 +63,7 @@ func arrivalFollowupActions66() map[string]map[string]string {
 		"PersonnelArrival": {
 			"report": "ReportPersonnelArrival", "inspect": "InspectPersonnelArrival",
 			"message": "RecordPersonnelArrivalMessage", "detail": "ReadPersonnelArrival",
+			"objection": "RecordPersonnelArrivalObjection", "verify": "VerifyPersonnelArrival",
 		},
 		"PersonnelFollowup": {
 			"detail": "ReadPersonnelFollowups", "close": "ClosePersonnelFollowup", "correct": "CorrectPersonnelFollowup",
@@ -159,7 +160,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 32 || len(perRoutesIndex(extra)) != 32 {
+	if len(extra) != 34 || len(perRoutesIndex(extra)) != 34 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

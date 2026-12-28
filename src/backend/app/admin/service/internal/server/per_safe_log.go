@@ -47,10 +47,12 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-fields/history":       path.Base(admin.OperationPersonnelFieldsFieldHistory),
 	"/admin/v1/enterprise-personnel-fields/notices":       path.Base(admin.OperationPersonnelFieldsFieldNotices),
 	// 到岗事实与消息来源只按固定动作名记录，正文永不进入日志。
-	"/admin/v1/enterprise-personnel-arrival/report":  path.Base(admin.OperationPersonnelArrivalReportPersonnelArrival),
-	"/admin/v1/enterprise-personnel-arrival/inspect": path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
-	"/admin/v1/enterprise-personnel-arrival/message": path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
-	"/admin/v1/enterprise-personnel-arrival/detail":  path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/report":    path.Base(admin.OperationPersonnelArrivalReportPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/inspect":   path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/message":   path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
+	"/admin/v1/enterprise-personnel-arrival/objection": path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalObjection),
+	"/admin/v1/enterprise-personnel-arrival/verify":    path.Base(admin.OperationPersonnelArrivalVerifyPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/detail":    path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
 	// 交接事项只按固定方法名记录，事项依据和办理内容永不进入日志。
 	"/admin/v1/enterprise-personnel-followup/detail":  path.Base(admin.OperationPersonnelFollowupReadPersonnelFollowups),
 	"/admin/v1/enterprise-personnel-followup/close":   path.Base(admin.OperationPersonnelFollowupClosePersonnelFollowup),

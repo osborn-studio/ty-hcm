@@ -33,10 +33,12 @@ var allowedActions = map[string]struct{}{
 	// 当面激活的三个入口只记录固定方法名。
 	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},
 	// 到岗、亲验与消息待核各自独立动作，不记录证件或来源正文。
-	"ReportPersonnelArrival":        {},
-	"InspectPersonnelArrival":       {},
-	"RecordPersonnelArrivalMessage": {},
-	"ReadPersonnelArrival":          {},
+	"ReportPersonnelArrival":          {},
+	"InspectPersonnelArrival":         {},
+	"RecordPersonnelArrivalMessage":   {},
+	"RecordPersonnelArrivalObjection": {},
+	"VerifyPersonnelArrival":          {},
+	"ReadPersonnelArrival":            {},
 	// 交接事项查看、办结、更正与人工核对只登记静态方法名。
 	"ReadPersonnelFollowups":          {},
 	"ClosePersonnelFollowup":          {},

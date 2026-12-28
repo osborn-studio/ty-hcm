@@ -18,7 +18,6 @@ import (
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
-	"strconv"
 	"time"
 )
 
@@ -118,7 +117,7 @@ func (r *reissueRepo) actual(f *ReissueScope, rows []*ent.HcmPerArrival) error {
 		}
 	}
 	// 核查首次报到来源，后继亲验不能代替实际凭据。
-	src, err := strconv.ParseInt(first.ProofRef, 10, 64)
+	src, err := arrivalSource(first.ProofRef, first.ID)
 	if err != nil {
 		return roles.ErrConflict
 	}

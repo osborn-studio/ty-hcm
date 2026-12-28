@@ -2,6 +2,7 @@
 package service
 
 import (
+	"strings"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/per"
@@ -237,4 +238,18 @@ func (v ArrivalCase) canResume(a ArrivalGrant) bool {
 	default:
 		return false
 	}
+}
+
+// arrivalSource 兼容旧数字来源与服务端受控引用，受控引用以原事实编号作正向依据。
+func arrivalSource(proofRef string, fallback int64) (int64, error) {
+	id, err := per.RecordID(proofRef)
+	// 旧历史数字来源直接沿用。
+	if err == nil {
+		return id, nil
+	}
+	// 新服务端受控引用不是数字，但不能当作无效来源。
+	if strings.HasPrefix(proofRef, "arr:") && fallback > 0 {
+		return fallback, nil
+	}
+	return 0, err
 }

@@ -3663,6 +3663,14 @@ export interface PersonnelArrival {
   RecordPersonnelArrivalMessage(
     request: hcmservicev1_PersonnelArrivalMessage,
   ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+  RecordPersonnelArrivalObjection(
+    request: hcmservicev1_PersonnelArrivalObjection,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
+  // 对消息来源追加核实或失效事实，不改原消息行。
+  VerifyPersonnelArrival(
+    request: hcmservicev1_PersonnelArrivalVerify,
+  ): Promise<hcmservicev1_PersonnelArrivalReceipt>;
   // 回读本原单已登记的报到、消息和亲验事实。
   ReadPersonnelArrival(
     request: hcmservicev1_PersonnelArrivalDetailRequest,
@@ -3697,6 +3705,22 @@ export function createPersonnelArrivalClient(
         method: 'RecordPersonnelArrivalMessage',
       }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
     },
+    RecordPersonnelArrivalObjection(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/objection`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'RecordPersonnelArrivalObjection',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
+    VerifyPersonnelArrival(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/verify`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'VerifyPersonnelArrival',
+      }) as Promise<hcmservicev1_PersonnelArrivalReceipt>;
+    },
     ReadPersonnelArrival(request) {
       const path = `/admin/v1/enterprise-personnel-arrival/detail`;
       const body = JSON.stringify(request);
@@ -3722,10 +3746,12 @@ export type hcmservicev1_PersonnelArrivalReceipt = {
   arrivalId: string | undefined;
   edition: string | undefined;
   kind: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
   state: string | undefined;
 };
 
-// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
 export type hcmservicev1_PersonnelArrivalInspect = {
   arrivalId: string | undefined;
   caseId: string | undefined;
@@ -3733,6 +3759,7 @@ export type hcmservicev1_PersonnelArrivalInspect = {
   match: boolean | undefined;
   originalSeen: boolean | undefined;
   personSeen: boolean | undefined;
+  reason: string | undefined;
   requestId: string | undefined;
 };
 
@@ -3745,27 +3772,56 @@ export type hcmservicev1_PersonnelArrivalMessage = {
   sourceRef: string | undefined;
 };
 
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+export type hcmservicev1_PersonnelArrivalObjection = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+export type hcmservicev1_PersonnelArrivalVerify = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
 // 回读当前原单上已登记的报到、消息和亲验事实。
 export type hcmservicev1_PersonnelArrivalDetailRequest = {
   caseId: string | undefined;
 };
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 export type hcmservicev1_PersonnelArrivalDetailReply = {
   actualDay: string | undefined;
+  blockDigest: string | undefined;
   caseId: string | undefined;
   checkState: string | undefined;
+  executionState: string | undefined;
   facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
+  issue: string | undefined;
+  lockBasis: string | undefined;
   state: string | undefined;
 };
 
-// 单条事实只含编号、类别、版本和业务日。
+// 单条事实只含编号、类别、版本、业务日和受控结果。
 export type hcmservicev1_PersonnelArrivalFact = {
+  actor: string | undefined;
   actualDay: string | undefined;
   edition: string | undefined;
   id: string | undefined;
   inspected: boolean | undefined;
   kind: string | undefined;
+  reason: string | undefined;
+  recordedAt: string | undefined;
+  reference: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
