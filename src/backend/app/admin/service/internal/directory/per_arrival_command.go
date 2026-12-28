@@ -488,7 +488,7 @@ func (v *ArrivalWork) inspect(in *api.PersonnelArrivalInspect, q arrivalRequest)
 		return out, err
 	}
 	// 新请求才检查单据是否仍开放并核对原报到。
-	if err := v.open(); err != nil {
+	if err := v.open(); err != nil && !v.supplementVisit() {
 		return nil, err
 	}
 	// 新请求才追加亲验事实。
@@ -505,21 +505,25 @@ func (v *ArrivalWork) newInspect(req flow.Request, q arrivalRequest) (*api.Perso
 	if err != nil {
 		return nil, err
 	}
-	if err = v.replaceLostVisit(report, cmd); err != nil {
+	return v.saveInspection(report, cmd, replay)
+}
+
+// saveInspection 重放只回原事实，不重记审核或查验受阻。
+func (v *ArrivalWork) saveInspection(report *ent.HcmPerArrival, cmd *ent.HcmCommand, replay bool) (*api.PersonnelArrivalReceipt, error) {
+	if err := v.replaceLostVisit(report, cmd); err != nil {
 		return nil, err
 	}
 	row, err := v.append(v.visit(report, cmd))
 	if err != nil {
 		return nil, err
 	}
-	// 重放只回原事实，不再写审计。
 	if !replay {
+		if err = v.inspectDateLock(row, cmd); err != nil {
+			return nil, err
+		}
 		err = v.trace(cmd, row, "")
 	}
-	if err != nil {
-		return nil, err
-	}
-	return v.receipt(row, "INSPECTED"), nil
+	return v.receipt(row, "INSPECTED"), err
 }
 
 // message 每条消息只记来源待核和消息所指日，重放先查原受理，新请求才判开放。

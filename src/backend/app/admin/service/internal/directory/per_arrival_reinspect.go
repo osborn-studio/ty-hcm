@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	attempt "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
@@ -27,6 +28,7 @@ func (v *ArrivalWork) replaceLostVisit(report *ent.HcmPerArrival, cmd *ent.HcmCo
 	if err != nil {
 		return err
 	}
+	// 连续改期按当前指令日判断是否还需要改期提请权。
 	signer := flow.Actor{MemberID: uint32(old.MemberID), BindingID: old.BindingID, PersonKey: old.ActorKey}
 	ins, err := t.Tx.HcmPerInstruction.Query().Where(instruction.TenantID(d.TenantID), instruction.BookID(d.BookID),
 		instruction.ExecutionID(v.exec.execution.ID), instruction.SealedAtIsNil()).Only(t.ctx)
@@ -48,7 +50,6 @@ func (v *ArrivalWork) invalidateVisit(old *ent.HcmPerArrival, cmd *ent.HcmComman
 	if err != nil || used {
 		return err
 	}
-	return t.Tx.HcmPerArrivalCheck.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCaseID(d.CaseID).
-		SetTryKey(orgDigest(d.RevisionID, old.ID, cmd.ID)).SetArrivalID(*old.PriorID).SetInspectionID(old.ID).SetEntryExecID(v.exec.execution.ID).
-		SetEdition(1).SetState("INVALID").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now).Exec(t.ctx)
+	a := dateAttempt{report: *old.PriorID, visit: old.ID}
+	return a.invalidate(t, &data.RescheduleRoot{Doc: d, Exec: v.exec.execution}, cmd)
 }
