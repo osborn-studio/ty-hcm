@@ -58,6 +58,23 @@ func checkOtherTenants22(t *testing.T, w *RecognitionWorker) {
 	}
 }
 
+// TestPER0022WorkerMaterialsRecheck 服务执行期间缺钥必须在返回时归为密钥报警，而非普通失败。
+func TestPER0022WorkerMaterialsRecheck(t *testing.T) {
+	full := materialsStore22(t, 1, materialsItems22...)
+	partial := materialsStore22(t, 1, materialsWithout22("READING")...)
+	var calls atomic.Int32
+	w := &RecognitionWorker{Materials: func(int64) data.SecretRepo {
+		if calls.Add(1) == 1 {
+			return full
+		}
+		return partial
+	}}
+	err := w.runJob(t.Context(), tenantJob22(1))
+	if !errors.Is(err, errRecognitionMaterials) || calls.Load() != 2 {
+		t.Fatalf("执行期间缺钥未重新核对: err=%v calls=%d", err, calls.Load())
+	}
+}
+
 // TestPER0022WorkerMaterialsAlarm 同一企业每轮只报一次固定分类，被拦下的任务不影响后续任务，其他失败不报警。
 func TestPER0022WorkerMaterialsAlarm(t *testing.T) {
 	base := materialsWorker22(t, "READING")
