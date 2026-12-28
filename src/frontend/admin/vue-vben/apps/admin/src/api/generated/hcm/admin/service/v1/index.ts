@@ -4000,6 +4000,7 @@ export type hcmservicev1_PersonnelArrivalDetailReply = {
   issue: string | undefined;
   lockBasis: string | undefined;
   state: string | undefined;
+  version: string | undefined;
 };
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。

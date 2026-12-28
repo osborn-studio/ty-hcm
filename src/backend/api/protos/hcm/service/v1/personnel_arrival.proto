@@ -78,6 +78,7 @@ message PersonnelArrivalDetailReply {
   string issue = 7;                       // 执行受阻原因类别
   string lock_basis = 8;                  // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
   string block_digest = 9;                // 受阻证据摘要
+  string version = 10;                    // 原单当前办理版本，报到和查验请求回传 expectedVersion
 }
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。

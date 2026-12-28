@@ -215,7 +215,7 @@
 | `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
 | `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留。核实属实仍挡未入职，属实异议仍挡确认到岗，独立终止须另核受阻、处置权和出勤交接 |
 | `/admin/v1/enterprise-personnel-arrival/notices` | 按 `caseId` 查询当前经办绑定收到的到岗异议提示，非现经办或失权返回 403 | 仅 `caseId` 和最近 100 条提示的 `changedAt[]`，UTC 倒序，无说明原文 |
-| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
+| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `version`（原单当前办理版本，每次写入前回读并传给 `expectedVersion`）、`state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
 
 - 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
 - 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；亲验覆盖此前登记的消息和后来补报的同日消息，不再重复追加。亲验后新收到且所指日不同的消息，须先核实才能确认到岗或独立终止。

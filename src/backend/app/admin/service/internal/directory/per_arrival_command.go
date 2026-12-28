@@ -932,7 +932,7 @@ func (v *ArrivalWork) detail() (*api.PersonnelArrivalDetailReply, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &api.PersonnelArrivalDetailReply{CaseId: fmt.Sprint(d.CaseID)}
+	out := &api.PersonnelArrivalDetailReply{CaseId: fmt.Sprint(d.CaseID), Version: fmt.Sprint(d.Version)}
 	// 每条事实按当前读取权限解封说明原文。
 	for _, row := range rows {
 		item := arrivalFactReply(row)

@@ -7510,6 +7510,8 @@ components:
                     type: string
                 blockDigest:
                     type: string
+                version:
+                    type: string
             description: 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
         PersonnelArrivalDetailRequest:
             type: object

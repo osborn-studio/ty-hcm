@@ -588,6 +588,7 @@ type PersonnelArrivalDetailReply struct {
 	Issue          string                  `protobuf:"bytes,7,opt,name=issue,proto3" json:"issue,omitempty"`                                         // 执行受阻原因类别
 	LockBasis      string                  `protobuf:"bytes,8,opt,name=lock_basis,json=lockBasis,proto3" json:"lock_basis,omitempty"`                // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
 	BlockDigest    string                  `protobuf:"bytes,9,opt,name=block_digest,json=blockDigest,proto3" json:"block_digest,omitempty"`          // 受阻证据摘要
+	Version        string                  `protobuf:"bytes,10,opt,name=version,proto3" json:"version,omitempty"`                                    // 原单当前办理版本，报到和查验请求回传 expectedVersion
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -681,6 +682,13 @@ func (x *PersonnelArrivalDetailReply) GetLockBasis() string {
 func (x *PersonnelArrivalDetailReply) GetBlockDigest() string {
 	if x != nil {
 		return x.BlockDigest
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetVersion() string {
+	if x != nil {
+		return x.Version
 	}
 	return ""
 }
@@ -924,7 +932,7 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x06 \x01(\tR\trequestId\"8\n" +
 	"\x1dPersonnelArrivalDetailRequest\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xc9\x02\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xe3\x02\n" +
 	"\x1bPersonnelArrivalDetailReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1d\n" +
@@ -937,7 +945,9 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\x05issue\x18\a \x01(\tR\x05issue\x12\x1d\n" +
 	"\n" +
 	"lock_basis\x18\b \x01(\tR\tlockBasis\x12!\n" +
-	"\fblock_digest\x18\t \x01(\tR\vblockDigest\"\xb9\x02\n" +
+	"\fblock_digest\x18\t \x01(\tR\vblockDigest\x12\x18\n" +
+	"\aversion\x18\n" +
+	" \x01(\tR\aversion\"\xb9\x02\n" +
 	"\x14PersonnelArrivalFact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
