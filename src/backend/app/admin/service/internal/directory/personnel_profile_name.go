@@ -107,7 +107,13 @@ func (in nameRefreshInput) profileNameGroup(d *ent.HcmPerDocket) (nameRefreshSta
 			return st, ErrConflict
 		}
 	}
-	return st, nil
+	// 原核对人失去全部资格也要重派，不能只比较候选摘要。
+	if !st.changed {
+		dispatch := data.NameDispatch{Docket: d, Set: st.set, At: in.at}
+		ok, checkErr := CurrentNameReviewers(in.ticket.ctx, in.ticket.Tx, dispatch, rows)
+		st.changed, err = !ok, checkErr
+	}
+	return st, err
 }
 
 // profileNamesReady 全组逐个核清且仍在原代才允许批准。
