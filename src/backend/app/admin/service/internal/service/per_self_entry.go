@@ -175,7 +175,7 @@ func (r selfSubmitRun) input() SelfInput {
 
 // finish 记录已提交版本，回执只返回本单号和当前步骤。
 func (r selfSubmitRun) finish(row *ent.HcmCommand) (*api.MyEntryReceipt, error) {
-	docket, err := r.tx.HcmPerDocket.Get(r.ctx, r.entry.Row.ID)
+	docket, err := r.entry.AuditChange(r.ctx, r.tx, row)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +614,7 @@ type selfAnswerRun struct {
 
 // execute 先复用原请求，再核对版本并调用公共回应判定。
 func (r selfAnswerRun) execute() (*api.MyEntryAnswerReply, error) {
-	_, replay, err := r.command()
+	row, replay, err := r.command()
 	if err != nil {
 		return nil, err
 	}
@@ -627,7 +627,7 @@ func (r selfAnswerRun) execute() (*api.MyEntryAnswerReply, error) {
 	if err = r.respond(); err != nil {
 		return nil, err
 	}
-	return r.reply()
+	return r.reply(row)
 }
 
 // command 同一请求号先回读已受理结论，避免重发再追加证据。
@@ -660,8 +660,8 @@ func (r selfAnswerRun) respond() error {
 }
 
 // reply 返回回应后的当前版本和状态。
-func (r selfAnswerRun) reply() (*api.MyEntryAnswerReply, error) {
-	docket, err := r.tx.HcmPerDocket.Get(r.ctx, r.entry.Row.ID)
+func (r selfAnswerRun) reply(row *ent.HcmCommand) (*api.MyEntryAnswerReply, error) {
+	docket, err := r.entry.AuditChange(r.ctx, r.tx, row)
 	if err != nil {
 		return nil, err
 	}

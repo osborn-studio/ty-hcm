@@ -63,7 +63,10 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 	if err = load.fill(&f); err != nil {
 		return EntryFacts{}, err
 	}
-	return f, nil
+	if action == "DETAIL" {
+		err = e.LogDetail(ctx, tx, f.Values, f.Reasons)
+	}
+	return f, err
 }
 
 // selfFactsLoad 在同一锁内事务装配本人可见事实。
