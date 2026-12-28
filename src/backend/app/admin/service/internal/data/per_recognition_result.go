@@ -98,6 +98,10 @@ func (t *recognitionTx) viewed(ctx context.Context, l per.PhotoLease) bool {
 
 // Finish 只用锁内现值比对，过期、撤权、过版和已核实的结果全部丢弃。
 func (r RecognitionRepo) Finish(ctx context.Context, l per.PhotoLease, o per.Observation) (per.PhotoHint, error) {
+	// 取图后用途密钥变化时，必须在比对原值和回写之前停止。
+	if r.materials(l.Job) != nil {
+		return per.PhotoHint{}, errSecret
+	}
 	t, err := r.open(ctx, l.Job, "FINISH")
 	if err != nil {
 		return per.PhotoHint{}, errSecret
