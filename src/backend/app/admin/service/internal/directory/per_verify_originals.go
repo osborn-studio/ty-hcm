@@ -158,6 +158,10 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 		return err == nil && w.attachmentPermit(fields)
 	}
 	field := per.OriginalField(category)
+	// 本人填写的待到岗证件照按到岗执行权读取，其他阶段不得沿用。
+	if d.Stage == "ARRIVAL" && per.IdentityCategory(category) {
+		return t.arrivalIdentityPermit(category, field)
+	}
 	if (t.verificationStep(d) == "VERIFY" || per.IdentityCategory(category)) && t.verifyFieldPermit(t.me, field, verifyItemPurpose(field), "VERIFY") {
 		return true
 	}
@@ -171,4 +175,23 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	}
 	_, ok := w.WitnessRight()
 	return ok && (field == "identity.photo" || field == "bank.photo")
+}
+
+// arrivalIdentityPermit 待执行且没有改期在审时，按到岗职责开放本单证件照。
+func (t *approvalTicket) arrivalIdentityPermit(category, field string) bool {
+	doc, exec := t.owners.docket, t.execution
+	if doc.Stage != "ARRIVAL" || exec == nil || exec.State != "READY" {
+		return false
+	}
+	// 改期审批中的原链接失效，不能用原执行代继续读取。
+	pending, err := t.Tx.HcmPerDocket.Query().Where(d.TenantID(doc.TenantID), d.BookID(doc.BookID), d.RootCaseID(doc.CaseID),
+		d.Kind("ENTRY_DATE"), d.StageIn("SUBMIT", "PENDING", "APPROVING")).Exist(t.ctx)
+	if err != nil || pending {
+		return false
+	}
+	// 原件字段与实际执行动作在同一账套、门店和用途下核验。
+	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(t.me.MembershipID), At: t.Now,
+		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "execute", State: "READY", Actor: t.me.Person, Maker: t.body.Owner, Node: "execute", Flow: "confirm",
+		Objects: []string{t.body.Object}, Fields: map[string]string{field: verifyItemPurpose(field)}}
+	return per.IdentityCategory(category) && t.storePermit(t.me, q, t.body.Store)
 }
