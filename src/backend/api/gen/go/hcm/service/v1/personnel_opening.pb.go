@@ -23,14 +23,16 @@ const (
 
 // 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
 type OpeningRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ObjectId      string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
-	TemplateKey   string                 `protobuf:"bytes,2,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
-	RequestId     string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Content       []byte                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
-	Snapshot      string                 `protobuf:"bytes,5,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	GroupId       string                 `protobuf:"bytes,6,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	Decision      string                 `protobuf:"bytes,7,opt,name=decision,proto3" json:"decision,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ObjectId    string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
+	TemplateKey string                 `protobuf:"bytes,2,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
+	RequestId   string                 `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Content     []byte                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	Snapshot    string                 `protobuf:"bytes,5,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	GroupId     string                 `protobuf:"bytes,6,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Decision    string                 `protobuf:"bytes,7,opt,name=decision,proto3" json:"decision,omitempty"`
+	// 整组退回时填写，由独立核对人说明原因。
+	ReturnReason  string `protobuf:"bytes,8,opt,name=return_reason,json=returnReason,proto3" json:"return_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -114,6 +116,13 @@ func (x *OpeningRequest) GetDecision() string {
 	return ""
 }
 
+func (x *OpeningRequest) GetReturnReason() string {
+	if x != nil {
+		return x.ReturnReason
+	}
+	return ""
+}
+
 // 回执只返回当前状态、组号和版本凭据。
 type OpeningReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -179,7 +188,7 @@ var File_hcm_service_v1_personnel_opening_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_opening_proto_rawDesc = "" +
 	"\n" +
-	"&hcm/service/v1/personnel_opening.proto\x12\x0ehcm.service.v1\"\xdc\x01\n" +
+	"&hcm/service/v1/personnel_opening.proto\x12\x0ehcm.service.v1\"\x81\x02\n" +
 	"\x0eOpeningRequest\x12\x1b\n" +
 	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12!\n" +
 	"\ftemplate_key\x18\x02 \x01(\tR\vtemplateKey\x12\x1d\n" +
@@ -188,7 +197,8 @@ const file_hcm_service_v1_personnel_opening_proto_rawDesc = "" +
 	"\acontent\x18\x04 \x01(\fR\acontent\x12\x1a\n" +
 	"\bsnapshot\x18\x05 \x01(\tR\bsnapshot\x12\x19\n" +
 	"\bgroup_id\x18\x06 \x01(\tR\agroupId\x12\x1a\n" +
-	"\bdecision\x18\a \x01(\tR\bdecision\"[\n" +
+	"\bdecision\x18\a \x01(\tR\bdecision\x12#\n" +
+	"\rreturn_reason\x18\b \x01(\tR\freturnReason\"[\n" +
 	"\fOpeningReply\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1a\n" +
 	"\bsnapshot\x18\x02 \x01(\tR\bsnapshot\x12\x19\n" +

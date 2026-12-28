@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -33,13 +34,47 @@ func (x personnelImpact) check(ctx context.Context, day string) error {
 	if x.position != "" {
 		q.Where(s.PositionKey(x.position))
 	}
-	if err = orgInUse(q.Exist(ctx)); err != nil {
+	// 仅任职引用叠加批准截止，岗位、原实占及预约仍须独立核对。
+	if err = x.segmentUse(ctx, q, at); err != nil {
 		return err
 	}
 	if err = x.scheduled(ctx, at); err != nil {
 		return err
 	}
 	return x.promises(ctx)
+}
+
+// segmentUse 同一雇佣可有多个跨店引用，按工作批量读取名册的有效截止。
+func (x personnelImpact) segmentUse(ctx context.Context, q *ent.HcmPerSegmentQuery, at time.Time) error {
+	var ids []int64
+	if err := q.Unique(true).Select(s.FieldEmploymentID).Scan(ctx, &ids); err != nil || len(ids) == 0 {
+		return err
+	}
+	cuts, err := x.orgCuts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	// 未批准、已取消或尚未到截止日的工作仍占用组织。
+	for _, id := range ids {
+		if cut, ok := cuts[id]; !ok || cut.Until.After(at) {
+			return ErrInUse
+		}
+	}
+	return nil
+}
+
+// orgCuts 按企业核实受影响的工作，复用名册读取的截止代次。
+func (x personnelImpact) orgCuts(ctx context.Context, ids []int64) (map[int64]perstore.RosterCut, error) {
+	rows, err := x.tx.HcmPerEmployment.Query().Where(j.TenantID(x.tenant), j.IDIn(ids...)).Select(j.FieldID, j.FieldTenantID, j.FieldEmploymentNo).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 缺少可核实的雇佣时不能忽略该引用。
+	jobs := make(map[int64]*ent.HcmPerEmployment, len(rows))
+	for _, row := range rows {
+		jobs[row.ID] = row
+	}
+	return perstore.LoadExitSchedules(ctx, x.tx.Client(), x.tenant, jobs)
 }
 
 // promises 包含不预占名额的预约，永久终止和生效结果除外。

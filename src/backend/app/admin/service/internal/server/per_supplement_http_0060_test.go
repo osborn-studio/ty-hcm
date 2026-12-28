@@ -37,6 +37,7 @@ func TestPER0060FormalSupplement(t *testing.T) {
 	reviewSupplement60(t, x, sent)
 	assertSupplementUnchanged60(t, before, snapshotSupplement60(t, x))
 	assertSupplementAdded60(t, x, first.PersonID)
+	assertOpeningShares60(t, x)
 }
 
 // TestPER0060FormalDuplicate 已在册人员原样重传不得另开原单或重复建档。

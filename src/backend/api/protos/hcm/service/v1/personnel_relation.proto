@@ -4,7 +4,7 @@ option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 import "hcm/service/v1/personnel.proto";
 
-// 在原工作办理转全职，沿用原试用安排与已占名额。
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
 service PersonnelRelation {
   rpc CreatePersonnelRelation(PersonnelRelationRequest) returns (PersonnelApprovalReceipt);
 }
@@ -17,6 +17,8 @@ message PersonnelRelationRequest {
   string expected_version = 4; // 工作版本
   string effective_on = 5; // 实际生效首日
   string reason = 6; // 受控说明
-  string relation = 7; // 本入口只受理 FULL_TIME
-  optional bool occupy = 8; // 全职必须明确占编制，各段按交集补齐
+  string relation = 7; // 新用工类型，只有 LABOR 可申请免占
+  optional bool occupy = 8; // 必须明确选择，true 表示所有岗位占编制
+  string exempt_reason = 9; // 选择免占时必填的受控原因
+  repeated string exempt_segments = 10; // 申请免占的原任职段号，单段工作可省略，其余段占用
 }

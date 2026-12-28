@@ -44,9 +44,22 @@ func TestPER0048SignedCompanyTransfer(t *testing.T) {
 
 // companySetup48 两家雇主各自核准组织和单步审批，生效日为到岗次日。
 func companySetup48(t *testing.T) *formalMove7 {
+	return companyFrom48(t, 1)
+}
+
+// companyFrom48 只改变接收公司核准的首个待发号，不改调入工作和授权。
+func companyFrom48(t *testing.T, start int) *formalMove7 {
 	t.Helper()
 	a := beginMove44(t, formalApplicant0037{})
-	a.secondCompany0037(t)
+	a.companyRoute48(t, start)
+	a.advance7(t, 1)
+	return a
+}
+
+// companyRoute48 从实际岗位和企业叶子准备双边权限，供生效及终止共用。
+func (a *formalMove7) companyRoute48(t *testing.T, start int) {
+	t.Helper()
+	a.secondCompanyFrom48(t, start)
 	// 两家雇主各有核准的组织叶子，调动范围按公司分别核对。
 	a.transfer7().companyUnit15(t, 4051, "co1")
 	a.transfer7().companyUnit15(t, 4052, "co2")
@@ -60,8 +73,6 @@ func companySetup48(t *testing.T) *formalMove7 {
 	}
 	a.rule7(t, "transfer", "")
 	a.rule48(t, "co2", "")
-	a.advance7(t, 1)
-	return a
 }
 
 // signedUse48 为入职当月起的工作主号和待遇登记一份已签发片及其引用。

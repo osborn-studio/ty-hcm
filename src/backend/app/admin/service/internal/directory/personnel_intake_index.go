@@ -78,7 +78,7 @@ func (x ImportIndex) addIntake(r perfile.Row, reg *ent.HcmPerRegistration, j Int
 		return
 	}
 	x.Facts[r.Line] = perfile.ImportIdentity{Book: reg.IssueBookID, RegKey: reg.RegKey, Company: j.Company, Subject: reg.SubjectKey}
-	x.Reviews[r.Line] = ImportReview{Checked: reg.State == "ISSUED" || reg.State == "VERIFIED" && reg.CaseID != nil, VerifyPerson: reg.AliasID != nil || v["登录账号"] != "", NeedSupervisor: true}
+	x.Reviews[r.Line] = ImportReview{RegistrationID: reg.ID, Checked: reg.State == "ISSUED" || reg.State == "VERIFIED" && reg.CaseID != nil, VerifyPerson: reg.AliasID != nil || v["登录账号"] != "", NeedSupervisor: true}
 }
 
 // intakeHistory 已有原单却缺少组依据时保持待核，不能认作空登记。

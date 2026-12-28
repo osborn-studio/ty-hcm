@@ -1,4 +1,4 @@
-// 转全职只改变类型期间和实际席位，保留入职、原试用起止和正式状态。
+// 用工变更只改变类型期间和实际席位，保留入职、原试用起止和正式状态。
 package directory
 
 import (
@@ -33,12 +33,14 @@ type relationWork struct {
 	history     []*ent.HcmPerTerm // 已生效的用工类型
 	posts       []*transferPart   // 覆盖实际交集的所有原段
 	needs       []per.SeatNeed    // 尚未按新类型裁剪的原段需求
+	expected    per.SeatDelta     // 按逐岗交集计算的本次送审差额
+	exemptions  map[string]string // 逐段核准的免占原因号
 	order       data.SeatOrder    // 当前修订的整组受理
 }
 
 // CreateRelation 转全职必须明确占用，禁止夹带另设试用、工资或直接修改工号。
 func (w Workflow) CreateRelation(ctx context.Context, in *api.PersonnelRelationRequest) (*api.PersonnelApprovalReceipt, error) {
-	if in == nil || in.Relation != "FULL_TIME" || !in.GetOccupy() || !validIntent(in, in.EffectiveOn, "") {
+	if !validRelation(in) {
 		return nil, ErrInvalid
 	}
 	var out *api.PersonnelApprovalReceipt
@@ -111,7 +113,7 @@ func (t *approvalTicket) readRelation(q perstore.Lookup) (*termChange, error) {
 // originalJob 仅按当前企业账套与工作版本受理，从正式本人读取自然人键。
 func (w *relationWork) originalJob() error {
 	p, q := w.proof, w.q
-	if p.Value != "FULL_TIME" || p.Target != nil {
+	if !per.IsKnownRelation(p.Value) || p.Target != nil {
 		return roles.ErrConflict
 	}
 	job, err := w.Tx.HcmPerEmployment.Query().Where(j.TenantID(q.Tenant), j.OriginBookID(q.Book), j.EmployerKey(p.Company), j.EmploymentNo(p.Job), j.Version(q.Version),
@@ -159,7 +161,7 @@ func (w *relationWork) activeTerms(rows []*ent.HcmPerTerm) {
 // periodEnd 只改到下一次实际生效的类型变更，不允许同日起点或跨断档延展。
 func (w *relationWork) periodEnd() error {
 	s, r := w.status, w.previous
-	if s == nil || r == nil || !r.ValidFrom.Before(w.q.Day) || r.ValueKey == w.proof.Value || !per.IsKnownRelation(r.ValueKey) {
+	if s == nil || r == nil || !r.ValidFrom.Before(w.q.Day) || r.ValueKey == w.proof.Value && w.body.RelationExempt == nil || !per.IsKnownRelation(r.ValueKey) {
 		return roles.ErrConflict
 	}
 	if s.ValueKey != "REGULAR" && (s.ValueKey != "PROBATION" || s.PlannedUntil == nil || !s.ValidFrom.Before(*s.PlannedUntil)) {

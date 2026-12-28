@@ -24,11 +24,12 @@ type OpeningNameSource struct{}
 
 // OpeningNameCall 启用名单同名操作的受控入参，来源只读原单不复写请求。
 type OpeningNameCall struct {
-	Context context.Context   // 请求上下文
-	Tx      *ent.Tx           // 当前事务
-	Repo    SecretRepo        // 本企业资料仓储
-	Docket  *ent.HcmPerDocket // REVIEW 原单
-	At      time.Time         // 锁内办理时刻
+	Periods func([]perstore.Candidate, []*ent.HcmPerReview) error // 采用时按实际签署人还原经历范围
+	Context context.Context                                       // 请求上下文
+	Tx      *ent.Tx                                               // 当前事务
+	Repo    SecretRepo                                            // 本企业资料仓储
+	Docket  *ent.HcmPerDocket                                     // REVIEW 原单
+	At      time.Time                                             // 锁内办理时刻
 }
 
 // openingNameWork 一次装载的候选全集、人员行和可复制的候选原件。
@@ -124,8 +125,26 @@ func DispatchOpeningNames(call OpeningNameCall, command int64) error {
 		return err
 	}
 	work, err := call.work(query)
-	if err != nil || len(work.people) == 0 {
+	if err != nil {
 		return err
+	}
+	// 在同一事务内拒绝本人、别名或同名候选经办，包括没有其他候选的情形。
+	return call.dispatchGroup(command, work)
+}
+
+// dispatchGroup 先按自然人回避，再决定是否需要派发同名核对。
+func (call OpeningNameCall) dispatchGroup(command int64, work openingNameWork) error {
+	owner, err := currentOwner(call.Context, call.Tx, call.Docket)
+	if err != nil {
+		return err
+	}
+	maker := per.ProfileGrant{Actor: owner.personKey}
+	excluded := append(openingRoots(work.set), call.Docket.SubjectKey)
+	if !owner.valid || !maker.Independent(work.set.Aliases, excluded) {
+		return roles.ErrForbidden
+	}
+	if len(work.people) == 0 {
+		return nil
 	}
 	// 先按全组候选和原经办范围选来源，再统一写核查和任务池。
 	sources, err := call.sources(work.set)
@@ -144,17 +163,17 @@ func OpeningNameStateFor(call OpeningNameCall) (OpeningNameState, error) {
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	in := NameSourceInput{Docket: call.Docket, Store: call.Repo, At: call.At}
-	set, err := (OpeningNameSource{}).Candidates(call.Context, call.Tx, in, query)
+	work, err := call.work(query)
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	return call.currentState(set)
+	return call.currentState(work, query)
 }
 
 // currentState 采用前与详情按同一份当前组逐人比对。
-func (call OpeningNameCall) currentState(set perstore.CandidateSet) (OpeningNameState, error) {
-	names, err := call.namesFor(set)
+func (call OpeningNameCall) currentState(work openingNameWork, query CandidateQuery) (OpeningNameState, error) {
+	set := work.set
+	names, err := call.namesFor(work, query)
 	if err != nil {
 		return OpeningNameState{}, err
 	}
@@ -230,7 +249,7 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 	if err != nil {
 		return openingNameWork{}, err
 	}
-	// 仅派发时装载完整副本，冻结后不再二次查询原件。
+	// 派发和采用分别批量核验本人及旧档的原件状态。
 	people, err := namePhotoPeople(c.Context, c.Tx, c.Docket, rows)
 	if err != nil {
 		return openingNameWork{}, err
@@ -374,7 +393,8 @@ func (p openingNamePublish) pools(row *ent.HcmPerReview) error {
 }
 
 // namesFor 以同代候选行构造逐人证明，缺失或非异人结论留待继续核对。
-func (c OpeningNameCall) namesFor(set perstore.CandidateSet) (perstore.OpeningNames, error) {
+func (c OpeningNameCall) namesFor(work openingNameWork, query CandidateQuery) (perstore.OpeningNames, error) {
+	set := work.set
 	digest := set.Digest()
 	rows, err := c.nameReviews(digest)
 	if err != nil {
@@ -382,18 +402,35 @@ func (c OpeningNameCall) namesFor(set perstore.CandidateSet) (perstore.OpeningNa
 	}
 	// 预期候选按稳定编号与证明一一对应。
 	expected := openingExpected(set)
-	proofs, err := c.proofs(set, expected, rows)
+	if err = c.Periods(set.Rows, rows); err != nil {
+		return perstore.OpeningNames{}, err
+	}
+	live, err := c.liveRosters(work, query)
+	if err != nil {
+		return perstore.OpeningNames{}, err
+	}
+	proofs, err := c.proofs(set, expected, rows, live)
 	if err != nil {
 		return perstore.OpeningNames{}, err
 	}
 	return perstore.OpeningNames{Epoch: c.Docket.MatchEpoch, Set: digest, Expected: expected, Proofs: proofs}, nil
 }
 
-// nameReviews 只读本代同摘要且未失效的候选核对行。
+// nameReviews 先取本代冻结行，再与当前摘要比对，防止唯一候选消失后误判为空组。
 func (c OpeningNameCall) nameReviews(digest string) ([]*ent.HcmPerReview, error) {
-	return c.Tx.HcmPerReview.Query().Where(r.TenantID(c.Docket.TenantID), r.BookID(c.Docket.BookID), r.RevisionID(c.Docket.RevisionID),
-		r.Kind("NAME"), r.MatchEpoch(c.Docket.MatchEpoch), r.SetDigest(digest), r.StateNEQ("INVALID")).
+	rows, err := c.Tx.HcmPerReview.Query().Where(r.TenantID(c.Docket.TenantID), r.BookID(c.Docket.BookID), r.RevisionID(c.Docket.RevisionID),
+		r.Kind("NAME"), r.MatchEpoch(c.Docket.MatchEpoch)).
 		Order(ent.Asc(r.FieldCandidateID)).All(c.Context)
+	if err != nil {
+		return nil, err
+	}
+	// 失效和摘要变化都需要重新核对，不得消费原代结论。
+	for _, row := range rows {
+		if row.State == "INVALID" || row.SetDigest == nil || *row.SetDigest != digest {
+			return nil, roles.ErrConflict
+		}
+	}
+	return rows, nil
 }
 
 // openingExpected 按候选行生成稳定证明对象并保留编号到业务号对应。
@@ -421,7 +458,7 @@ func stringsCompare(a, b string) int {
 }
 
 // proofs 一次装载本单凭据和仍可核对全组的人员，按候选原号逐项核实。
-func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.OpeningCandidate, rows []*ent.HcmPerReview) ([]perstore.OpeningProof, error) {
+func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.OpeningCandidate, rows []*ent.HcmPerReview, live openingRosters) ([]perstore.OpeningProof, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
@@ -429,7 +466,7 @@ func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.O
 	if err != nil {
 		return nil, err
 	}
-	seals, err := c.openingSeals(set)
+	seals, err := c.openingSeals(set, live)
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +479,7 @@ func (c OpeningNameCall) proofs(set perstore.CandidateSet, expected []perstore.O
 }
 
 // openingSeals 只加载当前修订同代的直接核对凭据，拒绝跨代、代理或借用别的单据。
-func (c OpeningNameCall) openingSeals(set perstore.CandidateSet) (map[int64]*ent.HcmPerEvidence, error) {
+func (c OpeningNameCall) openingSeals(set perstore.CandidateSet, live openingRosters) (map[int64]*ent.HcmPerEvidence, error) {
 	rows, err := c.Tx.HcmPerEvidence.Query().Where(e.TenantID(set.Tenant), e.BookID(set.Book), e.RevisionID(set.Revision),
 		e.Edition(set.Epoch), e.PrincipalKeyIsNil(), e.EventKeyHasPrefix("name/")).All(c.Context)
 	if err != nil {
@@ -450,7 +487,9 @@ func (c OpeningNameCall) openingSeals(set perstore.CandidateSet) (map[int64]*ent
 	}
 	out := map[int64]*ent.HcmPerEvidence{}
 	for _, row := range rows {
-		out[row.ID] = row
+		if live.matches(row) {
+			out[row.ID] = row
+		}
 	}
 	return out, nil
 }

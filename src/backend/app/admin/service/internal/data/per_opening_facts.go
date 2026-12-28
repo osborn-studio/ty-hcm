@@ -9,7 +9,6 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	book "go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	pay "go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
@@ -484,7 +483,14 @@ func (q OpeningFactQuery) openingMatters(ctx context.Context, tx *ent.Tx) ([]per
 		// 已生效事实按工作逐条纳入，原号补缺仍由号史规则核对。
 		out = append(out, workMatter(q.Root, job))
 	}
-	return q.appendActiveDockets(ctx, tx, out)
+	entries, err := q.OpeningEntries(ctx, tx)
+	return append(out, entries...), err
+}
+
+// OpeningEntries 提交与复核使用同一主体范围和同一阶段映射。
+func (q OpeningFactQuery) OpeningEntries(ctx context.Context, tx *ent.Tx) ([]per.Matter, error) {
+	subject := per.Matter{Tenant: q.Tenant, Subject: q.Root, Kind: "ROSTER", Period: orgfacts.Period{From: q.At.Format(time.DateOnly)}}
+	return perstore.OpeningEntries(ctx, tx, subject)
 }
 
 // workMatter 只报已生效工作事实，原号补缺仍由号史规则核对。
@@ -495,23 +501,4 @@ func workMatter(root string, job *ent.HcmPerEmployment) per.Matter {
 	}
 	period := orgfacts.Period{From: job.ValidFrom.Format(time.DateOnly), Until: until}
 	return per.Matter{Tenant: job.TenantID, Subject: root, ID: job.ID, Kind: "WORK", Stage: "EFFECTIVE", Company: job.EmployerKey, Period: period}
-}
-
-// appendActiveDockets 在办入职仍阻止名单送核与采用。
-func (q OpeningFactQuery) appendActiveDockets(ctx context.Context, tx *ent.Tx, out []per.Matter) ([]per.Matter, error) {
-	rows, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.SubjectKey(q.Root), d.Kind("ENTRY"),
-		d.StageIn("ISSUED", "PENDING", "RETURNED", "WITHDRAWN", "BLOCKED", "UNKNOWN", "APPROVED")).Order(ent.Asc(d.FieldID)).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	day := q.At.Format(time.DateOnly)
-	for _, row := range rows {
-		// 缺公司或原单编号的未结入职不能静默忽略。
-		if row.CompanyKey == "" || row.CaseID <= 0 {
-			return nil, roles.ErrConflict
-		}
-		out = append(out, per.Matter{Tenant: q.Tenant, Subject: q.Root, ID: row.CaseID, Kind: "ENTRY", Stage: row.Stage,
-			Company: row.CompanyKey, Period: orgfacts.Period{From: day}})
-	}
-	return out, nil
 }

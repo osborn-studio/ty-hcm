@@ -38,13 +38,29 @@ type OpeningSubmission struct {
 
 // Approve 仅在调用方锁内重验在办和号码后落独立决定。返回错误必须回滚整笔事务。
 func (x OpeningSubmission) Approve(ctx context.Context, tx *ent.Tx, a roles.Actor) (string, error) {
+	if _, err := x.Group.Plan(); err != nil {
+		return "", err
+	}
+	return x.decide(ctx, tx, a, mirrorVerdict{state: "APPROVED"})
+}
+
+// Return 必须核全两侧授权及当前原件，不能以在办冲突为由绕过回避规则。
+func (x OpeningSubmission) Return(ctx context.Context, tx *ent.Tx, a roles.Actor, reason string) (string, error) {
+	if err := x.Group.valid(); err != nil {
+		return "", err
+	}
+	if x.Group.Decide(x.Receipt.State, "RETURN").Action != "RETURN" {
+		return "", roles.ErrConflict
+	}
+	return x.decide(ctx, tx, a, mirrorVerdict{state: "RETURNED", reason: reason})
+}
+
+// decide 整组核对只对同次受理且从未采用的明细落一份决定。
+func (x OpeningSubmission) decide(ctx context.Context, tx *ent.Tx, a roles.Actor, v mirrorVerdict) (string, error) {
 	k := x.Attempt.Ref
 	// 每份决定只对应已受理、尚未采用的一次完整尝试。
 	if tx == nil || k.Tenant != int64(a.TenantID) || k.Book != a.BookID || x.Receipt.State != "ACCEPTED" || len(x.Originals) != len(x.Attempt.Items) {
 		return "", roles.ErrConflict
-	}
-	if _, err := x.Group.Plan(); err != nil {
-		return "", err
 	}
 	l, err := LoadImportLedger(ctx, tx.Client(), []ImportRef{k})
 	if err != nil {
@@ -58,7 +74,7 @@ func (x OpeningSubmission) Approve(ctx context.Context, tx *ent.Tx, a roles.Acto
 	if err != nil {
 		return "", err
 	}
-	return DecideMirrorGroup(ctx, tx, a, rows)
+	return v.decide(ctx, tx, a, rows)
 }
 
 // mirrors 批量核对主单两侧和真实成员，一次交接所有账套。
