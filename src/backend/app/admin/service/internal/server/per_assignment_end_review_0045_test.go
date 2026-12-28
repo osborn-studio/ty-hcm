@@ -18,7 +18,16 @@ import (
 // endLaterSetup45 建一份自然止日晚于首次提交日的兼岗并在次日后停在第 2 天。
 func endLaterSetup45(t *testing.T) (*formalMove7, string) {
 	t.Helper()
-	a := beginMove7(t, formalApplicant0037{})
+	return endLaterWithCatalog45(t, moveCatalog7, false)
+}
+
+// endLaterWithCatalog45 允许撤回等独立动作进入同一正式提前结束场景。
+func endLaterWithCatalog45(t *testing.T, extend func([]object) []object, withdraw bool) (*formalMove7, string) {
+	t.Helper()
+	a := beginMoveWithCatalog45(t, formalApplicant0037{}, extend)
+	if withdraw {
+		a.grant7(t, a.reader, "secondment_withdraw", "a")
+	}
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.advance7(t, 1)
@@ -56,6 +65,30 @@ func TestPER0045FormalEndDraftLater(t *testing.T) {
 	again := approvalConfirm(t, a.reader, approvalAction(returned, "SUBMIT"))
 	if again["state"] != "PENDING" {
 		t.Fatal("退回重提覆盖了首次提交日或摘要", again["state"], again["issue"])
+	}
+}
+
+// endWithdrawCatalog45 在提前结束目录中增加独立撤回动作。
+func endWithdrawCatalog45(items []object) []object {
+	items = moveCatalog7(items)
+	stores := items[0]["objects"].([]object)
+	return moveCatalogAdd(items, stores, "secondment_withdraw", approvalProfile("withdraw", moveFields7("assignment")))
+}
+
+// TestPER0045FormalEndWithdrawLater 撤回后跨日重提保留首次提交日，末日已过仍可恢复原审批。
+func TestPER0045FormalEndWithdrawLater(t *testing.T) {
+	a, segment := endLaterWithCatalog45(t, endWithdrawCatalog45, true)
+	draft := a.reader.call(t, postEnd45, a.end45(segment, a.date7(4)), 200)
+	a.advance7(t, 3)
+	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	withdrawn := approvalConfirm(t, a.reader, approvalAction(sent, "WITHDRAW"))
+	if withdrawn["state"] != "DRAFT" || withdrawn["revisionNo"] != "2" {
+		t.Fatal("撤回未生成新稿", withdrawn["state"], withdrawn["revisionNo"])
+	}
+	a.advance7(t, 5)
+	again := approvalConfirm(t, a.reader, approvalAction(withdrawn, "SUBMIT"))
+	if again["state"] != "PENDING" {
+		t.Fatal("撤回重提覆盖了首次提交日或摘要", again["state"], again["issue"])
 	}
 }
 
