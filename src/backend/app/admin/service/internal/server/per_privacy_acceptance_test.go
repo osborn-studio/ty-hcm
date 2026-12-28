@@ -64,11 +64,18 @@ var masked67 = regexp.MustCompile(`[0-9]{2,}[＊*•×xX#]+[0-9]{2,}`)
 
 // contains67 二进制原值也检查编码，不能把随机密钥当作文本正规化。
 func contains67(text, raw string) bool {
-	if encoded67(text, raw) {
+	if encoded67(text, raw) || embedded67(text, raw) {
 		return true
 	}
 	if !utf8.ValidString(raw) || len(raw) > 256 {
 		return false
+	}
+	// 逐字符反解，混合转义也应与分隔符一起归一。
+	if strings.ContainsAny(text, "%\\") {
+		text = escapedByte67.ReplaceAllStringFunc(text, decodeByte67)
+		if encoded67(text, raw) {
+			return true
+		}
 	}
 	compact := separators67.Replace(raw)
 	flat := separators67.Replace(text)
