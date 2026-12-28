@@ -93,14 +93,8 @@ func (t *approvalTicket) pendingRedispatch(q *api.PersonnelApprovalAction, write
 	if err != nil {
 		return nil, err
 	}
-	if !st.changed {
-		st.pools, err = t.pendingPools(st)
-		if err != nil {
-			return nil, err
-		}
-		if st.pools == nil {
-			return nil, ErrConflict
-		}
+	if err = t.preparePendingChange(&st); err != nil {
+		return nil, err
 	}
 	// 计划仅针对当前修订、当前代且尚有未决行的组。
 	ids := make([]int64, 0, len(rows))
@@ -111,4 +105,20 @@ func (t *approvalTicket) pendingRedispatch(q *api.PersonnelApprovalAction, write
 		ids = append(ids, r.ID)
 	}
 	return t.confirmRedispatch(q, write, st, ids)
+}
+
+// preparePendingChange 组变化触发全组重派，原组不变时只接受确实失权的来源。
+func (t *approvalTicket) preparePendingChange(st *nameRefreshState) error {
+	if st.changed {
+		return nil
+	}
+	changes, err := t.pendingPools(*st)
+	if err != nil {
+		return err
+	}
+	if changes == nil {
+		return ErrConflict
+	}
+	st.pools = changes
+	return nil
 }

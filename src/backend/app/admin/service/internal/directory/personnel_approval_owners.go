@@ -390,6 +390,7 @@ func (t *approvalTicket) recordDocket(c *ent.HcmCommand) error {
 	if c.ActionCode != "PER_SUBMIT" && t.Value.State != "DRAFT" {
 		return nil
 	}
+	// 经办回避链入库后才能确定新稿同名组的派发范围。
 	if err := t.recordHandler(c); err != nil {
 		return err
 	}

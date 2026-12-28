@@ -203,7 +203,7 @@ func (p NamePacket) expected(ctx context.Context, tx *ent.Tx) (NameEvidence, err
 	k := p.Command
 	c, s := k.Check, k.Set
 	c.Proof = 0
-	c.Viewed, c.Allowed, c.NewID = true, true, true
+	c.Viewed, c.Allowed, c.NewID = c.Verdict != "SUPPLEMENT", true, c.Verdict != "SUPPLEMENT"
 	c.MissingProof, c.Register, c.Marker, c.History = false, false, false, false
 	proof, err := NamePhotoProofFor(ctx, tx, NamePhotoGroup{Set: s, Query: p.Query}, c.Candidate)
 	if err != nil {
@@ -224,6 +224,7 @@ type nameViews struct {
 
 // nameSeal 证据正文保存证明摘要与核对依据，不复写姓名或号码。
 type nameSeal struct {
+	Gap       *NamePhotoProof `json:"gap,omitempty"`    // 待补证仅冻结缺件事实，绝不记为已查看
 	Roster    *nameRosterView `json:"roster,omitempty"` // 无图核证的原始引用
 	Review    int64           // 核查
 	Candidate int64           // 原档
@@ -237,6 +238,10 @@ func (p NamePacket) seal(ctx context.Context, tx *ent.Tx) (nameSeal, error) {
 	if err != nil {
 		return nameSeal{}, err
 	}
+	if v.Check.Verdict == "SUPPLEMENT" {
+		return p.gapSeal(ctx, tx, v)
+	}
+	// 只有同人和异人结论可以记入实际核看证明。
 	scopes, err := p.viewed(ctx, tx)
 	if err != nil {
 		return nameSeal{}, err

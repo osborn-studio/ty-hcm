@@ -22,7 +22,7 @@ var ErrNameReviewersMissing = errors.New("缺少合格的同名核对人")
 func (w Workflow) redispatchName(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
-		rows, err := x.approvalTickets(id)
+		rows, err := x.nameTickets(id)
 		if err != nil {
 			return err
 		}
@@ -46,9 +46,18 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 	if err != nil {
 		return nil, err
 	}
+	// 退补必须先核实经办说明，不能借受阻重派覆盖原退补项。
+	if t.row.FormKey == "review" || len(q.NameSupplements) > 0 || q.NameDocument != nil || slices.ContainsFunc(active, needsNameProof) {
+		return t.answerSupplement(q, write, active)
+	}
 	if slices.ContainsFunc(active, func(r *ent.HcmPerReview) bool { return r.State == "PENDING" }) {
 		return t.pendingRedispatch(q, write, active)
 	}
+	return t.retryBlockedNames(q, write, d)
+}
+
+// retryBlockedNames 仅本代无人接单且已补入合格人员时恢复派发。
+func (t *approvalTicket) retryBlockedNames(q *api.PersonnelApprovalAction, write bool, d *ent.HcmPerDocket) (*api.PersonnelApprovalReceipt, error) {
 	rows, ids, err := t.blockedGroup(d)
 	if err != nil {
 		return nil, err
@@ -90,6 +99,9 @@ func (t *approvalTicket) redispatchAllowed(q *api.PersonnelApprovalAction) bool 
 		q.ExpectedVersion != fmt.Sprint(t.Value.Version) || q.Generation != t.Value.Generation {
 		return false
 	}
+	if t.row.FormKey == "review" {
+		return t.rosterSupplementAllowed()
+	}
 	if t.row.FormKey == "profile" {
 		return t.profileRedispatchAllowed()
 	}
@@ -117,20 +129,33 @@ func (t *approvalTicket) writeNameRefresh(req flow.Request, st nameRefreshState,
 	if err != nil {
 		return nil, err
 	}
+	if st.supplement != nil {
+		if err = t.storeSupplement(cmd, st.supplement); err != nil {
+			return nil, err
+		}
+	}
 	// 仅失去部分来源时保持当前代，其余情形按最新全集重派。
 	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now, cmd: cmd.ID}
-	if st.pools != nil && !st.pools.Renew {
-		err = in.closeLostPools(d, st.pools)
-	} else if t.row.FormKey == "profile" {
-		err = in.replaceProfileNames(d, st.rows, cmd.ID)
-	} else {
-		err = in.redispatch(d, st)
-	}
-	if err != nil {
+	if err = in.applyRefresh(d, st); err != nil {
 		return nil, err
 	}
 	_, err = t.log(cmd, caseRef(d.CaseID), workLog{Revision: t.Value.Number, Receipt: "NAME_REISSUE"})
 	return t.receipt(), err
+}
+
+// applyRefresh 各来源共用原单事务，按本来用途重建待办和证件引用。
+func (in nameRefreshInput) applyRefresh(d *ent.HcmPerDocket, st nameRefreshState) error {
+	if st.pools != nil && !st.pools.Renew {
+		return in.closeLostPools(d, st.pools)
+	}
+	switch in.ticket.row.FormKey {
+	case "review":
+		return in.replaceRosterNames(d, st.rows)
+	case "profile":
+		return in.replaceProfileNames(d, st.rows, in.cmd)
+	default:
+		return in.redispatch(d, st)
+	}
 }
 
 // blockedGroup 只接受当前代全为受阻且无未结任务池的同名组。
