@@ -33,10 +33,15 @@ func (c *cardChecks) sealOpinion(row *ent.HcmPerReview, raw string) error {
 	}
 	// 只使用本次核对命令和原单主体，不能借用经办人的申请理由。
 	use := data.SecretUse{Tenant: row.TenantID, Book: row.BookID, Case: doc.CaseID, Command: c.command, Person: c.target.Person, Subject: doc.SubjectKey, Company: doc.CompanyKey, Scope: data.CardOpinionScope}
+	return c.writeOpinion(use, text)
+}
+
+// writeOpinion 将规范化意见写入当前企业的受控资料库，完成后清空临时字节。
+func (c *cardChecks) writeOpinion(use data.SecretUse, text string) error {
 	body := []byte(text)
 	defer clear(body)
 	c.store.Session = c.session.Operator().Actor
-	ref, err := c.store.Write(ctx, tx, data.SecretWrite{Use: use, Item: "REASON", Plain: body})
+	ref, err := c.store.Write(c.session.Context(), c.session.Tx(), data.SecretWrite{Use: use, Item: "REASON", Plain: body})
 	if err != nil {
 		return err
 	}
@@ -117,6 +122,7 @@ func cardMakerRead(s *directory.ProfileSession, person int64, subject string) bo
 	if err != nil {
 		return false
 	}
+	// 回看沿用在职人员换卡回避规则，不能跨来源拼接工作范围。
 	aliases, err := s.Aliases()
 	if err != nil {
 		return false

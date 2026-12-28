@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"fmt"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	sc "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -19,10 +20,16 @@ type CardOpinionRead struct {
 	Review  *ent.HcmPerReview // 已验权的本代结论
 }
 
+// valid 限定当前账套、结论、核对命令和说明定位。
+func (q CardOpinionRead) valid(s SecretRepo) bool {
+	r := q.Review
+	return s.Keys != nil && r != nil && r.Kind == "CARD" && r.ReasonRef != nil && r.ProofID != nil && r.CheckCommandID != nil && r.BookID == s.Session.BookID && r.TenantID == int64(s.Session.TenantID)
+}
+
 // CardOpinion 核实证据与结论同源，正文只在查阅记录提交后交给调用者。
 func (s SecretRepo) CardOpinion(ctx context.Context, tx *ent.Tx, q CardOpinionRead) (string, error) {
 	r := q.Review
-	if s.Keys == nil || r == nil || r.Kind != "CARD" || r.ReasonRef == nil || r.ProofID == nil || r.CheckCommandID == nil || r.BookID != s.Session.BookID || r.TenantID != int64(s.Session.TenantID) {
+	if !q.valid(s) {
 		return "", roles.ErrForbidden
 	}
 	proof, err := tx.HcmPerEvidence.Get(ctx, *r.ProofID)

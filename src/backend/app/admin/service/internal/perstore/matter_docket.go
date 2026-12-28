@@ -101,6 +101,11 @@ func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 		}
 		return m, nil
 	}
+	return readDatedMatter(d, rev, m)
+}
+
+// readDatedMatter 仅普通业务从原修订解析期间与改动轴。
+func readDatedMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision, m per.Matter) (per.Matter, error) {
 	if d.ParentRevisionID != nil {
 		m.Parent = d.RootCaseID
 	}

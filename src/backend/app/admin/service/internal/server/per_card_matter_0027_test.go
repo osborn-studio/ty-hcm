@@ -135,6 +135,7 @@ func sharedTerm27(owner *ent.HcmPerDocket, kind string) (string, string, object)
 		term["axis"], term["target"] = kind, object{"company": "co2"}
 		return from, "transfer", term
 	}
+	// 反向发起的合并仅在保留方人员键上命中。
 	if kind == "REVERSE" {
 		from, to, kind = to, from, "MERGE"
 	}

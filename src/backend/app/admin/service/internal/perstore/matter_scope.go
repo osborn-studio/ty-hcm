@@ -133,21 +133,30 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 			continue
 		}
 		// 冻结业务与在办登记相互校验，关联不全不能当作无冲突。
-		m, err := readMatter(row, byID[row.RevisionID])
+		if err := x.appendDocket(row, byID[row.RevisionID], cards); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// appendDocket 普通原单按办理阶段，换卡按当前修订的独立核对进度。
+func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages) error {
+	m, err := readMatter(row, rev)
+	if err != nil {
+		return err
+	}
+	if row.Kind == "CARD" {
+		m.Stage, err = cards.stage(row, rev)
 		if err != nil {
 			return err
 		}
-		if row.Kind == "CARD" {
-			m.Stage, err = cards.stage(row, byID[row.RevisionID])
-			if err != nil {
-				return err
-			}
-			if m.Stage == "DRAFT" || m.Stage == "CLOSED" {
-				continue
-			}
+		// 未提交和结案的换卡不参与冲突，也不影响发单的空集合判断。
+		if m.Stage == "DRAFT" || m.Stage == "CLOSED" {
+			return nil
 		}
-		x.appendRelated(m)
 	}
+	x.appendRelated(m)
 	return nil
 }
 

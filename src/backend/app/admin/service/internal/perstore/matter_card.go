@@ -4,6 +4,7 @@ package perstore
 import (
 	"context"
 	"encoding/json"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -51,7 +52,11 @@ func (cards cardStages) stage(doc *ent.HcmPerDocket, rev *ent.HcmRevision) (stri
 			return "", flow.ErrConflict
 		}
 	}
-	state := rows[0].State
+	return activeCardStage(rows[0].State)
+}
+
+// activeCardStage 只把待核及受阻的本代核对转换为在办。
+func activeCardStage(state string) (string, error) {
 	if closedCard(state) {
 		return "CLOSED", nil
 	}

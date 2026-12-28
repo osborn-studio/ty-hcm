@@ -213,10 +213,18 @@ func (c *cardConfirm) confirm(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = c.adoptViewed(ctx, adoption); err != nil {
+		return err
+	}
+	return c.finish(ctx, cmd)
+}
+
+// adoptViewed 先保存同次意见及凭据，再令共用资料生效。
+func (c *cardConfirm) adoptViewed(ctx context.Context, adoption data.ProfileAdoption) error {
 	q := c.application(adoption)
 	// 核看证据由本轮实际展示记录生成，不接受客户端指定证明号。
-	c.checks.command = cmd.ID
-	if err = c.checks.sealOpinion(c.row, c.in.GetExplanation()); err != nil {
+	c.checks.command = adoption.Command
+	if err := c.checks.sealOpinion(c.row, c.in.GetExplanation()); err != nil {
 		return err
 	}
 	q.Command.Reason = c.checks.reason
@@ -225,10 +233,7 @@ func (c *cardConfirm) confirm(ctx context.Context) error {
 		return err
 	}
 	q.Command.Claim.Proof = proof
-	if err = q.Confirm(ctx, c.tx); err != nil {
-		return err
-	}
-	return c.finish(ctx, cmd)
+	return q.Confirm(ctx, c.tx)
 }
 
 // finish 采用成功后回读新卡版本并保存可重放回执。
