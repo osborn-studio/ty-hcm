@@ -46,6 +46,14 @@ func poolPending0015(t *testing.T, f *fixture, out object) object {
 
 // TestPER0015PoolRace 同时抢办，只有一人可写入审批、执行和已办记录。
 func TestPER0015PoolRace(t *testing.T) {
+	pair, d, requests := poolRaceSetup0015(t)
+	pair.compete(t, requests[0], requests[1])
+	checkWinner0015(t, pair.db.Client, d)
+}
+
+// poolRaceSetup0015 随机竞争和指定顺序共用同一企业目录、候选人和已预览请求。
+func poolRaceSetup0015(t *testing.T) (*approvalEnv, *ent.HcmPerDocket, [2]object) {
+	t.Helper()
 	a := termsSetup(t)
 	agent := a.approvalAgent(t, "term_approve")
 	role := role0015(t, a.approvalEnv)
@@ -57,8 +65,7 @@ func TestPER0015PoolRace(t *testing.T) {
 	// 只有本次竞争的两个请求使用候选身份。
 	pair := *a.approvalEnv
 	pair.reader = agent
-	pair.compete(t, first, second)
-	checkWinner0015(t, a.db.Client, d)
+	return &pair, d, [2]object{first, second}
 }
 
 // checkWinner0015 不依赖具体哪位先到，核对留存的办理人、证据和所有来源。
