@@ -162,3 +162,10 @@ func (s *ExecutionRecord) SetBlock(ctx context.Context, tx *ent.Tx, id int64) er
 	}
 	return u.Exec(ctx)
 }
+
+// BlockAt 按原执行版本回查本代受阻依据，恢复后当前指针已清空，不得改用新阻碍。
+func (s *ExecutionRecord) BlockAt(ctx context.Context, tx *ent.Tx, version int64) (*ent.HcmPerEvidence, error) {
+	r := s.Row
+	return tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.RevisionID),
+		e.EventKey(s.event("BLOCK")), e.Edition(version)).Only(ctx)
+}

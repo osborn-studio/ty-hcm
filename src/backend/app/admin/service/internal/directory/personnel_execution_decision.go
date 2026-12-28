@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"strconv"
 )
 
 // noArrival 同一命令核实确实没来。既不能用处理方未就绪替代核实，也不能以旧取消覆盖报到和号尽。
@@ -141,6 +142,11 @@ func (t *entryExecution) closureRecord(req flow.Request, reason string) (*ent.Hc
 
 // newDecision 不改写已办决定，关闭依据包含执行前态、有效代、阻碍与核实版本。
 func (t *entryExecution) newDecision(cmd *ent.HcmCommand, kind, state string) error {
+	return t.decisionDraft(cmd, kind, state).Exec(t.ctx)
+}
+
+// decisionDraft 关闭身份取自本次核实，失效签署的版本和依据另按历史事实绑定。
+func (t *entryExecution) decisionDraft(cmd *ent.HcmCommand, kind, state string) *ent.HcmPerDecisionCreate {
 	r, x, v := t.row, t.registered, t.registered.Instruction
 	m := x.Actor
 	u := t.Tx.HcmPerDecision.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).
@@ -150,7 +156,7 @@ func (t *entryExecution) newDecision(cmd *ent.HcmCommand, kind, state string) er
 	if state != "WAITING" {
 		u.SetDecidedAt(t.Now)
 	}
-	return u.Exec(t.ctx)
+	return u
 }
 
 // confirmDecision 原提出与独立复核各自保留真实身份。
@@ -195,7 +201,7 @@ func (t *entryExecution) rejectSignature(q *api.PersonnelApprovalAction, req flo
 // invalidateDecision 旧终止签署独立留证，过期二签不得改变恢复后重新提出的取消。
 func (t *entryExecution) invalidateDecision(cmd *ent.HcmCommand, q *api.PersonnelApprovalAction) error {
 	if q.Action == "TERMINATE" {
-		return t.newDecision(cmd, "TERMINATE", "INVALID")
+		return t.invalidTermination(cmd, q)
 	}
 	if !t.validVersion(q) {
 		return nil
@@ -251,4 +257,22 @@ func (t *entryExecution) recordBlock(cmd *ent.HcmCommand, next flow.Execution) e
 		return err
 	}
 	return t.registered.SetBlock(t.ctx, t.Tx, proof.ID)
+}
+
+// invalidTermination 恢复后只保留旧版签署，不得复活已经解除的受阻指针。
+func (t *entryExecution) invalidTermination(cmd *ent.HcmCommand, q *api.PersonnelApprovalAction) error {
+	version, err := strconv.ParseInt(q.ExecutionVersion, 10, 64)
+	if err != nil || version <= 0 || version > t.current.Version {
+		return ErrConflict
+	}
+	block, err := t.registered.BlockAt(t.ctx, t.Tx, version)
+	// 从未受阻的版本不能生成终止决定。
+	if ent.IsNotFound(err) {
+		return ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	return t.decisionDraft(cmd, "TERMINATE", "INVALID").SetExecutionVersion(version).
+		SetBlockID(block.ID).SetBasisDigest(block.Digest).SetEvidenceRef(q.Proof).Exec(t.ctx)
 }
