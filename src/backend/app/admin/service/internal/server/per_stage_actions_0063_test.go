@@ -2,15 +2,33 @@
 package server_test
 
 import (
+	"fmt"
 	"go-wind-admin/pkg/entgo/viewer"
 	"slices"
 	"testing"
 )
 
+// returnableDesk63 退回必须有完整用工安排和可按原修订回查的材料。
+func returnableDesk63(t *testing.T) *intake0035 {
+	t.Helper()
+	x := startFormal0037(t)
+	d := x.register0037(t)
+	if slices.Contains(liveProgress63(t, x.reader, d.CaseID).Actions, "SUBMIT") {
+		t.Fatal("缺件仍有送审操作")
+	}
+	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
+	draft := object{"caseId": fmt.Sprint(d.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "version": fmt.Sprint(r.Version)}
+	x.reader.call(t, approvalPath+"preview", approvalAction(draft, "SUBMIT"), 409)
+	// 换稿要沿用本修订的用工安排和原件用途，走本人填写、核验后再退回。
+	o := x.fill0037(t, d)
+	o.checkVerify63(t)
+	return o
+}
+
 // TestPER0063ReturnedDesk 独立退回后的新修订仍归原经办，可以修改安排，但不是新的审批任务。
 func TestPER0063ReturnedDesk(t *testing.T) {
-	o, draft := preparedDesk63(t)
-	sent := approvalConfirm(t, o.reader, approvalAction(draft, "SUBMIT"))
+	o := returnableDesk63(t)
+	sent := approvalConfirm(t, o.reader, approvalAction(o.draft, "SUBMIT"))
 	o.view(t, o.checker, sent)
 	q := approvalAction(sent, "RETURN")
 	q["reason"] = "安排需重新核实"

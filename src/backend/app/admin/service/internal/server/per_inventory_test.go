@@ -34,7 +34,7 @@ func TestPER0001InventoryModes(t *testing.T) {
 func perInventoryRows(t *testing.T) []perRouteRow {
 	t.Helper()
 	rows := perRoutesContract()
-	if len(rows) != perRoutesTotal || len(perRoutesIndex(rows)) != perRoutesTotal || len(acceptanceSpecs()) != perRoutesTotal {
+	if len(rows) != perRoutesTotal || len(perRoutesIndex(rows)) != perRoutesTotal || len(acceptanceBaseSpecs()) != perRoutesTotal {
 		t.Fatalf("人员契约总数、唯一路径或规范正文不是 %d 项", perRoutesTotal)
 	}
 	seen := map[string]bool{}
@@ -125,7 +125,7 @@ func perInventoryUnregistered(t *testing.T, client acceptanceClient, probe accep
 func perInventoryProbe(t *testing.T, row perRouteRow) acceptanceProbe {
 	t.Helper()
 	name := strings.TrimPrefix(row.path, perRoutesPrefix)
-	spec, ok := acceptanceSpecs()[name]
+	spec, ok := acceptanceBaseSpecs()[name]
 	if !ok {
 		t.Fatalf("人员契约 %s 缺少规范正文", row.rpc)
 	}

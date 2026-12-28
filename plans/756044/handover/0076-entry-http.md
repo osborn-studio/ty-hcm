@@ -1,6 +1,21 @@
 # 第 4～6 批入职 HTTP 联验记录
 
-b456 在 e10eebf4 上通过三条完整流程。合入 attview 5e1b9c08 后，登记表和其他材料的三项核验均通过，另复跑本人同名入职流程通过。固定版本全部测试待协调方验收。
+**待全部测试。** b456 以 4198a2e6 为基础，依次合入 acct23（45691548）、oldno30（02942a6a）和 fixserver（来源 63e5fcf6）。交付版 `src/backend` 的 Git 树为 `1240aadf8c4bfaa4f5e9194b35053a41fcb18450`。以下记录限于 UTC 定向验证，全部测试由协调方在固定版本执行。
+
+## 合并版定向验证
+
+| 范围 | 用例与结果 |
+| --- | --- |
+| 三条完整入职流程 | TestPEREntryE2EFormalSelf、FormalProxy、Reschedule 均通过，分别覆盖本人同名核对、代录后本人确认和到岗前改期。 |
+| 入职分段核对 | TestPEREntryE2EPrefixHTTP 的本人和代录两种发起方式、SelfHTTP 的本人声明、VerifyHTTP 的原件核看与逐项结论均通过。 |
+| 两个新增入口 | TestPER0023TransferHTTP 通过，误开专号经独立核实和复核后由原账号续填。TestPER0030NoFileRehire 通过，缺档返聘经原册证明核准后沿用原工号到岗。 |
+| 路径与装配 | TestPERContractRoutes、TestPER0001InventoryModes、TestPER0066Bindings 和 Modes 通过。40 条原契约和 87 条增量路径逐条核对实际注册，目录、整合、选账三种模式符合预期。 |
+| 共享前缀 | TestPERAcceptanceRoutes、DenialOrder、DenialStaleSession 通过。`/admin/v1/enterprise-personnel/` 下 52 条路径包含 40 条原契约、4 条同名核实、发单、归属核实及 6 条原号核准。无办理绑定时，归属查询隐藏单据（404），原号六个入口均拒绝访问（403）。 |
+| 迁移与生成 | TestPER0003InspectPERFingerprint 通过。迁移目录和 Ent 模型与 4198a2e6 一致。API、OpenAPI、TS、Ent 和 Wire 重新生成无差异。构建、vet、全后端 lint 通过，14,837 个方法检查零违规。 |
+
+首次合并复验发现两处清单混用。旧服务把共享前缀下的所有请求正文计入 40 条契约，另一处只认新增入口合入前的 45 条路径。已拆分清单，保留原 45 条结果分布，逐项补验新增 7 条。两项失败及相关路径回归均通过，未改业务代码或权限判断。合并版定向验证累计 16 个顶层用例通过，未跳过。
+
+此前发单的通用日志动作已在 b95536c4 修正为 `IssuePersonnelEntry`。账号归属使用 `HandleEntryOwnership`，原号核准六个动作分别按固定方法名记录。两次合入时的日志许可检查均通过。此前失败的 TestPER0021Verify 已随 fixrest 在 33c90c6d 验证通过。
 
 ## 环境和边界
 

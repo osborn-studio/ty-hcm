@@ -11,6 +11,7 @@ import (
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 	x "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/orgclock"
@@ -47,15 +48,16 @@ func (clock RetentionRepo) Classify(ctx context.Context, tx *ent.Tx, keys []Purg
 
 // retentionBatch 仅存本次事务内的原始事实，不跨事务缓存结论。
 type retentionBatch struct {
-	retentionHolds                             // 逐日事项、暂缓和更正
-	retentionWork                              // 同批工作及确认依据
-	tenant         int64                       // 企业
-	at             time.Time                   // 判定时点
-	zones          map[int64]string            // 账套时区
-	cases          map[int64]*ent.HcmCase      // 原单
-	dockets        map[int64]*ent.HcmPerDocket // 当前办理
-	revisions      map[int64]*ent.HcmRevision  // 当前修订
-	executions     map[int64]*ent.HcmExecution // 修订对应执行
+	retentionHolds                                // 逐日事项、暂缓和更正
+	retentionWork                                 // 同批工作及确认依据
+	tenant         int64                          // 企业
+	at             time.Time                      // 判定时点
+	zones          map[int64]string               // 账套时区
+	cases          map[int64]*ent.HcmCase         // 原单
+	dockets        map[int64]*ent.HcmPerDocket    // 当前办理
+	revisions      map[int64]*ent.HcmRevision     // 当前修订
+	executions     map[int64]*ent.HcmExecution    // 修订对应执行
+	cancelled      map[int64]*ent.HcmPerExclusion // 送审前取消的在办解除凭据
 }
 
 // classify 对缺失、冲突事实返回待核，数据库故障整批拒绝。
@@ -111,7 +113,34 @@ func (f *retentionBatch) load(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 	if err := f.workFacts(ctx, tx, rows); err != nil {
 		return err
 	}
+	// 送审前取消没有执行回执，改核原单的在办解除凭据。
+	if err := f.cancelledDrafts(ctx, tx); err != nil {
+		return err
+	}
 	return f.loadHolds(ctx, tx, rows)
+}
+
+// cancelledDrafts 仅在本批有送审前取消的入职单时批量核对在办凭据。
+func (f *retentionBatch) cancelledDrafts(ctx context.Context, tx *ent.Tx) error {
+	var ids []int64
+	for _, doc := range f.dockets {
+		if doc != nil && doc.Kind == "ENTRY" && doc.Stage == "CANCELLED" {
+			if rev := f.revisions[doc.RevisionID]; rev != nil && rev.ApprovalState == "DRAFT" {
+				ids = append(ids, doc.CaseID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	// 在办未解除、重复或缺失都不能作为计期依据。
+	rows, err := tx.HcmPerExclusion.Query().Where(e.TenantID(f.tenant), e.CaseIDIn(ids...), e.Kind("ENTRY")).
+		Select(e.FieldCaseID, e.FieldRevisionID, e.FieldSubjectKey, e.FieldCompanyKey, e.FieldClosedAt).All(ctx)
+	if err != nil {
+		return err
+	}
+	f.cancelled = retentionIndex(rows, func(v *ent.HcmPerExclusion) int64 { return v.CaseID })
+	return nil
 }
 
 // zonedCases 所有业务日均按原账套时区推导。
@@ -229,10 +258,13 @@ func (f *retentionBatch) matches(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) 
 		(retentionSubject(doc, rev) || nameDocumentSubject(v, doc, rev) || profileProofSubject(v, doc, rev))
 }
 
-// applicationEnd 只有正式作废或终止能开始计期，退回与待续办不计。
+// applicationEnd 只有正式取消、作废或终止才开始计期，退回与待续办不计。
 func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool) {
 	rev := f.revisions[doc.RevisionID]
 	action, exists := f.executions[rev.ID]
+	if rev.ApprovalState == "DRAFT" && doc.Stage == "CANCELLED" {
+		return f.draftEnd(doc, rev, exists)
+	}
 	switch rev.ApprovalState {
 	case "VOID":
 		if rev.DecidedAt != nil {
@@ -249,6 +281,15 @@ func (f *retentionBatch) applicationEnd(doc *ent.HcmPerDocket) (*time.Time, bool
 		return nil, !exists && continuingEntry(doc.Stage)
 	}
 	return nil, false
+}
+
+// draftEnd 用正式取消时原单释放在办的时间，不用可变的更新时间或重开时间。
+func (f *retentionBatch) draftEnd(doc *ent.HcmPerDocket, rev *ent.HcmRevision, executed bool) (*time.Time, bool) {
+	v := f.cancelled[doc.CaseID]
+	if executed || rev.SubmittedAt != nil || rev.AcceptNo != nil || rev.DecidedAt != nil || v == nil || v.ClosedAt == nil || v.ClosedAt.IsZero() {
+		return nil, false
+	}
+	return v.ClosedAt, v.RevisionID == doc.RevisionID && v.SubjectKey == doc.SubjectKey && v.CompanyKey != nil && *v.CompanyKey == doc.CompanyKey
 }
 
 // deadline 以已核改期后的窗口计期，保留未获准延长的更早限制。

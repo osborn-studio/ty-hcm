@@ -408,6 +408,7 @@ func TestPER0016ReopenedNames(t *testing.T) {
 				back["reason"], actor = "修正工号", a.officer
 			}
 			fresh := approvalConfirm(t, actor, back)
+			a.checkLegacyNameSources16(t)
 			// 已改名者只留旧证据，换版后新增的同名者补入本次两人组。
 			a.nameCandidate(t, "P0010")
 			a.revokeEntry0016(t)
@@ -416,6 +417,22 @@ func TestPER0016ReopenedNames(t *testing.T) {
 			got := approvalConfirm(t, a.officer, take)
 			a.checkReopenedNames16(t, got)
 		})
+	}
+}
+
+// checkLegacyNameSources16 旧登记没有密封材料新稿，历史候选只作回避和重派依据。
+func (a *takeoverSample) checkLegacyNameSources16(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	d := db.HcmPerDocket.Query().OnlyX(ctx)
+	if d.RevisionID == a.before.ID || d.MatchEpoch != a.docket.MatchEpoch {
+		t.Fatal("未重开原单或在接手重查前消耗了旧登记的核对代次")
+	}
+	// 新稿必须封闭旧核对人的来源，实际重派后仍由 checkNames 核对新旧两代。
+	for _, pool := range db.HcmPerTaskPool.Query().AllX(ctx) {
+		if pool.ReviewID != nil && pool.ClosedAt == nil {
+			t.Fatal("换稿后旧核对来源仍可用")
+		}
 	}
 }
 
