@@ -15,13 +15,13 @@ import (
 
 // unsealFixture 生成已锁原单、真实密封值与当版表单。
 type unsealFixture struct {
-	ctx   context.Context      // 合成上下文
-	db    *ent.Client          // 合成库
-	repo  SecretRepo           // 含计量与混件判定
-	doc   *ent.HcmPerDocket    // 已锁原单
-	form  FormContent          // 当版表单
-	due   time.Time            // 本次用途期限
-	value map[string]string    // 写入的原始值
+	ctx   context.Context   // 合成上下文
+	db    *ent.Client       // 合成库
+	repo  SecretRepo        // 含计量与混件判定
+	doc   *ent.HcmPerDocket // 已锁原单
+	form  FormContent       // 当版表单
+	due   time.Time         // 本次用途期限
+	value map[string]string // 写入的原始值
 }
 
 // unsealCases 各字段的密封类别与原始值，证件和整卡按真实格式落库。
@@ -190,4 +190,16 @@ func unsealTx(t *testing.T, c *ent.Client) *ent.Tx {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback() })
 	return tx
+}
+
+// TestPER0036UnsealOldField 同单同修订旧密文仍在保留期内，也不能借旧表单引用读回。
+func TestPER0036UnsealOldField(t *testing.T) {
+	f := newUnsealFixture(t)
+	q := f.query([]string{"name"}, []string{"name"})
+	// 页面目标未换，仅把旧表单字段版冒充当前版。
+	v := q.Form.Content.Fields["name"]
+	v.Edition++
+	q.Form.Content.Fields["name"] = v
+	_, err := (EntryUnseal{f.repo}).Read(f.ctx, unsealTx(t, f.db), q)
+	require.Error(t, err)
 }
