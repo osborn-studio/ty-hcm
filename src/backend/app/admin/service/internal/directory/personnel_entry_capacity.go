@@ -58,14 +58,29 @@ func (t *approvalTicket) approvedEntrySeat(q perstore.Lookup) (perstore.SeatProo
 	return q.EntrySeat(t.ctx, t.Tx.Client(), key, id)
 }
 
-// exemptAssignment 到岗新建永久号以后才可在该员工名下写入免占说明。
-func (x *localEntry) exemptAssignment(cmd int64) error {
+// prepareExemption 原单办结后尚无工作可计期，须在切换执行状态前按原用途重验。
+func (x *localEntry) prepareExemption(cmd int64) error {
 	if x.seat.ExemptOffer == 0 {
 		return nil
 	}
-	use := data.SecretUse{Command: cmd, Person: x.rows.PersonID}
 	q := x.seatTerms(x.seat.ExemptOffer)
-	ref, err := q.BindReason(x.ctx, x.Tx, x.capacityStore(), use)
+	bind, err := q.PrepareReason(x.ctx, x.Tx, x.capacityStore(), cmd)
+	if err != nil {
+		return err
+	}
+	x.bindExemption = bind
+	return nil
+}
+
+// exemptAssignment 到岗新建永久号以后才可在该员工名下写入免占说明。
+func (x *localEntry) exemptAssignment() error {
+	if x.seat.ExemptOffer == 0 {
+		return nil
+	}
+	if x.bindExemption == nil {
+		return ErrConflict
+	}
+	ref, err := x.bindExemption(x.rows.PersonID)
 	if err != nil {
 		return err
 	}

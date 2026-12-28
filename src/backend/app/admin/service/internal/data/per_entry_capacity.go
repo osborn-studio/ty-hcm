@@ -33,24 +33,32 @@ func (q EntryCapacity) Exemption(ctx context.Context, tx *ent.Tx, r SecretRepo) 
 	return q.Offer, nil
 }
 
-// BindReason 到岗时用新建或已关联的正式人员归属另封说明，和任职同成同败。
-func (q EntryCapacity) BindReason(ctx context.Context, tx *ent.Tx, r SecretRepo, use SecretUse) (*int64, error) {
+// PrepareReason 原单仍在办理时锁定核准安排，人员建档后只允许在同一事务密封其免占说明。
+func (q EntryCapacity) PrepareReason(ctx context.Context, tx *ent.Tx, r SecretRepo, command int64) (func(int64) (*int64, error), error) {
 	v, err := q.terms(ctx, tx, r)
 	if err != nil {
 		return nil, err
 	}
-	if v.Capacity != "EXEMPT" || use.Person <= 0 || use.Command <= 0 {
+	if v.Capacity != "EXEMPT" || command <= 0 {
 		return nil, roles.ErrConflict
 	}
-	u := issuedUse(q.Doc, use.Command, "EXEMPT_REASON")
-	if u.Person != 0 && u.Person != use.Person {
-		return nil, roles.ErrConflict
-	}
-	u.Person = use.Person
-	// 保留独立用途，不能用工资安排整件代替原因。
-	body := []byte(v.Reason)
+	// 只携带已核准的用途和说明，调用方不能替换原文或切换事务。
+	use := issuedUse(q.Doc, command, "EXEMPT_REASON")
+	reason := v.Reason
+	return func(person int64) (*int64, error) {
+		if person <= 0 || use.Person != 0 && use.Person != person {
+			return nil, roles.ErrConflict
+		}
+		use.Person = person
+		return r.writeExemptReason(ctx, tx, use, reason)
+	}, nil
+}
+
+// writeExemptReason 免占说明单独密封，工资安排整件不能作为说明引用。
+func (r SecretRepo) writeExemptReason(ctx context.Context, tx *ent.Tx, use SecretUse, reason string) (*int64, error) {
+	body := []byte(reason)
 	defer clear(body)
-	ref, err := r.Write(ctx, tx, SecretWrite{Use: u, Item: "EXEMPT_REASON", Plain: body})
+	ref, err := r.Write(ctx, tx, SecretWrite{Use: use, Item: "EXEMPT_REASON", Plain: body})
 	if err != nil {
 		return nil, err
 	}

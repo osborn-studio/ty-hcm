@@ -42,7 +42,7 @@ func (x *localEntry) bindEntry(person *ent.HcmPerPerson) error {
 
 // insertEntry 免职级分配后写生效行并完成批准依据登记。
 func (x *localEntry) insertEntry(cmd int64, person *ent.HcmPerPerson) (*ent.HcmPerPerson, error) {
-	if err := x.exemptAssignment(cmd); err != nil {
+	if err := x.exemptAssignment(); err != nil {
 		return nil, err
 	}
 	// 插入工作、任职及首职段后再登记批准依据和审计。

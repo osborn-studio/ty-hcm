@@ -7,10 +7,13 @@ import (
 	"slices"
 	"testing"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperbasis"
 	seat "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -41,11 +44,11 @@ func TestPER0037LaborExemption(t *testing.T) {
 		t.Fatal("免占到岗未按批准办理")
 	}
 	rev := db.HcmRevision.GetX(ctx, v.d.RevisionID)
-	v.basisLabor0037(t, rev)
+	v.basisLabor0037(t, rev, x.keys)
 }
 
 // basisLabor0037 第七批回查要求受控原因属于实际本人、主岗和原核准依据。
-func (v *intake0035) basisLabor0037(t *testing.T, r *ent.HcmRevision) {
+func (v *intake0035) basisLabor0037(t *testing.T, r *ent.HcmRevision, keys *data.PersonnelKeys) {
 	t.Helper()
 	db, ctx := v.db.Client, v.ctx
 	seg := db.HcmPerSegment.Query().Where(s.RevisionID(r.ID)).OnlyX(ctx)
@@ -57,6 +60,7 @@ func (v *intake0035) basisLabor0037(t *testing.T, r *ent.HcmRevision) {
 	if secret.PersonID == nil || *secret.PersonID != job.PersonID || secret.Item != "EXEMPT_REASON" || secret.Cipher == nil {
 		t.Fatal("未按本人密封独立原因")
 	}
+	v.checkLaborReason37(t, secret, keys)
 	v.verifyExempt0037(t, job, seg)
 	// 依据只存不可读引用，不能夹入工资和说明。
 	q := db.HcmPerBasis.Query().Where(b.SegmentID(seg.ID), b.Kind("QUOTA")).OnlyX(ctx)
@@ -76,4 +80,17 @@ func (v *intake0035) verifyExempt0037(t *testing.T, job *ent.HcmPerEmployment, s
 		t.Fatal("调动无法辨认原入职核准的免占依据")
 	}
 	ensure(t, perstore.CheckPayrollBasis(job, seg, rows))
+}
+
+// checkLaborReason37 真实重放后只能有一份本人免占说明，密封原文必须与发单一致。
+func (v *intake0035) checkLaborReason37(t *testing.T, row *ent.HcmPerSecret, keys *data.PersonnelKeys) {
+	t.Helper()
+	id := v.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("EXEMPT_REASON"), hcmpersecret.PersonID(*row.PersonID)).OnlyIDX(v.ctx)
+	ref := per.SecretRef{Tenant: row.TenantID, UID: row.UID, Version: row.KeyVersion, Item: row.Item}
+	raw, err := keys.Reader(row.TenantID, row.Item, row.KeyVersion).Open(ref, *row.Cipher)
+	ensure(t, err)
+	defer clear(raw)
+	if row.ID != id || !bytes.Equal(raw, []byte(reason0037)) {
+		t.Fatal("免占说明与原发单不符")
+	}
 }
