@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/directory"
 )
@@ -20,6 +21,14 @@ func TestPER0028TakeoverHTTP(t *testing.T) {
 	v := x.fill0037(t, d)
 	old := pendingNameReview28(t, x, d)
 	require.Equal(t, first.PersonID, *old.CandidateID)
+	next := takeoverOperator28(t, x, d)
+	require.Same(t, next, v.reader)
+	requireTakeoverReissued28(t, x, v)
+}
+
+// takeoverOperator28 撤销原经办范围，走正式接手入口完成新经办绑定。
+func takeoverOperator28(t *testing.T, x *formal0037, d *ent.HcmPerDocket) *fixture {
+	t.Helper()
 	// 新经办由正式账号创建并只授予本单必需动作。
 	next := x.approvalAgent(t, "entry", "verify", "upload", "withdraw")
 	perDirect(t, x.fixture, x.account, "takeover")
@@ -32,8 +41,7 @@ func TestPER0028TakeoverHTTP(t *testing.T) {
 		"takeoverMemberId": configActor11(t, next).User.MembershipID, "reason": "经办失去门店范围"}
 	approvalConfirm(t, x.checker, q)
 	x.reader, x.maker = next, configActor11(t, next)
-	require.Same(t, next, v.reader)
-	requireTakeoverReissued28(t, x, v)
+	return next
 }
 
 // requireTakeoverReissued28 验证旧组失效、新代派发、HTTP 结论及新经办送审。
@@ -54,10 +62,15 @@ func requireTakeoverReissued28(t *testing.T, x *formal0037, v *intake0035) {
 	require.Len(t, task.Candidates, 1)
 	require.NotEmpty(t, task.Originals)
 	decideName28(t, x.checker, task)
-	// 接手后的新经办按当前原单版本重新核验并送审。
+	submitTakenOver28(t, v, doc, rows[1].ID)
+}
+
+// submitTakenOver28 接手后新经办按当前原单版本重新核验并送审。
+func submitTakenOver28(t *testing.T, v *intake0035, doc *ent.HcmPerDocket, id int64) {
+	t.Helper()
 	sent := verifyEntrySubmit28(t, v, doc)
 	require.Equal(t, "PENDING", sent["state"])
-	got := x.db.Client.HcmPerReview.GetX(x.ctx, rows[1].ID)
+	got := v.db.Client.HcmPerReview.GetX(v.ctx, id)
 	require.Equal(t, "PASSED", got.State)
 	require.Equal(t, "DIFFERENT", *got.Verdict)
 	require.Equal(t, doc.MatchEpoch, *got.MatchEpoch)
