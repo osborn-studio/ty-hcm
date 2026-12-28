@@ -39,7 +39,10 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 	x.secondPolicy0037(t, "APPROVAL", "DUTY", dutyBody44("co2"))
 	x.secondPolicy0037(t, "APPROVAL", "PAYROLL", object{"group": "pay2", "payor": "co2", "currency": "CNY", "unit": "MONTH", "responsibilityVersion": 1})
 	x.secondRoute0037(t)
-	x.secondSupervisor0037(t, db.HcmPerPostVersion.GetX(ctx, post))
+	// 在册启用先发布两家公司的规则，此时尚无已任职的上级可复制。
+	if x.supervisor != "" {
+		x.secondSupervisor0037(t, db.HcmPerPostVersion.GetX(ctx, post))
+	}
 	x.companies["co2"] = &formalCompany0037{post: post, position: "post2", prefix: "NT"}
 }
 
