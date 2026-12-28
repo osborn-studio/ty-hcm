@@ -33,6 +33,13 @@ func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string)
 	if err = x.openingFillPay(plan, in); err != nil {
 		return err
 	}
+	// 新工作先接入既有资料的独立用途，缺项再按全部工作一次补足。
+	if x.frozen.Person > 0 && len(plan.Create) > 0 {
+		q := data.ProfileWorkQuery{Tenant: x.lookup.Tenant, Person: in.person, At: x.Now}
+		if err = q.ShareOpening(x.ctx, x.Tx, x.rev.ID, len(plan.Create)); err != nil {
+			return err
+		}
+	}
 	// 仅在资料确有缺项时采用现值，完整档案不重写。
 	if plan.Add == (perstore.OpeningProfile{}) {
 		return nil
