@@ -93,7 +93,7 @@ func (f exitFollowup) decide(q exitFollowupEdit) (exitFollowupDecision, error) {
 func (f exitFollowup) edit(q exitFollowupEdit) (exitFollowupDecision, error) {
 	d := exitFollowupDecision{prior: f.ref, edition: f.ref.edition, proof: q.proof, key: q.key}
 	switch {
-	case q.action == "CLOSE" && f.status == "PENDING" && !f.downstream && q.key == "":
+	case q.action == "CLOSE" && !f.downstream && q.key == "" && ManualCloseAllowed(f.status, f.kind, f.proof, q.proof):
 		d.action = "CLOSE"
 	case q.action == "CORRECT" && f.hold() == "" && keys(q.key) && d.edition < math.MaxInt64:
 		d.action, d.edition = "APPEND", d.edition+1
@@ -101,4 +101,19 @@ func (f exitFollowup) edit(q exitFollowupEdit) (exitFollowupDecision, error) {
 		return exitFollowupDecision{}, roles.ErrConflict
 	}
 	return d, nil
+}
+
+// ManualCloseAllowed 人工待办沿用原规则，离职待核项须由责任人另附核验结果。
+func ManualCloseAllowed(status, kind, prior, proof string) bool {
+	if status == "PENDING" {
+		return true
+	}
+	if status != "VERIFY" || strings.TrimSpace(proof) == "" || proof == prior {
+		return false
+	}
+	switch kind {
+	case "SCHEDULE", "LEAVE", "BALANCE", "EXPENSE", "DISPUTE", "SECONDMENT", "PAY":
+		return true
+	}
+	return false
 }

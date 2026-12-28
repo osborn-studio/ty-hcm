@@ -146,6 +146,10 @@ func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, 
 	if err != nil {
 		return err
 	}
+	// 证件或姓名更正批准时同事务采用现值并释放占用，已办单不再阻止后续补卡。
+	if row.Kind == "IDENTITY" && row.Stage == "APPROVED" && rev.FormKey == "profile" && rev.ApprovalState == "APPROVED" {
+		return nil
+	}
 	if row.Kind == "CARD" {
 		m.Stage, err = cards.stage(row, rev)
 		if err != nil {
