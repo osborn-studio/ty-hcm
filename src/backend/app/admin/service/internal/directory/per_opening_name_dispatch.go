@@ -6,12 +6,72 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/orgclock"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
+
+// openingNameAdapter 将名单密封资料和同名任务的实时授权连到同一来源。
+type openingNameAdapter struct {
+	data.OpeningNameSource // 名单候选、证件标记和原件
+}
+
+// init 仅注册启用名单，入职和其他来源继续各自核权。
+func init() {
+	if err := data.RegisterNameSource("REVIEW", openingNameAdapter{}); err != nil {
+		panic(err)
+	}
+}
+
+// openingNameDay 启用名单没有到岗日，派发和查看均按当前账套日核权。
+func (t *approvalTicket) openingNameDay() error {
+	day, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
+	if err != nil {
+		return err
+	}
+	t.body.Data.ArrivalDate = &day
+	return nil
+}
+
+// NameViewGrant 重新核实登录、账号代次和绑定，不能借用其他人的派发资格。
+func (openingNameAdapter) NameViewGrant(ctx context.Context, tx *ent.Tx, in data.NameSourceInput, r per.ViewRoute) (per.ViewGrant, error) {
+	a := in.Store.Session
+	snap, err := materialSnapshot(ctx, tx, r.Tenant)
+	if err != nil {
+		return per.ViewGrant{}, err
+	}
+	key := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice, At: snap.Now}
+	team, err := scopeproof.TeamAt(ctx, tx.Client(), key)
+	if err != nil {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	// 与实际派发的自然人、实名绑定逐项对应。
+	x := &workSession{ctx: ctx, team: team, me: team.Members[a.MembershipID], Editor: roles.Editor{Tx: tx, Actor: a, AccountSnapshot: snap}}
+	if x.me == nil || x.me.BindingID != r.Binding || x.me.Person != in.Command.Check.Grant.Actor {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	return x.openingNameGrant(in, r)
+}
+
+// openingNameGrant 按本代池行重查核对人、范围及原单，失权或换代均拒绝。
+func (x *workSession) openingNameGrant(in data.NameSourceInput, r per.ViewRoute) (per.ViewGrant, error) {
+	pool, err := x.Tx.HcmPerTaskPool.Get(x.ctx, r.Pool)
+	if err != nil || in.Docket.Kind != "REVIEW" || in.Docket.Stage != "REVIEW" {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	q := NameReview{Command: in.Command, Source: data.ReviewSource{Pool: pool.ID, Version: pool.Version, Key: pool.SourceKey, Basis: pool.BasisDigest}}
+	if err = q.Source.Require(x.ctx, x.Tx, r.Tenant, q.claim()); err != nil {
+		return per.ViewGrant{}, err
+	}
+	// 复用共用核对入口的全组门店及单一授权判断。
+	t, err := dispatchTicket(x.ctx, x.Tx, x, data.NameDispatch{Docket: in.Docket, Set: q.Command.Set, At: x.Now})
+	if err != nil || t.row.ApprovalState != "PENDING" || t.record.CurrentNo != t.row.RevisionNo || t.openingNameDay() != nil {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	return t.nameGrant(q, r)
+}
 
 // DispatchOpeningNameReviewers 只在原单锁内重读现任经办和整组候选来源。
 func DispatchOpeningNameReviewers(ctx context.Context, tx *ent.Tx, in data.NameDispatch) ([]perstore.NameSource, error) {
@@ -31,44 +91,8 @@ func DispatchOpeningNameReviewers(ctx context.Context, tx *ent.Tx, in data.NameD
 	if err != nil {
 		return nil, err
 	}
-	return t.openingSources(ctx, tx, in)
-}
-
-// openingSources 启用原单按当前账套业务日补齐资格核验，再复用统一回避和门店范围。
-func (t *approvalTicket) openingSources(ctx context.Context, tx *ent.Tx, in data.NameDispatch) ([]perstore.NameSource, error) {
-	// 启用原单未带入到岗日，核对资格按当前账套业务日复核。
-	day, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
-	if err != nil {
+	if err = t.openingNameDay(); err != nil {
 		return nil, err
 	}
-	t.body.Data.ArrivalDate = &day
-	rows, err := openingCandidatePeople(ctx, tx, in)
-	if err != nil {
-		return nil, err
-	}
-	b, err := tx.HcmPersonBinding.Get(ctx, in.Docket.OwnerBindingID)
-	if err != nil {
-		return nil, err
-	}
-	// 候选人门店和整条经办链均参与回避及范围核验。
-	op := &perstore.Takeover{Docket: in.Docket,
-		Next: flow.Actor{MemberID: uint32(in.Docket.OwnerMember), BindingID: in.Docket.OwnerBindingID, PersonKey: b.PersonKey}}
-	if err = t.candidateStores(op, rows); err != nil {
-		return nil, err
-	}
-	t.nameReviewers(op, rows)
-	return op.Reviewers, nil
-}
-
-// openingCandidatePeople 按候选集合一次读回人员行，缺行或重复即拒绝。
-func openingCandidatePeople(ctx context.Context, tx *ent.Tx, in data.NameDispatch) ([]*ent.HcmPerPerson, error) {
-	ids := make([]int64, 0, len(in.Set.Rows))
-	for _, row := range in.Set.Rows {
-		ids = append(ids, row.ID)
-	}
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(in.Docket.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
-	if err != nil || len(rows) != len(ids) {
-		return nil, roles.ErrConflict
-	}
-	return rows, nil
+	return dispatchSources(ctx, tx, t, in)
 }

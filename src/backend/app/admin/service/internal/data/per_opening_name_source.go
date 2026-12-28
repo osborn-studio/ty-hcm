@@ -3,8 +3,6 @@ package data
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -14,17 +12,14 @@ import (
 	l "go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmtenantguard"
-	"go-wind-admin/app/admin/service/internal/orgclock"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// openingNameSource 由来源原单类别 REVIEW 定位，供同名任务、原件和结论共用。
-type openingNameSource struct{}
+// OpeningNameSource 由来源原单类别 REVIEW 定位，供同名任务、原件和结论共用。
+type OpeningNameSource struct{}
 
 // OpeningNameCall 启用名单同名操作的受控入参，来源只读原单不复写请求。
 type OpeningNameCall struct {
@@ -61,33 +56,8 @@ type openingNamePublish struct {
 	sources []perstore.NameSource
 }
 
-// openingGrantBuilder 单次原件查看授权所需的原单、核对行和查看人。
-type openingGrantBuilder struct {
-	ctx   context.Context
-	tx    *ent.Tx
-	in    NameSourceInput
-	route per.ViewRoute
-}
-
-// openingGrantTarget 已完成业务、组摘要、回避和授权核实的查看目标。
-type openingGrantTarget struct {
-	row           *ent.HcmPerReview
-	pool          *ent.HcmPerTaskPool
-	group         string
-	direct        *ent.HcmDirectGrant
-	grantID       int64
-	qualification int64
-}
-
-// init 在共用来源表登记启用名单，不覆盖入职内置来源。
-func init() {
-	if err := RegisterNameSource("REVIEW", openingNameSource{}); err != nil {
-		panic(err)
-	}
-}
-
 // Query 只从原单密封名单读取姓名、证件和受控标记。
-func (openingNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInput) (CandidateQuery, error) {
+func (OpeningNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInput) (CandidateQuery, error) {
 	if tx == nil || in.Docket == nil || in.Store.Keys == nil {
 		return CandidateQuery{}, roles.ErrConflict
 	}
@@ -96,7 +66,7 @@ func (openingNameSource) Query(ctx context.Context, tx *ent.Tx, in NameSourceInp
 }
 
 // Candidates 同一次锁内重建候选全集，供任务明细和结论回读共用。
-func (openingNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
+func (OpeningNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSourceInput, q CandidateQuery) (perstore.CandidateSet, error) {
 	call := OpeningNameCall{Context: ctx, Tx: tx, Repo: in.Store, Docket: in.Docket, At: in.At}
 	work, err := call.work(q)
 	if err != nil {
@@ -106,7 +76,7 @@ func (openingNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSour
 }
 
 // Originals 只返回本任务候选的独立副本，不借用旧图或别单原件。
-func (openingNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
+func (OpeningNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceInput, v per.ViewRoute) ([]per.Original, error) {
 	k, d := in.Command, in.Docket
 	if in.Review == nil || d == nil || d.MatchEpoch != k.Set.Epoch || d.OwnerEpoch != v.OwnerEpoch || d.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
@@ -385,7 +355,7 @@ func (p openingNamePublish) one(person *ent.HcmPerPerson) error {
 	}
 	// 候选可用原件只在本次任务范围内复制。
 	if p.work.copies.has(person.ID) {
-		if err = p.work.copies.copy(p.call.Context, p.call.Tx, p.call.Repo, p.call.Docket, person, row.ID, p.command); err != nil {
+		if err = p.work.copies.copy(p.call.Context, p.call.Tx, nameCopyRun{repo: p.call.Repo, target: p.call.Docket, person: person, review: row.ID, command: p.command}); err != nil {
 			return err
 		}
 		if err = p.call.Tx.HcmPerReview.UpdateOne(row).SetPhotoState("AVAILABLE").Exec(p.call.Context); err != nil {
@@ -622,248 +592,4 @@ func openingMemberKeys(ctx context.Context, tx *ent.Tx, tenant int64, subject st
 	}
 	slices.Sort(out)
 	return slices.Compact(out), nil
-}
-
-// NameViewGrant 为启用名单同名原件核看签发限本人、限本代且仍在授权内的凭据。
-func (openingNameSource) NameViewGrant(ctx context.Context, tx *ent.Tx, in NameSourceInput, route per.ViewRoute) (per.ViewGrant, error) {
-	// 先核企业、单据、修订、查看人和用途，再读取当前授权目标。
-	b := openingGrantBuilder{ctx: ctx, tx: tx, in: in, route: route}
-	target, err := b.target()
-	if err != nil {
-		return per.ViewGrant{}, err
-	}
-	scope, err := openingViewScope(route, target.pool, target.group, [3]int64{target.direct.ID, target.grantID, target.qualification})
-	if err != nil {
-		return per.ViewGrant{}, err
-	}
-	return per.ViewGrant{Route: route, Member: int64(target.pool.MemberID), Qualification: target.qualification, Source: target.pool.SourceKey,
-		Scope: scope, Allowed: true, Group: target.group, Until: target.direct.ValidUntil}, nil
-}
-
-// target 汇总原单、待核行、组摘要、回避、直接授权和企业版本。
-func (b openingGrantBuilder) target() (openingGrantTarget, error) {
-	if !b.ready() {
-		return openingGrantTarget{}, roles.ErrForbidden
-	}
-	row, poolRow, err := openingViewTarget(b.ctx, b.tx, b.in.Review, b.route)
-	if err != nil {
-		return openingGrantTarget{}, err
-	}
-	root, err := openingViewPerson(b.ctx, b.tx, b.route, poolRow)
-	if err != nil {
-		return openingGrantTarget{}, err
-	}
-	// 候选全集和回避链按当前密封原单重建。
-	group, err := b.group(row, poolRow, root)
-	if err != nil {
-		return openingGrantTarget{}, err
-	}
-	return b.finish(row, poolRow, group)
-}
-
-// ready 先核调用入参、用途和单据范围，缺项一律拒绝。
-func (b openingGrantBuilder) ready() bool {
-	if b.ctx == nil || b.tx == nil || b.in.Docket == nil || b.in.Review == nil || b.in.Store.Keys == nil || b.in.At.IsZero() ||
-		!b.route.Valid() || b.route.Purpose != "NAME" {
-		return false
-	}
-	return openingViewRoute(b.in.Docket, b.in.Review, b.route)
-}
-
-// finish 补齐直接授权和当前企业版本，形成可签发查看凭据。
-func (b openingGrantBuilder) finish(row *ent.HcmPerReview, poolRow *ent.HcmPerTaskPool, group string) (openingGrantTarget, error) {
-	// 直接授权和当前企业版本决定凭据有效期与资格摘要。
-	direct, grantID, err := b.direct(poolRow)
-	if err != nil {
-		return openingGrantTarget{}, err
-	}
-	qualification, err := openingViewGuard(b.ctx, b.tx, b.route.Tenant)
-	if err != nil {
-		return openingGrantTarget{}, err
-	}
-	return openingGrantTarget{row: row, pool: poolRow, group: group, direct: direct, grantID: grantID, qualification: qualification}, nil
-}
-
-// group 重建候选全集并复核摘要、回避链，返回本次组摘要。
-func (b openingGrantBuilder) group(row *ent.HcmPerReview, poolRow *ent.HcmPerTaskPool, root string) (string, error) {
-	call := OpeningNameCall{Context: b.ctx, Tx: b.tx, Repo: b.in.Store, Docket: b.in.Docket, At: b.in.At}
-	query, err := call.query()
-	if err != nil {
-		return "", roles.ErrForbidden
-	}
-	work, err := call.work(query)
-	if err != nil || row.SetDigest == nil || work.set.Digest() != *row.SetDigest {
-		return "", roles.ErrForbidden
-	}
-	if !b.recused(row, work.set, root) {
-		return "", roles.ErrForbidden
-	}
-	return work.set.Digest(), nil
-}
-
-// recused 核对人不能是本人、候选或整条经办链成员。
-func (b openingGrantBuilder) recused(row *ent.HcmPerReview, set perstore.CandidateSet, root string) bool {
-	if row.CandidateID == nil || root == b.in.Docket.SubjectKey {
-		return false
-	}
-	found := false
-	for _, cand := range set.Rows {
-		// 候选及其归并别名都参与回避。
-		if root == openingCandidateRoot(b.ctx, b.tx, b.route.Tenant, cand.Owner) || root == openingCandidateRoot(b.ctx, b.tx, b.route.Tenant, cand.Person) {
-			return false
-		}
-		if cand.ID == *row.CandidateID {
-			found = true
-		}
-	}
-	if !found {
-		return false
-	}
-	return b.handlersClear(set.Handlers, root)
-}
-
-// handlersClear 历任经办及其别名根都不得成为本组核对人。
-func (b openingGrantBuilder) handlersClear(handlers []string, root string) bool {
-	for _, handler := range handlers {
-		// 经办根与别名都参与回避。
-		if key, err := openingRootKey(b.ctx, b.tx, b.route.Tenant, handler); err == nil && key == root {
-			return false
-		}
-	}
-	return true
-}
-
-// openingViewRoute 原单、核对行、企业账套、修订、代次和用途必须完全对应。
-func openingViewRoute(docket *ent.HcmPerDocket, row *ent.HcmPerReview, route per.ViewRoute) bool {
-	return docket.Kind == "REVIEW" && row.Kind == "NAME" && row.MatchEpoch != nil && *row.MatchEpoch == docket.MatchEpoch &&
-		route.Tenant == docket.TenantID && route.Book == docket.BookID && route.Case == docket.CaseID && route.Revision == docket.RevisionID &&
-		route.OwnerEpoch == docket.OwnerEpoch && route.Review == row.ID && route.Generation == row.Generation
-}
-
-// openingViewTarget 锁定仍待核的本代核对行和唯一来源池行。
-func openingViewTarget(ctx context.Context, tx *ent.Tx, want *ent.HcmPerReview, route per.ViewRoute) (*ent.HcmPerReview, *ent.HcmPerTaskPool, error) {
-	row, err := tx.HcmPerReview.Query().Where(r.ID(want.ID), r.TenantID(route.Tenant), r.BookID(route.Book), r.RevisionID(route.Revision),
-		r.Kind("NAME"), r.State("PENDING"), r.Generation(route.Generation)).Only(ctx)
-	if err != nil || row.SetDigest == nil {
-		return nil, nil, roles.ErrForbidden
-	}
-	poolRow, err := tx.HcmPerTaskPool.Query().Where(hcmpertaskpool.TenantID(route.Tenant), hcmpertaskpool.BookID(route.Book), hcmpertaskpool.ID(route.Pool),
-		hcmpertaskpool.ReviewID(row.ID), hcmpertaskpool.Generation(route.Generation), hcmpertaskpool.TaskIDIsNil(), hcmpertaskpool.ClosedAtIsNil()).Only(ctx)
-	if err != nil || poolRow.BindingID != route.Binding || poolRow.SourceKey == "" || !digestOK(poolRow.BasisDigest) {
-		return nil, nil, roles.ErrForbidden
-	}
-	return row, poolRow, nil
-}
-
-// openingViewPerson 查看人当前绑定、成员和自然人根必须与任务池一致。
-func openingViewPerson(ctx context.Context, tx *ent.Tx, route per.ViewRoute, poolRow *ent.HcmPerTaskPool) (string, error) {
-	binding, err := tx.HcmPersonBinding.Get(ctx, route.Binding)
-	if err != nil || binding.EndedAt != nil || binding.UserID != route.User || binding.PersonKey == "" {
-		return "", roles.ErrForbidden
-	}
-	member, err := tx.Membership.Get(ctx, uint32(poolRow.MemberID))
-	if err != nil || member.EndAt != nil || member.UserID == nil || *member.UserID != uint32(route.User) {
-		return "", roles.ErrForbidden
-	}
-	// 当前绑定人员和任务池人员必须归并到同一有效根。
-	root, err := openingRootKey(ctx, tx, route.Tenant, binding.PersonKey)
-	if err != nil || root == "" {
-		return "", roles.ErrForbidden
-	}
-	poolRoot, err := openingRootKey(ctx, tx, route.Tenant, poolRow.ActorKey)
-	if err != nil || poolRoot != root {
-		return "", roles.ErrForbidden
-	}
-	return root, nil
-}
-
-// openingRootKey 按当前归并把历史别名还原到根，缺失即拒绝。
-func openingRootKey(ctx context.Context, tx *ent.Tx, tenant int64, key string) (string, error) {
-	row, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.PersonKey(key)).Only(ctx)
-	if err != nil {
-		return "", err
-	}
-	if row.CanonicalID == nil {
-		// 已归并记录不能作为独立查看人。
-		if row.State != "ACTIVE" {
-			return "", roles.ErrConflict
-		}
-		return row.PersonKey, nil
-	}
-	root, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.ID(*row.CanonicalID), p.State("ACTIVE"), p.CanonicalIDIsNil()).Only(ctx)
-	if err != nil {
-		return "", roles.ErrConflict
-	}
-	return root.PersonKey, nil
-}
-
-// openingCandidateRoot 兼容原号或现根键，缺档按原键比较。
-func openingCandidateRoot(ctx context.Context, tx *ent.Tx, tenant int64, key string) string {
-	root, err := openingRootKey(ctx, tx, tenant, key)
-	if err != nil {
-		return key
-	}
-	return root
-}
-
-// direct 当前直接授权仍有效且覆盖本店时，返回授权行与授权号。
-func (b openingGrantBuilder) direct(poolRow *ent.HcmPerTaskPool) (*ent.HcmDirectGrant, int64, error) {
-	directID, grantID, err := openingDirectSource(poolRow.SourceKey)
-	if err != nil {
-		return nil, 0, err
-	}
-	direct, err := b.tx.HcmDirectGrant.Get(b.ctx, directID)
-	if err != nil || !b.directLive(direct, poolRow) || !b.directWindow(direct) {
-		return nil, 0, roles.ErrForbidden
-	}
-	return direct, grantID, nil
-}
-
-// openingDirectSource 只接受合格直授来源键，委托和未知来源不由本适配器签发。
-func openingDirectSource(source string) (int64, int64, error) {
-	var directID, grantID int64
-	if n, err := fmt.Sscanf(source, "direct:%d:grant:%d", &directID, &grantID); err != nil || n != 2 || directID <= 0 || grantID <= 0 {
-		return 0, 0, roles.ErrForbidden
-	}
-	return directID, grantID, nil
-}
-
-// directLive 授权行必须属于当前人、本店同名核对且未撤销。
-func (b openingGrantBuilder) directLive(direct *ent.HcmDirectGrant, poolRow *ent.HcmPerTaskPool) bool {
-	return direct.TenantID == b.route.Tenant && direct.BookID == b.route.Book && direct.BindingID == b.route.Binding &&
-		direct.UserID == b.route.User && direct.MembershipID == poolRow.MemberID && direct.ItemID == "per.checkName" &&
-		direct.ActionCode == "checkName" && direct.Effect == "ALLOW" && direct.RevokedAt == nil &&
-		!b.in.At.Before(direct.ValidFrom) && b.in.At.Before(direct.ValidUntil)
-}
-
-// directWindow 按账套业务日核对授权起止日，跨时区不能只看 UTC 日期。
-func (b openingGrantBuilder) directWindow(direct *ent.HcmDirectGrant) bool {
-	book, err := b.tx.HcmBook.Get(b.ctx, b.route.Book)
-	if err != nil {
-		return false
-	}
-	day, err := orgclock.Day(b.in.At, book.TimeZone)
-	if err != nil {
-		return false
-	}
-	return day >= direct.DateFrom.Format(time.DateOnly) && day <= direct.DateTo.Format(time.DateOnly)
-}
-
-// openingViewGuard 名额授权凭据绑定当前企业并发控制版，撤权后旧摘要失效。
-func openingViewGuard(ctx context.Context, tx *ent.Tx, tenant int64) (int64, error) {
-	row, err := tx.HcmTenantGuard.Query().Where(hcmtenantguard.ID(tenant)).Only(ctx)
-	if err != nil || row.Version <= 0 {
-		return 0, roles.ErrForbidden
-	}
-	return row.Version, nil
-}
-
-// openingViewScope 本次查看凭据摘要绑定路由、池行、组摘要、授权及企业版本。
-func openingViewScope(route per.ViewRoute, poolRow *ent.HcmPerTaskPool, group string, proof [3]int64) (string, error) {
-	raw, err := json.Marshal([]any{route, poolRow.ID, poolRow.Version, poolRow.SourceKey, poolRow.BasisDigest, group, proof})
-	if err != nil {
-		return "", roles.ErrForbidden
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
 }
