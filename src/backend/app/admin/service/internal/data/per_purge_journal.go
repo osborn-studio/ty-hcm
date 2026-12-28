@@ -17,7 +17,7 @@ var ErrPurgePending = errors.New("资料清除待处理")
 type PurgeJournal interface {
 	// Current 返回企业当前可信最新水位；不可用、落后或缺口均返回错误。
 	Current(ctx context.Context, tx *ent.Tx, tenant int64) (int64, error)
-	// Append 在本事务复制事件并返回复制后的可信水位。
+	// Append 每批复制递增一个连续序号，返回该批回执水位，必须能由 Current 和 Confirm 独立查证。
 	Append(ctx context.Context, tx *ent.Tx, event PurgeEvent) (int64, error)
 	// Confirm 校对对象版本事件已在连续副本内。
 	Confirm(ctx context.Context, tx *ent.Tx, key per.PurgeKey, version int64) error
@@ -46,7 +46,7 @@ func purgeRecordWith(journal PurgeJournal) func(context.Context, *ent.Tx, PurgeE
 			return ErrPurgePending
 		}
 		for _, batch := range purgeEventBatches(event) {
-			if _, err := journal.Append(ctx, tx, batch); err != nil {
+			if err := appendPurgeBatch(ctx, tx, journal, batch); err != nil {
 				return errors.Join(ErrPurgePending, err)
 			}
 		}
@@ -110,4 +110,22 @@ func purgeGuardWith(journal PurgeJournal, allowObjects bool) func(context.Contex
 		scope.Verified = true
 		return scope, nil
 	}
+}
+
+// appendPurgeBatch 逐批核对连续序号、独立进度和对象回执，任何一项不符都回滚本地事务。
+func appendPurgeBatch(ctx context.Context, tx *ent.Tx, journal PurgeJournal, batch PurgeEvent) error {
+	before, err := journal.Current(ctx, tx, batch.Key.Tenant)
+	if err != nil || before <= 0 {
+		return errors.Join(ErrPurgePending, err)
+	}
+	receipt, err := journal.Append(ctx, tx, batch)
+	if err != nil || receipt <= before || receipt != before+1 {
+		return errors.Join(ErrPurgePending, err)
+	}
+	// 写入方声称已接收不能代替独立查询。
+	latest, err := journal.Current(ctx, tx, batch.Key.Tenant)
+	if err != nil || latest != receipt {
+		return errors.Join(ErrPurgePending, err)
+	}
+	return journal.Confirm(ctx, tx, batch.Key, batch.Version)
 }

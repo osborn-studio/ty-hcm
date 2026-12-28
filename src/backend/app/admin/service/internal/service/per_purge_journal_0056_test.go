@@ -260,3 +260,47 @@ func TestPER0056ScheduledDeletingAlert(t *testing.T) {
 		t.Fatal("删除中行被无删除器任务改动")
 	}
 }
+
+// badReceipt56 只在最终清除阶段返回损坏的进度或缺失的回执。
+type badReceipt56 struct {
+	*journal56        // 封闭阶段使用正常副本
+	mode       string // 故障类型
+}
+
+// Append 模拟副本声称写入成功但不能证明已连续收到本次清除。
+func (j badReceipt56) Append(ctx context.Context, tx *ent.Tx, event data.PurgeEvent) (int64, error) {
+	if event.Stage == "PURGED" && j.mode == "missing" {
+		j.latest++
+		return j.latest, nil
+	}
+	n, err := j.journal56.Append(ctx, tx, event)
+	// 将回执与独立水位分开控制，覆盖不同的进度异常。
+	if event.Stage == "PURGED" {
+		switch j.mode {
+		case "stale":
+			return n - 1, nil
+		case "ahead":
+			return n + 1, nil
+		case "gap":
+			j.latest++
+			return n + 1, nil
+		}
+	}
+	return n, err
+}
+
+// TestPER0056ScheduledInvalidReceipt 回执缺失、落后、超前或断档不能提交删除或计入成功。
+func TestPER0056ScheduledInvalidReceipt(t *testing.T) {
+	for _, mode := range []string{"missing", "stale", "ahead", "gap"} {
+		t.Run(mode, func(t *testing.T) {
+			f := dueFacts56(t)
+			f.write56(t)
+			journal := badReceipt56{newJournal56(1), mode}
+			done, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: journal})
+			row := f.row56()
+			if done != 0 || !errors.Is(err, data.ErrPurgePending) || row.Cipher == nil || row.EraseState != "SEALED" {
+				t.Fatalf("无有效清除回执仍完成 %d %v %s", done, err, row.EraseState)
+			}
+		})
+	}
+}

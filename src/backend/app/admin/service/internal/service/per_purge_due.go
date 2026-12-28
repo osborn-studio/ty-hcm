@@ -248,7 +248,10 @@ func (p purgeDue) sealOne(ctx context.Context, tenant, id int64) (int, error) {
 		return 0, nil
 	}
 	// 删除不在请求路径上等待，同一轮由正式清除编排异步完成。
-	return 1, p.svc.Run(ctx, key)
+	if err = p.svc.Run(ctx, key); err != nil {
+		return 0, err
+	}
+	return 1, nil
 }
 
 // sealedByOther 并发调度已封闭或清除且无开放用途时按原回执回读，不重复告警。

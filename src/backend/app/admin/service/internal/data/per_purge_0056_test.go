@@ -234,7 +234,7 @@ func TestPER0056ManyUsesBatch(t *testing.T) {
 	f := fixture56(t)
 	const extra = 24
 	addManyUses56(t, f, extra)
-	journal := &batchJournal56{}
+	journal := &batchJournal56{latest: 1}
 	f.repo.Record = purgeRecordWith(journal)
 	key, err := f.repo.Seal(f.ctx, f.q.Ref)
 	if err != nil || key.Epoch != 1 || !f.hasCipher() {
