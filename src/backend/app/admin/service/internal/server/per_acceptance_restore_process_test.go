@@ -1,4 +1,4 @@
-//go:build perlive && linux
+//go:build perlive && (linux || darwin)
 
 // 本文件仅封装 pg_dump、pg_restore 子进程和停服后的回环端口关闭检查。
 package server_test
@@ -51,7 +51,7 @@ func perRestoreRunCommand(t *testing.T, name, raw string, args []string) {
 func perRestorePGEnv(raw string) []string {
 	u, _ := url.Parse(raw)
 	password, _ := u.User.Password()
-	env := []string{"PGHOST=" + u.Hostname(), "PGPORT=" + u.Port(), "PGDATABASE=plat_dev",
+	env := []string{"PGHOST=" + u.Hostname(), "PGPORT=" + u.Port(), "PGDATABASE=" + u.Path[1:],
 		"PGUSER=" + u.User.Username(), "PGPASSWORD=" + password, "PGSSLMODE=disable"}
 	// 只继承执行工具必需的非敏感路径和时区，不复制父进程数据库变量。
 	for _, key := range []string{"PATH", "HOME", "TMPDIR", "TZ"} {

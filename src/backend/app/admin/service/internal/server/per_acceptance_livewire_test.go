@@ -1,6 +1,6 @@
-//go:build perlive && linux
+//go:build perlive && (linux || darwin)
 
-// 本文件把原有测试处理器替换为本轮真实 Linux 回环服务。
+// 本文件把原有测试处理器替换为本轮真实回环服务。
 package server_test
 
 import (
@@ -32,20 +32,27 @@ var perLabRegistry sync.Map
 
 // perLabService 只持有本轮进程、固定材料链接和无代理传输状态。
 type perLabService struct {
-	fixture *fixture          // 原夹具提供既有密钥和登录材料
-	root    string            // 本轮固定私有链接目录
-	addr    string            // 已核准的回环监听地址
-	client  *http.Transport   // 支持并发且不设置响应头超时
-	cmd     *exec.Cmd         // 本轮独立进程组的启动进程
-	t       *testing.T        // 仅记录摘要和装配错误
-	mu      sync.Mutex        // 串行更新固定链接，避免并发请求看到中间态
-	links   map[string]string // 各白名单变量当前指向的测试原件
+	synthetic string            // 实服核验时由测试即时生成的合成用途登记
+	fixture   *fixture          // 原夹具提供既有密钥和登录材料
+	root      string            // 本轮固定私有链接目录
+	addr      string            // 已核准的回环监听地址
+	client    *http.Transport   // 支持并发且不设置响应头超时
+	cmd       *exec.Cmd         // 本轮独立进程组的启动进程
+	t         *testing.T        // 仅记录摘要和装配错误
+	mu        sync.Mutex        // 串行更新固定链接，避免并发请求看到中间态
+	links     map[string]string // 各白名单变量当前指向的测试原件
 }
 
 // perLabWire 启动真实服务，并在 bookFixture 返回前替换其 HTTP 处理器。
 func perLabWire(t *testing.T, f *fixture) {
 	t.Helper()
-	lab := &perLabService{fixture: f, root: t.TempDir(), addr: perLabAddress(t), t: t, links: map[string]string{}}
+	perLabAttach(t, f, "")
+}
+
+// perLabAttach 在创建进程前固定本次合成用途，禁止继承系统同名环境变量。
+func perLabAttach(t *testing.T, f *fixture, synthetic string) {
+	t.Helper()
+	lab := &perLabService{synthetic: synthetic, fixture: f, root: t.TempDir(), addr: perLabAddress(t), t: t, links: map[string]string{}}
 	lab.client = &http.Transport{Proxy: nil, MaxIdleConns: 100, MaxIdleConnsPerHost: 64}
 	perLabRegistry.Store(f.db, lab)
 	t.Cleanup(func() {
@@ -200,7 +207,7 @@ func perLabCopyHeader(target, source http.Header) {
 func (l *perLabService) syncMaterials() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, key := range perLabMaterialKeys {
+	for _, key := range l.materialKeys() {
 		target := os.Getenv(key)
 		// 未变化项保持当前快照，仅变化项重建固定链接。
 		if l.links[key] == target {
@@ -229,4 +236,12 @@ func perLabLink(root, key, target string) error {
 	}
 	// 最终只创建指向已核准绝对路径的私有符号链接。
 	return os.Symlink(target, path)
+}
+
+// materialKeys 仅第十一批的直授与撤销需要核准件，不改变旧验收进程的环境。
+func (l *perLabService) materialKeys() []string {
+	if l.synthetic == "" {
+		return perLabMaterialKeys
+	}
+	return append(perLabMaterialKeys[:len(perLabMaterialKeys):len(perLabMaterialKeys)], "PLAT_GRANT_BASIS_FILE")
 }
