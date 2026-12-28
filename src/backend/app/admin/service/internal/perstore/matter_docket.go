@@ -162,13 +162,7 @@ func matterStage(d *ent.HcmPerDocket) string {
 	}
 	switch d.Stage {
 	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT":
-		if d.Kind == "ENTRY" {
-			return "ISSUED"
-		}
-		if d.Kind == "IDENTITY" && d.Stage == "SUBMIT" {
-			return "PENDING"
-		}
-		return "DRAFT"
+		return draftMatterStage(d)
 	// 待到岗和改期各阶段都属于已批准的原入职，不重新占在办。
 	case "ARRIVAL", "ARRIVAL_PLAN", "DATE_APPROVING", "DATE_PENDING", "DATE_BLOCKED", "DATE_APPROVED",
 		"DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
@@ -180,6 +174,17 @@ func matterStage(d *ent.HcmPerDocket) string {
 	default:
 		return d.Stage
 	}
+}
+
+// draftMatterStage 入职发单即在办，证件更正送审后进入待审。
+func draftMatterStage(d *ent.HcmPerDocket) string {
+	if d.Kind == "ENTRY" {
+		return "ISSUED"
+	}
+	if d.Kind == "IDENTITY" && d.Stage == "SUBMIT" {
+		return "PENDING"
+	}
+	return "DRAFT"
 }
 
 // termMatter 原异动共用 MOVE 登记，必须恢复真实业务轴和受影响首尾日。

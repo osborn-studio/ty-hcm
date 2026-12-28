@@ -95,6 +95,13 @@ func (a *formalExit52) replace53(t *testing.T, other *fixture, last time.Time) {
 	}
 	a.ready, a.last = fresh, last
 	a.confirm51(t)
+	a.checkReplacement53(t)
+}
+
+// checkReplacement53 替代批准后只增加一次停权和退额，仍沿用原交接。
+func (a *formalExit52) checkReplacement53(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, a.ctx
 	if db.HcmPerDelivery.Query().Where(d.Kind("EXIT_CUT"), d.State("SUCCESS")).CountX(ctx) != 2 || db.HcmPerSeat.Query().Where(s.State("RELEASED")).CountX(ctx) != 2 {
 		t.Fatal("再次确认未按本次增量退额，或重复交接计期")
 	}

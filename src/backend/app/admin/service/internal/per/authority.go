@@ -34,7 +34,7 @@ var catalogSpecs = map[string]personnelSpec{
 	// 材料写入与原件读取分别核准，不继承办理资格。
 	"upload":   {state: "DRAFT", fields: map[string]string{"material": "write"}},
 	"download": {state: "DRAFT", fields: map[string]string{"material": "original"}},
-	// 入职提交在草稿上写入工号和姓名，属于 submit 节点的 submit 操作。
+	// 离职变更、替代及确认分别核对提交、审批和执行授权。
 	"reschedule_exit":         {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "write"}},
 	"cancel_exit":             {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "write"}},
 	"restore_exit":            {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "write"}},
@@ -42,7 +42,8 @@ var catalogSpecs = map[string]personnelSpec{
 	"verify_exit_replacement": {state: "READY", flow: "confirm", node: "execute", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}},
 	"exit_replace":            {state: "READY", flow: "confirm", node: "execute", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}},
 	"confirm_exit":            {state: "READY", flow: "confirm", node: "execute", fields: map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}},
-	"entry":                   {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"staffNo": "write", "name": "write"}},
+	// 入职提交在草稿上写入工号和姓名。
+	"entry": {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"staffNo": "write", "name": "write"}},
 	// 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
 	ConfigLoad:    {state: "STATELESS", fields: map[string]string{"config": "write"}},
 	ConfigConfirm: {state: "REQUESTED", flow: "confirm", node: "config", fields: map[string]string{"config": "read"}},

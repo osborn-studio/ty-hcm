@@ -426,10 +426,15 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) (*ent.HcmCo
 	if err != nil {
 		return nil, err
 	}
+	return t.finishApprovalDocket(c)
+}
+
+// finishApprovalDocket 离职关联单独结转，改期与普通办理仍更新原登记。
+func (t *approvalTicket) finishApprovalDocket(c *ent.HcmCommand) (*ent.HcmCommand, error) {
 	if t.body.ExitLink != nil {
 		return c, t.finishExitLink(c)
 	}
-	if err = t.expireDateVisit(c); err != nil {
+	if err := t.expireDateVisit(c); err != nil {
 		return nil, err
 	}
 	return c, t.finishDocket(c)

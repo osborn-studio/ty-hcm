@@ -57,7 +57,13 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, perstore.ErrDutyMissing):
 		return kerr.Conflict("PER_CONFLICT", perstore.ErrDutyMissing.Error())
-	// 手机号资料缺失与读取越权需要不同处置。
+	}
+	return personnelDocumentStatus(err)
+}
+
+// personnelDocumentStatus 分开处理证件、换卡及导出所需资料的错误。
+func personnelDocumentStatus(err error) *kerr.Error {
+	switch {
 	case errors.Is(err, errEntryDocument):
 		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
 	case errors.Is(err, data.ErrCardSlot):
@@ -71,7 +77,7 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
-	// 离职补核由经办办理，审批人只接收暂停原因。
+	// 清点未验收时给出离职受理前置条件。
 	case errors.Is(err, directory.ErrExitInventory):
 		return kerr.Conflict("PER_CONFLICT", "请先完成本企业授权来源清点验收，再办理离职。")
 	}

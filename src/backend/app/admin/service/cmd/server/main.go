@@ -97,14 +97,14 @@ func serveKey() (string, error) {
 	return key, nil
 }
 
-// startServeJobs 先启动导出清理和专号到期停用，返回逆序停止函数。
+// startServeJobs 启动人事后台任务和专号到期停用，返回逆序停止函数。
 func startServeJobs(client *ent.Client) func() {
-	stopCleanup := startPersonnelBackground(client)
+	stopBackground := startPersonnelBackground(client)
 	stopEntryExpiry, _ := startPersonnelEntryExpiry(client)
-	// 先结束专号到期，再结束导出清理。
+	// 先结束专号到期，再等待其他人事任务停止。
 	return func() {
 		stopEntryExpiry()
-		stopCleanup()
+		stopBackground()
 	}
 }
 

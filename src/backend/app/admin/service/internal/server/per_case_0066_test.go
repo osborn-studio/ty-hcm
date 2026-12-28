@@ -20,7 +20,6 @@ func actions66() map[string]map[string]string {
 	out := baseActions66()
 	maps.Copy(out, addedActions66())
 	maps.Copy(out, map[string]map[string]string{
-
 		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},
 		"PersonnelAssignment": {"assignments/create": "CreatePersonnelAssignment", "assignments/end/preview": "PreviewPersonnelAssignmentEnd", "assignments/end": "CreatePersonnelAssignmentEnd"},
 		"PersonnelRelation":   {"relations/create": "CreatePersonnelRelation"},
