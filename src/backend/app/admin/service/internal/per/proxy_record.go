@@ -78,6 +78,14 @@ func (p ProxyRecord) Decide(a ProxyAction) (ProxyRecord, error) {
 	if a.Actor == p.Subject {
 		return p.respond(a)
 	}
+	if editable && a.Actor == p.Clerk {
+		return p.review(a)
+	}
+	return p.arrivalDecision(a)
+}
+
+// arrivalDecision 到岗前仅允许当面核对或有误重开。
+func (p ProxyRecord) arrivalDecision(a ProxyAction) (ProxyRecord, error) {
 	if a.Kind == "WITNESS" && a.Stage == "ARRIVAL" && (p.Response == "UNCONFIRMED" || p.Response == "UPHELD" || p.Response == "CORRECTED") && a.witness(p.Subject) {
 		p.Response = "WITNESSED"
 		return p, nil
@@ -86,9 +94,6 @@ func (p ProxyRecord) Decide(a ProxyAction) (ProxyRecord, error) {
 	if a.Kind == "REOPEN" && a.Stage == "ARRIVAL" && a.Actor == p.Clerk && p.Response == "DISPUTED" && a.ReasonRef > 0 {
 		p.Response = "REOPEN"
 		return p, nil
-	}
-	if editable && a.Actor == p.Clerk {
-		return p.review(a)
 	}
 	return ProxyRecord{}, orgfacts.ErrInvalid
 }

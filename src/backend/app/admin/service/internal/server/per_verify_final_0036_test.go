@@ -57,7 +57,7 @@ func (v *intake0035) finalSwitch0036(t *testing.T, x *formal0037, reason object)
 	t.Helper()
 	v.refresh0037(t)
 	q := object{"target": v.finalTarget0036(), "requestId": rand.Text(), "proxy": true, "reason": reason}
-	callVerify0036(t, x, "proxy/switch", q, 200)
+	x.reader.call(t, verifyPath+"proxy/switch", q, 200)
 	v.refresh0037(t)
 	if v.d.FillMode != "PROXY" {
 		t.Fatal("代录切换未生效")
@@ -79,9 +79,10 @@ func (v *intake0035) finalSave0036(t *testing.T, x *formal0037, values map[strin
 		}
 		q["updateMask"], q["values"] = mask, values
 	}
-	receipt := callVerify0036(t, x, "proxy/save", q, 200)
+	// 签署重放不得再追加签名。
+	receipt := x.reader.call(t, verifyPath+"proxy/save", q, 200)
 	if submit {
-		require.Equal(t, receipt, callVerify0036(t, x, "proxy/save", q, 200))
+		require.Equal(t, receipt, x.reader.call(t, verifyPath+"proxy/save", q, 200))
 	}
 	v.refresh0037(t)
 }
@@ -116,7 +117,21 @@ func (v *intake0035) finalUpload0036(t *testing.T, x *formal0037, kind string) (
 	raw := draftImage(t)
 	base := v.finalUploadBase0036(t, kind, raw)
 	x.reader.call(t, "enterprise-personnel-verify/proxy/upload", selfPhase0037(base, "BEGIN"), 200)
-	rest := raw
+	x.uploadParts0036(t, base, raw)
+	done := x.reader.call(t, verifyPath+"proxy/upload", selfPhase0037(base, "ATTACH"), 200)
+	require.Equal(t, done, x.reader.call(t, verifyPath+"proxy/upload", selfPhase0037(base, "ATTACH"), 200))
+	asset, _ := strconv.ParseInt(fmt.Sprint(done["assetId"]), 10, 64)
+	edition, _ := strconv.ParseInt(fmt.Sprint(done["assetEdition"]), 10, 64)
+	if asset <= 0 || edition <= 0 {
+		t.Fatalf("代录照片未归单：%v", done)
+	}
+	v.refresh0037(t)
+	return asset, edition, raw
+}
+
+// uploadParts0036 每一块携带独立摘要。
+func (x *formal0037) uploadParts0036(t *testing.T, base object, rest []byte) {
+	t.Helper()
 	for i := 1; len(rest) > 0; i++ {
 		part := rest[:min(len(rest), perstore.ChunkSize)]
 		q := selfPhase0037(base, "PART")
@@ -125,15 +140,6 @@ func (v *intake0035) finalUpload0036(t *testing.T, x *formal0037, kind string) (
 		x.reader.call(t, "enterprise-personnel-verify/proxy/upload", q, 200)
 		rest = rest[len(part):]
 	}
-	done := callVerify0036(t, x, "proxy/upload", selfPhase0037(base, "ATTACH"), 200)
-	require.Equal(t, done, callVerify0036(t, x, "proxy/upload", selfPhase0037(base, "ATTACH"), 200))
-	asset, _ := strconv.ParseInt(fmt.Sprint(done["assetId"]), 10, 64)
-	edition, _ := strconv.ParseInt(fmt.Sprint(done["assetEdition"]), 10, 64)
-	if asset <= 0 || edition <= 0 {
-		t.Fatalf("代录照片未归单：%v", done)
-	}
-	v.refresh0037(t)
-	return asset, edition, raw
 }
 
 // finalAssets0036 代录上传后当前证件和银行卡的原件及版本。
@@ -167,6 +173,7 @@ func TestPER0036ProxyConfirmHTTP(t *testing.T) {
 	verifyAllItems36(t, v)
 	v.readDraft0037(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	// 送审时仍未确认，本人使用独立登录作答。
 	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
 	confirmed := self.call(t, "my-entry/answer", confirm, 200)
 	require.Equal(t, "", confirmed["state"])
@@ -224,16 +231,27 @@ func TestPER0036ProxyWitnessHTTP(t *testing.T) {
 	require.Equal(t, "ARRIVAL", v.d.Stage)
 	// 已获审批权的其他人未取得当面看卡权。
 	v.checker.call(t, verifyPath+"material/view", object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(assets.card), "edition": fmt.Sprint(assets.cardEdition)}, 403)
+	v.checkWitness0036(t, x, assets)
+}
+
+// checkWitness0036 本人无法登录须由有权人员说明，错误版本不能沿用。
+func (v *intake0035) checkWitness0036(t *testing.T, x *formal0037, assets finalAssets0036) {
+	t.Helper()
 	items := v.witnessItems0036(t, assets)
-	q := object{"target": v.finalTarget0036(), "items": items, "requestId": rand.Text(), "loginReason": "本人现场声明登录设备无法使用"}
+	q := object{"target": v.finalTarget0036(), "items": items, "requestId": rand.Text()}
+	x.reader.call(t, verifyPath+"proxy/witness", q, 400)
+	q["loginReason"] = "本人现场声明登录设备无法使用"
+	q["target"].(object)["version"] = fmt.Sprint(v.d.Version - 1)
+	x.reader.call(t, verifyPath+"proxy/witness", q, 409)
+	q["target"] = v.finalTarget0036()
 	// 错用身份证的展示记录不能代替银行卡核对。
 	bank := items["bank.number"]
 	items["bank.number"] = items["identity.number"]
-	callVerify0036(t, x, "proxy/witness", q, 409)
+	x.reader.call(t, verifyPath+"proxy/witness", q, 409)
 	items["bank.number"] = bank
-	receipt := callVerify0036(t, x, "proxy/witness", q, 200)
+	receipt := x.reader.call(t, verifyPath+"proxy/witness", q, 200)
 	require.Equal(t, "已当面核对", receipt["confirmation"])
-	require.Equal(t, receipt, callVerify0036(t, x, "proxy/witness", q, 200))
+	require.Equal(t, receipt, x.reader.call(t, verifyPath+"proxy/witness", q, 200))
 }
 
 // approvalPhoto0036 按当前件验真，单独下载不允许批准。

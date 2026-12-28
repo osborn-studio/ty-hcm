@@ -60,17 +60,9 @@ func formTarget(d *ent.HcmPerDocket) data.FormTarget {
 
 // scope 继续装配共用资料计划、现值和逐项字段权限。
 func (p *entryVerifyPort) scope(ctx context.Context, tx *ent.Tx, form data.EntryForm, st directory.VerifyState) (ProxyScope, error) {
-	// 先定位人员根，再重算实际共用资料计划。
-	root, err := data.EntryProfileRoot(ctx, tx, p.work.Doc)
+	plan, err := p.currentPlan(ctx, tx, form)
 	if err != nil {
 		return ProxyScope{}, err
-	}
-	plan := perstore.EntryProfile{Stage: form.Stage}.Reconcile()
-	if root > 0 {
-		plan, err = p.plan(ctx, tx, form, root)
-		if err != nil {
-			return ProxyScope{}, err
-		}
 	}
 	values, reason, err := p.values(ctx, tx, form)
 	if err != nil {
@@ -108,7 +100,7 @@ func (p *entryVerifyPort) values(ctx context.Context, tx *ent.Tx, form data.Entr
 	keys := []string{"name", "phone", "identity.kind", "identity.number", "bank.name", "bank.number"}
 	values := photoValues(form)
 	// 只读共用值不跨单解封，其余字段逐项核用途。
-	allowed := readableProxyKeys(form, keys)
+	allowed := readableProxyKeys(form, p.permitted(keys))
 	if len(allowed) > 0 {
 		q := data.EntryUnsealQuery{Docket: p.work.Doc, Form: form, Fields: allowed, Allowed: allowed}
 		plain, err := (data.EntryUnseal{Store: p.store}).Read(ctx, tx, q)
@@ -403,6 +395,25 @@ func (p *entryVerifyPort) reviewCommand(scope ProxyScope, change ProxyChange, co
 // writeProxy 切换使用同一原单写入，保存交由代录密封服务完成。
 func (p *entryVerifyPort) writeProxy(ctx context.Context, tx *ent.Tx, record proxyRecord) error {
 	change, q := record.change, record.command
+	if change.Action == "TO_PROXY" || change.Action == "TO_SELF" {
+		return p.switchWriter(ctx, tx, record)
+	}
+	materials := data.ProxyMaterials{Store: p.store, Review: q}
+	// 完整值只参与校验，密封仅限此次修改项，签署由仓储统一追加一次。
+	if change.Edit.Submit && record.scope.Facts.ProxyStarted {
+		ref, err := p.correction(ctx, tx, record)
+		if err != nil {
+			return err
+		}
+		materials.Correction = ref
+		materials.Disputed = record.scope.Review.Answer.Disputed
+	}
+	return materials.Save(ctx, tx, selfMasked(change.Edit))
+}
+
+// switchWriter 切回本人不重新写入代录原因。
+func (p *entryVerifyPort) switchWriter(ctx context.Context, tx *ent.Tx, record proxyRecord) error {
+	change, q := record.change, record.command
 	if change.Action == "TO_PROXY" {
 		ref, err := p.sealReason(ctx, tx, change.Reason)
 		if err != nil {
@@ -411,20 +422,7 @@ func (p *entryVerifyPort) writeProxy(ctx context.Context, tx *ent.Tx, record pro
 		q.Reason = ref
 		return data.RecordEntryReview(ctx, tx, q)
 	}
-	if change.Action == "TO_SELF" {
-		return data.RecordEntryReview(ctx, tx, q)
-	}
-	materials := data.ProxyMaterials{Store: p.store, Review: q}
-	// 完整值只参与校验，密封仅限此次修改项，签署由仓储统一追加一次。
-	if change.Edit.Submit && record.scope.Facts.ProxyStarted {
-		var action per.ProxyAction
-		if err := p.correction(ctx, tx, record, &action); err != nil {
-			return err
-		}
-		materials.Correction = action.ReasonRef
-		materials.Disputed = record.scope.Review.Answer.Disputed
-	}
-	return materials.Save(ctx, tx, selfMasked(change.Edit))
+	return data.RecordEntryReview(ctx, tx, q)
 }
 
 // sealReason 代录原因只在本次命令内密封，明文不进入命令摘要和审计。
@@ -453,16 +451,23 @@ func (p *entryVerifyPort) seal(ctx context.Context, tx *ent.Tx, in sealInput) (i
 }
 
 // correction 异议修改必须留下独立更正说明，普通修改不冒用代录原因。
-func (p *entryVerifyPort) correction(ctx context.Context, tx *ent.Tx, record proxyRecord, action *per.ProxyAction) error {
+func (p *entryVerifyPort) correction(ctx context.Context, tx *ent.Tx, record proxyRecord) (int64, error) {
 	scope, change := record.scope, record.change
 	disputed := scope.Review.Answer.State == "CHECK" || scope.Review.Answer.State == "ACCEPT"
 	if change.Correction == "" {
 		if disputed {
-			return roles.ErrInvalid
+			return 0, roles.ErrInvalid
 		}
-		return nil
+		return 0, nil
 	}
-	ref, err := p.seal(ctx, tx, sealInput{item: "REASON", scope: "entry/correction", raw: []byte(change.Correction)})
-	action.ReasonRef = ref
-	return err
+	return p.seal(ctx, tx, sealInput{item: "REASON", scope: "entry/correction", raw: []byte(change.Correction)})
+}
+
+// currentPlan 已有人员须重读当前资料，新人使用独立填写计划。
+func (p *entryVerifyPort) currentPlan(ctx context.Context, tx *ent.Tx, form data.EntryForm) (perstore.EntryPlan, error) {
+	root, err := data.EntryProfileRoot(ctx, tx, p.work.Doc)
+	if err != nil || root == 0 {
+		return perstore.EntryProfile{Stage: form.Stage}.Reconcile(), err
+	}
+	return p.plan(ctx, tx, form, root)
 }

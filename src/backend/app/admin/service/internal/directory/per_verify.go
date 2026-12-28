@@ -210,6 +210,7 @@ func (x *VerifyWork) proxyAction(q VerifyCommand) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		// 已签署后再改走独立编辑动作。
 		if started {
 			return "EDIT", nil
 		}
@@ -230,13 +231,9 @@ func (x *VerifyWork) prior(q VerifyCommand) error {
 	}
 	x.Request = flow.Request{TenantID: t.Actor.TenantID, BookID: d.BookID, ActorKey: t.personnelActor(x.Actor.BindingID),
 		ActionCode: "PER_PROXY_" + action, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
-	// 首次签署后动作会变成 EDIT，原请求重试仍应按 START 的原摘要回查。
+	// 首次提交的同号请求不能重复办理。
 	if action == "EDIT" {
-		initial := x.Request
-		initial.ActionCode = "PER_PROXY_START"
-		if _, err := t.priorRow(initial); err == nil {
-			x.Request = initial
-		} else if !ent.IsNotFound(err) {
+		if err := x.priorSignature(); err != nil {
 			return err
 		}
 	}
@@ -263,4 +260,16 @@ func (x *VerifyWork) Record(before, after int64, receipt map[string]string) (*en
 	}
 	_, err = t.log(c, x.Request.ObjectKey, workLog{Revision: t.row.RevisionNo, Before: before, After: after, Receipt: receipt})
 	return c, err
+}
+
+// priorSignature 首次签署后动作变成 EDIT，原请求重试仍按 START 的原摘要回查。
+func (x *VerifyWork) priorSignature() error {
+	initial := x.Request
+	initial.ActionCode = "PER_PROXY_START"
+	if _, err := x.t.priorRow(initial); err == nil {
+		x.Request = initial
+	} else if !ent.IsNotFound(err) {
+		return err
+	}
+	return nil
 }

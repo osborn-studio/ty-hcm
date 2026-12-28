@@ -4,7 +4,7 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"maps"
+	"fmt"
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -24,22 +24,14 @@ func (s *Platform) runEntryDispute(ctx context.Context, w directory.Workflow, q 
 	if s.Materials == nil {
 		return nil, errVerifyDependency
 	}
-	kind := "proxyFill"
-	if q.GetWrong() {
-		kind = "inPerson"
-	}
-	summary := map[string]any{"target": parsed, "reason": q.GetReason(), "wrong": q.GetWrong()}
-	action := "UPHOLD"
-	if q.GetWrong() {
-		action = "REOPEN"
-	}
-	command := directory.VerifyCommand{Target: parsed, Kind: kind, Action: action, Request: q.GetRequestId(), Summary: proxySummary(ProxyInput{Values: map[string]string{"summary": mustJSON(summary)}})}
+	command := disputeCommand(parsed, q)
+	// 决定和经办权限均从锁内原单取得。
 	err = w.VerifyEntry(ctx, command, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
 		if work.Prior {
 			return nil
 		}
 		port := &entryVerifyPort{work: work, store: s.Materials(work.Doc.TenantID)}
-		return port.resolveDispute(ctx, tx, q.GetReason(), q.GetWrong())
+		return port.resolveDispute(ctx, tx, q, command.Action)
 	})
 	if err != nil {
 		return nil, err
@@ -53,32 +45,55 @@ func mustJSON(v any) string {
 	return string(raw)
 }
 
+// decisionScope 异议与当面核对只读状态，不需要解封整份代录或原代录原因。
+func (p *entryVerifyPort) decisionScope(ctx context.Context) (ProxyScope, error) {
+	p.store.Session = p.work.Account
+	st, err := p.work.ReadVerifyState(ctx)
+	if err != nil {
+		return ProxyScope{}, err
+	}
+	authority := fmt.Sprintf("%d:%d", p.work.Fields.Company, p.work.Fields.Store)
+	return ProxyScope{Actor: p.reviewActor(authority), Review: verificationFromState(st, authority)}, nil
+}
+
 // resolveDispute 调用既有异议判定后追加 UPHOLD 或 REOPEN。
-func (p *entryVerifyPort) resolveDispute(ctx context.Context, tx *ent.Tx, reason string, wrong bool) error {
-	scope, err := p.LockProxy(ctx, tx, formTarget(p.work.Doc))
+func (p *entryVerifyPort) resolveDispute(ctx context.Context, tx *ent.Tx, q *api.EntryDisputeResolveRequest, kind string) error {
+	scope, err := p.decisionScope(ctx)
 	if err != nil {
 		return err
 	}
 	review := scope.Review
-	if err = review.Resolve(scope.Actor, reason, wrong); err != nil {
+	if err = review.Resolve(scope.Actor, q.GetReason(), q.GetWrong()); err != nil {
 		return err
 	}
+	action := per.ProxyAction{Kind: kind, Checked: scope.Review.Answer.Disputed}
+	return p.recordDecision(ctx, tx, review, proxyDecision{action, "entry/dispute", q.GetReason()})
+}
+
+// proxyDecision 经服务核准的动作和待密封的独立说明。
+type proxyDecision struct {
+	action per.ProxyAction // 本次办理项目
+	scope  string          // 说明用途
+	reason string          // 仅供密封
+}
+
+// recordDecision 命令、密封原因和证据在同一企业锁内写入。
+func (p *entryVerifyPort) recordDecision(ctx context.Context, tx *ent.Tx, review EntryVerification, d proxyDecision) error {
 	receipt := map[string]string{"stage": review.Stage, "mode": review.Mode, "confirmation": review.ConfirmationLabel()}
-	kind := "UPHOLD"
-	if wrong {
-		kind = "REOPEN"
-	}
-	cmd, err := p.work.RecordProxyAction(kind, p.work.Doc.Version, p.work.Doc.Version+1, receipt)
+	version := p.work.Doc.Version
+	cmd, err := p.work.RecordProxyAction(d.action.Kind, version, version+1, receipt)
 	if err != nil {
 		return err
 	}
 	p.command = cmd
-	ref, err := p.seal(ctx, tx, sealInput{item: "REASON", scope: "entry/dispute", raw: []byte(reason)})
+	// 命令只保存摘要，说明按所在业务用途独立密封。
+	raw := []byte(d.reason)
+	defer clear(raw)
+	d.action.ReasonRef, err = p.seal(ctx, tx, sealInput{item: "REASON", scope: d.scope, raw: raw})
 	if err != nil {
 		return err
 	}
-	event := perstore.ProxyEvent{Command: cmd, Actor: p.work.Actor, Reason: scope.Facts.Proxy.Kind,
-		Action: per.ProxyAction{Kind: kind, ReasonRef: ref, Checked: scope.Review.Answer.Disputed}}
+	event := perstore.ProxyEvent{Command: cmd, Actor: p.work.Actor, Action: d.action}
 	return event.Append(ctx, tx, p.work.Doc)
 }
 
@@ -88,18 +103,16 @@ func (s *Platform) runEntryWitness(ctx context.Context, w directory.Workflow, q 
 	if err != nil {
 		return nil, err
 	}
-	if s.Materials == nil {
-		return nil, errVerifyDependency
-	}
 	access, err := entryOriginals(w)
 	if err != nil {
 		return nil, err
 	}
-	command := directory.VerifyCommand{Target: parsed, Kind: "inPerson", Action: "WITNESS", Request: q.GetRequestId(), Summary: proxySummary(ProxyInput{Values: map[string]string{"witness": mustJSON(q)}})}
+	command := directory.VerifyCommand{Target: parsed, Kind: "inPerson", Action: "WITNESS", Request: q.GetRequestId(), Summary: mustJSON(q)}
 	err = w.VerifyEntry(ctx, command, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
 		if work.Prior {
 			return nil
 		}
+		// 回查采用实际登录的原件访问身份。
 		port := &entryVerifyPort{work: work, store: access.Store, access: access}
 		return port.witness(ctx, tx, q)
 	})
@@ -111,10 +124,15 @@ func (s *Platform) runEntryWitness(ctx context.Context, w directory.Workflow, q 
 
 // witness 先验全项真实凭据，再保存登录声明和当面结果。
 func (p *entryVerifyPort) witness(ctx context.Context, tx *ent.Tx, q *api.EntryWitnessRequest) error {
-	scope, err := p.LockProxy(ctx, tx, formTarget(p.work.Doc))
+	right, ok := p.work.WitnessRight()
+	if !ok {
+		return roles.ErrForbidden
+	}
+	scope, err := p.decisionScope(ctx)
 	if err != nil {
 		return err
 	}
+	// 权限通过后才回查原件。
 	proofs, err := p.witnessProofs(ctx, tx, scope, q.GetItems())
 	if err != nil {
 		return err
@@ -123,17 +141,11 @@ func (p *entryVerifyPort) witness(ctx context.Context, tx *ent.Tx, q *api.EntryW
 	if err = scope.Review.Meet(scope.Actor, meeting); err != nil {
 		return err
 	}
-	receipt := map[string]string{"stage": scope.Review.Stage, "mode": scope.Review.Mode, "confirmation": scope.Review.ConfirmationLabel()}
-	cmd, err := p.work.RecordProxyAction("WITNESS", p.work.Doc.Version, p.work.Doc.Version+1, receipt)
-	if err != nil {
-		return err
-	}
-	p.command = cmd
-	ref, err := p.seal(ctx, tx, sealInput{item: "REASON", scope: "entry/login", raw: []byte(q.GetLoginReason())})
-	if err != nil {
-		return err
-	}
-	return p.appendWitness(ctx, tx, scope, q, ref)
+	// 仅持久化已经逐项核准的清单，顺序固定便于回查。
+	checked := scope.Review.Items()
+	slices.Sort(checked)
+	action := per.ProxyAction{Kind: "WITNESS", Right: right, Checked: checked}
+	return p.recordDecision(ctx, tx, scope.Review, proxyDecision{action, "entry/login", meeting.LoginReason})
 }
 
 // witnessProofs 逐项核对本版代次与真实展示记录，证件、银行卡和手机分别取依据。
@@ -146,18 +158,13 @@ func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope P
 	// 每个必核项都必须提交当前代次与匹配的凭据。
 	for _, key := range required {
 		item := items[key]
-		if item == nil || item.GetGeneration() <= 0 || int32(item.GetGeneration()) != scope.Review.generation(key) {
-			return nil, roles.ErrConflict
+		if err := validateWitnessItem(item, key, scope.Review.generation(key)); err != nil {
+			return nil, err
 		}
 		if key == "phone" {
-			if item.GetReadKey() != "" {
-				return nil, roles.ErrInvalid
-			}
 			continue
 		}
-		if !viewKey(item.GetReadKey()) {
-			return nil, roles.ErrInvalid
-		}
+		// 照片与派生字段都查对应版本的展示回执。
 		proof, err := p.witnessProof(ctx, tx, scope.Review, itemInput{item: key, readKey: item.GetReadKey()})
 		if err != nil {
 			return nil, roles.ErrConflict
@@ -186,15 +193,22 @@ func (p *entryVerifyPort) meeting(scope ProxyScope, q *api.EntryWitnessRequest, 
 		At: p.work.Now, Version: p.work.Doc.Version, Items: items}
 }
 
-// appendWitness 证据包含本版全部项目、完整授权和密封登录原因。
-func (p *entryVerifyPort) appendWitness(ctx context.Context, tx *ent.Tx, scope ProxyScope, q *api.EntryWitnessRequest, reason int64) error {
-	right, ok := p.work.WitnessRight()
-	if !ok {
-		return roles.ErrForbidden
+// validateWitnessItem 电话不冒用照片查看凭据，其他项目必须提供本版查看键。
+func validateWitnessItem(item *api.EntryWitnessItem, key string, generation int32) error {
+	if item == nil || item.GetGeneration() <= 0 || item.GetGeneration() != generation {
+		return roles.ErrConflict
 	}
-	checked := slices.Collect(maps.Keys(q.GetItems()))
-	slices.Sort(checked)
-	action := per.ProxyAction{Kind: "WITNESS", ReasonRef: reason, Right: right, Checked: checked}
-	event := perstore.ProxyEvent{Command: p.command, Actor: p.work.Actor, Action: action, Reason: scope.Facts.Proxy.Kind}
-	return event.Append(ctx, tx, p.work.Doc)
+	if key == "phone" && item.GetReadKey() != "" || key != "phone" && !viewKey(item.GetReadKey()) {
+		return roles.ErrInvalid
+	}
+	return nil
+}
+
+// disputeCommand 依实际决定选择经办或到岗核对权限。
+func disputeCommand(parsed directory.VerifyTarget, q *api.EntryDisputeResolveRequest) directory.VerifyCommand {
+	command := directory.VerifyCommand{Target: parsed, Kind: "proxyFill", Action: "UPHOLD", Request: q.GetRequestId(), Summary: mustJSON(q)}
+	if q.GetWrong() {
+		command.Kind, command.Action = "inPerson", "REOPEN"
+	}
+	return command
 }

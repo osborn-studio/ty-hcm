@@ -59,17 +59,23 @@ func (u EntryUnseal) openBatch(ctx context.Context, tx *ent.Tx, q EntryUnsealQue
 		return nil, roles.ErrConflict
 	}
 	// 先按主键归并，再一次核对本批所有用途。
+	batch, links := q.groupBatch(rows)
+	batch.uses, err = u.Store.Uses.readable(ctx, tx, links)
+	if err != nil {
+		return nil, err
+	}
+	return batch.values(tx, u.Store, keys)
+}
+
+// groupBatch 同一整卡密文只占用一次读用范围。
+func (q EntryUnsealQuery) groupBatch(rows []*ent.HcmPerSecret) (unsealBatch, []SecretLink) {
 	batch := unsealBatch{byID: map[int64]*ent.HcmPerSecret{}, query: q}
 	links := make([]SecretLink, 0, len(rows))
 	for _, row := range rows {
 		batch.byID[row.ID] = row
 		links = append(links, reference(row).Freeze())
 	}
-	batch.uses, err = u.Store.Uses.readable(ctx, tx, links)
-	if err != nil {
-		return nil, err
-	}
-	return batch.values(tx, u.Store, keys)
+	return batch, links
 }
 
 // currentRefs 只认已锁原单的当前引用、版次和来源，不能以同版页面夹带旧字段。
@@ -108,19 +114,24 @@ func (b unsealBatch) values(tx *ent.Tx, store SecretRepo, keys []string) (map[st
 		if err := (entryUseCheck{store, b.query.Docket}).check(tx, row, field, b.uses); err != nil {
 			return nil, err
 		}
-		// 密钥验证后只拆出有权字段，随即清除临时明文。
-		raw, err := store.Keys.verify(row)
-		if err != nil {
-			clear(raw)
-			return nil, err
-		}
-		out[key], err = entrySecretValue(key, raw)
-		clear(raw)
+		// 只在本项用途核准后从密文中拆值。
+		value, err := openEntryValue(store, row, key)
 		if err != nil {
 			return nil, err
 		}
+		out[key] = value
 	}
 	return out, nil
+}
+
+// openEntryValue 密钥验证后只拆出有权字段，随即清除临时明文。
+func openEntryValue(store SecretRepo, row *ent.HcmPerSecret, key string) (string, error) {
+	raw, err := store.Keys.verify(row)
+	defer clear(raw)
+	if err != nil {
+		return "", err
+	}
+	return entrySecretValue(key, raw)
 }
 
 // check 企业、原单、修订和填写代次必须与已锁原单及当版表单一致。
