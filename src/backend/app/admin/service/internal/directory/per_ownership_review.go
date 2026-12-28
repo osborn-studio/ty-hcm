@@ -17,10 +17,11 @@ import (
 
 // ownershipChecker 只保存本次真实的人员绑定编号和账号代次，不存姓名或证件。
 type ownershipChecker struct {
-	User    uint32 // 核对人账号
-	Member  uint32 // 账套成员
-	Binding int64  // 实际绑定
-	Epoch   int64  // 账号代次
+	User           uint32 // 核对人账号
+	Member         uint32 // 账套成员
+	Binding        int64  // 实际绑定
+	BindingVersion int64  // 核对时的绑定版本
+	Epoch          int64  // 账号代次
 }
 
 // validOwnership 各动作只接受自己所需的输入，复核不能改写核对依据。
@@ -106,7 +107,12 @@ func (v *ownershipWork) check(cmd *ent.HcmCommand, basis string) (*api.EntryOwne
 	if v.input.Conclusion == "UNRESOLVED" {
 		p.State = "UNRESOLVED"
 	}
-	p.Checker = ownershipChecker{User: v.Actor.UserID, Member: v.Actor.MembershipID, Binding: v.me.BindingID, Epoch: v.Actor.Epoch}
+	// 绑定号相同但核验依据已更新时，原结论也必须失效。
+	binding, err := v.Tx.HcmPersonBinding.Get(v.ctx, v.me.BindingID)
+	if err != nil {
+		return nil, err
+	}
+	p.Checker = ownershipChecker{BindingVersion: binding.Version, User: v.Actor.UserID, Member: v.Actor.MembershipID, Binding: v.me.BindingID, Epoch: v.Actor.Epoch}
 	p.Basis, p.Conclusion, p.Original = basis, v.input.Conclusion, v.input.OriginalUserId
 	return v.finish(cmd)
 }
@@ -138,6 +144,11 @@ func (v *ownershipWork) checkerCurrent() bool {
 	if !v.independent(m) || m.UserID != p.User || m.BindingID != p.Binding {
 		return false
 	}
+	binding, err := v.Tx.HcmPersonBinding.Get(v.ctx, p.Binding)
+	if err != nil || binding.Version != p.BindingVersion {
+		return false
+	}
+	// 绑定未变仍须核实原账号、选账和目录权限。
 	old := identity.Actor{UserID: p.User, MembershipID: p.Member, TenantID: v.Actor.TenantID, BookID: v.Actor.BookID, Epoch: p.Epoch}
 	a, err := identity.OwnershipChecker(v.ctx, v.Tx, old)
 	if err != nil {

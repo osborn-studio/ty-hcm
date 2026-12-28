@@ -169,10 +169,19 @@ func (v *ownershipWork) latest() error {
 	return nil
 }
 
+// closedOwnershipStage 保护动作覆盖待到岗等在办阶段，不重新打开已结束的原单。
+func closedOwnershipStage(stage string) bool {
+	switch stage {
+	case "APPLIED", "CANCELLED", "COMPLETED", "TERMINATED":
+		return true
+	}
+	return false
+}
+
 // load 同一原单、当前修订、登记、入口四处必须一致。
 func (v *ownershipWork) load() error {
 	d := v.doc
-	if d.RevisionID != v.row.ID || d.Kind != "ENTRY" || v.row.ApprovalState != "DRAFT" {
+	if d.RevisionID != v.row.ID || d.Kind != "ENTRY" || closedOwnershipStage(d.Stage) {
 		return ErrOwnershipChanged
 	}
 	r, err := v.Tx.HcmPerEntryAccess.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID), a.StateNEQ("INVALID")).ForUpdate().Only(v.ctx)

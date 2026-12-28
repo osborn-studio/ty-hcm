@@ -147,3 +147,30 @@ func TestPER0023TransferAmbiguousHTTP(t *testing.T) {
 	b.call(t, ownership23, decision23(ownerCall23(t, e, "REVIEW", last), "TRANSFER", old), 409)
 	require.Equal(t, user.StatusDisabled, *e.x.db.Client.User.GetX(e.x.ctx, e.userID).Status)
 }
+
+// TestPER0023ApprovedPauseHTTP 已批待到岗也必须先停存疑专号，保护动作不改已批准的修订。
+func TestPER0023ApprovedPauseHTTP(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	e2eFillSelf(t, &e)
+	e2eVerifyOriginals(t, &e)
+	e2eNameReview(t, &e)
+	e2eSubmitAndApprove(t, &e)
+	pause23(t, e, e.x.reader)
+	rev := e.x.db.Client.HcmRevision.GetX(e.x.ctx, int64Must23(t, e.revision))
+	require.Equal(t, "APPROVED", rev.ApprovalState)
+}
+
+// TestPER0023CheckerChangedHTTP 核对人的原绑定版本变化后即使人员键还在，复核也须重新取证。
+func TestPER0023CheckerChangedHTTP(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	a := newActivationManager24(t, e.x, true)
+	registerPerson(t, "m3")
+	b := boundManager24(t, e.x, true, "m3")
+	pause := pause23(t, e, a.fixture)
+	q := decision23(ownerCall23(t, e, "CHECK", pause), "RESTORE", 0)
+	r := a.fixture.call(t, ownership23, q, 200)
+	e.x.db.Client.HcmPersonBinding.Update().Where(hcmpersonbinding.UserID(int64(a.userID))).AddVersion(1).ExecX(e.x.ctx)
+	approve := decision23(ownerCall23(t, e, "REVIEW", r["receipt"].(string)), "RESTORE", 0)
+	b.fixture.call(t, ownership23, approve, 409)
+	require.Equal(t, user.StatusDisabled, *e.x.db.Client.User.GetX(e.x.ctx, e.userID).Status)
+}
