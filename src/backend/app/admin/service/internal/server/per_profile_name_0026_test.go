@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -39,9 +40,14 @@ func startProfileNameFormal26(t *testing.T) *formal0037 {
 	x := options.begin0037(t, a, ctx)
 	x.store.Reviewers = directory.DispatchNameReviewers
 	profileRule26(t, x)
+	return x
+}
+
+// profileNameHTTP26 完成正式入职后装配核对决定所需的企业密封服务，保留测试隔离的材料目录。
+func profileNameHTTP26(x *formal0037) {
 	handler := server.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
 	x.http, x.reader.http, x.checker.http = handler, handler, handler
-	return x
+	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
 }
 
 // TestPER0026FormalProfileNameReview 同名异人可提交并只派独立核对人，核清后原批准入口才可采用。
@@ -60,6 +66,7 @@ func TestPER0026FormalProfileNameReview(t *testing.T) {
 	require.Len(t, task.Candidates, 1)
 	require.Equal(t, candidate.PersonID, task.Candidates[0].CandidateId)
 	require.NotEmpty(t, task.Originals)
+	profileNameHTTP26(x)
 	decideName28(t, x.checker, task)
 	row := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(parseRevision26(t, out)), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
 	require.Equal(t, "PASSED", row.State)
@@ -86,6 +93,7 @@ func TestPER0026FormalProfileLateName(t *testing.T) {
 	require.Len(t, page.Items, 1)
 	task := nameTask28(t, x.checker, page.Items[0].ReviewId)
 	require.Equal(t, candidate.PersonID, task.Candidates[0].CandidateId)
+	profileNameHTTP26(x)
 	decideName28(t, x.checker, task)
 	approved := approvalConfirm(t, x.checker, approvalAction(out, "APPROVE"))
 	require.Equal(t, "APPROVED", approved["state"])
