@@ -4,7 +4,6 @@ package data
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -25,17 +24,14 @@ func proxyStore36(t *testing.T, ctx context.Context, c *ent.Client) SecretRepo {
 	ring, err := NewSecretKeys(keys)
 	require.NoError(t, err)
 	// 手工核验夹具已有居民身份证类型，单件照片可声明双面同件。
-	var form FormContent
-	require.NoError(t, json.Unmarshal(d.Form, &form))
-	form.Originals.Document = "ID"
-	raw, err := json.Marshal(form)
+	form, err := decodeForm(d)
 	require.NoError(t, err)
+	form.Content.Originals.Document = "ID"
 	// 代录换图既要经办获权，也要发单时明确允许本单填写证件照片。
-	var allowed []string
-	require.NoError(t, json.Unmarshal(d.AllowedFields, &allowed))
-	fields, err := entryWritable(append(allowed, "identity.photo"))
+	form.Allowed = append(form.Allowed, "identity.photo")
+	payload, err := entryFormBytes(form)
 	require.NoError(t, err)
-	c.HcmPerDocket.UpdateOne(d).SetForm(raw).SetAllowedFields(fields).ExecX(ctx)
+	c.HcmPerDocket.UpdateOne(d).SetForm(payload.raw).SetAllowedFields(payload.allowed).ExecX(ctx)
 	return SecretRepo{DB: c, Keys: ring}
 }
 
