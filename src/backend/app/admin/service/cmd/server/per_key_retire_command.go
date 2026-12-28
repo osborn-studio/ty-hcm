@@ -39,18 +39,19 @@ type keyRetireReceipt struct {
 	Item       string                 `json:"item"`            // 资料用途。
 	OldVersion int32                  `json:"oldVersion"`      // 旧密钥版本。
 	Pending    data.RetirementBlocked `json:"pending"`         // 退役前盘点口径。
-	Retired    bool                   `json:"retired"`         // 本进程旧解密能力是否已卸载。
+	Retired    bool                   `json:"retired"`         // 该旧钥版本是否已退役，只读回读已有历史时同样为真。
 }
 
 // retireRun 是一次退役命令的完整已核上下文。
 type retireRun struct {
-	ctx    context.Context // 系统视图命令上下文。
-	repo   data.SecretRepo // 正式装配后的密钥仓储。
-	scope  maintKeyScope   // 平台身份和旧钥范围。
-	backup backupInput     // 独立备份核对确认。
-	actor  maintActor      // 已核核对人。
-	io     maintIO         // 输出和受控环境。
-	db     *ent.Client     // 隔离客户端。
+	ctx     context.Context // 系统视图命令上下文。
+	repo    data.SecretRepo // 正式装配后的密钥仓储。
+	scope   maintKeyScope   // 平台身份和旧钥范围。
+	backup  backupInput     // 独立备份核对确认。
+	actor   maintActor      // 已核核对人。
+	io      maintIO         // 输出和受控环境。
+	db      *ent.Client     // 隔离客户端。
+	retired bool            // 已有退役完成历史，只读时据此回读已退役。
 }
 
 // retireEnv 汇总构造退役上下文所需的输入。
@@ -125,7 +126,7 @@ func loadRetireRepo(env retireEnv) (data.SecretRepo, error) {
 	return maintSecretRepo(env.db, keys, env.scope.Edition.Tenant)
 }
 
-// buildRetireRun 完成身份、密钥设施、任务和人员隔离核验后构造上下文。
+// buildRetireRun 完成身份和密钥设施核验后构造上下文，再核对退役状态和人员隔离。
 func buildRetireRun(ctx context.Context, env retireEnv) (retireRun, error) {
 	if env.db == nil {
 		return retireRun{}, errMaintGate
@@ -138,20 +139,23 @@ func buildRetireRun(ctx context.Context, env retireEnv) (retireRun, error) {
 	if err != nil {
 		return retireRun{}, errMaintGate
 	}
-	// 同一自然人不得既准备任务或重封又做退役核对。
-	if err = checkRetirePeople(ctx, env.db.Client, env.scope.Edition, actor); err != nil {
-		return retireRun{}, err
-	}
-	return retireRun{ctx: ctx, repo: repo, scope: env.scope, backup: env.input.Backup, actor: actor, io: env.io, db: env.db.Client}, nil
+	run := retireRun{ctx: ctx, repo: repo, scope: env.scope, backup: env.input.Backup, actor: actor, io: env.io, db: env.db.Client}
+	return run.checked(ctx, env)
 }
 
-// checkRetirePeople 拒绝已退出版本重复办理及同一自然人既准备又核对。
-func checkRetirePeople(ctx context.Context, db *ent.Client, e data.KeyEdition, actor maintActor) error {
-	done, err := maintRetired(ctx, db, e.Tenant, maintKeyObject(e))
-	if err != nil || done {
-		return errMaintGate
+// checked 核对已退役状态和人员隔离：只读时回读已退役，显式执行才拒绝重复办理。
+func (r retireRun) checked(ctx context.Context, env retireEnv) (retireRun, error) {
+	done, err := maintRetired(ctx, r.db, r.scope.Edition.Tenant, maintKeyObject(r.scope.Edition))
+	// 已退出版本带执行开关即拒绝，不能再次进入退役路径。
+	if err != nil || done && maintExecute(env.io.Env) {
+		return retireRun{}, errMaintGate
 	}
-	return checkRetireSeparation(ctx, db, e, actor)
+	// 同一自然人不得既准备任务或重封又做退役核对。
+	if err = checkRetireSeparation(ctx, r.db, r.scope.Edition, r.actor); err != nil {
+		return retireRun{}, err
+	}
+	r.retired = done
+	return r, nil
 }
 
 // checkRetireSeparation 任务发起人与重封准备人都必须和核对人属于不同自然人。
@@ -200,8 +204,9 @@ func (r retireRun) run() (keyRetireReceipt, error) {
 	if err != nil {
 		return keyRetireReceipt{}, errMaintGate
 	}
+	// 只读盘点沿用已有退役状态，显式执行后由下面的退役结果置位。
 	receipt := keyRetireReceipt{TenantID: r.scope.Edition.Tenant, Item: r.scope.Edition.Item,
-		OldVersion: r.scope.Edition.Version, Pending: pending, Executed: maintExecute(r.io.Env)}
+		OldVersion: r.scope.Edition.Version, Pending: pending, Executed: maintExecute(r.io.Env), Retired: r.retired}
 	if !receipt.Executed {
 		return receipt, nil
 	}
