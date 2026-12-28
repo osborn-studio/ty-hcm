@@ -38,6 +38,7 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
 	case "PersonnelIntake":
 		return admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"
+	// 入职查询、重新填写与发单分属独立服务，按各自核准的路径前缀检查。
 	case "PersonnelEntry":
 		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
 	case "PersonnelReissue":
