@@ -327,7 +327,7 @@ func (c *materialCall) createDraft(session *directory.ProfileSession, req flow.R
 	}
 	draft, err := data.EnsureProfileMaterialDraft(session.Context(), session.Tx(), data.MaterialDraftQuery{Tenant: c.prep.tenant,
 		Book: c.prep.book, Person: c.mi.person, OwnerMember: int64(c.prep.operator.Actor.MembershipID), OwnerBinding: c.prep.operator.Binding,
-		OwnerEpoch: 1, Purpose: c.mi.purpose, Subject: person.PersonKey, Company: auth.company, Org: auth.org, Basis: auth.basis,
+		OwnerEpoch: 1, Purpose: c.mi.purpose, Sequence: c.mi.sequence, Edition: c.mi.edition, Subject: person.PersonKey, Company: auth.company, Org: auth.org, Basis: auth.basis,
 		At: session.Now()})
 	if err != nil {
 		return err

@@ -11,8 +11,10 @@
 | personId、requestId | 十进制人员号字符串和请求标识 |
 | purpose、category | 换卡用 CARD / BANK_CARD。改证件用 ID / ID_FRONT、ID_BACK、ID_BOTH 或 ID_INFO。资料证明用 NAME / PROOF 或 ID / PROOF |
 | basis | 换卡必须从同人的 `card/basis` 获取。资料更正可不传，传入时必须与当前权限和资料版本匹配 |
-| sequence、edition | 槽位序号从 1 到 100，同一槽位版本从字符串 "1" 逐次加一 |
+| sequence、edition | 序号从 1 到 100，版本从字符串 "1" 逐次加一。每份换卡草稿只有一张当前照片，换照沿用初次归单的序号。姓名和证件材料可按类别与序号分多个槽位 |
 | extension、size、digest | png、jpg、jpeg，证明也可用 pdf。文件最大 20 MiB，字节数为十进制字符串，摘要为完整文件 SHA-256 小写十六进制 |
+
+换卡首次归单可任选一个有效序号。同一草稿换照时如更换序号或版号不连续，BEGIN 返回 409，请修正后再传。换照归单时还会复核当前版本。
 
 仅 PART 附带 `ordinal`（从 1 开始）、`content`（每块最多 40 KiB，按块 base64 编码）和 `partDigest`（该块 SHA-256 小写十六进制）。ATTACH 同键重试回读归单回执。未归单分块沿用 0020 的到期清扫，依赖平台提供企业清扫任务和互斥。
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -29,6 +30,8 @@ type MaterialDraftQuery struct {
 	OwnerBinding int64
 	OwnerEpoch   int64
 	Purpose      string
+	Sequence     int32 // 同一换卡草稿沿用首张照片的槽位序号
+	Edition      int64 // 该槽位本次上传版号
 	Subject      string
 	Company      string
 	Org          int64
@@ -74,10 +77,39 @@ func EnsureProfileMaterialDraft(ctx context.Context, tx *ent.Tx, q MaterialDraft
 	if err != nil {
 		return nil, err
 	}
+	if q.Purpose == "CARD" {
+		if err = checkCardSlot(ctx, tx, doc, q); err != nil {
+			return nil, err
+		}
+	}
 	if doc != nil {
 		return loadMaterialDraft(ctx, tx, doc, q.Purpose)
 	}
 	return createMaterialDraft(ctx, tx, q, kind)
+}
+
+// ErrCardSlot 首传时提示换照沿用原序号和下一版。
+var ErrCardSlot = errors.New("换卡照片槽位或版号不符")
+
+// checkCardSlot 仅限制同一换卡草稿，归单时仍按实际原件再次核对。
+func checkCardSlot(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, q MaterialDraftQuery) error {
+	var old per.Original
+	if doc != nil {
+		old = oldCardForm(doc).Card
+	}
+	if !cardEditionNext(old, q.Edition) {
+		return ErrCardSlot
+	}
+	if old.ID == 0 {
+		return nil
+	}
+	// 槽位序号以已归单原件记录为准。
+	ok, err := tx.HcmPerAsset.Query().Where(a.ID(old.ID), a.TenantID(q.Tenant), a.Category("BANK_CARD"), a.SecretID(old.Secret),
+		a.Edition(old.Edition), a.Seq(q.Sequence), a.SupersededAtIsNil()).Exist(ctx)
+	if err == nil && !ok {
+		return ErrCardSlot
+	}
+	return err
 }
 
 // validMaterialQuery 来源单据必须绑定真实经办、主体、公司和本次依据。

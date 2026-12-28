@@ -26,6 +26,8 @@ func personnelFailure(err error) error {
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
 	switch {
+	case errors.Is(err, data.ErrCardSlot):
+		return kerr.Conflict("PER_CONFLICT", "换卡照片从第 1 版开始，换照请沿用原序号并将版号加一。")
 	case errors.Is(err, data.ErrCardReattach):
 		return kerr.Conflict("PER_CONFLICT", "换卡照片与当前申请不一致，请按当前办理依据重新归单。")
 	case errors.Is(err, data.ErrCardChecker):
