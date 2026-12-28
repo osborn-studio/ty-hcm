@@ -22,16 +22,29 @@ func (r UploadRepo) At(at time.Time) UploadRepo {
 
 // Sweep 返回下页起点，失败时只供续扫，不能作为已清回执。无错误且游标为零才表示到尾。
 func (r UploadRepo) Sweep(ctx context.Context, tenant, after int64) (int64, error) {
-	if tenant <= 0 || after < 0 || r.Store.DB == nil || r.Store.Keys == nil || r.Store.Keys.tenant != tenant {
-		return 0, errSecret
+	next, err := r.SweepPage(ctx, tenant, SweepWindow{After: after})
+	return next.After, err
+}
+
+// SweepWindow 一趟只处理首次取页时已存在的编号范围，新增大号不能无限推迟回绕。
+type SweepWindow struct {
+	After   int64 // 已选页的最后编号，零表示未选到页。
+	Through int64 // 首次取页时的最大候选编号。
+}
+
+// SweepPage 在删除互斥和真实任务锁下确定上界，只有已选页才推进位置。
+func (r UploadRepo) SweepPage(ctx context.Context, tenant int64, window SweepWindow) (SweepWindow, error) {
+	if tenant <= 0 || window.After < 0 || window.Through < 0 || r.Store.DB == nil || r.Store.Keys == nil || r.Store.Keys.tenant != tenant {
+		return SweepWindow{}, errSecret
 	}
 	// 仍在原删除互斥内封闭、外删和回填，进度只来自锁内实际选中的上传行。
-	var next int64
+	var next SweepWindow
 	err := r.Store.Jobs.withParts(ctx, tenant, func(c context.Context) error {
 		var failure error
-		next, failure = r.sweep(c, tenant, after)
+		next.After, failure = r.sweep(c, tenant, &window)
 		return failure
 	})
+	next.Through = window.Through
 	return next, err
 }
 
@@ -66,8 +79,8 @@ func (j MaterialJobs) withParts(ctx context.Context, tenant int64, run func(cont
 }
 
 // sweep 未确认封闭提交时不删除，回填失败仍可按原前缀查证。
-func (r UploadRepo) sweep(ctx context.Context, tenant, after int64) (int64, error) {
-	ids, err := r.closeDue(ctx, tenant, after)
+func (r UploadRepo) sweep(ctx context.Context, tenant int64, window *SweepWindow) (int64, error) {
+	ids, err := r.closeDue(ctx, tenant, window)
 	if len(ids) == 0 {
 		return 0, err
 	}
@@ -103,16 +116,13 @@ func (r UploadRepo) confirmSweep(ctx context.Context, tenant int64, ids []int64)
 }
 
 // closeDue 合件和清理共用上传行锁，不能改变已归单回执。
-func (r UploadRepo) closeDue(ctx context.Context, tenant, after int64) ([]int64, error) {
+func (r UploadRepo) closeDue(ctx context.Context, tenant int64, window *SweepWindow) ([]int64, error) {
 	tx, err := r.sweepTx(ctx, tenant)
 	if err != nil {
 		return nil, errSecret
 	}
 	defer cleanup.Finish(tx.Rollback)
-	// 包含从未写入任何分块的断点和已见过清除回执的尝试。
-	ids, err := tx.HcmPerUpload.Query().Where(up.TenantID(tenant), up.IDGT(after),
-		up.Or(up.StateIn("EXPIRED", "ATTACHED"), up.And(up.State("RECEIVING"), up.DeadlineLTE(r.clock())))).
-		Order(up.ByID()).Limit(100).ForUpdate().IDs(ctx)
+	ids, err := window.selectPage(ctx, tx, tenant, r.clock())
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
@@ -144,4 +154,21 @@ func (r UploadRepo) sweepTx(ctx context.Context, tenant int64) (*ent.Tx, error) 
 		return nil, errSecret
 	}
 	return tx, nil
+}
+
+// selectPage 包括无分块的断点和已清前缀，不因历史回执漏掉迟到写。
+func (w *SweepWindow) selectPage(ctx context.Context, tx *ent.Tx, tenant int64, at time.Time) ([]int64, error) {
+	q := tx.HcmPerUpload.Query().Where(up.TenantID(tenant), up.IDGT(w.After),
+		up.Or(up.StateIn("EXPIRED", "ATTACHED"), up.And(up.State("RECEIVING"), up.DeadlineLTE(at))))
+	if w.Through == 0 {
+		last, err := q.Clone().Order(ent.Desc(up.FieldID)).FirstID(ctx)
+		if ent.IsNotFound(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		w.Through = last
+	}
+	return q.Where(up.IDLTE(w.Through)).Order(up.ByID()).Limit(100).ForUpdate().IDs(ctx)
 }

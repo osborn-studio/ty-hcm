@@ -64,40 +64,40 @@ type sweepScope struct {
 	tenant int64                    // 已登记清扫任务的企业。
 }
 
-// sweepOffsets 只记录未扫完的末号。重启后从头对账，已清回执不会再次升版。
+// sweepOffsets 记录未扫完的末号和本趟上界。重启后从头对账，已清回执不会再次升版。
 var sweepOffsets sync.Map
 
 // sweepPages 预算用尽后从末号续扫，扫尾后重新核对早期前缀下的迟到写和失败页。
 func sweepPages(ctx context.Context, repo data.UploadRepo, tenant int64) (int, error) {
 	scope := sweepScope{db: weak.Make(repo.Store.DB), tenant: tenant}
-	start, _ := sweepOffsets.LoadOrStore(scope, int64(0))
-	after, done := start.(int64), 0
+	start, _ := sweepOffsets.LoadOrStore(scope, data.SweepWindow{})
+	window, done := start.(data.SweepWindow), 0
 	var failure error
 	// 同时触发的旧轮次不得覆盖其他轮次已经保存的进度。
-	defer func() { scope.save(start.(int64), after) }()
+	defer func() { scope.save(start.(data.SweepWindow), window) }()
 	for page := 0; page < sweepDuePages; page++ {
-		next, err := repo.Sweep(ctx, tenant, after)
+		next, err := repo.SweepPage(ctx, tenant, window)
 		failure = errors.Join(failure, err)
-		// 未选到页就失败时保留原位置，不能把缺任务或锁失败视为到尾。
-		if next == 0 && err != nil {
+		// 选页前失败时没有安全的前进依据，保留上次已处理的末号。
+		if next.After == 0 && err != nil {
 			break
 		}
-		after = next
-		if next == 0 {
-			break
-		}
-		if err == nil {
+		if next.After != 0 && err == nil {
 			done++
+		}
+		window = next
+		if next.After == 0 || next.After == next.Through {
+			break
 		}
 	}
 	return done, failure
 }
 
-// save 到尾即移除游标，只有完整或失败的已选页才可以推进。
-func (s sweepScope) save(start, after int64) {
-	if after == 0 {
+// save 到界或查空时重头对账，未选页的错误保留原位置。
+func (s sweepScope) save(start, next data.SweepWindow) {
+	if next.After == 0 || next.After == next.Through {
 		sweepOffsets.CompareAndDelete(s, start)
 		return
 	}
-	sweepOffsets.CompareAndSwap(s, start, after)
+	sweepOffsets.CompareAndSwap(s, start, next)
 }

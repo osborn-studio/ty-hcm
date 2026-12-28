@@ -164,3 +164,26 @@ func TestPER0057SweepMiddleFailure(t *testing.T) {
 	f.assertSwept57(t, first, key)
 	f.assertSwept57(t, first+2, tail)
 }
+
+// TestPER0057SweepGrowing 持续新增满页也要回绕，重试早期失败和中途才过期的上传。
+func TestPER0057SweepGrowing(t *testing.T) {
+	f, first, key := sweepFixture57(t)
+	due := purgeDueAt.Add(time.Minute)
+	f.db.HcmPerUpload.UpdateOneID(first).SetFirstAt(due.Add(-24 * time.Hour)).SetDeadline(due).ExecX(f.ctx)
+	failed := f.extendSweep57(t, first, first+1)
+	block := blockPrefix57(t, failed)
+	tail := f.extendSweep57(t, first+1, first+500)
+	done, err := RunDueUploadSweeps(f.ctx, f.db, f.keys, purgeDueAt)
+	require.Error(t, err)
+	require.Equal(t, 4, done)
+	require.Equal(t, "READY", f.part57(first).State)
+	require.Equal(t, "CLOSED", f.part57(first+1).State)
+	f.assertSwept57(t, first+500, tail)
+	// 恢复第一次失败的前缀，再加满五页；新到期的小号与失败项必须得到重扫。
+	require.NoError(t, os.Remove(block))
+	f.extendSweep57(t, first+500, first+1000)
+	_, err = RunDueUploadSweeps(f.ctx, f.db, f.keys, due)
+	require.NoError(t, err)
+	f.assertSwept57(t, first, key)
+	f.assertSwept57(t, first+1, failed)
+}
