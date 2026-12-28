@@ -133,6 +133,12 @@ func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow
 		}
 		return t.newApproval(q, req, true)
 	}
+	if req.ActionCode == "PER_REDISPATCH" {
+		if !t.canAct(q.Action) {
+			return nil, ErrForbidden
+		}
+		return t.receipt(), nil
+	}
 	return t.approvalReceipt(q, old, restricted)
 }
 
@@ -193,7 +199,10 @@ func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.R
 	}
 	actor, err := t.approvalActor(q)
 	req.ActorKey = actor
-	return req, err
+	if err != nil || q.RequestId == "" || t.row.FormKey != "entry" {
+		return req, err
+	}
+	return t.nameReplayRequest(req)
 }
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
@@ -235,6 +244,9 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 		return nil, err
 	}
 	t.bindApprovalProof()
+	if t.nameRefresh != nil {
+		return t.confirmNameRefresh(q, req, write, t.proof)
+	}
 	if !write {
 		return t.previewReceipt(), nil
 	}

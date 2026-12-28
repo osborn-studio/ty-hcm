@@ -23,6 +23,7 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	nameRefresh *nameRefreshState       // 当前锁内重查发现旧结论失效，仅可升代补核。
 	nameRetry   bool                    // 当前入职单受阻，送审重试只补派核对。
 	pairReason  string                  // 只在首次登记的受理事务内交给企业密封设施。
 	pairReview  *api.RecordPairReview   // 本次经办或独立核对，不能随修订保存临时号码。

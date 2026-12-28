@@ -172,6 +172,9 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	}
 	r := t.registered
 	proof := orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
+	if t.nameRefresh != nil {
+		return t.confirmNameRefresh(q, req, write, proof)
+	}
 	// 预览只签署本次核实的步骤。
 	if !write {
 		out := t.receipt()

@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
@@ -78,23 +79,35 @@ func reviewAgent28(t *testing.T, x *formal0037, person string, permissions ...st
 	return client
 }
 
-// TestPER0028CandidateVersionReissueHTTP 候选版本变化后审批送审必须重新计算摘要、废旧组并升代重派。
+// TestPER0028CandidateVersionReissueHTTP 归并推进档案版本和根归属，原候选号不变仍须重核。
 func TestPER0028CandidateVersionReissueHTTP(t *testing.T) {
-	x, _ := startNameEnv28(t, nameCatalog28)
-	first := x.employ0037(t, formalApplicant0037{Name: "同名核对员工"})
-	x.prepareApplicant0037(t, formalApplicant0037{Name: "同名核对员工"})
+	x, _ := startNameEnv28(t, func(rows []object) []object { return pairCatalog29(nameCatalog28(rows)) })
+	a, b := pairPeople29(t, x)
+	pairOffice29(t, x)
+	x.prepareApplicant0037(t, formalApplicant0037{Name: a.DisplayName}.applicant0037(3))
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
 	verifyPhotoFields28(t, v)
 	require.Equal(t, 1, decideNextName28(t, x))
-	old := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME"), hcmperreview.State("PASSED")).OnlyX(x.ctx)
-	// 仅推进候选档案版本而不新增候选，旧编号集合相同也不能沿用原结论。
-	x.db.Client.HcmPerPerson.UpdateOneID(first.PersonID).AddVersion(1).ExecX(x.ctx)
-	retry := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
-	require.Equal(t, "DRAFT", retry["state"])
+	old := onlyNameReview28(t, x, d)
+	// 用正式合并推进候选版次，不手改人员行或核对结论。
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "候选档案归并", "requestId": rand.Text()}
+	require.Equal(t, "APPLIED", pairApply29(t, x, q)["execution"])
+	require.Greater(t, x.db.Client.HcmPerPerson.GetX(x.ctx, a.ID).Version, a.Version)
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)
-	require.Equal(t, 1, countNameRows28(t, x, d.RevisionID, "PENDING"))
-	require.Zero(t, x.db.Client.HcmTask.Query().Where(hcmtask.RevisionID(d.RevisionID)).CountX(x.ctx))
+	checkVersionRetry28(t, x, v, *old.CandidateID)
+}
+
+// checkVersionRetry28 核对新旧编号相同且原审批尚未启动，补核后才可送审。
+func checkVersionRetry28(t *testing.T, x *formal0037, v *intake0035, id int64) {
+	t.Helper()
+	rows := activeNameRows28(t, x, v.d.RevisionID)
+	require.Len(t, rows, 1)
+	require.Equal(t, id, *rows[0].CandidateID)
+	require.Equal(t, "PENDING", rows[0].State)
+	x.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
+	require.Equal(t, "DRAFT", x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID).ApprovalState)
+	require.Zero(t, x.db.Client.HcmTask.Query().Where(hcmtask.RevisionID(v.d.RevisionID)).CountX(x.ctx))
 	require.Equal(t, 1, decideNextName28(t, x))
 	require.Equal(t, "PENDING", approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))["state"])
 }
@@ -110,13 +123,11 @@ func TestPER0028FinalNewPersonHTTP(t *testing.T) {
 	// 另一份入职完成时，原单已经在审批中。
 	x.employ0037(t, formalApplicant0037{Name: name, Subject: "verified-joiner-2", Login: "joiner2", Identity: document0037(2), Phone: "+8613900000001", Card: "000012345679"})
 	x.platform.Materials = func(int64) data.SecretRepo { return v.store }
-	v.view(t, v.checker, sent)
-	q := approvalAction(sent, "APPROVE")
-	retry := approvalConfirm(t, v.checker, q)
-	require.Equal(t, "PENDING", retry["state"])
+	require.Equal(t, "PENDING", x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID).ApprovalState)
 	require.Equal(t, 1, countNameRows28(t, x, d.RevisionID, "PENDING"))
 	v.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 409)
 	decideRevision28(t, x, d.RevisionID)
+	v.view(t, v.checker, sent)
 	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 	require.Equal(t, "APPROVED", ap["state"])
 	x.arrive0037(t, v, ap)

@@ -204,6 +204,9 @@ func (t *approvalTicket) namesReady() error {
 	if err := t.checkHandlerScope(&op); err != nil {
 		return err
 	}
+	if t.nameRefresh != nil {
+		return nil
+	}
 	// 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
 	if t.row.FormKey == "entry" && len(op.Names) > 0 && op.Names[0].State == "BLOCKED" {
 		if t.Value.State != "DRAFT" {
@@ -218,7 +221,7 @@ func (t *approvalTicket) namesReady() error {
 // passedNames 核对每行异人结论及当事人与历任经办的回避关系。
 func (t *approvalTicket) passedNames(rows []*ent.HcmPerReview) error {
 	for _, r := range rows {
-		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+		if !nameReviewPassed(r) || r.ProofID == nil || r.SourceKey == nil || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -251,6 +254,9 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 		return err
 	}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
+	if m.State == "CANDIDATES" || len(op.Names) > 0 {
+		return t.compareNameGroup(op, h, frozen)
+	}
 	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
 }
 

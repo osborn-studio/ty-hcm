@@ -2,109 +2,69 @@
 package server_test
 
 import (
-	"fmt"
-	"strings"
 	"testing"
-	"time"
 
-	"go-wind-admin/app/admin/service/internal/cleanup"
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// TestPER0037LateName 批准后新增同名仍需核对，查明不同人后沿用原批准和亲验。
+// TestPER0037LateName 已经亲验后新增同名仍须补核，原核验和批准不能重做。
 func TestPER0037LateName(t *testing.T) {
-	a, ap, r := approved0031(t)
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	v := &takeoverSample{approvalEnv: a, before: r, docket: db.HcmPerDocket.Query().OnlyX(ctx)}
-	v.confirmArrival(t)
-	q := entryAction(ap, "DISPATCH")
-	a.reader.call(t, approvalPath+"preview", q, 200)
-	// 亲验存在也不得跳过批准后新增的同名核实。
-	pending := v.lateName0037(t)
-	a.reader.call(t, approvalPath+"preview", q, 409)
-	if db.HcmPerStaffOwner.Query().ExistX(ctx) {
-		t.Fatal("未核同名已经发号")
-	}
-	a.finishName0037(t, pending)
-	approvalConfirm(t, a.reader, q)
-	if db.HcmTask.Query().CountX(ctx) != 1 || !db.HcmPerStaffOwner.Query().ExistX(ctx) {
-		t.Fatal("核清同名后未沿原批准执行")
-	}
+	lateName0037(t, true)
 }
 
-// TestPER0037WaitInspection 仍未亲验时，独立核清同名也不能变成已查验。
+// TestPER0037WaitInspection 核对后仍待亲验，只有实际亲验后才能发号。
 func TestPER0037WaitInspection(t *testing.T) {
-	a, ap, r := approved0031(t)
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	v := &takeoverSample{approvalEnv: a, before: r, docket: db.HcmPerDocket.Query().OnlyX(ctx)}
-	a.finishName0037(t, v.lateName0037(t))
-	q := entryAction(ap, "DISPATCH")
-	a.reader.call(t, approvalPath+"preview", q, 409)
-	// 原批准不变，仍由实际亲验的事实触发到岗。
-	if db.HcmPerDocket.Query().OnlyX(ctx).Stage != "ARRIVAL" || db.HcmPerStaffOwner.Query().ExistX(ctx) {
-		t.Fatal("核清同名后越过亲验")
+	lateName0037(t, false)
+}
+
+// lateName0037 两份入职按相同姓名独立办理，第二位先办成，触发原单补核。
+func lateName0037(t *testing.T, inspected bool) {
+	t.Helper()
+	x, _ := startNameEnv28(t, nameCatalog28)
+	x.employ0037(t, formalApplicant0037{})
+	name := "补核后沿用原批准"
+	x.prepareApplicant0037(t, formalApplicant0037{Name: name})
+	d := x.register0037(t)
+	v, ap := x.approve0037(t, d)
+	sample := &takeoverSample{approvalEnv: v.approvalEnv, officer: v.reader, docket: x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID), before: x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)}
+	a := &registeredExecution{takeoverSample: sample, ready: ap}
+	if inspected {
+		a.formalVisit0037(t, v)
+		v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 200)
 	}
-	v.confirmArrival(t)
-	approvalConfirm(t, a.reader, q)
+	// 另一单独立办理后恢复原单材料服务，核实不会提前发号。
+	x.employ0037(t, formalApplicant0037{Name: name}.applicant0037(3))
+	x.platform.Materials = func(int64) data.SecretRepo { return v.store }
+	finishLateName0037(t, x, a, v)
 }
 
-// finishName0037 独立核对人只办当前候选。
-func (a *approvalEnv) finishName0037(t *testing.T, pending *ent.HcmPerReview) {
+// finishLateName0037 真实核对任务逐件看证并提交结论，核清后沿用批准。
+func finishLateName0037(t *testing.T, x *formal0037, a *registeredExecution, v *intake0035) {
 	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	m := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per.approve")).OnlyX(ctx)
-	db.HcmPerReview.UpdateOne(pending).SetCheckMemberID(m.MembershipID).SetCheckBindingID(m.BindingID).SetCheckActorKey("m2").
-		SetCheckCommandID(pending.CommandID).SetState("COMPLETED").SetVerdict("DISTINCT").AddVersion(1).ExecX(ctx)
-}
-
-// lateName0037 待核名单引用另一份已办成档案，隔离同名判定与同人冲突。
-func (a *takeoverSample) lateName0037(t *testing.T) *ent.HcmPerReview {
-	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	d, p := a.docket, a.candidate0037(t)
-	cmd := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_APPROVE")).OnlyX(ctx)
-	return db.HcmPerReview.Create().SetTenantID(1).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCandidateID(p.ID).SetObjectKey(p.PersonNo).
-		SetMemberID(d.OwnerMember).SetBindingID(d.OwnerBindingID).SetActorKey("m1").SetCommandID(cmd.ID).SetGeneration(1).
-		SetKind("NAME").SetMatchEpoch(d.MatchEpoch).SetSetDigest("group").SetBasisDigest("checked-set").SetState("PENDING").SaveX(ctx)
-}
-
-// candidate0037 旧来源在相同门店有不同的受控身份标识和独立核准。新核验不能复用旧凭据。
-func (a *takeoverSample) candidate0037(t *testing.T) *ent.HcmPerPerson {
-	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	d, r := a.docket, a.before
-	tx, err := db.Tx(ctx)
-	ensure(t, err)
-	defer cleanup.Finish(tx.Rollback)
-	c := tx.HcmCase.Create().SetTenantID(1).SetBookID(d.BookID).SetBusinessCode("PER").SetCompanyKey(d.CompanyKey).SetObjectKey("P0037").SaveX(ctx)
-	snap, _ := digestSpec(t, object{"store": a.store, "company": d.CompanyKey, "sourceKey": "prior"})
-	rev := tx.HcmRevision.Create().SetTenantID(1).SetBookID(d.BookID).SetCaseID(c.ID).SetRevisionNo(c.CurrentNo).
-		SetOwnerMemberID(d.OwnerMember).SetOwnerBindingID(d.OwnerBindingID).SetFormKey("entry").SetFormVersion("v1").SetBusinessDate(*r.BusinessDate).
-		SetPayload(snap).SetApprovalState("APPROVED").SetSubmittedAt(time.Now()).SetSnapshot(snap).SetFlowRuleID(*r.FlowRuleID).
-		SetSubmitterBindingID(d.OwnerBindingID).SetAcceptNo("prior").SaveX(ctx)
-	ensure(t, tx.Commit())
-	return a.distinct0037(t, rev)
-}
-
-// distinct0037 核实际证件与人员版本，不能使用空的同名占位结论。
-func (a *takeoverSample) distinct0037(t *testing.T, rev *ent.HcmRevision) *ent.HcmPerPerson {
-	t.Helper()
-	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	d, r := a.docket, a.before
-	// 现有兼容来源要求独立核准及候选版本，不能仅凭姓名假定异人。
-	p := db.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(d.BookID).SetRevisionID(rev.ID).SetPersonKey("key-P0037").
-		SetPersonNo("P0037").SetDisplayName("合成员工").SetState("ACTIVE").SetProofRef("origin").SaveX(ctx)
-	db.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(d.BookID).SetRevisionID(rev.ID).SetPersonID(p.ID).
-		SetKind("VERIFIED").SetNamespace("test").SetSourceKey("verify").SetValueKey(strings.Repeat("d", 64)).SetProofRef("prior").SetValidFrom(*r.BusinessDate).ExecX(ctx)
-	_, sum := digestSpec(t, sourceRow())
-	a.policy(t, "APPROVAL", "distinct-row-a", object{"bookId": fmt.Sprint(d.BookID), "store": a.store, "company": d.CompanyKey, "sourceKey": "row-a", "sourceVersion": "1",
-		"fileDigest": sum, "reviewer": "m2", "decision": "DISTINCT", "candidateKey": p.PersonKey, "candidateVersion": fmt.Sprint(p.Version)})
-	return p
+	d, db, ctx := a.docket, x.db.Client, x.ctx
+	q := entryAction(a.ready, "DISPATCH")
+	staff := db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey))
+	x.reader.call(t, approvalPath+"preview", q, 409)
+	require.False(t, staff.Clone().ExistX(ctx), "未核同名已经发号")
+	decideRevision28(t, x, d.RevisionID)
+	if !db.HcmPerArrival.Query().Where(hcmperarrival.RevisionID(d.RevisionID)).ExistX(ctx) {
+		x.reader.call(t, approvalPath+"preview", q, 409)
+		require.Equal(t, "ARRIVAL", db.HcmPerDocket.GetX(ctx, d.ID).Stage)
+		require.False(t, staff.Clone().ExistX(ctx), "核清同名后越过亲验")
+		a.docket = db.HcmPerDocket.GetX(ctx, d.ID)
+		a.formalVisit0037(t, v)
+	}
+	a.applyAdded16(t, x.added0037())
+	require.Equal(t, 1, db.HcmTask.Query().Where(hcmtask.RevisionID(d.RevisionID)).CountX(ctx))
+	require.True(t, staff.Clone().ExistX(ctx), "核清同名后未沿原批准执行")
 }
 
 // TestPER0037Return 审批人退回、原经办补交，原有额度和核看证据均不能复用。

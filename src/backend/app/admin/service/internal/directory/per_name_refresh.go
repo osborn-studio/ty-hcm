@@ -67,7 +67,7 @@ func (in nameRefreshInput) run() error {
 // dockets 只要尚未入职且处于送审待核或批准后待到岗的入职原单。
 func (in nameRefreshInput) dockets() ([]*ent.HcmPerDocket, error) {
 	return in.ticket.Tx.HcmPerDocket.Query().Where(dk.TenantID(in.ticket.row.TenantID), dk.Kind("ENTRY"),
-		dk.PersonIDIsNil(), dk.StageIn("VERIFY", "ARRIVAL", "BLOCKED")).Order(ent.Asc(dk.FieldID)).All(in.ticket.ctx)
+		dk.PersonIDIsNil(), dk.StageIn("VERIFY", "PENDING", "ARRIVAL", "BLOCKED")).Order(ent.Asc(dk.FieldID)).All(in.ticket.ctx)
 }
 
 // one 先核审批状态，再判断当前同名组是否已随新候选或归并变化。
@@ -97,6 +97,9 @@ func (in nameRefreshInput) one(d *ent.HcmPerDocket) error {
 
 // nameRefreshStage 草稿只在待核验重查，已批准只在待到岗或受阻时补核。
 func nameRefreshStage(approval, stage string) bool {
+	if approval == "PENDING" {
+		return stage == "PENDING"
+	}
 	if approval == "DRAFT" {
 		return stage == "VERIFY"
 	}
