@@ -22,7 +22,14 @@ func TestPER0017P22Disabled(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			a := setup(t)
 			ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-			q := pendingAction(t, a.officer, entryAction(a.ready, "DISPATCH"))
+			// 离职到期确认使用独立动作，通用派发在预览时就会拒绝。
+			command := "DISPATCH"
+			if action == "exit_execute" {
+				a.actualCut51(t)
+				a.grantConfirm51(t)
+				command = "CONFIRM_EXIT"
+			}
+			q := pendingAction(t, a.officer, entryAction(a.ready, command))
 			id := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per." + action)).OnlyX(ctx).UserID
 			// 两次使用同一待提交凭证，对照原审批和任职事实。
 			for _, change := range []string{"DISABLE", "ENABLE"} {
