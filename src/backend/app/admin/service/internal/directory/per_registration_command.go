@@ -266,6 +266,7 @@ func (q EntryRegistrationCommand) acceptDirectPlan(e *entrySession, plan *EntryI
 	if err != nil {
 		return err
 	}
+	// 直接发起的回执保存原单号，重试时据此回读当前办理稿。
 	if saved != nil {
 		id, err := strconv.ParseInt(saved.ResultRef, 10, 64)
 		if err != nil || id <= 0 {
