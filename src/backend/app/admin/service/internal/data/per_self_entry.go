@@ -203,6 +203,9 @@ func (r *selfValueRead) shared(keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
+	if r.entry.Form.Content.Retake && !r.entry.Form.shared {
+		return r.priorValues(keys)
+	}
 	rows, err := r.entry.sharedRows(r.ctx, r.tx)
 	if err != nil {
 		return err
@@ -654,7 +657,7 @@ type SelfWriteContext struct {
 
 // SaveValues 只密封本次掩码内的改动项，原单版本由同一事务复核。
 func (e SelfEntry) SaveValues(ctx context.Context, w SelfWriteContext, values map[string]string) error {
-	if e.Row.PersonID != nil && e.Form.Content.Revision != 0 {
+	if e.Form.shared || e.Form.NeedsRetake() {
 		// 已转正式档案的单据不再接收普通值改写，只能补交原件。
 		return roles.ErrForbidden
 	}
@@ -682,6 +685,12 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 	}
 	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
+	}
+	if e.Form.Content.Retake && e.Form.Content.independentValues() != nil {
+		if len(values) > 0 {
+			return roles.ErrConflict
+		}
+		return e.confirmedCopy(ctx, w, confirm)
 	}
 	if len(values) > 0 {
 		return e.declareChanges(ctx, w, confirm, values)

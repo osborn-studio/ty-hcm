@@ -29,7 +29,7 @@ func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPla
 	if err != nil {
 		return err
 	}
-	if p.Actor != f.actor || !f.CanEdit(photoKey(p)) {
+	if f.NeedsRetake() || p.Actor != f.actor || !f.CanEdit(photoKey(p)) {
 		return roles.ErrConflict
 	}
 	return f.verifyEdition(ctx, tx, p)

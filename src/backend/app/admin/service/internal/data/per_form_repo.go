@@ -44,6 +44,7 @@ type FormReturn struct {
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
+	Retake      bool                          `json:"retake,omitempty"`      // 最后一份工作截止后已重置本单基线。
 	Revision    int64                         `json:"revision,omitempty"`    // 原件所属的业务修订
 	Originals   per.OriginalSet               `json:"originals,omitzero"`    // 身份证明独立于银行卡
 	Card        per.Original                  `json:"card,omitzero"`         // 独立的整卡原件
@@ -171,7 +172,7 @@ func (f EntryForm) CanEdit(key string) bool {
 	}
 	item, ok := f.Content.Returns[key]
 	if f.Stage == "SUPPLEMENT" {
-		return ok && item.Reason > 0 && !item.ReadOnly
+		return ok && (item.Reason > 0 || f.Content.RetakePhoto(key)) && !item.ReadOnly
 	}
 	return f.Stage == "FILL" && (!ok || !item.ReadOnly)
 }

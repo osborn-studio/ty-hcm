@@ -32,17 +32,18 @@ type SelfOffer struct {
 
 // SelfView 仅返回当前有效的本人投影。
 type SelfView struct {
-	Target  data.FormTarget   // 防旧页覆盖
-	Stage   string            // 本人可见阶段
-	Message string            // 办理进度
-	Next    string            // 下一步处理方
-	Actions []string          // 本人操作
-	Staff   string            // 办成后实发工号
-	Offer   SelfOffer         // 只读安排
-	Allowed []string          // 本步可改字段
-	Values  map[string]string // 本人已保存资料
-	Reasons map[string]string // 补交原因
-	Confirm map[string]int64  // 需要重认的只读版本
+	reauthenticate bool              // 提交代次更新后才通知重登。
+	Target         data.FormTarget   // 防旧页覆盖
+	Stage          string            // 本人可见阶段
+	Message        string            // 办理进度
+	Next           string            // 下一步处理方
+	Actions        []string          // 本人操作
+	Staff          string            // 办成后实发工号
+	Offer          SelfOffer         // 只读安排
+	Allowed        []string          // 本步可改字段
+	Values         map[string]string // 本人已保存资料
+	Reasons        map[string]string // 补交原因
+	Confirm        map[string]int64  // 需要重认的只读版本
 }
 
 // Read 先读状态，取消后绝不请求详情，详情另复验会话。
@@ -52,6 +53,9 @@ func (s SelfService) Read(ctx context.Context, tx *ent.Tx, token string, id int6
 		_, f, err := s.load(ctx, tx, q)
 		if err != nil {
 			return SelfView{}, err
+		}
+		if f.Reauthenticate {
+			return SelfView{reauthenticate: true}, nil
 		}
 		if f.Form.Stage == "CANCELLED" {
 			return f.view()
@@ -213,6 +217,9 @@ func (v *SelfView) expected(f EntryFacts, key string, item data.FormReturn) bool
 
 // returnReasons 核验原因按原提交顺序合并，不附加审批意见或未退回项。
 func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, bool) {
+	if f.Form.Content.RetakePhoto(key) {
+		return "原工作已截止，请重新拍摄并上传", len(item.More) == 0
+	}
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0
 	}

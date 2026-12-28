@@ -47,6 +47,9 @@ func (s *Platform) ReadMyEntry(ctx context.Context, q *api.MyEntryViewQuery) (*a
 		if err != nil {
 			return nil, err
 		}
+		if view.reauthenticate {
+			return nil, identity.ErrUnauthenticated
+		}
 		return projectSelfView(view), nil
 	}))
 }

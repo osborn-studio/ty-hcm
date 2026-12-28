@@ -51,6 +51,13 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		return EntryFacts{}, err
 	}
 	f := EntryFacts{Form: e.Form}
+	if e.Form.NeedsRetake() {
+		if action != "STATUS" {
+			return EntryFacts{}, errSelfVersion
+		}
+		f.Reauthenticate = true
+		return f, e.StartRetake(ctx, tx)
+	}
 	if e.Form.Stage == "APPLIED" || e.Form.Stage == "COMPLETED" {
 		f.Form.Stage = "COMPLETED"
 		f.Staff, err = e.IssuedStaff(ctx, tx)

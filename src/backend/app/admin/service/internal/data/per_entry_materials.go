@@ -50,6 +50,9 @@ func (m EntryProfileMaterials) Read(ctx context.Context, tx *ent.Tx, k *EntryPro
 	if err = m.lastConfirmation(ctx, tx, k, loaded.row.CaseID); err != nil {
 		return err
 	}
+	if loaded.form.Content.Retake {
+		k.Profile.WasShared = false
+	}
 	if err = m.differences(ctx, tx, k, loaded); err != nil {
 		return err
 	}
@@ -109,7 +112,7 @@ func (m EntryProfileMaterials) differences(ctx context.Context, tx *ent.Tx, k *E
 func (m EntryProfileMaterials) readableValues(k *EntryProfileCheck, form EntryForm, keys []string) []string {
 	out := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if form.Content.Fields[key].Ref > 0 {
+		if form.Content.Fields[key].Ref > 0 && !(form.Content.Retake && form.Content.Fields[key].Source == "SHARED") {
 			out = append(out, key)
 		}
 	}
@@ -171,7 +174,7 @@ func (m EntryProfileMaterials) compareSharedField(k *EntryProfileCheck, value Fo
 // returns 尚未换版或只读未重认的项目继续保留在原补交集合。
 func (m EntryProfileMaterials) returns(k *EntryProfileCheck, form EntryForm) {
 	for key, item := range form.Content.Returns {
-		if item.ReadOnly || form.Content.Fields[key].Edition <= item.Edition {
+		if item.ReadOnly || form.Content.RetakePhoto(key) || form.Content.Fields[key].Edition <= item.Edition {
 			k.Profile.PreviousRequired |= entryProfileBit(key)
 		}
 	}
