@@ -37,6 +37,7 @@ func endLaterWithCatalog45(t *testing.T, extend func([]object) []object, withdra
 	if withdraw {
 		a.grant7(t, a.reader, "secondment_withdraw", "a")
 	}
+	// 岗位、兼岗和审批继续走真实配置与生效链。
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.advance7(t, 1)
