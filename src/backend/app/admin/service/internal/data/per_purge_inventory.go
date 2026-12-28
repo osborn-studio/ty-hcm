@@ -34,7 +34,7 @@ func (p *purgeTxn) inventory(ctx context.Context) error {
 func (p *purgeTxn) acceptInventory(subject per.PurgeSubject, items []per.PurgeFinding) error {
 	p.scope.Locations = 0
 	for _, v := range items {
-		if v.Subject != subject || !validFinding(v) || p.scope.Locations&v.Location != 0 {
+		if v.Subject != subject || !p.validFinding(v) || p.scope.Locations&v.Location != 0 {
 			return ErrPurgePending
 		}
 		p.scope.Locations |= v.Location
@@ -46,13 +46,26 @@ func (p *purgeTxn) acceptInventory(subject per.PurgeSubject, items []per.PurgeFi
 }
 
 // validFinding 只允许原件本身留给当前有条件的物理清除。
-func validFinding(v per.PurgeFinding) bool {
+func (p *purgeTxn) validFinding(v per.PurgeFinding) bool {
 	bit := v.Location
 	if bit == 0 || bit&(bit-1) != 0 || strings.TrimSpace(v.Proof) == "" {
 		return false
 	}
 	if bit == per.OriginalSecret {
-		return v.Result == "ORIGINAL" || v.Result == "CLEARED"
+		return p.originalFinding(v.Result)
 	}
 	return v.Result == "ABSENT" || v.Result == "CLEARED" || v.Result == "INDEPENDENT"
+}
+
+// originalFinding 库内原件须与锁定载体一致，外置在途件仍可凭保留的定位查证。
+func (p *purgeTxn) originalFinding(result string) bool {
+	if p.row.EraseState == "PURGED" {
+		return result == "CLEARED"
+	}
+	if result == "ORIGINAL" {
+		return true
+	}
+	// 盘点不能替代对象锁下的查证，也不能授权再次外删。
+	p.objectCleared = result == "CLEARED" && p.row.EraseState == "DELETING" && p.row.ObjectKey != nil
+	return p.objectCleared
 }

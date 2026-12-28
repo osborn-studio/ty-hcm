@@ -40,14 +40,15 @@ type PurgeEvent struct {
 
 // purgeTxn 单次复核只能在当前事务有效，不跨提交复用。
 type purgeTxn struct {
-	*ent.Tx                       // 持有原行锁
-	repo    PurgeRepo             // 清除依赖
-	key     per.PurgeKey          // 本次核对目标
-	scope   per.PurgeScope        // 最新范围
-	archive *ent.HcmPerArchiveMap // 仅受控迁出的原件有此凭据
-	row     *ent.HcmPerSecret     // 当前状态和定位
-	held    bool                  // 事务是否已交给调用方
-	now     time.Time             // 记账时刻，不用于计算期限
+	*ent.Tx                             // 持有原行锁
+	repo          PurgeRepo             // 清除依赖
+	key           per.PurgeKey          // 本次核对目标
+	scope         per.PurgeScope        // 最新范围
+	archive       *ent.HcmPerArchiveMap // 仅受控迁出的原件有此凭据
+	row           *ent.HcmPerSecret     // 当前状态和定位
+	objectCleared bool                  // 外置在途盘点已清时仅可按原定位查证
+	held          bool                  // 事务是否已交给调用方
+	now           time.Time             // 记账时刻，不用于计算期限
 }
 
 // locked 先复核业务依据，再核本企业不可变资料身份和代次。

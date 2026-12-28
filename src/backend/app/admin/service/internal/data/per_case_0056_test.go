@@ -198,3 +198,48 @@ func TestPER0056UnrecordedSeal(t *testing.T) {
 		t.Fatal("假成功没有回滚封底", err)
 	}
 }
+
+// TestPER0056InventoryConflict 盘点与库内实际载体矛盾时，封底、擦除、已清重放均应停止。
+func TestPER0056InventoryConflict(t *testing.T) {
+	f := fixture56(t)
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if _, err := f.repo.Seal(f.ctx, f.q.Ref); !errors.Is(err, ErrPurgePending) || !f.hasCipher() || f.row().EraseState != "OPEN" {
+		t.Fatal("仍有密文却通过已清盘点", err)
+	}
+	f.repo.Inventory = purgefixture.Inventory{}
+	key := f.seal(t)
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if _, err := f.repo.Prepare(f.ctx, key); !errors.Is(err, ErrPurgePending) || !f.hasCipher() {
+		t.Fatal("封底后矛盾盘点仍擦除", err)
+	}
+	// 正确盘点恢复后清除；再次回读出现矛盾必须告警。
+	f.repo.Inventory = purgefixture.Inventory{}
+	f.finishInline(t, key, f.row())
+	f.repo.Inventory = purgefixture.Inventory{Original: "ORIGINAL"}
+	if o, err := f.repo.Prepare(f.ctx, key); !errors.Is(err, ErrPurgePending) || o.Action == per.PurgeDone {
+		t.Fatal("仍有原件却认可清除回执", err)
+	}
+}
+
+// TestPER0056InventoryProbe 盘点外置对象已清只允许查证，不再外发删除或按拒绝回封。
+func TestPER0056InventoryProbe(t *testing.T) {
+	f := fixture56(t)
+	key := f.external(t)
+	order, err := f.repo.Prepare(f.ctx, key)
+	if err != nil || order.Action != per.PurgeSend {
+		t.Fatal("缺投递意图", err)
+	}
+	f.repo.Inventory = purgefixture.Inventory{Original: "CLEARED"}
+	if err = f.repo.BeforeSend(f.ctx, order); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("盘点已清仍发送", err)
+	}
+	// 定位在库中用于查证，不能代替查证结论。
+	probe, err := f.repo.Prepare(f.ctx, key)
+	if err != nil || probe.Action != per.PurgeCheck || f.row().ObjectKey == nil {
+		t.Fatal("丢失查证定位", err)
+	}
+	if err = f.repo.Confirm(f.ctx, probe, per.PurgeRefused); !errors.Is(err, ErrPurgePending) {
+		t.Fatal("盘点已清却回封", err)
+	}
+	f.checkReceipt(t, probe)
+}
