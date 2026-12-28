@@ -2,7 +2,11 @@
 package server_test
 
 import (
+	"context"
 	"crypto/rand"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -39,4 +43,46 @@ func TestPER0027ReturnScope(t *testing.T) {
 	c.x.checker.call(t, cardPath27+"return", back, 403)
 	row := c.x.db.Client.HcmPerReview.GetX(c.x.ctx, cardID27(t, back["reviewId"]))
 	require.Equal(t, "PENDING", row.State)
+}
+
+// TestPER0027TransferRevoked 首块已放行后通过真实权限命令撤权，下一块不得继续。
+func TestPER0027TransferRevoked(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	req := object{"personId": item["personId"], "reviewId": item["reviewId"], "generation": item["generation"]}
+	first := c.x.checker.call(t, cardPath27+"photo", req, 200)
+	checks := c.revokeAfterFirst27(t)
+	code, got := postCard27(c.x.checker, cardPath27+"photo", req)
+	require.GreaterOrEqual(t, *checks, 2)
+	require.NotEqual(t, 200, code)
+	require.Empty(t, got["content"])
+	require.Empty(t, got["viewKey"])
+	// 撤权前已返回的完整原件也不得补记已看。
+	req["viewKey"] = first["viewKey"]
+	c.x.checker.call(t, cardPath27+"display", req, 403)
+}
+
+// revokeAfterFirst27 在授准与第一次续传的事务结束后触发一次撤权。
+func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
+	f := c.x.checker.platform
+	store := f.Materials(1)
+	scopes := store.Uses.Scopes
+	checks := 0
+	store.Uses.Scopes = func(ctx context.Context, tx *ent.Tx, links []data.SecretLink) (map[data.SecretLink]per.PurgeScope, error) {
+		checks++
+		// 首次续传是只读事务，在实际释放锁以后撤销授权。
+		if checks == 2 {
+			tx.OnRollback(func(next ent.Rollbacker) ent.Rollbacker {
+				return ent.RollbackFunc(func(ctx context.Context, tx *ent.Tx) error {
+					if err := next.Rollback(ctx, tx); err != nil {
+						return err
+					}
+					revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+					return nil
+				})
+			})
+		}
+		return scopes(ctx, tx, links)
+	}
+	f.Materials = func(int64) data.SecretRepo { return store }
+	return &checks
 }

@@ -12,20 +12,16 @@ import (
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	sc "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
-	p "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// CardViewQuery 只按当前登录、企业和待核行定位本代换卡原件。
-type CardViewQuery struct {
-	Operator data.EntryOperator // 当前登录与绑定
-	Review   int64              // 待核申请
-}
-
 // CardView 换卡核看所需的待核行、本代来源和原件定位。
 type CardView struct {
+	access     SelfAccess      // 逐块重建当前登录会话
+	basis      string          // 待核依据
 	Tenant     int64           // 企业
 	Book       int64           // 账套
 	Case       int64           // 原照所属原单
@@ -77,37 +73,31 @@ type cardViewParts struct {
 }
 
 // LoadCardView 只读本代仍待核的卡侧来源，缺来源或非本人一律拒绝。
-func LoadCardView(ctx context.Context, db *ent.Client, store data.SecretRepo, q CardViewQuery) (CardView, error) {
-	if !q.valid(db) {
-		return CardView{}, roles.ErrForbidden
-	}
-	o := q.Operator
-	row, err := cardReviewRow(ctx, db, o, q.Review)
+func (s *ProfileSession) LoadCardView(store data.SecretRepo, person, review int64) (CardView, error) {
+	ctx, db, o := s.Context(), s.Tx().Client(), s.Operator()
+	row, err := cardReviewRow(ctx, db, o, review)
 	if err != nil {
 		return CardView{}, err
 	}
-	// 来源行必须属于当前登录人并且仍开放。
-	pool, err := cardPool(ctx, db, row, o)
+	// 来源由锁内权限及原单共同确定，不接受外部传入的来源。
+	pool, err := s.CurrentCardSource(person, row)
 	if err != nil {
 		return CardView{}, err
 	}
-	// 换卡原单和原照都必须落到真实人员及版本。
 	docket, photo, err := cardViewSource(ctx, db, row)
 	if err != nil {
 		return CardView{}, err
 	}
 	parts := cardViewParts{operator: o, row: row, pool: pool, docket: docket, photo: photo}
-	return parts.view(store), nil
-}
-
-// valid 核看定位必须齐备，缺少任一可信字段不得读取原照。
-func (q CardViewQuery) valid(db *ent.Client) bool {
-	return db != nil && q.Review > 0 && q.Operator.Binding > 0 && q.Operator.Person != ""
+	view := parts.view(store)
+	view.access = SelfAccess{User: s.x.subject}
+	view.basis = row.BasisDigest
+	return view, nil
 }
 
 // cardViewSource 核看待核行的换卡原单有效人员与原照元数据。
 func cardViewSource(ctx context.Context, db *ent.Client, row *ent.HcmPerReview) (*ent.HcmPerDocket, cardPhotoInfo, error) {
-	docket, err := db.HcmPerDocket.Query().Where(d.RevisionID(row.RevisionID), d.Kind("CARD")).Only(ctx)
+	docket, err := db.HcmPerDocket.Query().Where(d.RevisionID(row.RevisionID), d.Kind("CARD"), d.TenantID(row.TenantID), d.BookID(row.BookID)).Only(ctx)
 	if err != nil || docket.PersonID == nil {
 		return nil, cardPhotoInfo{}, roles.ErrForbidden
 	}
@@ -127,16 +117,6 @@ func cardReviewRow(ctx context.Context, db *ent.Client, o data.EntryOperator, re
 		return nil, roles.ErrForbidden
 	}
 	return row, nil
-}
-
-// cardPool 当前登录人只能读取自己的本代来源行。
-func cardPool(ctx context.Context, db *ent.Client, row *ent.HcmPerReview, o data.EntryOperator) (*ent.HcmPerTaskPool, error) {
-	pool, err := db.HcmPerTaskPool.Query().Where(p.ReviewID(row.ID), p.Generation(row.Generation),
-		p.MemberID(int64(o.Actor.MembershipID)), p.BindingID(o.Binding), p.ActorKey(o.Person), p.ClosedAtIsNil()).Only(ctx)
-	if err != nil {
-		return nil, roles.ErrForbidden
-	}
-	return pool, nil
 }
 
 // view 只组装视图字段，不复制卡号或原因正文。
@@ -269,16 +249,23 @@ func (v CardView) revision(ctx context.Context, tx *ent.Tx, q per.ViewRequest) (
 		Category: "BANK_CARD", Scope: v.Scope}}}, nil
 }
 
-// authorize 只给当前来源行一个用途，范围摘要取入池时冻结的依据。
+// authorize 每次授准、分块和回执都在当前事务重核登录、代次、原单和整份授权。
 func (v CardView) authorize(ctx context.Context, tx *ent.Tx, route per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
-	row, err := tx.Client().HcmPerTaskPool.Query().Where(p.ID(v.Pool), p.TenantID(v.Tenant), p.BookID(v.Book),
-		p.ReviewID(v.Review), p.Generation(v.Generation), p.MemberID(v.Member), p.BindingID(v.Binding), p.ActorKey(v.Actor),
-		p.ClosedAtIsNil()).Only(ctx)
-	if err != nil {
+	session, err := v.access.ProfileOnTx(ctx, tx, ProfileTarget{Person: v.Person})
+	if err != nil || route != v.Route() {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
-	return per.ViewGrant{Route: route, Member: v.Member, Qualification: row.Version, Source: row.SourceKey,
-		Scope: row.BasisDigest, Allowed: true}, nil
+	// 换绑、换单、换代和依据变化均使原票失效。
+	row, err := cardReviewRow(ctx, tx.Client(), session.Operator(), v.Review)
+	if err != nil || row.RevisionID != v.Revision || row.Generation != v.Generation || row.BasisDigest != v.basis {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	source, err := session.CurrentCardSource(v.Person, row)
+	if err != nil || source.ID != v.Pool || source.SourceKey != v.Source || source.MemberID != v.Member ||
+		source.BindingID != v.Binding || source.ActorKey != v.Actor {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
+	return per.ViewGrant{Route: route, Member: v.Member, Qualification: source.Version, Source: source.SourceKey, Scope: source.BasisDigest, Allowed: true}, nil
 }
 
 // pool 来源行和本代待核行都必须仍然开放。

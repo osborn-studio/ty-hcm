@@ -215,7 +215,7 @@ func pickCardGrant(grants []per.ProfileGrant, key CardReviewKey, source string, 
 func (c *cardChecks) loadView(ctx context.Context, tx *ent.Tx, key CardReviewKey) bool {
 	store := c.store
 	store.Session = c.session.Operator().Actor
-	view, err := directory.LoadCardView(ctx, tx.Client(), store, directory.CardViewQuery{Operator: c.session.Operator(), Review: key.Review})
+	view, err := c.session.LoadCardView(store, c.target.Person, key.Review)
 	if err != nil || view.Generation != key.Generation || view.Pool != key.Pool || view.Member != key.Member ||
 		view.Binding != key.Binding || view.Actor != key.Actor {
 		return false

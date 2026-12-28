@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data"
+
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -26,7 +26,9 @@ func (s *Platform) cardDisplay(ctx context.Context, access directory.SelfAccess,
 	target := directory.ProfileTarget{Person: person}
 	err := access.Profile(ctx, target, false, func(session *directory.ProfileSession) error {
 		var err error
-		view, err = cardViewFor(session, s.Materials(int64(access.User.TenantID)), review)
+		store := s.Materials(int64(access.User.TenantID))
+		store.Session = session.Operator().Actor
+		view, err = session.LoadCardView(store, person, review)
 		viewCtx = session.Context()
 		return err
 	})
@@ -34,65 +36,6 @@ func (s *Platform) cardDisplay(ctx context.Context, access directory.SelfAccess,
 		return CardDisplay{}, roles.ErrForbidden
 	}
 	return CardDisplay{Access: view, ctx: viewCtx}, nil
-}
-
-// cardViewFor 当前登录人必须仍持有本代来源对应的完整核对授权。
-func cardViewFor(session *directory.ProfileSession, store data.SecretRepo, review int64) (directory.CardView, error) {
-	store.Session = session.Operator().Actor
-	view, err := directory.LoadCardView(session.Context(), session.Tx().Client(), store,
-		directory.CardViewQuery{Operator: session.Operator(), Review: review})
-	if err != nil {
-		return directory.CardView{}, err
-	}
-	if err = cardViewGrant(session, view); err != nil {
-		return directory.CardView{}, err
-	}
-	return view, nil
-}
-
-// cardViewGrant 查看前重算当前核对授权，撤权后旧链接立即失效。
-func cardViewGrant(session *directory.ProfileSession, view directory.CardView) error {
-	row, err := session.Tx().HcmPerReview.Get(session.Context(), view.Review)
-	if err != nil {
-		return roles.ErrForbidden
-	}
-	subject, works, err := cardViewSubject(session, view.Person)
-	if err != nil {
-		return roles.ErrForbidden
-	}
-	grants, err := session.CheckCardGrants(row.ActorKey, subject, works)
-	if err != nil {
-		return roles.ErrForbidden
-	}
-	// 同一来源必须仍覆盖全部工作且身份绑定未变。
-	if !cardViewAllowed(grants, view, profileWorkIDs(works)) {
-		return roles.ErrForbidden
-	}
-	return nil
-}
-
-// cardViewSubject 读取当前人员和全部在职工作，任何缺项都拒绝核看。
-func cardViewSubject(session *directory.ProfileSession, id int64) (string, []directory.ProfileWork, error) {
-	person, err := session.Person(id)
-	if err != nil {
-		return "", nil, roles.ErrForbidden
-	}
-	works, err := session.Works(id, session.Now())
-	if err != nil {
-		return "", nil, roles.ErrForbidden
-	}
-	return person.PersonKey, works, nil
-}
-
-// cardViewAllowed 匹配当前仍覆盖全部工作的单一来源。
-func cardViewAllowed(grants []per.ProfileGrant, view directory.CardView, works []int64) bool {
-	for _, g := range grants {
-		if g.Covers("checkCard", works) && g.Member == view.Member && g.Binding == view.Binding &&
-			g.Actor == view.Actor && g.Authority == view.Source {
-			return true
-		}
-	}
-	return false
 }
 
 // Download 复用 0021 的逐块复权、截止和传输失败留痕。
