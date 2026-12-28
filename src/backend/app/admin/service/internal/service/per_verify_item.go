@@ -182,7 +182,7 @@ func (run itemApply) inputValid() bool {
 		if _, ok := data.EntryFieldOriginal(run.work.Doc, run.in.item); ok {
 			return run.in.readKey != ""
 		}
-		return run.in.readKey == "" && run.in.note != ""
+		return run.in.readKey == "" && run.in.note != "" && data.EntryMaterialNote(run.work.Doc, run.in.item)
 	}
 	return run.in.readKey != ""
 }
@@ -240,8 +240,7 @@ func (run itemApply) materialWithoutFile() bool {
 	if run.in.item != "registration" && run.in.item != "materials" {
 		return false
 	}
-	_, ok := data.EntryFieldOriginal(run.work.Doc, run.in.item)
-	return !ok
+	return data.EntryMaterialNote(run.work.Doc, run.in.item)
 }
 
 // noteDecision 无原件材料项按电话核实方式密封本次人工依据。

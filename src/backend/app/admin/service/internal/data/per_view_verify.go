@@ -96,3 +96,17 @@ func EntryFieldOriginal(doc *ent.HcmPerDocket, item string) (per.Original, bool)
 	}
 	return per.Original{}, false
 }
+
+// EntryMaterialNote 仅确实没有原件的文字资料可以走说明通道，失配、错版都不能降级。
+func EntryMaterialNote(doc *ent.HcmPerDocket, item string) bool {
+	var f FormContent
+	if doc == nil || json.Unmarshal(doc.Form, &f) != nil || f.Fields[item].Ref <= 0 {
+		return false
+	}
+	for _, file := range f.Pictures {
+		if materialField(file.Category) == item {
+			return false
+		}
+	}
+	return item == "materials" || item == "registration"
+}

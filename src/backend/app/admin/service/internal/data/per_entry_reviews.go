@@ -234,7 +234,7 @@ func itemProofOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool 
 // materialRowOK 有原件时来源须仍指向当前材料版本，无原件时须留密封依据。
 func materialRowOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool {
 	if row.SourceKey == nil {
-		return row.ReasonRef != nil
+		return row.ReasonRef != nil && EntryMaterialNote(doc, key)
 	}
 	file, ok := EntryFieldOriginal(doc, key)
 	return ok && *row.SourceKey == fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition)
@@ -319,7 +319,11 @@ func (b *originalBatch) cards(doc *ent.HcmPerDocket) bool {
 	if len(form.Cards) == 0 || form.Card != form.Cards[0] {
 		return false
 	}
-	return b.attachCards(doc.RevisionID, form.Cards)
+	if !b.attachCards(doc.RevisionID, form.Cards) {
+		return false
+	}
+	b.attachMaterials(doc)
+	return true
 }
 
 // attachCards 整组卡照均须各自通过同一修订的范围和时效核验。
@@ -356,4 +360,19 @@ func singleEntryCard(doc *ent.HcmPerDocket, card per.Original) bool {
 		}
 	}
 	return true
+}
+
+// attachMaterials 核验通过后至送审批准前，登记表和材料仍须在本单归属和可读期内。
+func (b *originalBatch) attachMaterials(doc *ent.HcmPerDocket) {
+	set := b.sets[doc.RevisionID]
+	for _, item := range []string{"registration", "materials"} {
+		file, ok := EntryFieldOriginal(doc, item)
+		if !ok {
+			continue
+		}
+		b.assets = append(b.assets, file.ID)
+		b.secrets = append(b.secrets, file.Secret)
+		set.Files = append(set.Files, file)
+	}
+	b.sets[doc.RevisionID] = set
 }

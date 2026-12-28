@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
@@ -136,4 +137,39 @@ func checkNoteRow36(t *testing.T, o *originals21, item string) {
 	if note.Item != "REASON" || note.CommandID == nil || *note.CommandID != row.CommandID {
 		t.Fatal("无原件材料说明未按本次核验命令密封")
 	}
+}
+
+// TestPER0036VerifyStaleMaterial 登记表原件字段与归单件不一致时，不能改走说明通道。
+func TestPER0036VerifyStaleMaterial(t *testing.T) {
+	v, reg, mat := materialIntake36(t)
+	// 其他材料不能冒充登记表本件已看。
+	req := itemRequest36(itemTarget36(t, v.originals21), "registration", 1)
+	req["readKey"] = viewKeyForAsset36(t, v.originals21, mat.ID, mat.Edition)
+	v.reader.call(t, verifyPath+"item/verify", req, 409)
+	var f data.FormContent
+	ensure(t, json.Unmarshal(v.d.Form, &f))
+	f.Fields["registration"] = data.FormValue{Ref: reg.ID, Edition: 2, Source: "SELF"}
+	raw, err := json.Marshal(f)
+	ensure(t, err)
+	v.d = v.db.Client.HcmPerDocket.UpdateOneID(v.d.ID).SetForm(raw).AddVersion(1).SaveX(v.ctx)
+	// 登记表仍有原件，不能用新版本的文字说明代替查看。
+	req = itemRequest36(itemTarget36(t, v.originals21), "registration", 2)
+	req["explanation"] = "已核对合成登记表"
+	v.reader.call(t, verifyPath+"item/verify", req, 400)
+	if v.db.Client.HcmPerReview.Query().ExistX(v.ctx) {
+		t.Fatal("错版材料仍能写入核验")
+	}
+}
+
+// TestPER0036VerifyMaterialReplaced 送审重查两件材料在核验后是否已被替换。
+func TestPER0036VerifyMaterialReplaced(t *testing.T) {
+	v, reg, mat := materialIntake36(t)
+	verifyAllItems36(t, v)
+	verifyMaterialItem36(t, v, "registration", reg)
+	verifyMaterialItem36(t, v, "materials", mat)
+	clearOffer36(t, v)
+	q := approvalAction(v.draft, "SUBMIT")
+	v.reader.call(t, approvalPath+"preview", q, 200)
+	v.db.Client.HcmPerAsset.UpdateOneID(mat.ID).SetSupersededAt(time.Now()).AddVersion(1).ExecX(v.ctx)
+	v.reader.call(t, approvalPath+"preview", q, 409)
 }
