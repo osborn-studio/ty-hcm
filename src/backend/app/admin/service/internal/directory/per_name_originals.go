@@ -160,7 +160,7 @@ func (a NameOriginals) packet(ctx context.Context, tx *ent.Tx) (data.NamePacket,
 	if err != nil {
 		return data.NamePacket{}, err
 	}
-	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command}, nil
+	return data.NamePacket{Repo: a.Repo(), Route: route, Command: a.Review.Command, Query: a.Review.Query}, nil
 }
 
 // CompleteOriginals 同名核查不能代替审批的齐件核验。
