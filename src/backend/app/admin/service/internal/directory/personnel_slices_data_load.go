@@ -33,6 +33,7 @@ type payrollData struct {
 	basis     map[int64][]*ent.HcmPerBasis    // 按段归档的批准依据
 	revisions map[int64]*ent.HcmRevision      // 来源原单修订
 	effects   map[int64][]*ent.HcmPerEffect   // 来源实际生效凭证
+	current   *perstore.CurrentPayrollSources // 直接入职亲验、调动原段和核准政策
 	opening   *perstore.OpeningPayrollSources // 启用单的独立核准、来源及政策
 	// 以下为内存索引，渲染阶段不再访问数据库。
 	shares        map[payrollShare][]*ent.HcmPerSegment // 同雇佣同份额的非借调段索引
@@ -130,6 +131,10 @@ func (d *payrollData) loadBasis() error {
 	// 按段归档，渲染阶段直接按片取用。
 	for _, row := range rows {
 		d.basis[row.SegmentID] = append(d.basis[row.SegmentID], row)
+	}
+	d.current, err = perstore.LoadCurrentPayroll(b.ctx, b.Tx.Client(), b.access.q.Tenant, rows)
+	if err != nil {
+		return err
 	}
 	d.opening, err = perstore.LoadOpeningPayroll(b.ctx, b.Tx.Client(), b.access.q.Tenant, rows)
 	return err

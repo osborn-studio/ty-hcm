@@ -189,7 +189,7 @@ func (c *payrollSlice) checkBasis() {
 		c.issue("COST_UNBALANCED")
 	case errors.Is(err, perstore.ErrPayrollOverlap):
 		c.issue("OVERLAP")
-	case err != nil || !c.data.opening.Matches(c.basis, c.data.effects[s.segment.RevisionID]):
+	case err != nil || !c.data.opening.Matches(c.basis, c.data.effects[s.segment.RevisionID]) || !c.data.current.Matches(c.basis, c.data.effects[s.segment.RevisionID]):
 		c.issue("MISSING_VERSION")
 	}
 }
