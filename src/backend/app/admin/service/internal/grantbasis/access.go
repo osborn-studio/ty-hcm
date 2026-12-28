@@ -99,3 +99,21 @@ const overduePerson = `EXISTS (
  JOIN hcm_book z ON (z.tenant_id,z.id)=(x.tenant_id,x.book_id)
  WHERE (m.tenant_id,m.id)=(o.tenant_id,o.member_id) AND x.closed_at IS NULL
  AND (x.cut_at<=o.at OR x.last_day<(o.at AT TIME ZONE z.time_zone)::date))`
+
+// CurrentWorkLink 停权判断同一授权是否尚有其他可用工作，须精确匹配链接，不能借同一原件的另一条依据。
+func CurrentWorkLink(at time.Time) func(*sql.Selector) {
+	return func(s *sql.Selector) {
+		s.Where(sql.P(func(b *sql.Builder) {
+			b.WriteString("EXISTS (SELECT FROM (SELECT src.*,").Arg(at).
+				WriteString("::timestamptz AS at FROM (" + workOriginals + ") src) o WHERE o.tenant_id=").Ident(s.C("tenant_id")).
+				WriteString(" AND o.book_id=").Ident(s.C("book_id")).WriteString(" AND o.id=").Ident(s.C("grant_row_id")).
+				WriteString(" AND o.kind=").Ident(s.C("kind")).WriteString(" AND " + basisIdentity + " AND b.access_link_id=").
+				Ident(s.C("id")).WriteString(" AND b.state='WORK' AND " + working + "))")
+		}))
+	}
+}
+
+// workOriginals 三类原件各自取真实成员与绑定，不能用链接上的同号记录替代。
+const workOriginals = `SELECT tenant_id,book_id,id,'ASSIGNMENT' AS kind,membership_id AS member_id,binding_id FROM hcm_assignment
+ UNION ALL SELECT tenant_id,book_id,id,'DIRECT_GRANT',membership_id,binding_id FROM hcm_direct_grant
+ UNION ALL SELECT tenant_id,book_id,id,'DELEGATION',delegate_member_id,delegate_binding_id FROM hcm_delegation`

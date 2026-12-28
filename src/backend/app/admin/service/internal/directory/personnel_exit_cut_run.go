@@ -294,7 +294,7 @@ func (r exitCutRun) due(task *ent.HcmPerDelivery, cut *ent.HcmPerExitCurrent, jo
 
 // revoke 按来源只撤本份工作的授权和预约，仍有其他工作独立依据的授权保留。
 func (r exitCutRun) revoke(task *ent.HcmPerDelivery, v *termChange) error {
-	if err := v.loadSources(); err != nil || v.access == nil {
+	if err := v.collectSources(true); err != nil || v.access == nil {
 		return err
 	}
 	// 复用本代指令受理时的真实命令和同账业务事件，缺证时整笔回滚。

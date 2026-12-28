@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	glink "go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 )
 
@@ -33,8 +32,7 @@ func newFutureCut(t *testing.T) *futureCut {
 	a := newFormalExit52(t, formalApplicant0037{})
 	user, login, _ := a.readerSession(t)
 	a.issue52(t)
-	link := a.db.Client.HcmPerAccessLink.Query().Where(glink.EmploymentID(a.job.ID), glink.Kind("DIRECT_GRANT")).OnlyX(a.ctx)
-	return &futureCut{a: a, user: user, login: login, link: link, grant: a.db.Client.HcmDirectGrant.GetX(a.ctx, link.GrantRowID)}
+	return a.futureReader(t, user, login)
 }
 
 // scheduleTask 取当前安排和意图，并把授权预约撤销排在截止之后一天。
