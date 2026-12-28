@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -22,6 +23,7 @@ import (
 // CardDraftQuery 按提交人授权和本次依据定位已归单的换卡来源单据。
 type CardDraftQuery struct {
 	Tenant, Book, Person int64
+	Subject              string // 本人当前主体键
 	OwnerMember          int64
 	OwnerBinding         int64
 	Basis                string
@@ -29,114 +31,108 @@ type CardDraftQuery struct {
 	Edition              int64
 }
 
-// cardDraftMatch 一张换卡草稿命中原件的定位结果。
-type cardDraftMatch struct {
-	Draft *MaterialDraft
-	Photo per.Original
-	OK    bool
-}
+// ErrCardReattach 正式换卡原件不得在其他办理稿或新授权下直接复用。
+var ErrCardReattach = errors.New("换卡照片需要重新归单")
 
-// FindCardDraft 返回照片所属的换卡草稿及当前原照定位，找不到时返回空。
+// FindCardDraft 沿原件的真实密文和原单取唯一来源，仅本人入职照片返回空草稿。
 func FindCardDraft(ctx context.Context, tx *ent.Tx, q CardDraftQuery) (*MaterialDraft, per.Original, error) {
 	if tx == nil || !validCardDraftQuery(q) {
 		return nil, per.Original{}, roles.ErrInvalid
 	}
-	// 按提交人与本次依据缩小草稿范围，不跨笔复用旧申请。
-	rows, err := cardDraftDocs(ctx, tx, q)
+	source, err := cardPhotoOrigin(ctx, tx, q)
 	if err != nil {
 		return nil, per.Original{}, err
 	}
-	// 只有原照版本和归属都匹配的草稿才能接续提交。
-	for _, doc := range rows {
-		m, err := matchCardDraft(ctx, tx, doc, q)
-		if err != nil {
-			return nil, per.Original{}, err
-		}
-		if m.OK {
-			return m.Draft, m.Photo, nil
-		}
+	// 入职原件的主体由已生效的本人用途证明，不能把未命中草稿当作入职。
+	if source.doc.Kind == "ENTRY" {
+		return nil, per.Original{}, source.requireUse(ctx, tx, q.Subject, "")
 	}
-	return nil, per.Original{}, nil
+	photo, err := source.match(q)
+	if err != nil {
+		return nil, per.Original{}, err
+	}
+	if err = source.requireUse(ctx, tx, q.Subject, photo.Scope); err != nil {
+		return nil, per.Original{}, err
+	}
+	draft, err := loadMaterialDraft(ctx, tx, source.doc, "CARD")
+	return draft, photo, cardOriginError(err)
 }
 
 // validCardDraftQuery 提交依据、本人、经办和原件版号缺一不可。
 func validCardDraftQuery(q CardDraftQuery) bool {
-	return q.Tenant > 0 && q.Book > 0 && q.Person > 0 && q.OwnerMember > 0 && q.OwnerBinding > 0 &&
+	return q.Tenant > 0 && q.Book > 0 && q.Person > 0 && q.Subject != "" && q.OwnerMember > 0 && q.OwnerBinding > 0 &&
 		digestOK(q.Basis) && q.Photo > 0 && q.Edition > 0
 }
 
-// cardDraftDocs 读取同一经办、本人和依据下的换卡草稿，最新在前。
-func cardDraftDocs(ctx context.Context, tx *ent.Tx, q CardDraftQuery) ([]*ent.HcmPerDocket, error) {
-	return tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.PersonID(q.Person), d.Kind("CARD"),
-		d.Stage("CARD"), d.OwnerMember(q.OwnerMember), d.OwnerBindingID(q.OwnerBinding), d.BasisDigest(q.Basis)).
-		Order(ent.Desc(d.FieldID)).All(ctx)
+// cardOrigin 从真实密文定位原单，不能由页面选择引用的办理稿。
+type cardOrigin struct {
+	doc    *ent.HcmPerDocket // 原件归属单据
+	secret *ent.HcmPerSecret // 当前版本的受控密文
 }
 
-// matchCardDraft 核对草稿修订、当前原照和原件归属后返回接续定位。
-func matchCardDraft(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, q CardDraftQuery) (cardDraftMatch, error) {
-	draft, err := loadMaterialDraft(ctx, tx, doc, "CARD")
-	if err != nil {
-		return cardDraftMatch{}, nil
+// cardOriginError 只有明确缺失才要求重新归单，数据库错误交给上层。
+func cardOriginError(err error) error {
+	if ent.IsNotFound(err) {
+		return ErrCardReattach
 	}
-	// 办理稿表单必须仍指向本次请求的原件版本。
-	var form cardMaterialForm
-	if json.Unmarshal(doc.Form, &form) != nil || form.Revision != doc.RevisionID || form.Card.ID != q.Photo ||
-		form.Card.Edition != q.Edition || form.Card.Category != "BANK_CARD" {
-		return cardDraftMatch{}, nil
-	}
-	// 正式原件和用途仍归本换卡原单与本人。
-	if err = docPhotoBelongs(ctx, tx, doc, form.Card); err != nil {
-		return cardDraftMatch{}, nil
-	}
-	return cardDraftMatch{Draft: draft, Photo: form.Card, OK: true}, nil
+	return err
 }
 
-// docPhotoBelongs 原件、密文与用途必须都指向同一换卡原单和本人。
-func docPhotoBelongs(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, photo per.Original) error {
-	asset, secret, err := cardPhotoSecret(ctx, tx, doc, photo)
-	if err != nil {
-		return err
-	}
-	// 照片密文只能属于本换卡原单的本人。
-	if secret.PersonID == nil || doc.PersonID == nil || *secret.PersonID != *doc.PersonID {
-		return roles.ErrConflict
-	}
-	// 留存用途必须与当前照片槽位、公司和主体完全一致。
-	return cardPhotoRetention(ctx, tx, cardPhotoRef{doc: doc, photo: photo, asset: asset})
-}
-
-// cardPhotoSecret 读取未替代照片及其归单密文。
-func cardPhotoSecret(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, photo per.Original) (*ent.HcmPerAsset, *ent.HcmPerSecret, error) {
-	asset, err := tx.HcmPerAsset.Query().Where(a.ID(photo.ID), a.TenantID(doc.TenantID), a.Edition(photo.Edition),
+// cardPhotoOrigin 未撤用的照片、密文和原单必须属于同一企业和账套。
+func cardPhotoOrigin(ctx context.Context, tx *ent.Tx, q CardDraftQuery) (*cardOrigin, error) {
+	asset, err := tx.HcmPerAsset.Query().Where(a.ID(q.Photo), a.TenantID(q.Tenant), a.Edition(q.Edition),
 		a.Category("BANK_CARD"), a.SupersededAtIsNil()).Only(ctx)
 	if err != nil {
-		return nil, nil, roles.ErrConflict
+		return nil, cardOriginError(err)
 	}
-	// 密文行必须同样未清除且属于本次换卡原单。
-	secret, err := tx.HcmPerSecret.Query().Where(sc.TenantID(doc.TenantID), sc.ID(asset.SecretID), sc.UID(photo.UID),
-		sc.Item("ASSET"), sc.CaseID(doc.CaseID), sc.CipherNotNil(), sc.PurgedAtIsNil(), sc.EraseState("OPEN")).Only(ctx)
+	secret, err := tx.HcmPerSecret.Query().Where(sc.TenantID(q.Tenant), sc.ID(asset.SecretID), sc.CaseIDNotNil(),
+		sc.Item("ASSET"), sc.CipherNotNil(), sc.PurgedAtIsNil(), sc.EraseState("OPEN")).Only(ctx)
 	if err != nil {
-		return nil, nil, roles.ErrConflict
+		return nil, cardOriginError(err)
 	}
-	return asset, secret, nil
+	// 直接按原件来源查单，不遍历同人的其他办理稿。
+	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.CaseID(*secret.CaseID),
+		d.KindIn("CARD", "ENTRY")).Only(ctx)
+	if err != nil {
+		return nil, cardOriginError(err)
+	}
+	return &cardOrigin{doc: doc, secret: secret}, nil
 }
 
-// cardPhotoRef 复核照片留存用途所需的已锁行。
-type cardPhotoRef struct {
-	doc   *ent.HcmPerDocket
-	photo per.Original
-	asset *ent.HcmPerAsset
+// owns 与当前办理稿登记的人员、经办绑定及授权依据逐项相符。
+func (q CardDraftQuery) owns(doc *ent.HcmPerDocket) bool {
+	return doc.Kind == "CARD" && doc.Stage == "CARD" && doc.SubjectKey == q.Subject && doc.PersonID != nil && *doc.PersonID == q.Person &&
+		doc.OwnerMember == q.OwnerMember && doc.OwnerBindingID == q.OwnerBinding && doc.BasisDigest == q.Basis
 }
 
-// cardPhotoRetention 复核照片用途未封闭且账套、公司、主体和范围一致。
-func cardPhotoRetention(ctx context.Context, tx *ent.Tx, q cardPhotoRef) error {
-	ok, err := tx.HcmPerRetention.Query().Where(u.TenantID(q.doc.TenantID), u.SecretID(q.asset.SecretID), u.BookID(q.doc.BookID),
-		u.CaseID(q.doc.CaseID), u.CompanyKey(q.doc.CompanyKey), u.SubjectKey(q.doc.SubjectKey), u.ScopeKey(q.photo.Scope),
-		u.State("OPEN"), u.ClosedAtIsNil()).Exist(ctx)
-	if err != nil || !ok {
-		return roles.ErrConflict
+// match 正式原件必须在本次经办、依据、修订和唯一照片槽位下。
+func (o *cardOrigin) match(q CardDraftQuery) (per.Original, error) {
+	doc := o.doc
+	if !q.owns(doc) {
+		return per.Original{}, ErrCardReattach
 	}
-	return nil
+	// 表单与密文各自保存的定位必须相同。
+	photo := oldCardForm(doc)
+	if photo.Revision != doc.RevisionID || photo.Card.ID != q.Photo || photo.Card.Edition != q.Edition || photo.Card.Category != "BANK_CARD" ||
+		o.secret.PersonID == nil || *o.secret.PersonID != q.Person || photo.Card.Secret != o.secret.ID || photo.Card.UID != o.secret.UID || photo.Card.Scope == "" {
+		return per.Original{}, ErrCardReattach
+	}
+	return photo.Card, nil
+}
+
+// requireUse 本人用途始终绑定原单和账套，换卡还须核对原件所在的槽位。
+func (o *cardOrigin) requireUse(ctx context.Context, tx *ent.Tx, subject, scope string) error {
+	doc := o.doc
+	query := tx.HcmPerRetention.Query().Where(u.TenantID(doc.TenantID), u.BookID(doc.BookID), u.SecretID(o.secret.ID),
+		u.CaseID(doc.CaseID), u.SubjectKey(subject), u.CompanyKey(doc.CompanyKey), u.State("OPEN"), u.ClosedAtIsNil())
+	if scope != "" {
+		query.Where(u.ScopeKey(scope))
+	}
+	ok, err := query.Exist(ctx)
+	if err == nil && !ok {
+		return ErrCardReattach
+	}
+	return err
 }
 
 // CardFormInput 提交后办理稿使用的对比依据输入。

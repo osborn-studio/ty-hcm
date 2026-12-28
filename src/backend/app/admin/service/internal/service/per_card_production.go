@@ -221,7 +221,7 @@ func (r *cardProduction) findDraft(ctx context.Context, tx *ent.Tx, k CardBasis)
 	operator := r.session.Operator()
 	// 只查同一经办和本次依据下的正式上传来源单据。
 	return data.FindCardDraft(ctx, tx, data.CardDraftQuery{Tenant: r.tenant, Book: operator.Actor.BookID, Person: r.target.Person,
-		OwnerMember: int64(operator.Actor.MembershipID), OwnerBinding: operator.Binding, Basis: r.basis, Photo: k.Photo, Edition: k.Edition})
+		Subject: k.Scope.Subject, OwnerMember: int64(operator.Actor.MembershipID), OwnerBinding: operator.Binding, Basis: r.basis, Photo: k.Photo, Edition: k.Edition})
 }
 
 // submitDraftCard 在已归单草稿上补齐密封值、识别依据和新代待核。
