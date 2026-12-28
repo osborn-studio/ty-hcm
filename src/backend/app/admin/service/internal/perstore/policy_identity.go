@@ -30,7 +30,7 @@ func (x *policyDesk) principals(action string) error {
 
 // distinctPeople 在一份企业快照中只读实际归并链和目标，循环中不访问数据库。
 func (x *policyDesk) distinctPeople(people []*ent.HcmPersonBinding) error {
-	aliases, err := personnelAliases(x.ctx, x.tx, x.Tenant)
+	aliases, err := PersonnelAliases(x.ctx, x.tx, x.Tenant)
 	if err != nil {
 		return err
 	}
@@ -57,48 +57,52 @@ func (x *policyDesk) identities(people []*ent.HcmPersonBinding, aliases map[stri
 	return nil
 }
 
-// PolicyAliases 为锁内政策查看复用配置命令核准自然人的同一份归并关系。
-func PolicyAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
-	return personnelAliases(ctx, tx, tenant)
-}
-
-// personnelAliases 配置和镜像按相同的企业归并事实核实自然人。
-func personnelAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
+// PersonnelAliases 企业内一次装载已归并档案和目标，供审批、派发和策略共用。
+func PersonnelAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
 	merged, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.Or(p.State("MERGED"), p.CanonicalIDNotNil())).
-		Select(p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
+		Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
+	if err != nil || len(merged) == 0 {
+		return nil, err
+	}
+	// 只补载保留档，链中间的归并档已在第一批。
+	ids := make([]int64, 0, len(merged))
+	for _, row := range merged {
+		if row.CanonicalID != nil {
+			ids = append(ids, *row.CanonicalID)
+		}
+	}
+	roots, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.IDIn(ids...), p.StateNEQ("MERGED"), p.CanonicalIDIsNil()).
+		Select(p.FieldID, p.FieldPersonKey, p.FieldState).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(merged) == 0 {
-		return nil, nil
+	return AliasMap(append(merged, roots...))
+}
+
+// AliasMap 复用锁内人员快照，未生效、缺目标或归并成环均不能作为同人依据。
+func AliasMap(rows []*ent.HcmPerPerson) (map[string]string, error) {
+	keys := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		keys[row.ID] = row.PersonKey
 	}
-	// 缺少保留人编号的归并不可用，禁止退回到旧自然人键。
-	ids := make([]int64, 0, len(merged))
-	for _, v := range merged {
-		if v.State != "MERGED" || v.CanonicalID == nil {
+	aliases := map[string]string{}
+	// 有归并状态却没有目标时不允许退回旧号。
+	for _, row := range rows {
+		if row.CanonicalID == nil && row.State != "MERGED" {
+			continue
+		}
+		if row.CanonicalID == nil || row.State != "MERGED" || keys[*row.CanonicalID] == "" {
 			return nil, roles.ErrConflict
 		}
-		ids = append(ids, *v.CanonicalID)
+		aliases[row.PersonKey] = keys[*row.CanonicalID]
 	}
-	// 目标人员不必是平台账号。
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.IDIn(ids...)).Select(p.FieldID, p.FieldPersonKey).All(ctx)
-	if err != nil {
-		return nil, err
+	// 循环归并没有可核实的最终身份，所有消费入口统一拒绝。
+	for key := range aliases {
+		if PolicyPerson(key, aliases) == "" {
+			return nil, roles.ErrConflict
+		}
 	}
-	return policyNames(merged, rows), nil
-}
-
-// policyNames 目标不在同企业时保留空键，由自然人核验拒绝。
-func policyNames(merged, rows []*ent.HcmPerPerson) map[string]string {
-	names := map[int64]string{}
-	for _, v := range rows {
-		names[v.ID] = v.PersonKey
-	}
-	out := map[string]string{}
-	for _, v := range merged {
-		out[v.PersonKey] = names[*v.CanonicalID]
-	}
-	return out
+	return aliases, nil
 }
 
 // PolicyPerson 链中断或成环时没有可核实的自然人。

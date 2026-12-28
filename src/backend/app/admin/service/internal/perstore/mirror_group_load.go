@@ -555,7 +555,7 @@ func (a *mirrorActors) loadPeople(ctx context.Context, tx *ent.Tx, g *mirrorGrou
 	for _, m := range members {
 		a.users[int64(m.ID)] = int64(*m.UserID)
 	}
-	a.aliases, err = personnelAliases(ctx, tx, g.tenant())
+	a.aliases, err = PersonnelAliases(ctx, tx, g.tenant())
 	return err
 }
 

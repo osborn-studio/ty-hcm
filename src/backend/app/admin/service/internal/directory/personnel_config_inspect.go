@@ -179,7 +179,7 @@ func (x *workSession) policyViewer(r personnelRead, admin bool) (policyViewer, e
 	if admin {
 		return v, nil
 	}
-	aliases, err := perstore.PolicyAliases(x.ctx, x.Tx, r.q.Tenant)
+	aliases, err := perstore.PersonnelAliases(x.ctx, x.Tx, r.q.Tenant)
 	v.aliases = aliases
 	return v, err
 }
