@@ -253,14 +253,11 @@ func (r *reissueRepo) noChanges(ctx context.Context, tx *ent.Tx) error {
 // recordLink 新修订永久保留来源及结算范围。只记同一次报到的未结事项，不产生第二次报到。
 func (r *reissueRepo) recordLink(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, p ReissuePlan) error {
 	a, d := r.work.Actor, r.work.Doc
-	link := struct {
-		Source    int64   // 原单
-		Revision  int64   // 结束修订
-		Version   int64   // 结束版
-		Episode   string  // 原报到键
-		Day       string  // 核准日期
-		Unsettled []int64 // 同一次报到尚未结清的事项
-	}{d.CaseID, d.RevisionID, d.Version, p.Episode, p.Day, p.Unsettled}
+	link := perstore.ReissueBasis{Source: d.CaseID, Revision: d.RevisionID, Version: d.Version, Episode: p.Episode, Day: p.Day, Unsettled: p.Unsettled}
+	// 只有直接进入核验且资料未变的新单可先送审，仍不写本人确认。
+	if p.Stage == "VERIFY" && !r.materials.Changed {
+		link.Confirmation = perstore.ReopenedFormDigest(row)
+	}
 	raw, err := json.Marshal(link)
 	if err != nil {
 		return err

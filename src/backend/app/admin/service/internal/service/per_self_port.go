@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -158,7 +159,10 @@ func (r selfFactsLoad) responseStaff(f *EntryFacts) error {
 		return err
 	}
 	// 代录确认只在当前步骤和原单模式下开放。
-	f.CanRespond = (EntryVerification{Stage: stage, Mode: r.entry.Form.Mode}).responseOpen()
+	if f.Reopened, err = perstore.ReopenedEntry(r.ctx, r.tx, r.entry.Row); err != nil {
+		return err
+	}
+	f.CanRespond = (EntryVerification{Stage: stage, Mode: r.entry.Form.Mode, Reopened: f.Reopened}).responseOpen()
 	if f.Region, err = selfRegion(r.ctx, r.tx, r.k.User); err != nil {
 		return err
 	}
@@ -303,7 +307,10 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
 		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
 	// 共用现值异议与代录意见分别读取。
-	if e.Row.FillMode != "PROXY" {
+	if v.Reopened, err = perstore.ReopenedEntry(ctx, tx, e.Row); err != nil {
+		return EntryVerification{}, err
+	}
+	if e.Row.FillMode != "PROXY" && !v.Reopened {
 		v.Answer.State, err = e.ProxyAnswer(ctx, tx)
 		return v, err
 	}

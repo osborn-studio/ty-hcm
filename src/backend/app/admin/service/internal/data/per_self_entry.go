@@ -740,7 +740,7 @@ func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session i
 
 // ProxyAnswer 本人对代录内容的当前结论只取本修订最新证据。
 func (e SelfEntry) ProxyAnswer(ctx context.Context, tx *ent.Tx) (string, error) {
-	if e.Row.FillMode != "PROXY" {
+	if !perstore.EntryConfirmationAllowed(ctx, tx, e.Row) {
 		v, err := SharedDispute(ctx, tx, e.Row)
 		return v.State, err
 	}
@@ -805,7 +805,7 @@ func (e SelfEntry) SaveAnswer(ctx context.Context, w SelfAnswerWrite) error {
 	if err != nil {
 		return err
 	}
-	if e.Row.FillMode == "SELF" {
+	if !perstore.EntryConfirmationAllowed(ctx, w.TX, e.Row) {
 		return e.sharedAnswer(ctx, w, ref)
 	}
 	cmd, err := w.TX.HcmCommand.Get(ctx, w.Command)

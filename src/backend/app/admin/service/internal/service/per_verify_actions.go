@@ -99,7 +99,7 @@ func (p *entryVerifyPort) recordDecision(ctx context.Context, tx *ent.Tx, review
 
 // appendDecision 共用资料核实只记核实人和密封说明，后续必须由本人确认当版现值。
 func (p *entryVerifyPort) appendDecision(ctx context.Context, tx *ent.Tx, action per.ProxyAction) error {
-	if p.work.Doc.FillMode == "SELF" {
+	if p.work.Doc.FillMode == "SELF" && !perstore.EntryConfirmationAllowed(ctx, tx, p.work.Doc) {
 		if action.Kind != "UPHOLD" || p.work.Doc.Stage != "SUPPLEMENT" {
 			return roles.ErrConflict
 		}

@@ -94,7 +94,7 @@ func (f EntryFacts) view() (SelfView, error) {
 
 // responseActions 代录后本人可核对但不开放修改，未处理的异议须等 HR 核实。
 func (v *SelfView) responseActions(f EntryFacts) {
-	review := EntryVerification{Stage: f.Form.Stage, Mode: f.Form.Mode}
+	review := EntryVerification{Stage: f.Form.Stage, Mode: f.Form.Mode, Reopened: f.Reopened}
 	if f.disputeBlocks("CONFIRM") && (v.Stage == "FILL" || v.Stage == "SUPPLEMENT" || review.responseOpen()) {
 		v.Next, v.Message, v.Confirm = "HR", "等待 HR 核实", nil
 		v.Actions = slices.DeleteFunc(v.Actions, f.disputeBlocks)
@@ -104,7 +104,7 @@ func (v *SelfView) responseActions(f EntryFacts) {
 	if !f.CanRespond || !review.responseOpen() {
 		return
 	}
-	if f.Form.Mode == "PROXY" {
+	if f.Form.Mode == "PROXY" || f.Reopened {
 		v.Actions = []string{"CONFIRM", "DISPUTE"}
 	} else if len(v.Confirm) > 0 {
 		v.Actions = append(v.Actions, "DISPUTE")

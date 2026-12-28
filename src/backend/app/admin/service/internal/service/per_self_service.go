@@ -37,6 +37,7 @@ type SelfService struct {
 
 // EntryFacts 仅由本单服务在锁内装配，绝不整包返回。
 type EntryFacts struct {
+	Reopened       bool               // 未变受控重开，仍标明本人来源
 	Reauthenticate bool               // 旧代次不得继续读取详情。
 	ArrivalState   string             // 由状态端核准的实际报到事实，缺失不推断已到
 	CanRespond     bool               // 本人仍具备确认和报错资格

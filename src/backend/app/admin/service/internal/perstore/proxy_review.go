@@ -36,7 +36,7 @@ func proxyDocket(d *ent.HcmPerDocket) bool {
 func lastProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis, error) {
 	row, err := tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID), e.EventKey("ENTRY_PROXY")).Order(ent.Desc(e.FieldEdition)).First(ctx)
 	if ent.IsNotFound(err) {
-		return proxyBasis{}, nil
+		return reopenedBasis(ctx, tx, d)
 	}
 	if err != nil {
 		return proxyBasis{}, err
@@ -88,13 +88,19 @@ func proxyStatus(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, review bo
 
 // checkProxy 未确认允许明示送审和审批，实际到岗先检查本人确认或当面证据。
 func checkProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, action string) error {
-	if d.Kind != "ENTRY" || d.FillMode != "PROXY" || action == "ISSUE" || action == "LINK" {
+	if d.Kind != "ENTRY" || action == "ISSUE" || action == "LINK" {
 		return nil
+	}
+	// 只有需要本人确认的入职单才核对代录状态。
+	required, err := NeedsEntryConfirmation(ctx, tx, d)
+	if err != nil || !required {
+		return err
 	}
 	v, err := ProxyStatus(ctx, tx, d)
 	if err != nil {
 		return err
 	}
+	// 送审和审批允许本人未确认，派发到岗必须已有本人确认或当面证据。
 	if !v.CanSubmit() || action == "DISPATCH" && !v.Ready() {
 		return flow.ErrConflict
 	}

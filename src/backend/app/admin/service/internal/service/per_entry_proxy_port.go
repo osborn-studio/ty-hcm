@@ -211,7 +211,7 @@ func verificationFromState(st directory.VerifyState, authority string) EntryVeri
 		check := ItemCheck{Field: row.Item, Generation: row.Generation, SeenBy: seen, Proof: row.Proof, At: row.At, Verified: true, Pass: row.Pass}
 		results[row.Item] = ItemResult{ItemCheck: check, Manual: true}
 	}
-	return EntryVerification{Answer: answer, Meeting: verifyMeeting(st, owner), Stage: st.Stage, Mode: st.Mode, Start: st.Start,
+	return EntryVerification{Reopened: st.Reopened, Answer: answer, Meeting: verifyMeeting(st, owner), Stage: st.Stage, Mode: st.Mode, Start: st.Start,
 		Version: st.Version, Owner: owner, Registration: st.Registration, Materials: st.Materials, DuplicateClear: st.DuplicateClear,
 		Generations: st.Generations, Results: results}
 }
