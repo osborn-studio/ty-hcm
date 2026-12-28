@@ -7,11 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"go-wind-admin/app/admin/service/internal/accountwrite"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	epoch "go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	event "go-wind-admin/app/admin/service/internal/data/ent/hcmperactivation"
 	entry "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	cred "go-wind-admin/app/admin/service/internal/data/ent/usercredential"
 )
@@ -33,37 +37,62 @@ func (in ActivationAccount) valid() bool {
 	return in.Tenant != 0 && in.User != 0 && in.Operator != 0 && in.Command > 0 && !in.At.IsZero()
 }
 
-// LocateActivation 只按当前未消费票据定位账号，用于页面不携带账号的本人入口。
+// receiptKey 属于主凭据的已消费请求回执，不能作为平台激活依据。
+const receiptKey = "perActivationReceipt"
+
+// LocateActivation 仅供锁内核验尚未消费的完整票据。
 func LocateActivation(ctx context.Context, c *ent.Client, number int64, token string) (Activation, error) {
-	if c == nil || number <= 0 || token == "" {
-		return Activation{}, accountwrite.ErrForbidden
-	}
-	// 先按票据摘要和主凭据定位本人账号。
-	row, err := locateCredential(ctx, c, number, token)
+	out, err := LocateActivationRequest(ctx, c, ActivationTicket{Number: number, Token: token}, "")
 	if err != nil {
 		return Activation{}, err
 	}
-	out := Activation{Tenant: *row.TenantID, User: *row.UserID, Epoch: *row.IssueEpoch}
-	// 再取当前待入职入口所属成员和账套。
 	return withActivationRoute(ctx, c, out)
 }
 
-// locateCredential 票据摘要、序号和未消费状态必须唯一匹配。
-func locateCredential(ctx context.Context, c *ent.Client, number int64, token string) (*ent.UserCredential, error) {
-	row, err := c.UserCredential.Query().Where(cred.ActivateTokenHash(ticketDigest(token)), cred.IssueNo(number),
-		cred.ActivateTokenUsedAtIsNil(), cred.DeletedAtIsNil(), cred.IsPrimary(true)).Only(ctx)
-	// 不存在、已用或摘要不符都不暴露额外信息。
+// LocateActivationRequest 先验主凭据，再返回可信企业与账号。已用凭据只允许原请求回查。
+func LocateActivationRequest(ctx context.Context, c *ent.Client, ticket ActivationTicket, digest string) (Activation, error) {
+	if c == nil || ticket.Number <= 0 || ticket.Token == "" {
+		return Activation{}, accountwrite.ErrForbidden
+	}
+	row, err := locateCredential(ctx, c, ticket, digest)
+	if err != nil {
+		return Activation{}, err
+	}
+	// 只有未消费的主凭据能启动首次设密。
+	out := Activation{Tenant: *row.TenantID, User: *row.UserID, Epoch: *row.IssueEpoch}
+	if row.ActivateTokenUsedAt == nil {
+		return out, nil
+	}
+	return usedActivationTarget(ctx, c, out, ticket.Number)
+}
+
+// locateCredential 票据摘要或原请求回执须唯一匹配同序号主凭据。
+func locateCredential(ctx context.Context, c *ent.Client, ticket ActivationTicket, digest string) (*ent.UserCredential, error) {
+	match := cred.And(cred.ActivateTokenHash(ticketDigest(ticket.Token)), cred.ActivateTokenUsedAtIsNil())
+	// 锁内首次激活不提供回执摘要，因此不能匹配已消费凭据。
+	if digest != "" {
+		match = cred.Or(match, usedReceipt(digest))
+	}
+	row, err := c.UserCredential.Query().Where(match, cred.IssueNo(ticket.Number), cred.DeletedAtIsNil(), cred.IsPrimary(true)).
+		Select(cred.FieldTenantID, cred.FieldUserID, cred.FieldIssueEpoch, cred.FieldActivateTokenUsedAt).Only(ctx)
 	if ent.IsNotFound(err) {
 		return nil, accountwrite.ErrForbidden
 	}
 	if err != nil {
 		return nil, err
 	}
-	// 缺少本人或代次的旧凭据不得定位。
+	// 缺失企业、账号或代次时统一拒绝，不查询任何命令。
 	if row.TenantID == nil || *row.TenantID == 0 || row.UserID == nil || *row.UserID == 0 || row.IssueEpoch == nil || *row.IssueEpoch <= 0 {
 		return nil, accountwrite.ErrForbidden
 	}
 	return row, nil
+}
+
+// usedReceipt 只在票据已清空并记录使用时间后按同请求标记回查。
+func usedReceipt(digest string) predicate.UserCredential {
+	return cred.And(cred.ActivateTokenHashIsNil(), cred.ActivateTokenUsedAtNotNil(), func(s *sql.Selector) {
+		s.Where(sqljson.ValueEQ(s.C(cred.FieldExtraInfo), receiptMarker(digest), sqljson.Path(receiptKey)))
+	})
 }
 
 // withActivationRoute 补齐当前待入职入口的主人成员和账套。
@@ -280,4 +309,22 @@ func pendingSubjectKey(rows []*ent.HcmPerEntryAccess, list []*ent.HcmPerRegistra
 	}
 	sort.Strings(keys)
 	return keys[0], nil
+}
+
+// usedActivationTarget 已用回执限定到本人、发行代次和序号对应的唯一消费事件。
+func usedActivationTarget(ctx context.Context, c *ent.Client, a Activation, no int64) (Activation, error) {
+	row, err := c.HcmPerActivation.Query().Where(event.TenantID(int64(a.Tenant)), event.UserID(int64(a.User)), event.OperatorID(int64(a.User)),
+		event.Epoch(a.Epoch), event.IssueNo(no), event.Kind("USED")).Only(ctx)
+	if ent.IsNotFound(err) {
+		return Activation{}, accountwrite.ErrForbidden
+	}
+	if err != nil {
+		return Activation{}, err
+	}
+	// 回执缺少有效命令时不得退回首次激活路径。
+	if row.CommandID <= 0 {
+		return Activation{}, accountwrite.ErrForbidden
+	}
+	a.Command = row.CommandID
+	return a, nil
 }
