@@ -33,7 +33,8 @@ func setup(t *testing.T) fixture {
 	db := enttest.NewClient(t, enttest.WithOptions(ent.Driver(entsql.OpenDB(dialect.SQLite, raw))))
 	t.Cleanup(func() { success(t, db.Close()) })
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	tx, err := db.Tx(ctx)
+	// 未主动结束的事务由清理函数回滚，避免同测试取消竞争。
+	tx, err := db.Tx(context.WithoutCancel(ctx))
 	success(t, err)
 	// 已主动提交或回滚时无需再次处理。
 	t.Cleanup(func() {

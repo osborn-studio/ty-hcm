@@ -2,12 +2,12 @@
 package directory
 
 import (
+	"context"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
-	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/localdb"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -40,11 +40,17 @@ func periodTx17(t *testing.T, client *ent.Client) *workSession {
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	x := &workSession{ctx: ctx}
 	var err error
-	x.Tx, err = client.Tx(ctx)
+	// 期间查询仍响应测试取消，事务由清理函数单独回滚。
+	x.Tx, err = client.Tx(context.WithoutCancel(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cleanup.Finish(x.Tx.Rollback) })
+	t.Cleanup(func() {
+		// 期间查询没有提交路径，回滚必须成功。
+		if err := x.Tx.Rollback(); err != nil {
+			t.Error(err)
+		}
+	})
 	return x
 }
 

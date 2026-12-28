@@ -4,7 +4,9 @@ package allocation
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -123,11 +125,17 @@ func (f *editorFixture) limit(tx *ent.Tx, code, object string) uint32 {
 // target 每次回滚后重建同一人员，数据库分配不同的临时编号。
 func (f *editorFixture) target() *ent.Tx {
 	f.t.Helper()
-	tx, err := f.db.Tx(f.ctx)
+	// 测试取消后仍由夹具回滚尚未结束的编辑事务。
+	tx, err := f.db.Tx(context.WithoutCancel(f.ctx))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.t.Cleanup(func() { _ = tx.Rollback() })
+	f.t.Cleanup(func() {
+		// 重建目标前已显式回滚的事务会返回 ErrTxDone。
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			f.t.Error(err)
+		}
+	})
 	tenant := f.q.Actor.TenantID
 	id := tx.User.Create().SetTenantID(tenant).SetUsername("editor_target").SetRealname("编辑人员").SetStatus("NORMAL").SaveX(f.ctx).ID
 	tx.Membership.Create().SetUserID(id).SetTenantID(tenant).SetStatus("ACTIVE").ExecX(f.ctx)

@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -44,7 +45,8 @@ func (a *approvalTicket) attach63(t *testing.T) {
 	t.Helper()
 	ctx, db := dirEntFixture(t)
 	a.ctx = ctx
-	tx, err := db.Tx(ctx)
+	// 保留事务到清理阶段，避免测试取消触发自动回滚。
+	tx, err := db.Tx(context.WithoutCancel(ctx))
 	if err != nil {
 		t.Fatal(err)
 	}
