@@ -186,6 +186,9 @@ func TestPER0036VerifyItemHTTP(t *testing.T) {
 	// 重放同一请求回读原受理，不产生第二条结论。
 	again := o.reader.call(t, verifyPath+"item/verify", q, 200)
 	assertReplay36(t, got, again)
+	if legacyCommand36(t, o, q).ActionCode != "PER_VERIFY_verify" {
+		t.Fatal("逐项核验误用其他动作受理")
+	}
 	assertPassRow36(t, o)
 	// 同号不同载荷必须拒绝，不能覆盖原结论。
 	q["item"] = "identity.number"

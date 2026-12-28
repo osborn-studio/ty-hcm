@@ -126,14 +126,6 @@ func TestPER0037ReviewRequestKey(t *testing.T) {
 	})
 }
 
-// currentPhoto0037 只从当前生效资料版本取本次识别任务。
-func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
-	t.Helper()
-	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
-	return j
-}
-
 // submitted0037 核实前和少一项均不得送审。
 func (v *intake0035) submitted0037(t *testing.T) object {
 	t.Helper()
@@ -180,4 +172,12 @@ func TestPER0037ReviewChange(t *testing.T) {
 	v.reader.call(t, approvalPath+"preview", in, 200)
 	db.HcmPerAsset.UpdateOneID(q.Form.Photos[0].ID).SetSupersededAt(time.Now().UTC()).AddVersion(1).ExecX(v.ctx)
 	v.reader.call(t, approvalPath+"preview", in, 409)
+}
+
+// currentPhoto0037 只从当前生效资料版本取本次识别任务。
+func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
+	t.Helper()
+	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	ensure(t, err)
+	return j
 }

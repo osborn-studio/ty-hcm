@@ -60,7 +60,7 @@ func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
 	t.Helper()
 	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
-	keys := keysFormal0037(t, "ASSET", "REASON")
+	keys := keysFormal0037(t, "ASSET", "REASON", "NAME", "ID")
 	// 正式提供器一次装齐真实计期、范围和删除互斥，测试不另装 Uses。
 	o.reader.http = server.NewPersonnelHTTP(o.platform, o.db.Client, keys)
 	o.checker.http = o.reader.http

@@ -3,7 +3,8 @@ package service
 
 import (
 	"context"
-
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -64,7 +65,7 @@ func (s *Platform) submitItem(ctx context.Context, w directory.Workflow, a direc
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
-	cmd := directory.VerifyCommand{Target: in.target, Kind: "verify", Request: in.requestID, Summary: summary}
+	cmd := directory.VerifyCommand{Target: in.target, Kind: "verify", Request: in.requestID, Summary: summary, LegacySummary: legacyItemSummary(in)}
 	var out *api.EntryVerifyReceipt
 	// 统一锁内重验身份、权限、页面版本和凭据来源。
 	err = w.VerifyEntry(ctx, cmd, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
@@ -103,6 +104,15 @@ func verifyItemSummary(in itemInput, keys *data.SecretKeys) (string, error) {
 		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed, in.expired})
 	defer clear(raw)
 	return keys.EntryDecisionDigest(raw)
+}
+
+// legacyItemSummary 固定升级前的字段顺序和普通摘要编码，供回读已按该编码受理的原命令，不用于新受理。
+func legacyItemSummary(in itemInput) string {
+	raw, _ := json.Marshal([]any{in.target.Case, in.target.Revision, in.target.Version, in.target.Epoch, in.item, in.generation,
+		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed})
+	defer clear(raw)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 // itemApply 一次逐项核验的锁内上下文，依赖由调用方传入。

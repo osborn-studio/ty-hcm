@@ -103,7 +103,7 @@ func verificationKeys22(t *testing.T) *data.SecretKeys {
 	rows := vaultRows19()
 	defer clear(rows)
 	var keys []data.SecretKey
-	for _, item := range []string{"ASSET", "READING", "REASON", "NAME"} {
+	for _, item := range []string{"ASSET", "READING", "REASON", "NAME", "ID", "CARD"} {
 		k := per.EnvelopeKeys{Tenant: 1, Version: 1, MatchKey: rows[0].MatchKey}
 		rand.Read(k.SealKey[:])
 		k.SealCheck, k.MatchCheck = k.Checks()

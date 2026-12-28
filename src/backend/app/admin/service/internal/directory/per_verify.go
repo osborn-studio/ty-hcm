@@ -27,11 +27,12 @@ type VerifyTarget struct {
 
 // VerifyCommand 一次经办类受理：动作权限名、页面版本、请求号和服务端规范化摘要。
 type VerifyCommand struct {
-	Target  VerifyTarget // 页面版本
-	Kind    string       // 资料目录的原子动作：proxyFill、verify 或 inPerson
-	Action  string       // 代录证据动作：SAVE、START、EDIT、UPHOLD、REOPEN 或 WITNESS
-	Request string       // 请求号
-	Summary string       // 服务端对规范化业务值算出的受控摘要
+	Target        VerifyTarget // 页面版本
+	Kind          string       // 资料目录的原子动作：proxyFill、verify 或 inPerson
+	Action        string       // 代录证据动作：SAVE、START、EDIT、UPHOLD、REOPEN 或 WITNESS
+	Request       string       // 请求号
+	Summary       string       // 服务端对规范化业务值算出的受控摘要
+	LegacySummary string       // 同一业务值在升级前的普通摘要编码，只用于回读已按该编码受理的原命令
 }
 
 // VerifyWork 只在一次受理的回调内有效。调用人不提供身份、归属、权限及原登记。
@@ -225,17 +226,10 @@ func (x *VerifyWork) proxyAction(q VerifyCommand) (string, error) {
 // prior 相同请求号只能重放同一内容，命中后只回读不再执行。
 func (x *VerifyWork) prior(q VerifyCommand) error {
 	t, d := x.t, x.Doc
-	action, err := x.proxyAction(q)
-	if err != nil {
-		return err
-	}
 	x.Request = flow.Request{TenantID: t.Actor.TenantID, BookID: d.BookID, ActorKey: t.personnelActor(x.Actor.BindingID),
-		ActionCode: "PER_PROXY_" + action, ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
-	// 首次提交的同号请求不能重复办理。
-	if action == "EDIT" {
-		if err := x.priorSignature(); err != nil {
-			return err
-		}
+		ObjectKey: caseRef(d.CaseID), RequestKey: q.Request, Digest: orgDigest(q.Kind, q.Target, q.Summary, x.Actor)}
+	if err := x.bindAction(q); err != nil {
+		return err
 	}
 	old, err := t.prior(x.Request)
 	if err != nil {
@@ -245,10 +239,44 @@ func (x *VerifyWork) prior(q VerifyCommand) error {
 	return nil
 }
 
+// bindAction 逐项核验按自己的请求键回读。代录首次签署重试仍须查原签署受理。
+func (x *VerifyWork) bindAction(q VerifyCommand) error {
+	if q.Kind == "verify" {
+		x.Request.ActionCode = "PER_VERIFY_" + q.Kind
+		x.Request.Digest = x.recordedDigest(q)
+		return nil
+	}
+	action, err := x.proxyAction(q)
+	if err != nil {
+		return err
+	}
+	// 代录按实际动作区分保存、签署和编辑。
+	x.Request.ActionCode = "PER_PROXY_" + action
+	if action == "EDIT" {
+		return x.priorSignature()
+	}
+	return nil
+}
+
 // RecordProxyAction 按既有代录证据要求写 PER_PROXY 动作命令，再复用统一受理与审计。
 func (x *VerifyWork) RecordProxyAction(kind string, before, after int64, receipt map[string]string) (*ent.HcmCommand, error) {
 	x.Request.ActionCode = "PER_PROXY_" + kind
 	return x.Record(before, after, receipt)
+}
+
+// recordedDigest 原命令摘要恰等于本次业务值的升级前编码时沿用，否则保持本次受控摘要，不做失败回退。
+func (x *VerifyWork) recordedDigest(q VerifyCommand) string {
+	if q.LegacySummary == "" {
+		return x.Request.Digest
+	}
+	old, err := x.t.priorRow(x.Request)
+	if err != nil || old == nil || old.RequestDigest == x.Request.Digest {
+		return x.Request.Digest
+	}
+	if legacy := orgDigest(q.Kind, q.Target, q.LegacySummary, x.Actor); old.RequestDigest == legacy {
+		return legacy
+	}
+	return x.Request.Digest
 }
 
 // Record 受理与审计事件同事务提交；回执只含步骤和确认状态，不含资料。
