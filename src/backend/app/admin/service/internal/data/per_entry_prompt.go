@@ -181,3 +181,11 @@ func issuedFor(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (string, er
 	}
 	return row.StaffNo, nil
 }
+
+// IssuedStaff 已办成的本人页复用本修订、公司、人员的工作主号。
+func (e SelfEntry) IssuedStaff(ctx context.Context, tx *ent.Tx) (string, error) {
+	if e.Row.Stage != "APPLIED" && e.Row.Stage != "COMPLETED" {
+		return "", roles.ErrConflict
+	}
+	return issuedFor(ctx, tx, e.Row)
+}

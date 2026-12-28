@@ -10,7 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
-	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -51,6 +51,11 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		return EntryFacts{}, err
 	}
 	f := EntryFacts{Form: e.Form}
+	if e.Form.Stage == "APPLIED" || e.Form.Stage == "COMPLETED" {
+		f.Form.Stage = "COMPLETED"
+		f.Staff, err = e.IssuedStaff(ctx, tx)
+		return f, err
+	}
 	if e.Form.Stage == "CANCELLED" || e.Form.Stage == "TERMINATED" || action == "STATUS" {
 		return f, nil
 	}
@@ -123,8 +128,7 @@ func (r selfFactsLoad) responseStaff(f *EntryFacts) error {
 	if f.Region, err = selfRegion(r.ctx, r.tx, r.k.User); err != nil {
 		return err
 	}
-	f.Staff, err = selfStaff(r.ctx, r.tx, r.entry)
-	return err
+	return nil
 }
 
 // offerOf 只投影本人安排，金额单位不在此拼接。
@@ -229,19 +233,6 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 		return "86", nil
 	}
 	return *row.Region, nil
-}
-
-// selfStaff 只有已办成的单据展示实发工号。
-func selfStaff(ctx context.Context, tx *ent.Tx, e data.SelfEntry) (string, error) {
-	if e.Form.Stage != "COMPLETED" || e.Row.PersonID == nil {
-		return "", nil
-	}
-	row, err := tx.HcmPerPerson.Query().Where(person.ID(*e.Row.PersonID), person.TenantID(e.Row.TenantID)).
-		Select(person.FieldPersonNo).Only(ctx)
-	if err != nil {
-		return "", err
-	}
-	return row.PersonNo, nil
 }
 
 // SelfProfileRules 使用账号所在属地的号码规则，未配置证件类型一律拒绝。
