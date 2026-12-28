@@ -118,6 +118,7 @@ func TestMaintKeyResealResumeAccumulates(t *testing.T) {
 	restoreSecret(t, s, saved)
 	out, err := s.call(runKeyReseal, input, s.f.preparerPwd, s.env)
 	var got keyResealReceipt
+	// 续跑必须把中断前已提交的一件计入，完成后旧版清空。
 	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Resealed != 2 || !got.Done || got.Remaining != 0 {
 		t.Fatalf("续跑未如实累计：%v %s", err, out)
 	}
