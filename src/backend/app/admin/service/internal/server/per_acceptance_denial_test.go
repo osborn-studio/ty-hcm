@@ -46,7 +46,7 @@ func checkAcceptanceBroken(t *testing.T, c acceptanceClient, base acceptanceProb
 	acceptanceWant(t, broken, c.send(t, broken), want)
 }
 
-// acceptanceSummary 固定验收口径：无业务授权会话在 40 条路径上的结果分布。
+// acceptanceSummary 固定验收口径：无业务授权会话在 45 条路径上的结果分布。
 func acceptanceSummary(t *testing.T, specs map[string]acceptanceSpec) {
 	t.Helper()
 	count := map[string]int{}
@@ -56,12 +56,12 @@ func acceptanceSummary(t *testing.T, specs map[string]acceptanceSpec) {
 	}
 	t.Logf("无业务授权会话结果分布 %+v", count)
 	// 分布与评审口径不一致时说明预期表被改动，需要重新评审。
-	if count[acceptanceKindDenied] != 29 || count[acceptanceKindHidden] != 2 || count[acceptanceKindParsed] != 7 || count[acceptanceKindEmpty] != 2 {
+	if count[acceptanceKindDenied] != 33 || count[acceptanceKindHidden] != 2 || count[acceptanceKindParsed] != 7 || count[acceptanceKindEmpty] != 3 {
 		t.Fatalf("无权结果分布 %+v 与验收口径不符", count)
 	}
 }
 
-// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 40 条路径都只能得到认证拒绝。
+// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 45 条路径都只能得到认证拒绝。
 func TestPERAcceptanceDenialStaleSession(t *testing.T) {
 	e := acceptanceSetup(t)
 	routes := acceptanceRoutes(t, e.specs)

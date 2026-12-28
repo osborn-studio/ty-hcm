@@ -20,6 +20,7 @@ import (
 	// 关闭响应体沿用项目工具；导入模板版本直接引用真实常量。
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/server"
 )
 
 // acceptanceRoot 是人员服务在 OpenAPI 与管理端绑定中共同的路径前缀。
@@ -219,9 +220,11 @@ func acceptanceRecordSpecs() map[string]acceptanceSpec {
 	}
 }
 
-// acceptanceDraftSpecs 列出 7 条草稿路径，正文均只含各动作允许的字段。
+// acceptanceDraftSpecs 列出 8 条草稿路径，正文均只含各动作允许的字段。
 func acceptanceDraftSpecs() map[string]acceptanceSpec {
 	return map[string]acceptanceSpec{
+		"drafts/issue": acceptanceDeny(`{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,` +
+			`"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}}`),
 		"drafts/create":   acceptanceDeny(acceptanceCreate),
 		"drafts/save":     acceptanceDeny(acceptanceSave),
 		"drafts/read":     acceptanceDeny(acceptanceRead),
@@ -232,10 +235,21 @@ func acceptanceDraftSpecs() map[string]acceptanceSpec {
 	}
 }
 
-// acceptanceSpecs 汇总 40 条路径的预期，键为去掉服务前缀的路径。
+// acceptanceNameSpecs 未被派到任务的管理账号只能看空列表，不能读取任务、核看原件或提交结论。
+func acceptanceNameSpecs() map[string]acceptanceSpec {
+	const target = `"reviewId":"999999","candidateId":"1"`
+	return map[string]acceptanceSpec{
+		"names/tasks":    {body: acceptanceEmpty, want: http.StatusOK, kind: acceptanceKindEmpty},
+		"names/task":     acceptanceDeny(`{"reviewId":"999999"}`),
+		"names/original": acceptanceDeny(`{` + target + `,"assetId":"1"}`),
+		"names/decide":   acceptanceDeny(`{` + target + `,"expected":"1","generation":1,"verdict":"DIFFERENT","reason":"当面核对确属异人","requestId":"name-test"}`),
+	}
+}
+
+// acceptanceSpecs 汇总 45 条路径的预期，键为去掉服务前缀的路径。
 func acceptanceSpecs() map[string]acceptanceSpec {
 	parts := []map[string]acceptanceSpec{acceptanceImportSpecs(), acceptanceApprovalSpecs(), acceptanceChangeSpecs(),
-		acceptanceRecordSpecs(), acceptanceDraftSpecs()}
+		acceptanceRecordSpecs(), acceptanceDraftSpecs(), acceptanceNameSpecs()}
 	// 能力查询是唯一的 GET 路径，无业务授权时同样被拒。
 	all := map[string]acceptanceSpec{"capabilities": acceptanceDeny("")}
 	// 各主题清单分别维护，这里只做合并。
@@ -270,7 +284,7 @@ func acceptanceRoutes(t *testing.T, specs map[string]acceptanceSpec) []acceptanc
 	defer cleanup.Finish(file.Close)
 	routes := acceptanceScan(bufio.NewScanner(file))
 	// 路径数量必须与预期表和验收口径完全一致，新增或删除入口都要先更新预期。
-	if len(routes) != len(specs) || len(routes) != 40 {
+	if len(routes) != len(specs) || len(routes) != 45 {
 		t.Fatalf("OpenAPI 人员路径 %d 条，预期 %d 条", len(routes), len(specs))
 	}
 	acceptanceBound(t, routes, specs)
@@ -569,6 +583,8 @@ func checkAcceptanceRoute(t *testing.T, c acceptanceClient, r acceptanceRoute, s
 func acceptanceSetup(t *testing.T) acceptanceEnv {
 	t.Helper()
 	f := templateFixture(t)
+	// 发单先密封请求摘要，装配合成用途才能实际核对无业务授权时的拒绝。
+	f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keysFormal0037(t, "REASON"))
 	// 会话由真实登录独立生成，不复用夹具自带的管理员令牌。
 	session := perLoginHTTP(t, f, f.login)
 	return acceptanceEnv{client: acceptanceLoopback(t, f.http, session.token), specs: acceptanceSpecs()}
@@ -591,7 +607,7 @@ func acceptanceCheck(t *testing.T, c acceptanceClient) {
 	checkAcceptanceUndocumented(t, c)
 }
 
-// TestPERAcceptanceRoutes 以真实 OpenAPI 的 40 条人员路径逐一核对协议方法、未登录、无权和非法请求。
+// TestPERAcceptanceRoutes 以真实 OpenAPI 的 45 条人员路径逐一核对协议方法、未登录、无权和非法请求。
 func TestPERAcceptanceRoutes(t *testing.T) {
 	acceptanceCheck(t, acceptanceSetup(t).client)
 }
