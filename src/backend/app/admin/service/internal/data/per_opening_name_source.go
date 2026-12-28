@@ -389,11 +389,21 @@ func (c OpeningNameCall) namesFor(set perstore.CandidateSet) (perstore.OpeningNa
 	return perstore.OpeningNames{Epoch: c.Docket.MatchEpoch, Set: digest, Expected: expected, Proofs: proofs}, nil
 }
 
-// nameReviews 只读本代同摘要且未失效的候选核对行。
+// nameReviews 先取本代冻结行，再与当前摘要比对，防止唯一候选消失后误判为空组。
 func (c OpeningNameCall) nameReviews(digest string) ([]*ent.HcmPerReview, error) {
-	return c.Tx.HcmPerReview.Query().Where(r.TenantID(c.Docket.TenantID), r.BookID(c.Docket.BookID), r.RevisionID(c.Docket.RevisionID),
-		r.Kind("NAME"), r.MatchEpoch(c.Docket.MatchEpoch), r.SetDigest(digest), r.StateNEQ("INVALID")).
+	rows, err := c.Tx.HcmPerReview.Query().Where(r.TenantID(c.Docket.TenantID), r.BookID(c.Docket.BookID), r.RevisionID(c.Docket.RevisionID),
+		r.Kind("NAME"), r.MatchEpoch(c.Docket.MatchEpoch)).
 		Order(ent.Asc(r.FieldCandidateID)).All(c.Context)
+	if err != nil {
+		return nil, err
+	}
+	// 失效和摘要变化都需要重新核对，不得消费原代结论。
+	for _, row := range rows {
+		if row.State == "INVALID" || row.SetDigest == nil || *row.SetDigest != digest {
+			return nil, roles.ErrConflict
+		}
+	}
+	return rows, nil
 }
 
 // openingExpected 按候选行生成稳定证明对象并保留编号到业务号对应。
