@@ -2,6 +2,8 @@
 package directory
 
 import (
+	"slices"
+
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -26,6 +28,7 @@ func (w *relationWork) reviewSeats() error {
 	if w.row.FlowRuleID != nil && hold {
 		return roles.ErrConflict
 	}
+	w.expected = plan.Seats
 	w.seat.Reserve = &hold
 	return nil
 }
@@ -36,6 +39,7 @@ func (w *relationWork) planInputs() (per.RelationChange, error) {
 	if err != nil {
 		return c, err
 	}
+	c.Exemptions = w.exemptions
 	c.Work, c.Kind, c.Status = rosterSpan(w.job.ValidFrom, w.job.ValidUntil), w.proof.Value, w.status.ValueKey
 	if w.status.PlannedUntil != nil {
 		c.Trial = rosterSpan(w.status.ValidFrom, w.status.PlannedUntil)
@@ -61,6 +65,15 @@ func (w *relationWork) lockDates(c *per.RelationChange) error {
 	for _, lock := range p.Locks {
 		span := rosterSpan(lock.ValidFrom, lock.ValidUntil)
 		c.Locked = append(c.Locked, span)
+	}
+	return nil
+}
+
+// matchDelta 沿用、释放和补占同时存在时也逐片核对，不允许受理阶段增加任一差额。
+func (w *relationWork) matchDelta(actual per.SeatDelta) error {
+	p := w.expected
+	if !slices.Equal(p.Add, actual.Add) || !slices.Equal(p.Keep, actual.Keep) || !slices.Equal(p.Release, actual.Release) {
+		return ErrConflict
 	}
 	return nil
 }
