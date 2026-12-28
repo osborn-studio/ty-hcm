@@ -4,6 +4,8 @@ package data
 import (
 	"context"
 
+	"entgo.io/ent/dialect/sql"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmdelegation"
@@ -17,7 +19,10 @@ func (s *PERApprovalScope) accessAccounts(ctx context.Context, tx *ent.Tx) error
 	if len(s.employments) == 0 {
 		return nil
 	}
-	rows, err := tx.HcmPerAccessLink.Query().Where(l.TenantID(s.Tenant), l.EmploymentIDIn(s.employments...), l.EndedAtIsNil()).
+	// PostgreSQL 的 CURRENT_TIMESTAMP 固定为事务起点。两轮发现都预锁预约结束的来源，锁内再按实际时刻判断。
+	rows, err := tx.HcmPerAccessLink.Query().Where(l.TenantID(s.Tenant), l.EmploymentIDIn(s.employments...), func(q *sql.Selector) {
+		q.Where(sql.Or(sql.IsNull(q.C(l.FieldEndedAt)), sql.GT(q.C(l.FieldEndedAt), sql.Expr("CURRENT_TIMESTAMP"))))
+	}).
 		Select(l.FieldKind, l.FieldGrantRowID).All(ctx)
 	if err != nil || len(rows) == 0 {
 		return err
