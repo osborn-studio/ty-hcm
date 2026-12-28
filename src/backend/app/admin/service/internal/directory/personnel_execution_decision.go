@@ -4,6 +4,7 @@ package directory
 import (
 	"encoding/json"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
@@ -26,7 +27,8 @@ func (t *entryExecution) noArrival(reason string) error {
 
 // mayRecordAbsence 工作台和确认命令共用到岗事实，确认时另核实际填写的原因。
 func (t *entryExecution) mayRecordAbsence() error {
-	if t.registered.Docket.Stage != "ARRIVAL" {
+	// 已落实的计划改期仍按最新指令等待到岗，在审和结果未明阶段继续拒绝。
+	if stage := t.registered.Docket.Stage; stage != "ARRIVAL" && stage != data.DateApproved {
 		return ErrConflict
 	}
 	if t.registered.Confirmation != nil || t.closing.Waiting != nil || t.current.AttemptNo != 0 || t.current.IssueCode == "PER_CANCEL" {

@@ -11,7 +11,6 @@ import (
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	h "go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 	policy "go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/flow"
@@ -232,19 +231,12 @@ func (t *entryExecution) stopHolds() error {
 	if err := t.unappliedEntry(); err != nil {
 		return err
 	}
-	d := t.registered.Docket
-	seats, err := t.Tx.HcmPerSeat.Query().Where(s.TenantID(d.TenantID), s.RevisionID(d.RevisionID), s.SupersededByIsNil()).ForShare().All(t.ctx)
+	seats, err := t.seatDocument().ClosingSeats(t.ctx, t.Tx)
 	if err != nil {
-		return err
+		return seatError(err)
 	}
-	// 已退或免占不重复退，只归还仍在本修订预留的部分。
-	for _, r := range seats {
-		if r.State == "USED" {
-			return ErrConflict
-		}
-		t.stop.Seat = t.stop.Seat || r.State == "HELD"
-	}
-	return t.stopNumber(d)
+	t.stop.Seat = len(seats) > 0
+	return t.stopNumber(t.registered.Docket)
 }
 
 // stopNumber 首次写入和预览都不能消费已经归还的号额。
