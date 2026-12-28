@@ -95,17 +95,18 @@ func (w Workflow) ReportArrival(ctx context.Context, in *api.PersonnelArrivalRep
 	return out, nil
 }
 
-// InspectArrival 现场亲验：对得上写亲验，对不上写明原因登记独立异议事实。
+// InspectArrival 现场亲验：见到本人和原件且对得上写亲验，未见或对不上须写明原因并登记独立异议事实。
 func (w Workflow) InspectArrival(ctx context.Context, in *api.PersonnelArrivalInspect) (*api.PersonnelArrivalReceipt, error) {
 	q, err := (arrivalInput{Case: in.GetCaseId(), Version: in.GetExpectedVersion(), Source: in.GetArrivalId(),
 		Request: in.GetRequestId()}).targetID()
-	if err != nil || !in.GetPersonSeen() || !in.GetOriginalSeen() {
+	if err != nil {
 		return nil, ErrInvalid
 	}
-	// 对得上沿用原亲验入口。
-	if in.GetMatch() {
+	// 见到本人和原件且对得上才沿用原亲验入口。
+	if in.GetPersonSeen() && in.GetOriginalSeen() && in.GetMatch() {
 		return w.inspectMatched(ctx, in, q)
 	}
+	// 未见本人、未见原件或对不上都必须写明哪里不对。
 	reason, ok := per.ProfileText(in.GetReason(), 500)
 	if !ok {
 		return nil, ErrInvalid
@@ -568,7 +569,9 @@ func (v *ArrivalWork) newMessage(req flow.Request, q arrivalRequest) (*api.Perso
 
 // mismatch 查验对不上先按请求号查重放，新请求才核对报到和单据开放状态。
 func (v *ArrivalWork) mismatch(in *api.PersonnelArrivalInspect, q arrivalRequest, reason string) (*api.PersonnelArrivalReceipt, error) {
-	req := v.request("PER_ARRIVAL_MISMATCH", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(), in.GetMatch(), reason)
+	// 摘要覆盖本人、原件和是否对上，换观察结果的重放按同键异义拒绝。
+	req := v.request("PER_ARRIVAL_MISMATCH", in.GetRequestId(), in.GetArrivalId(), in.GetExpectedVersion(),
+		in.GetPersonSeen(), in.GetOriginalSeen(), in.GetMatch(), reason)
 	// 同请求重放只回原异议事实，不重复通知或改写原报到。
 	if out, ok, err := v.replayed(req, "MISMATCH"); err != nil || ok {
 		return out, err

@@ -70,6 +70,22 @@ func TestPER0042ArrivalIssueGuards(t *testing.T) {
 	a.verifyAs42(t, a.officer, verify42Case{issue["arrivalId"].(string), "INVALID", "重复核实", 409})
 }
 
+// TestPER0042ArrivalInspectNotSeen 未亲眼见到本人或原件同样按对不上登记，没有写明哪里不对仍是参数错误。
+func TestPER0042ArrivalInspectNotSeen(t *testing.T) {
+	a := arrivalIssueSetup42(t)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	report := a.officerArrival42(t, "report", a.reportBody42(day, "95"))
+	id := report["arrivalId"].(string)
+	// 没有原因的未见不得登记，也不落事实。
+	code, out := postAs42(t, a.officer, "inspect", arrivalInspectSeen42(t, a, id, arrivalSeen42{Original: true}))
+	require.Equal(t, 400, code, out)
+	issue := a.officerArrival42(t, "inspect", arrivalInspectSeen42(t, a, id, arrivalSeen42{Original: true, Reason: "本人未到店，只见到证件"}))
+	require.Equal(t, "MISMATCH", issue["kind"])
+	require.Empty(t, issue["actualDay"])
+	a.checkArrivalIssue42(t, "MISMATCH", "本人未到店，只见到证件")
+	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+}
+
 // arrivalIssueSetup42 准备可查验的到岗单并装配企业密封读取设施，便于回读说明原文。
 func arrivalIssueSetup42(t *testing.T) *registeredExecution {
 	t.Helper()
@@ -85,6 +101,20 @@ func arrivalInspectMismatch42(t *testing.T, a *registeredExecution, id, reason s
 	t.Helper()
 	return object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": id, "expectedVersion": fmt.Sprint(a.currentVersion42(t)),
 		"personSeen": true, "originalSeen": true, "match": false, "reason": reason, "requestId": rand.Text()}
+}
+
+// arrivalInspectSeen42 按观察结果构造现场亲验请求体，未见本人或原件时 match 随之为否。
+func arrivalInspectSeen42(t *testing.T, a *registeredExecution, id string, seen arrivalSeen42) object {
+	t.Helper()
+	return object{"caseId": fmt.Sprint(a.docket.CaseID), "arrivalId": id, "expectedVersion": fmt.Sprint(a.currentVersion42(t)),
+		"personSeen": seen.Person, "originalSeen": seen.Original, "match": seen.Person && seen.Original, "reason": seen.Reason, "requestId": rand.Text()}
+}
+
+// arrivalSeen42 现场对本人与证件原件的观察结果及说明。
+type arrivalSeen42 struct {
+	Person   bool   // 是否见到本人
+	Original bool   // 是否对照证件原件
+	Reason   string // 哪里不对
 }
 
 // objectionBody42 构造本人异议请求体。

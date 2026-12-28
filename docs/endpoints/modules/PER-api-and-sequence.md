@@ -208,7 +208,7 @@
 | 路径 | 用途 | 回执 |
 | --- | --- | --- |
 | `/admin/v1/enterprise-personnel-arrival/report` | 登记真实到店，`actualDay` 为当地业务日 | `arrivalId`、`edition`、`kind=REPORT`、`state=REPORTED`、`actualDay` |
-| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；`personSeen`、`originalSeen` 须为 true；`match=false` 时须写明 `reason` 并登记 `MISMATCH` 异议 | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
+| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；见到本人和原件且 `match=true` 记亲验；`personSeen`、`originalSeen` 任一为 false 或 `match=false` 均按对不上处理，须写明 `reason` 并登记 `MISMATCH` 异议（缺 `reason` 返回 400） | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
 | `/admin/v1/enterprise-personnel-arrival/message` | 多条消息来源并存待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`、`reportedDay`；不生成实际到岗日、人员、雇佣、工号、号额或待办 |
 | `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
 | `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留 |
