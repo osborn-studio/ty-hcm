@@ -287,3 +287,25 @@ func (j *recleanJournalTest) Confirm(context.Context, *ent.Tx, per.PurgeKey, int
 	j.calls++
 	return nil
 }
+
+// TestPersonnelRecleanRequiresIsolation 部署扩展门禁不能替代命令本身的隔离声明和数据库检查。
+func TestPersonnelRecleanRequiresIsolation(t *testing.T) {
+	db := freshDB(t)
+	enablePersonnelWrites(t)
+	pub, priv := recleanTestKey(t)
+	path := filepath.Join(t.TempDir(), "reclean.json")
+	writeRecleanFile(t, path, recleanProofSample(), priv)
+	called := false
+	gate := func(context.Context, *localdb.Database) error { called = true; return nil }
+	runtime := recleanRuntime{Journal: &recleanJournalTest{}, Gate: gate}
+	// 即使另有运行时门禁，未声明隔离也不得启动复清。
+	env := func(key string) string {
+		if key == "PLAT_PER_RECOVERY_ISOLATED" {
+			return ""
+		}
+		return recoverTestEnv(path, pub)(key)
+	}
+	if err := runPersonnelRecover(t.Context(), db, env, runtime); err == nil || called {
+		t.Fatal("未声明隔离却进入运行时", err, called)
+	}
+}

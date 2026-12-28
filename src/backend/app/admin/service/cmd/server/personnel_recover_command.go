@@ -112,7 +112,13 @@ func runPersonnelRecoverProof(ctx context.Context, db *localdb.Database, runtime
 	}
 	// 门禁在进入服务复清前由运行时重新核实。
 	job := service.PersonnelReclean{DB: db.Client, Keys: data.InstalledPersonnelKeys(), At: time.Now().UTC(), Proof: proof, Journal: runtime.Journal,
-		Gate: func(c context.Context) error { return runtime.Gate(c, db) }}
+		Gate: func(c context.Context) error {
+			// 部署核准与数据库停写检查缺一不可，扩展门禁不能跳过基础检查。
+			if err := personnelRecleanGate(runtime.Env, c, db); err != nil {
+				return err
+			}
+			return runtime.Gate(c, db)
+		}}
 	return job.Run(ctx)
 }
 

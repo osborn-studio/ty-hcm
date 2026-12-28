@@ -17,8 +17,9 @@ func (d *Database) CheckRecoveryIsolation(ctx context.Context) error {
 	const q = `SELECT NOT EXISTS (
 		SELECT FROM pg_stat_activity
 		WHERE datname = current_database() AND pid <> pg_backend_pid()
-		AND backend_type = 'client backend'
-		AND (state = 'active' OR state LIKE 'idle in transaction%')
+		AND (backend_type IS NULL OR state IS NULL OR state <> 'idle' OR xact_start IS NOT NULL)
+	) AND NOT EXISTS (
+		SELECT FROM pg_prepared_xacts WHERE database = current_database()
 	)`
 	var clean bool
 	if err := d.db.QueryRowContext(ctx, q).Scan(&clean); err != nil || !clean {
