@@ -403,34 +403,32 @@ func saveMaterialForm(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, fo
 
 // invalidateStaleCardReview 照片被替换后旧核对整代失效，来源池与排他同步关闭。
 func invalidateStaleCardReview(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, at time.Time) error {
-	rows, err := pendingCardReviews(ctx, tx, doc)
-	if err != nil || len(rows) == 0 {
+	// 同人换卡在办排他，异常多行不能选择性作废。
+	row, err := tx.HcmPerReview.Query().Where(r.RevisionID(doc.RevisionID), r.TenantID(doc.TenantID), r.BookID(doc.BookID),
+		r.Kind("CARD"), r.StateIn("PENDING", "BLOCKED")).Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	// 逐笔关闭来源池并清除待核证据，历史查阅只留档。
-	for _, row := range rows {
-		if err = retirePendingReview(ctx, tx, row, at); err != nil {
-			return err
-		}
+	if err = retirePendingReview(ctx, tx, row, at); err != nil {
+		return err
 	}
 	return closeCardExclusion(ctx, tx, doc, at)
 }
 
-// pendingCardReviews 读取本办理稿修订仍在待核的换卡行。
-func pendingCardReviews(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) ([]*ent.HcmPerReview, error) {
-	return tx.HcmPerReview.Query().Where(r.RevisionID(doc.RevisionID), r.TenantID(doc.TenantID), r.BookID(doc.BookID),
-		r.Kind("CARD"), r.State("PENDING")).All(ctx)
-}
-
 // retirePendingReview 关闭来源池并把本代待核标为失效。
 func retirePendingReview(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, at time.Time) error {
-	claim := ReviewClaim{ID: row.ID, Book: row.BookID, Generation: row.Generation}
-	if err := claim.CloseReviewPool(ctx, tx, row.TenantID, at); err != nil {
-		return err
+	// 受阻代已在升代时收回全部旧来源，无开放行可再次关闭。
+	if row.State == "PENDING" {
+		if err := CloseCardPool(ctx, tx, row, at); err != nil {
+			return err
+		}
 	}
 	// 旧证明、照片状态和来源全部清空，旧代不能继续确认。
 	n, err := tx.HcmPerReview.Update().Where(r.ID(row.ID), r.TenantID(row.TenantID), r.BookID(row.BookID), r.Kind("CARD"),
-		r.State("PENDING"), r.Generation(row.Generation), r.Version(row.Version)).ClearProofID().ClearPhotoState().ClearSourceKey().
+		r.State(row.State), r.Generation(row.Generation), r.Version(row.Version)).ClearProofID().ClearPhotoState().ClearSourceKey().
 		SetState("INVALID").SetUpdatedAt(at).AddVersion(1).Save(ctx)
 	if err == nil && n != 1 {
 		return roles.ErrConflict

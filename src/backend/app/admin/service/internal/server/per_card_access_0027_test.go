@@ -196,3 +196,22 @@ func TestPER0027DelegatedChecker(t *testing.T) {
 	x.viewCard27(t, item, c.read)
 	require.Equal(t, "APPLIED", other.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), 200)["state"])
 }
+
+// TestPER0027BlockedReplacement 暂无人核对时经办换照，受阻旧单及占用同样必须失效。
+func TestPER0027BlockedReplacement(t *testing.T) {
+	c := newCardCase27(t)
+	first, out := c.firstCard27(t)
+	x := c.x
+	item := x.cardItem27(t, x.checker, c.read, out)
+	revokeCardGrant27(t, x, "checker", cardGrants27{checker: c.checkGrant})
+	x.checker.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), 409)
+	id := cardID27(t, out["reviewId"])
+	require.Equal(t, "BLOCKED", x.db.Client.HcmPerReview.GetX(x.ctx, id).State)
+	// 替换无需等待旧核对人恢复，后续新单沿用更高代次。
+	second := c.replaceCard27(t, first)
+	c.assertReplacementVoided27(t, id, first, item)
+	perDirect(t, x.fixture, x.account, "card_check")
+	next := x.submit27(t, c.submitBody27(second), c.person)
+	require.Equal(t, float64(3), next["generation"])
+	c.viewAndAdoptReplaced27(t, next, second)
+}
