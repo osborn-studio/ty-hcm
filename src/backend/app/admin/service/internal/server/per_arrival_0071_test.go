@@ -12,7 +12,7 @@ import (
 
 // TestPER0071Reapprove 先取得终止预览，解锁后旧凭据不得关单或退编退号。
 func TestPER0071Reapprove(t *testing.T) {
-	f, report := blocked71(t)
+	f, report := blocked71(t, nil)
 	q := f.stopPreview71(t)
 	f.restoreDate41(t)
 	f.invalid71(t, q)
@@ -31,13 +31,16 @@ func TestPER0071Reapprove(t *testing.T) {
 }
 
 // blocked71 按账套时钟选下一月，推进真实企业锁时刻，避免依赖运行当天是几号。
-func blocked71(t *testing.T) (*dateFlow41, object) {
+func blocked71(t *testing.T, prepare func(*formal0037)) (*dateFlow41, object) {
 	now := time.Now().UTC()
 	actual := time.Date(now.Year(), now.Month()+1, 24, 0, 0, 0, 0, time.UTC)
 	day := func(n int) string { return actual.AddDate(0, 0, n).Format(time.DateOnly) }
 	extend := func(items []object) []object { return followupHandleExtend(dateCatalog41(items)) }
 	x := startFormalWith0037(t, formalOptions0037{Extend: extend})
 	x.prepareApplicant0037(t, formalApplicant0037{Entry: day(2)})
+	if prepare != nil {
+		prepare(x)
+	}
 	x.authorize71(t, actual)
 	f := x.approval71(t, actual)
 	require.Equal(t, 26, f.before.BusinessDate.Day())
