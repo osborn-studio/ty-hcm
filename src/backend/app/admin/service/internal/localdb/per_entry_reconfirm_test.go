@@ -26,6 +26,7 @@ func TestPER0025ReadOnlyRecheck(t *testing.T) {
 			form := f.reload25(t, w)
 			require.Equal(t, "SUPPLEMENT", form.Stage)
 			require.True(t, form.Writable && !form.CanEdit("bank.number"))
+			w.Session.Version = f.sharedAccessVersion25(t, w)
 			f.confirm25(t, w, form, v)
 			verifyEntryGuard(t, f.db)
 		})
@@ -124,4 +125,24 @@ func TestPER0025RecheckStage(t *testing.T) {
 			require.Zero(t, p.Collect)
 		}
 	}
+}
+
+// sharedAccessVersion25 另一公司在职后只更新本单入口版本，不能给旧入口或其他账号重认资格。
+func (f entryGuard) sharedAccessVersion25(t *testing.T, w data.SelfWrite) int64 {
+	t.Helper()
+	err := f.write(func(tx *ent.Tx) error {
+		_, err := data.LoadEntryForm(f.ctx, tx, w.Session, time.Now().UTC())
+		return err
+	})
+	require.True(t, ent.IsNotFound(err), "旧入口未失效或读取异常：%v", err)
+	// 从原入口核对本单身份，只允许专用标记和版本变化。
+	s := w.Session
+	a := f.db.Client.HcmPerEntryAccess.GetX(f.ctx, s.Access)
+	require.False(t, a.Dedicated)
+	require.Equal(t, s.Version+1, a.Version)
+	require.Equal(t, s.Epoch, a.Epoch)
+	require.Equal(t, int64(s.User), a.UserID)
+	require.Equal(t, int64(s.Member), a.MemberID)
+	require.Equal(t, &s.Binding, a.BindingID)
+	return a.Version
 }
