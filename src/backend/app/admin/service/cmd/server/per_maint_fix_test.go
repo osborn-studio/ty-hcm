@@ -103,8 +103,13 @@ func TestMaintConversionDueRejectedListed(t *testing.T) {
 		t.Fatal("拒绝到期日前已发生写入")
 	}
 	var receipt conversionTransferReceipt
-	if json.Unmarshal([]byte(out), &receipt) != nil || len(receipt.Rejected) != 1 || receipt.Rejected[0].Row != row {
+	if json.Unmarshal([]byte(out), &receipt) != nil || len(receipt.Rejected) != 1 {
 		t.Fatalf("拒绝件未在回执列出：%s", out)
+	}
+	// 通过回执序号在原清单定位，再核对被拒的原记录及原因。
+	rejected := receipt.Rejected[0]
+	if rejected.Position != 1 || input.Items[rejected.Position-1].Conversion.Piece.Row != row || rejected.Reason != "SOURCE" {
+		t.Fatal("被拒件定位或到期日拒绝分类不符")
 	}
 }
 

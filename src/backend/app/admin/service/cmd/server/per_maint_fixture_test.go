@@ -216,8 +216,14 @@ type maintCall struct {
 	env      map[string]string                                       // 命令读取的受控环境。
 }
 
-// runMaintCommand 通过真实无回显管道输入口令并注入限定环境。
-func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string, error) {
+// maintOutcome 保存一路维护命令的输出和错误。
+type maintOutcome struct {
+	stdout string // 标准输出回执。
+	err    error  // 命令错误。
+}
+
+// maintEnvOf 生成私有输入文件并拼出各维护命令共用的限定环境表。
+func maintEnvOf(t *testing.T, call maintCall) map[string]string {
 	t.Helper()
 	path := writeMaintInput(t, call.input)
 	values := map[string]string{"PLAT_PER_TRIAL_FILE": path, "PLAT_PER_TRANSFER_FILE": path,
@@ -225,20 +231,32 @@ func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string
 	for k, v := range call.env {
 		values[k] = v
 	}
+	// 材料根目录同时进入进程环境，与命令读取方式保持一致。
 	if dir := values["PLAT_PER_MATERIAL_DIR"]; dir != "" {
 		t.Setenv("PLAT_PER_MATERIAL_DIR", dir)
 	}
-	// 口令只通过无回显管道进入命令，不落在环境或文件。
+	return values
+}
+
+// runMaintCommand 通过真实无回显管道输入口令并注入限定环境。
+func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string, error) {
+	t.Helper()
+	outcome := runMaintWorker(t, db, call, maintEnvOf(t, call))
+	return outcome.stdout, outcome.err
+}
+
+// runMaintWorker 在独立管道和输出缓冲中运行一路维护命令，口令不落在环境或文件。
+func runMaintWorker(t *testing.T, db *localdb.Database, call maintCall, values map[string]string) maintOutcome {
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		t.Fatal("创建口令管道失败")
+		return maintOutcome{err: err}
 	}
 	go writeMaintPassword(writer, call.password)
 	var out bytes.Buffer
 	ioEnv := maintIO{In: reader, Out: &out, Env: func(k string) string { return values[k] }}
 	err = call.fn(t.Context(), db, ioEnv)
 	_ = reader.Close()
-	return out.String(), err
+	return maintOutcome{stdout: out.String(), err: err}
 }
 
 // writeMaintPassword 向无回显管道写入一行口令后立即关闭。
@@ -290,21 +308,31 @@ func writePrivateBytes(t *testing.T, path string, value any, v2 bool) {
 }
 
 // seedCommand 建立真实受理命令，供密文迁出和归档引用。
-func (f *maintFixture) seedCommand(t *testing.T, id int64) {
+func (f *maintFixture) seedCommand(t *testing.T, id int64, book int64, outcome string) {
 	t.Helper()
 	if f.commandSet {
 		return
 	}
+	if outcome == "" {
+		outcome = "COMPLETED"
+	}
 	const q = `INSERT INTO hcm_command(id,tenant_id,book_id,actor_key,action_code,object_key,request_key,request_digest,trace_id,outcome,result_ref)
- VALUES($1,$2,$3,'u:1:m:1:b:1','PER_ENTRY','maint-case','maint-req',repeat('b',64),'maint-trace','COMPLETED','maint-ref')`
-	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, id, f.tenantID, f.bookID); err != nil {
+ VALUES($1,$2,$3,'u:1:m:1:b:1','PER_ENTRY','maint-case','maint-req',repeat('b',64),'maint-trace',$4,'maint-ref')`
+	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, id, f.tenantID, book, outcome); err != nil {
 		t.Fatalf("建立合成命令失败：%v", err)
 	}
 	f.commandSet = true
 }
 
+// draftRef 定位合成草案原单、首版修订及其所属账套。
+type draftRef struct {
+	book       int64 // 所属账套。
+	caseID     int64 // 原单。
+	revisionID int64 // 首版修订。
+}
+
 // seedDraftRevision 建立文件引用所需的草案修订，不创建业务执行。
-func (f *maintFixture) seedDraftRevision(t *testing.T, caseID, revisionID int64) {
+func (f *maintFixture) seedDraftRevision(t *testing.T, ref draftRef) {
 	t.Helper()
 	tx, err := f.db.MaintenanceSQL().BeginTx(f.ctx, nil)
 	if err != nil {
@@ -312,8 +340,8 @@ func (f *maintFixture) seedDraftRevision(t *testing.T, caseID, revisionID int64)
 	}
 	defer func() { _ = tx.Rollback() }()
 	// 原单与当前修订互引在同一事务提交。
-	f.insertDraftCase(t, tx, caseID)
-	if err = f.insertDraftRevision(t, tx, caseID, revisionID); err != nil {
+	f.insertDraftCase(t, tx, ref)
+	if err = f.insertDraftRevision(t, tx, ref); err != nil {
 		t.Fatalf("建立草案修订失败：%v", err)
 	}
 	if err = tx.Commit(); err != nil {
@@ -322,21 +350,21 @@ func (f *maintFixture) seedDraftRevision(t *testing.T, caseID, revisionID int64)
 }
 
 // insertDraftCase 写入本轮合成原单。
-func (f *maintFixture) insertDraftCase(t *testing.T, tx *sql.Tx, caseID int64) {
+func (f *maintFixture) insertDraftCase(t *testing.T, tx *sql.Tx, ref draftRef) {
 	t.Helper()
 	const q = `INSERT INTO hcm_case(id,tenant_id,book_id,business_code,object_key,company_key)
  VALUES($1,$2,$3,'PER',$4,'one')`
-	if _, err := tx.ExecContext(f.ctx, q, caseID, f.tenantID, f.bookID, "case-"+strconv.FormatInt(caseID, 10)); err != nil {
+	if _, err := tx.ExecContext(f.ctx, q, ref.caseID, f.tenantID, ref.book, "case-"+strconv.FormatInt(ref.caseID, 10)); err != nil {
 		t.Fatalf("建立草案原单失败：%v", err)
 	}
 }
 
 // insertDraftRevision 写入首版草案修订，满足文件引用外键。
-func (f *maintFixture) insertDraftRevision(t *testing.T, tx *sql.Tx, caseID, revisionID int64) error {
+func (f *maintFixture) insertDraftRevision(t *testing.T, tx *sql.Tx, ref draftRef) error {
 	t.Helper()
 	const q = `INSERT INTO hcm_revision(id,tenant_id,book_id,case_id,revision_no,owner_member_id,owner_binding_id,form_key,form_version,payload)
  VALUES($1,$2,$3,$4,1,$5,$6,'entry','v1','{}')`
-	_, err := tx.ExecContext(f.ctx, q, revisionID, f.tenantID, f.bookID, caseID, f.adminID, f.preparerID)
+	_, err := tx.ExecContext(f.ctx, q, ref.revisionID, f.tenantID, ref.book, ref.caseID, f.adminID, f.preparerID)
 	return err
 }
 
@@ -363,45 +391,70 @@ func (f *maintFixture) fence(t *testing.T) fenceInput {
 	return fenceInput{Installer: user, Retired: []string{f.seedRetiredRole(t)}, Version: "0010", Frozen: true, InFlight: 0}
 }
 
+// secondBook 在同企业再建一个账套，供跨账套清单用例。
+func (f *maintFixture) secondBook(t *testing.T) *ent.HcmBook {
+	t.Helper()
+	first := f.db.Client.HcmBook.Query().OnlyX(f.ctx)
+	book, err := f.db.Client.HcmBook.Create().SetTenantID(f.tenantID).SetCode(first.Code + "2").SetName(first.Name + "二").
+		SetStatus(first.Status).SetTimeZone(first.TimeZone).Save(f.ctx)
+	if err != nil {
+		t.Fatalf("建立第二账套失败：%v", err)
+	}
+	return book
+}
+
 // fileSeed 描述一份合成旧附件及其归属清单。
 type fileSeed struct {
-	root       string // 私有材料根。
-	rowID      int64  // 原文件引用。
-	fileID     int64  // 文件登记。
-	revisionID int64  // 原修订。
-	slot       string // 人事附件位置。
-	raw        []byte // 合成原文。
+	root           string // 私有材料根。
+	rowID          int64  // 原文件引用。
+	fileID         int64  // 文件登记。
+	revisionID     int64  // 原修订。
+	slot           string // 人事附件位置。
+	raw            []byte // 合成原文。
+	bookID         int64  // 来源账套，零值用夹具账套。
+	commandOutcome string // 来源指令结果，零值按已完成登记。
+}
+
+// sourceBook 返回旧件实际来源账套。
+func (seed fileSeed) sourceBook(defaultBook int64) int64 {
+	if seed.bookID == 0 {
+		return defaultBook
+	}
+	return seed.bookID
 }
 
 // seedFilePiece 在指定私有根建立旧附件、原修订引用和文件登记。
 func (f *maintFixture) seedFilePiece(t *testing.T, seed fileSeed) (migrations.PERPiece, string) {
 	t.Helper()
-	f.seedCommand(t, 1)
-	f.seedDraftRevision(t, seed.revisionID, seed.revisionID)
-	f.seedPersonOnce(t, seed.revisionID)
-	digest, key := f.insertSeedFile(t, seed)
-	piece := migrations.PERPiece{Tenant: f.tenantID, Book: f.bookID, Person: 11, Subject: "P1", Company: "A", Kind: "FILE",
+	// 原单、修订、人员、指令和文件引用必须同属来源账套，才能满足复合外键和来源核对。
+	book := seed.sourceBook(f.bookID)
+	f.seedCommand(t, 1, book, seed.commandOutcome)
+	ref := draftRef{book: book, caseID: seed.revisionID, revisionID: seed.revisionID}
+	f.seedDraftRevision(t, ref)
+	f.seedPersonOnce(t, ref)
+	digest, key := f.insertSeedFile(t, seed, book)
+	piece := migrations.PERPiece{Tenant: f.tenantID, Book: book, Person: 11, Subject: "P1", Company: "A", Kind: "FILE",
 		Row: seed.rowID, Field: "ID", Edition: 1, Command: 1, File: seed.fileID, Version: "v1", Digest: digest,
 		Proof: "proof-" + strconv.FormatInt(seed.rowID, 10), Due: time.Now().UTC().Add(time.Hour).Truncate(time.Second)}
 	return piece, key
 }
 
-// seedPersonOnce 只建立一次合成人员，供原件归属核实。
-func (f *maintFixture) seedPersonOnce(t *testing.T, revisionID int64) {
+// seedPersonOnce 只建立一次合成人员，来源账套和修订取自首件草案。
+func (f *maintFixture) seedPersonOnce(t *testing.T, ref draftRef) {
 	t.Helper()
 	if f.personSet {
 		return
 	}
 	const q = `INSERT INTO hcm_per_person(id,tenant_id,origin_book_id,revision_id,person_key,person_no,display_name,state,proof_ref)
  VALUES(11,$1,$2,$3,'P1','0007','合成员工','ACTIVE','E1')`
-	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, f.tenantID, f.bookID, revisionID); err != nil {
+	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, f.tenantID, ref.book, ref.revisionID); err != nil {
 		t.Fatalf("建立合成人员失败：%v", err)
 	}
 	f.personSet = true
 }
 
 // insertSeedFile 写受控旧附件字节、文件登记和原引用，返回内容摘要与随机键。
-func (f *maintFixture) insertSeedFile(t *testing.T, seed fileSeed) (string, string) {
+func (f *maintFixture) insertSeedFile(t *testing.T, seed fileSeed, book int64) (string, string) {
 	t.Helper()
 	digestBytes := sha256.Sum256(seed.raw)
 	digest := hex.EncodeToString(digestBytes[:])
@@ -409,17 +462,17 @@ func (f *maintFixture) insertSeedFile(t *testing.T, seed fileSeed) (string, stri
 	if err := os.WriteFile(filepath.Join(seed.root, key), seed.raw, 0600); err != nil {
 		t.Fatal("写旧附件失败")
 	}
-	f.insertFileRef(t, seed, digest)
+	f.insertFileRef(t, seed, book, digest)
 	f.insertFileRow(t, seed, key, digest)
 	return digest, key
 }
 
-// insertFileRef 写入人事附件引用与原修订关系。
-func (f *maintFixture) insertFileRef(t *testing.T, seed fileSeed, digest string) {
+// insertFileRef 按指定来源账套写入人事附件引用与原修订关系。
+func (f *maintFixture) insertFileRef(t *testing.T, seed fileSeed, book int64, digest string) {
 	t.Helper()
 	const fileRef = `INSERT INTO hcm_file_ref(id,tenant_id,book_id,revision_id,slot_key,file_id,file_version,content_digest,coverage)
  VALUES($1,$2,$3,$4,$5,$6,'v1',$7,'{"version":1}')`
-	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, fileRef, seed.rowID, f.tenantID, f.bookID, seed.revisionID, seed.slot, seed.fileID, digest); err != nil {
+	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, fileRef, seed.rowID, f.tenantID, book, seed.revisionID, seed.slot, seed.fileID, digest); err != nil {
 		t.Fatalf("建立旧附件引用失败：%v", err)
 	}
 }
@@ -472,7 +525,7 @@ type seededSecrets struct {
 // seedOldSecrets 用旧版密钥真实写入库内密文，并准备双读新写密钥文件。
 func (f *maintFixture) seedOldSecrets(t *testing.T, item string, count int) seededSecrets {
 	t.Helper()
-	f.seedCommand(t, 1)
+	f.seedCommand(t, 1, f.bookID, "")
 	oldKey, newKey := newEnvelopePair(t, f.tenantID, item)
 	oldIDs, plains := f.writeOldRows(t, oldKey, item, count)
 	keyFile := writeMaintVault(t, envelopeRows(oldKey, newKey, item))
@@ -556,7 +609,7 @@ func (f *maintFixture) writeOldRow(t *testing.T, seed oldRowSeed, out *seededSec
 // seedRetireTask 登记一条与本轮旧钥范围对应的已批准维护任务。
 func (f *maintFixture) seedRetireTask(t *testing.T, item string, version int32, initiator int64) int64 {
 	t.Helper()
-	f.seedDraftRevision(t, 501, 501)
+	f.seedDraftRevision(t, draftRef{book: f.bookID, caseID: 501, revisionID: 501})
 	job := f.db.Client.HcmExecution.Create().SetTenantID(f.tenantID).SetBookID(f.bookID).SetRevisionID(501).
 		SetInitiatorBindingID(initiator).SetOwnerMemberID(f.memberID).SetInstructionKey(item + "/" + strconv.Itoa(int(version))).
 		SetExecutorKey("maintenance").SetHandlerCode("PER_MAINT_RETIRE").SetEffectKey(item + "/" + strconv.Itoa(int(version))).
