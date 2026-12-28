@@ -678,7 +678,7 @@ func TestPERConfigCLIStaticScopes(t *testing.T) {
 // TestPERConfigCLIAdminStatic 平台管理员无需人员业务核对授权即可执行部署动作。
 func TestPERConfigCLIAdminStatic(t *testing.T) {
 	a := ruleOffice11(t)
-	admin := cfgAccount{a.fixture.login["username"].(string), rand.Text()}
+	admin := cfgAccount{a.login["username"].(string), rand.Text()}
 	a.setLogin(t, admin)
 	cfgInitKeys(t, a, admin)
 	_, err := a.cfgStatic(t, admin, "catalog-check")
@@ -714,7 +714,7 @@ func TestPERConfigCLIReadinessScope(t *testing.T) {
 		}
 	}
 	// 管理员没有普通人员绑定也应能查看当前企业全部缺口。
-	admin := cfgAccount{a.fixture.login["username"].(string), rand.Text()}
+	admin := cfgAccount{a.login["username"].(string), rand.Text()}
 	a.setLogin(t, admin)
 	all := cfgReadinessCheck(t, a, admin, []string{"co1", "hidden"})
 	if len(all["companies"].([]any)) != 2 {
