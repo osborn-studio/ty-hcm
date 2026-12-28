@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -22,7 +23,7 @@ func TestPER0060OpeningAliasAndOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	f := identityFixture60{ctx: ctx, tx: tx, now: now}
 	x := f.session(root.ID, "co2", "co3", "co4")
 	assertOpeningAlias60(t, x, root, alias)
@@ -104,7 +105,7 @@ func TestPER0060OpeningOwnerDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	// 上海 07:00 对应 UTC 前一日 23:00。
 	f := identityFixture60{ctx: ctx, tx: tx, now: day.Add(-time.Hour)}
 	x := f.session(root.ID, "co2", "co3", "co4")
