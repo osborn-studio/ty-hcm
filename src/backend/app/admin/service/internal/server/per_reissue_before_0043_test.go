@@ -59,7 +59,7 @@ func (x *formal0037) checkCancelledUse43(t *testing.T, old *ent.HcmPerDocket) {
 	ensure(t, json.Unmarshal(old.Form, &form))
 	tx, err := x.db.Client.Tx(x.ctx)
 	ensure(t, err)
-	defer tx.Rollback()
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	u := tx.HcmPerRetention.Query().Where(ret.SecretID(form.Offer)).OnlyX(x.ctx)
 	k := data.PurgeUse{Tenant: u.TenantID, ID: u.ID, Version: u.Version}
 	check := func(want data.PurgeDecision) {
