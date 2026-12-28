@@ -343,31 +343,5 @@ func currentOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (ownerSt
 
 // tenantAliases 与审批入口同源建立企业内归并链，缺失目标不能继续。
 func tenantAliases(ctx context.Context, tx *ent.Tx, tenant int64) (map[string]string, error) {
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant)).
-		Select(p.FieldID, p.FieldPersonKey, p.FieldCanonicalID, p.FieldState).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return mergeAliases(rows)
-}
-
-// mergeAliases 只接受已生效归并且有目标键的别名。
-func mergeAliases(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 只有生效归并才映射到目标自然人键。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, roles.ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.PersonnelAliases(ctx, tx, tenant)
 }

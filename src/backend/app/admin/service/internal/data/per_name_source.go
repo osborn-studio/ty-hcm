@@ -3,7 +3,7 @@ package data
 
 import (
 	"context"
-	"slices"
+
 	"sync"
 	"time"
 
@@ -198,19 +198,7 @@ func entryNameSet(ctx context.Context, tx *ent.Tx, in entrySetInput) (perstore.C
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return buildEntryNameSet(d, in.Cands, handlers, in.Aliases), nil
-}
-
-// buildEntryNameSet 组摘要绑定本单主体、整条经办链和全部候选根。
-func buildEntryNameSet(d *ent.HcmPerDocket, cands []perstore.Candidate, handlers []string, aliases map[string]string) perstore.CandidateSet {
-	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
-		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: handlers, Rows: cands}
-	keys := append([]string{d.SubjectKey}, handlers...)
-	for _, v := range cands {
-		keys = append(keys, v.Person, v.Owner)
-	}
-	set.Aliases = takeoverAliases(keys, aliases)
-	return set
+	return perstore.FreezeNameGroup(d, in.Cands, handlers, in.Aliases), nil
 }
 
 // entryNameHandlers 取锁内现任与历次经办，排除核对自己提交或经办的单据。
@@ -224,9 +212,7 @@ func entryNameHandlers(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) ([]
 	if err != nil || b.PersonKey == "" {
 		return nil, roles.ErrConflict
 	}
-	handlers := append(slices.Clone(parties.Handlers), b.PersonKey)
-	slices.Sort(handlers)
-	return slices.Compact(handlers), nil
+	return append(parties.Handlers, b.PersonKey), nil
 }
 
 // NameViewGranter 可选的来源授权能力，非入职来源必须独立核准本次请求。
