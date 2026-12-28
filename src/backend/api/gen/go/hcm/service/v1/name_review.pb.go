@@ -227,9 +227,13 @@ type NameRosterDetail struct {
 	// SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
 	Comparison string `protobuf:"bytes,3,opt,name=comparison,proto3" json:"comparison,omitempty"`
 	// 仅当前候选的实际雇佣。
-	History       []*NameEmployment `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	History []*NameEmployment `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
+	// 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+	SubjectPhotoState string `protobuf:"bytes,5,opt,name=subject_photo_state,json=subjectPhotoState,proto3" json:"subject_photo_state,omitempty"`
+	// 候选旧档。NEVER 从未收取，PURGED 已清除。
+	CandidatePhotoState string `protobuf:"bytes,6,opt,name=candidate_photo_state,json=candidatePhotoState,proto3" json:"candidate_photo_state,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *NameRosterDetail) Reset() {
@@ -288,6 +292,20 @@ func (x *NameRosterDetail) GetHistory() []*NameEmployment {
 		return x.History
 	}
 	return nil
+}
+
+func (x *NameRosterDetail) GetSubjectPhotoState() string {
+	if x != nil {
+		return x.SubjectPhotoState
+	}
+	return ""
+}
+
+func (x *NameRosterDetail) GetCandidatePhotoState() string {
+	if x != nil {
+		return x.CandidatePhotoState
+	}
+	return ""
 }
 
 // NameEmployment 不包含工资、账户或证件内容。
@@ -793,14 +811,16 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"candidates\x12=\n" +
 	"\toriginals\x18\n" +
 	" \x03(\v2\x1f.hcm.service.v1.NameOriginalRefR\toriginals\x128\n" +
-	"\x06roster\x18\v \x01(\v2 .hcm.service.v1.NameRosterDetailR\x06roster\"\xad\x01\n" +
+	"\x06roster\x18\v \x01(\v2 .hcm.service.v1.NameRosterDetailR\x06roster\"\x91\x02\n" +
 	"\x10NameRosterDetail\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12'\n" +
 	"\x0fsource_revision\x18\x02 \x01(\x03R\x0esourceRevision\x12\x1e\n" +
 	"\n" +
 	"comparison\x18\x03 \x01(\tR\n" +
 	"comparison\x128\n" +
-	"\ahistory\x18\x04 \x03(\v2\x1e.hcm.service.v1.NameEmploymentR\ahistory\"u\n" +
+	"\ahistory\x18\x04 \x03(\v2\x1e.hcm.service.v1.NameEmploymentR\ahistory\x12.\n" +
+	"\x13subject_photo_state\x18\x05 \x01(\tR\x11subjectPhotoState\x122\n" +
+	"\x15candidate_photo_state\x18\x06 \x01(\tR\x13candidatePhotoState\"u\n" +
 	"\x0eNameEmployment\x12#\n" +
 	"\remployment_no\x18\x01 \x01(\tR\femploymentNo\x12\x1d\n" +
 	"\n" +

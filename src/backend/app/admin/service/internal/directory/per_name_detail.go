@@ -8,7 +8,7 @@ import (
 
 // applyRosterDetail 双方无图时仅出示本次任务对应的旧档和工号经历。
 func applyRosterDetail(out *api.NameTask, v *data.NameRosterDetail) {
-	out.Roster = &api.NameRosterDetail{Source: v.Source, SourceRevision: v.SourceRevision, Comparison: v.Comparison}
+	out.Roster = &api.NameRosterDetail{SubjectPhotoState: v.SubjectPhotoState, CandidatePhotoState: v.CandidatePhotoState, Source: v.Source, SourceRevision: v.SourceRevision, Comparison: v.Comparison}
 	for _, j := range v.History {
 		out.Roster.History = append(out.Roster.History, &api.NameEmployment{EmploymentNo: j.EmploymentNo, ValidFrom: j.ValidFrom, ValidUntil: j.ValidUntil})
 	}

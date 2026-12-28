@@ -39,6 +39,10 @@ message NameRosterDetail {
   string comparison = 3;
   // 仅当前候选的实际雇佣。
   repeated NameEmployment history = 4;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  string subject_photo_state = 5;
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  string candidate_photo_state = 6;
 }
 
 // NameEmployment 不包含工资、账户或证件内容。

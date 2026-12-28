@@ -34,6 +34,7 @@ func (b *NameQueueFacts) match(ctx context.Context, tx *ent.Tx) error {
 	if err := m.documents(ctx, tx, b.Store.Keys.tenant, markers); err != nil {
 		return err
 	}
+	// 送审时每一单都必须取得受控查重条件。
 	hits := m.hits(b.Queries)
 	if b.refresh && len(hits) != len(b.Queries) {
 		return roles.ErrConflict
@@ -88,6 +89,7 @@ func (m queueMatches) versions(ctx context.Context, tx *ent.Tx, tenant int64, va
 		if v.SecretID == nil {
 			return roles.ErrConflict
 		}
+		// 挂错原档也不能当作未命中。
 		sec := values[*v.SecretID]
 		if sec == nil || sec.PersonID == nil || sec.Marker == nil || *sec.PersonID != v.PersonID {
 			return roles.ErrConflict

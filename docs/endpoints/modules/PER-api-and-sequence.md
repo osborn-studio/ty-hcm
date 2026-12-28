@@ -63,7 +63,7 @@
 1. **来源引用**由 `objectId`、`sourceKey` 和 `sourceVersion` 组成。查重首次不传 `traceId`。按结果分别处理未命中、唯一、候选、冲突和待核。待核只保留跟踪号，用原来源和 `traceId` 回查。不得从隐藏结果推断人数。只有可见候选才显示脱敏姓名、号码和依据。
 2. **同名核对**由受控来源独立核准。不能在客户端勾选“异人”绕过查重。同名且同工号时，按企业、原公司和观察日回查。已归并、多候选、强标识冲突或旧核准失效时，保持阻断并交核准人员处理。
 
-   `POST /admin/v1/enterprise-personnel/names/task` 的 `roster` 仅用于获权的无图名单详情。`source` 和 `sourceRevision` 指向候选已核准的 ENTRY 或 REVIEW，本单使用任务的 `revisionId`。`comparison` 只返回 SAME、DIFFERENT 或 UNKNOWN，不返回证件号码或标记。`history` 仅含当前候选的雇佣号 `employmentNo`、有效起止日 `validFrom` 和 `validUntil`。依据不足不能下结论。名单、标识或工作版本改变后须重新打开。列表和纯取件不登记名册打开记录。
+   `POST /admin/v1/enterprise-personnel/names/task` 的 `roster` 供获权的无图旧档核证使用。本人和候选的照片状态分别为 `subjectPhotoState`、`candidatePhotoState`，NEVER 表示从未收取，PURGED 表示已清除，AVAILABLE 表示有本人新证。入职详情同时返回本人新证引用和旧档核证，两类均须实际查阅。`source` 和 `sourceRevision` 指向候选已核准的 ENTRY 或 REVIEW，本单使用任务的 `revisionId`。`comparison` 只返回 SAME、DIFFERENT 或 UNKNOWN，不返回证件号码或标记。`history` 仅含当前候选获权期间的雇佣号 `employmentNo`、有效起止日 `validFrom` 和 `validUntil`。依据不足不能下结论。名单、标识或工作版本改变后须重新打开。列表和纯取件不登记名册打开记录。
 3. **人工草稿**以 `origin=MANUAL` 创建。保留 `caseId`、`revisionId`、`revisionNo`、`version`、`segmentNo`。按 `missing` 提示缺项。保存时带 `expectedVersion`，用英文逗号分隔的 `updateMask` 列明 `data` 中本次确实修改的字段。草稿段号用于关联材料，不计正式在职。
 4. **原件**用 `target`、`fileName` 和 Base64 的 `content` 上传。仅精确材料上传入口放宽普通 64 KiB 请求体限制，解码后原件上限 20 MiB。下载要提交原目标、文件 ID、版本、摘要和扩展名组成的材料引用。只保存受控字节及文件类型，不拼接服务器路径。
 5. **送审、批准和执行**沿用原单 `caseId`、`revisionNo` 与当前 `expectedVersion`，有待办代次时带 `generation`，执行动作另带 `executionVersion`。先用 `action` 预览，确认仍是原操作后追加该次 `proof` 和请求号再提交。经办人送审、独立审批人批准和执行投递均分别预览。禁止转交旧证明或用换号、代理绕过本人回避。跨店调动、别店兼岗和临时支援发布两步规则时，第一步只核接收、第二步终审；同一合格人可依次办理，接收后 `current_step=2` 且不建执行，终审通过才创建唯一执行。旧接收版本重放返回冲突，接收和终审分别以 `RECEIVE`、`APPROVER` 留参与记录。

@@ -127,6 +127,33 @@ func matchesNameSeal(r *ent.HcmPerReview, p *ent.HcmPerEvidence, version int64) 
 	if p.MemberID != *r.CheckMemberID || p.BindingID != *r.CheckBindingID || p.ActorKey != *r.CheckActorKey || p.PrincipalKey != nil {
 		return false
 	}
+	return validNameSeal(r, p, version)
+}
+
+// validNameSeal 签署正文须与核对行和实际凭据一致。
+func validNameSeal(r *ent.HcmPerReview, p *ent.HcmPerEvidence, version int64) bool {
 	var seal nameSeal
-	return version > 0 && digestOK(p.Digest) && json.Unmarshal(p.Basis, &seal) == nil && seal == (nameSeal{Review: r.ID, Candidate: *r.CandidateID, Version: version, Digest: p.Digest})
+	return version > 0 && digestOK(p.Digest) && json.Unmarshal(p.Basis, &seal) == nil &&
+		seal.Review == r.ID && seal.Candidate == *r.CandidateID && seal.Version == version && seal.Digest == p.Digest && seal.archiveComplete(r.PhotoState)
+}
+
+// archiveComplete 没有旧件的入职结论必须留有双方状态和三项实际依据，旧的单侧凭据不能复用。
+func (s nameSeal) archiveComplete(photo *string) bool {
+	if photo == nil {
+		return false
+	}
+	if *photo == "AVAILABLE" {
+		return s.Roster == nil
+	}
+	v := s.Roster
+	if v == nil || v.CandidateState != *photo || (*photo != "NEVER" && *photo != "PURGED") || v.Sheet <= 0 || v.SheetVersion <= 0 || v.Docket.ID <= 0 {
+		return false
+	}
+	return v.State == "AVAILABLE" && v.Proof.completeArchive()
+}
+
+// completeArchive 回读旧档三项依据及实际比对结果，拒绝缺项的历史签署。
+func (p NamePhotoProof) completeArchive() bool {
+	return p.MissingProof && !p.Available && p.Register && p.Marker && p.History && digestOK(p.Basis) &&
+		p.Archive.Docket.ID > 0 && p.Archive.Revision > 0 && len(p.Archive.Identifiers) > 0 && len(p.Archive.Jobs) > 0 && (p.Archive.Comparison == "DIFFERENT" || p.Archive.Comparison == "SAME")
 }

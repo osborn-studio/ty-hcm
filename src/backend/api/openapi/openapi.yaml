@@ -5226,6 +5226,12 @@ components:
                     items:
                         $ref: '#/components/schemas/NameEmployment'
                     description: 仅当前候选的实际雇佣。
+                subjectPhotoState:
+                    type: string
+                    description: 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+                candidatePhotoState:
+                    type: string
+                    description: 候选旧档。NEVER 从未收取，PURGED 已清除。
             description: NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
         NameTask:
             type: object

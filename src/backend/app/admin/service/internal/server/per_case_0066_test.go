@@ -15,12 +15,13 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	return map[string]map[string]string{
-		"PersonnelStewards":   {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
-		"PersonnelFields":     {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":      {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":    {"reopen": "ReissueEntry"},
-		"PersonnelOpening":    {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelProfile":    {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
+		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
+		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelEntry":    {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue":  {"reopen": "ReissueEntry"},
+		"PersonnelOpening":  {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelProfile":  {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone", "identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent"},
+		// 同名、人员归并和激活各有独立入口。
 		"PersonnelRecords":    {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
 		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
 		"PersonnelIssue":      {"drafts/issue": "IssuePersonnelEntry"},
@@ -42,7 +43,14 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"
 	case "PersonnelIntake":
 		return admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"
-	// 入职查询、重新填写与发单分属独立服务，按各自核准的路径前缀检查。
+	default:
+		return entryFile66(name)
+	}
+}
+
+// entryFile66 入职查询、重新填写与发单分属独立服务，按各自核准的路径前缀检查。
+func entryFile66(name string) (protoreflect.FileDescriptor, string) {
+	switch name {
 	case "PersonnelEntry":
 		return admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"
 	case "PersonnelReissue":
@@ -53,6 +61,7 @@ func extraFile66(name string) (protoreflect.FileDescriptor, string) {
 		return admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"
 	case "PersonnelIssue":
 		return admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"
+	// 同名与激活各用独立描述符。
 	case "NameReview":
 		return admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"
 	case "PersonnelActivation":
@@ -162,6 +171,24 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 // checkSession66 只认可会话拒绝，不能把参数报错或异常当成鉴权通过。
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
+	probe := sessionProbe66(row)
+	// 会话拒绝也必须禁止缓存。
+	got := client.send(t, probe)
+	if got.cache != "no-store" {
+		t.Fatalf("%s 响应可缓存", row.rpc)
+	}
+	if want == http.StatusNotFound {
+		perInventoryUnregistered(t, client, probe, got)
+		return
+	}
+	// 不能把响应状态码以外的解析错误当作登录拒绝。
+	acceptanceWant(t, probe, got, acceptanceLoginExpect())
+	probe.session = acceptanceForged
+	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())
+}
+
+// sessionProbe66 每种入口保留独立的有效请求形状。
+func sessionProbe66(row perRouteRow) acceptanceProbe {
 	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
 	// 本人入口先验参数，合法请求才能真实核验无令牌和伪造令牌两种拒绝。
 	if strings.HasSuffix(row.path, "/list") || row.rpc == "ListMyEntries" {
@@ -180,19 +207,7 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 	case "ReadActivationResult":
 		probe.body = `{"userId":1}`
 	}
-	// 会话拒绝也必须禁止缓存。
-	got := client.send(t, probe)
-	if got.cache != "no-store" {
-		t.Fatalf("%s 响应可缓存", row.rpc)
-	}
-	if want == http.StatusNotFound {
-		perInventoryUnregistered(t, client, probe, got)
-		return
-	}
-	// 不能把响应状态码以外的解析错误当作登录拒绝。
-	acceptanceWant(t, probe, got, acceptanceLoginExpect())
-	probe.session = acceptanceForged
-	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())
+	return probe
 }
 
 // TestPER0066Reconnect 每次新建连接只回获准变更时点，撤销后同一令牌也不能读取。

@@ -113,11 +113,13 @@ func TestPER0028EntryArchiveHTTP(t *testing.T) {
 func verifyEntryArchive28(t *testing.T, x *formal0037, task *api.NameTask) {
 	require.Len(t, task.Originals, 1)
 	require.NotNil(t, task.Roster)
+	require.Equal(t, "AVAILABLE", task.Roster.SubjectPhotoState)
+	require.Equal(t, "NEVER", task.Roster.CandidatePhotoState)
 	require.Equal(t, "REVIEW", task.Roster.Source)
 	require.Equal(t, "DIFFERENT", task.Roster.Comparison)
 	require.Len(t, task.Roster.History, 1)
-	rosterDecision60(t, x, task, 409)
 	nameHTTP28(x)
+	rosterDecision60(t, x, task, 409)
 	x.checker.call(t, "enterprise-personnel/names/original", object{"reviewId": fmt.Sprint(task.ReviewId), "candidateId": fmt.Sprint(task.CandidateId), "assetId": fmt.Sprint(task.Originals[0].AssetId)}, 200)
 	// 旧依据换版后只剩新证已看，重新打开旧依据后才能签署。
 	x.db.Client.HcmPerIdentifier.Update().AddVersion(1).ExecX(x.ctx)

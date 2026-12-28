@@ -1881,6 +1881,8 @@ export type NameOriginalRef = {
 
 // NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
 export type NameRosterDetail = {
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  candidatePhotoState: string | undefined;
   // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
   comparison: string | undefined;
   // 仅当前候选的实际雇佣。
@@ -1889,6 +1891,8 @@ export type NameRosterDetail = {
   source: string | undefined;
   // 旧档原单修订，本次来源取任务修订。
   sourceRevision: string | undefined;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  subjectPhotoState: string | undefined;
 };
 
 // NameEmployment 不包含工资、账户或证件内容。

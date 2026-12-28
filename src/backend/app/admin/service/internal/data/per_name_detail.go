@@ -18,10 +18,12 @@ type NameDetail struct {
 
 // NameRosterDetail 只返回当前候选获准核对的最小内容。
 type NameRosterDetail struct {
-	Source         string           // 名册来源类别
-	SourceRevision int64            // 名册原修订
-	Comparison     string           // 实际比对结果
-	History        []NameEmployment // 该候选的工作经历
+	SubjectPhotoState   string           // 本人有件、从未收取或已清除
+	CandidatePhotoState string           // 旧档从未收取或已清除
+	Source              string           // 名册来源类别
+	SourceRevision      int64            // 名册原修订
+	Comparison          string           // 实际比对结果
+	History             []NameEmployment // 该候选的工作经历
 }
 
 // NameEmployment 候选实际雇佣编号和有效期间。
@@ -93,9 +95,9 @@ func (p NamePacket) OpenDetail(ctx context.Context, tx *ent.Tx) (NameDetail, err
 	if v.Archive.Revision <= 0 || v.Archive.Source == "" {
 		return NameDetail{}, roles.ErrConflict
 	}
-	detail := NameRosterDetail{Source: v.Archive.Source, SourceRevision: v.Archive.Revision, Comparison: v.Archive.Comparison, History: v.history}
+	detail := NameRosterDetail{SubjectPhotoState: f.roster.State, CandidatePhotoState: f.roster.CandidateState, Source: v.Archive.Source, SourceRevision: v.Archive.Revision, Comparison: v.Archive.Comparison, History: v.history}
 	if err = f.openRoster(ctx); err != nil {
 		return NameDetail{}, err
 	}
-	return NameDetail{Roster: &detail}, nil
+	return NameDetail{Files: f.set.Files, Roster: &detail}, nil
 }
