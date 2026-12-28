@@ -1,6 +1,4 @@
-//go:build per_batch78
-
-// 第 7、8 批合并后启用，跟进事项完全由正式离职确认产生。
+// 跟进事项完全由正式离职确认产生。
 package server_test
 
 import (
@@ -49,6 +47,7 @@ func followupIssue51(t *testing.T) *closing0017 {
 	perDirect(t, a.fixture, a.account, "exit_approve")
 	a.call(t, exitPath+"publish", approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
 	installPool0015(t, a.fixture)
+	legacyExitInventory(t, a.fixture)
 	issueVault50(t, a.reader, officer, a.checker)
 	return &closing0017{termEnv: a, officer: officer}
 }
