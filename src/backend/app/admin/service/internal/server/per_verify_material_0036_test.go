@@ -131,3 +131,19 @@ func TestPER0036VerifyMaterialArrival(t *testing.T) {
 	// 审批人没有核验职责，到岗阶段同样不能取得核验原件。
 	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
 }
+
+// TestPER0036VerifyReadRights 同店核验人可以看状态，不能借回读权限取得非本人经办原件。
+func TestPER0036VerifyReadRights(t *testing.T) {
+	o := prepareItem36(t)
+	q := object{"caseId": fmt.Sprint(o.d.CaseID)}
+	o.checker.call(t, verifyPath+"read", q, 403)
+	id := o.checkerID(t)
+	grant := perDirect(t, o.fixture, id, "verify")
+	out := o.checker.call(t, verifyPath+"read", q, 200)
+	if out["stage"] != "VERIFY" || len(out["items"].([]any)) != 10 {
+		t.Fatal("回读缺核验阶段或应核项")
+	}
+	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
+	revokeEntry(t, o.fixture, id, grant)
+	o.checker.call(t, verifyPath+"read", q, 403)
+}
