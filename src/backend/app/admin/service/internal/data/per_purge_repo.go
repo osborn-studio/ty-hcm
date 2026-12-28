@@ -122,7 +122,7 @@ func (p *purgeTxn) loadScope(ctx context.Context) error {
 func (p *purgeTxn) loadRow(ctx context.Context) error {
 	k := p.key
 	row, err := p.HcmPerSecret.Query().Where(s.ID(k.ID), s.TenantID(k.Tenant), s.UID(k.UID), s.Item(k.Item),
-		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCommandID, s.FieldTenantID, s.FieldUID,
+		s.EraseEpoch(k.Epoch), purgeCarrier()).Select(s.FieldID, s.FieldPersonID, s.FieldCaseID, s.FieldBatchID, s.FieldCommandID, s.FieldTenantID, s.FieldUID,
 		s.FieldItem, s.FieldVersion, s.FieldDigest, s.FieldObjectKey, s.FieldEraseEpoch, s.FieldEraseState).ForUpdate().Only(ctx)
 	if err != nil || row.Version <= 0 {
 		return errSecret

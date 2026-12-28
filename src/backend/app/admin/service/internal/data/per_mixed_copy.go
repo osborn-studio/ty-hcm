@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	m "go-wind-admin/app/admin/service/internal/data/ent/hcmperarchivemap"
+	owner "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 )
@@ -22,6 +23,9 @@ func (p *purgeTxn) classifySource(ctx context.Context, rows []*ent.HcmPerRetenti
 	if p.scope.Mixed && len(rows) > 1 && len(kept) == 0 {
 		// 每份均已到期才没有待保全份额，未决和暂缓仍阻止封底。
 		p.scope.Preserved = allExpired(decisions)
+		if p.scope.Preserved && !p.hasOrigin(ctx, rows) {
+			return nil, ErrPurgePending
+		}
 	}
 	if !p.scope.Mixed || !changed || len(kept) == 0 {
 		return decisions, nil
@@ -31,11 +35,40 @@ func (p *purgeTxn) classifySource(ctx context.Context, rows []*ent.HcmPerRetenti
 	if !p.scope.Preserved {
 		return decisions, nil
 	}
-	// 此处只撤原件用途，独立副本按自己的真实期限办理。
+	return expiredOriginals(kept, decisions), nil
+}
+
+// expiredOriginals 只撤原件用途，独立副本按自己的真实期限办理。
+func expiredOriginals(kept []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) map[PurgeUse]PurgeDecision {
 	for _, v := range kept {
 		decisions[PurgeUse{v.TenantID, v.ID, v.Version}] = PurgeExpired
 	}
-	return decisions, nil
+	return decisions
+}
+
+// hasOrigin 用途计期已逐行核过原单和工作，另核实际原件登记人的份额没有漏挂。
+func (p *purgeTxn) hasOrigin(ctx context.Context, rows []*ent.HcmPerRetention) bool {
+	r := p.row
+	// 批次无逐件人员完整清单，不能从少数已到期行推断整批到期。
+	if r.BatchID != nil || (r.CaseID == nil && r.PersonID == nil) {
+		return false
+	}
+	// 只从与原案相符的用途提取主体。
+	var subjects []string
+	for _, row := range rows {
+		if row.SubjectKey != nil && *row.SubjectKey != "" && (r.CaseID == nil || sameMixed(row.CaseID, r.CaseID)) {
+			subjects = append(subjects, *row.SubjectKey)
+		}
+	}
+	if len(subjects) == 0 {
+		return false
+	}
+	if r.PersonID == nil {
+		return true
+	}
+	// 指定了原案时，必须由同一份原案用途证明登记人。
+	ok, err := p.HcmPerPerson.Query().Where(owner.TenantID(p.key.Tenant), owner.ID(*r.PersonID), owner.PersonKeyIn(subjects...)).Exist(ctx)
+	return err == nil && ok
 }
 
 // allExpired 仅接受全部真实用途的明确到期结论。

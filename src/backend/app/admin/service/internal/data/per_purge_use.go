@@ -61,9 +61,13 @@ func (p *purgeTxn) inspectUses(ctx context.Context, rows []*ent.HcmPerRetention)
 		return purgePlan{}, errSecretFault
 	}
 	decisions, err := p.classifySource(ctx, rows, uses)
+	if errors.Is(err, ErrPurgePending) {
+		return purgePlan{}, ErrPurgePending
+	}
 	if err != nil || len(decisions) != len(rows) {
 		return purgePlan{}, errSecret
 	}
+	// 仅首次封底需要核对零代历史。
 	plan, err := (useRules{p.scope, p.key.Epoch}).evaluate(rows, decisions, held)
 	if err == nil && plan.ready && p.key.Epoch == 0 {
 		err = p.checkPrior(ctx, rows)

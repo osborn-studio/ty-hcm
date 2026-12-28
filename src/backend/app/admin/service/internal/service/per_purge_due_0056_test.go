@@ -299,13 +299,20 @@ func (f *dueFixture56) expired56() error {
 // assertPurged56 只看可核状态：载体已清、用途关闭、不可逆标记与人员归属仍在。
 func (f *dueFixture56) assertPurged56(t *testing.T) {
 	t.Helper()
+	f.assertPurgedUses56(t, 1)
+}
+
+// assertPurgedUses56 清除只能撤用，不得丢失任一原用途。
+func (f *dueFixture56) assertPurgedUses56(t *testing.T, count int) {
+	t.Helper()
 	row := f.row56()
 	asset := f.db.HcmPerAsset.Query().Where(hcmperasset.SecretID(row.ID)).CountX(f.ctx)
 	cleared := f.db.HcmPerSecret.Query().Where(hcmpersecret.ID(row.ID), hcmpersecret.CipherIsNil(), hcmpersecret.ObjectKeyIsNil()).CountX(f.ctx)
 	if row.EraseState != "PURGED" || row.PurgedAt == nil || cleared != 1 || asset != 1 {
 		t.Fatal("资料未按库内载体清除")
 	}
-	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID)).OnlyX(f.ctx).State != "CLOSED" {
+	uses := f.db.HcmPerRetention.Query().Where(hcmperretention.SecretID(row.ID))
+	if row.Marker == nil || row.PersonID == nil || *row.PersonID != 11 || uses.Clone().CountX(f.ctx) != count || uses.Where(hcmperretention.State("CLOSED")).CountX(f.ctx) != count {
 		t.Fatal("不可逆标记或人员归属被改动")
 	}
 }

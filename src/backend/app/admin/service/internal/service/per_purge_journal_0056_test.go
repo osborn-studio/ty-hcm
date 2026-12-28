@@ -437,3 +437,29 @@ func TestPER0056DispatchAtLock(t *testing.T) {
 		t.Fatal("派单时已过授权截止", n, err)
 	}
 }
+
+// TestPER0056MixedOrigin 两份用途均到期也不能替别的登记人或原单授权清除。
+func TestPER0056MixedOrigin(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerRetention.Create().SetTenantID(1).SetBookID(2).SetSecretID(f.ref.ID).SetScopeKey("asset-second").
+		SetFromAt(purgeDueLast).SetState("OPEN").SetSubjectKey("subject").SetCompanyKey("synthetic").SetCaseID(4).SetEmploymentID(31).ExecX(f.ctx)
+	// 原件登记人不同，现有用途均不能证明其到期。
+	f.row56().Update().SetPersonID(99).ExecX(f.ctx)
+	f.originPending56(t)
+	f.row56().Update().SetPersonID(11).SetCaseID(6).ExecX(f.ctx)
+	f.originPending56(t)
+	f.row56().Update().SetCaseID(4).ExecX(f.ctx)
+	if n, err := f.runDue56(t); err != nil || n != 1 {
+		t.Fatal("完整原件未清除", n, err)
+	}
+	f.assertPurgedUses56(t, 2)
+}
+
+// originPending56 归属不明不得封底或核销。
+func (f *dueFixture56) originPending56(t *testing.T) {
+	t.Helper()
+	if n, err := f.runDue56(t); n != 0 || !errors.Is(err, data.ErrPurgePending) || f.row56().Cipher == nil || f.journal.stageCount("PURGED") != 0 {
+		t.Fatal("错挂原件未停删", n, err)
+	}
+}
