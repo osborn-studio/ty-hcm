@@ -3,12 +3,10 @@ package data
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -33,30 +31,27 @@ func (f *scene22) attach54(t *testing.T, category string, command int64) Uploade
 	return asset
 }
 
-// TestPER0022P54Manual 人像面、国徽面和银行卡照片须分别提示，缺一项均无已核验摘要。
+// TestPER0022P54Manual 人像面、国徽面和银行卡照片停用识别时只分别提示人工核对。
 func TestPER0022P54Manual(t *testing.T) {
 	f := setup22(t)
+	id := f.target.Asset
 	back, card := f.attach54(t, "ID_BACK", 6), f.attach54(t, "BANK_CARD", 7)
-	var required []per.PhotoVersion
-	var done []per.PhotoConclusion
-	for _, field := range []per.PhotoField{per.IDName, per.IDType, per.IDNumber, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder} {
-		source := "身份证人像面"
-		// 资料分属三个原件，不能拿姓名项的核验或照片代替其他六项。
-		switch field {
-		case per.IDExpiry:
-			f.target.Asset, source = back, "身份证国徽面"
-		case per.CardBank, per.CardNumber, per.CardHolder:
-			f.target.Asset, source = card, "银行卡照片"
-		}
-		f.target.Job.Field, f.target.Target.Field = field, field
-		f.target.Job.Asset, f.target.Job.Edition = f.target.Asset.ID, f.target.Asset.Edition
-		required = append(required, f.target.Job.PhotoVersion)
-		done = append(done, f.confirm54(t, f.off54(t, source).Job))
+	specs := []struct {
+		field  per.PhotoField // 照片字段
+		asset  UploadedAsset  // 对应原件
+		source string         // 提示来源
+	}{
+		{per.IDName, id, "身份证人像面"}, {per.IDType, id, "身份证人像面"}, {per.IDNumber, id, "身份证人像面"},
+		{per.IDExpiry, back, "身份证国徽面"}, {per.CardBank, card, "银行卡照片"}, {per.CardNumber, card, "银行卡照片"}, {per.CardHolder, card, "银行卡照片"},
 	}
-	// 六项不能形成完整摘要。
-	require.Empty(t, per.VerifiedPhotos(required, done[:6]))
-	require.Equal(t, "已核验", per.VerifiedPhotos(required, done))
-	require.Equal(t, 7, f.repo.Store.DB.HcmPerReview.Query().CountX(f.ctx))
+	for _, spec := range specs {
+		f.target.Asset = spec.asset
+		f.target.Job.Field, f.target.Target.Field = spec.field, spec.field
+		f.target.Job.Asset, f.target.Job.Edition = spec.asset.ID, spec.asset.Edition
+		// 停用识别只提示人工核对，不自动写入人工结论。
+		f.off54(t, spec.source)
+		require.Zero(t, f.repo.Store.DB.HcmPerReview.Query().CountX(f.ctx))
+	}
 }
 
 // off54 停用时引擎取不到字节，提示明确给出核对哪张照片，不产生自动读数。
@@ -78,31 +73,6 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	require.Equal(t, "MANUAL", row.State)
 	require.Nil(t, row.ResultSecretID)
 	return l
-}
-
-// confirm54 未逐项对照不得通过，回读核验者、原照片版本、结论和人工标识。
-func (f *scene22) confirm54(t *testing.T, j per.PhotoRequest) per.PhotoConclusion {
-	t.Helper()
-	q := per.PhotoReview{Choice: "PASS"}
-	if j.Field == per.CardHolder {
-		q.Owner = "SELF"
-	}
-	_, err := f.repo.Review(f.ctx, j, q)
-	require.Error(t, err)
-	reviews := f.repo.Store.DB.HcmPerReview.Query().Where(hcmperreview.ObjectKey(string(j.Field)))
-	require.Zero(t, reviews.Clone().CountX(f.ctx))
-	// 仅补足当前项人工确认，其他值不动。
-	q.Checked = true
-	out, err := f.repo.Review(f.ctx, j, q)
-	require.NoError(t, err)
-	row := reviews.OnlyX(f.ctx)
-	require.Equal(t, "PASS", row.State)
-	require.Equal(t, "MANUAL", *row.PhotoState)
-	require.Equal(t, fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition), *row.SourceKey)
-	require.Equal(t, j.Basis, row.BasisDigest)
-	require.Equal(t, f.target.Binding, row.BindingID)
-	require.Equal(t, f.target.Member, row.MemberID)
-	return out
 }
 
 // TestPER0022P54Resume 开启后本版未人工定案的项目能重新识别，旧领取不得盖掉新判定。
@@ -133,9 +103,9 @@ func TestPER0022P54Resume(t *testing.T) {
 }
 
 // SceneP54 仅测试包取用。让外部集成测试能把真实仓储交给识别服务，避免 data 与 service 循环导入。
-func SceneP54(t *testing.T,engine string)(RecognitionRepo,per.PhotoRequest,[]byte){
- t.Helper()
- f:=setup22(t)
- f.target.Job.Engine=engine
- return f.repo,f.target.Job,f.image
+func SceneP54(t *testing.T, engine string) (RecognitionRepo, per.PhotoRequest, []byte) {
+	t.Helper()
+	f := setup22(t)
+	f.target.Job.Engine = engine
+	return f.repo, f.target.Job, f.image
 }

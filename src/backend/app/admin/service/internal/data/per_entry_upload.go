@@ -35,19 +35,27 @@ func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPla
 	return nil
 }
 
-// photoKey 卡片和证件只允许按自己的范围写入。
+// photoKey 卡片、证件和两项材料只允许按自己的字段范围写入。
 func photoKey(p UploadPlan) string {
 	switch p.Category {
 	case "BANK_CARD":
 		return "bank.photo"
 	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
 		return "identity.photo"
+	case per.CategoryEntryForm:
+		return "registration"
+	case per.CategoryOther:
+		return "materials"
 	}
 	return ""
 }
 
 // nextAsset 按当前稳定槽位的下一版受理，多资料页只能按顺序增加。
 func (c FormContent) nextAsset(p UploadPlan) bool {
+	// 登记表和其他材料按独立单槽保存当前原件版本。
+	if materialUpload(p.Category) {
+		return p.Sequence == 1 && p.Edition == c.Pictures[pictureKey(p)].Edition+1
+	}
 	if p.Category == "BANK_CARD" {
 		return p.Sequence == 1 && p.Edition == c.Card.Edition+1
 	}
@@ -68,6 +76,16 @@ func (c FormContent) nextAsset(p UploadPlan) bool {
 		}
 	}
 	return p.Edition == 1
+}
+
+// materialUpload 登记表和其他材料只占一个独立材料槽。
+func materialUpload(category string) bool {
+	return category == per.CategoryEntryForm || category == per.CategoryOther
+}
+
+// pictureKey 上传槽位按类别和序号定位当前原件。
+func pictureKey(p UploadPlan) string {
+	return fmt.Sprintf("%s/%d", p.Category, p.Sequence)
 }
 
 // identitySlot 居民身份证只允许约定的两面或明确同件。
@@ -118,6 +136,9 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 
 // previous 证件正反面各自计版，其他证件按序号定位。
 func (c FormContent) previous(p UploadPlan) per.Original {
+	if materialUpload(p.Category) {
+		return c.Pictures[pictureKey(p)]
+	}
 	if p.Category == "BANK_CARD" {
 		return c.Card
 	}
@@ -132,6 +153,12 @@ func (c FormContent) previous(p UploadPlan) per.Original {
 // place 新图只改用到本件的逐项识别版本。
 func (c *FormContent) place(v per.Original, sequence int32) {
 	switch v.Category {
+	case per.CategoryEntryForm, per.CategoryOther:
+		if c.Pictures == nil {
+			c.Pictures = make(map[string]per.Original)
+		}
+		// 材料只按当前版本保留，字段引用由归单写入。
+		c.Pictures[fmt.Sprintf("%s/%d", v.Category, sequence)] = v
 	case "BANK_CARD":
 		c.Card = v
 		c.retarget(v.ID, per.CardBank, per.CardNumber, per.CardHolder)

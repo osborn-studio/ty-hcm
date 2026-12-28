@@ -8,6 +8,7 @@ import (
 	asset "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	sec "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -119,7 +120,20 @@ func (s entryReviewViewScope) formHasOriginal(form *materialForm, id, edition in
 			return true
 		}
 	}
-	return form.Content.Card.ID == id && form.Content.Card.Edition == edition
+	if form.Content.Card.ID == id && form.Content.Card.Edition == edition {
+		return true
+	}
+	// 登记表和其他材料只认字段仍引用的当前原件版本。
+	for _, file := range form.Content.Pictures {
+		if file.Category != per.CategoryEntryForm && file.Category != per.CategoryOther {
+			continue
+		}
+		value := form.Content.Fields[materialField(file.Category)]
+		if value.Ref == id && value.Edition == edition && file.ID == id && file.Edition == edition {
+			return true
+		}
+	}
+	return false
 }
 
 // entryReviewPhoneScope 手机核实说明以本单本命令密封保存。

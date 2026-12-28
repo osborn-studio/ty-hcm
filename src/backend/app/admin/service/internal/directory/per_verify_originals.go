@@ -153,7 +153,7 @@ func (t *approvalTicket) verifyPermit(m *scopeproof.Colleague, field string) boo
 
 // originalPurpose 原件查看复用资料矩阵的既有用途，不新增用途值。
 func originalPurpose(field string) string {
-	if field == "identity.photo" || field == "bank.photo" {
+	if field == "identity.photo" || field == "bank.photo" || field == "registration" || field == "materials" {
 		return "original"
 	}
 	return "read"

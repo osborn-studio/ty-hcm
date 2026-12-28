@@ -72,39 +72,13 @@ func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPer
 		byID[row.RevisionID] = append(byID[row.RevisionID], row)
 	}
 	for id, doc := range docs {
-		rows := byID[id]
-		if modernReview(rows) {
-			q.Complete[id] = q.reviewedModern(doc, rows)
-		} else {
-			q.Complete[id] = reviewedEntry(doc, rows)
-		}
+		// 逐项入口只认 PASSED/CONFIRMED，旧照片核验已退役。
+		q.Complete[id] = q.reviewedModern(doc, byID[id])
 	}
 }
 
-// modernReview 逐项新入口写入的结论带 PASSED 或非照片项目键，须按全部必核项收紧。
-func modernReview(rows []*ent.HcmPerReview) bool {
-	for _, row := range rows {
-		if row.State == "PASSED" || !photoFieldKey(row.ObjectKey) {
-			return true
-		}
-	}
-	return false
-}
-
-// photoFieldKey 旧照片核验以照片字段名为对象键，其余键均为逐项核验项目。
-func photoFieldKey(key string) bool {
-	switch per.PhotoField(key) {
-	case per.IDName, per.IDType, per.IDNumber, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder:
-		return true
-	}
-	return false
-}
-
-// reviewPass 通过结论兼容旧照片 PASS 与新逐项 PASSED/CONFIRMED。
+// reviewPass 只认逐项新入口写入的通过结论。
 func reviewPass(row *ent.HcmPerReview) bool {
-	if row.State == "PASS" {
-		return true
-	}
 	return row.State == "PASSED" && row.Verdict != nil && *row.Verdict == "CONFIRMED"
 }
 
@@ -227,9 +201,20 @@ func itemProofOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool 
 		return sourceInFiles(row.SourceKey, doc, false)
 	case "bank.photo":
 		return sourceInFiles(row.SourceKey, doc, true)
+	case "registration", "materials":
+		return materialRowOK(row, key, doc)
 	default:
 		return true
 	}
+}
+
+// materialRowOK 有原件时来源须仍指向当前材料版本，无原件时须留密封依据。
+func materialRowOK(row *ent.HcmPerReview, key string, doc *ent.HcmPerDocket) bool {
+	if row.SourceKey == nil {
+		return row.ReasonRef != nil
+	}
+	file, ok := EntryFieldOriginal(doc, key)
+	return ok && *row.SourceKey == fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition)
 }
 
 // sourceInFiles 照片项保留的原件来源必须仍在当前办理稿中。
@@ -259,37 +244,6 @@ func sourceInFiles(source *string, doc *ent.HcmPerDocket, card bool) bool {
 func needsEntryReview(doc *ent.HcmPerDocket) bool {
 	var form map[string]json.RawMessage
 	return json.Unmarshal(doc.Form, &form) != nil || form["offer"] != nil || form["pictures"] != nil || form["comparisons"] != nil
-}
-
-// reviewedEntry 重新取完整字段及原件，不从已写的审核记录推断应核项目。
-func reviewedEntry(doc *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
-	if doc.EffectiveOn == nil {
-		return false
-	}
-	fields := []per.PhotoField{per.IDName, per.IDNumber, per.IDType, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder}
-	var required []per.PhotoVersion
-	var reviews []per.PhotoConclusion
-	day := doc.EffectiveOn.Format(time.DateOnly)
-	for _, field := range fields {
-		j, err := CurrentPhoto(doc, field, day, "MANUAL")
-		if err != nil {
-			return false
-		}
-		required = append(required, j.PhotoVersion)
-		// 同一项任何一处依据变化都不得沿用原审核。
-		for _, row := range rows {
-			if matchesReview(row, j) {
-				reviews = append(reviews, per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: row.State})
-			}
-		}
-	}
-	return per.VerifiedPhotos(required, reviews) != ""
-}
-
-// matchesReview 审核命令、实际核实人、代次、照片版及完整比对依据须同时存在。
-func matchesReview(row *ent.HcmPerReview, j per.PhotoRequest) bool {
-	return row.ObjectKey == string(j.Field) && row.Generation == j.Generation && row.BasisDigest == j.Basis && row.MemberID > 0 &&
-		row.BindingID > 0 && row.CommandID > 0 && row.SourceKey != nil && *row.SourceKey == fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition)
 }
 
 // currentCards 证件已由 0021 单独核对。提交还要批量复查卡照的本单归属和期限，不向审批人交付卡照。

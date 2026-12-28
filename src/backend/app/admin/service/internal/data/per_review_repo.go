@@ -42,7 +42,7 @@ type EntryItemDecision struct {
 	Proof      int64  // 证据引用，按 ProofKind 解释为证据、核看记录或密封核实说明
 	Reason     int64  // 受控说明引用
 	Pass       bool   // 通过或退回
-	ProofKind  string // 空值为逐项证据；VIEW 为 VERIFY 展示记录；PHONE 为密封电话核实说明
+	ProofKind  string // 空值为逐项证据；VIEW 为 VERIFY 展示记录；PHONE/NOTE 为密封核实说明
 	SourceKey  string // 照片项本次原件来源 ASSET/<asset>/<edition>
 	Basis      string // 本项当前依据摘要，空时沿用命令摘要
 	Asset      int64  // 照片原件编号，VIEW 回查用

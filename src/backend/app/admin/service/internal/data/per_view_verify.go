@@ -14,9 +14,11 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 		return per.OriginalSet{}, errSecret
 	}
 	var form struct {
-		Originals per.OriginalSet `json:"originals"` // 身份证及他证必看件
-		Card      per.Original    `json:"card"`      // 单张工资卡原件
-		Revision  int64           `json:"revision"`  // 表单所属修订
+		Originals per.OriginalSet         `json:"originals"` // 身份证及他证必看件
+		Card      per.Original            `json:"card"`      // 单张工资卡原件
+		Pictures  map[string]per.Original `json:"pictures"`  // 登记表和其他材料原件
+		Fields    map[string]FormValue    `json:"fields"`    // 各字段当前受控引用
+		Revision  int64                   `json:"revision"`  // 表单所属修订
 	}
 	if json.Unmarshal(d.Form, &form) != nil || form.Revision != d.RevisionID {
 		return per.OriginalSet{}, errSecret
@@ -29,6 +31,20 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 	if one, ok := singleOriginal(card, asset, edition); ok {
 		return one, nil
 	}
+	// 登记表和其他材料按各自槽位单件交付，不复用其他槽位原件。
+	for _, file := range form.Pictures {
+		if file.Category != per.CategoryEntryForm && file.Category != per.CategoryOther {
+			continue
+		}
+		// 只有当前字段仍引用该原件版本时才能打开，旧材料不随槽位残留。
+		value := form.Fields[materialField(file.Category)]
+		if value.Ref != file.ID || value.Edition != file.Edition {
+			continue
+		}
+		if one, ok := singleOriginal(per.OriginalSet{Files: []per.Original{file}}, asset, edition); ok {
+			return one, nil
+		}
+	}
 	return per.OriginalSet{}, errSecret
 }
 
@@ -40,4 +56,33 @@ func singleOriginal(set per.OriginalSet, asset, edition int64) (per.OriginalSet,
 		}
 	}
 	return per.OriginalSet{}, false
+}
+
+// EntryFieldOriginal 当前登记表或其他材料字段引用的原件，无原件时返回假。
+func EntryFieldOriginal(doc *ent.HcmPerDocket, item string) (per.Original, bool) {
+	if doc == nil || len(doc.Form) == 0 || item != "registration" && item != "materials" {
+		return per.Original{}, false
+	}
+	var form struct {
+		Fields   map[string]FormValue    `json:"fields"`   // 字段当前引用
+		Pictures map[string]per.Original `json:"pictures"` // 上传槽位原件
+	}
+	if json.Unmarshal(doc.Form, &form) != nil {
+		return per.Original{}, false
+	}
+	value := form.Fields[item]
+	if value.Ref <= 0 || value.Edition <= 0 {
+		return per.Original{}, false
+	}
+	category := per.CategoryEntryForm
+	if item == "materials" {
+		category = per.CategoryOther
+	}
+	// 只认同类别且与字段引用版本一致的原件。
+	for _, file := range form.Pictures {
+		if file.Category == category && file.ID == value.Ref && file.Edition == value.Edition && file.Secret > 0 {
+			return file, true
+		}
+	}
+	return per.Original{}, false
 }

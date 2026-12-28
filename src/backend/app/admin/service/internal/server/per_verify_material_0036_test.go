@@ -19,7 +19,8 @@ func verifyCatalog0036(items []object) []object {
 	fields := object{"name": []string{"read"}, "phone": []string{"read"}, "identity.kind": []string{"read"},
 		"identity.number": []string{"read"}, "identity.expiry": []string{"read"},
 		"identity.photo": []string{"original"}, "bank.name": []string{"read"}, "bank.number": []string{"read"},
-		"bank.holder": []string{"read"}, "bank.photo": []string{"original"}}
+		"bank.holder": []string{"read"}, "bank.photo": []string{"original"},
+		"registration": []string{"original"}, "materials": []string{"original"}}
 	profile := object{"fields": fields, "states": []string{"VERIFY"}}
 	return append(items, object{"id": "per.verify", "resource": "personnel", "action": "verify", "name": "逐件核验",
 		"objects": items[0]["objects"], "profile": profile})

@@ -220,11 +220,11 @@ func (q EntryReviewCommand) verifyViewProofs(ctx context.Context, tx *ent.Tx, fo
 	return s.verify(ctx, tx, items, form)
 }
 
-// verifyPhoneProofs 手机号只认本命令密封的电话核实说明。
+// verifyPhoneProofs 手机号和无原件材料只认本命令密封的核实说明。
 func (q EntryReviewCommand) verifyPhoneProofs(ctx context.Context, tx *ent.Tx) error {
 	var ids []int64
 	for _, item := range q.Items {
-		if item.ProofKind == "PHONE" {
+		if item.ProofKind == "PHONE" || item.ProofKind == "NOTE" {
 			ids = append(ids, item.Proof)
 		}
 	}

@@ -158,10 +158,19 @@ func (run itemApply) check(actor ReviewActor, state directory.VerifyState) error
 	return rule.Check(actor, run.itemCheck(actor))
 }
 
-// inputValid 手机只带说明，其他项目必须带本次查看凭据。
+// inputValid 手机只带说明，材料按有无原件区分查看凭据或密封说明。
 func (run itemApply) inputValid() bool {
-	if run.in.item == "phone" {
+	switch run.in.item {
+	case "phone":
 		return run.in.note != "" && run.in.readKey == ""
+	case "bank.holder":
+		// 持卡人通过必须向本人核实无印名并写明核实方式，退回仍须逐项说明。
+		return run.in.readKey != "" && (!run.in.pass || run.in.ownerConfirmed && run.in.note != "")
+	case "registration", "materials":
+		if _, ok := data.EntryFieldOriginal(run.work.Doc, run.in.item); ok {
+			return run.in.readKey != ""
+		}
+		return run.in.readKey == "" && run.in.note != ""
 	}
 	return run.in.readKey != ""
 }
@@ -198,7 +207,11 @@ func (run itemApply) decision(state directory.VerifyState, command int64) (data.
 	if run.in.item == "phone" {
 		return run.phoneDecision(d, command)
 	}
-	// 非手机项的例外说明按本命令密封，再按本次查看记录取凭据。
+	// 没有原件的登记表或材料与电话核实一样只留密封说明。
+	if run.materialWithoutFile() {
+		return run.noteDecision(d, command)
+	}
+	// 有原件的材料和其他项目先密封例外说明，再按本次查看记录取凭据。
 	if err := run.sealNote(&d, command); err != nil {
 		return d, err
 	}
@@ -207,6 +220,28 @@ func (run itemApply) decision(state directory.VerifyState, command int64) (data.
 		return d, err
 	}
 	d.Proof, d.ProofKind, d.Asset, d.Edition, d.SourceKey, d.Basis = proof.id, "VIEW", proof.asset, proof.edition, proof.source, proof.basis
+	return d, nil
+}
+
+// materialWithoutFile 登记表和其他材料只在没有当前原件时走密封说明。
+func (run itemApply) materialWithoutFile() bool {
+	if run.in.item != "registration" && run.in.item != "materials" {
+		return false
+	}
+	_, ok := data.EntryFieldOriginal(run.work.Doc, run.in.item)
+	return !ok
+}
+
+// noteDecision 无原件材料项按电话核实方式密封本次人工依据。
+func (run itemApply) noteDecision(d data.EntryItemDecision, command int64) (data.EntryItemDecision, error) {
+	if run.in.note == "" || run.in.readKey != "" {
+		return d, roles.ErrInvalid
+	}
+	ref, err := data.SealEntryReviewNote(run.ctx, run.tx, data.EntryReviewNote{Store: run.access.Store, Doc: run.work.Doc, Command: command, Item: run.in.item, Note: run.in.note})
+	if err != nil {
+		return d, roles.ErrConflict
+	}
+	d.Proof, d.Reason, d.ProofKind = ref, ref, "NOTE"
 	return d, nil
 }
 
@@ -311,7 +346,24 @@ func (run itemApply) resolveProof(state directory.VerifyState) (itemProof, error
 	if field, ok := directory.VerifyPhotoField(run.in.item); ok {
 		return run.mappedProof(route, field, state)
 	}
+	// 登记表和其他材料按当前字段引用的原件版本回查展示记录。
+	if run.in.item == "registration" || run.in.item == "materials" {
+		return run.fieldProof(route)
+	}
 	return run.photoProof(route)
+}
+
+// fieldProof 材料项只认当前字段指向的原件和本次展示记录。
+func (run itemApply) fieldProof(route per.ViewRoute) (itemProof, error) {
+	file, ok := data.EntryFieldOriginal(run.work.Doc, run.in.item)
+	if !ok {
+		return itemProof{}, roles.ErrConflict
+	}
+	id, err := run.access.Proof(run.ctx, run.tx, per.ViewRequest{Route: route, Asset: file.ID, Edition: file.Edition}, run.in.readKey)
+	if err != nil {
+		return itemProof{id: id}, err
+	}
+	return itemProof{id: id, asset: file.ID, edition: file.Edition, source: fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition)}, nil
 }
 
 // mappedProof 照片对照字段按当前比对代次和原件版本回查。
