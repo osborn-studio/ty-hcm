@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	attempt "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -131,11 +132,8 @@ func (t *approvalTicket) rescheduleArrivalPermit() bool {
 // rescheduleDependencies 锁期与新增编制在同批锁内读取，没有新增日则不查空位。
 func (x *workSession) rescheduleDependencies(t *approvalTicket, w *RescheduleWork, day string) error {
 	original := w.Root.Instr.EffectiveDay.Format(time.DateOnly)
-	period, err := dateAffected41(original, day)
-	if err != nil {
-		return err
-	}
-	w.Locks, err = data.ReadDateLocks(x.ctx, x.Tx, w.Root.Doc, data.DateLockQuery{Business: "PER_ENTRY", Period: period, Aliases: t.aliases, At: t.Now})
+	var err error
+	w.Locks, err = t.dateLocks(w.Root, day)
 	if err != nil {
 		return err
 	}
@@ -205,5 +203,28 @@ func (x *workSession) rescheduleArrivalFacts(w *RescheduleWork) error {
 			w.Inspection = row
 		}
 	}
-	return nil
+	return x.excludeExpiredVisit(w)
+}
+
+// excludeExpiredVisit 退回和撤回保留来过的事实，原签署不能再用。
+func (x *workSession) excludeExpiredVisit(w *RescheduleWork) error {
+	if w.Inspection == nil {
+		return nil
+	}
+	d := w.Root.Doc
+	invalid, err := x.Tx.HcmPerArrivalCheck.Query().Where(attempt.TenantID(d.TenantID), attempt.BookID(d.BookID), attempt.CaseID(d.CaseID),
+		attempt.RevisionID(d.RevisionID), attempt.InspectionID(w.Inspection.ID), attempt.State("INVALID")).Exist(x.ctx)
+	if invalid {
+		w.Inspection = nil
+	}
+	return err
+}
+
+// dateLocks 提交和审批使用与原入职执行相同的锁定业务。
+func (t *approvalTicket) dateLocks(root *data.RescheduleRoot, day string) ([]*ent.HcmPerPeriodLock, error) {
+	period, err := dateAffected41(root.Instr.EffectiveDay.Format(time.DateOnly), day)
+	if err != nil {
+		return nil, err
+	}
+	return data.ReadDateLocks(t.ctx, t.Tx, root.Doc, data.DateLockQuery{Business: "ENTRY", Period: period, Aliases: t.aliases, At: t.Now})
 }

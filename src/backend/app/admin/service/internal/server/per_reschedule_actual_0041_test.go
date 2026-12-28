@@ -73,3 +73,26 @@ func TestPER0041DispatchRaceHTTP(t *testing.T) {
 	require.Equal(t, []int{409, 200}, f.compete(t, f.input(1, "date-other"), approvalPath+"change", dispatch))
 	f.checkEntry(t, out)
 }
+
+// TestPER0041ActualReturnHTTP 撤回后须重验，新锁阻止批准及再次占位。
+func TestPER0041ActualReturnHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	perDirect(t, f.fixture, float64(f.x.maker.User.UserID), "arrival")
+	report := f.report42(t, f.x.firstDay, "门店报到")
+	f.signVisit(t, f.reader, report)
+	child := f.reader.call(t, datePath41+"submit", f.input(0, "actual-withdraw"), 200)
+	approvalConfirm(t, f.reader, approvalAction(dateDeskItem41(t, f.x, child), "WITHDRAW"))
+	f.reader.call(t, datePath41+"submit", f.input(0, "stale-visit"), 409)
+	f.signVisit(t, f.reader, report)
+	// 审批中锁定实际日，仍可退回。
+	next := f.reader.call(t, datePath41+"submit", f.input(0, "actual-return"), 200)
+	item := dateDeskItem41(t, f.x, next)
+	arrivalLock44(t, f.x, f.registeredExecution, f.x.firstDay)
+	f.checker.call(t, approvalPath+"preview", approvalAction(item, "APPROVE"), 409)
+	q := approvalAction(item, "RETURN")
+	q["reason"] = "实际日已锁定"
+	approvalConfirm(t, f.checker, q)
+	f.signVisit(t, f.reader, report)
+	f.reader.call(t, datePath41+"submit", f.input(0, "locked-visit"), 409)
+	require.Equal(t, f.before.ID, f.x.db.Client.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(f.x.ctx).RevisionID)
+}

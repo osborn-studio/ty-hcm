@@ -304,6 +304,9 @@ func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
 	if err != nil {
 		return err
 	}
+	if err = t.expireDateVisit(c); err != nil {
+		return err
+	}
 	return t.finishDocket(c)
 }
 

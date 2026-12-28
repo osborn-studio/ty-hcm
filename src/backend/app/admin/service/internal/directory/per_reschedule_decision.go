@@ -16,7 +16,7 @@ import (
 func (t *approvalTicket) advanceDateDocket() error {
 	row := t.owners.docket
 	// 子单阶段只反映自身审批结果，原单日期阶段另行推进。
-	if err := t.moveDocket(row, dateDocketStage(t.Value.State)); err != nil {
+	if err := t.moveDocket(row, t.Value.State); err != nil {
 		return err
 	}
 	switch t.Value.State {
@@ -28,13 +28,20 @@ func (t *approvalTicket) advanceDateDocket() error {
 	return nil
 }
 
-// dateDocketStage 子单办理稿按审批状态收口，不进入原单的到岗或核验节点。
-func dateDocketStage(state string) string {
-	switch state {
-	case "PENDING", "APPROVED", "RETURNED", "WITHDRAWN", "BLOCKED", "VOID":
-		return state
+// expireDateVisit 实际改期退回或撤回只作废该次签署，保留报到和全部查验事实。
+func (t *approvalTicket) expireDateVisit(c *ent.HcmCommand) error {
+	v := t.body.DateVisit
+	if v == nil || !t.dateChild() || (t.Value.State != "RETURNED" && t.Value.State != "WITHDRAWN") {
+		return nil
 	}
-	return state
+	root, err := t.dateRoot()
+	if err != nil {
+		return err
+	}
+	d := root.Doc
+	return t.Tx.HcmPerArrivalCheck.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetRevisionID(d.RevisionID).SetCaseID(d.CaseID).
+		SetTryKey(orgDigest(d.RevisionID, v.Inspection, c.ID)).SetArrivalID(v.Fact).SetInspectionID(v.Inspection).SetEntryExecID(root.Exec.ID).
+		SetChangeRevisionID(t.row.ID).SetEdition(1).SetState("INVALID").SetBlocks([]byte("[]")).SetCommandID(c.ID).SetCreatedAt(t.Now).Exec(t.ctx)
 }
 
 // moveDateRoot 原单日期阶段按当前值条件推进，旧页或并行改期一律冲突。
@@ -181,5 +188,9 @@ func (t *approvalTicket) recheckDateParent() error {
 		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
 		return ErrConflict
 	}
-	return nil
+	locks, err := t.dateLocks(root, t.body.Data.GetArrivalDate())
+	if len(locks) > 0 {
+		return ErrConflict
+	}
+	return dateConflict(err)
 }
