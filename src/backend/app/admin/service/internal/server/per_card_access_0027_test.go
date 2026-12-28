@@ -215,3 +215,19 @@ func TestPER0027BlockedReplacement(t *testing.T) {
 	require.Equal(t, float64(3), next["generation"])
 	c.viewAndAdoptReplaced27(t, next, second)
 }
+
+// TestPER0027QueueBlocksLast 待核读取已发现最后一份授权失效时，无须原人再点确认。
+func TestPER0027QueueBlocksLast(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+	require.Empty(t, c.x.checker.call(t, cardPath27+"reviews", c.read, 200)["items"])
+	id := cardID27(t, item["reviewId"])
+	row := c.x.db.Client.HcmPerReview.GetX(c.x.ctx, id)
+	require.Equal(t, "BLOCKED", row.State)
+	require.Equal(t, int32(2), row.Generation)
+	// 只有新的合格来源可恢复，补权后仍能按当前代次退回。
+	other := c.x.approvalAgent(t, "card_check")
+	next := c.x.cardItem27(t, other, c.read, item)
+	back := object{"reviewId": next["reviewId"], "personId": next["personId"], "generation": next["generation"], "basis": next["basis"], "requestId": rand.Text(), "reason": "退回核实"}
+	require.Equal(t, "RETURNED", other.call(t, cardPath27+"return", back, 200)["state"])
+}

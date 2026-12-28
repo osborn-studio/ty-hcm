@@ -55,29 +55,48 @@ func replacementPool(s *directory.ProfileSession, person int64, row *ent.HcmPerR
 	return repo.cardSources(row, parties), nil
 }
 
-// refreshCardPool 仅新获完整权限的独立核对人可以触发恢复，已有合格来源时不抢单。
+// refreshCardPool 原核对人可触发失权回收，新获完整权限的人可触发恢复。
 func refreshCardPool(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (*ent.HcmPerReview, error) {
 	next, err := replacementPool(s, person, row)
-	if err != nil || !includesChecker(next, s.Operator()) {
+	if err != nil || next == nil {
 		return nil, err
 	}
+	eligible := includesChecker(next, s.Operator())
+	// 只允许失权原人或新合格人触发。仍有旧来源时不打断正在办理的人。
 	if row.State == "PENDING" {
-		active, err := hasActiveCardPool(s, row, next)
-		if err != nil || active {
+		ready, err := staleCardPool(s, row, next, eligible)
+		if err != nil || !ready {
 			return nil, err
 		}
+	} else if !eligible || len(next) == 0 {
+		return nil, nil
 	}
-	// 记录本次换代操作，锁内核验版本保证两个替补并发时只恢复一次。
+	// 写入恢复命令后仍只向新代获权人返回待核信息。
+	if err = recordReplacement(s, person, row, next); err != nil {
+		return nil, err
+	}
+	if !eligible {
+		return nil, nil
+	}
+	return row, nil
+}
+
+// recordReplacement 将换代、派发或受阻与受理记录置于同一事务。
+func recordReplacement(s *directory.ProfileSession, person int64, row *ent.HcmPerReview, next []data.CardSource) error {
 	key := fmt.Sprintf("card:%d:%d:%d", row.ID, row.Generation, row.Version)
 	req := cardRequestIn{session: s, body: key, person: person}.of(key, "PER_CARD_REASSESS")
 	cmd, err := s.Record(req, "PENDING", "ACCEPTED")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err = replaceStalePool(s, person, row, next); err != nil {
-		return nil, err
+		return err
 	}
-	return row, s.FinishCommand(cmd, &cardReassessReply{State: "REASSIGNED"})
+	state := "REASSIGNED"
+	if row.State == "BLOCKED" {
+		state = "BLOCKED"
+	}
+	return s.FinishCommand(cmd, &cardReassessReply{State: state})
 }
 
 // includesChecker 登录身份及绑定都必须属于筛选后的独立来源。
@@ -90,22 +109,27 @@ func includesChecker(next []data.CardSource, o data.EntryOperator) bool {
 	return false
 }
 
-// hasActiveCardPool 只要旧池仍有一个合格来源就不因新人打开列表而打断办理。
-func hasActiveCardPool(s *directory.ProfileSession, row *ent.HcmPerReview, next []data.CardSource) (bool, error) {
+// staleCardPool 只要旧池仍有一个合格来源就不因新人打开列表而打断办理。
+func staleCardPool(s *directory.ProfileSession, row *ent.HcmPerReview, next []data.CardSource, eligible bool) (bool, error) {
 	rows, err := s.Tx().HcmPerTaskPool.Query().Where(pool.TenantID(row.TenantID), pool.BookID(row.BookID),
 		pool.ReviewID(row.ID), pool.Generation(row.Generation), pool.ClosedAtIsNil()).All(s.Context())
 	if err != nil {
 		return false, err
 	}
+	o := s.Operator()
 	for _, old := range rows {
+		if old.ActorKey == o.Person && old.MemberID == int64(o.Actor.MembershipID) && old.BindingID == o.Binding {
+			eligible = true
+		}
+		// 授权范围和代次均未变化的原人仍有办理资格。
 		for _, g := range next {
 			if old.ActorKey == g.Actor && old.MemberID == g.Member && old.BindingID == g.Binding && old.SourceKey == g.Source &&
 				old.BasisDigest == g.Basis && cardPoolPrincipal(old) == g.Principal {
-				return true, nil
+				return false, nil
 			}
 		}
 	}
-	return false, nil
+	return eligible, nil
 }
 
 // replaceStalePool 无人再能接旧代时关闭旧来源、重算下一代摘要。
@@ -126,15 +150,20 @@ func replaceStalePool(s *directory.ProfileSession, person int64, row *ent.HcmPer
 
 // publishReplacement 升代或解除受阻、清空旧证明、下发新来源全部成功才提交。
 func publishReplacement(s *directory.ProfileSession, row *ent.HcmPerReview, next []data.CardSource) error {
+	state := "PENDING"
+	if len(next) == 0 {
+		state = "BLOCKED"
+	}
 	updated, err := s.Tx().HcmPerReview.UpdateOneID(row.ID).Where(rv.TenantID(row.TenantID), rv.BookID(row.BookID),
-		rv.Version(row.Version), rv.State(row.State), rv.DecidedAtIsNil()).SetState("PENDING").SetGeneration(row.Generation).
+		rv.Version(row.Version), rv.State(row.State), rv.DecidedAtIsNil()).SetState(state).SetGeneration(row.Generation).
 		ClearProofID().ClearSourceKey().ClearPhotoState().AddVersion(1).SetUpdatedAt(s.Now()).Save(s.Context())
 	if err != nil {
 		return err
 	}
-	if err = data.IssueCardPool(s.Context(), s.Tx(), updated, next); err != nil {
-		return err
-	}
 	row.State = updated.State
-	return nil
+	// 受阻代没有可用来源，待补权后再下发。
+	if state == "BLOCKED" {
+		return nil
+	}
+	return data.IssueCardPool(s.Context(), s.Tx(), updated, next)
 }
