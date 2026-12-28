@@ -181,7 +181,7 @@ func (t *approvalTicket) endSourceAllowed() bool {
 
 // endTargetAllowed 目标段接收门店及目录对象由服务端反查，发起人须同时获该店授权。
 func (t *approvalTicket) endTargetAllowed(seg *ent.HcmPerSegment) bool {
-	t.endSite = t.workSession.endSiteOf(seg)
+	t.endSite = t.endSiteOf(seg)
 	if t.endSite == nil {
 		return false
 	}
@@ -208,7 +208,7 @@ func (t *approvalTicket) endTargetSite() (*endStoreSite, bool) {
 	if err != nil {
 		return nil, false
 	}
-	t.endSite = t.workSession.endSiteOf(seg)
+	t.endSite = t.endSiteOf(seg)
 	return t.endSite, t.endSite != nil
 }
 
@@ -394,7 +394,7 @@ func (v *termChange) reviewBound(job *ent.HcmPerEmployment, segment *ent.HcmPerS
 
 // endOriginal 当前主职门店或主账已变化即拒绝，复用现有 authority 核对主职组织与主账。
 func (v *termChange) endOriginal(job *ent.HcmPerEmployment, today string) error {
-	primary, err := v.workSession.endPrimary(job.ID, today)
+	primary, err := v.endPrimary(job.ID, today)
 	if err != nil {
 		return err
 	}

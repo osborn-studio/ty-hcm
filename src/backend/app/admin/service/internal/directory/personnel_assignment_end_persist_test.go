@@ -77,7 +77,7 @@ func endBasisFailure45(t *testing.T, ctx context.Context, client *ent.Client, db
 	endEnsure(t, err)
 	tx, err := client.Tx(ctx)
 	endEnsure(t, err)
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	v := endTestChange(ctx, tx, row.SegmentID)
 	endTestError(t, v.closeEndBasis(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), &changeBatch{}), "basis-system-error")
 }
@@ -92,7 +92,7 @@ func endSeatFailure45(t *testing.T, ctx context.Context, client *ent.Client, db 
 	endEnsure(t, err)
 	tx, err := client.Tx(ctx)
 	endEnsure(t, err)
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	v := endTestChange(ctx, tx, *seat.SegmentID)
 	v.end = &endFacts{plan: per.AdditionalEndPlan{Release: []per.SeatPart{{Quota: "q", Unit: 1,
 		Period: orgfacts.Period{From: "2026-12-01", Until: "2026-12-02"}}}}}
