@@ -109,6 +109,7 @@ func (options formalOptions0037) begin0037(t *testing.T, a *approvalEnv, ctx con
 	// 初始化第一家公司的独立职位和号段。
 	x.firstDay, x.position, x.person = x.day, "post1", (formalApplicant0037{}).applicant0037(1)
 	x.companies = map[string]*formalCompany0037{"co1": {post: x.post, position: x.position, prefix: "ST"}}
+	observeFinalImport67(t, x)
 	return x
 }
 
