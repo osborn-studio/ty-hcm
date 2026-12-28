@@ -6,14 +6,12 @@ import (
 	"errors"
 	"time"
 
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
 
 // RecognitionStore 仅在校验当前资料后发图或接收结果。
 type RecognitionStore interface {
-	Review(context.Context, per.PhotoRequest, per.PhotoReview) (per.PhotoConclusion, error)
 	Claim(context.Context, per.PhotoRequest) (per.PhotoLease, error)
 	Photo(context.Context, per.PhotoLease) ([]byte, error)
 	Finish(context.Context, per.PhotoLease, per.Observation) (per.PhotoHint, error)
@@ -175,29 +173,4 @@ func (s *RecognitionService) invoke(ctx context.Context, field per.PhotoField, i
 	if err != nil {
 		o = per.Observation{Unavailable: true}
 	}
-}
-
-// Review 人工核验与引擎开关无关，也不接受请求方自报比对结果。
-func (s *RecognitionService) Review(ctx context.Context, j per.PhotoRequest, d per.PhotoReview) (per.PhotoConclusion, error) {
-	ctx, err := perlog.Begin(ctx, "PERSONNEL")
-	if err != nil || s == nil || s.repo == nil {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	j.Engine = s.config.version()
-	if !j.Valid() {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	// 保存失败不向调用者透出底层资料。
-	c, err := s.repo.Review(ctx, j, d)
-	if err != nil {
-		_ = perlog.Record(ctx, "REFUSED", errRecognition)
-		if errors.Is(err, flow.ErrConflict) {
-			return per.PhotoConclusion{}, flow.ErrConflict
-		}
-		return per.PhotoConclusion{}, errRecognition
-	}
-	if perlog.Record(ctx, "OK", nil) != nil {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	return c, nil
 }

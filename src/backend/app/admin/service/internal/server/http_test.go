@@ -28,6 +28,7 @@ type object = map[string]any
 
 // 同一连接池上替换服务实例，核对持久化数据。
 type fixture struct {
+	auth     *identity.Manager // 与选账 HTTP 共用登录态，供事务内核验测试复核。
 	platform *service.Platform // 供接线用例替换独立的材料夹具。
 	views    *views0015        // 仅测试注入，独立实例的核看替身。
 	db       *localdb.Database

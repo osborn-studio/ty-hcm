@@ -16,7 +16,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/service"
 )
@@ -115,14 +114,12 @@ func (x *formal0037) submitProxy0036(t *testing.T, v *intake0035) {
 	require.Positive(t, signed.ReasonRef)
 }
 
-// TestPER0036FormalProxy 经办本人可以核验，不得审批自己的代录单；未确认也须真实核验七项。
+// TestPER0036FormalProxy 经办本人可以核验，不得审批自己的代录单；未确认也须真实核验十项。
 func TestPER0036FormalProxy(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
 	x.editProxy0036(t, v)
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.reader.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
 	v.view(t, v.checker, sent)

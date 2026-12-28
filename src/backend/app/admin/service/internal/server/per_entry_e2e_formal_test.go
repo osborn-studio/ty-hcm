@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-
-	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/server"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/server"
 )
 
 // e2ePassword 本人激活时提交的合成口令。
@@ -27,6 +27,7 @@ type e2eMode struct {
 
 // e2eCase 一次端到端发起后的原单与本人登录信息。
 type e2eCase struct {
+	mode     string              // 发起时指定的填写方式
 	x        *formal0037         // 已配置的隔离企业和办理人
 	caseID   string              // 原单号
 	revision string              // 当前修订号
@@ -176,16 +177,96 @@ func e2eProxyFill(t *testing.T, _ *e2eCase) {
 	pendingE2E(t, "HR 代录", "b36e", "/admin/v1/enterprise-personnel-verify/proxy/save")
 }
 
-// e2eConfirmProxy 代录后的本人确认等待 b35e 的本人专用入口。
-func e2eConfirmProxy(t *testing.T, _ *e2eCase) {
+// e2eConfirmProxy 代录完成后本人按当前页面核对内容并确认。
+func e2eConfirmProxy(t *testing.T, e *e2eCase) {
 	t.Helper()
-	pendingE2E(t, "代录后本人确认", "b35e", "/admin/v1/my-entry/answer")
+	f := e2eGuest(e.x.fixture)
+	f.token = e.token
+	view := e.selfView(t, f)
+	selfProxyView0035(t, e.x, view)
+	_, reply := confirmMyEntry(t, f, view)
+	require.Equal(t, reply["version"], e.selfView(t, f)["version"])
 }
 
-// e2eVerifyOriginals HR 看原件逐项核验等待 b36v 的核验入口。
-func e2eVerifyOriginals(t *testing.T, _ *e2eCase) {
+// confirmMyEntry 仅携带本人回读的版本和本次确认动作，返回原请求供断网重试。
+func confirmMyEntry(t *testing.T, f *fixture, view object) (object, object) {
 	t.Helper()
-	pendingE2E(t, "HR 看原件逐项核验", "b36v", "/admin/v1/enterprise-personnel-verify/item/verify")
+	q := e2eTarget(view)
+	q["action"] = "CONFIRM"
+	reply := f.call(t, "my-entry/answer", q, 200)
+	require.Equal(t, view["caseId"], reply["caseId"])
+	require.Equal(t, "", reply["state"])
+	return q, reply
+}
+
+// TestPEREntryE2EVerifyHTTP 从 HR 发起到经办人看原件、逐项核验和回读结论。
+func TestPEREntryE2EVerifyHTTP(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	e2eFillSelf(t, &e)
+	e2eVerifyOriginals(t, &e)
+}
+
+// e2eVerifyOriginals 从核验页面取项目代次，每次沿用上一次受理回执的页面版本。
+func e2eVerifyOriginals(t *testing.T, e *e2eCase) {
+	t.Helper()
+	view := e.verification(t, "PENDING")
+	target := view["target"].(object)
+	for _, row := range view["items"].([]any) {
+		item := row.(object)
+		key := item["item"].(string)
+		q := itemRequest36(target, key, int32(item["generation"].(float64)))
+		e.checkOriginal(t, key, q)
+		got := e.x.reader.call(t, verifyPath+"item/verify", q, 200)
+		target = got["target"].(object)
+		require.Equal(t, e.caseID, target["caseId"])
+		require.Equal(t, e.revision, target["revisionId"])
+	}
+	// 每一项均应由本次核验产生人工结论，且最后回读版本须与回执一致。
+	require.Equal(t, target, e.verification(t, "PASSED")["target"])
+}
+
+// verification 单独列出本次本人填写应核的十项，缺项、重复或错误结论均失败。
+func (e *e2eCase) verification(t *testing.T, state string) object {
+	t.Helper()
+	view := e.x.reader.call(t, verifyPath+"read", object{"caseId": e.caseID}, 200)
+	require.Equal(t, "VERIFY", view["stage"])
+	require.Equal(t, e.mode, view["mode"])
+	// 受理时间和人工标记须来自核验后重新读取的页面。
+	var seen []string
+	for _, raw := range view["items"].([]any) {
+		item := raw.(object)
+		seen = append(seen, item["item"].(string))
+		require.Equal(t, state, item["state"], item["item"])
+		if state == "PASSED" {
+			require.Equal(t, true, item["manual"])
+			require.NotEmpty(t, item["decidedAt"])
+		}
+	}
+	require.ElementsMatch(t, []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "identity.expiry",
+		"bank.name", "bank.number", "bank.photo", "bank.holder"}, seen)
+	return view
+}
+
+// checkOriginal 先校验下载内容与本人归单字节一致，再确认已展示并提交当前查阅键。
+func (e *e2eCase) checkOriginal(t *testing.T, key string, q object) {
+	t.Helper()
+	if key == "phone" {
+		q["explanation"] = "已电话核实本人"
+		return
+	}
+	kind := "ID_BOTH"
+	if strings.HasPrefix(key, "bank.") {
+		kind = "BANK_CARD"
+	}
+	// 使用本人归单回执中的原件号和版本，不能借用其他单据。
+	photo := e.photos[kind]
+	o := &originals21{approvalEnv: e.x.approvalEnv, body: photo.body}
+	arg := object{"caseId": e.caseID, "assetId": photo.id, "edition": photo.edition}
+	read := o.view36(t, arg, 200)
+	require.NotEmpty(t, read)
+	o.shown36(t, arg, read, 200)
+	q["readKey"] = read
+	holderDefaults36(q, key)
 }
 
 // e2eNameReview 同名时另一位 HR 核对等待 b45n-finish 的同名任务入口。
@@ -194,10 +275,10 @@ func e2eNameReview(t *testing.T, _ *e2eCase) {
 	pendingE2E(t, "系统查出同名时另一位 HR 核对", "b45n-finish", "/admin/v1/enterprise-personnel/names/tasks|task|original|decide")
 }
 
-// e2eSubmitAndApprove 送审与两级审批的审批原件核看等待 b36v 的正式入口。
+// e2eSubmitAndApprove 同名任务完成后衔接送审及两级审批。
 func e2eSubmitAndApprove(t *testing.T, _ *e2eCase) {
 	t.Helper()
-	pendingE2E(t, "送审与两级审批（审批人先看原件）", "b36v；前置还等 b35e、b45n-finish",
+	pendingE2E(t, "送审与两级审批（审批人先看原件）", "b45n-finish（前置同名核对）",
 		"/admin/v1/enterprise-personnel/approvals/preview|change 与 /admin/v1/enterprise-personnel-verify/original/view|shown")
 }
 
@@ -235,7 +316,7 @@ func e2eReportArrival(t *testing.T, e *e2eCase, version string) object {
 func e2eDispatch(t *testing.T, e *e2eCase) {
 	t.Helper()
 	if e.approved == nil {
-		pendingE2E(t, "送审与审批（正式入职前）", "b36v、b45n-finish", "/admin/v1/enterprise-personnel/approvals/preview|change")
+		pendingE2E(t, "送审与审批（正式入职前）", "b45n-finish", "/admin/v1/enterprise-personnel/approvals/preview|change")
 	}
 	got := approvalConfirm(t, e.x.reader, entryAction(e.approved, "DISPATCH"))
 	if got["execution"] != "APPLIED" {
@@ -289,7 +370,7 @@ func e2eIssue(t *testing.T, x *formal0037, mode e2eMode) e2eCase {
 	if got["state"] != "FILL" || got["login"] != login {
 		t.Fatalf("HR 发起未进入待填写：%v", got)
 	}
-	return e2eCase{caseID: got["caseId"].(string), revision: got["revisionId"].(string), docket: got["docketId"].(string), login: login, day: x.day}
+	return e2eCase{mode: mode.mode, caseID: got["caseId"].(string), revision: got["revisionId"].(string), docket: got["docketId"].(string), login: login, day: x.day}
 }
 
 // e2ePendingUser 由用户管理在真实用户列表中按登录名找到待激活账号。

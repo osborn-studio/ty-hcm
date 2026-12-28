@@ -75,9 +75,9 @@ func backgroundRecognitionCheck(store SecretRepo, engine string, guards ...Recog
 	}, false
 }
 
-// recognitionAction 后台领取、取图、回写与只读回读复用同一守卫。
+// recognitionAction 领取、取图、回写和只读提示均须经过实际身份和资料守卫。
 func recognitionAction(action string) bool {
-	return action == "CLAIM" || action == "PHOTO" || action == "FINISH" || action == "REVIEW"
+	return action == "CLAIM" || action == "PHOTO" || action == "FINISH" || action == "HINT"
 }
 
 // backgroundPermit 只允许当前领取任务在资料仓储读取原件，不开放普通下载。
@@ -135,7 +135,7 @@ func backgroundSessionActor(j per.PhotoRequest, current RecognitionTarget, owner
 
 // prepare 已核项、换版或非当前任务不得领取、取图或写回。
 func (t *recognitionTx) prepare(ctx context.Context, j per.PhotoRequest, action string) bool {
-	return t.matches(j) && t.lockAsset(ctx) && t.permitted(ctx, action)
+	return t.matches(j) && t.lockAsset(ctx) && (action == "HINT" || t.permitted(ctx))
 }
 
 // lockBackground 在持久照片行上取得后台锁，并复核经办与统一审批范围。

@@ -35,6 +35,17 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-activation/issue":  path.Base(admin.OperationPersonnelActivationIssueActivation),
 	"/admin/v1/personnel-activation/consume":           path.Base(admin.OperationPersonnelActivationConsumeActivation),
 	"/admin/v1/enterprise-personnel-activation/result": path.Base(admin.OperationPersonnelActivationReadActivationResult),
+	// 核验入口使用独立方法名，请求正文与身份均不进入日志。
+	"/admin/v1/enterprise-personnel-verify/proxy/switch":    path.Base(admin.OperationPersonnelVerifySwitchEntryProxy),
+	"/admin/v1/enterprise-personnel-verify/proxy/save":      path.Base(admin.OperationPersonnelVerifySaveEntryProxy),
+	"/admin/v1/enterprise-personnel-verify/material/view":   path.Base(admin.OperationPersonnelVerifyViewEntryMaterial),
+	"/admin/v1/enterprise-personnel-verify/material/shown":  path.Base(admin.OperationPersonnelVerifyAckEntryMaterialView),
+	"/admin/v1/enterprise-personnel-verify/item/verify":     path.Base(admin.OperationPersonnelVerifyVerifyEntryItem),
+	"/admin/v1/enterprise-personnel-verify/dispute/resolve": path.Base(admin.OperationPersonnelVerifyResolveEntryDispute),
+	"/admin/v1/enterprise-personnel-verify/proxy/witness":   path.Base(admin.OperationPersonnelVerifyWitnessEntryProxy),
+	"/admin/v1/enterprise-personnel-verify/read":            path.Base(admin.OperationPersonnelVerifyReadEntryVerification),
+	"/admin/v1/enterprise-personnel-verify/original/view":   path.Base(admin.OperationPersonnelVerifyViewApprovalOriginal),
+	"/admin/v1/enterprise-personnel-verify/original/shown":  path.Base(admin.OperationPersonnelVerifyAckApprovalOriginal),
 	// 本人状态独立登记，参数永不进入日志。
 	"/admin/v1/enterprise-personnel-entry/list":   path.Base(admin.OperationPersonnelEntryListMyEntries),
 	"/admin/v1/enterprise-personnel-entry/status": path.Base(admin.OperationPersonnelEntryReadMyEntryStatus),
@@ -121,6 +132,7 @@ var perHTTPActions = map[string]string{
 func isPersonnelHTTP(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-verify/") ||
 		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
 		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
 }

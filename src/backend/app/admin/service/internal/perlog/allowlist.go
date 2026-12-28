@@ -46,6 +46,17 @@ var allowedActions = map[string]struct{}{
 	"AddPersonnelFollowupNote":        {},
 	"ManualCheckPersonnelFollowup":    {},
 	"RecordPersonnelFollowupDelivery": {},
+	// 核验服务的十个独立入口只登记方法名。
+	"SwitchEntryProxy":      {},
+	"SaveEntryProxy":        {},
+	"ViewEntryMaterial":     {},
+	"AckEntryMaterialView":  {},
+	"VerifyEntryItem":       {},
+	"ResolveEntryDispute":   {},
+	"WitnessEntryProxy":     {},
+	"ReadEntryVerification": {},
+	"ViewApprovalOriginal":  {},
+	"AckApprovalOriginal":   {},
 	// 以下 40 项为已注册的人事 RPC 方法名。
 	"ChangePersonnelApproval":   {},
 	"CreatePersonnelDraft":      {},

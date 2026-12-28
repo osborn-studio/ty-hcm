@@ -74,10 +74,6 @@ func (f *scene22) pendingResult56(t *testing.T, l per.PhotoLease) {
 	if _, err := f.repo.Finish(f.ctx, l, per.Observation{Text: "合成姓名甲"}); err == nil {
 		t.Fatal("待核原件仍能采纳")
 	}
-	d := per.PhotoReview{Checked: true, Choice: "PASS", Reason: "合成材料"}
-	if _, err := f.repo.Review(f.ctx, l.Job, d); err == nil {
-		t.Fatal("待核原件仍可核实")
-	}
 }
 
 // TestPER0056ReadCopy 复制必须另核动作和当前合法源用途，不允许跨未决、封闭或未拆清的混件。

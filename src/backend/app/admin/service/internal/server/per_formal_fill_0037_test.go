@@ -13,7 +13,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -104,15 +103,13 @@ func (v *intake0035) readDraft0037(t *testing.T) {
 	v.draft = object{"caseId": fmt.Sprint(v.d.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "version": fmt.Sprint(r.Version)}
 }
 
-// approve0037 旧来源关闭后，七项核实、展示原件和批准缺一不可。
+// approve0037 旧来源关闭后，十项核实、展示原件和批准缺一不可。
 func (x *formal0037) approve0037(t *testing.T, d *ent.HcmPerDocket) (*intake0035, object) {
 	t.Helper()
 	v := x.fill0037(t, d)
 	t.Log("本人已激活、密封、上传和签署")
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
-	t.Log("七项核验完成")
+	v.verifyAllEntries37(t)
+	t.Log("十项核验完成")
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)

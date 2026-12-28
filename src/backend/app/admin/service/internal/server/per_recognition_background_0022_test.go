@@ -492,7 +492,7 @@ func checkManualFallback22(t *testing.T, mode string) {
 	repo, err := v.platform.PersonnelRecognitionRepo(hrCtx, cfg.Version)
 	ensure(t, err)
 	assertManualHint22(t, manualRead22{repo: repo, ctx: hrCtx, v: v, engine: cfg.Version})
-	reviewManual22(t, v, hrCtx, "manual-"+mode)
+	reviewManual22(t, v)
 }
 
 // checkDisabledFallback22 未部署时后台不取图，页面仍回读人工提示并允许人工核实。
@@ -510,7 +510,7 @@ func checkDisabledFallback22(t *testing.T) {
 	repo, err := v.platform.PersonnelRecognitionRepo(hrCtx, "MANUAL")
 	ensure(t, err)
 	assertManualHint22(t, manualRead22{repo: repo, ctx: hrCtx, v: v, engine: "MANUAL"})
-	reviewManual22(t, v, hrCtx, "manual-off")
+	reviewManual22(t, v)
 }
 
 // assertManualRows22 核对七个字段均转人工且不产生密文读数。
@@ -544,14 +544,10 @@ func assertManualHint22(t *testing.T, m manualRead22) {
 }
 
 // reviewManual22 以正式核验服务完成一项人工结论，识别停用或失败不得阻拦。
-func reviewManual22(t *testing.T, v *intake0035, hrCtx context.Context, requestKey string) {
+func reviewManual22(t *testing.T, v *intake0035) {
 	t.Helper()
+	v.verifyField0037(t, per.IDName)
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	svc, err := v.platform.PersonnelRecognition(hrCtx, service.LocalRecognition{})
-	ensure(t, err)
-	j := currentJob22(t, v.d, per.IDName, "MANUAL")
-	_, err = svc.Review(hrCtx, j, per.PhotoReview{RequestKey: requestKey, Choice: "PASS", Checked: true})
-	ensure(t, err)
 	require.Equal(t, 1, v.db.Client.HcmPerReview.Query().CountX(ctx))
 }
 

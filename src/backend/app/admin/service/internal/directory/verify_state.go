@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -142,7 +142,7 @@ func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error 
 	}
 	// 同一项只保留最高代，低代结论不覆盖新代。
 	for _, row := range rows {
-		if row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
+		if !data.CurrentEntryReviewer(d, row) || row.Generation <= 0 || s.Generations[row.ObjectKey] >= row.Generation {
 			continue
 		}
 		s.Results = append(s.Results, conclusion(row))

@@ -15,7 +15,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -24,11 +23,12 @@ import (
 // originals21 从已登录的实际服务取授权和处理人。
 type originals21 struct {
 	*approvalEnv
-	store   data.SecretRepo   // 隔离密钥和同一个连接池。
-	keyRows []data.SecretKey  // 本例合成密钥登记行，供裁剪用途的用例派生密钥簿。
-	d       *ent.HcmPerDocket // 当前登记。
-	file    per.Original      // 最新受控引用。
-	body    []byte            // 随机像素。
+	verifyGrant object            // 合成核验授权回执，用于撤权测试。
+	store       data.SecretRepo   // 隔离密钥和同一个连接池。
+	keyRows     []data.SecretKey  // 本例合成密钥登记行，供裁剪用途的用例派生密钥簿。
+	d           *ent.HcmPerDocket // 当前登记。
+	file        per.Original      // 最新受控引用。
+	body        []byte            // 随机像素。
 }
 
 // Classify 只给本次隔离模式中传入的用途出具保留结论。
@@ -52,16 +52,15 @@ func (o *originals21) scopes(_ context.Context, _ *ent.Tx, links []data.SecretLi
 // realOriginals21 移除 0015 替身，密钥仅在本次用例中随机生成。
 func realOriginals21(t *testing.T) *originals21 {
 	t.Helper()
-	o := &originals21{approvalEnv: approvalAt(t, originalCatalog0015, "4001")}
+	return realOriginalsWith21(t, approvalAt(t, originalCatalog0015, "4001"))
+}
+
+// realOriginalsWith21 同一套真实仓储可接不同合成目录，断言不因目录分叉。
+func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
+	t.Helper()
+	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
-	var k envelope.EnvelopeKeys
-	k.Tenant, k.Version = 1, 1
-	rand.Read(k.SealKey[:])
-	rand.Read(k.MatchKey[:])
-	k.SealCheck, k.MatchCheck = k.Checks()
-	path := vaultFile19(t, []keyRow19{{Item: "ASSET", EnvelopeKeys: k}})
-	keys, err := data.LoadPersonnelKeys(path)
-	ensure(t, err)
+	keys := keysFormal0037(t, "ASSET", "REASON")
 	// 正式提供器一次装齐真实计期、范围和删除互斥，测试不另装 Uses。
 	o.reader.http = server.NewPersonnelHTTP(o.platform, o.db.Client, keys)
 	o.checker.http = o.reader.http

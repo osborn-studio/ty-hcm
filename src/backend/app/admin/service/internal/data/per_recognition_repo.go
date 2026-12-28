@@ -28,7 +28,7 @@ type RecognitionGuard func(context.Context, *ent.Tx, RecognitionAccess) (Recogni
 // RecognitionAccess 守卫按实际动作验证权限，领取不能替代核实权。
 type RecognitionAccess struct {
 	Job    per.PhotoRequest // 被请求版本
-	Action string           // 领取、读取、写回或核实
+	Action string           // 领取、取图、写回或只读提示
 }
 
 // RecognitionTarget 以业务锁内查询为准，依据摘要应绑定相关姓名及待入职日。
@@ -55,6 +55,9 @@ type recognitionTx struct {
 
 // open 任何动作先复核最新业务依赖，缺少守卫就拒绝。
 func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action string) (*recognitionTx, error) {
+	if !recognitionAction(action) {
+		return nil, errSecret
+	}
 	if !j.Valid() || r.Store.DB == nil || r.Store.Keys == nil || r.Guard == nil || r.Store.Keys.tenant != j.Tenant {
 		return nil, errSecret
 	}
@@ -68,8 +71,8 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 	}
 	current, err := r.lockedTarget(ctx, tx, RecognitionAccess{j, action})
 	t := &recognitionTx{tx, current, r.Store}
-	// 已核项只可经核验命令回读，不再领取、取图或写回。
-	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.permitted(ctx, action) {
+	// 已核项只可回读提示，不再领取、取图或写回。
+	if err != nil || !t.prepare(ctx, j, action) {
 		cleanup.Finish(tx.Rollback)
 		return nil, errSecret
 	}
@@ -78,13 +81,17 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 
 // CurrentHint 只读当前照片版和字段的既有提示，复用现有读取不另写查询。
 func (r RecognitionRepo) CurrentHint(ctx context.Context, j per.PhotoRequest) (per.PhotoHint, error) {
-	t, err := r.open(ctx, j, "REVIEW")
+	t, err := r.open(ctx, j, "HINT")
 	if err != nil {
 		return per.PhotoHint{}, errSecret
 	}
 	defer cleanup.Finish(t.Rollback)
 	// 当前版本无结果时沿用照片来源生成人工核对提示。
-	return t.currentHint(ctx)
+	result, err := EntryPhotoResult(ctx, t.Tx, j)
+	if err != nil {
+		return per.PhotoHint{}, err
+	}
+	return per.PhotoHint{Field: j.Field, Source: t.Target.Source(), Result: result}, nil
 }
 
 // lockedTarget 先锁定当前登录账号和任务所属原单。守卫仅在同一事务中复核。
@@ -148,15 +155,12 @@ func (t *recognitionTx) lockAsset(ctx context.Context) bool {
 func (t *recognitionTx) pending(ctx context.Context) bool {
 	j := t.Job
 	exists, err := t.HcmPerReview.Query().Where(v.TenantID(j.Tenant), v.BookID(j.Book), v.RevisionID(j.Revision),
-		v.Kind("FIELD"), v.ObjectKey(string(j.Field)), v.Generation(j.Generation)).Exist(ctx)
+		v.Kind("FIELD"), v.ObjectKeyIn(string(j.Field), reviewItemKey(j.Field)), v.Generation(j.Generation), v.StateNEQ("INVALID")).Exist(ctx)
 	return err == nil && !exists
 }
 
 // permitted 同一业务依据已有读数时即使切换引擎也只能由人工核实。
-func (t *recognitionTx) permitted(ctx context.Context, action string) bool {
-	if action == "REVIEW" {
-		return true
-	}
+func (t *recognitionTx) permitted(ctx context.Context) bool {
 	if !t.pending(ctx) {
 		return false
 	}

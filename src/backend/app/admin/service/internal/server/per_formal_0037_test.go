@@ -256,15 +256,15 @@ func (x *formal0037) seatLimit0037() int64 {
 	return 4
 }
 
-// fillFormal0037 完成正式发单、本人填写和七项核验，保留提交前状态供并发和冻结用例使用。
+// fillFormal0037 完成正式发单、本人填写和十项核验，保留提交前状态供并发和冻结用例使用。
 func (x *formal0037) fillFormal0037(t *testing.T, a formalApplicant0037) *intake0035 {
 	t.Helper()
 	x.prepareApplicant0037(t, a)
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
+	// 并发前记录最后一次电话核实后的原单版本，用来检查败方是否被改写。
+	v.refresh0037(t)
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
 	return v
 }

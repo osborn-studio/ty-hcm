@@ -265,8 +265,9 @@ func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
 	f := x.selfLogin0037(t, v, x.session0037(t, v))
-	selfProxyView0035(t, x, v.selfRead0037(t, f))
-	selfProxyConfirm0035(t, v, f)
+	view := v.selfRead0037(t, f)
+	selfProxyView0035(t, x, view)
+	selfProxyConfirm0035(t, v, f, view)
 	selfProxyEdit0035(t, x, v, f)
 	selfProxyDispute0035(t, v, f)
 }
@@ -284,11 +285,10 @@ func selfProxyView0035(t *testing.T, x *formal0037, view object) {
 }
 
 // selfProxyConfirm0035 确认与重试只追加一份证据。
-func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
+func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture, view object) {
 	t.Helper()
-	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
-	confirmed := f.call(t, "my-entry/answer", confirm, 200)
-	require.Equal(t, "", confirmed["state"])
+	confirm, confirmed := confirmMyEntry(t, f, view)
+	require.Equal(t, confirmed["version"], v.selfRead0037(t, f)["version"])
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
 	retry := f.call(t, "my-entry/answer", confirm, 200)
 	require.Equal(t, confirmed["version"], retry["version"])
@@ -460,12 +460,10 @@ func selfProfileReconfirm0035(t *testing.T, v *intake0035, f *fixture, view obje
 	v.readDraft0037(t)
 }
 
-// selfProfileSubmit0035 七项核验后送审进入审批在审。
+// selfProfileSubmit0035 十项核验后送审进入审批在审。
 func selfProfileSubmit0035(t *testing.T, v *intake0035, f *fixture) {
 	t.Helper()
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	require.Equal(t, "PENDING", sent["state"])
 	v.refresh0037(t)
