@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"maps"
 	"slices"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 
@@ -188,4 +190,31 @@ func (e SelfEntry) IssuedStaff(ctx context.Context, tx *ent.Tx) (string, error) 
 		return "", roles.ErrConflict
 	}
 	return issuedFor(ctx, tx, e.Row)
+}
+
+// EntryDates 同一修订改期时用密封安排的原日，换修订时只取前继单的业务日。
+func (e SelfEntry) EntryDates(ctx context.Context, tx *ent.Tx, sealed string) (string, string, error) {
+	doc := e.Row
+	if doc.EffectiveOn == nil {
+		return "", sealed, nil
+	}
+	day := doc.EffectiveOn.Format(time.DateOnly)
+	if day != sealed {
+		return sealed, day, nil
+	}
+	rev, err := tx.HcmRevision.Get(ctx, doc.RevisionID)
+	if err != nil || rev.PreviousID == nil {
+		return "", day, err
+	}
+	// 跨人、跨账套、其他公司和其他单的历史不参与本人进度。
+	old, err := tx.HcmPerDocket.Query().Where(docket.TenantID(doc.TenantID), docket.BookID(doc.BookID), docket.CaseID(doc.CaseID),
+		docket.SubjectKey(doc.SubjectKey), docket.CompanyKey(doc.CompanyKey), docket.Kind("ENTRY"), docket.RevisionID(*rev.PreviousID)).
+		Select(docket.FieldEffectiveOn).Only(ctx)
+	if ent.IsNotFound(err) {
+		return "", day, nil
+	}
+	if err != nil || old.EffectiveOn == nil || old.EffectiveOn.Format(time.DateOnly) == day {
+		return "", day, err
+	}
+	return old.EffectiveOn.Format(time.DateOnly), day, nil
 }

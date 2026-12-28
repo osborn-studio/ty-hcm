@@ -63,7 +63,11 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		f.Staff, err = e.IssuedStaff(ctx, tx)
 		return f, err
 	}
-	if e.Form.Stage == "CANCELLED" || e.Form.Stage == "TERMINATED" || action == "STATUS" {
+	if e.Form.Stage == "TERMINATED" && action == "DETAIL" {
+		f.ArrivalState, err = e.ArrivalFact(ctx, tx)
+		return f, err
+	}
+	if e.Form.Stage == "CANCELLED" || action == "STATUS" {
 		return f, nil
 	}
 	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
@@ -114,6 +118,10 @@ func (r selfFactsLoad) planValues(store data.SecretRepo, f *EntryFacts) error {
 		return err
 	}
 	f.Offer, err = offerOf(r.ctx, r.tx, r.entry, store)
+	if err != nil {
+		return err
+	}
+	f.PreviousStart, f.Offer.Start, err = r.entry.EntryDates(r.ctx, r.tx, f.Offer.Start)
 	return err
 }
 
