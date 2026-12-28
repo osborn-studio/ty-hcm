@@ -25,7 +25,12 @@ func (r personnelRead) rehireAccess(ctx context.Context, job *ent.HcmPerEmployme
 	if !ok {
 		return nil, nil
 	}
-	// 原店当日必须有完整名册权限，显式收回优先。
+	return r.rehireMatrix(job, seg, v)
+}
+
+// rehireMatrix 原店当日必须有完整名册权限，显式收回优先。
+func (r personnelRead) rehireMatrix(job *ent.HcmPerEmployment, seg *ent.HcmPerSegment, v perstore.FieldVersion) (per.FieldMatrix, error) {
+	key := fmt.Sprint(seg.OrgID)
 	items := personnelItems(r.cat)
 	q := r.q
 	q.Date = seg.ValidFrom.Format(time.DateOnly)

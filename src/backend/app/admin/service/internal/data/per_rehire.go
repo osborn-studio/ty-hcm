@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -119,7 +120,29 @@ func (m *ReissueMaterials) rehireFields(form EntryForm, rows []*ent.HcmPerProfil
 // rehireValues 读取已经通过用途判定的版本，证件种类仅取正式标记绑定。
 func (m *ReissueMaterials) rehireValues(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerProfile) (map[string]string, error) {
 	r := selfSharedRead{entry: SelfEntry{Row: m.Doc}, store: m.Store, ctx: ctx, tx: tx}
+	all, err := m.rehireSecrets(tx, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]string{}
+	for key, secret := range all {
+		if key == "identity.kind" {
+			continue
+		}
+		if out[key], err = r.value(key, secret); err != nil {
+			return nil, err
+		}
+	}
+	// 证件类型只查一次，不在逐项解密时访问数据库。
+	if secret := all["identity.kind"]; secret != nil {
+		out["identity.kind"], err = r.kind(secret)
+	}
+	return out, err
+}
+
+// rehireSecrets 只收集本账套获准且未失效的原件，逐组核对用途与资料种类。
+func (m *ReissueMaterials) rehireSecrets(tx *ent.Tx, rows []*ent.HcmPerProfile) (map[string]*ent.HcmPerSecret, error) {
+	out := map[string]*ent.HcmPerSecret{}
 	for _, p := range rows {
 		if p.SecretID == nil || m.profiles[*p.SecretID] != p.ID || m.uses[*p.SecretID] == nil {
 			continue
@@ -134,14 +157,7 @@ func (m *ReissueMaterials) rehireValues(ctx context.Context, tx *ent.Tx, rows []
 		}
 		targetGuard(tx, u)
 		for _, key := range sharedKeys(p.FieldCode) {
-			value, err := r.value(key, secret)
-			if key == "identity.kind" {
-				value, err = r.kind(secret)
-			}
-			if err != nil {
-				return nil, err
-			}
-			out[key] = value
+			out[key] = secret
 		}
 	}
 	return out, nil
