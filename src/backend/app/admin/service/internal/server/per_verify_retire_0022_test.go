@@ -122,14 +122,19 @@ func (v *intake0035) confirm54(t *testing.T, j per.PhotoRequest) per.PhotoConclu
 	// 只补人工确认，检查数据库保存的当前依据。
 	q["verified"] = true
 	v.reader.call(t, verifyPath+"item/verify", q, 200)
-	row := rows.OnlyX(v.ctx)
+	return v.checkDecision54(t, j, rows.OnlyX(v.ctx))
+}
+
+// checkDecision54 回读人工决定来源及其本代身份。
+func (v *intake0035) checkDecision54(t *testing.T, j per.PhotoRequest, row *ent.HcmPerReview) per.PhotoConclusion {
+	t.Helper()
 	want := "MANUAL"
 	if j.Field == per.IDExpiry {
 		want = "CURRENT"
 	}
 	if row.State != "PASSED" || *row.PhotoState != want || *row.SourceKey != fmt.Sprintf("ASSET/%d/%d", j.Asset, j.Edition) ||
 		row.BasisDigest != j.Basis || row.BindingID != v.d.OwnerBindingID || row.MemberID != v.d.OwnerMember {
-		t.Fatal("本项依据或经办人错误", item)
+		t.Fatal("本项依据或经办人错误", j.Field)
 	}
 	return per.PhotoConclusion{PhotoVersion: j.PhotoVersion, Choice: "PASS"}
 }

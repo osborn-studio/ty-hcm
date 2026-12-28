@@ -55,6 +55,11 @@ func (s *Platform) runVerifyItem(ctx context.Context, w directory.Workflow, q *a
 	if err != nil {
 		return nil, err
 	}
+	return s.submitItem(ctx, w, a, in)
+}
+
+// submitItem 使用同一份登录授权构造核验摘要、进入锁并回读本次受理。
+func (s *Platform) submitItem(ctx context.Context, w directory.Workflow, a directory.EntryOriginalAccess, in itemInput) (*api.EntryVerifyReceipt, error) {
 	summary, err := verifyItemSummary(in, a.Store.Keys)
 	if err != nil {
 		return nil, roles.ErrConflict
@@ -165,6 +170,7 @@ func (run *itemApply) check(actor ReviewActor, state directory.VerifyState) erro
 	if err != nil {
 		return err
 	}
+	// 记录读数来源用于区分人工核对和已完成比对。
 	p.Recognition = reading
 	if _, ok := directory.VerifyPhotoField(run.in.item); ok {
 		run.photoState = "READ"

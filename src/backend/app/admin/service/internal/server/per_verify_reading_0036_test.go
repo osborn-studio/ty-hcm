@@ -18,6 +18,7 @@ func TestPER0036VerifyReading(t *testing.T) {
 				field = per.IDExpiry
 			}
 			j := v.job(t, field)
+			// 使用实际比对记录，不能由请求指定识别结果。
 			v.readForVerify36(t, j, obs, result)
 			withVerifyForm36(t, v.originals21, func() {
 				q := itemRequest36(itemTarget36(t, v.originals21), verifyItemKey37(field), j.Generation)

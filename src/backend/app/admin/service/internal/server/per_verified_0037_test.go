@@ -54,21 +54,10 @@ func (v *intake0035) verifyField0037(t *testing.T, field per.PhotoField) {
 
 // verifyItemKey37 将照片字段映射到逐项核验项目键。
 func verifyItemKey37(field per.PhotoField) string {
-	switch field {
-	case per.IDName:
-		return "name"
-	case per.IDType:
-		return "identity.kind"
-	case per.IDNumber:
-		return "identity.number"
-	case per.IDExpiry:
-		return "identity.expiry"
-	case per.CardBank:
-		return "bank.name"
-	case per.CardNumber:
-		return "bank.number"
-	case per.CardHolder:
-		return "bank.holder"
+	for _, spec := range photoSpec36 {
+		if spec.field == field {
+			return spec.item
+		}
 	}
 	return ""
 }

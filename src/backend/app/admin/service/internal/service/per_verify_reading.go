@@ -19,6 +19,7 @@ func (run itemApply) recognition() (string, error) {
 	if doc.EffectiveOn == nil {
 		return "", roles.ErrConflict
 	}
+	// 依据由锁内现行表单和当前入职日共同生成。
 	j, err := data.CurrentPhoto(doc, field, doc.EffectiveOn.Format(time.DateOnly), "MANUAL")
 	if err != nil || j.Generation != run.in.generation {
 		return "", roles.ErrConflict
@@ -43,6 +44,7 @@ func checkReading(field per.PhotoField, result per.PhotoResult) (string, error) 
 		return "BLURRED", nil
 	case result == per.Unprinted && field == per.CardHolder:
 		return "UNNAMED", nil
+	// 证件有效期有独立的当前及过期结果。
 	case result == per.ExpiredID && field == per.IDExpiry:
 		return "EXPIRED", nil
 	case result == per.Different && field != per.IDExpiry:

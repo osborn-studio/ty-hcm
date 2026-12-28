@@ -62,9 +62,6 @@ func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.Hcm
 		return err
 	}
 	q.apply(selected, rows)
-	if len(selected) == 0 {
-		return nil
-	}
 	return q.currentCards(ctx, tx, selected)
 }
 
@@ -253,13 +250,19 @@ func sourceInFiles(source *string, doc *ent.HcmPerDocket, card bool) bool {
 	if json.Unmarshal(doc.Form, &content) != nil {
 		return false
 	}
+	// 整组卡照和合并证件分别按各自来源查找。
 	if card && len(content.Cards) > 0 {
 		content.Originals.Files = content.Cards
 	} else if card {
 		return content.Card.ID > 0 && *source == fmt.Sprintf("ASSET/%d/%d", content.Card.ID, content.Card.Edition)
 	}
-	for _, file := range content.Originals.Files {
-		if *source == fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition) {
+	return inPhotoFiles(*source, content.Originals.Files)
+}
+
+// inPhotoFiles 版本和编号必须指向同一件原件。
+func inPhotoFiles(source string, files []per.Original) bool {
+	for _, file := range files {
+		if source == fmt.Sprintf("ASSET/%d/%d", file.ID, file.Edition) {
 			return true
 		}
 	}
@@ -274,6 +277,9 @@ func needsEntryReview(doc *ent.HcmPerDocket) bool {
 
 // currentCards 证件已由 0021 单独核对。提交还要批量复查卡照的本单归属和期限，不向审批人交付卡照。
 func (q EntryReviews) currentCards(ctx context.Context, tx *ent.Tx, docs map[int64]*ent.HcmPerDocket) error {
+	if len(docs) == 0 {
+		return nil
+	}
 	if err := q.Store.EntryMaterials(q.Tenant, "NAME", "ID", "CARD", "PHONE", "REASON"); err != nil {
 		return err
 	}

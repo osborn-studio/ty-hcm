@@ -417,20 +417,7 @@ func (q itemCall36) call() object {
 	q.t.Helper()
 	var out object
 	withVerifyForm36(q.t, q.o, func() {
-		req := itemRequest36(itemTarget36(q.t, q.o), q.item, q.generation)
-		if q.asset > 0 {
-			req["readKey"] = viewKeyForAsset36(q.t, q.o, q.asset, q.edition)
-		}
-		if !q.pass {
-			delete(req, "pass")
-			delete(req, "verified")
-		}
-		if q.note != "" {
-			req["explanation"] = q.note
-		}
-		if q.ownerConfirmed {
-			req["ownerConfirmed"] = true
-		}
+		req := q.request()
 		out = q.o.reader.call(q.t, verifyPath+"item/verify", req, 200)
 	})
 	ctx, db := viewer.NewSystemViewerContext(q.t.Context()), q.o.db.Client
@@ -540,4 +527,24 @@ func TestPER0036VerifyItemManual(t *testing.T) {
 	q = itemRequest36(itemTarget36(t, o), "bank.holder", 1)
 	q["readKey"], q["otherOwner"], q["explanation"] = key, true, "已核为他人卡"
 	o.reader.call(t, verifyPath+"item/verify", q, 400)
+}
+
+// request 按本次已展示的原件、逐项判断与说明生成提交请求。
+func (q itemCall36) request() object {
+	req := itemRequest36(itemTarget36(q.t, q.o), q.item, q.generation)
+	if q.asset > 0 {
+		req["readKey"] = viewKeyForAsset36(q.t, q.o, q.asset, q.edition)
+	}
+	// 退回时不带已核实和通过标记。
+	if !q.pass {
+		delete(req, "pass")
+		delete(req, "verified")
+	}
+	if q.note != "" {
+		req["explanation"] = q.note
+	}
+	if q.ownerConfirmed {
+		req["ownerConfirmed"] = true
+	}
+	return req
 }

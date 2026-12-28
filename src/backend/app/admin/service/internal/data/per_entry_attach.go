@@ -50,7 +50,18 @@ func (u EntryUpload) bind(ctx context.Context, tx *ent.Tx, asset UploadedAsset) 
 	if err = u.fieldRef(form, asset); err != nil {
 		return err
 	}
-	raw, err := files.staged(form)
+	return u.finishBind(ctx, tx, doc, entryAttachments{files, form})
+}
+
+// entryAttachments 暂存同一份待签署的引用和上传槽位。
+type entryAttachments struct {
+	files entryPictures              // 当前上传集合
+	form  map[string]json.RawMessage // 原登记
+}
+
+// finishBind 仅在撤用旧件并更新字段后发布新稿。
+func (u EntryUpload) finishBind(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, a entryAttachments) error {
+	raw, err := a.files.staged(a.form)
 	if err != nil {
 		return err
 	}

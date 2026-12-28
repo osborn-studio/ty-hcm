@@ -8,7 +8,7 @@ import (
 	asset "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	sec "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
-	"go-wind-admin/app/admin/service/internal/per"
+
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -128,13 +128,13 @@ func (s entryReviewViewScope) formHasOriginal(form *materialForm, id, edition in
 			return true
 		}
 	}
-	// 登记表和其他材料只认字段仍引用的当前原件版本。
-	for _, file := range form.Content.Pictures {
-		if file.Category != per.CategoryEntryForm && file.Category != per.CategoryOther {
-			continue
-		}
-		value := form.Content.Fields[materialField(file.Category)]
-		if value.Ref == id && value.Edition == edition && file.ID == id && file.Edition == edition {
+	return form.Content.hasMaterial(id, edition)
+}
+
+// hasMaterial 登记表和其他材料只认字段仍引用的当前原件版本。
+func (form FormContent) hasMaterial(id, edition int64) bool {
+	for _, file := range form.Pictures {
+		if file.ID == id && file.Edition == edition && form.currentMaterial(file) {
 			return true
 		}
 	}

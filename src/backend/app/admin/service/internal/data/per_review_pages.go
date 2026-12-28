@@ -21,6 +21,11 @@ func EntryPhotoSet(doc *ent.HcmPerDocket, item string) (per.OriginalSet, error) 
 	if item != "bank.photo" || f.Card.ID <= 0 {
 		return per.OriginalSet{}, ErrViewProof
 	}
+	return f.cardSet()
+}
+
+// cardSet 单张与多张卡照都须由当前主卡领起。
+func (f FormContent) cardSet() (per.OriginalSet, error) {
 	if len(f.Cards) == 0 {
 		f.Cards = []per.Original{f.Card}
 	}
@@ -95,18 +100,13 @@ func (f *viewFrame) pageReceipt(ctx context.Context, key string) (*ent.HcmPerVie
 // completePages 当前集合外的作废记录不影响新件，同一件的多个查看键不能拼接阶段。
 func (f *viewFrame) completePages(rows []*ent.HcmPerViewLog, digests map[int64]string, key string) (*ent.HcmPerViewLog, error) {
 	var selected *ent.HcmPerViewLog
-	seen := map[viewTrace]string{}
 	shown := map[int64]bool{}
-	for _, row := range rows {
+	current := currentPages(rows, digests)
+	if _, err := f.stages(current); err != nil {
+		return nil, ErrViewProof
+	}
+	for _, row := range current {
 		id := *row.AssetID
-		if digests[id] == "" || digests[id] != *row.SetDigest {
-			continue
-		}
-		trace := viewTrace{id, row.ReadKey}
-		if !f.matches(row) || !advanceView(seen[trace], row.Phase) {
-			return nil, ErrViewProof
-		}
-		seen[trace] = row.Phase
 		// 只有实际展示才计数。
 		if row.Phase != "VIEWED" {
 			continue
@@ -120,4 +120,15 @@ func (f *viewFrame) completePages(rows []*ent.HcmPerViewLog, digests map[int64]s
 		return nil, ErrViewProof
 	}
 	return selected, nil
+}
+
+// currentPages 仅参与本版集合的日志需要检查三段顺序。
+func currentPages(rows []*ent.HcmPerViewLog, digests map[int64]string) []*ent.HcmPerViewLog {
+	var current []*ent.HcmPerViewLog
+	for _, row := range rows {
+		if digest := digests[*row.AssetID]; digest != "" && digest == *row.SetDigest {
+			current = append(current, row)
+		}
+	}
+	return current
 }

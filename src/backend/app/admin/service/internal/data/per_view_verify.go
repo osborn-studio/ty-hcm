@@ -13,49 +13,48 @@ func VerifyOriginal(d *ent.HcmPerDocket, asset, edition int64) (per.OriginalSet,
 	if d == nil || len(d.Form) == 0 || asset <= 0 || edition <= 0 {
 		return per.OriginalSet{}, errSecret
 	}
-	var form struct {
-		Originals per.OriginalSet         `json:"originals"` // 身份证及他证必看件
-		Cards     []per.Original          `json:"cards"`     // 同一银行卡的各页
-		Card      per.Original            `json:"card"`      // 单张工资卡原件
-		Pictures  map[string]per.Original `json:"pictures"`  // 登记表和其他材料原件
-		Fields    map[string]FormValue    `json:"fields"`    // 各字段当前受控引用
-		Revision  int64                   `json:"revision"`  // 表单所属修订
-	}
+	var form FormContent
 	if json.Unmarshal(d.Form, &form) != nil || form.Revision != d.RevisionID {
 		return per.OriginalSet{}, errSecret
 	}
 	if one, ok := singleOriginal(form.Originals, asset, edition); ok {
 		return one, nil
 	}
-	// 工资卡在办理稿中是单件，按同一件版要求交付。
+	return form.otherOriginal(asset, edition)
+}
+
+// otherOriginal 工资卡与登记材料分别按当前槽位和字段引用交付。
+func (form FormContent) otherOriginal(asset, edition int64) (per.OriginalSet, error) {
 	card := per.OriginalSet{Files: []per.Original{form.Card}}
 	if len(form.Cards) > 0 {
-		card, err := EntryPhotoSet(d, "bank.photo")
+		var err error
+		card, err = form.cardSet()
 		if err != nil {
 			return per.OriginalSet{}, err
-		}
-		if one, ok := singleOriginal(card, asset, edition); ok {
-			return one, nil
 		}
 	}
 	if one, ok := singleOriginal(card, asset, edition); ok {
 		return one, nil
 	}
-	// 登记表和其他材料按各自槽位单件交付，不复用其他槽位原件。
+	// 材料字段必须仍引用原件当前版本。
 	for _, file := range form.Pictures {
-		if file.Category != per.CategoryEntryForm && file.Category != per.CategoryOther {
-			continue
-		}
-		// 只有当前字段仍引用该原件版本时才能打开，旧材料不随槽位残留。
-		value := form.Fields[materialField(file.Category)]
-		if value.Ref != file.ID || value.Edition != file.Edition {
-			continue
-		}
-		if one, ok := singleOriginal(per.OriginalSet{Files: []per.Original{file}}, asset, edition); ok {
-			return one, nil
+		if file.ID == asset && file.Edition == edition && form.currentMaterial(file) {
+			return singleMaterial(file), nil
 		}
 	}
 	return per.OriginalSet{}, errSecret
+}
+
+// singleMaterial 材料核看始终按一件一键交付。
+func singleMaterial(file per.Original) per.OriginalSet {
+	return per.OriginalSet{Files: []per.Original{file}}
+}
+
+// currentMaterial 只识别登记表和其他材料受控引用。
+func (form FormContent) currentMaterial(file per.Original) bool {
+	name := materialField(file.Category)
+	v := form.Fields[name]
+	return name != "" && v.Ref == file.ID && v.Edition == file.Edition && file.Secret > 0
 }
 
 // singleOriginal 只放行本次点名的一件，其余同集文件不得顺带交付。
@@ -73,10 +72,7 @@ func EntryFieldOriginal(doc *ent.HcmPerDocket, item string) (per.Original, bool)
 	if doc == nil || len(doc.Form) == 0 || item != "registration" && item != "materials" {
 		return per.Original{}, false
 	}
-	var form struct {
-		Fields   map[string]FormValue    `json:"fields"`   // 字段当前引用
-		Pictures map[string]per.Original `json:"pictures"` // 上传槽位原件
-	}
+	var form FormContent
 	if json.Unmarshal(doc.Form, &form) != nil {
 		return per.Original{}, false
 	}
@@ -84,13 +80,9 @@ func EntryFieldOriginal(doc *ent.HcmPerDocket, item string) (per.Original, bool)
 	if value.Ref <= 0 || value.Edition <= 0 {
 		return per.Original{}, false
 	}
-	category := per.CategoryEntryForm
-	if item == "materials" {
-		category = per.CategoryOther
-	}
 	// 只认同类别且与字段引用版本一致的原件。
 	for _, file := range form.Pictures {
-		if file.Category == category && file.ID == value.Ref && file.Edition == value.Edition && file.Secret > 0 {
+		if materialField(file.Category) == item && form.currentMaterial(file) {
 			return file, true
 		}
 	}

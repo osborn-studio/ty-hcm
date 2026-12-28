@@ -158,6 +158,7 @@ func TestPER0036VerifyArrivalScope(t *testing.T) {
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	// 批准后按原单核对同一人的证件与卡照权限。
 	var form data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &form))
 	id := v.checkerID(t)

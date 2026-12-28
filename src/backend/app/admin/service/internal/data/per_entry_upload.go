@@ -64,6 +64,11 @@ func (c FormContent) nextAsset(p UploadPlan) bool {
 		return false
 	}
 	// 其他证件只允许继续按序归单或逐页换版。
+	return nextIdentityAsset(o, p)
+}
+
+// nextIdentityAsset 身份证正反面分别计版，其他证件按资料页计版。
+func nextIdentityAsset(o per.OriginalSet, p UploadPlan) bool {
 	if o.Other {
 		if p.Sequence > int32(len(o.Files)) {
 			return int(p.Sequence) == len(o.Files)+1 && p.Edition == 1
@@ -163,20 +168,25 @@ func (c *FormContent) place(v per.Original, sequence int32) {
 		c.Card = v
 		c.retarget(v.ID, per.CardBank, per.CardNumber, per.CardHolder)
 	case "ID_INFO":
-		if int(sequence) > len(c.Originals.Files) {
-			c.Originals.Files = append(c.Originals.Files, v)
-		} else {
-			c.Originals.Files[sequence-1] = v
-		}
-		// 其余资料页不替代首页的比对位置。
-		if sequence == 1 {
-			c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
-		}
+		c.placeInfo(v, sequence)
 	case "ID_BOTH":
 		c.Originals.Files, c.Originals.Confirmed = []per.Original{v}, true
 		c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
 	default:
 		c.side(v)
+	}
+}
+
+// placeInfo 非居民证件资料页可多页，首份才用于识别。
+func (c *FormContent) placeInfo(v per.Original, sequence int32) {
+	if int(sequence) > len(c.Originals.Files) {
+		c.Originals.Files = append(c.Originals.Files, v)
+	} else {
+		c.Originals.Files[sequence-1] = v
+	}
+	// 其余资料页不替代首页的比对位置。
+	if sequence == 1 {
+		c.retarget(v.ID, per.IDName, per.IDType, per.IDNumber, per.IDExpiry)
 	}
 }
 

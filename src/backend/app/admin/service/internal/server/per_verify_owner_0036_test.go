@@ -48,6 +48,7 @@ func TestPER0036VerifyOwnerLegacy(t *testing.T) {
 	for _, spec := range photoSpec36 {
 		v.db.Client.HcmPerReview.Update().Where(hcmperreview.ObjectKey(spec.item)).SetObjectKey(string(spec.field)).SetState("PASS").SetVerdict("MATCH").ExecX(v.ctx)
 	}
+	// 老单没有受控安排、上传目录与逐项对照表。
 	var raw map[string]json.RawMessage
 	ensure(t, json.Unmarshal(v.d.Form, &raw))
 	for _, k := range []string{"offer", "comparisons", "pictures"} {

@@ -19,6 +19,22 @@ func TestPER0036ForeignCard(t *testing.T) {
 	db, ctx := v.db.Client, v.ctx
 	var input data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &input))
+	rejectForeign36(t, v, input)
+	row := db.HcmPerReview.Query().Where(hcmperreview.RevisionID(v.d.RevisionID)).OnlyX(ctx)
+	d := db.HcmPerDocket.GetX(ctx, v.d.ID)
+	var after data.FormContent
+	ensure(t, json.Unmarshal(d.Form, &after))
+	if row.State != "RETURNED" || row.ReasonRef == nil || row.ObjectKey != "bank.holder" || after.Card != input.Card || after.Originals.Files[0] != input.Originals.Files[0] {
+		t.Fatal("他人卡退回未留证或改写了原件")
+	}
+	// 未补交前仍不能送审。
+	v.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
+}
+
+// rejectForeign36 只允许经办查看并按确认的异人结论退回。
+func rejectForeign36(t *testing.T, v *intake0035, input data.FormContent) {
+	t.Helper()
+	db, ctx := v.db.Client, v.ctx
 	card := input.Card
 	withVerifyForm36(t, v.originals21, func() {
 		// 审批人没有核验职责，证件和原件查看均被拒绝。
@@ -38,13 +54,4 @@ func TestPER0036ForeignCard(t *testing.T) {
 		req["requestId"], req["explanation"] = rand.Text(), "已与本人核对，确属他人卡"
 		v.reader.call(t, verifyPath+"item/verify", req, 200)
 	})
-	row := db.HcmPerReview.Query().Where(hcmperreview.RevisionID(v.d.RevisionID)).OnlyX(ctx)
-	d := db.HcmPerDocket.GetX(ctx, v.d.ID)
-	var after data.FormContent
-	ensure(t, json.Unmarshal(d.Form, &after))
-	if row.State != "RETURNED" || row.ReasonRef == nil || row.ObjectKey != "bank.holder" || after.Card != input.Card || after.Originals.Files[0] != input.Originals.Files[0] {
-		t.Fatal("他人卡退回未留证或改写了原件")
-	}
-	// 未补交前仍不能送审。
-	v.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 409)
 }

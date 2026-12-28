@@ -58,6 +58,7 @@ func changeProof36(t *testing.T, o *originals21, change string) {
 		update.AddVersion(1).ExecX(ctx)
 	case "epoch":
 		update.AddOwnerEpoch(1).ExecX(ctx)
+	// 单独变更有效绑定，账号和自然人保持一致。
 	case "binding":
 		rebindExportReader(t, o.approvalEnv)
 	case "revoke":
