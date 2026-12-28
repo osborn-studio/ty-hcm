@@ -9,7 +9,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
-	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -19,7 +18,7 @@ import (
 func (w Workflow) ListNameTasks(ctx context.Context, q *api.NameTaskQuery) (*api.NameTaskPage, error) {
 	var out *api.NameTaskPage
 	err := w.run(ctx, false, false, func(x *workSession) error {
-		rows, err := x.namePools(q.GetReviewId())
+		rows, err := x.namePoolRows(q.GetReviewId())
 		if err != nil {
 			return err
 		}
@@ -28,21 +27,6 @@ func (w Workflow) ListNameTasks(ctx context.Context, q *api.NameTaskQuery) (*api
 		return err
 	})
 	return out, err
-}
-
-// nameTaskPage 逐行回读任务，缺详情时整页失败而不是静默遗漏。
-func (x *workSession) nameTaskPage(rows []*ent.HcmPerTaskPool) (*api.NameTaskPage, error) {
-	page := &api.NameTaskPage{}
-	for _, row := range rows {
-		t, err := x.nameTask(row)
-		if err != nil {
-			return nil, err
-		}
-		if t != nil {
-			page.Items = append(page.Items, t)
-		}
-	}
-	return page, nil
 }
 
 // GetNameTask 只允许本人任务池内的任务，不能按编号越权读取。
@@ -100,18 +84,40 @@ func (w Workflow) NameReviewFor(ctx context.Context, reviewID, candidate int64) 
 	return out, err
 }
 
-// namePools 同一账号可能被派到同一任务的多条来源，只按评论编号去重。
+// namePools 详情、原件和结论须选用同一份有效来源，不能固定选择失效的首行。
 func (x *workSession) namePools(id int64) ([]*ent.HcmPerTaskPool, error) {
+	if id <= 0 {
+		return nil, roles.ErrForbidden
+	}
+	rows, err := x.namePoolRows(id)
+	if err != nil || len(rows) < 2 {
+		return rows, err
+	}
+	b := nameQueue{workSession: x}
+	if err = b.load(rows); err != nil {
+		return nil, err
+	}
+	// 同审多来源按原派发顺序取第一份仍能独立覆盖全组的资格。
+	for _, row := range rows {
+		if b.visibleTask(row) != nil {
+			return []*ent.HcmPerTaskPool{row}, nil
+		}
+	}
+	return nil, roles.ErrForbidden
+}
+
+// namePoolRows 只取本人待核池。多来源必须在重验后才能去重。
+func (x *workSession) namePoolRows(id int64) ([]*ent.HcmPerTaskPool, error) {
 	a := x.Actor
 	q := x.Tx.HcmPerTaskPool.Query().Where(pool.TenantID(int64(a.TenantID)), pool.BookID(a.BookID),
-		pool.MemberID(int64(a.MembershipID)), pool.ClosedAtIsNil())
+		pool.MemberID(int64(a.MembershipID)), pool.ReviewIDNotNil(), pool.TaskIDIsNil(), pool.PrincipalKeyIsNil(), pool.ClosedAtIsNil())
 	if id > 0 {
 		q.Where(pool.ReviewID(id))
 	}
 	return q.Order(ent.Asc(pool.FieldReviewID, pool.FieldID)).All(x.ctx)
 }
 
-// nameTask 回读整组候选和当前结论，只暴露必要识别项。
+// nameTask 详情与结论仅回读本任务对应的一人。
 func (x *workSession) nameTask(p *ent.HcmPerTaskPool) (*api.NameTask, error) {
 	if p.ReviewID == nil {
 		return nil, nil
@@ -125,21 +131,14 @@ func (x *workSession) nameTask(p *ent.HcmPerTaskPool) (*api.NameTask, error) {
 	if err != nil || d == nil {
 		return nil, roles.ErrConflict
 	}
-	group, err := x.nameGroupRows(r)
+	if r.CandidateID == nil {
+		return nil, roles.ErrConflict
+	}
+	v, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(r.TenantID), person.ID(*r.CandidateID)).Only(x.ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := newNameTask(r, d)
-	if r.CandidateID == nil {
-		return out, nil
-	}
-	return out, x.fillNameCandidates(out, r, group)
-}
-
-// nameGroupRows 取当前代仍有效的整组候选行。
-func (x *workSession) nameGroupRows(r *ent.HcmPerReview) ([]*ent.HcmPerReview, error) {
-	return x.Tx.HcmPerReview.Query().Where(review.TenantID(r.TenantID), review.BookID(r.BookID), review.RevisionID(r.RevisionID),
-		review.Kind("NAME"), review.SetDigest(*r.SetDigest), review.StateNEQ("INVALID")).Order(ent.Asc(review.FieldCandidateID)).All(x.ctx)
+	return projectNameTask(r, d, v), nil
 }
 
 // newNameTask 只暴露任务定位、当前代次、状态和候选编号。
@@ -148,23 +147,11 @@ func newNameTask(r *ent.HcmPerReview, d *ent.HcmPerDocket) *api.NameTask {
 		State: r.State, Version: r.Version, CandidateId: derefID(r.CandidateID), Verdict: derefString(r.Verdict)}
 }
 
-// fillNameCandidates 按冻结行补候选展示名、工号和版本。
-func (x *workSession) fillNameCandidates(out *api.NameTask, r *ent.HcmPerReview, group []*ent.HcmPerReview) error {
-	var ids []int64
-	for _, g := range group {
-		if g.CandidateID != nil {
-			ids = append(ids, *g.CandidateID)
-		}
-	}
-	// 人员只按冻结候选 ID 排序读取，不能用页面传入候选。
-	people, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(r.TenantID), person.IDIn(ids...)).Order(ent.Asc(person.FieldID)).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	for _, v := range people {
-		out.Candidates = append(out.Candidates, &api.NameCandidate{CandidateId: v.ID, Version: v.Version, DisplayName: v.DisplayName, PersonNo: v.PersonNo})
-	}
-	return nil
+// projectNameTask 整组信息仅用于后台核权，投影只含本任务的候选。
+func projectNameTask(r *ent.HcmPerReview, d *ent.HcmPerDocket, v *ent.HcmPerPerson) *api.NameTask {
+	out := newNameTask(r, d)
+	out.Candidates = []*api.NameCandidate{{CandidateId: v.ID, Version: v.Version, DisplayName: v.DisplayName, PersonNo: v.PersonNo}}
+	return out
 }
 
 // nameTaskFiles 只在详情按本任务候选复验当前代、完整权限和资料用途。

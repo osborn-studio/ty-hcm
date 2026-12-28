@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	x "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
@@ -47,13 +48,18 @@ func (k EntryTransfer) transferDraft(ctx context.Context, tx *ent.Tx, row *ent.H
 	if !issue.subjectMatches(v) {
 		return roles.ErrConflict
 	}
-	// 同一门店来源稿与新登记也相符，不改原修订作用对象。
-	issue.Registration.Subject = k.Original.Subject
-	if issue.subjectMatches(v) {
+	// 来源稿始终保留门店主体，直接稿在员工主体变化时按旧登记换版。
+	if sourcedRevision(v) || *v.SubjectKey == k.Original.Subject {
 		return nil
 	}
-	return tx.HcmRevision.UpdateOne(v).Where(r.Version(v.Version), r.ApprovalState("DRAFT"), r.SubjectKey(k.PreviousSubject)).
+	return tx.HcmRevision.UpdateOne(v).Where(r.Version(v.Version), r.ApprovalState("DRAFT")).
 		SetSubjectKey(k.Original.Subject).SetUpdatedAt(k.Original.At).AddVersion(1).Exec(ctx)
+}
+
+// sourcedRevision 只有载荷明确登记门店的来源稿才固定使用门店主体。
+func sourcedRevision(v *ent.HcmRevision) bool {
+	var source struct{ Store string }
+	return json.Unmarshal(v.Payload, &source) == nil && source.Store != ""
 }
 
 // transferWriter 按已建立的受限入口重新计算填写人，代录保持原经办的绑定。

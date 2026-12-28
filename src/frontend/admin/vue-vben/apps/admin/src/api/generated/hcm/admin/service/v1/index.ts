@@ -3567,85 +3567,153 @@ export type hcmservicev1_PersonalScope = {
   until: string | undefined;
 };
 
-// 正式日名册依据每日有效关系按人归并。
-export interface PersonnelDaily {
-  ListDaily(
-    request: hcmservicev1_DailyRosterRequest,
-  ): Promise<hcmservicev1_DailyRosterReply>;
-  DetailDaily(
-    request: hcmservicev1_DailyRosterRequest,
-  ): Promise<hcmservicev1_DailyRosterReply>;
-  ExportDaily(
-    request: hcmservicev1_DailyRosterRequest,
-  ): Promise<hcmservicev1_PersonnelExportReply>;
+// 同名核对由被派到的 HR 在本人待办内办理。
+export interface NameReview {
+  ListNameTasks(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTaskPage>;
+  GetNameTask(
+    request: hcmservicev1_NameTaskQuery,
+  ): Promise<hcmservicev1_NameTask>;
+  ReadNameOriginal(
+    request: hcmservicev1_NameOriginalQuery,
+  ): Promise<hcmservicev1_NameOriginal>;
+  DecideNameTask(
+    request: hcmservicev1_NameDecision,
+  ): Promise<hcmservicev1_NameDecisionReply>;
 }
 
-export function createPersonnelDailyClient(
+export function createNameReviewClient(
   transport: ClientTransport,
-): PersonnelDaily {
+): NameReview {
   return {
-    ListDaily(request) {
-      const path = `/admin/v1/enterprise-personnel-daily/list`;
+    ListNameTasks(request) {
+      const path = `/admin/v1/enterprise-personnel/names/tasks`;
       const body = JSON.stringify(request);
       return transport.unary(path, 'POST', body, {
-        service: 'PersonnelDaily',
-        method: 'ListDaily',
-      }) as Promise<hcmservicev1_DailyRosterReply>;
+        service: 'NameReview',
+        method: 'ListNameTasks',
+      }) as Promise<hcmservicev1_NameTaskPage>;
     },
-    DetailDaily(request) {
-      const path = `/admin/v1/enterprise-personnel-daily/detail`;
+    GetNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/task`;
       const body = JSON.stringify(request);
       return transport.unary(path, 'POST', body, {
-        service: 'PersonnelDaily',
-        method: 'DetailDaily',
-      }) as Promise<hcmservicev1_DailyRosterReply>;
+        service: 'NameReview',
+        method: 'GetNameTask',
+      }) as Promise<hcmservicev1_NameTask>;
     },
-    ExportDaily(request) {
-      const path = `/admin/v1/enterprise-personnel-daily/export`;
+    ReadNameOriginal(request) {
+      const path = `/admin/v1/enterprise-personnel/names/original`;
       const body = JSON.stringify(request);
       return transport.unary(path, 'POST', body, {
-        service: 'PersonnelDaily',
-        method: 'ExportDaily',
-      }) as Promise<hcmservicev1_PersonnelExportReply>;
+        service: 'NameReview',
+        method: 'ReadNameOriginal',
+      }) as Promise<hcmservicev1_NameOriginal>;
+    },
+    DecideNameTask(request) {
+      const path = `/admin/v1/enterprise-personnel/names/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'NameReview',
+        method: 'DecideNameTask',
+      }) as Promise<hcmservicev1_NameDecisionReply>;
     },
   };
 }
-// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
-export type hcmservicev1_DailyRosterRequest = {
-  day: string | undefined;
-  descending: boolean | undefined;
-  fields: string[] | undefined;
-  filters: { [key: string]: string } | undefined;
-  key: string | undefined;
-  orderBy: string | undefined;
-  page: number | undefined;
+// NameTaskQuery 查询本人待办或指定任务。
+export type hcmservicev1_NameTaskQuery = {
+  reviewId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type hcmservicev1_NameTaskPage = {
+  items: hcmservicev1_NameTask[] | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type hcmservicev1_NameTask = {
+  candidateId: string | undefined;
+  candidates: hcmservicev1_NameCandidate[] | undefined;
+  caseId: string | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: hcmservicev1_NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  roster: hcmservicev1_NameRosterDetail | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type hcmservicev1_NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type hcmservicev1_NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+export type hcmservicev1_NameRosterDetail = {
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  comparison: string | undefined;
+  // 仅当前候选的实际雇佣。
+  history: hcmservicev1_NameEmployment[] | undefined;
+  // ENTRY 或 REVIEW。
+  source: string | undefined;
+  // 旧档原单修订，本次来源取任务修订。
+  sourceRevision: string | undefined;
+};
+
+// NameEmployment 不包含工资、账户或证件内容。
+export type hcmservicev1_NameEmployment = {
+  // 雇佣号。
+  employmentNo: string | undefined;
+  // 有效起日。
+  validFrom: string | undefined;
+  // 有效止日，空表示未登记。
+  validUntil: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type hcmservicev1_NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type hcmservicev1_NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type hcmservicev1_NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
   requestId: string | undefined;
-  search: string | undefined;
-  size: number | undefined;
-  snapshot: string | undefined;
-  tab: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
 };
 
-// 导出后仅凭原受理号继续进度和下载。
-export type hcmservicev1_DailyRosterReply = {
-  fte: string | undefined;
-  items: hcmservicev1_DailyRosterLine[] | undefined;
-  jobs: number | undefined;
-  page: number | undefined;
-  reset: boolean | undefined;
-  segments: number | undefined;
-  snapshot: string | undefined;
-  total: number | undefined;
-};
-
-// 没有权限的字段不提供键。
-export type hcmservicev1_DailyRosterLine = {
-  fields: { [key: string]: string } | undefined;
-  key: string | undefined;
-  multiple: boolean | undefined;
-  progress: string | undefined;
-  reentering: boolean | undefined;
-  support: string[] | undefined;
+// NameDecisionReply 回读竞争后的任务状态。
+export type hcmservicev1_NameDecisionReply = {
+  task: hcmservicev1_NameTask | undefined;
 };
 
 // 当面激活：用户管理发行、本人设密、用户管理回查结果。
@@ -3728,6 +3796,87 @@ export type hcmservicev1_ActivationResultReply = {
   issueNo: string | undefined;
   status: string | undefined;
   usedAt: string | undefined;
+};
+
+// 正式日名册依据每日有效关系按人归并。
+export interface PersonnelDaily {
+  ListDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  DetailDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_DailyRosterReply>;
+  ExportDaily(
+    request: hcmservicev1_DailyRosterRequest,
+  ): Promise<hcmservicev1_PersonnelExportReply>;
+}
+
+export function createPersonnelDailyClient(
+  transport: ClientTransport,
+): PersonnelDaily {
+  return {
+    ListDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ListDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    DetailDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'DetailDaily',
+      }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    ExportDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/export`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'ExportDaily',
+      }) as Promise<hcmservicev1_PersonnelExportReply>;
+    },
+  };
+}
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type hcmservicev1_DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
+// 导出后仅凭原受理号继续进度和下载。
+export type hcmservicev1_DailyRosterReply = {
+  fte: string | undefined;
+  items: hcmservicev1_DailyRosterLine[] | undefined;
+  jobs: number | undefined;
+  page: number | undefined;
+  reset: boolean | undefined;
+  segments: number | undefined;
+  snapshot: string | undefined;
+  total: number | undefined;
+};
+
+// 没有权限的字段不提供键。
+export type hcmservicev1_DailyRosterLine = {
+  fields: { [key: string]: string } | undefined;
+  key: string | undefined;
+  multiple: boolean | undefined;
+  progress: string | undefined;
+  reentering: boolean | undefined;
+  support: string[] | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
@@ -4089,6 +4238,7 @@ export type hcmservicev1_IntakeLine = {
   needSupervisor: boolean | undefined;
   row: number | undefined;
   shortage: boolean | undefined;
+  state: string | undefined;
 };
 
 // 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
@@ -4256,6 +4406,141 @@ export type hcmservicev1_OpeningReply = {
   groupId: string | undefined;
   snapshot: string | undefined;
   state: string | undefined;
+};
+
+// 在职共用资料的独立管理端入口。
+export interface PersonnelProfile {
+  ReadProfileBasis(
+    request: hcmservicev1_ProfileBasisRequest,
+  ): Promise<hcmservicev1_ProfileBasisReply>;
+  ChangeProfilePhone(
+    request: hcmservicev1_ProfilePhoneRequest,
+  ): Promise<hcmservicev1_ProfilePhoneReply>;
+  ChangeProfileIdentity(
+    request: hcmservicev1_ProfileIdentityRequest,
+  ): Promise<hcmservicev1_ProfileIdentityReply>;
+  ReadProfileCurrent(
+    request: hcmservicev1_ProfileCurrentRequest,
+  ): Promise<hcmservicev1_ProfileCurrentReply>;
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+    ReadProfileBasis(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/basis`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileBasis',
+      }) as Promise<hcmservicev1_ProfileBasisReply>;
+    },
+    ChangeProfilePhone(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/phone`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfilePhone',
+      }) as Promise<hcmservicev1_ProfilePhoneReply>;
+    },
+    ChangeProfileIdentity(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/identity`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ChangeProfileIdentity',
+      }) as Promise<hcmservicev1_ProfileIdentityReply>;
+    },
+    ReadProfileCurrent(request) {
+      const path = `/admin/v1/enterprise-personnel-profile/current`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelProfile',
+        method: 'ReadProfileCurrent',
+      }) as Promise<hcmservicev1_ProfileCurrentReply>;
+    },
+  };
+}
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type hcmservicev1_ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type hcmservicev1_ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type hcmservicev1_ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type hcmservicev1_ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+export type hcmservicev1_ProfileIdentityRequest = {
+  basis: string | undefined;
+  expiry: string | undefined;
+  expiryNote: string | undefined;
+  extension: string | undefined;
+  field: string | undefined;
+  kind: string | undefined;
+  personId: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  value: string | undefined;
+};
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+export type hcmservicev1_ProfileIdentityReply = {
+  caseId: string | undefined;
+  generation: number | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 按人员与业务日查询现行资料。
+export type hcmservicev1_ProfileCurrentRequest = {
+  date: string | undefined;
+  personId: string | undefined;
+};
+
+// 现行资料只列出该业务日有效的版本。
+export type hcmservicev1_ProfileCurrentReply = {
+  date: string | undefined;
+  items: hcmservicev1_ProfileCurrentItem[] | undefined;
+  personId: string | undefined;
+};
+
+// 单项资料版本及来源，不返回密文或原文。
+export type hcmservicev1_ProfileCurrentItem = {
+  activeFrom: string | undefined;
+  activeUntil: string | undefined;
+  commandId: string | undefined;
+  edition: string | undefined;
+  field: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  revisionId: string | undefined;
 };
 
 // 档案双向核对独立于已停用的纠错来源。
@@ -4450,6 +4735,7 @@ export class ApiClient {
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
   private _hcmPlatform?: HcmPlatform;
+  private _nameReview?: NameReview;
   private _personnelActivation?: PersonnelActivation;
   private _personnelDaily?: PersonnelDaily;
   private _personnelEntry?: PersonnelEntry;
@@ -4458,6 +4744,7 @@ export class ApiClient {
   private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
   private _personnelStewards?: PersonnelStewards;
@@ -4500,10 +4787,16 @@ export class ApiClient {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
-  get personnelDaily(): PersonnelDaily {
-    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
+  get nameReview(): NameReview {
+    return this._nameReview ??= createNameReviewClient(this._transport);
+  }
+
   get personnelActivation(): PersonnelActivation {
     return this._personnelActivation ??= createPersonnelActivationClient(this._transport);
+  }
+
+  get personnelDaily(): PersonnelDaily {
+    return this._personnelDaily ??= createPersonnelDailyClient(this._transport);
   }
 
   get personnelEntry(): PersonnelEntry {
@@ -4516,6 +4809,8 @@ export class ApiClient {
 
   get personnelIntake(): PersonnelIntake {
     return this._personnelIntake ??= createPersonnelIntakeClient(this._transport);
+  }
+
   get personnelIssue(): PersonnelIssue {
     return this._personnelIssue ??= createPersonnelIssueClient(this._transport);
   }
@@ -4526,6 +4821,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {

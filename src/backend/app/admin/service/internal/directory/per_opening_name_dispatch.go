@@ -67,7 +67,7 @@ func (x *workSession) openingNameGrant(in data.NameSourceInput, r per.ViewRoute)
 	}
 	// 复用共用核对入口的全组门店及单一授权判断。
 	t, err := dispatchTicket(x.ctx, x.Tx, x, data.NameDispatch{Docket: in.Docket, Set: q.Command.Set, At: x.Now})
-	if err != nil || t.row.ApprovalState != "PENDING" || t.record.CurrentNo != t.row.RevisionNo || t.openingNameDay() != nil {
+	if err != nil || !(openingNameAdapter{}).openingQueueScope(t) {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
 	return t.nameGrant(q, r)
@@ -95,4 +95,10 @@ func DispatchOpeningNameReviewers(ctx context.Context, tx *ent.Tx, in data.NameD
 		return nil, err
 	}
 	return dispatchSources(ctx, tx, t, in)
+}
+
+// openingQueueScope 列表与逐件核权使用同一待办状态、当日和当前版约束。
+func (openingNameAdapter) openingQueueScope(t *approvalTicket) bool {
+	d := t.owners.docket
+	return d.Kind == "REVIEW" && d.Stage == "REVIEW" && t.row.ApprovalState == "PENDING" && t.record.CurrentNo == t.row.RevisionNo && t.openingNameDay() == nil
 }

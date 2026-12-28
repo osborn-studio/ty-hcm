@@ -67,7 +67,12 @@ func NameSourceForReview(ctx context.Context, db *ent.Client, r *ent.HcmPerRevie
 	return selectNameSource(rows)
 }
 
-// selectNameSource 只在已注册类别的原单中选唯一一张，歧义或缺失都拒绝。
+// SelectNameSource 只在已注册类别的原单中选唯一一张，歧义或缺失都拒绝。
+func SelectNameSource(rows []*ent.HcmPerDocket) (NameSource, *ent.HcmPerDocket, error) {
+	return selectNameSource(rows)
+}
+
+// selectNameSource 单行、批量和变更刷新共用相同的注册表和冲突判断。
 func selectNameSource(rows []*ent.HcmPerDocket) (NameSource, *ent.HcmPerDocket, error) {
 	var src NameSource
 	var out *ent.HcmPerDocket

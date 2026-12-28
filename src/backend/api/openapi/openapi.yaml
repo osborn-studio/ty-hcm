@@ -908,6 +908,102 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/basis:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadProfileBasis
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileBasisRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileBasisReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/current:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ReadProfileCurrent
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileCurrentRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileCurrentReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/identity:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ChangeProfileIdentity
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfileIdentityRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfileIdentityReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-profile/phone:
+        post:
+            tags:
+                - PersonnelProfile
+            operationId: PersonnelProfile_ChangeProfilePhone
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProfilePhoneRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProfilePhoneReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-records/identity:
         post:
             tags:
@@ -1691,6 +1787,102 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PersonnelMatchReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/decide:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_DecideNameTask
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameDecision'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameDecisionReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/original:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_ReadNameOriginal
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameOriginalQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameOriginal'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/task:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_GetNameTask
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameTaskQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameTask'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/names/tasks:
+        post:
+            tags:
+                - NameReview
+            operationId: NameReview_ListNameTasks
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/NameTaskQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/NameTaskPage'
                 default:
                     description: Default error response
                     content:
@@ -4935,6 +5127,154 @@ components:
                 accessState:
                     type: string
             description: 仅返回本人访问状态，不含审批、查重、经办或其他人事资料。
+        NameCandidate:
+            type: object
+            properties:
+                candidateId:
+                    type: string
+                version:
+                    type: string
+                displayName:
+                    type: string
+                personNo:
+                    type: string
+            description: 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+        NameDecision:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                expected:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                candidateId:
+                    type: string
+                verdict:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+            description: NameDecision 提交一次当面核对结论，expected 为任务版本。
+        NameDecisionReply:
+            type: object
+            properties:
+                task:
+                    $ref: '#/components/schemas/NameTask'
+            description: NameDecisionReply 回读竞争后的任务状态。
+        NameEmployment:
+            type: object
+            properties:
+                employmentNo:
+                    type: string
+                    description: 雇佣号。
+                validFrom:
+                    type: string
+                    description: 有效起日。
+                validUntil:
+                    type: string
+                    description: 有效止日，空表示未登记。
+            description: NameEmployment 不包含工资、账户或证件内容。
+        NameOriginal:
+            type: object
+            properties:
+                content:
+                    type: string
+                    format: bytes
+                readKey:
+                    type: string
+            description: NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+        NameOriginalQuery:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                candidateId:
+                    type: string
+                assetId:
+                    type: string
+            description: NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+        NameOriginalRef:
+            type: object
+            properties:
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+                candidate:
+                    type: boolean
+                    description: true 为本任务候选的独立副本，false 为本单本人新证。
+            description: NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+        NameRosterDetail:
+            type: object
+            properties:
+                source:
+                    type: string
+                    description: ENTRY 或 REVIEW。
+                sourceRevision:
+                    type: string
+                    description: 旧档原单修订，本次来源取任务修订。
+                comparison:
+                    type: string
+                    description: SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+                history:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameEmployment'
+                    description: 仅当前候选的实际雇佣。
+            description: NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+        NameTask:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                candidateId:
+                    type: string
+                verdict:
+                    type: string
+                version:
+                    type: string
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameCandidate'
+                originals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameOriginalRef'
+                    description: 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+                roster:
+                    allOf:
+                        - $ref: '#/components/schemas/NameRosterDetail'
+                    description: 仅当前候选的无照片核证详情，列表不返回。
+            description: NameTask 一次待核候选及其当前结论。
+        NameTaskPage:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/NameTask'
+            description: NameTaskPage 仅返回当前账号有资格的待办。
+        NameTaskQuery:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+            description: NameTaskQuery 查询本人待办或指定任务。
         OpeningReply:
             type: object
             properties:
@@ -6347,6 +6687,136 @@ components:
                     type: string
                     description: 只有唯一且获准的管理账套可以返回名称。
             description: 当前登录成员。角色编码只用于展示。
+        ProfileBasisReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+                basis:
+                    type: string
+            description: 范围摘要包含全部工作、现值版本和当前授权依据。
+        ProfileBasisRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                field:
+                    type: string
+            description: 预取只指定当前人员和字段，企业账套从会话取得。
+        ProfileCurrentItem:
+            type: object
+            properties:
+                field:
+                    type: string
+                masked:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+                revisionId:
+                    type: string
+                commandId:
+                    type: string
+                activeFrom:
+                    type: string
+                activeUntil:
+                    type: string
+            description: 单项资料版本及来源，不返回密文或原文。
+        ProfileCurrentReply:
+            type: object
+            properties:
+                personId:
+                    type: string
+                date:
+                    type: string
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ProfileCurrentItem'
+            description: 现行资料只列出该业务日有效的版本。
+        ProfileCurrentRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                date:
+                    type: string
+            description: 按人员与业务日查询现行资料。
+        ProfileIdentityReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+            description: 提交回执只返回审批定位，不含姓名或证件原文。
+        ProfileIdentityRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                field:
+                    type: string
+                kind:
+                    type: string
+                value:
+                    type: string
+                reason:
+                    type: string
+                proof:
+                    type: string
+                    format: bytes
+                extension:
+                    type: string
+                expiry:
+                    type: string
+                expiryNote:
+                    type: string
+            description: 姓名和证件更正只发起独立审批，不直接改现值。
+        ProfilePhoneReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                masked:
+                    type: string
+                profileId:
+                    type: string
+                edition:
+                    type: string
+            description: 手机号回执不返回完整号码或原因。
+        ProfilePhoneRequest:
+            type: object
+            properties:
+                personId:
+                    type: string
+                requestId:
+                    type: string
+                basis:
+                    type: string
+                region:
+                    type: string
+                phone:
+                    type: string
+                reason:
+                    type: string
+            description: 手机号请求只允许区号、本地号码、原因及预取版本。
         RecordIdentityView:
             type: object
             properties:
@@ -7346,10 +7816,12 @@ tags:
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
-    - name: PersonnelDaily
-      description: 正式日名册依据每日有效关系按人归并。
+    - name: NameReview
+      description: 同名核对由被派到的 HR 在本人待办内办理。
     - name: PersonnelActivation
       description: 当面激活：用户管理发行、本人设密、用户管理回查结果。
+    - name: PersonnelDaily
+      description: 正式日名册依据每日有效关系按人归并。
     - name: PersonnelEntry
       description: 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
     - name: PersonnelFields
@@ -7362,6 +7834,8 @@ tags:
       description: 兼容期存量命令只读回查。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
+    - name: PersonnelProfile
+      description: 在职共用资料的独立管理端入口。
     - name: PersonnelRecords
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue

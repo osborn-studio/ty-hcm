@@ -86,7 +86,11 @@ type matterPayload struct {
 
 // readMatter 实际受理日和原有效日分开，旧修订状态与当前原单阶段不能互换。
 func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
-	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: d.Kind, Stage: matterStage(d)}
+	kind := d.Kind
+	if kind == "IDENTITY" {
+		kind = "PROFILE"
+	}
+	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: kind, Stage: matterStage(d)}
 	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
 		return m, flow.ErrConflict
 	}
@@ -122,6 +126,9 @@ func matterStage(d *ent.HcmPerDocket) string {
 	case "FILL", "SUPPLEMENT", "VERIFY", "SUBMIT", "DRAFT":
 		if d.Kind == "ENTRY" {
 			return "ISSUED"
+		}
+		if d.Kind == "IDENTITY" && d.Stage == "SUBMIT" {
+			return "PENDING"
 		}
 		return "DRAFT"
 	// 待到岗已经批准，审批中和执行结果待核分别保留其办理限制。

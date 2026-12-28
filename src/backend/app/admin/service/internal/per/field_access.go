@@ -76,10 +76,12 @@ var fieldSteps = map[string]fieldStep{
 	"verify":      {duty: handling, edit: true, states: []string{"VERIFY"}},
 	"arrange":     {duty: handling, edit: true, states: []string{"FILL", "VERIFY", "RETURNED"}},
 	// 在职直改电话与改名申请不共用动作，备注只可单独改。
-	"changePhone": {duty: handling, edit: true, states: []string{"ACTIVE"}},
-	"requestName": {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
-	"note":        {duty: handling, edit: true, states: []string{"ACTIVE"}},
-	"exit":        {duty: handling, edit: true, states: []string{"EXIT"}},
+	"changePhone":     {duty: handling, edit: true, states: []string{"ACTIVE"}},
+	"requestName":     {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"requestIdentity": {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"requestCard":     {duty: handling, edit: true, flow: "submit", states: []string{"ACTIVE"}},
+	"note":            {duty: handling, edit: true, states: []string{"ACTIVE"}},
+	"exit":            {duty: handling, edit: true, states: []string{"EXIT"}},
 }
 
 // arrivalEvidence 是亲验和确认到岗都必须核对的身份及任职依据。
@@ -174,6 +176,23 @@ func (a FieldAccess) allows(q policy.Request, grants []policy.Grant, m FieldMatr
 	return step.authorize(q, spec, fields, grants)
 }
 
+// AllowsRead 只按读取语义检查字段，不借用写入动作，供只读查询逐项核权。
+func (a FieldAccess) AllowsRead(q policy.Request, fields map[string]string, grants []policy.Grant) bool {
+	step, known := fieldSteps[q.Action]
+	// 未知动作或身份不符时不得读取任何字段。
+	if !known || !step.applies(q, a.Subject) {
+		return false
+	}
+	// 只读投影不改变字段用途，按读取集合复用统一判定。
+	step.edit = false
+	reads := a.reads(q, step, fields)
+	if len(reads) == 0 {
+		return false
+	}
+	spec := personnelSpec{state: q.State, flow: step.flow, node: q.Node, fields: reads}
+	return step.authorize(q, spec, fields, grants)
+}
+
 // applies 核验自然人、对象和流程上下文，菜单由既有人事目录固定。
 func (s fieldStep) applies(q policy.Request, subject string) bool {
 	// 本人和业务办理人互斥，主体不明无法排除自办。
@@ -239,6 +258,10 @@ func (a FieldAccess) editable(action, key, editor string) bool {
 	// 改名送审不含改电话，电话直改也不能改名。
 	case "requestName":
 		return key == "name" || key == "changeProof"
+	case "requestIdentity":
+		return key == "identity.kind" || key == "identity.number" || key == "identity.photo" || key == "changeProof"
+	case "requestCard":
+		return key == "bank.name" || key == "bank.number" || key == "bank.photo"
 	case "changePhone":
 		return key == "phone"
 	}

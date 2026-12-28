@@ -8,6 +8,9 @@ import (
 
 // form 使用既有修订中已批准的业务类型。
 func (p entryPayload) form() string {
+	if p.Profile != nil {
+		return "profile"
+	}
 	if p.History != nil {
 		return "history"
 	}

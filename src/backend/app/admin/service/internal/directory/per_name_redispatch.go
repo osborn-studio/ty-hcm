@@ -53,11 +53,14 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 
 // redispatchAllowed 只允许本单现任经办按当前版本和代次发起。
 func (t *approvalTicket) redispatchAllowed(q *api.PersonnelApprovalAction) bool {
-	if t.me == nil || t.owners == nil || t.row.FormKey != "entry" || q.RevisionNo != fmt.Sprint(t.Value.Number) ||
+	if t.me == nil || t.owners == nil || q.RevisionNo != fmt.Sprint(t.Value.Number) ||
 		q.ExpectedVersion != fmt.Sprint(t.Value.Version) || q.Generation != t.Value.Generation {
 		return false
 	}
-	return t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
+	if t.row.FormKey == "profile" {
+		return t.profileRedispatchAllowed()
+	}
+	return t.row.FormKey == "entry" && t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
 }
 
 // commitRedispatch 同请求重放回执，首次写入真实命令后重建受阻组。
@@ -105,6 +108,10 @@ func (t *approvalTicket) blockedGroup(d *ent.HcmPerDocket) ([]*ent.HcmPerReview,
 
 // redispatchBlockedNames 复用来源适配器重建整组并升代，补上合格人后写入新池。
 func (t *approvalTicket) redispatchBlockedNames(d *ent.HcmPerDocket, rows []*ent.HcmPerReview, cmd int64) error {
+	if t.row.FormKey == "profile" {
+		return t.reissueProfileNames(d, rows, cmd)
+	}
+	// 入职单仍以原核对来源为准，不能借用更正人的材料。
 	store := t.nameStore()
 	if store.Keys == nil {
 		return ErrConflict

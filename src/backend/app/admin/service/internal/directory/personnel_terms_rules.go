@@ -8,7 +8,7 @@ import (
 
 // personnelRuleKey 旧入职键保持不变，异动有自己的版本与窗口。
 func personnelRuleKey(form, company, store string) string {
-	prefix := map[string]string{"history": "PER-HISTORY-", "resolution": "PER-RES-", "exit": "PER-EXIT-", "entry": "PER-", "secondment": "PER-AUX-", "transfer": "PER-MOVE-"}[form]
+	prefix := map[string]string{"history": "PER-HISTORY-", "profile": "PER-PROFILE-", "resolution": "PER-RES-", "exit": "PER-EXIT-", "entry": "PER-", "secondment": "PER-AUX-", "transfer": "PER-MOVE-"}[form]
 	if prefix == "" {
 		prefix = "PER-TERM-"
 	}

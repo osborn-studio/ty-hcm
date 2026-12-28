@@ -37,7 +37,11 @@ var allowedActions = map[string]struct{}{
 	"ConfirmIntake":      {},
 	"ReadLegacyReceipt":  {},
 	"PreviewOpening":     {}, "SubmitOpening": {}, "ReviewOpening": {},
-	"ReissueEntry": {},
+	"ReadProfileBasis":      {},
+	"ChangeProfilePhone":    {},
+	"ChangeProfileIdentity": {},
+	"ReadProfileCurrent":    {},
+	"ReissueEntry":          {},
 	// 同名核对只记录固定方法名，不记录候选、证件或结论。
 	"ListNameTasks": {}, "GetNameTask": {}, "ReadNameOriginal": {}, "DecideNameTask": {},
 	// 当面激活的三个入口只记录固定方法名。

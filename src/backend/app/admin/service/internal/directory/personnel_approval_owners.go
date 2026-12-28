@@ -57,6 +57,11 @@ func (o *caseOwners) excluded(key string, aliases map[string]string) bool {
 
 // caseOwners 首先按工作台已加载的本账原单取根，再收齐同根事实。
 func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseOwners, error) {
+	return x.loadCaseOwners(cases, true)
+}
+
+// loadCaseOwners 核对组的本人单独冻结，只有回避表需要将本人一并放入经办集合。
+func (x *workSession) loadCaseOwners(cases map[int64]*ent.HcmCase, includeSubject bool) (map[int64]*caseOwners, error) {
 	ids := slices.Collect(maps.Keys(cases))
 	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(ids...)).All(x.ctx)
 	if err != nil || len(rows) == 0 {
@@ -69,9 +74,12 @@ func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseO
 		if roots[row.RootCaseID] == nil {
 			roots[row.RootCaseID] = map[string]bool{}
 		}
-		roots[row.RootCaseID][row.SubjectKey] = true
+		if includeSubject {
+			roots[row.RootCaseID][row.SubjectKey] = true
+		}
 		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
 	}
+	// 同时复原办理参与者和各版发起人，转交不能删除旧经办身份。
 	if err = x.registerOwners(owners, roots); err != nil {
 		return nil, err
 	}
@@ -185,6 +193,10 @@ func (t *approvalTicket) submitDocket() error {
 		}
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
+	}
+	// 姓名更正在本稿提交事务派发，批准前逐人核清，不能把旧稿结论作为新稿送审条件。
+	if row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		return nil
 	}
 	return t.namesReady()
 }

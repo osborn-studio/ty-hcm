@@ -37,20 +37,47 @@ func (t *approvalTicket) sourceAndSeat(move per.ApprovalMove, q *api.PersonnelAp
 	if t.body.History != nil {
 		return nil
 	}
+	// 资料更正在同一批准事务内采用，不建立执行来源；只占用同一人修改在办。
+	if t.body.Profile != nil {
+		return t.profileSeat(move, q)
+	}
 	if q.Action == "SUBMIT" {
-		if err := t.claimEntry(); err != nil {
-			return err
-		}
-		return t.submitSeats(move.HoldSeat)
+		return t.submitSource(move)
 	}
 	// 撤回和退回需一并归还来源，任何失败均回滚。
+	if !move.ReleaseSeat {
+		return nil
+	}
+	return t.releaseSource(q)
+}
+
+// profileSeat 资料更正只维护同一人修改在办，不登记入职来源和名额。
+func (t *approvalTicket) profileSeat(move per.ApprovalMove, q *api.PersonnelApprovalAction) error {
+	if q.Action == "SUBMIT" {
+		return t.reserveDocket()
+	}
 	if move.ReleaseSeat {
-		if err := t.closeClaim("RELEASED"); err != nil {
-			return err
-		}
-		return t.releaseDocket(q.Action, orgDigest(q))
+		return t.closeProfileExclusion()
 	}
 	return nil
+}
+
+// submitSource 普通原单受理先占来源再核名额。
+func (t *approvalTicket) submitSource(move per.ApprovalMove) error {
+	// 来源占用失败时整笔回滚，不留下半张单。
+	if err := t.claimEntry(); err != nil {
+		return err
+	}
+	return t.submitSeats(move.HoldSeat)
+}
+
+// releaseSource 撤回和退回同时释放来源与名额。
+func (t *approvalTicket) releaseSource(q *api.PersonnelApprovalAction) error {
+	// 先关闭来源占用再归还原单，保持同一锁内顺序。
+	if err := t.closeClaim("RELEASED"); err != nil {
+		return err
+	}
+	return t.releaseDocket(q.Action, orgDigest(q))
 }
 
 // advanceApproval 先关闭旧待办，再生成后继或执行。
@@ -64,6 +91,10 @@ func (t *approvalTicket) advanceApproval(move per.ApprovalMove, q *api.Personnel
 	if move.Ready {
 		if t.body.History != nil {
 			return t.adoptHistory()
+		}
+		// 资料更正由批准命令统一采用，不能走入职执行。
+		if t.body.Profile != nil {
+			return nil
 		}
 		// 历史复核在终审事务内结案，不调用入职处理器。
 		return t.readyEntry()

@@ -1,0 +1,92 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 在职共用资料预取与手机号直接更正。
+service PersonnelProfile {
+  rpc ReadProfileBasis(ProfileBasisRequest) returns (ProfileBasisReply);
+  rpc ChangeProfilePhone(ProfilePhoneRequest) returns (ProfilePhoneReply);
+  rpc ChangeProfileIdentity(ProfileIdentityRequest) returns (ProfileIdentityReply);
+  rpc ReadProfileCurrent(ProfileCurrentRequest) returns (ProfileCurrentReply);
+}
+
+// 预取只指定当前人员和字段，企业账套从会话取得。
+message ProfileBasisRequest {
+  string person_id = 1;
+  string field = 2;
+}
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+message ProfileBasisReply {
+  string person_id = 1;
+  string field = 2;
+  string basis = 3;
+}
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+message ProfilePhoneRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string basis = 3;
+  string region = 4;
+  string phone = 5;
+  string reason = 6;
+}
+
+// 手机号回执不返回完整号码或原因。
+message ProfilePhoneReply {
+  string state = 1;
+  string masked = 2;
+  string profile_id = 3;
+  int64 edition = 4;
+}
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+message ProfileIdentityRequest {
+  string person_id = 1; // 人员编号
+  string request_id = 2; // 幂等请求号
+  string basis = 3; // 预取范围摘要
+  string field = 4; // NAME 或 ID
+  string kind = 5; // 证件类型，仅证件更正
+  string value = 6; // 新姓名或新证件号码
+  string reason = 7; // 变更原因
+  bytes proof = 8; // 本次上传的证明原件
+  string extension = 9; // 证明文件扩展名
+  string expiry = 10; // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+  string expiry_note = 11; // 证件已过期时另行核实的说明
+}
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+message ProfileIdentityReply {
+  string state = 1; // 审批状态
+  string case_id = 2; // 原单编号
+  string revision_id = 3; // 修订编号
+  string revision_no = 4; // 修订号
+  string version = 5; // 审批版本
+  int32 generation = 6; // 办理代次
+}
+
+// 按人员与业务日查询现行资料。
+message ProfileCurrentRequest {
+  string person_id = 1; // 人员编号
+  string date = 2; // 业务日 YYYY-MM-DD
+}
+
+// 现行资料只列出该业务日有效的版本。
+message ProfileCurrentReply {
+  string person_id = 1; // 人员编号
+  string date = 2; // 业务日
+  repeated ProfileCurrentItem items = 3; // 各资料项现行版本
+}
+
+// 单项资料版本及来源，不返回密文或原文。
+message ProfileCurrentItem {
+  string field = 1; // 资料项
+  string masked = 2; // 脱敏展示
+  string profile_id = 3; // 资料版本编号
+  int64 edition = 4; // 版号
+  string revision_id = 5; // 来源修订
+  string command_id = 6; // 来源命令
+  string active_from = 7; // 生效时刻
+  string active_until = 8; // 失效时刻
+}

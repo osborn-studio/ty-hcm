@@ -1845,6 +1845,140 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type NameTask = {
+  candidateId: string | undefined;
+  candidates: NameCandidate[] | undefined;
+  caseId: string | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  roster: NameRosterDetail | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+export type NameRosterDetail = {
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  comparison: string | undefined;
+  // 仅当前候选的实际雇佣。
+  history: NameEmployment[] | undefined;
+  // ENTRY 或 REVIEW。
+  source: string | undefined;
+  // 旧档原单修订，本次来源取任务修订。
+  sourceRevision: string | undefined;
+};
+
+// NameEmployment 不包含工资、账户或证件内容。
+export type NameEmployment = {
+  // 雇佣号。
+  employmentNo: string | undefined;
+  // 有效起日。
+  validFrom: string | undefined;
+  // 有效止日，空表示未登记。
+  validUntil: string | undefined;
+};
+
+// NameTaskQuery 查询本人待办或指定任务。
+export type NameTaskQuery = {
+  reviewId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type NameTaskPage = {
+  items: NameTask[] | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecisionReply 回读竞争后的任务状态。
+export type NameDecisionReply = {
+  task: NameTask | undefined;
+};
+
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+export type ActivationIssueRequest = {
+  requestId: string | undefined;
+  userId: number | undefined;
+};
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+export type ActivationIssueReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  token: string | undefined;
+};
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+export type ActivationConsumeRequest = {
+  issueNo: string | undefined;
+  password: string | undefined;
+  requestId: string | undefined;
+  token: string | undefined;
+};
+
+// 本人只能知道是否已设置，不能再次取密。
+export type ActivationConsumeReply = {
+  used: boolean | undefined;
+};
+
+// 用户管理按账号回查激活结果，不返回凭据。
+export type ActivationResultRequest = {
+  userId: number | undefined;
+};
+
+// 结果只含状态与受控时刻。
+export type ActivationResultReply = {
+  expiresAt: string | undefined;
+  issueNo: string | undefined;
+  status: string | undefined;
+  usedAt: string | undefined;
+};
+
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 export type DailyRosterRequest = {
   day: string | undefined;
@@ -1893,45 +2027,6 @@ export function createPersonnelDailyClient(
   return {
   };
 }
-// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
-export type ActivationIssueRequest = {
-  requestId: string | undefined;
-  userId: number | undefined;
-};
-
-// 凭据原文只在首次提交后当面返回一次，重放不再返回。
-export type ActivationIssueReply = {
-  expiresAt: string | undefined;
-  issueNo: string | undefined;
-  token: string | undefined;
-};
-
-// 本人凭原密码协议提交单次凭据，不携带账号或企业。
-export type ActivationConsumeRequest = {
-  issueNo: string | undefined;
-  password: string | undefined;
-  requestId: string | undefined;
-  token: string | undefined;
-};
-
-// 本人只能知道是否已设置，不能再次取密。
-export type ActivationConsumeReply = {
-  used: boolean | undefined;
-};
-
-// 用户管理按账号回查激活结果，不返回凭据。
-export type ActivationResultRequest = {
-  userId: number | undefined;
-};
-
-// 结果只含状态与受控时刻。
-export type ActivationResultReply = {
-  expiresAt: string | undefined;
-  issueNo: string | undefined;
-  status: string | undefined;
-  usedAt: string | undefined;
-};
-
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
   companyKey: string | undefined;
@@ -2209,6 +2304,97 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 预取只指定当前人员和字段，企业账套从会话取得。
+export type ProfileBasisRequest = {
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+export type ProfileBasisReply = {
+  basis: string | undefined;
+  field: string | undefined;
+  personId: string | undefined;
+};
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+export type ProfilePhoneRequest = {
+  basis: string | undefined;
+  personId: string | undefined;
+  phone: string | undefined;
+  reason: string | undefined;
+  region: string | undefined;
+  requestId: string | undefined;
+};
+
+// 手机号回执不返回完整号码或原因。
+export type ProfilePhoneReply = {
+  edition: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  state: string | undefined;
+};
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+export type ProfileIdentityRequest = {
+  basis: string | undefined;
+  expiry: string | undefined;
+  expiryNote: string | undefined;
+  extension: string | undefined;
+  field: string | undefined;
+  kind: string | undefined;
+  personId: string | undefined;
+  proof: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  value: string | undefined;
+};
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+export type ProfileIdentityReply = {
+  caseId: string | undefined;
+  generation: number | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 按人员与业务日查询现行资料。
+export type ProfileCurrentRequest = {
+  date: string | undefined;
+  personId: string | undefined;
+};
+
+// 现行资料只列出该业务日有效的版本。
+export type ProfileCurrentReply = {
+  date: string | undefined;
+  items: ProfileCurrentItem[] | undefined;
+  personId: string | undefined;
+};
+
+// 单项资料版本及来源，不返回密文或原文。
+export type ProfileCurrentItem = {
+  activeFrom: string | undefined;
+  activeUntil: string | undefined;
+  commandId: string | undefined;
+  edition: string | undefined;
+  field: string | undefined;
+  masked: string | undefined;
+  profileId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 在职共用资料预取与手机号直接更正。
+export interface PersonnelProfile {
+}
+
+export function createPersonnelProfileClient(
+  transport: ClientTransport,
+): PersonnelProfile {
+  return {
+  };
+}
 // 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
 export type RecordPairRequest = {
   fromNumber: string | undefined;
@@ -2335,6 +2521,7 @@ export class ApiClient {
   private _personnelIntake?: PersonnelIntake;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelStewards?: PersonnelStewards;
   private readonly _transport: ClientTransport;
@@ -2369,6 +2556,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelProfile(): PersonnelProfile {
+    return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {
