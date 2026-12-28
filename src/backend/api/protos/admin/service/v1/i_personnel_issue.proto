@@ -10,4 +10,8 @@ service PersonnelIssue {
   rpc IssuePersonnelEntry(hcm.service.v1.PersonnelIssueRequest) returns (hcm.service.v1.PersonnelIssueReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/issue" body: "*" };
   }
+  // 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+  rpc HandleEntryOwnership(hcm.service.v1.EntryOwnershipRequest) returns (hcm.service.v1.EntryOwnershipReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/ownership" body: "*" };
+  }
 }

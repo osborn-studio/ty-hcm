@@ -24,6 +24,8 @@ const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
 
 // perHTTPActions 以真实注册路径映射生成常量中的 RPC 方法名，拒绝请求自由文本。
 var perHTTPActions = map[string]string{
+	// 专号纠错仅记录固定动作，证件、账号和依据不进入日志。
+	"/admin/v1/enterprise-personnel/drafts/ownership": path.Base(admin.OperationPersonnelIssueHandleEntryOwnership),
 	// 独立重开入口，版本、登记及身份均不得写入请求日志。
 	"/admin/v1/enterprise-personnel-reissue/reopen": path.Base(admin.OperationPersonnelReissueReissueEntry),
 	// 合拆原因、临时号码和逐份核实均不得进入日志。

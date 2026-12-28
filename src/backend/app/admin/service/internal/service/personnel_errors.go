@@ -65,6 +65,8 @@ func personnelApprovalStatus(err error) *kerr.Error {
 	case errors.Is(err, flow.ErrRepublishPersonnel):
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
 	// 仅经办入口返回补人提示，不向员工披露候选状态。
+	case errors.Is(err, directory.ErrOwnershipChanged):
+		return kerr.Conflict("PER_CONFLICT", directory.ErrOwnershipChanged.Error())
 	case errors.Is(err, directory.ErrNameReviewersMissing):
 		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
 	// 停用的旧入口仍保留原请求号查验提示。

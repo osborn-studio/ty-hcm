@@ -54,7 +54,7 @@ func issueActions66() map[string]map[string]string {
 		"PersonnelReissue": {"reopen": "ReissueEntry"},
 		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":  {"receipt": "ReadLegacyReceipt"},
-		"PersonnelIssue":   {"drafts/issue": "IssuePersonnelEntry"},
+		"PersonnelIssue":   {"drafts/issue": "IssuePersonnelEntry", "drafts/ownership": "HandleEntryOwnership"},
 	}
 }
 
@@ -189,7 +189,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 80 || len(perRoutesIndex(extra)) != 80 {
+	if len(extra) != 81 || len(perRoutesIndex(extra)) != 81 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

@@ -339,3 +339,10 @@
 - 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
 - 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
 - 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。
+
+### 入职专号归属核实（0023.2）
+
+`POST /admin/v1/enterprise-personnel/drafts/ownership`（HandleEntryOwnership）。沿用选账登录和人员安全日志，仅记录固定方法名。所有写入均传 `caseId`、`revisionId`、办理稿 `version`、`previous`（上一办理回执，首次为字符串 0）、唯一 `requestId` 和 `action`。除用户号为 uint32 外，编号和版本使用十进制字符串。
+
+- `PAUSE` 由本单当前经办且仍有门店入职权的 HR 或有用户管理写权者提交 `reason`（非空、无控制符、至多 500 字）。返回 `PAUSED` 和 `receipt`。仅停本单独用且无在职工作的专号，立即禁登、升代并撤未用激活票。原单与绑定留待核实。
+- 登录失效返回 401，参数不合法 400，无权 403，重复提交、办理版本变化或归属冲突 409。不得重放上一次写入。

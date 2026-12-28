@@ -74,18 +74,11 @@ func (k EntryTransfer) retire(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntr
 
 // endBinding 只能关闭误开户本次激活对应的待核人员关联，不能碰其他主体。
 func (k EntryTransfer) endBinding(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntryAccess) error {
-	rows, err := tx.HcmPersonBinding.Query().Where(binding.UserID(r.UserID), binding.EndedAtIsNil()).ForUpdate().All(ctx)
-	if err != nil {
+	row, err := k.previousBinding(ctx, tx, r)
+	if err != nil || row == nil {
 		return err
 	}
-	if r.State == "PENDING" && r.BindingID == nil && len(rows) == 0 {
-		return nil
-	}
-	if len(rows) != 1 || r.BindingID == nil || rows[0].ID != *r.BindingID || rows[0].PersonKey != k.PreviousSubject ||
-		rows[0].BoundAt.After(k.Previous.At) {
-		return accountwrite.ErrConflict
-	}
-	return tx.HcmPersonBinding.UpdateOne(rows[0]).Where(binding.EndedAtIsNil(), binding.Version(rows[0].Version)).
+	return tx.HcmPersonBinding.UpdateOne(row).Where(binding.EndedAtIsNil(), binding.Version(row.Version)).
 		SetEndedAt(k.Previous.At).AddVersion(1).Exec(ctx)
 }
 
@@ -111,4 +104,20 @@ func (k EntryTransfer) reassign(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEn
 		return err
 	}
 	return a.associate(ctx, tx, row, revision)
+}
+
+// previousBinding 暂停和最终停用均严格核实原登记的当前唯一绑定。
+func (k EntryTransfer) previousBinding(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntryAccess) (*ent.HcmPersonBinding, error) {
+	rows, err := tx.HcmPersonBinding.Query().Where(binding.UserID(r.UserID), binding.EndedAtIsNil()).ForUpdate().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.State == "PENDING" && r.BindingID == nil && len(rows) == 0 {
+		return nil, nil
+	}
+	if len(rows) != 1 || r.BindingID == nil || rows[0].ID != *r.BindingID || rows[0].PersonKey != k.PreviousSubject ||
+		rows[0].BoundAt.After(k.Previous.At) {
+		return nil, accountwrite.ErrConflict
+	}
+	return rows[0], nil
 }
