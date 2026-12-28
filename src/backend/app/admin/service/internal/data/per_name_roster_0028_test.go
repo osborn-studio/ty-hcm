@@ -379,3 +379,40 @@ func TestPER0028ArchiveReason(t *testing.T) {
 	require.Contains(t, string(raw), `"SubjectPhotoState":"NEVER"`)
 	require.Contains(t, string(raw), `"CandidatePhotoState":"NEVER"`)
 }
+
+// TestPER0028HistoricalGrant 无现职时只认已核历史段，不能凭空工作集或其他工作领用。
+func TestPER0028HistoricalGrant(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	job := tx.HcmPerEmployment.Query().OnlyX(ctx)
+	tx.HcmPerEmployment.UpdateOne(job).SetValidUntil(job.ValidFrom.AddDate(0, 2, 0)).ExecX(ctx)
+	k := p.Command
+	k.Set.Rows[0].Works = nil
+	k.Check.Set = k.Set.Digest()
+	tx.HcmPerReview.UpdateOneID(k.Review).SetSetDigest(k.Check.Set).ExecX(ctx)
+	require.Error(t, k.CanViewName())
+	// 授权仅有中间十天，显示、打开及签署依据均不得包含边界之外的期间。
+	k.Set.Rows[0].History = []perstore.NamePeriod{{Work: job.ID, Segment: 7, Version: 1, From: "2026-01-15", Until: "2026-01-25"}}
+	k.Check.Grant.Works = k.Set.Rows[0].CheckWorks()
+	p = rosterAccess28(t, k)
+	d, err := p.OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	require.Equal(t, []NameEmployment{{EmploymentNo: "UTC", ValidFrom: "2026-01-15", ValidUntil: "2026-01-25"}}, d.Roster.History)
+	require.NoError(t, p.RequireViewed(ctx, tx, p.Route))
+	p.Command.Set.Rows[0].History[0].From = "2026-01-17"
+	require.Error(t, p.RequireViewed(ctx, tx, p.Route))
+}
+
+// TestPER0028ArchivePurgedReason 同一详情分别出示未收与有终态证据的已清除。
+func TestPER0028ArchivePurgedReason(t *testing.T) {
+	ctx, tx, p := rosterPacket28(t)
+	k := p.Command
+	id := profileSecret(ctx, tx.Client(), ProfileAdoption{Tenant: 1, Person: k.Check.Candidate, Field: "ASSET", Command: 1})
+	tx.HcmPerSecret.UpdateOneID(id).SetEraseState("PURGED").AddEraseEpoch(1).SetPurgedAt(time.Now()).ClearCipher().ExecX(ctx)
+	k.Set.Rows[0].Photo = "PURGED"
+	k.Check.Set = k.Set.Digest()
+	tx.HcmPerReview.UpdateOneID(k.Review).SetSetDigest(k.Check.Set).SetPhotoState("PURGED").ExecX(ctx)
+	d, err := rosterAccess28(t, k).OpenDetail(ctx, tx)
+	require.NoError(t, err)
+	require.Equal(t, "NEVER", d.Roster.SubjectPhotoState)
+	require.Equal(t, "PURGED", d.Roster.CandidatePhotoState)
+}

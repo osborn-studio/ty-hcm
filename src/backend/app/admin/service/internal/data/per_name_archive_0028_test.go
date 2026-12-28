@@ -76,7 +76,7 @@ func TestPER0028ArchiveLatest(t *testing.T) {
 // checkCopies28 从独立副本读回两件，停用任何一份时都不能只展示另一份。
 func checkCopies28(t *testing.T, f *fixture21, tx *ent.Tx, b *nameCopyBatch) {
 	person := &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject", Version: 1}
-	target := &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, CompanyKey: "synthetic"}
+	target := &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, OwnerBindingID: 4, CompanyKey: "synthetic"}
 	run := nameCopyRun{repo: f.repo.Store, target: target, person: person, review: 900, command: 91}
 	require.NoError(t, b.copy(f.ctx, tx, run))
 	k := NameCommand{Check: perstore.NameCheck{Candidate: person.ID, Version: person.Version}}
@@ -145,7 +145,7 @@ func TestPER0028ArchiveCopyGuard(t *testing.T) {
 		require.True(t, b.has(1))
 		old := tx.HcmPerSecret.Query().CountX(f.ctx)
 		uses := tx.HcmPerRetention.Query().CountX(f.ctx)
-		run := nameCopyRun{repo: f.repo.Store, target: &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, CompanyKey: "synthetic"}, person: &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject"}, review: 900, command: 91}
+		run := nameCopyRun{repo: f.repo.Store, target: &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, OwnerBindingID: 4, CompanyKey: "synthetic"}, person: &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject"}, review: 900, command: 91}
 		// 分别验证服务端逐份撤权和复制用途被拒。
 		if mode == "expired" {
 			run.repo.Uses.Clock = deniedPage28(tx.HcmPerRetention.Query().Where(u.SecretID(f.set.Files[1].Secret)).OnlyIDX(f.ctx))
@@ -156,4 +156,34 @@ func TestPER0028ArchiveCopyGuard(t *testing.T) {
 		require.Equal(t, old, tx.HcmPerSecret.Query().CountX(f.ctx))
 		require.Equal(t, uses, tx.HcmPerRetention.Query().CountX(f.ctx))
 	}
+}
+
+// TestPER0028CopyPermit 身份或任务不明时即使普通读取可用也不能复制。
+func TestPER0028CopyPermit(t *testing.T) {
+	f := archivePages28(t, true)
+	b, tx := archiveBatch28(t, f, archive28(t, f.set, 6))
+	d := &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, CompanyKey: "synthetic"}
+	person := &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject"}
+	run := nameCopyRun{repo: f.repo.Store, target: d, person: person, review: 900, command: 91}
+	run.repo.Session.UserID = 0
+	require.Error(t, b.copy(f.ctx, tx, run))
+}
+
+// TestPER0028CopyRoutes 同一第二页逐份到期判定，首派和接手均不能产生任何新件。
+func TestPER0028CopyRoutes(t *testing.T) {
+	f := archivePages28(t, false)
+	b, tx := archiveBatch28(t, f, archive28(t, f.set, 6))
+	store := f.repo.Store
+	store.Uses.Clock = deniedPage28(tx.HcmPerRetention.Query().Where(u.SecretID(f.set.Files[1].Secret)).OnlyIDX(f.ctx))
+	count := tx.HcmPerSecret.Query().CountX(f.ctx)
+	uses := tx.HcmPerRetention.Query().CountX(f.ctx)
+	d := &ent.HcmPerDocket{TenantID: 1, BookID: 2, CaseID: 99, CompanyKey: "synthetic", OwnerBindingID: 4}
+	person := &ent.HcmPerPerson{ID: 1, TenantID: 1, PersonKey: "subject"}
+	row := &ent.HcmPerReview{ID: 900, CandidateID: &person.ID}
+	// 直接检查所有路由返回的错误，避免依赖整笔回滚掩盖第一件先写。
+	require.ErrorIs(t, saveReviewPhoto(f.ctx, tx, reviewPhotoInput{store, d, person, row, b, 91}), errSecret)
+	input := NameCopyInput{Cmd: &ent.HcmCommand{ID: 91}, Docket: d, Rows: []*ent.HcmPerReview{row}}
+	require.ErrorIs(t, store.copyNameRows(f.ctx, tx, input, nameCopyLookup{b, map[int64]*ent.HcmPerPerson{1: person}}), errSecret)
+	require.Equal(t, count, tx.HcmPerSecret.Query().CountX(f.ctx))
+	require.Equal(t, uses, tx.HcmPerRetention.Query().CountX(f.ctx))
 }

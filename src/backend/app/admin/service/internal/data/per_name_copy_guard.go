@@ -93,16 +93,28 @@ type nameCopySource struct {
 
 // copyAllowed 显式复制授权被拒不能回退。系统自动派单只认正式入职证件用途，普通可读或原事限定均不放行。
 func (in nameCopyRun) copyAllowed(ctx context.Context, tx *ent.Tx, v nameCopySource) bool {
-	d, a, r := v.doc, v.asset, v.read
+	d, r := v.doc, v.read
 	if d.TenantID != in.target.TenantID || d.Kind != "ENTRY" || d.Stage != "APPLIED" || d.CaseID == in.target.CaseID || d.SubjectKey != in.person.PersonKey {
 		return false
 	}
 	if in.repo.Authorize != nil {
+		if r.User <= 0 || r.Binding <= 0 || int64(in.repo.Session.TenantID) != r.Ref.Tenant {
+			return false
+		}
 		digest, err := in.repo.Authorize(ctx, tx, r)
 		return err == nil && digestCode.MatchString(digest)
 	}
 	// 自动派发仅在给新核对行独立封装时适用，不赋予命令发起人阅读权。
+	return in.automaticCopy(v)
+}
+
+// automaticCopy 只允许服务端在生成新核对行的同一事务中，按原入职单真实槽位建件。
+func (in nameCopyRun) automaticCopy(v nameCopySource) bool {
+	d, a, r := v.doc, v.asset, v.read
 	if in.target.RevisionID <= 0 || in.target.MatchEpoch <= 0 || in.target.OwnerBindingID <= 0 || v.secret.CommandID == nil {
+		return false
+	}
+	if in.target.Kind != "ENTRY" && in.target.Kind != "IDENTITY" && in.target.Kind != "REVIEW" {
 		return false
 	}
 	scope := entryUse(d, *v.secret.CommandID, fmt.Sprintf("identity.photo/%s/%d", a.Category, a.Seq))
