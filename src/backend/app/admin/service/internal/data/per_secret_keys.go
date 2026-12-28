@@ -125,3 +125,13 @@ func (k *SecretKeys) DocumentMarker(kind string, number []byte) (string, error) 
 	defer clear(data)
 	return k.versions["ID"][k.active["ID"]].Marker(data)
 }
+
+// EntryIntent 仅允许已选企业的受控用途生成本人命令摘要。
+func (k *SecretKeys) EntryIntent(tenant int64, raw []byte) (string, error) {
+	if k == nil || k.tenant != tenant {
+		return "", errSecret
+	}
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return envelope.EntryIntentDigest(k.versions["REASON"][k.active["REASON"]], raw)
+}

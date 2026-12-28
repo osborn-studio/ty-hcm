@@ -1983,6 +1983,99 @@ export type ActivationResultReply = {
   usedAt: string | undefined;
 };
 
+// 报到、亲验、收到消息待核三类事实各自独立提交。所有长编号一律十进制字符串。
+export type PersonnelArrivalReport = {
+  actualDay: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
+export type PersonnelArrivalReceipt = {
+  actualDay: string | undefined;
+  arrivalId: string | undefined;
+  edition: string | undefined;
+  kind: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
+  state: string | undefined;
+};
+
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
+export type PersonnelArrivalInspect = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  match: boolean | undefined;
+  originalSeen: boolean | undefined;
+  personSeen: boolean | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+export type PersonnelArrivalObjection = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+export type PersonnelArrivalMessage = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reportedDay: string | undefined;
+  requestId: string | undefined;
+  sourceRef: string | undefined;
+};
+
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+export type PersonnelArrivalVerify = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
+// 回读当前原单上已登记的报到、消息和亲验事实。
+export type PersonnelArrivalDetailRequest = {
+  caseId: string | undefined;
+};
+
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
+export type PersonnelArrivalDetailReply = {
+  actualDay: string | undefined;
+  blockDigest: string | undefined;
+  caseId: string | undefined;
+  checkState: string | undefined;
+  executionState: string | undefined;
+  facts: PersonnelArrivalFact[] | undefined;
+  issue: string | undefined;
+  lockBasis: string | undefined;
+  state: string | undefined;
+};
+
+// 单条事实只含编号、类别、版本、业务日和受控结果。
+export type PersonnelArrivalFact = {
+  actor: string | undefined;
+  actualDay: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  inspected: boolean | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
+  recordedAt: string | undefined;
+  reference: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
+};
+
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 export type DailyRosterRequest = {
   day: string | undefined;
@@ -2163,6 +2256,121 @@ export function createPersonnelFieldsClient(
   return {
   };
 }
+// 交接事项（逐日跟进）按原单回读、办结、追加更正与说明；所有长编号为十进制字符串。
+export type PersonnelFollowupQuery = {
+  caseId: string | undefined;
+};
+
+// 单条事项版本只回传受控编号、期间与结论，不返回人员资料原文。
+export type PersonnelFollowupItem = {
+  correctionKey: string | undefined;
+  day: string | undefined;
+  deliveryState: string | undefined;
+  edition: string | undefined;
+  id: string | undefined;
+  kind: string | undefined;
+  ownerMemberId: string | undefined;
+  priorId: string | undefined;
+  proofRef: string | undefined;
+  routing: string | undefined;
+  status: string | undefined;
+  superseded: boolean | undefined;
+  version: string | undefined;
+};
+
+// 纯说明只追加证据，不另起事项版本。
+export type PersonnelFollowupNote = {
+  edition: string | undefined;
+  key: string | undefined;
+  proof: string | undefined;
+};
+
+// 原单全部事项版本及说明，按稳定明细和版次排列。
+export type PersonnelFollowupReply = {
+  caseId: string | undefined;
+  items: PersonnelFollowupItem[] | undefined;
+  notes: PersonnelFollowupNote[] | undefined;
+};
+
+// 责任人办结本人人工事项，完成后只能追加更正。
+export type PersonnelFollowupClose = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 已完成事项误点时只能追加下一版，不修改原记录。
+export type PersonnelFollowupCorrect = {
+  caseId: string | undefined;
+  correctionKey: string | undefined;
+  differenceRef: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 补充说明不改结论，原事项和版本保持不变。
+export type PersonnelFollowupNoteRequest = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  noteKey: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 只回传本次受理后的受控编号与当前结论。
+export type PersonnelFollowupReceipt = {
+  correctionKey: string | undefined;
+  day: string | undefined;
+  deliveryState: string | undefined;
+  edition: string | undefined;
+  followupId: string | undefined;
+  kind: string | undefined;
+  priorId: string | undefined;
+  proofRef: string | undefined;
+  routing: string | undefined;
+  status: string | undefined;
+  version: string | undefined;
+};
+
+// 未接外部系统时把投递意图转人工核对，不发送也不伪造对方。
+export type PersonnelFollowupManualCheck = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
+// 登记人工核对结果；没有真实尝试或真实凭据时只登记待查事实。
+export type PersonnelFollowupDeliveryResult = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  receiptKey: string | undefined;
+  receiptRef: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
+// 人工核对只回传本地投递状态，不承接外部发送。
+export type PersonnelFollowupDeliveryReceipt = {
+  action: string | undefined;
+  attempt: string | undefined;
+  deliveryId: string | undefined;
+  followupId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
 // 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
 export type IntakeRequest = {
   content: string | undefined;
@@ -2515,6 +2723,258 @@ export type EntryReissueRequest = {
 // 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
 export type EntryReissueReply = {
   newCaseId: string | undefined;
+};
+
+// MyEntryViewQuery 只接受本人当前单据号。
+export type MyEntryViewQuery = {
+  caseId: string | undefined;
+};
+
+// MyEntryOffer 只含本人可读的用工安排。
+export type MyEntryOffer = {
+  amount: string | undefined;
+  company: string | undefined;
+  currency: string | undefined;
+  department: string | undefined;
+  employment: string | undefined;
+  noProbation: boolean | undefined;
+  position: string | undefined;
+  previousStart: string | undefined;
+  probationEnd: string | undefined;
+  start: string | undefined;
+  store: string | undefined;
+  supervisor: string | undefined;
+  unit: string | undefined;
+  worksite: string | undefined;
+};
+
+// MyEntryView 当前本人可见内容及后续动作。
+export type MyEntryView = {
+  actions: string[] | undefined;
+  allowed: string[] | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  message: string | undefined;
+  next: string | undefined;
+  offer: MyEntryOffer | undefined;
+  reasons: { [key: string]: string } | undefined;
+  revision: string | undefined;
+  staff: string | undefined;
+  stage: string | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryChange 一次保存或带真实性声明的提交。
+export type MyEntryChange = {
+  action: string | undefined;
+  caseId: string | undefined;
+  confirm: { [key: string]: string } | undefined;
+  epoch: string | undefined;
+  mask: string[] | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  truth: boolean | undefined;
+  values: { [key: string]: string } | undefined;
+  version: string | undefined;
+};
+
+// MyEntryReceipt 同一请求号只返回本单已提交版本。
+export type MyEntryReceipt = {
+  caseId: string | undefined;
+  stage: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUpload 声明、分块与合件共用同一上传意图。
+export type MyEntryUpload = {
+  caseId: string | undefined;
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  epoch: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryUploadReply 只返回进度和合件后的原件定位。
+export type MyEntryUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// MyEntryAnswer 本人确认或逐项报错。
+export type MyEntryAnswer = {
+  action: string | undefined;
+  caseId: string | undefined;
+  epoch: string | undefined;
+  fields: string[] | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revision: string | undefined;
+  version: string | undefined;
+};
+
+// MyEntryAnswerReply 只返回本单版本与处理状态。
+export type MyEntryAnswerReply = {
+  caseId: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+export type EntryVerifyTarget = {
+  caseId: string | undefined;
+  fillEpoch: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+export type EntryProxyReason = {
+  detail: string | undefined;
+  kind: string | undefined;
+};
+
+// 切换填写方只接受原因，不接受任何资料值。
+export type EntryProxySwitchRequest = {
+  proxy: boolean | undefined;
+  reason: EntryProxyReason | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+export type EntryProxySaveRequest = {
+  checked: { [key: string]: string } | undefined;
+  requestId: string | undefined;
+  submit: boolean | undefined;
+  target: EntryVerifyTarget | undefined;
+  updateMask: string[] | undefined;
+  values: { [key: string]: string } | undefined;
+};
+
+// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+export type EntryMaterialViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+export type EntryMaterialBody = {
+  content: string | undefined;
+  extension: string | undefined;
+  mediaType: string | undefined;
+  readKey: string | undefined;
+};
+
+// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+export type EntryMaterialViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
+// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+export type EntryItemVerifyRequest = {
+  expired?: boolean;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  pass: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+  verified: boolean | undefined;
+};
+
+// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+export type EntryDisputeResolveRequest = {
+  reason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+  wrong: boolean | undefined;
+};
+
+// 当面核对每一项都记本次查看凭据和代次。
+export type EntryWitnessItem = {
+  generation: number | undefined;
+  readKey: string | undefined;
+};
+
+// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+export type EntryWitnessRequest = {
+  acknowledged: { [key: string]: number } | undefined;
+  items: { [key: string]: EntryWitnessItem } | undefined;
+  loginReason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 经办回读当前核验状态，只按原单定位。
+export type EntryVerifyReadRequest = {
+  caseId: string | undefined;
+};
+
+// 单项核验结果，说明只向有权者解封。
+export type EntryVerifyItemView = {
+  decidedAt: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  manual: boolean | undefined;
+  state: string | undefined;
+  verdict: string | undefined;
+};
+
+// 当前核验状态投影，不含工资、编制、查重和内部意见。
+export type EntryVerificationView = {
+  confirmation: string | undefined;
+  dispute: string | undefined;
+  items: EntryVerifyItemView[] | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 写入类入口统一回读页面版本、步骤和本人确认状态。
+export type EntryVerifyReceipt = {
+  confirmation: string | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
+export type ApprovalOriginalViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+export type ApprovalOriginalViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
 };
 
 export class ApiClient {

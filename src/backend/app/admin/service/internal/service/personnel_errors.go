@@ -23,9 +23,19 @@ func personnelFailure(err error) error {
 	return e.WithMetadata(map[string]string{"traceId": trace})
 }
 
+// errEntryDocument 不回显未核的证件类型和号码。
+var errEntryDocument = errors.New("证件类型尚未配置核验规则或号码不符合规则，请核对后联系 HR")
+
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	var missing MissingEntryFields
+	if errors.As(err, &missing) {
+		return kerr.BadRequest("PER_INVALID", missing.message())
+	}
+	// 先处理可说明的本人资料错误，再交给通用状态映射。
 	switch {
+	case errors.Is(err, errEntryDocument):
+		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
@@ -37,6 +47,8 @@ func personnelStatus(err error) *kerr.Error {
 	// 仅经办入口返回补人提示，不向员工披露候选状态。
 	case errors.Is(err, directory.ErrNameReviewersMissing):
 		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
+
+		// 停用的旧入口仍保留原请求号查验提示。
 	case errors.Is(err, directory.ErrLegacyDisabled):
 		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
 	default:
@@ -57,9 +69,18 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.Unauthorized("SESSION_INVALID", "请重新登录")
 	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden), errors.Is(err, accountwrite.ErrForbidden):
 		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
-	// 记录不存在和版本冲突分别允许重新查询、重新核对。
+	default:
+		return personnelRecordStatus(err)
+	}
+}
+
+// personnelRecordStatus 记录不存在和版本冲突分别允许重新查询、重新核对。
+func personnelRecordStatus(err error) *kerr.Error {
+	switch {
 	case errors.Is(err, roles.ErrNotFound), errors.Is(err, identity.ErrEntryHidden):
 		return kerr.NotFound("PER_NOT_FOUND", "未找到可访问记录")
+	case errors.Is(err, errSelfVersion), errors.Is(err, errSelfInReview):
+		return kerr.Conflict("PER_CONFLICT", err.Error())
 	case errors.Is(err, roles.ErrConflict):
 		return kerr.Conflict("PER_CONFLICT", "状态已变化，请重新核对")
 	case errors.Is(err, errPERBusy):

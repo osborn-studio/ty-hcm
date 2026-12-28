@@ -3,7 +3,6 @@ package service
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,7 +10,6 @@ import (
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	// 消息描述与当前接口保持一致。
 	"google.golang.org/protobuf/encoding/protojson"
@@ -24,17 +22,30 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 	if !ok || r.Body == nil || r.URL.RawQuery != "" {
 		return false
 	}
-	// 资料更正证明与入职材料同源，按原件上限放宽但仍严格校验唯一键。
-	limit := 65536
-	if r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity" {
-		limit = base64.StdEncoding.EncodedLen(per.MaterialLimit)
-	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
-	if err != nil || len(raw) > limit || !scopecatalog.ValidDocument(raw) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 65537))
+	if err != nil || len(raw) > 65536 || !scopecatalog.ValidDocument(raw) {
 		return false
 	}
 	// 比对规范消息及原始键值，禁止利用解析器忽略字段。
 	standard, err := protojson.Marshal(in)
+	if err != nil {
+		return false
+	}
+	var a, b map[string]any
+	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(standard, &b) != nil {
+		return false
+	}
+	// 严格比对默认省略规则，仅到岗亲验允许显式 match=false。
+	return reflect.DeepEqual(a, b) || arrivalExplicitFalse(in, raw)
+}
+
+// arrivalExplicitFalse 只放行到岗亲验显式 false 布尔字段，其他入口保持原严格比对。
+func arrivalExplicitFalse(in proto.Message, raw []byte) bool {
+	// 只有亲验消息需要提交 match=false，其余入口不增加放行面。
+	if _, ok := in.(*api.PersonnelArrivalInspect); !ok {
+		return false
+	}
+	standard, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(in)
 	if err != nil {
 		return false
 	}
@@ -44,40 +55,33 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 
 // validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
 func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
-	if !validDraftBase(q) {
+	// 来源三类标识必填且不能为空。
+	if q == nil || q.SourceKey == "" || q.SourceVersion == "" || q.ObjectId == "" {
 		return false
 	}
+	// 新建稿不得预填修订版本，且只能人工来源。
 	if action == "CREATE" {
 		return validDraftCreate(q)
 	}
-	// 非新建动作不再接收来源类型，且必须带齐修订定位。
-	if !validDraftRevision(q) || q.Origin != "" {
+	// 非新建动作必须齐备原修订字段且不再传来源类型。
+	if !validDraftRevision(q) {
 		return false
 	}
 	if action == "SAVE" {
-		return validDraftSave(q)
+		return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
 	}
 	return validDraftTarget(q, action)
 }
 
-// validDraftBase 所有草稿动作必须指向受控来源和对象。
-func validDraftBase(q *api.PersonnelDraftRequest) bool {
-	return q != nil && q.SourceKey != "" && q.SourceVersion != "" && q.ObjectId != ""
-}
-
-// validDraftRevision 更新和读取必须带齐修订及十进制版本。
-func validDraftRevision(q *api.PersonnelDraftRequest) bool {
-	return q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != ""
-}
-
-// validDraftCreate 新稿只接收受控人工来源和业务字段。
+// validDraftCreate 新建稿只接受人工来源、明确请求号和原始字段。
 func validDraftCreate(q *api.PersonnelDraftRequest) bool {
-	return q.Origin == "MANUAL" && q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == "" && q.RequestId != "" && validEntryFields(q)
+	return q.Origin == "MANUAL" && q.RequestId != "" && validEntryFields(q) &&
+		q.RevisionId == "" && q.RevisionNo == "" && q.ExpectedVersion == ""
 }
 
-// validDraftSave 保存必须带请求号和更新掩码。
-func validDraftSave(q *api.PersonnelDraftRequest) bool {
-	return q.RequestId != "" && q.UpdateMask != "" && validEntryFields(q)
+// validDraftRevision 非新建动作必须带齐修订编号、修订代次和页面版本。
+func validDraftRevision(q *api.PersonnelDraftRequest) bool {
+	return q.RevisionId != "" && q.RevisionNo != "" && q.ExpectedVersion != "" && q.Origin == ""
 }
 
 // validDraftTarget 文件、读取和作废不得夹带业务字段。

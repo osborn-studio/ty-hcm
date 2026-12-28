@@ -162,8 +162,8 @@ func (f entryGuard) compare25(t *testing.T, r data.RecognitionRepo, j per.PhotoR
 	hint, err := r.Finish(f.ctx, lease, per.Observation{Text: "合成甲"})
 	require.NoError(t, err)
 	require.Equal(t, per.Same, hint.Result)
-	_, err = r.Review(f.ctx, j, per.PhotoReview{})
-	require.Error(t, err)
+	// 自动比对只给提示，不写人工核验结论。
+	require.Zero(t, f.db.Client.HcmPerReview.Query().CountX(f.ctx))
 }
 
 // jobs25 每个隔离企业只注册分块与删除的共用互斥，未核准清扫和退钥。

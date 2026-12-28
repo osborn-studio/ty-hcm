@@ -159,3 +159,15 @@ func (v *Envelope) Version() int32 {
 	}
 	return v.version
 }
+
+// EntryIntentDigest 使用独立用途的企业匹配键，受理摘要不受密封换版影响。
+func EntryIntentDigest(v *Envelope, request []byte) (string, error) {
+	if v == nil || v.gcm == nil || len(request) == 0 {
+		return "", errSecret
+	}
+	tenant := binary.BigEndian.AppendUint64(nil, uint64(v.tenant))
+	key := secretMAC(v.match, "PER/SELF_ENTRY/KEY/", tenant)
+	defer clear(key[:])
+	mac := secretMAC(key, "PER/SELF_ENTRY/V1/", request)
+	return hex.EncodeToString(mac[:]), nil
+}

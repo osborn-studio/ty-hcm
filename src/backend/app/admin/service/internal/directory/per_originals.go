@@ -106,6 +106,39 @@ func (a OriginalAccess) materialTicket(ctx context.Context, tx *ent.Tx, id int64
 	return t, nil
 }
 
+// ApprovalRoute 只从当前登录人的待办任务和不关闭的池行重建核看定位。
+// 页面只提交原单，任务、步骤、代次和池行都由服务端决定。
+func (a OriginalAccess) ApprovalRoute(ctx context.Context, id int64) (per.ViewRoute, error) {
+	var out per.ViewRoute
+	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
+		route, err := x.approvalViewRoute(id)
+		out = route
+		return err
+	})
+	if err != nil {
+		return per.ViewRoute{}, err
+	}
+	return out, nil
+}
+
+// approvalViewRoute 核看只认本店入职单和当前登录人的未关闭池行。
+func (x *workSession) approvalViewRoute(id int64) (per.ViewRoute, error) {
+	rows, err := x.approvalTickets(id)
+	if err != nil || len(rows) != 1 {
+		return per.ViewRoute{}, ErrForbidden
+	}
+	t := rows[0]
+	// 冻结规则先于池定位解析，当前任务和本人候选来源都由锁内重建。
+	if t.selectRule() != nil || t.pool == nil || t.pool.task == nil || t.pool.chosen == nil || t.me == nil || t.sourceKind() != "ENTRY" ||
+		t.entryStore(t.body.Object) != t.body.Store || !t.matchesDocket(t.pool.docket) {
+		return per.ViewRoute{}, ErrForbidden
+	}
+	doc, task, s := t.pool.docket, t.pool.task, t.pool.chosen
+	return per.ViewRoute{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, User: int64(t.Actor.UserID), Binding: t.me.BindingID,
+		Case: doc.CaseID, Revision: doc.RevisionID, OwnerEpoch: doc.OwnerEpoch, Task: task.ID, Step: task.StepNo, Generation: task.Generation,
+		Pool: s.ID, Purpose: "APPROVAL"}, nil
+}
+
 // authorize 同一节点必须被审批规则和原件矩阵同时选中，禁止把新资格拼到旧来源。
 func (a OriginalAccess) authorize(ctx context.Context, tx *ent.Tx, r per.ViewRoute, _ per.OriginalSet) (per.ViewGrant, error) {
 	t, err := a.materialTicket(ctx, tx, r.Case)

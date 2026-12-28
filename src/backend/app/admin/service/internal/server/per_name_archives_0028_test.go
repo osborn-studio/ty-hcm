@@ -50,14 +50,15 @@ func TestPER0028ArchiveSidesHTTP(t *testing.T) {
 // employSides28 开立真实分拍原档，原经办和审批人按件核验并办理到岗。
 func employSides28(t *testing.T, x *formal0037) int64 {
 	t.Helper()
-	v, m := x.beginFill0037(t, x.register0037(t))
-	confirmed, photos := m.Write.Confirm, map[string][]byte{}
-	m.Write.Confirm = nil
+	v, f := x.selfOpen0035(t, x.register0037(t))
+	x.selfBegin0037(t, v, f, v.selfRead0037(t, f))
+	photos := map[string][]byte{}
 	for _, kind := range []string{"ID_FRONT", "ID_BACK", "BANK_CARD"} {
-		photos[kind] = v.photo0037(t, &m, kind)
+		photos[kind] = draftImage(t)
+		v.selfPhotoBytes37(t, f, kind, photos[kind])
 	}
-	m.Write.Confirm = confirmed
-	v.sign0037(t, m)
+	// 两面各自上传，完整声明后再进入经办核验。
+	v.selfDeclare0037(t, f, v.selfRead0037(t, f))
 	v.readDraft0037(t)
 	verifyPhotoFields28(t, v)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))

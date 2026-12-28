@@ -63,7 +63,7 @@ func (r SecretRepo) entryPair(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDo
 func (r SecretRepo) entryNameRows(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, form FormContent) ([]*ent.HcmPerSecret, error) {
 	// 共用现值可引用本人在其他原单的密文，范围由后续用途登记核对。
 	rows, err := tx.HcmPerSecret.Query().Where(s.TenantID(row.TenantID), s.IDIn(form.Fields["name"].Ref, form.Fields["identity.number"].Ref),
-		s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
+		entrySecrets(row), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(rows) != 2 {
 		return nil, errSecret
 	}

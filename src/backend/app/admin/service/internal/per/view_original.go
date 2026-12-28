@@ -3,6 +3,12 @@ package per
 
 import "strings"
 
+// 登记表和其他材料属于核验原件，不并入证件或银行卡集合。
+const (
+	CategoryEntryForm = "ENTRY_FORM" // 入职登记表原件
+	CategoryOther     = "OTHER"      // 其他材料原件
+)
+
 // Original 单人副本稳定定位，不固化密钥轮换前的行版。
 type Original struct {
 	ID       int64  // 原件号
@@ -30,11 +36,18 @@ func (s OriginalSet) Valid(purpose string) bool {
 	case "APPROVAL":
 		return strings.TrimSpace(s.Document) != "" && s.required()
 	case "NAME":
-		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD"
-	case "PREVIEW", "DETAIL", "OWNER", "VERIFY":
+		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD" && !materialCategory(s.Files[0].Category)
+	case "PREVIEW", "DETAIL", "OWNER":
+		return len(s.Files) == 1 && !materialCategory(s.Files[0].Category)
+	case "VERIFY":
 		return len(s.Files) == 1
 	}
 	return false
+}
+
+// materialCategory 登记表和其他材料只按核验用途逐件查看，不混入审批或普通预览。
+func materialCategory(category string) bool {
+	return category == CategoryEntryForm || category == CategoryOther
 }
 
 // required 身份证的正反面可以明确合为一件，其他证件只认资料页。
@@ -74,10 +87,32 @@ func (f Original) valid() bool {
 		return false
 	}
 	switch f.Category {
-	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD", CategoryEntryForm, CategoryOther:
 		return true
 	}
 	return false
+}
+
+// IdentityCategory 待到岗阶段只允许重看证件页，不开放工资卡等其他受控原件。
+func IdentityCategory(category string) bool {
+	switch category {
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
+		return true
+	}
+	return false
+}
+
+// OriginalField 原件查看权限落在已有资料字段，不另立并行动作或新表。
+func OriginalField(category string) string {
+	switch category {
+	case "BANK_CARD":
+		return "bank.photo"
+	case CategoryEntryForm:
+		return "registration"
+	case CategoryOther:
+		return "materials"
+	}
+	return "identity.photo"
 }
 
 // OriginalBytes 复用 0020 的全内容验真，只信任归单时已规范化的扩展名。

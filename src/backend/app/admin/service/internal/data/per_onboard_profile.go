@@ -76,7 +76,7 @@ func (a *IssuedProfile) installField(ctx context.Context, tx *ent.Tx, p ProfileA
 	if err != nil {
 		return nil, err
 	}
-	_, p.Field = pairScope(key)
+	_, p.Field = entrySecretScope(key)
 	ref, err := a.personalCopy(ctx, tx, p, raw)
 	if err != nil {
 		return nil, err

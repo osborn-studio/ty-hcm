@@ -1,0 +1,34 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_followup.proto";
+
+// 选账后的责任人按原单查看、办结、追加更正与人工核对下游交接；不增加对外发送。
+service PersonnelFollowup {
+  // 回读原单上的逐日交接事项、历次版本和说明。
+  rpc ReadPersonnelFollowups(hcm.service.v1.PersonnelFollowupQuery) returns (hcm.service.v1.PersonnelFollowupReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/detail" body: "*" };
+  }
+  // 责任人办结本人在无下游系统时负责的人工事项。
+  rpc ClosePersonnelFollowup(hcm.service.v1.PersonnelFollowupClose) returns (hcm.service.v1.PersonnelFollowupReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/close" body: "*" };
+  }
+  // 已完成事项只能追加更正，原版本和原结论保留。
+  rpc CorrectPersonnelFollowup(hcm.service.v1.PersonnelFollowupCorrect) returns (hcm.service.v1.PersonnelFollowupReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/correct" body: "*" };
+  }
+  // 追加纯说明证据，不另升事项版本或生成下游投递。
+  rpc AddPersonnelFollowupNote(hcm.service.v1.PersonnelFollowupNoteRequest) returns (hcm.service.v1.PersonnelFollowupReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/note" body: "*" };
+  }
+  // 未接外部系统时将已落库的投递意图转人工核对，不发送。
+  rpc ManualCheckPersonnelFollowup(hcm.service.v1.PersonnelFollowupManualCheck) returns (hcm.service.v1.PersonnelFollowupDeliveryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/manual" body: "*" };
+  }
+  // 登记人工核对结果；真实回执仅按既有确认规则回写本地。
+  rpc RecordPersonnelFollowupDelivery(hcm.service.v1.PersonnelFollowupDeliveryResult) returns (hcm.service.v1.PersonnelFollowupDeliveryReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/result" body: "*" };
+  }
+}

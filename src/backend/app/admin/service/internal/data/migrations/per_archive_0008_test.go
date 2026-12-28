@@ -31,7 +31,7 @@ func archivePiece8(t *testing.T, db *sql.DB, data []byte) PERPiece {
 	p := PERPiece{Tenant: 1, Book: 1, Person: 11, Subject: "P1", Company: "A", Kind: "ARTIFACT", Row: 81, Field: "RECORD",
 		Edition: 1, Command: 1, File: 27, Version: "v1", Digest: hex.EncodeToString(digest[:]), Proof: "proof-81", Due: time.Now().UTC().Add(time.Hour).Truncate(time.Second)}
 	const ins = `INSERT INTO hcm_per_artifact(id,tenant_id,book_id,batch_id,kind,file_id,file_version,digest,manifest,state,archive_ref)
- VALUES($1,$2,$3,72,'ROSTER',$4,$5,$6,'{"version":1,"count":1}','ISSUED','archive-1')`
+ VALUES($1,$2,$3,72,'ROSTER',$4,$5,$6,'{"version":1,"count":1}','ISSUED','proof-81')`
 	checkOK(t, execPER0004(t, db, ins, p.Row, p.Tenant, p.Book, p.File, p.Version, p.Digest))
 	return p
 }

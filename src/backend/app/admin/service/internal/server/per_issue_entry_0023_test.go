@@ -45,11 +45,7 @@ func TestPER0023FormalIssue(t *testing.T) {
 // seedRegistration23 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
 func seedRegistration23(t *testing.T, x *formal0037) string {
 	t.Helper()
-	key := "reg-" + rand.Text()
-	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
-		SetCompanyKey("co1").SetRegKey(key).SetSubjectKey(x.person.Subject).SetState("VERIFIED").SetVerifiedRef("verified").
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
-	return key
+	return x.seedRegistration0037(t, "reg-"+rand.Text(), x.person.Subject, "verified")
 }
 
 // checkIssued23 只允许待激活账号，不发密码、不建档、不提前进入审批。
@@ -136,4 +132,84 @@ func TestPER0034FormalIssue(t *testing.T) {
 type issueCounts struct {
 	Access int // 本人可填写权限行
 	Docket int // 办理稿
+}
+
+// TestPER0034WrongSupervisor 指定非当日有效上级整笔拒绝，改回唯一上级后成功。
+func TestPER0034WrongSupervisor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	bad := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	bad["terms"].(object)["supervisor"] = "missing-supervisor"
+	got := x.reader.call(t, issuePath, bad, 409)
+	require.Equal(t, "PER_CONFLICT", got["reason"])
+	good := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	good["terms"].(object)["supervisor"] = x.supervisor
+	x.reader.call(t, issuePath, good, 200)
+}
+
+// TestPER0034ExemptLabor 劳务免占必须带原因并独立密封，不能只改页面座位字段。
+func TestPER0034ExemptLabor(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	terms := q["terms"].(object)
+	terms["employment"], terms["seat"], terms["exemptReason"] = "LABOR", "EXEMPT", "合成免占原因"
+	terms["supervisor"] = x.supervisor
+	got := x.reader.call(t, issuePath, q, 200)
+	require.Equal(t, "FILL", got["state"])
+	require.Equal(t, 1, x.db.Client.HcmPerSecret.Query().Where(hcmpersecret.Item("OFFER")).CountX(x.ctx))
+}
+
+// TestPER0034IssueGuard 正式入口拒绝未确认、异常请求号、未知模式、错公司、缺上级及无权经办。
+func TestPER0034IssueGuard(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	dockets := x.db.Client.HcmPerDocket.Query().CountX(x.ctx)
+	assertIssueGuards(t, x, key, dockets)
+	// 失败不留下原单、账号或命令，合法请求仍可办理。
+	x.reader.call(t, issuePath, issueBody34(x, key), 200)
+}
+
+// issueBody34 构造合法的首次发单请求，供异常变体逐项改写。
+func issueBody34(x *formal0037, key string) object {
+	q := issueBody23(key, x.person.Login, x.person.Name, x.day)
+	q["terms"].(object)["supervisor"] = x.supervisor
+	return q
+}
+
+// issueGuardCase 一次异常发单请求的改写和预期状态码。
+type issueGuardCase struct {
+	edit func(object) // 本次改写的字段
+	want int          // 预期状态码
+}
+
+// issueGuardCases 未确认、异常请求号、未知模式、错公司及缺上级的异常组。
+func issueGuardCases() []issueGuardCase {
+	return []issueGuardCase{
+		{func(q object) { q["confirmed"] = false }, 400},
+		{func(q object) { q["requestId"] = "x " }, 400},
+		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
+		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
+		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
+		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
+	}
+}
+
+// assertIssueGuards 逐项核验非法请求均被拒绝且不留下单据或命令。
+func assertIssueGuards(t *testing.T, x *formal0037, key string, dockets int) {
+	t.Helper()
+	// 逐项发送异常请求，全部不得落库。
+	for _, tc := range issueGuardCases() {
+		q := issueBody34(x, key)
+		tc.edit(q)
+		x.reader.call(t, issuePath, q, tc.want)
+	}
+	// 越权账号不能借用他人入口发单。
+	x.checker.call(t, issuePath, issueBody34(x, key), 403)
+	// 任一拒绝后都不得留下原单或命令。
+	require.Equal(t, dockets, x.db.Client.HcmPerDocket.Query().CountX(x.ctx))
+	require.Zero(t, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
 }

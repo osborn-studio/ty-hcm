@@ -203,6 +203,48 @@
 - 仍在职的原经办仅失去范围时，恢复原资格后再办。服务端查实原绑定已经终结，登记受阻后显示 `BLOCKED` 和 `PER_IDENTITY_LOST`，占用保留。独立处置人另行终止。原件版本变更或原因消失时，旧凭据返回 409，重新核对现况后按需登记。见 `TestPER0016ReboundTermination`、`TestPER0016ScopeTermination` 和 `TestPER0016BindingVersion`。
 - 接手、登记受阻、取消或终止收到 403 时，检查当前办理资格。缺少说明密封服务时返回 503 和 `PER_UNAVAILABLE`，待服务恢复后重试。两者均无业务写入，真正无权才留一条不含说明及个人资料的 `WF_DENIED`。见 `TestPER0016VaultRequired`、`TestPER0017ReasonDependencyHTTP` 和 `TestPER0018MissingVault`。
 
+### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
+
+[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。六条 POST 均只接受 JSON 正文；编号、版本、原消息号必须为规范十进制字符串，缺失或非规范写法返回 400。报到与消息的 `sourceRef` 只作“门店记录编号”文字说明（非空、无控制字符，最多 500 字），不解析为数字、不作证据或来源判重；各事实的 `proof_ref`/回读 `reference` 均由服务端按原单、门店、登记人、服务端时间与受理命令生成受控引用（`arr:...`）。说明文字另记在对应事实事件的 `storeRecord` 字段，不进入受控引用。
+
+| 路径 | 用途 | 回执 |
+| --- | --- | --- |
+| `/admin/v1/enterprise-personnel-arrival/report` | 登记真实到店，`actualDay` 为当地业务日 | `arrivalId`、`edition`、`kind=REPORT`、`state=REPORTED`、`actualDay` |
+| `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；见到本人和原件且 `match=true` 记亲验；`personSeen`、`originalSeen` 任一为 false 或 `match=false` 均按对不上处理，须写明 `reason` 并登记 `MISMATCH` 异议（缺 `reason` 返回 400） | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
+| `/admin/v1/enterprise-personnel-arrival/message` | 多条消息来源并存待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`、`reportedDay`；不生成实际到岗日、人员、雇佣、工号、号额或待办 |
+| `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
+| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留 |
+| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
+
+- 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
+- 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；已有正式报到加亲自查验的消息视为已核实，不再重复追加。
+- 存在未核实消息时不能确认未入职，也不能独立终止；核实为失效后可按真实未到办理，核实为属实（或已有正式报到亲验）则按已到事实处理，不能按未到关闭。
+- 查验对不上和本人异议使用独立 `MISMATCH`/`OBJECTION` 事实，不改写报到、亲验或计划，单据仍在 ARRIVAL；说明按 `DECISION_REASON` 密封保存，回读时仅在具备读取凭证的解封。通知按现有系统内提醒 `HcmEvent` 写法写入 `PER_ARRIVAL_NOTICE` 事件（按当前经办成员和绑定生成 `arrivalNotice:` 对象键，正文不携带原因和资料），不创建对外发送投递。未核清或已核清属实的异议阻断首次到岗确认；只有明确核实失效后才放行，且之后仍须满足原报到/亲验规则。
+- 已有实到时不能再报第二条；亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
+- 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 和 `PER_UNAVAILABLE`，可用原请求号重试。
+- 原单生效后到岗窗口关闭，迟到消息、追加核实与再次亲验返回 409，不增写报到事实或按日跟进。
+- 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人回读本单报到、查验结论与锁定依据（`issue`、`lockBasis`、`blockDigest`）；普通到岗确认人仍按原到岗读取规则关闭。复核时核对 `codex/per-756044-b45` 的 0043 处置入口只有内部 `EntryStop` 读取、没有可直接复用的明细读接口，因此复用既有执行权限判定并新增到岗回读投影，未改表。未取得相应资格返回 403 和 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
+- 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalBlockedRead`、`TestPER0042ArrivalControlledSource`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
+
+### 756044 交接事项办理、更正与人工核对（0038/0039/0051，未正式验收）
+
+[交接事项消息](../../../src/backend/api/protos/hcm/service/v1/personnel_followup.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_followup.proto) 独立声明 PersonnelFollowup。六条 POST 均只接受 JSON 正文，`caseId`、`followupId`、`expectedEdition`、`expectedVersion` 等一律使用十进制字符串，缺失或非规范写法返回 400。
+
+| 路径 | 用途 | 回执 |
+| --- | --- | --- |
+| `/admin/v1/enterprise-personnel-followup/detail` | 回读原单全部事项版本、投递状态与说明 | `items[]`（版本、期间、状态、责任人、受控依据、前件、投递状态）、`notes[]` |
+| `/admin/v1/enterprise-personnel-followup/close` | 责任人办结本人无下游的人工事项 | `followupId`、`edition`、`version`、`status=CLOSED`、`proofRef` 等 |
+| `/admin/v1/enterprise-personnel-followup/correct` | 对已完成事项追加下一版 | 新版本 `followupId`、`edition`、`status`、`priorId`、`correctionKey` |
+| `/admin/v1/enterprise-personnel-followup/note` | 追加纯说明证据 | 原事项回执，版本和结论不变 |
+| `/admin/v1/enterprise-personnel-followup/manual` | 无外部系统时把投递意图转人工核对 | `deliveryId`、`state=MANUAL`、`version`、`attempt`、`action` |
+| `/admin/v1/enterprise-personnel-followup/result` | 登记人工核对结果 | 本地 `state`（MANUAL 或 SUCCESS）、`action`、`deliveryId` |
+
+- 查看复用既有 `handle`/`storeView`/`approvalView` 动作的 `handover` 读取，办理复用 `handle` 的 `handover` 写入；所有写入口只允许事项责任人本人。页面版本不符返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，同更正凭据异内容被拒。
+- 已完成事项不能改回：再次办结返回 409，只能追加更正，原行除 `superseded_at` 外保持只读。同日连续更正各自指向最新前件；并发提交同一前件只成一笔。追加说明不升版本、不生成投递。
+- 未接外部系统时没有对外发送：`manual` 只把无在途租约的投递意图改为人工核对；`result` 对 `UNRESOLVED`/`NOT_RECEIVED` 只追加 `MANUAL_CHECK` 证据，对终态回执要求已有真实尝试和受控回执键引用，才按既有确认、交接和结清规则回写。真实 `ClaimDelivery`/`ApplyDeliveryReceipt` 仍只供后台任务使用，HTTP 入口不借用后台身份。
+- 见 `TestPER0038FollowupEntries`、`TestPER0038FollowupRace`、`TestPER0039FollowupManual`、`TestPER0039FollowupManualResult`、`TestPER0043FollowupTerminateRace` 和 `TestPER0043FollowupReissueRace`。
+- 未验外部能力：无真实对方系统，未启用外发；`correctDay`/`reviewDay` 无生产调用，归薪酬模块（B4）后续重签入口，本轮不接来源。
+
 ### 后续接口与页面
 
 目前规则核准提醒仅在内部 Go 回执中。外部协议和装配待 0066 核对，0063 接工作台，0070 联测。接收步骤的姓名展示待 0044、0045 和 0063 对接。独立改期由 0041 接入。同店换公司本批验证至批准及执行前的锁期检查，雇佣切换归 0048。接收方主账与办理账套不一致时调动或支援送审仍返回 409，0048 再核定是否支持跨账套。
@@ -237,3 +279,13 @@
 `basis` 之后增加工作、原资料或授权变化时，旧提交返回 409。相同请求号和载荷回读同一回执；同键异义返回 409。新版 PHONE 与命令、变更、事件同事务提交，旧版关闭，每份真实在职工作取得新的用途。姓名和证件更正批准时重新核实原提交人/批准人各自完整授权、现行版本、全部在职用途、回避和证明引用；批准后自动采用并关闭原版与在办占用。证件更正采用新 VERIFIED 标记、旧标记指向同一核准修订并追加 NUMBER 更明细。
 
 实测：`TestPER0026FormalPhone`、`TestPER0026FormalPhoneRace`、`TestPER0026FormalIdentity`、`TestPER0026FormalIdentityGuards`、`TestPER0026FormalCurrent`；`TestPER0066Bindings`、`TestPER0066Modes` 核对路由、OpenAPI、生成客户端及三种装配模式。
+
+### 756044 第 2 批 · 配置命令（命令行入口，不新增 HTTP）
+
+规则和算薪资料没有 HTTP 接口或页面，统一用服务端命令 `personnel-config` 办理；操作步骤、文件字段和业务口径见[规则和资料配置操作说明](PER-config-operations.md)。
+
+- **入口**：`src/backend/app/admin/service/cmd/server` 的 `personnel-config` 子命令，只从 `PLAT_PER_CONFIG_FILE` 指向的私有文件读取业务内容，口令从标准输入管道读取，不接受命令行参数中的业务内容或口令。执行后立即退出，不监听端口。
+- **动作与权限动作对应**：`submit` 使用 `per.config_load` 准备；`view` 使用 `per.config_load` 或 `per.config_confirm` 查看差异与逐步候选人数；`confirm`、`void`、`decline` 使用 `per.config_confirm` 独立核对、同日作废换版或拒绝待核；`check` 检查各公司备齐情况；`init-key` 初始化 `PLAT_PER_KEYS_FILE` 校验值；`catalog-check` 核对 `PLAT_SCOPE_CATALOG_FILE` 覆盖全部代码人事动作。身份、自然人回避、企业锁、请求号与摘要仍复用现有 `ConfigurePolicy`，不另建发布逻辑。
+- **结果回读**：命令输出 JSON 回执；`view` 显示当前有效版、待核版、脱敏差异和审批规则按公司计算的逐步候选人数。核对前业务读取仍经既有 HTTP 规则与办理入口，未核对内容不可被业务读取。
+- **旧入口**：旧的七个规则发布接口继续停用，保持 409 `PER_LEGACY_DISABLED`；目录与入口清单沿用 0066 的核对，不在仓库中另造第二份 HTTP 路由清单。新增的 CLI 入口、动作及 0066 待登记项见[配置命令交接](../../../plans/756044/tasks/0011-config-command-handoff.md)。
+- **后续**：0066 在装配与动作核对中登记上述 CLI 入口和 `config_load`、`config_confirm` 权限动作；0063 可在授权工作台展示准备、核对和备齐结果；0070 联测真实登录、撤权、重放和作废后当日重来。

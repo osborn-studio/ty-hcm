@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -62,14 +63,8 @@ func (f EntryFacts) disputeBlocks(action string) bool {
 // prepare 只接收当前步骤及精确字段掩码。
 func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) {
 	form := f.Form
-	if f.disputeBlocks(q.Action) {
-		return EntryEdit{}, roles.ErrConflict
-	}
-	if !form.Writable || form.Mode != "SELF" || form.Target != q.Target || form.Stage != f.Plan.Stage {
-		return EntryEdit{}, roles.ErrConflict
-	}
-	if form.Stage != "FILL" && form.Stage != "SUPPLEMENT" || q.Action != "SAVE" && (q.Action == "SUPPLEMENT") != (form.Stage == "SUPPLEMENT") {
-		return EntryEdit{}, roles.ErrForbidden
+	if err := f.prepareGuard(form, q); err != nil {
+		return EntryEdit{}, err
 	}
 	// 允许补交且只读重认时零修改，不能替他人重新填写。
 	edit := EntryEdit{Target: q.Target, Request: q.Request, Values: selfFields(f.Values), Mask: slices.Clone(q.Mask), Submit: q.Truth, Confirm: maps.Clone(q.Confirm)}
@@ -77,6 +72,28 @@ func (f EntryFacts) prepare(q SelfInput, rules ProfileRules) (EntryEdit, error) 
 		return EntryEdit{}, err
 	}
 	return f.validateEdit(edit, rules)
+}
+
+// prepareGuard 核对异议、版本、在审步骤和当前可写性。
+func (f EntryFacts) prepareGuard(form data.EntryForm, q SelfInput) error {
+	if f.disputeBlocks(q.Action) {
+		return roles.ErrConflict
+	}
+	if form.Target != q.Target {
+		return errSelfVersion
+	}
+	// 在审或审批受阻的资料变化必须先撤回或退回，不能直接覆盖原稿。
+	if slices.Contains(perstore.FrozenEntryStages(), form.Stage) || form.Stage == "APPROVING" || form.Stage == "APPROVAL_BLOCKED" ||
+		form.Stage != f.Plan.Stage && f.Plan.Stage == "RETURN_FIRST" {
+		return errSelfInReview
+	}
+	if !form.Writable || form.Mode != "SELF" || form.Stage != f.Plan.Stage {
+		return roles.ErrConflict
+	}
+	if form.Stage != "FILL" && form.Stage != "SUPPLEMENT" || q.Action != "SAVE" && (q.Action == "SUPPLEMENT") != (form.Stage == "SUPPLEMENT") {
+		return roles.ErrForbidden
+	}
+	return nil
 }
 
 // validateEdit 先按正式格式规范化，再检查补交是否实际改变。
@@ -99,14 +116,27 @@ func (f EntryFacts) validateEdit(edit EntryEdit, rules ProfileRules) (EntryEdit,
 func (f EntryFacts) applyFields(edit *EntryEdit, changes map[string]string) error {
 	seen := map[string]bool{}
 	for _, key := range edit.Mask {
-		v, ok := changes[key]
-		if !ok || seen[key] || !f.writable(key) || v == "" {
-			return roles.ErrInvalid
+		if err := f.fieldChange(key, changes, seen); err != nil {
+			return err
 		}
-		edit.Values[key] = v
-		seen[key] = true
+		edit.Values[key], seen[key] = changes[key], true
 	}
 	return nil
+}
+
+// fieldChange 已有资料项当前不可写时按状态冲突处理，未知字段仍按参数错误。
+func (f EntryFacts) fieldChange(key string, changes map[string]string, seen map[string]bool) error {
+	v, ok := changes[key]
+	if !ok || seen[key] || v == "" {
+		return roles.ErrInvalid
+	}
+	if f.writable(key) {
+		return nil
+	}
+	if entryProfileKeys[key] != 0 || key == "registration" || key == "materials" {
+		return roles.ErrConflict
+	}
+	return roles.ErrInvalid
 }
 
 // reconfirmed 只读项逐版认可，改动项可以是本次更新或先前已保存的新版本。
@@ -180,6 +210,9 @@ func (e EntryEdit) document(s ProfileService) error {
 	kind, number := e.Values["identity.kind"], e.Values["identity.number"]
 	if number != "" {
 		if !s.validDocument(kind, number) {
+			if kind != "" && kind != "CN_ID" {
+				return errEntryDocument
+			}
 			return roles.ErrInvalid
 		}
 		e.Values["identity.number"] = per.DocumentNumber(kind, number)
@@ -192,7 +225,17 @@ func (e EntryEdit) verify(p EntryPhotos) error {
 	if !e.Submit {
 		return nil
 	}
-	if missing := e.missing(); len(missing) > 0 {
+	missing := e.missing()
+	if e.Values["identity.kind"] == "CN_ID" && !p.Both {
+		if p.Front > 0 && p.Back == 0 {
+			missing = append(missing, "identity.back")
+		}
+		if p.Back > 0 && p.Front == 0 {
+			missing = append(missing, "identity.front")
+		}
+	}
+	// 优先报告可补齐的字段，再判定同件或证件形态冲突。
+	if len(missing) > 0 {
 		return missing
 	}
 	if p.Card <= 0 || p.Card == p.Page || p.Card == p.Front || p.Card == p.Back || !p.validID(e.Values["identity.kind"]) {
@@ -225,4 +268,16 @@ func (p EntryPhotos) validID(kind string) bool {
 		return p.Back == 0
 	}
 	return p.Back > 0 && p.Back != p.Front
+}
+
+// message 仅从固定字段表生成说明，不能把任意调用方字符串带出。
+func (m MissingEntryFields) message() string {
+	var keys []string
+	for _, key := range m {
+		if entryProfileKeys[key] != 0 || key == "identity.front" || key == "identity.back" {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return "请补齐以下入职资料 " + strings.Join(keys, "、")
 }

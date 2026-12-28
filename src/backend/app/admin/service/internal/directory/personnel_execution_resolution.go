@@ -49,6 +49,9 @@ func (t *entryExecution) signClosure(q *api.PersonnelApprovalAction) error {
 	if e.State != "READY" && e.State != "BLOCKED" || !t.openClaim() {
 		return ErrConflict
 	}
+	if err := t.stopPrecheck(q.Action); err != nil {
+		return err
+	}
 	if err := v.ReviewClosure(t.ctx, t.Tx, &t.closing); err != nil {
 		return err
 	}
