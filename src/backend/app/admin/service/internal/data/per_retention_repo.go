@@ -173,7 +173,7 @@ func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 	}
 	var doc *ent.HcmPerDocket
 	if v.CaseID != nil {
-		doc = f.dockets[*v.CaseID]
+		doc = f.nameDocumentOwner(v, f.dockets[*v.CaseID])
 		if !f.matches(v, doc) {
 			return PurgePending
 		}
@@ -222,7 +222,7 @@ func (f *retentionBatch) matches(v *ent.HcmPerRetention, doc *ent.HcmPerDocket) 
 	root, rev := f.cases[doc.CaseID], f.revisions[doc.RevisionID]
 	return root != nil && root.BusinessCode == "PER" && rev != nil && root.CompanyKey == doc.CompanyKey && root.BookID == doc.BookID &&
 		rev.CaseID == doc.CaseID && rev.BookID == doc.BookID && rev.RevisionNo == root.CurrentNo &&
-		retentionSubject(doc, rev)
+		(retentionSubject(doc, rev) || nameDocumentSubject(v, doc, rev))
 }
 
 // applicationEnd 只有正式作废或终止能开始计期，退回与待续办不计。

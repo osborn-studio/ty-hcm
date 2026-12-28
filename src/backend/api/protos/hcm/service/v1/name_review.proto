@@ -4,6 +4,13 @@ package hcm.service.v1;
 
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+message NameDocument {
+  string category = 1;
+  string extension = 2; // png、jpg、jpeg
+  bytes content = 3;
+}
+
 // 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
 message NameCandidate {
   int64 candidate_id = 1;

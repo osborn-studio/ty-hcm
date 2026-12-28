@@ -47,6 +47,10 @@ func (ProfileNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourc
 	if in.Review == nil || d == nil || d.MatchEpoch != k.Set.Epoch || d.OwnerEpoch != v.OwnerEpoch || d.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
 	}
+	state := candidatePhotoState(k.Set, k.Check.Candidate)
+	if state == "NEVER" || state == "PURGED" {
+		return profileNameDocument(ctx, tx, d)
+	}
 	return k.candidateFiles(ctx, tx, v)
 }
 

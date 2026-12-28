@@ -1674,17 +1674,18 @@ func (x *ProfileMaterialUploadReply) GetSecretUid() string {
 // 姓名和证件更正只发起独立审批，不直接改现值。
 type ProfileIdentityRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`        // 人员编号
-	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`     // 幂等请求号
-	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                              // 预取范围摘要
-	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                              // NAME 或 ID
-	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                                // 证件类型，仅证件更正
-	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                              // 新姓名或新证件号码
-	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                            // 变更原因
-	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                              // 本次上传的证明原件
-	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                      // 证明文件扩展名
-	Expiry        string                 `protobuf:"bytes,10,opt,name=expiry,proto3" json:"expiry,omitempty"`                           // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
-	ExpiryNote    string                 `protobuf:"bytes,11,opt,name=expiry_note,json=expiryNote,proto3" json:"expiry_note,omitempty"` // 证件已过期时另行核实的说明
+	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`              // 人员编号
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`           // 幂等请求号
+	Basis         string                 `protobuf:"bytes,3,opt,name=basis,proto3" json:"basis,omitempty"`                                    // 预取范围摘要
+	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`                                    // NAME 或 ID
+	Kind          string                 `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`                                      // 证件类型，仅证件更正
+	Value         string                 `protobuf:"bytes,6,opt,name=value,proto3" json:"value,omitempty"`                                    // 新姓名或新证件号码
+	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                  // 变更原因
+	Proof         []byte                 `protobuf:"bytes,8,opt,name=proof,proto3" json:"proof,omitempty"`                                    // 本次上传的证明原件
+	Extension     string                 `protobuf:"bytes,9,opt,name=extension,proto3" json:"extension,omitempty"`                            // 证明文件扩展名
+	Expiry        string                 `protobuf:"bytes,10,opt,name=expiry,proto3" json:"expiry,omitempty"`                                 // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+	ExpiryNote    string                 `protobuf:"bytes,11,opt,name=expiry_note,json=expiryNote,proto3" json:"expiry_note,omitempty"`       // 证件已过期时另行核实的说明
+	NameDocument  *NameDocument          `protobuf:"bytes,12,opt,name=name_document,json=nameDocument,proto3" json:"name_document,omitempty"` // 仅 NAME。与改名证明分开，只供同名核对使用。
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1794,6 +1795,13 @@ func (x *ProfileIdentityRequest) GetExpiryNote() string {
 		return x.ExpiryNote
 	}
 	return ""
+}
+
+func (x *ProfileIdentityRequest) GetNameDocument() *NameDocument {
+	if x != nil {
+		return x.NameDocument
+	}
+	return nil
 }
 
 // 提交回执只返回审批定位，不含姓名或证件原文。
@@ -2100,7 +2108,7 @@ var File_hcm_service_v1_personnel_profile_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\n" +
-	"&hcm/service/v1/personnel_profile.proto\x12\x0ehcm.service.v1\"H\n" +
+	"&hcm/service/v1/personnel_profile.proto\x12\x0ehcm.service.v1\x1a hcm/service/v1/name_review.proto\"H\n" +
 	"\x13ProfileBasisRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\"\\\n" +
@@ -2262,7 +2270,7 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	" \x01(\tR\x05scope\x12\x1b\n" +
 	"\tsecret_id\x18\v \x01(\x03R\bsecretId\x12\x1d\n" +
 	"\n" +
-	"secret_uid\x18\f \x01(\tR\tsecretUid\"\xaf\x02\n" +
+	"secret_uid\x18\f \x01(\tR\tsecretUid\"\xf2\x02\n" +
 	"\x16ProfileIdentityRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
 	"\n" +
@@ -2277,7 +2285,8 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x06expiry\x18\n" +
 	" \x01(\tR\x06expiry\x12\x1f\n" +
 	"\vexpiry_note\x18\v \x01(\tR\n" +
-	"expiryNote\"\xc1\x01\n" +
+	"expiryNote\x12A\n" +
+	"\rname_document\x18\f \x01(\v2\x1c.hcm.service.v1.NameDocumentR\fnameDocument\"\xc1\x01\n" +
 	"\x14ProfileIdentityReply\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
@@ -2365,38 +2374,40 @@ var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
 	(*ProfileCurrentReply)(nil),        // 24: hcm.service.v1.ProfileCurrentReply
 	(*ProfileCurrentItem)(nil),         // 25: hcm.service.v1.ProfileCurrentItem
 	nil,                                // 26: hcm.service.v1.CardReviewItem.RecognitionHintsEntry
+	(*NameDocument)(nil),               // 27: hcm.service.v1.NameDocument
 }
 var file_hcm_service_v1_personnel_profile_proto_depIdxs = []int32{
 	26, // 0: hcm.service.v1.CardReviewItem.recognition_hints:type_name -> hcm.service.v1.CardReviewItem.RecognitionHintsEntry
 	9,  // 1: hcm.service.v1.CardReviewListReply.items:type_name -> hcm.service.v1.CardReviewItem
-	25, // 2: hcm.service.v1.ProfileCurrentReply.items:type_name -> hcm.service.v1.ProfileCurrentItem
-	0,  // 3: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
-	2,  // 4: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
-	4,  // 5: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
-	6,  // 6: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
-	8,  // 7: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
-	11, // 8: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
-	13, // 9: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
-	15, // 10: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
-	17, // 11: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
-	21, // 12: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
-	23, // 13: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
-	1,  // 14: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	3,  // 15: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	5,  // 16: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
-	7,  // 17: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
-	10, // 18: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
-	12, // 19: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
-	14, // 20: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
-	16, // 21: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
-	18, // 22: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
-	22, // 23: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
-	24, // 24: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
-	14, // [14:25] is the sub-list for method output_type
-	3,  // [3:14] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	27, // 2: hcm.service.v1.ProfileIdentityRequest.name_document:type_name -> hcm.service.v1.NameDocument
+	25, // 3: hcm.service.v1.ProfileCurrentReply.items:type_name -> hcm.service.v1.ProfileCurrentItem
+	0,  // 4: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
+	2,  // 5: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
+	4,  // 6: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
+	6,  // 7: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
+	8,  // 8: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
+	11, // 9: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
+	13, // 10: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
+	15, // 11: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
+	17, // 12: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
+	21, // 13: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
+	23, // 14: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
+	1,  // 15: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	3,  // 16: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	5,  // 17: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
+	7,  // 18: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
+	10, // 19: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
+	12, // 20: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
+	14, // 21: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
+	16, // 22: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
+	18, // 23: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
+	22, // 24: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
+	24, // 25: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
+	15, // [15:26] is the sub-list for method output_type
+	4,  // [4:15] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_profile_proto_init() }
@@ -2404,6 +2415,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 	if File_hcm_service_v1_personnel_profile_proto != nil {
 		return
 	}
+	file_hcm_service_v1_name_review_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

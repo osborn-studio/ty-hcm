@@ -6698,6 +6698,17 @@ components:
                 task:
                     $ref: '#/components/schemas/NameTask'
             description: NameDecisionReply 回读竞争后的任务状态。
+        NameDocument:
+            type: object
+            properties:
+                category:
+                    type: string
+                extension:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
+            description: 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
         NameEmployment:
             type: object
             properties:
@@ -8688,6 +8699,8 @@ components:
                     type: string
                 expiryNote:
                     type: string
+                nameDocument:
+                    $ref: '#/components/schemas/NameDocument'
             description: 姓名和证件更正只发起独立审批，不直接改现值。
         ProfileMaterialUpload:
             type: object

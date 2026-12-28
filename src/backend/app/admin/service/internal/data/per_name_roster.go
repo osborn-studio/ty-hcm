@@ -82,7 +82,7 @@ func (p NamePacket) rosterSource(ctx context.Context, tx *ent.Tx, kind string) (
 		return nil, err
 	}
 	src, doc, err := NameSourceForReview(ctx, tx.Client(), row)
-	if err != nil || doc.Kind != kind || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
+	if err != nil || (doc.Kind != kind && !(kind == "ENTRY" && doc.Kind == "IDENTITY")) || doc.CaseID != r.Case || doc.MatchEpoch != k.Set.Epoch || doc.SubjectKey != k.Set.Subject || doc.BasisDigest != k.Set.Basis {
 		return nil, roles.ErrConflict
 	}
 	// 当前名单的核准标记必须与本组查重所用的完整条件相同。
@@ -152,7 +152,7 @@ func (f *viewFrame) rosterHistory(ctx context.Context) ([]string, error) {
 	return []string{f.scope}, nil
 }
 
-// withNewID 入职本人新交件必须全齐。旧档缺图时，另以本次第一件新证定位名册打开记录。
+// withNewID 入职或姓名更正本人新交件必须全齐。旧档缺图时，另以本次第一件新证定位名册打开记录。
 func (p NamePacket) withNewID(ctx context.Context, tx *ent.Tx, set per.OriginalSet) (*viewFrame, error) {
 	f, err := p.Repo.authorized(ctx, tx, p.Route, set)
 	k := p.Command

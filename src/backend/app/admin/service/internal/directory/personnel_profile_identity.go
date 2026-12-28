@@ -9,6 +9,7 @@ import (
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"google.golang.org/protobuf/proto"
@@ -16,22 +17,23 @@ import (
 
 // ProfileIdentitySubmit 服务层已完成密封与锁内授权，只把受控引用交给审批。
 type ProfileIdentitySubmit struct {
-	Person    int64                 // 已核人员根
-	Field     string                // NAME 或 ID
-	Kind      string                // 证件种类
-	Secret    int64                 // 新值密文
-	Proof     int64                 // 独立证明
-	Reason    int64                 // 变更原因
-	Basis     string                // 发起时范围依据
-	Profile   string                // 发起时现值摘要
-	Subject   string                // 已核自然人键
-	Previous  int64                 // 当前资料行
-	Expected  int64                 // 当前资料行版本
-	Works     []ProfileWork         // 全部受影响工作
-	Submitter per.ProfileGrant      // 提交时完整授权
-	Checks    ProfileIdentityChecks // 锁内证据
-	Action    string                // requestName 或 requestIdentity
-	Day       string                // 当地业务日
+	NameDocument *api.NameDocument     `json:"-"` // 本人新证件，仅在本次事务单独归档
+	Person       int64                 // 已核人员根
+	Field        string                // NAME 或 ID
+	Kind         string                // 证件种类
+	Secret       int64                 // 新值密文
+	Proof        int64                 // 独立证明
+	Reason       int64                 // 变更原因
+	Basis        string                // 发起时范围依据
+	Profile      string                // 发起时现值摘要
+	Subject      string                // 已核自然人键
+	Previous     int64                 // 当前资料行
+	Expected     int64                 // 当前资料行版本
+	Works        []ProfileWork         // 全部受影响工作
+	Submitter    per.ProfileGrant      // 提交时完整授权
+	Checks       ProfileIdentityChecks // 锁内证据
+	Action       string                // requestName 或 requestIdentity
+	Day          string                // 当地业务日
 }
 
 // ProfileIdentityChecks 与审批载荷分离，避免服务层直接依赖原单结构。
@@ -68,6 +70,13 @@ func (p *ProfileSession) SubmitIdentity(cmd *ent.HcmCommand, in ProfileIdentityS
 	caseID, err := p.createIdentityCase(cmd, person, in)
 	if err != nil {
 		return nil, err
+	}
+	// 独立资料只有在当前姓名更正事务内才可登记。
+	if in.NameDocument != nil {
+		doc := data.NameDocumentWrite{Document: in.NameDocument, Case: caseID, Work: in.Works[0].Use.Work, Command: cmd.ID, Actor: workActor(p.x.me), At: p.x.Now}
+		if err = p.x.profileStore.SaveNameDocument(p.x.ctx, p.x.Tx, doc); err != nil {
+			return nil, err
+		}
 	}
 	return p.respondIdentity(caseID)
 }
