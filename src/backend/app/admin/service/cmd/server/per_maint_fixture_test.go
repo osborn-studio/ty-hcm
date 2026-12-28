@@ -216,8 +216,14 @@ type maintCall struct {
 	env      map[string]string                                       // 命令读取的受控环境。
 }
 
-// runMaintCommand 通过真实无回显管道输入口令并注入限定环境。
-func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string, error) {
+// maintOutcome 保存一路维护命令的输出和错误。
+type maintOutcome struct {
+	stdout string // 标准输出回执。
+	err    error  // 命令错误。
+}
+
+// maintEnvOf 生成私有输入文件并拼出各维护命令共用的限定环境表。
+func maintEnvOf(t *testing.T, call maintCall) map[string]string {
 	t.Helper()
 	path := writeMaintInput(t, call.input)
 	values := map[string]string{"PLAT_PER_TRIAL_FILE": path, "PLAT_PER_TRANSFER_FILE": path,
@@ -225,20 +231,32 @@ func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string
 	for k, v := range call.env {
 		values[k] = v
 	}
+	// 材料根目录同时进入进程环境，与命令读取方式保持一致。
 	if dir := values["PLAT_PER_MATERIAL_DIR"]; dir != "" {
 		t.Setenv("PLAT_PER_MATERIAL_DIR", dir)
 	}
-	// 口令只通过无回显管道进入命令，不落在环境或文件。
+	return values
+}
+
+// runMaintCommand 通过真实无回显管道输入口令并注入限定环境。
+func runMaintCommand(t *testing.T, db *localdb.Database, call maintCall) (string, error) {
+	t.Helper()
+	outcome := runMaintWorker(t, db, call, maintEnvOf(t, call))
+	return outcome.stdout, outcome.err
+}
+
+// runMaintWorker 在独立管道和输出缓冲中运行一路维护命令，口令不落在环境或文件。
+func runMaintWorker(t *testing.T, db *localdb.Database, call maintCall, values map[string]string) maintOutcome {
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		t.Fatal("创建口令管道失败")
+		return maintOutcome{err: err}
 	}
 	go writeMaintPassword(writer, call.password)
 	var out bytes.Buffer
 	ioEnv := maintIO{In: reader, Out: &out, Env: func(k string) string { return values[k] }}
 	err = call.fn(t.Context(), db, ioEnv)
 	_ = reader.Close()
-	return out.String(), err
+	return maintOutcome{stdout: out.String(), err: err}
 }
 
 // writeMaintPassword 向无回显管道写入一行口令后立即关闭。

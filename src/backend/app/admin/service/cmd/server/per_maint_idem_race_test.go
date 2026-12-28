@@ -2,34 +2,17 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"sync"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/localdb"
 )
 
-// maintOutcome 保存一路并发维护命令的输出和错误。
-type maintOutcome struct {
-	stdout string // 标准输出回执。
-	err    error  // 命令错误。
-}
-
 // runMaintParallel 用同一私有输入文件并发运行一条维护命令，口令只走各自的无回显管道。
 func runMaintParallel(t *testing.T, db *localdb.Database, call maintCall, workers int) []maintOutcome {
 	t.Helper()
-	path := writeMaintInput(t, call.input)
-	values := map[string]string{"PLAT_PER_TRIAL_FILE": path, "PLAT_PER_TRANSFER_FILE": path,
-		"PLAT_PER_RESEAL_FILE": path, "PLAT_PER_RETIRE_FILE": path}
-	for k, v := range call.env {
-		values[k] = v
-	}
-	// 材料根目录与串行调用一致，只在测试协程里设置进程环境。
-	if dir := values["PLAT_PER_MATERIAL_DIR"]; dir != "" {
-		t.Setenv("PLAT_PER_MATERIAL_DIR", dir)
-	}
+	values := maintEnvOf(t, call)
 	out := make([]maintOutcome, workers)
 	var wg sync.WaitGroup
 	// 各路只读同一环境表，输出和口令管道彼此独立。
@@ -37,16 +20,7 @@ func runMaintParallel(t *testing.T, db *localdb.Database, call maintCall, worker
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			reader, writer, err := os.Pipe()
-			if err != nil {
-				out[i].err = err
-				return
-			}
-			go writeMaintPassword(writer, call.password)
-			var buf bytes.Buffer
-			out[i].err = call.fn(t.Context(), db, maintIO{In: reader, Out: &buf, Env: func(k string) string { return values[k] }})
-			_ = reader.Close()
-			out[i].stdout = buf.String()
+			out[i] = runMaintWorker(t, db, call, values)
 		}()
 	}
 	wg.Wait()
