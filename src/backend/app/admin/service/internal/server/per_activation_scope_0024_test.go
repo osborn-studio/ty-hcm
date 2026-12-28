@@ -178,10 +178,16 @@ func pendingScoped24(t *testing.T, x *formal0037, login string) uint32 {
 // newActivationManager24 经真实编辑器绑定、直授业务范围并加载自定义目录角色进入。
 func newActivationManager24(t *testing.T, x *formal0037, write bool) *activationManager24 {
 	t.Helper()
+	return boundManager24(t, x, write, "m2")
+}
+
+// boundManager24 独立核对按自然人而非登录名区分，其他激活用例仍使用原绑定。
+func boundManager24(t *testing.T, x *formal0037, write bool, person string) *activationManager24 {
+	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), x.db.Client
 	// 用真实企业编辑器绑定新成员并取得登录密文。
 	in := editorInput(t, x.fixture)
-	in["personKey"] = "m2"
+	in["personKey"] = person
 	data := in["directory"].(object)["data"].(object)
 	data["username"] = "act_" + rand.Text()[:8]
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}

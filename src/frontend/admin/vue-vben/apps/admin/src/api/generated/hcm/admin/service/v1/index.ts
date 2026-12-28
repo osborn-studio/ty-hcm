@@ -4692,6 +4692,10 @@ export interface PersonnelIssue {
   IssuePersonnelEntry(
     request: hcmservicev1_PersonnelIssueRequest,
   ): Promise<hcmservicev1_PersonnelIssueReply>;
+  // 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+  HandleEntryOwnership(
+    request: hcmservicev1_EntryOwnershipRequest,
+  ): Promise<hcmservicev1_EntryOwnershipReply>;
 }
 
 export function createPersonnelIssueClient(
@@ -4705,6 +4709,14 @@ export function createPersonnelIssueClient(
         service: 'PersonnelIssue',
         method: 'IssuePersonnelEntry',
       }) as Promise<hcmservicev1_PersonnelIssueReply>;
+    },
+    HandleEntryOwnership(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/ownership`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelIssue',
+        method: 'HandleEntryOwnership',
+      }) as Promise<hcmservicev1_EntryOwnershipReply>;
     },
   };
 }
@@ -4746,6 +4758,35 @@ export type hcmservicev1_PersonnelIssueReply = {
   registration: string | undefined;
   revisionId: string | undefined;
   state: string | undefined;
+};
+
+// 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+export type hcmservicev1_EntryOwnershipRequest = {
+  action: string | undefined;
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  documentChecked: boolean | undefined;
+  historyChecked: boolean | undefined;
+  originalUserId: number | undefined;
+  ownershipChecked: boolean | undefined;
+  previous: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 仅返回原单版本和处理状态，账号与核对依据仅向独立用户管理员开放。
+export type hcmservicev1_EntryOwnershipReply = {
+  conclusion: string | undefined;
+  message: string | undefined;
+  originalUserId: number | undefined;
+  reason: string | undefined;
+  receipt: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  suspendedUserId: number | undefined;
+  version: string | undefined;
 };
 
 // 兼容期存量命令只读回查。

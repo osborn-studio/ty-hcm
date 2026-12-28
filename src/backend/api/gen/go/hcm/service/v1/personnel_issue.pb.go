@@ -356,6 +356,248 @@ func (x *PersonnelIssueReply) GetLogin() string {
 	return ""
 }
 
+// 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+type EntryOwnershipRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	CaseId           string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                                 // 原单
+	RevisionId       string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                     // 写入时的修订
+	Version          string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`                                             // 写入时的办理版本
+	RequestId        string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                        // 单次请求号
+	Action           string                 `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`                                               // READ、PAUSE、CHECK、REVIEW
+	Previous         string                 `protobuf:"bytes,6,opt,name=previous,proto3" json:"previous,omitempty"`                                           // 前次办理回执，首次为 0
+	Reason           string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`                                               // 暂停原因或核对依据
+	Conclusion       string                 `protobuf:"bytes,8,opt,name=conclusion,proto3" json:"conclusion,omitempty"`                                       // TRANSFER、RESTORE、UNRESOLVED
+	OriginalUserId   uint32                 `protobuf:"varint,9,opt,name=original_user_id,json=originalUserId,proto3" json:"original_user_id,omitempty"`      // 交回时选定的原账号
+	DocumentChecked  bool                   `protobuf:"varint,10,opt,name=document_checked,json=documentChecked,proto3" json:"document_checked,omitempty"`    // 已核对本人证件
+	HistoryChecked   bool                   `protobuf:"varint,11,opt,name=history_checked,json=historyChecked,proto3" json:"history_checked,omitempty"`       // 已核对历史绑定
+	OwnershipChecked bool                   `protobuf:"varint,12,opt,name=ownership_checked,json=ownershipChecked,proto3" json:"ownership_checked,omitempty"` // 已核对账号归属
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *EntryOwnershipRequest) Reset() {
+	*x = EntryOwnershipRequest{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryOwnershipRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryOwnershipRequest) ProtoMessage() {}
+
+func (x *EntryOwnershipRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryOwnershipRequest.ProtoReflect.Descriptor instead.
+func (*EntryOwnershipRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *EntryOwnershipRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetPrevious() string {
+	if x != nil {
+		return x.Previous
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetConclusion() string {
+	if x != nil {
+		return x.Conclusion
+	}
+	return ""
+}
+
+func (x *EntryOwnershipRequest) GetOriginalUserId() uint32 {
+	if x != nil {
+		return x.OriginalUserId
+	}
+	return 0
+}
+
+func (x *EntryOwnershipRequest) GetDocumentChecked() bool {
+	if x != nil {
+		return x.DocumentChecked
+	}
+	return false
+}
+
+func (x *EntryOwnershipRequest) GetHistoryChecked() bool {
+	if x != nil {
+		return x.HistoryChecked
+	}
+	return false
+}
+
+func (x *EntryOwnershipRequest) GetOwnershipChecked() bool {
+	if x != nil {
+		return x.OwnershipChecked
+	}
+	return false
+}
+
+// 仅返回原单版本和处理状态，账号与核对依据仅向独立用户管理员开放。
+type EntryOwnershipReply struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	State           string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                                               // 当前处理状态
+	Receipt         string                 `protobuf:"bytes,2,opt,name=receipt,proto3" json:"receipt,omitempty"`                                           // 当前回执
+	RevisionId      string                 `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                   // 当前修订
+	Version         string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`                                           // 办理版本
+	Message         string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`                                           // 办理提示
+	Conclusion      string                 `protobuf:"bytes,6,opt,name=conclusion,proto3" json:"conclusion,omitempty"`                                     // 待复核结论
+	OriginalUserId  uint32                 `protobuf:"varint,7,opt,name=original_user_id,json=originalUserId,proto3" json:"original_user_id,omitempty"`    // 待复核原账号
+	SuspendedUserId uint32                 `protobuf:"varint,8,opt,name=suspended_user_id,json=suspendedUserId,proto3" json:"suspended_user_id,omitempty"` // 存疑账号
+	Reason          string                 `protobuf:"bytes,9,opt,name=reason,proto3" json:"reason,omitempty"`                                             // 当前待核原因或依据
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *EntryOwnershipReply) Reset() {
+	*x = EntryOwnershipReply{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryOwnershipReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryOwnershipReply) ProtoMessage() {}
+
+func (x *EntryOwnershipReply) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryOwnershipReply.ProtoReflect.Descriptor instead.
+func (*EntryOwnershipReply) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *EntryOwnershipReply) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetReceipt() string {
+	if x != nil {
+		return x.Receipt
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetConclusion() string {
+	if x != nil {
+		return x.Conclusion
+	}
+	return ""
+}
+
+func (x *EntryOwnershipReply) GetOriginalUserId() uint32 {
+	if x != nil {
+		return x.OriginalUserId
+	}
+	return 0
+}
+
+func (x *EntryOwnershipReply) GetSuspendedUserId() uint32 {
+	if x != nil {
+		return x.SuspendedUserId
+	}
+	return 0
+}
+
+func (x *EntryOwnershipReply) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_issue_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
@@ -400,7 +642,38 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\tdocket_id\x18\x03 \x01(\tR\bdocketId\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\"\n" +
 	"\fregistration\x18\x05 \x01(\tR\fregistration\x12\x14\n" +
-	"\x05login\x18\x06 \x01(\tR\x05loginB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x05login\x18\x06 \x01(\tR\x05login\"\xa1\x03\n" +
+	"\x15EntryOwnershipRequest\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x02 \x01(\tR\n" +
+	"revisionId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tR\trequestId\x12\x16\n" +
+	"\x06action\x18\x05 \x01(\tR\x06action\x12\x1a\n" +
+	"\bprevious\x18\x06 \x01(\tR\bprevious\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x1e\n" +
+	"\n" +
+	"conclusion\x18\b \x01(\tR\n" +
+	"conclusion\x12(\n" +
+	"\x10original_user_id\x18\t \x01(\rR\x0eoriginalUserId\x12)\n" +
+	"\x10document_checked\x18\n" +
+	" \x01(\bR\x0fdocumentChecked\x12'\n" +
+	"\x0fhistory_checked\x18\v \x01(\bR\x0ehistoryChecked\x12+\n" +
+	"\x11ownership_checked\x18\f \x01(\bR\x10ownershipChecked\"\xa8\x02\n" +
+	"\x13EntryOwnershipReply\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x18\n" +
+	"\areceipt\x18\x02 \x01(\tR\areceipt\x12\x1f\n" +
+	"\vrevision_id\x18\x03 \x01(\tR\n" +
+	"revisionId\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12\x1e\n" +
+	"\n" +
+	"conclusion\x18\x06 \x01(\tR\n" +
+	"conclusion\x12(\n" +
+	"\x10original_user_id\x18\a \x01(\rR\x0eoriginalUserId\x12*\n" +
+	"\x11suspended_user_id\x18\b \x01(\rR\x0fsuspendedUserId\x12\x16\n" +
+	"\x06reason\x18\t \x01(\tR\x06reasonB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_issue_proto_rawDescOnce sync.Once
@@ -414,15 +687,17 @@ func file_hcm_service_v1_personnel_issue_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_issue_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_hcm_service_v1_personnel_issue_proto_goTypes = []any{
 	(*PersonnelIssueTerms)(nil),   // 0: hcm.service.v1.PersonnelIssueTerms
 	(*PersonnelIssueRequest)(nil), // 1: hcm.service.v1.PersonnelIssueRequest
 	(*PersonnelIssueReply)(nil),   // 2: hcm.service.v1.PersonnelIssueReply
-	(*PersonnelDraftRequest)(nil), // 3: hcm.service.v1.PersonnelDraftRequest
+	(*EntryOwnershipRequest)(nil), // 3: hcm.service.v1.EntryOwnershipRequest
+	(*EntryOwnershipReply)(nil),   // 4: hcm.service.v1.EntryOwnershipReply
+	(*PersonnelDraftRequest)(nil), // 5: hcm.service.v1.PersonnelDraftRequest
 }
 var file_hcm_service_v1_personnel_issue_proto_depIdxs = []int32{
-	3, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
+	5, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
 	0, // 1: hcm.service.v1.PersonnelIssueRequest.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
 	2, // [2:2] is the sub-list for method output_type
 	2, // [2:2] is the sub-list for method input_type
@@ -443,7 +718,7 @@ func file_hcm_service_v1_personnel_issue_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_issue_proto_rawDesc), len(file_hcm_service_v1_personnel_issue_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

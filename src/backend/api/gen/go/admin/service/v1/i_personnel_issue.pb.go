@@ -26,19 +26,24 @@ var File_admin_service_v1_i_personnel_issue_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_issue_proto_rawDesc = "" +
 	"\n" +
-	"(admin/service/v1/i_personnel_issue.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_issue.proto2\xac\x01\n" +
+	"(admin/service/v1/i_personnel_issue.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_issue.proto2\xcd\x02\n" +
 	"\x0ePersonnelIssue\x12\x99\x01\n" +
-	"\x13IssuePersonnelEntry\x12%.hcm.service.v1.PersonnelIssueRequest\x1a#.hcm.service.v1.PersonnelIssueReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/drafts/issueB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
+	"\x13IssuePersonnelEntry\x12%.hcm.service.v1.PersonnelIssueRequest\x1a#.hcm.service.v1.PersonnelIssueReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/drafts/issue\x12\x9e\x01\n" +
+	"\x14HandleEntryOwnership\x12%.hcm.service.v1.EntryOwnershipRequest\x1a#.hcm.service.v1.EntryOwnershipReply\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel/drafts/ownershipB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_issue_proto_goTypes = []any{
 	(*v1.PersonnelIssueRequest)(nil), // 0: hcm.service.v1.PersonnelIssueRequest
-	(*v1.PersonnelIssueReply)(nil),   // 1: hcm.service.v1.PersonnelIssueReply
+	(*v1.EntryOwnershipRequest)(nil), // 1: hcm.service.v1.EntryOwnershipRequest
+	(*v1.PersonnelIssueReply)(nil),   // 2: hcm.service.v1.PersonnelIssueReply
+	(*v1.EntryOwnershipReply)(nil),   // 3: hcm.service.v1.EntryOwnershipReply
 }
 var file_admin_service_v1_i_personnel_issue_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:input_type -> hcm.service.v1.PersonnelIssueRequest
-	1, // 1: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:output_type -> hcm.service.v1.PersonnelIssueReply
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	1, // 1: admin.service.v1.PersonnelIssue.HandleEntryOwnership:input_type -> hcm.service.v1.EntryOwnershipRequest
+	2, // 2: admin.service.v1.PersonnelIssue.IssuePersonnelEntry:output_type -> hcm.service.v1.PersonnelIssueReply
+	3, // 3: admin.service.v1.PersonnelIssue.HandleEntryOwnership:output_type -> hcm.service.v1.EntryOwnershipReply
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

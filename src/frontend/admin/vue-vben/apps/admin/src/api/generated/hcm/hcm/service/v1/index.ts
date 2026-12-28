@@ -2500,6 +2500,35 @@ export type PersonnelIssueReply = {
   state: string | undefined;
 };
 
+// 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+export type EntryOwnershipRequest = {
+  action: string | undefined;
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  documentChecked: boolean | undefined;
+  historyChecked: boolean | undefined;
+  originalUserId: number | undefined;
+  ownershipChecked: boolean | undefined;
+  previous: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 仅返回原单版本和处理状态，账号与核对依据仅向独立用户管理员开放。
+export type EntryOwnershipReply = {
+  conclusion: string | undefined;
+  message: string | undefined;
+  originalUserId: number | undefined;
+  reason: string | undefined;
+  receipt: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+  suspendedUserId: number | undefined;
+  version: string | undefined;
+};
+
 // 原操作方法名和唯一一份原请求。请求号取对应原请求，主体取当前登录。
 export type PersonnelLegacyQuery = {
   draft: PersonnelDraftRequest | undefined;

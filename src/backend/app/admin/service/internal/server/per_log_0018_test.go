@@ -13,9 +13,10 @@ func TestPER0018RegisteredActions(t *testing.T) {
 	const prefix = "/admin/v1/enterprise-personnel-"
 	actions := registeredActions18()
 	checkActions18(t, prefix, actions)
-	// 手工发单使用固定动作，未登记的相似路径仍只记通用名称。
+	// 手工发单和误开专号纠错各有固定动作，未登记的相似路径仍只记通用名称。
 	checkActions18(t, "/admin/v1/enterprise-personnel/drafts/", map[string]string{
 		"issue": "IssuePersonnelEntry", "issue/synthetic-hidden": "PERSONNEL",
+		"ownership": "HandleEntryOwnership", "ownership/synthetic-hidden": "PERSONNEL",
 	})
 }
 

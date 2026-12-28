@@ -342,3 +342,14 @@
 - 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
 - 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
 - 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。
+
+### 入职专号归属核实（0023.2）
+
+`POST /admin/v1/enterprise-personnel/drafts/ownership`（HandleEntryOwnership）。沿用选账登录和人员安全日志，仅记录固定方法名。所有写入均传 `caseId`、`revisionId`、办理稿 `version`、`previous`（上一办理回执，首次为字符串 0）、唯一 `requestId` 和 `action`。除用户号为 uint32 外，编号和版本使用十进制字符串。
+
+- `PAUSE` 由本单当前经办且仍有门店入职权的 HR 或有用户管理写权者提交 `reason`（非空、无控制符、至多 500 字）。返回 `PAUSED` 和 `receipt`。仅停本单独用且无在职工作的专号，立即禁登、升代并撤未用激活票。原单与绑定留待核实。
+- 登录失效返回 401，参数不合法 400，无权 403，重复提交、办理版本变化或归属冲突 409。不得重放上一次写入。
+- `READ` 仅发送 action 和 caseId。回执提供当前 revisionId、version、receipt 和 message。可独立核实的用户管理员还可查看在办专号、结论与密封依据，查阅另记日志。
+- `CHECK` 由有用户管理写权且已绑定的 A 提交 reason 作为核对依据。确定结论需明确传 documentChecked、historyChecked、ownershipChecked 均为 true。归属不清或并非同一人时传 conclusion 为 UNRESOLVED，保持暂停，补证后再核。确认未误开传 RESTORE，进入 CHECKED。
+- `REVIEW` 由另一位同权管理人 B 提交与上一步相同的确定结论并分别确认上述三项，不传 reason。按自然人回避本人和历任经办，复验 A 的绑定、代次和权限。无合格第二人继续暂停。RESTORED 只恢复原入职用途，已激活者重新登录，未激活者必须另领新票。无关字段与零值按协议省略。
+- `TRANSFER` 用于确认误开。A 和 B 分别在 CHECK 与 REVIEW 中传相同的 originalUserId 及三项核实标志。B 通过 READ 核对 suspendedUserId、originalUserId 及 reason。原账号由服务端检查唯一有效绑定、主成员、代次和档案归属。复核通过原子关闭专号入口和临时绑定，原登记、在办单及已填资料交回原账号。返回 TRANSFERRED 后用原账号重新登录“我的入职”。每次写入都要使用最新回执，核对后人员、账号或单据有变须重新核对。

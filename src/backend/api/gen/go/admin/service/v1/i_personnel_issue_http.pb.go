@@ -20,15 +20,19 @@ var _ = binding.EncodeURL
 
 const _ = http.SupportPackageIsVersion1
 
+const OperationPersonnelIssueHandleEntryOwnership = "/admin.service.v1.PersonnelIssue/HandleEntryOwnership"
 const OperationPersonnelIssueIssuePersonnelEntry = "/admin.service.v1.PersonnelIssue/IssuePersonnelEntry"
 
 type PersonnelIssueHTTPServer interface {
+	// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+	HandleEntryOwnership(context.Context, *v1.EntryOwnershipRequest) (*v1.EntryOwnershipReply, error)
 	IssuePersonnelEntry(context.Context, *v1.PersonnelIssueRequest) (*v1.PersonnelIssueReply, error)
 }
 
 func RegisterPersonnelIssueHTTPServer(s *http.Server, srv PersonnelIssueHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel/drafts/issue", _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/drafts/ownership", _PersonnelIssue_HandleEntryOwnership0_HTTP_Handler(srv))
 }
 
 func _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
@@ -53,7 +57,31 @@ func _PersonnelIssue_IssuePersonnelEntry0_HTTP_Handler(srv PersonnelIssueHTTPSer
 	}
 }
 
+func _PersonnelIssue_HandleEntryOwnership0_HTTP_Handler(srv PersonnelIssueHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.EntryOwnershipRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelIssueHandleEntryOwnership)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.HandleEntryOwnership(ctx, req.(*v1.EntryOwnershipRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.EntryOwnershipReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type PersonnelIssueHTTPClient interface {
+	// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+	HandleEntryOwnership(ctx context.Context, req *v1.EntryOwnershipRequest, opts ...http.CallOption) (rsp *v1.EntryOwnershipReply, err error)
 	IssuePersonnelEntry(ctx context.Context, req *v1.PersonnelIssueRequest, opts ...http.CallOption) (rsp *v1.PersonnelIssueReply, err error)
 }
 
@@ -63,6 +91,20 @@ type PersonnelIssueHTTPClientImpl struct {
 
 func NewPersonnelIssueHTTPClient(client *http.Client) PersonnelIssueHTTPClient {
 	return &PersonnelIssueHTTPClientImpl{client}
+}
+
+// HandleEntryOwnership 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+func (c *PersonnelIssueHTTPClientImpl) HandleEntryOwnership(ctx context.Context, in *v1.EntryOwnershipRequest, opts ...http.CallOption) (*v1.EntryOwnershipReply, error) {
+	var out v1.EntryOwnershipReply
+	pattern := "/admin/v1/enterprise-personnel/drafts/ownership"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelIssueHandleEntryOwnership))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *PersonnelIssueHTTPClientImpl) IssuePersonnelEntry(ctx context.Context, in *v1.PersonnelIssueRequest, opts ...http.CallOption) (*v1.PersonnelIssueReply, error) {
