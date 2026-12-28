@@ -87,6 +87,12 @@ func (c *cardChecks) ReadCard(ctx context.Context, tx *ent.Tx, key CardReviewKey
 	if c.checker, err = c.checkerGrant(ctx, tx, key, now); err != nil {
 		return CardCheck{}, err
 	}
+	// 采用前再取当前提示，页面自报一致不能覆盖后台的差异。
+	hints, err := cardHints(c.session, row)
+	if err != nil {
+		return CardCheck{}, err
+	}
+	c.verdict.recognition = cardVerdictHint(c.verdict.recognition, hints)
 	c.viewed = c.loadView(ctx, tx, key)
 	return c.decision(row, payload, now), nil
 }

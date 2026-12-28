@@ -4144,6 +4144,8 @@ export type hcmservicev1_CardReviewItem = {
   generation: number | undefined;
   masked: string | undefined;
   personId: string | undefined;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  recognitionHints: { [key: string]: string } | undefined;
   reviewId: string | undefined;
   state: string | undefined;
   submittedAt: string | undefined;

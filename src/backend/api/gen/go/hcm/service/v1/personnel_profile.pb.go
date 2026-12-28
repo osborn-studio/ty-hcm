@@ -668,17 +668,19 @@ func (x *CardReviewQuery) GetPersonId() string {
 
 // 单条待核不返回卡号原文或原因。
 type CardReviewItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ReviewId      string                 `protobuf:"bytes,1,opt,name=review_id,json=reviewId,proto3" json:"review_id,omitempty"`
-	Generation    int32                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	PersonId      string                 `protobuf:"bytes,3,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
-	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	Bank          string                 `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
-	Masked        string                 `protobuf:"bytes,6,opt,name=masked,proto3" json:"masked,omitempty"`
-	SubmittedAt   string                 `protobuf:"bytes,7,opt,name=submitted_at,json=submittedAt,proto3" json:"submitted_at,omitempty"`
-	Basis         string                 `protobuf:"bytes,8,opt,name=basis,proto3" json:"basis,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ReviewId    string                 `protobuf:"bytes,1,opt,name=review_id,json=reviewId,proto3" json:"review_id,omitempty"`
+	Generation  int32                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	PersonId    string                 `protobuf:"bytes,3,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	State       string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	Bank        string                 `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
+	Masked      string                 `protobuf:"bytes,6,opt,name=masked,proto3" json:"masked,omitempty"`
+	SubmittedAt string                 `protobuf:"bytes,7,opt,name=submitted_at,json=submittedAt,proto3" json:"submitted_at,omitempty"`
+	Basis       string                 `protobuf:"bytes,8,opt,name=basis,proto3" json:"basis,omitempty"`
+	// 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+	RecognitionHints map[string]string `protobuf:"bytes,9,rep,name=recognition_hints,json=recognitionHints,proto3" json:"recognition_hints,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CardReviewItem) Reset() {
@@ -765,6 +767,13 @@ func (x *CardReviewItem) GetBasis() string {
 		return x.Basis
 	}
 	return ""
+}
+
+func (x *CardReviewItem) GetRecognitionHints() map[string]string {
+	if x != nil {
+		return x.RecognitionHints
+	}
+	return nil
 }
 
 // 待核列表按提交时间排列。
@@ -1721,7 +1730,7 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"generation\x18\x03 \x01(\x05R\n" +
 	"generation\".\n" +
 	"\x0fCardReviewQuery\x12\x1b\n" +
-	"\tperson_id\x18\x01 \x01(\tR\bpersonId\"\xe5\x01\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\"\x8d\x03\n" +
 	"\x0eCardReviewItem\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
@@ -1732,7 +1741,11 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x04bank\x18\x05 \x01(\tR\x04bank\x12\x16\n" +
 	"\x06masked\x18\x06 \x01(\tR\x06masked\x12!\n" +
 	"\fsubmitted_at\x18\a \x01(\tR\vsubmittedAt\x12\x14\n" +
-	"\x05basis\x18\b \x01(\tR\x05basis\"K\n" +
+	"\x05basis\x18\b \x01(\tR\x05basis\x12a\n" +
+	"\x11recognition_hints\x18\t \x03(\v24.hcm.service.v1.CardReviewItem.RecognitionHintsEntryR\x10recognitionHints\x1aC\n" +
+	"\x15RecognitionHintsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
 	"\x13CardReviewListReply\x124\n" +
 	"\x05items\x18\x01 \x03(\v2\x1e.hcm.service.v1.CardReviewItemR\x05items\"\xba\x01\n" +
 	"\x11CardReturnRequest\x12\x1b\n" +
@@ -1850,7 +1863,7 @@ func file_hcm_service_v1_personnel_profile_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_profile_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
 	(*ProfileBasisRequest)(nil),        // 0: hcm.service.v1.ProfileBasisRequest
 	(*ProfileBasisReply)(nil),          // 1: hcm.service.v1.ProfileBasisReply
@@ -1873,32 +1886,34 @@ var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
 	(*CardDisplayReply)(nil),           // 18: hcm.service.v1.CardDisplayReply
 	(*ProfileMaterialUpload)(nil),      // 19: hcm.service.v1.ProfileMaterialUpload
 	(*ProfileMaterialUploadReply)(nil), // 20: hcm.service.v1.ProfileMaterialUploadReply
+	nil,                                // 21: hcm.service.v1.CardReviewItem.RecognitionHintsEntry
 }
 var file_hcm_service_v1_personnel_profile_proto_depIdxs = []int32{
-	9,  // 0: hcm.service.v1.CardReviewListReply.items:type_name -> hcm.service.v1.CardReviewItem
-	0,  // 1: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
-	2,  // 2: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
-	4,  // 3: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
-	6,  // 4: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
-	8,  // 5: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
-	11, // 6: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
-	13, // 7: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
-	15, // 8: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
-	17, // 9: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
-	1,  // 10: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	3,  // 11: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	5,  // 12: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
-	7,  // 13: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
-	10, // 14: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
-	12, // 15: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
-	14, // 16: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
-	16, // 17: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
-	18, // 18: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
-	10, // [10:19] is the sub-list for method output_type
-	1,  // [1:10] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	21, // 0: hcm.service.v1.CardReviewItem.recognition_hints:type_name -> hcm.service.v1.CardReviewItem.RecognitionHintsEntry
+	9,  // 1: hcm.service.v1.CardReviewListReply.items:type_name -> hcm.service.v1.CardReviewItem
+	0,  // 2: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
+	2,  // 3: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
+	4,  // 4: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
+	6,  // 5: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
+	8,  // 6: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
+	11, // 7: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
+	13, // 8: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
+	15, // 9: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
+	17, // 10: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
+	1,  // 11: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	3,  // 12: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	5,  // 13: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
+	7,  // 14: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
+	10, // 15: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
+	12, // 16: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
+	14, // 17: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
+	16, // 18: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
+	18, // 19: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
+	11, // [11:20] is the sub-list for method output_type
+	2,  // [2:11] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_profile_proto_init() }
@@ -1912,7 +1927,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_profile_proto_rawDesc), len(file_hcm_service_v1_personnel_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

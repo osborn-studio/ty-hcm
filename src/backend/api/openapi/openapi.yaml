@@ -4176,6 +4176,11 @@ components:
                     type: string
                 basis:
                     type: string
+                recognitionHints:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
             description: 单条待核不返回卡号原文或原因。
         CardReviewListReply:
             type: object

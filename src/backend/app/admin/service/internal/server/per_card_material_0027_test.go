@@ -18,6 +18,7 @@ import (
 	m "go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
 	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -433,4 +434,26 @@ func TestPER0027RecognitionRevoked(t *testing.T) {
 	require.Empty(t, body)
 	_, err = repo.Finish(c.x.ctx, lease, per.Observation{Text: "错误"})
 	require.Error(t, err)
+}
+
+// TestPER0027CardWorkerHints 正式后台读取三项，只给核对人差异提示，允许核对后写明说明。
+func TestPER0027CardWorkerHints(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	sock := startSyntheticRecognition22(t, normalReplies22())
+	worker := service.NewRecognitionWorker(c.x.db.Client, c.x.platform.Materials, service.PaddleOCR(sock.dir, true), time.Minute)
+	require.Equal(t, 3, mustRound22(t, worker, c.x.ctx))
+	require.Zero(t, mustRound22(t, worker, c.x.ctx))
+	// 后台结果只包含逐项状态，不能回传读出的姓名、卡号等原文。
+	next := c.x.cardItem27(t, c.x.checker, c.read, item)
+	hints, ok := next["recognitionHints"].(map[string]any)
+	require.True(t, ok)
+	require.Len(t, hints, 3)
+	require.Equal(t, "DIFFERENCE", hints["CARD_BANK"])
+	require.NotContains(t, fmt.Sprint(next), "合成银行")
+	c.x.viewCard27(t, next, c.read)
+	// 自报一致不能跳过差异说明，核对人解释后可决定采用。
+	confirm := cardConfirm27(c.read, next)
+	c.x.checker.call(t, cardPath27+"confirm", confirm, 409)
+	confirm["explanation"] = "已当面核实本人原卡"
+	require.Equal(t, "APPLIED", c.x.checker.call(t, cardPath27+"confirm", confirm, 200)["state"])
 }

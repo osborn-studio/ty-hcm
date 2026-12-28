@@ -102,6 +102,8 @@ message CardReviewItem {
   string masked = 6;
   string submitted_at = 7;
   string basis = 8;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  map<string, string> recognition_hints = 9;
 }
 
 // 待核列表按提交时间排列。

@@ -137,7 +137,9 @@ func cardQueue(session *directory.ProfileSession, person int64) ([]*api.CardRevi
 	if err != nil {
 		return nil, err
 	}
-	return []*api.CardReviewItem{cardItem(row, person)}, nil
+	item := cardItem(row, person)
+	item.RecognitionHints, err = cardHints(session, row)
+	return []*api.CardReviewItem{item}, err
 }
 
 // cardItem 待核行只给定位、代次、依据摘要和提交时刻。
