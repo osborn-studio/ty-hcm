@@ -54,6 +54,7 @@ type FormReturn struct {
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
+	Renewal      *per.ProxyRenewal             `json:"renewal,omitempty"`      // 共用资料重核前件
 	Revision     int64                         `json:"revision,omitempty"`     // 原件所属的业务修订
 	Originals    per.OriginalSet               `json:"originals,omitzero"`     // 身份证明独立于银行卡
 	Card         per.Original                  `json:"card,omitzero"`          // 独立的整卡原件

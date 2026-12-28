@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -94,6 +95,10 @@ func (c FormContent) SharedConfirmation(key string) bool {
 // refreshShared 在当前原单内升版，按实际变化收回旧查重、核验及填写资格，再把新版本交给本人。
 func (k reviewDocket) refreshShared(ctx context.Context, tx *ent.Tx, f *EntryForm, q EntryReviewCommand) error {
 	d := k.row
+	// 只在本修订从已交核转补交时记录换代，连续换版不抬高原始起点。
+	if f.Mode == "PROXY" && f.Stage == "SUPPLEMENT" && (d.Stage == "VERIFY" || d.Stage == "RETURNED") {
+		f.Content.Renewal = &per.ProxyRenewal{Revision: d.RevisionID, Owner: d.OwnerEpoch, Fill: d.FillEpoch}
+	}
 	raw, err := json.Marshal([]any{d.BasisDigest, f.Content.Fields})
 	if err != nil {
 		return err

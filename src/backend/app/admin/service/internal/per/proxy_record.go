@@ -21,6 +21,13 @@ type ProxyRecord struct {
 	Edition    int64     // 代录资料版
 }
 
+// ProxyRenewal 共用资料换版时由原单记录的待重核起点，不能由提交方指定。
+type ProxyRenewal struct {
+	Revision int64 // 原业务修订
+	Owner    int64 // 换版时的经办代
+	Fill     int64 // 换版前的填写代
+}
+
 // ProxyAction 针对已锁原单当前版本，报错与核实说明只传引用。
 type ProxyAction struct {
 	Handler   string     // 原单核实责任人，接手后与历史代录人分开
