@@ -21,7 +21,8 @@ func TestPER0037FormalDates(t *testing.T) {
 	clock := formalClock0037{zone: zone}
 	db.Client.HcmTenantGuard.Intercept(ent.InterceptFunc(clock.shift0037))
 	// 比较同一笔真实锁内的 PostgreSQL 时刻。
-	tx, err := db.Client.Tx(ctx)
+	// 测试上下文在清理前取消，事务只由下面的回滚断言收尾。
+	tx, err := db.Client.Tx(context.WithoutCancel(ctx))
 	ensure(t, err)
 	t.Cleanup(func() { ensure(t, tx.Rollback()) })
 	const tenant = 40077
