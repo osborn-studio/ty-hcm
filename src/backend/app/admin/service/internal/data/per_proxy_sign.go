@@ -56,7 +56,7 @@ func (m ProxyMaterials) proxyKind(ctx context.Context, tx *ent.Tx, d *ent.HcmPer
 		return err
 	}
 	if seen {
-		event.Action = per.ProxyAction{Kind: "EDIT", ReasonRef: m.Correction}
+		event.Action = per.ProxyAction{Kind: "EDIT", ReasonRef: m.Correction, Checked: m.Disputed}
 		return nil
 	}
 	var f FormContent

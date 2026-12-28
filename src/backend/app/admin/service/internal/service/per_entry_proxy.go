@@ -145,6 +145,10 @@ func (out ProxyChange) applyEdit(edit EntryEdit) (ProxyChange, error) {
 	}
 	out.Edit = edit
 	if edit.Submit {
+		// 未逐项纠正本人异议，不能仅靠说明或改动其他字段重新签署。
+		if out.Review.Answer.State == "CHECK" || out.Review.Answer.State == "REOPEN" {
+			return ProxyChange{}, roles.ErrConflict
+		}
 		out.Review.Stage = "VERIFY"
 	}
 	return out, nil

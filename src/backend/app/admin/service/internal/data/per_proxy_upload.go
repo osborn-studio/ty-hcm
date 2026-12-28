@@ -15,6 +15,7 @@ import (
 
 // ProxyMaterials 经办命令由办理权限和原单范围核准，不能借用本人的受限会话。
 type ProxyMaterials struct {
+	Disputed   []string           // 本次已核实的原异议项
 	Correction int64              // 本次异议更正的密封说明引用
 	Store      SecretRepo         // 当前经办的签入身份和资料服务
 	Review     EntryReviewCommand // 已核经办、业务原单和准许填写范围

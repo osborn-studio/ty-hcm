@@ -222,6 +222,8 @@ func TestPER0036ProxyWitnessHTTP(t *testing.T) {
 	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
 	v.refresh0037(t)
 	require.Equal(t, "ARRIVAL", v.d.Stage)
+	// 已获审批权的其他人未取得当面看卡权。
+	v.checker.call(t, verifyPath+"material/view", object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(assets.card), "edition": fmt.Sprint(assets.cardEdition)}, 403)
 	items := v.witnessItems0036(t, assets)
 	q := object{"target": v.finalTarget0036(), "items": items, "requestId": rand.Text(), "loginReason": "本人现场声明登录设备无法使用"}
 	// 错用身份证的展示记录不能代替银行卡核对。
@@ -241,4 +243,24 @@ func (v *intake0035) approvalPhoto0036(t *testing.T, sent object) {
 	original["readKey"] = v.viewOriginal21(t, original)
 	v.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 400)
 	v.checker.call(t, verifyPath+"original/shown", original, 200)
+}
+
+// TestPER0036ProxyDisputeHTTP 不能用无关的改动消掉异议，改好后本人须再确认。
+func TestPER0036ProxyDisputeHTTP(t *testing.T) {
+	x, v, _ := finalProxySaveFlow0036(t)
+	self := x.activateProxy0036(t, v)
+	dispute := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"phone"}, Reason: "电话有误"})
+	self.call(t, "my-entry/answer", dispute, 200)
+	v.refresh0037(t)
+	// 仅改姓名仍未解决电话异议。
+	q := object{"target": v.finalTarget0036(), "requestId": rand.Text(), "submit": true, "correctionReason": "当面确认后已订正", "updateMask": []string{"name"}, "values": object{"name": "另一合成姓名"}}
+	x.reader.call(t, verifyPath+"proxy/save", q, 409)
+	require.Equal(t, "DISPUTED", v.selfProxyStatus0035(t).Response)
+	// 按原异议修改并留因后仍需本人的独立认可。
+	q["updateMask"], q["values"] = []string{"phone"}, object{"phone": "+8613912345678"}
+	x.reader.call(t, verifyPath+"proxy/save", q, 200)
+	require.Equal(t, "CORRECTED", v.selfProxyStatus0035(t).Response)
+	selfProxyReason0035(t, v)
+	self.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM"}), 200)
+	require.Equal(t, "CONFIRMED", v.selfProxyStatus0035(t).Response)
 }

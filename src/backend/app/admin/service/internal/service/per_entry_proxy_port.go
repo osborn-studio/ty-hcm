@@ -422,6 +422,7 @@ func (p *entryVerifyPort) writeProxy(ctx context.Context, tx *ent.Tx, record pro
 			return err
 		}
 		materials.Correction = action.ReasonRef
+		materials.Disputed = record.scope.Review.Answer.Disputed
 	}
 	return materials.Save(ctx, tx, selfMasked(change.Edit))
 }
