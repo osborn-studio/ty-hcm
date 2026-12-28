@@ -66,11 +66,11 @@ func TestPER0055BrokenChain(t *testing.T) {
 	f := overdue55(t)
 	old := f.day55(24, nil)
 	id := f.repo.Store.DB.HcmPerRetention.Query().OnlyIDX(f.ctx)
-	f.close55(old, f.hold(id, old.ID))
+	f.close55(t, old, f.hold(id, old.ID))
 	old.Update().SetSupersededAt(time.Now()).ExecX(f.ctx)
 	f.decision55(t, time.Now(), PurgePending)
 	// 另一天的回执即使已关闭也不能替代这一日。
 	next := f.day55(25, old)
-	f.close55(next, f.hold(id, next.ID))
+	f.close55(t, next, f.hold(id, next.ID))
 	f.decision55(t, time.Now(), PurgePending)
 }

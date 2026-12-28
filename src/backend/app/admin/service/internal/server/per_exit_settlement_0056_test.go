@@ -4,6 +4,8 @@ package server_test
 import (
 	"encoding/json"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/cleanup"
+	"go-wind-admin/app/admin/service/internal/testdata/purgefixture"
 	"testing"
 	"time"
 
@@ -58,6 +60,8 @@ func (a *formalExit52) settlementBoundary56(t *testing.T) {
 	a.settledInput56(t, pending[6:])
 	require.Zero(t, a.sweep56(t, j, due.At.Add(-time.Nanosecond)))
 	require.Empty(t, j.events)
+	// 初始登记和七项关闭状态均在，但缺办结证据。
+	a.requireProof56(t, j, due.At, pending)
 	require.Positive(t, a.sweep56(t, j, due.At))
 	require.Equal(t, 2, db.HcmPerSecret.Query().Where(s.IDIn(ids...), s.EraseState("PURGED"), s.PurgedAtNotNil(), s.CipherIsNil(), s.ObjectKeyIsNil()).CountX(a.ctx))
 	water := j.latest
@@ -97,4 +101,58 @@ func (a *formalExit52) openOther56(t *testing.T, job *ent.HcmPerEmployment) {
 		ensure(t, err)
 		require.Positive(t, size)
 	}
+}
+
+// requireProof56 只改 CLOSED 且沿用待核引用时，原件仍须完整保留。
+func (a *formalExit52) requireProof56(t *testing.T, j *journalServer56, at time.Time, ids []int64) {
+	t.Helper()
+	require.Zero(t, a.sweep56(t, j, at))
+	require.Empty(t, j.events)
+	a.checkRetained56(t)
+	// 只有最后一项缺据也要停删，证据齐全后再验证截止前一瞬。
+	a.proveSettlement56(t, ids[:6])
+	require.Zero(t, a.sweep56(t, j, at))
+	a.checkRetained56(t)
+	a.proveSettlement56(t, ids[6:])
+	require.Zero(t, a.sweep56(t, j, at.Add(-time.Nanosecond)))
+	require.Empty(t, j.events)
+}
+
+// proveSettlement56 合成上游核结结果按原登记身份批量写入，不开启真实核结或投递。
+func (a *formalExit52) proveSettlement56(t *testing.T, ids []int64) {
+	t.Helper()
+	tx, err := a.db.Client.Tx(a.ctx)
+	ensure(t, err)
+	defer cleanup.Finish(tx.Rollback)
+	rows := tx.HcmPerFollowup.Query().Where(f.IDIn(ids...), f.Status("CLOSED")).AllX(a.ctx)
+	require.Len(t, rows, len(ids))
+	doc := tx.HcmPerDocket.Query().Where(d.RevisionID(rows[0].RevisionID)).OnlyX(a.ctx)
+	owners, err := data.FollowupOwners(a.ctx, tx, doc, rows)
+	ensure(t, err)
+	// 一份核结清单逐条记录办结事项、责任人和命令。
+	const proof = "synthetic-exit-settlement"
+	tx.HcmPerFollowup.Update().Where(f.IDIn(ids...)).SetProofRef(proof).ExecX(a.ctx)
+	var inputs []purgefixture.Settlement
+	for _, r := range rows {
+		owner := owners[r.ID]
+		r.Version--
+		inputs = append(inputs, purgefixture.Settlement{Row: r, Member: owner.Member, Binding: owner.Binding, Actor: owner.Key, Proof: proof})
+	}
+	a.recordSettlements56(t, tx, inputs)
+	ensure(t, tx.Commit())
+}
+
+// recordSettlements56 按原事项顺序关联批量返回的命令，逐条写证据。
+func (a *formalExit52) recordSettlements56(t *testing.T, tx *ent.Tx, inputs []purgefixture.Settlement) {
+	t.Helper()
+	var commands []*ent.HcmCommandCreate
+	for _, v := range inputs {
+		commands = append(commands, v.Command(t, tx))
+	}
+	saved := tx.HcmCommand.CreateBulk(commands...).SaveX(a.ctx)
+	var evidence []*ent.HcmPerEvidenceCreate
+	for i, v := range inputs {
+		evidence = append(evidence, v.Evidence(t, tx, saved[i].ID))
+	}
+	tx.HcmPerEvidence.CreateBulk(evidence...).ExecX(a.ctx)
 }
