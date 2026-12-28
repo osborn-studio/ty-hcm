@@ -52,24 +52,64 @@ func change69(t *testing.T, f *fixture, q object) act69 {
 	return post69(t, f, approvalPath+"change", pendingAction(t, f, q))
 }
 
-// ordered69 第三连接暂持企业控制行，业务连接仍按各自正常顺序获取账号锁。
+// order69 显式指定先行请求及其是否先做独立的姓名预查。
+type order69 struct {
+	reverse  bool // 后一个动作先行。
+	approval bool // 批准先行时等待第二笔事务。
+}
+
+// ordered69 普通竞争双方各有一笔办理事务。
 func ordered69(t *testing.T, f *fixture, reverse bool, calls [2]act69) [2]int {
+	return order69{reverse: reverse}.run(t, f, calls)
+}
+
+// guard69 暂持企业控制行，业务连接仍按各自正常顺序获取账号锁。
+func guard69(ctx context.Context, tx *sql.Tx) error {
+	var tenant int
+	return tx.QueryRowContext(ctx, "SELECT tenant_id FROM hcm_tenant_guard WHERE tenant_id=$1 FOR UPDATE", 1).Scan(&tenant)
+}
+
+// next69 在姓名预查后排入第二个控制连接，确保批准写事务取得账号锁后再发竞争请求。
+func next69(t *testing.T, db *sql.DB, first *sql.Tx, result <-chan int) *sql.Tx {
+	t.Helper()
+	next, err := db.BeginTx(t.Context(), nil)
+	ensure(t, err)
+	t.Cleanup(func() { cleanup.Finish(next.Rollback) })
+	held := make(chan error, 1)
+	go func() { held <- guard69(t.Context(), next) }()
+	// 先确认预查、控制连接依序排队，再放行预查。
+	wait69(t, first, result, 2)
+	ensure(t, first.Commit())
+	ensure(t, <-held)
+	wait69(t, next, result, 1)
+	return next
+}
+
+// indices 结果仍按原始顺序存放，以便核对每个请求的预期返回。
+func (o order69) indices() [2]int {
+	if o.reverse {
+		return [2]int{1, 0}
+	}
+	return [2]int{0, 1}
+}
+
+// run 用数据库等待链确认两个请求已经进入各自的办理事务。
+func (o order69) run(t *testing.T, f *fixture, calls [2]act69) [2]int {
 	t.Helper()
 	db, _ := guardDB14(t, f)
 	tx, err := db.BeginTx(t.Context(), nil)
 	ensure(t, err)
 	defer cleanup.Finish(tx.Rollback)
-	var tenant int
-	ensure(t, tx.QueryRowContext(t.Context(), "SELECT tenant_id FROM hcm_tenant_guard WHERE tenant_id=$1 FOR UPDATE", 1).Scan(&tenant))
-	order := [2]int{0, 1}
-	if reverse {
-		order = [2]int{1, 0}
-	}
-	// 第二个请求可能先阻塞在第一人的账号锁，必须看到完整的等待链。
+	ensure(t, guard69(t.Context(), tx))
+	order := o.indices()
+	// 第二个请求可能先阻塞在第一人的账号锁。
 	ch := [2]chan int{make(chan int, 1), make(chan int, 1)}
 	for i, k := range order {
 		go func() { ch[k] <- calls[k]() }()
 		wait69(t, tx, ch[k], i+1)
+		if i == 0 && o.approval {
+			tx = next69(t, db, tx, ch[k])
+		}
 	}
 	ensure(t, tx.Commit())
 	got := [2]int{<-ch[0], <-ch[1]}
@@ -141,7 +181,7 @@ func approval69(t *testing.T, reverse bool) {
 	a := approvalSetup(t)
 	out := a.submitApproval(t)
 	approve, withdraw := approvalAction(out, "APPROVE"), approvalAction(out, "WITHDRAW")
-	got := ordered69(t, a.fixture, reverse, [2]act69{change69(t, a.checker, approve), change69(t, a.reader, withdraw)})
+	got := order69{reverse: reverse, approval: !reverse}.run(t, a.fixture, [2]act69{change69(t, a.checker, approve), change69(t, a.reader, withdraw)})
 	a.checkRace(t)
 	if reverse {
 		if got != [2]int{409, 200} {
@@ -167,7 +207,7 @@ func revoke69(t *testing.T, reverse bool) {
 	if a.call(t, accessRoot+"preview", revoke, 200)["tasks"] != "1" {
 		t.Fatal("撤权未发现开放待办")
 	}
-	got := ordered69(t, a.fixture, reverse, [2]act69{post69(t, a.fixture, accessRoot+"apply", revoke), change69(t, a.checker, q)})
+	got := order69{reverse: reverse, approval: reverse}.run(t, a.fixture, [2]act69{post69(t, a.fixture, accessRoot+"apply", revoke), change69(t, a.checker, q)})
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	n := a.db.Client.HcmExecution.Query().CountX(ctx)
 	// 已批准的单据不会因稍后停权而撤回。
