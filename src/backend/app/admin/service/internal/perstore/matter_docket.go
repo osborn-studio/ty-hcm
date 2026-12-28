@@ -87,12 +87,19 @@ type matterPayload struct {
 // readMatter 实际受理日和原有效日分开，旧修订状态与当前原单阶段不能互换。
 func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
 	kind := d.Kind
-	if kind == "IDENTITY" {
+	if kind == "IDENTITY" || kind == "CARD" {
 		kind = "PROFILE"
 	}
 	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: kind, Stage: matterStage(d)}
 	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
 		return m, flow.ErrConflict
+	}
+	// 换卡原单阶段固定，跨单阶段按该修订的独立核对记录恢复。
+	if d.Kind == "CARD" {
+		if d.Stage != "CARD" || rev.FormKey != "card" || rev.SubjectKey == nil || *rev.SubjectKey != d.SubjectKey {
+			return m, flow.ErrConflict
+		}
+		return m, nil
 	}
 	if d.ParentRevisionID != nil {
 		m.Parent = d.RootCaseID
