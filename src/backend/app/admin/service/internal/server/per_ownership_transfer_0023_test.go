@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"fmt"
 	"testing"
 
@@ -102,4 +103,47 @@ func TestPER0023TransferChangedHTTP(t *testing.T) {
 	db.HcmPersonBinding.Update().Where(hcmpersonbinding.UserID(int64(old))).AddVersion(1).ExecX(ctx)
 	b.call(t, ownership23, decision23(ownerCall23(t, e, "REVIEW", r["receipt"].(string)), "TRANSFER", old), 409)
 	require.Equal(t, user.StatusDisabled, *db.User.GetX(ctx, e.userID).Status)
+}
+
+// TestPER0023TransferHoldHTTP 已封禁原号不得进入确定结论，待激活误开账号仅在复核后结束。
+func TestPER0023TransferHoldHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	id := pendingScoped24(t, x, "pendingtransfer")
+	no, token := issue24(t, x.fixture, id, rand.Text())
+	e := pendingCase23(t, x, id)
+	old, login := original23(t, x)
+	a, b := pair23(t, x)
+	pause := pause23(t, e, x.fixture)
+	db, ctx := x.db.Client, x.ctx
+	db.User.UpdateOneID(old).SetStatus(user.StatusLocked).ExecX(ctx)
+	a.call(t, ownership23, decision23(ownerCall23(t, e, "CHECK", pause), "TRANSFER", old), 409)
+	db.User.UpdateOneID(old).SetStatus(user.StatusNormal).ExecX(ctx)
+	// 复核只换回归属，不能让旧激活凭据重新有效。
+	checked := a.call(t, ownership23, decision23(ownerCall23(t, e, "CHECK", pause), "TRANSFER", old), 200)
+	b.call(t, ownership23, decision23(ownerCall23(t, e, "REVIEW", checked["receipt"].(string)), "TRANSFER", old), 200)
+	consume24(t, x.fixture, consumeCall24{no: no, token: token, request: rand.Text(), want: 403})
+	e.token = e2eGuest(x.fixture).call(t, "login", login, 200)["access_token"].(string)
+	e2eCheckEntry(t, x.fixture, &e)
+}
+
+// pendingCase23 选择当前专号的原单，不能用同账套第一条登记代替。
+func pendingCase23(t *testing.T, x *formal0037, id uint32) e2eCase {
+	t.Helper()
+	a := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.UserID(int64(id))).OnlyX(x.ctx)
+	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(a.CaseID)).OnlyX(x.ctx)
+	return e2eCase{x: x, userID: id, caseID: fmt.Sprint(d.CaseID), revision: fmt.Sprint(d.RevisionID)}
+}
+
+// TestPER0023TransferAmbiguousHTTP 禁止以另一个结论替换待复核移交，新增同人有效账号时保持停办。
+func TestPER0023TransferAmbiguousHTTP(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	a, b := pair23(t, e.x)
+	old, _ := original23(t, e.x)
+	pause := pause23(t, e, a)
+	r := a.call(t, ownership23, decision23(ownerCall23(t, e, "CHECK", pause), "TRANSFER", old), 200)
+	last := r["receipt"].(string)
+	b.call(t, ownership23, decision23(ownerCall23(t, e, "CHECK", last), "RESTORE", 0), 409)
+	boundManager24(t, e.x, true, "former")
+	b.call(t, ownership23, decision23(ownerCall23(t, e, "REVIEW", last), "TRANSFER", old), 409)
+	require.Equal(t, user.StatusDisabled, *e.x.db.Client.User.GetX(e.x.ctx, e.userID).Status)
 }

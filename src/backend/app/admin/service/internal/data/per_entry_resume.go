@@ -88,3 +88,34 @@ func (repo SecretRepo) OwnershipReason(ctx context.Context, tx *ent.Tx, u Secret
 	}
 	return string(plain), nil
 }
+
+// CheckOriginal 禁止把封禁、失效成员或来源未核的账号交给复核人，不在核对阶段恢复登录。
+func (in EntryRegistration) CheckOriginal(ctx context.Context, tx *ent.Tx) error {
+	if err := in.checkOwner(ctx, tx); err != nil {
+		return err
+	}
+	o := in.Owner
+	row, err := tx.User.Query().Where(user.ID(o.User), user.TenantID(in.Tenant), user.DeletedAtIsNil()).Only(ctx)
+	if err != nil {
+		return err
+	}
+	if row.Status == nil {
+		return roles.ErrConflict
+	}
+	if *row.Status == user.StatusNormal {
+		return nil
+	}
+	if *row.Status != user.StatusDisabled {
+		return roles.ErrConflict
+	}
+	// 离职或专号到期的复用还须在移交时重验当前工作。
+	epoch, err := tx.HcmAccountEpoch.Query().Where(e.ID(int64(o.User)), e.Version(o.Epoch)).Only(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = endEntryStops(epoch, in.At)
+	if err != nil {
+		return roles.ErrConflict
+	}
+	return nil
+}

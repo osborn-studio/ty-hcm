@@ -2,7 +2,9 @@
 package directory
 
 import (
+	"errors"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/roles"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -97,7 +99,7 @@ func (v *ownershipWork) basis() (string, error) {
 // check 核对和暂停可以由同一管理员发起，存疑结论没有批准出口。
 func (v *ownershipWork) check(cmd *ent.HcmCommand, basis string) (*api.EntryOwnershipReply, error) {
 	p := &v.proof
-	if p.State == "CHECKED" && p.Basis == basis && v.checkerCurrent() {
+	if p.State == "CHECKED" && v.stillPending(basis) {
 		return nil, ErrOwnershipChanged
 	}
 	p.State = "CHECKED"
@@ -107,6 +109,26 @@ func (v *ownershipWork) check(cmd *ent.HcmCommand, basis string) (*api.EntryOwne
 	p.Checker = ownershipChecker{User: v.Actor.UserID, Member: v.Actor.MembershipID, Binding: v.me.BindingID, Epoch: v.Actor.Epoch}
 	p.Basis, p.Conclusion, p.Original = basis, v.input.Conclusion, v.input.OriginalUserId
 	return v.finish(cmd)
+}
+
+// stillPending 变更选定账号或改填结论不能制造旧依据失效，须按上一份核对的对象重算。
+func (v *ownershipWork) stillPending(basis string) bool {
+	if !v.checkerCurrent() {
+		return false
+	}
+	p := v.proof
+	if p.Original == v.input.OriginalUserId {
+		return p.Basis == basis
+	}
+	// 只按原回执解析旧账号，失效后才允许另提。
+	prior := *v
+	prior.target = data.EntryRegistration{}
+	prior.input = &api.EntryOwnershipRequest{Conclusion: p.Conclusion, OriginalUserId: p.Original}
+	old, err := prior.basis()
+	if err != nil {
+		return !errors.Is(err, ErrOwnershipChanged) && !errors.Is(err, roles.ErrConflict) && !ent.IsNotFound(err)
+	}
+	return p.Basis == old
 }
 
 // checkerCurrent 锁内复核原来的账号、绑定、代次、原账套和目录用户写权。

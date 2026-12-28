@@ -75,8 +75,8 @@ func (v *ownershipWork) resolveOriginal() error {
 	if err != nil || owner.User != id || owner.Binding != bind.ID {
 		return ErrOwnershipChanged
 	}
-	v.target = data.EntryRegistration{Subject: res.root, Owner: owner}
-	return nil
+	v.target = data.EntryRegistration{Subject: res.root, Owner: owner, Tenant: v.Actor.TenantID, At: v.Now}
+	return v.target.CheckOriginal(v.ctx, v.Tx)
 }
 
 // originalSelf 读取待复核材料前同样检查原账号和自然人，无法核实就拒绝。
