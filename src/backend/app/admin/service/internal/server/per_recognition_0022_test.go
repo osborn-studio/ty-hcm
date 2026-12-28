@@ -39,7 +39,7 @@ func setupCatalog22(t *testing.T, catalog func([]object) []object) *verification
 	a := approvalChecker(t, entryAt(t, personnelFixture(t, catalog), "4001", "upload", "withdraw", "verify"))
 	o := &originals21{approvalEnv: a}
 	o.platform.ApprovalViews = nil
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
+	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}, Jobs: photoJobs0035()}
 	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
 	// 在已启用两级资料矩阵的门店准备实际入职核验单。
 	onboardFixture(t, a)

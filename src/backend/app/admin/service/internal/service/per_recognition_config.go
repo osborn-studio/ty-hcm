@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/perocr"
 )
 
@@ -23,11 +24,26 @@ func InstalledRecognition() LocalRecognition {
 	dir := strings.TrimSpace(os.Getenv(recognitionDirEnv))
 	// 没有配置独立目录或模型进程尚未就绪时都按人工模式停用。
 	if dir == "" || !perocr.Ready(dir) {
-		return LocalRecognition{Enabled: false, Version: "MANUAL", Slots: slots}
+		return recognitionDisabled(slots)
 	}
 	cfg := PaddleOCR(dir, true)
 	cfg.Slots = slots
 	return cfg
+}
+
+// recognitionWiringReady 对齐正式材料装配的全局守卫，不含企业密钥探测。
+func recognitionWiringReady(store data.SecretRepo) bool {
+	return store.DB != nil && store.Uses.Clock != nil && store.Uses.Scopes != nil && store.Jobs.WithParts != nil
+}
+
+// recognitionMaterialsReady 供已选定企业的识别入口同时核对企业密钥与全局守卫。
+func recognitionMaterialsReady(store data.SecretRepo) bool {
+	return recognitionWiringReady(store) && store.Keys != nil
+}
+
+// recognitionDisabled 返回不显示引擎的停用配置，仍保留本机并发上限供诊断。
+func recognitionDisabled(slots int) LocalRecognition {
+	return LocalRecognition{Enabled: false, Version: "MANUAL", Slots: slots}
 }
 
 // recognitionSlots 只接受有限正整数，无效值不改变默认单执行位。

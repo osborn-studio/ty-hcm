@@ -13,6 +13,14 @@ import (
 // keysFormal0037 每一用途单独密封，新开放的服务沿同一企业目录读取。
 func keysFormal0037(t *testing.T, items ...string) *data.PersonnelKeys {
 	t.Helper()
+	keys, err := data.LoadPersonnelKeys(formalKeyFile0037(t, items...))
+	ensure(t, err)
+	return keys
+}
+
+// formalKeyFile0037 合成企业共用匹配键，不同资料用途各自密封。
+func formalKeyFile0037(t *testing.T, items ...string) string {
+	t.Helper()
 	k := per.EnvelopeKeys{Tenant: 1, Version: 1}
 	rand.Read(k.MatchKey[:])
 	rows := make([]keyRow19, 0, len(items))
@@ -22,9 +30,7 @@ func keysFormal0037(t *testing.T, items ...string) *data.PersonnelKeys {
 		rows = append(rows, keyRow19{item, k})
 	}
 	defer clear(rows)
-	keys, err := data.LoadPersonnelKeys(vaultFile19(t, rows))
-	ensure(t, err)
-	return keys
+	return vaultFile19(t, rows)
 }
 
 // manager0037 从同一账套首份正式工作取上级和可核准的主岗，后续新单共用。
