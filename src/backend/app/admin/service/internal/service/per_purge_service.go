@@ -34,7 +34,7 @@ type PurgeService struct {
 var errPurge = errors.New("资料清除待核对")
 
 // ErrPurgeStorage 表示“删除中”件缺少已配置的删除/查证器，必须报警而非静默跳过。
-var ErrPurgeStorage = errors.New("资料删除器未配置，待核对")
+var ErrPurgeStorage = errors.New("资料删除器或对象互斥未配置，待核对")
 
 // Run 同一投递版最多发送一次，只有明确封止的请求才可回封重判。
 func (s PurgeService) Run(ctx context.Context, k per.PurgeKey) error {

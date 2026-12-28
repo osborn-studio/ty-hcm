@@ -75,7 +75,7 @@ func purgeCarrierGuard(ctx context.Context, tx *ent.Tx, k per.PurgeKey, allowObj
 	if err != nil || row.ObjectKey != nil && !allowObjects {
 		return errSecret
 	}
-	archived, err := tx.HcmPerArchiveMap.Query().Where(a.TenantID(k.Tenant), a.SecretID(k.ID)).Exist(ctx)
+	archived, err := tx.HcmPerArchiveMap.Query().Where(a.TenantID(k.Tenant), a.SecretID(k.ID), a.ObjectKindIn("FILE", "ARTIFACT")).Exist(ctx)
 	if err != nil || archived {
 		return errSecret
 	}

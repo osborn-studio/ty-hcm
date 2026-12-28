@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -25,10 +27,11 @@ const purgeDuePages = 5
 
 // DuePurgeDeps 是调度方注入的时点、库外副本、删除器和混件部门来源；缺失时不得假报成功。
 type DuePurgeDeps struct {
-	At         time.Time                                                        // 本轮判定时点
-	Journal    data.PurgeJournal                                                // 快照外连续事件副本
-	Objects    PurgeStorage                                                     // 外置删除与查证器
-	Department func(context.Context, *ent.Tx, data.MixedSource) (uint32, error) // 混件接办部门资格
+	At         time.Time                                                              // 本轮判定时点
+	Journal    data.PurgeJournal                                                      // 快照外连续事件副本
+	Objects    PurgeStorage                                                           // 外置删除与查证器
+	WithLock   func(context.Context, per.PurgeKey, func(context.Context) error) error // 与外置资料竞争写者共用同一会话互斥
+	Department func(context.Context, *ent.Tx, data.MixedSource) (uint32, error)       // 混件接办部门资格
 }
 
 // RunDuePurges 定时入口：先重试已封闭待清除，再按锁内重算封闭到期用途，最后接办混件。
@@ -67,13 +70,17 @@ type tenantPurge struct {
 // runTenantPurge 一个企业复用同一集合的清除依赖和混件接办器。
 func runTenantPurge(ctx context.Context, in tenantPurge) (int, error) {
 	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: in.db, Keys: in.keys, Tenant: in.tenant,
-		At: in.at, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil})
+		At: in.at, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil && in.deps.WithLock != nil})
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}
 	// 同一轮清除、混件共用一份已核依赖和时点。
+	repo.WithLock = in.deps.WithLock
 	task := purgeDue{repo: repo, at: in.at}
-	task.svc = PurgeService{Store: repo, Objects: in.deps.Objects, WithLock: directLock}
+	task.svc = PurgeService{Store: repo, Objects: in.deps.Objects, WithLock: repo.WithLock}
+	if repo.WithLock == nil {
+		task.svc.WithLock = directLock
+	}
 	department := in.deps.Department
 	if department == nil {
 		department = data.MixedDepartment
@@ -109,11 +116,6 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 		if err != nil {
 			return done, err
 		}
-		// 迁出件和零代件在进入重试前排除。
-		rows, err = p.skipArchive(ctx, tenant, rows)
-		if err != nil {
-			return done, err
-		}
 		// 每页逐件执行并对账，下一页沿用原始行号游标。
 		count, first := p.retryPage(ctx, tenant, rows)
 		done, failure = done+count, errors.Join(failure, first)
@@ -128,43 +130,20 @@ func (p purgeDue) retry(ctx context.Context, tenant int64) (int, error) {
 // retryRows 取本页待重试对象，旧迁出件和零代件在查询条件中已排除。
 func (p purgeDue) retryRows(ctx context.Context, tenant, after int64) ([]*ent.HcmPerSecret, error) {
 	return p.repo.Store.DB.HcmPerSecret.Query().Where(s.TenantID(tenant), s.EraseStateIn("SEALED", "DELETING"),
-		s.EraseEpochGT(0), s.IDGT(after)).Order(ent.Asc(s.FieldID)).
-		Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch, s.FieldEraseState).Limit(purgeDuePage).All(ctx)
+		s.EraseEpochGT(0), s.IDGT(after), excludeLegacy(s.FieldID)).Order(ent.Asc(s.FieldID)).
+		Select(s.FieldID, s.FieldUID, s.FieldItem, s.FieldEraseEpoch, s.FieldEraseState, s.FieldObjectKey).Limit(purgeDuePage).All(ctx)
 }
 
-// skipArchive 排除有旧系统迁出凭据的原件，交给独立迁出删除者处理。
-func (p purgeDue) skipArchive(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) ([]*ent.HcmPerSecret, error) {
-	if len(rows) == 0 {
-		return rows, nil
+// excludeLegacy 分页前按企业和资料号排除旧迁出件，MIXED 指向的是独立副本。
+func excludeLegacy(field string) func(*sql.Selector) {
+	return func(q *sql.Selector) {
+		m := sql.Table(a.Table)
+		legacy := sql.Select(m.C(a.FieldID)).From(m).Where(sql.And(
+			sql.ColumnsEQ(m.C(a.FieldTenantID), q.C(s.FieldTenantID)),
+			sql.ColumnsEQ(m.C(a.FieldSecretID), q.C(field)),
+			sql.In(m.C(a.FieldObjectKind), "FILE", "ARTIFACT")))
+		q.Where(sql.NotExists(legacy))
 	}
-	drop, err := p.archiveSet(ctx, tenant, rows)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*ent.HcmPerSecret, 0, len(rows))
-	for _, row := range rows {
-		if !drop[row.ID] {
-			out = append(out, row)
-		}
-	}
-	return out, nil
-}
-
-// archiveSet 批量读取本页旧迁出映射，避免逐件查询。
-func (p purgeDue) archiveSet(ctx context.Context, tenant int64, rows []*ent.HcmPerSecret) (map[int64]bool, error) {
-	ids := make([]int64, len(rows))
-	for i, row := range rows {
-		ids[i] = row.ID
-	}
-	archived, err := p.repo.Store.DB.HcmPerArchiveMap.Query().Where(a.TenantID(tenant), a.SecretIDIn(ids...)).IDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	drop := map[int64]bool{}
-	for _, id := range archived {
-		drop[id] = true
-	}
-	return drop, nil
 }
 
 // retryPage 每份已封闭件单独执行；删除中无删除器时明确报警，不静默跳过。
@@ -172,7 +151,7 @@ func (p purgeDue) retryPage(ctx context.Context, tenant int64, rows []*ent.HcmPe
 	done, failure := 0, error(nil)
 	for _, row := range rows {
 		// 删除中且未配置删除器时必须明确报警，不能静默跳过。
-		if row.EraseState == "DELETING" && p.svc.Objects == nil {
+		if (row.EraseState == "DELETING" || row.ObjectKey != nil) && (p.svc.Objects == nil || p.repo.WithLock == nil) {
 			if failure == nil {
 				failure = fmt.Errorf("重试清除 %d: %w", row.ID, ErrPurgeStorage)
 			}
@@ -198,7 +177,7 @@ func (p purgeDue) open(ctx context.Context, tenant int64) (int, error) {
 	seen := map[int64]bool{}
 	for page := 0; page < purgeDuePages; page++ {
 		// 开放用途只作候选清单，真正封闭前仍在锁内重算。
-		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("OPEN"), u.IDGT(after)).
+		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("OPEN"), u.IDGT(after), excludeLegacy(u.FieldSecretID)).
 			Order(ent.Asc(u.FieldID)).Limit(purgeDuePage).All(ctx)
 		if err != nil {
 			return done, err
@@ -323,7 +302,7 @@ func (p purgeDue) closed(ctx context.Context, tenant int64) (int, error) {
 	seen := map[int64]bool{}
 	for page := 0; page < purgeDuePages; page++ {
 		// 逐页回查封闭份额，仍开放的整件才需要混件接办。
-		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("CLOSED"), u.IDGT(after)).
+		rows, err := p.repo.Store.DB.HcmPerRetention.Query().Where(u.TenantID(tenant), u.State("CLOSED"), u.IDGT(after), excludeLegacy(u.FieldSecretID)).
 			Order(ent.Asc(u.FieldID)).Select(u.FieldID, u.FieldSecretID).Limit(purgeDuePage).All(ctx)
 		if err != nil {
 			return done, err

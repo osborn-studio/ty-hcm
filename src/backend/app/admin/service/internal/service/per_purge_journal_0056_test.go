@@ -136,7 +136,15 @@ func TestPER0056ScheduledJournalGap(t *testing.T) {
 
 // storage56 模拟配置删除器后的查证与删除。
 type storage56 struct {
-	probes int
+	probes int        // 查证次数
+	mutex  sync.Mutex // 合成对象互斥
+}
+
+// lock 覆盖准备、查证及回执提交，在合成存储内串行执行。
+func (s *storage56) lock(ctx context.Context, _ per.PurgeKey, run func(context.Context) error) error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return run(ctx)
 }
 
 // Erase 只用于外删路径，本测试不发送新意图。
@@ -146,6 +154,10 @@ func (s *storage56) Erase(context.Context, per.PurgeOrder) (per.PurgeResult, err
 
 // Probe 查询原对象并确认已不存在。
 func (s *storage56) Probe(context.Context, per.PurgeOrder) (per.PurgeResult, error) {
+	if s.mutex.TryLock() {
+		s.mutex.Unlock()
+		return per.PurgeUnknown, errors.New("查证时未持对象锁")
+	}
 	s.probes++
 	return per.PurgeAbsent, nil
 }
@@ -160,7 +172,10 @@ func TestPER0056ScheduledDeletingProbe(t *testing.T) {
 	row := f.row56()
 	f.journal.seed(per.PurgeKey{Tenant: 1, ID: row.ID, UID: row.UID, Item: row.Item, Epoch: 1}, row.Version)
 	storage := &storage56{}
-	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err != nil {
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage}); err == nil || storage.probes != 0 || f.row56().EraseState != "DELETING" {
+		t.Fatal("缺少对象互斥仍查证或核销", err)
+	}
+	if _, err := RunDuePurgesWith(f.ctx, f.db, f.keys, DuePurgeDeps{At: purgeDueAt, Journal: f.journal, Objects: storage, WithLock: storage.lock}); err != nil {
 		t.Fatalf("删除中查证失败：%v", err)
 	}
 	if storage.probes != 1 || f.row56().EraseState != "PURGED" || f.row56().ObjectKey != nil {
@@ -317,6 +332,33 @@ func TestPER0056ScheduledClosedReady(t *testing.T) {
 	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).ExecX(f.ctx)
 	if done, err := f.runDue56(t); err != nil || done != 1 || f.row56().EraseState != "PURGED" {
 		t.Fatalf("已无开放用途的可清件遗漏 %d %v %s", done, err, f.row56().EraseState)
+	}
+	f.assertPurged56(t)
+}
+
+// TestPER0056ScheduledArchiveIdentity 旧迁出件按真实资料号排除，不能使用映射表自身行号。
+func TestPER0056ScheduledArchiveIdentity(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerSecret.UpdateOneID(f.ref.ID).SetEraseState("SEALED").SetEraseEpoch(1).ExecX(f.ctx)
+	f.db.HcmPerRetention.Update().Where(u.SecretID(f.ref.ID)).SetState("CLOSED").SetClosedAt(purgeDueLast).ExecX(f.ctx)
+	f.db.HcmPerArchiveMap.Create().SetID(f.ref.ID + 10).SetTenantID(1).SetObjectKind("FILE").SetRowID(20).SetEdition(1).
+		SetFieldCode("ASSET").SetOriginalDigest(digest56("archive")).SetProofRef("archive-proof").SetState("MOVED").SetCommandID(1).
+		SetSecretID(f.ref.ID).ExecX(f.ctx)
+	if n, err := f.runDue56(t); err != nil || n != 0 || f.row56().Cipher == nil {
+		t.Fatal("错误领取旧迁出原件", n, err)
+	}
+}
+
+// TestPER0056ScheduledMixedCopy 已过自身期限的独立拆件不属于旧系统迁出件。
+func TestPER0056ScheduledMixedCopy(t *testing.T) {
+	f := dueFacts56(t)
+	f.write56(t)
+	f.db.HcmPerArchiveMap.Create().SetTenantID(1).SetObjectKind("MIXED").SetRowID(f.ref.ID + 10).SetEdition(1).
+		SetFieldCode("ASSET.2").SetOriginalDigest(digest56("mixed")).SetProofRef("split-proof").SetState("MOVED").SetCommandID(f.cmd).
+		SetSecretID(f.ref.ID).ExecX(f.ctx)
+	if n, err := f.runDue56(t); err != nil || n != 1 {
+		t.Fatal("拆件被误认作迁出件", n, err)
 	}
 	f.assertPurged56(t)
 }
