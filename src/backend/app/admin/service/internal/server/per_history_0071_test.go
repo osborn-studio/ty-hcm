@@ -3,12 +3,15 @@ package server_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+ "go-wind-admin/app/admin/service/internal/data/migrations"
 )
 
 // TestPER0071ExemptHistory 26 日补办 23 日起劳务，仅免 24 至 25 日兼岗，原主岗继续占编。
@@ -19,22 +22,35 @@ func TestPER0071ExemptHistory(t *testing.T) {
 	main := a.seat44(t, a.segment7("PRIMARY").ID)
 	q := a.action7(1)
 	q["relation"], q["occupy"], q["exemptReason"], q["exemptSegments"] = "LABOR", false, "合成历史兼岗免占", []string{part.SegmentNo}
-	// 现状和目标分别运行，修复后移除拒绝分支。
+	// 相同岗位在兼岗截止后的申请没有交集，不得改写任何事实。
 	t.Run("拒绝无写入", func(t *testing.T) {
 		before := a.history71(t)
-		a.reader.call(t, relationChange46, q, 409)
+		bad := a.action7(4)
+		bad["relation"], bad["occupy"], bad["exemptReason"], bad["exemptSegments"] = "LABOR", false, q["exemptReason"], q["exemptSegments"]
+		a.reader.call(t, relationChange46, bad, 409)
 		require.True(t, before == a.history71(t), "拒绝申请后工作、类型、任职、席位或单据变化")
 	})
 	t.Run("整段只退兼岗", func(t *testing.T) {
+		require.Equal(t, []int{1, 1, 0}, a.used71(t, old))
 		a.apply7(t, a.send7(t, relationChange46, q))
+		require.Equal(t, []int{0, 0, 0}, a.used71(t, old))
 		a.checkHistory71(t, old, main)
+		db, _ := guardDB14(t, a.fixture)
+		require.NoError(t, migrations.Apply(a.ctx, db))
+		// 预览使用短期直授的实际查阅时刻，业务月份仍取自兼岗。
+        a.choose0037(t, "")
+        a.previewPart65(t, a.segment7("PART_TIME"))
 	})
 }
 
 // occupiedHistory71 建立一份持续主岗和一份已经结束的实占兼岗。
 func occupiedHistory71(t *testing.T) *formalMove7 {
 	t.Helper()
-	a := beginMove7(t, formalApplicant0037{})
+	a := beginMoveWithCatalog45(t, formalApplicant0037{}, func(items []object) []object {
+		payrollRosterItems(slices.Clone(items))
+		return moveCatalog7(items)
+	})
+	payrollRosterGrant(t, a.fixture, payrollReaderID(t, a.approvalEnv), a.book.TimeZone)
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.term7(t, "relation_change")
@@ -76,4 +92,21 @@ func (a *formalMove7) checkHistory71(t *testing.T, old, main *ent.HcmPerSeat) {
 	if a.db.Client.HcmPerSeat.Query().Where(u.QuotaKey(old.QuotaKey), u.SupersededByIsNil(), u.StateIn("HELD", "USED")).ExistX(a.ctx) {
 		t.Fatal("仍存在未退的兼岗占用")
 	}
+}
+
+// used71 逐日计算有效片，释放历史只计实际覆盖的日期。
+func (a *formalMove7) used71(t *testing.T, old *ent.HcmPerSeat) []int {
+	t.Helper()
+	rows := a.db.Client.HcmPerSeat.Query().Where(u.QuotaKey(old.QuotaKey), u.SupersededByIsNil()).AllX(a.ctx)
+	counts := make([]int, 3)
+	for i := range counts {
+		day, err := time.Parse(time.DateOnly, a.date7(i+2))
+		require.NoError(t, err)
+		for _, r := range rows {
+			if !day.Before(r.ValidFrom) && (r.ValidUntil == nil || day.Before(*r.ValidUntil)) {
+				counts[i]++
+			}
+		}
+	}
+	return counts
 }

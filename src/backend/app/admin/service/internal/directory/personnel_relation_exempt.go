@@ -52,7 +52,7 @@ func (t *approvalTicket) sealRelation(job *ent.HcmPerEmployment, q *api.Personne
 	return nil
 }
 
-// selectExemptions 按锁内完整范围匹配，选中未来整段或越过后续类型的不得截断历史。
+// selectExemptions 按锁内完整范围匹配，跨过后续类型的原件不得整段退占。
 func (w *relationWork) selectExemptions(facts []*transferPart) error {
 	e := w.body.RelationExempt
 	if e == nil {
@@ -73,7 +73,7 @@ func (w *relationWork) matchExemptions(facts []*transferPart, e *relationExempti
 		if len(e.Segments) > 0 && !slices.Contains(e.Segments, r.SegmentNo) {
 			continue
 		}
-		if !r.ValidFrom.Before(w.q.Day) || w.previous.ValidUntil != nil && (r.ValidUntil == nil || r.ValidUntil.After(*w.previous.ValidUntil)) {
+		if !r.ValidFrom.Before(w.q.Day) && !w.wholeHistory(p) || w.previous.ValidUntil != nil && (r.ValidUntil == nil || r.ValidUntil.After(*w.previous.ValidUntil)) {
 			return ErrConflict
 		}
 		w.exemptions[r.SegmentNo] = fmt.Sprint(e.Ref)
