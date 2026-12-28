@@ -19,9 +19,10 @@ import (
 
 // entryVerifyPort 仅在一次 VerifyEntry 事务内有效，不保存明文或跨请求复用。
 type entryVerifyPort struct {
-	work    *directory.VerifyWork // 当前已锁原单与授权
-	store   data.SecretRepo       // 本企业密封、用途和期限
-	command *ent.HcmCommand       // 本次统一受理命令
+	access  directory.EntryOriginalAccess // 当面核对使用本次登录的原件仓储
+	work    *directory.VerifyWork         // 当前已锁原单与授权
+	store   data.SecretRepo               // 本企业密封、用途和期限
+	command *ent.HcmCommand               // 本次统一受理命令
 }
 
 // entryProfileRules 只核已有数字格式；未登记的其他证件规则保持拒绝。
@@ -367,7 +368,6 @@ func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope Pro
 	}
 	cmd, err := p.work.RecordProxyAction(kind, p.work.Doc.Version, p.work.Doc.Version+1, receipt)
 	if err != nil {
-		println("RPR_DEBUG cmd", err.Error())
 		return err
 	}
 	// 统一命令编号同时绑定密封、原单写入和证据追加。
@@ -375,7 +375,6 @@ func (p *entryVerifyPort) RecordProxy(ctx context.Context, tx *ent.Tx, scope Pro
 	q := p.reviewCommand(scope, change, cmd.ID)
 	record := proxyRecord{scope: scope, change: change, command: q}
 	if err = p.writeProxy(ctx, tx, record); err != nil {
-		println("RPR_DEBUG write", err.Error())
 		return err
 	}
 	if err = p.work.Refresh(ctx); err != nil {

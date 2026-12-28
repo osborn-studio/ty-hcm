@@ -58,10 +58,6 @@ func (s *Platform) SaveEntryProxy(ctx context.Context, q *api.EntryProxySaveRequ
 		if q.GetSubmit() {
 			action = "PROXY_SUBMIT"
 		}
-		println("SEP_DEBUG", len(q.GetUpdateMask()), len(q.GetValues()))
-		for _, k := range q.GetUpdateMask() {
-			println("SEP_MASK", k)
-		}
 		in := ProxyInput{Action: action, Mask: q.GetUpdateMask(), Values: q.GetValues(), Checked: q.GetChecked(), Correction: q.GetCorrectionReason()}
 		return s.runEntryProxy(ctx, w, proxyCall{target: q.GetTarget(), request: q.GetRequestId(), input: in})
 	})

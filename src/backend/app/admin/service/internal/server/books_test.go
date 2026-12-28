@@ -30,6 +30,7 @@ func selectableBook(t *testing.T, f *fixture) *fixture {
 	f.views = &views0015{}
 	svc.ApprovalViews, svc.Database = f.views, db
 	f.platform = svc
+	f.auth = auth
 	f.http = server.NewHTTP(svc)
 	return f
 }

@@ -156,6 +156,7 @@ func TestPER0036ProxyConfirmHTTP(t *testing.T) {
 	self := x.selfLogin0037(t, v, x.session0037(t, v))
 	view := v.selfRead0037(t, self)
 	require.Equal(t, "VERIFY", view["stage"])
+	verifyAllItems36(t, v)
 	v.readDraft0037(t)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})

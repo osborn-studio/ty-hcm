@@ -111,7 +111,11 @@ func itemTarget36(t *testing.T, o *originals21) object {
 
 // itemRequest36 组装逐项核验请求，默认通过并已人工核对。
 func itemRequest36(target object, item string, generation int32) object {
-	return object{"target": target, "requestId": rand.Text(), "item": item, "generation": generation, "pass": true, "verified": true}
+	q := object{"target": target, "requestId": rand.Text(), "item": item, "generation": generation, "pass": true, "verified": true}
+	if item == "identity.expiry" {
+		q["expired"] = false
+	}
+	return q
 }
 
 // viewKey36 取得当前证件原件的核验查阅键并确认已展示。
@@ -138,11 +142,12 @@ func checkProofLookup36(t *testing.T, o *originals21, key string) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
-	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	q := proofQuery36(t, o, d, key)
 	tx, err := o.db.Client.Tx(ctx)
 	ensure(t, err)
 	// 查询条件只由当前原单和绑定重建。
-	q := data.EntryViewProofQuery{Docket: d, User: binding.UserID, Binding: binding.ID, Asset: o.file.ID, Edition: o.file.Edition, Key: key}
+	_, err = roles.LockPersonnel(ctx, tx, q.Repo.Store.Session, roles.AccountOperation{})
+	ensure(t, err)
 	if id, err := data.ReadEntryViewProof(ctx, tx, q); err != nil || id <= 0 {
 		t.Fatal("当前展示凭据未回查成功", err)
 	}
@@ -159,12 +164,13 @@ func checkStaleProof36(t *testing.T, o *originals21, key string) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
 	d := o.db.Client.HcmPerDocket.GetX(ctx, o.d.ID)
-	binding := o.db.Client.HcmPersonBinding.GetX(ctx, d.OwnerBindingID)
+	q := proofQuery36(t, o, d, key)
 	tx, err := o.db.Client.Tx(ctx)
 	ensure(t, err)
 	defer func() { ensure(t, tx.Rollback()) }()
 	// 旧件和新版本不能拼成有效凭据。
-	q := data.EntryViewProofQuery{Docket: d, User: binding.UserID, Binding: binding.ID, Asset: o.file.ID, Edition: o.file.Edition, Key: key}
+	_, err = roles.LockPersonnel(ctx, tx, q.Repo.Store.Session, roles.AccountOperation{})
+	ensure(t, err)
 	if _, err := data.ReadEntryViewProof(ctx, tx, q); err == nil {
 		t.Fatal("换件后旧凭据仍可回查")
 	}
@@ -294,31 +300,129 @@ func (o *originals21) checkerID(t *testing.T) any {
 	return o.db.Client.User.Query().Where(user.Username(o.checker.login["username"].(string))).OnlyIDX(viewer.NewSystemViewerContext(t.Context()))
 }
 
+// ensureOffer36 为旧合成夹具补上解码必需安排引用，返回是否由本次临时补充。
+func ensureOffer36(t *testing.T, o *originals21) bool {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), o.db.Client
+	d := db.HcmPerDocket.GetX(ctx, o.d.ID)
+	var raw map[string]any
+	ensure(t, json.Unmarshal(d.Form, &raw))
+	if _, ok := raw["offer"]; ok {
+		o.d = d
+		return false
+	}
+	// 测试夹具没有正式安排密文，仅核验期间临时补引用解码。
+	raw["offer"] = "41"
+	body, err := json.Marshal(raw)
+	ensure(t, err)
+	o.d = db.HcmPerDocket.UpdateOneID(d.ID).SetForm(body).SetAllowedFields([]byte("[]")).AddVersion(1).SaveX(ctx)
+	return true
+}
+
+// removeOffer36 核验完成后撤回临时安排引用，保持旧审批夹具路径不变。
+func removeOffer36(t *testing.T, o *originals21) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), o.db.Client
+	d := db.HcmPerDocket.GetX(ctx, o.d.ID)
+	var raw map[string]any
+	ensure(t, json.Unmarshal(d.Form, &raw))
+	delete(raw, "offer")
+	body, err := json.Marshal(raw)
+	ensure(t, err)
+	o.d = db.HcmPerDocket.UpdateOneID(d.ID).SetForm(body).AddVersion(1).SaveX(ctx)
+}
+
+// withVerifyForm36 临时补足表单安排引用执行核验，结束后按需移除。
+func withVerifyForm36(t *testing.T, o *originals21, run func()) {
+	t.Helper()
+	added := ensureOffer36(t, o)
+	run()
+	if added {
+		removeOffer36(t, o)
+	}
+}
+
 // itemView36 一次 HTTP 查看并逐项通过的合成输入。
 type itemView36 struct {
-	t          *testing.T  // 测试上下文
-	v          *intake0035 // 当前合成入职场景
-	item       string      // 核验项目
-	generation int32       // 当前代次
-	asset      int64       // 原件
-	edition    int64       // 原件版本
+	t              *testing.T  // 测试上下文
+	v              *intake0035 // 当前合成入职场景
+	item           string      // 核验项目
+	generation     int32       // 当前代次
+	asset          int64       // 原件
+	edition        int64       // 原件版本
+	explanation    string      // 人工说明
+	ownerConfirmed bool        // 已向本人核实无印名卡
+}
+
+// viewKeyForAsset36 查看指定原件并确认完整展示，返回本次查阅键。
+func viewKeyForAsset36(t *testing.T, o *originals21, asset, edition int64) string {
+	t.Helper()
+	target := object{"caseId": fmt.Sprint(o.d.CaseID), "assetId": fmt.Sprint(asset), "edition": fmt.Sprint(edition)}
+	// 先取本次查阅键，再确认已完整展示。
+	view := o.reader.call(t, verifyPath+"material/view", target, 200)
+	key := view["readKey"].(string)
+	shown := object{"caseId": fmt.Sprint(o.d.CaseID), "assetId": fmt.Sprint(asset), "edition": fmt.Sprint(edition), "readKey": key}
+	o.reader.call(t, verifyPath+"material/shown", shown, 200)
+	return key
 }
 
 // run 查看原件、确认展示并逐项通过后回读最新页面版本。
 func (q itemView36) run() {
 	q.t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(q.t.Context()), q.v.db.Client
-	target := object{"caseId": fmt.Sprint(q.v.d.CaseID), "assetId": fmt.Sprint(q.asset), "edition": fmt.Sprint(q.edition)}
-	// 先取本次查阅键，再确认已完整展示。
-	view := q.v.reader.call(q.t, verifyPath+"material/view", target, 200)
-	key := view["readKey"].(string)
-	shown := object{"caseId": fmt.Sprint(q.v.d.CaseID), "assetId": fmt.Sprint(q.asset), "edition": fmt.Sprint(q.edition), "readKey": key}
-	q.v.reader.call(q.t, verifyPath+"material/shown", shown, 200)
-	// 逐项核验只使用本次查阅键和当前页面版本。
-	req := itemRequest36(itemTarget36(q.t, q.v.originals21), q.item, q.generation)
-	req["readKey"] = key
-	q.v.reader.call(q.t, verifyPath+"item/verify", req, 200)
+	withVerifyForm36(q.t, q.v.originals21, func() {
+		// 先取本次查阅键，再按同一版本提交核验。
+		key := viewKeyForAsset36(q.t, q.v.originals21, q.asset, q.edition)
+		req := itemRequest36(itemTarget36(q.t, q.v.originals21), q.item, q.generation)
+		req["readKey"] = key
+		if q.explanation != "" {
+			req["explanation"] = q.explanation
+		}
+		if q.ownerConfirmed {
+			req["ownerConfirmed"] = true
+		}
+		// 持卡人通过须留下向本人核实无印名的方式。
+		holderDefaults36(req, q.item)
+		q.v.reader.call(q.t, verifyPath+"item/verify", req, 200)
+	})
 	q.v.d = db.HcmPerDocket.GetX(ctx, q.v.d.ID)
+}
+
+// holderDefaults36 为持卡人通过补上本人核实标记和说明，其余项目保持原请求。
+func holderDefaults36(req object, item string) {
+	if item != "bank.holder" {
+		return
+	}
+	req["ownerConfirmed"] = true
+	if _, ok := req["explanation"]; !ok {
+		req["explanation"] = "已向本人核实持卡人无印名"
+	}
+}
+
+// itemCall36 一次逐项核验 HTTP 调用；有原件时自动查看并确认。
+type itemCall36 struct {
+	t              *testing.T   // 测试上下文
+	o              *originals21 // 当前合成原单
+	item           string       // 核验项目
+	generation     int32        // 页面代次
+	asset          int64        // 原件，零表示无原件材料或电话
+	edition        int64        // 原件版本
+	pass           bool         // 通过或退回
+	note           string       // 人工说明
+	ownerConfirmed bool         // 已向本人核实无印名卡
+}
+
+// call 按当前页面版本执行核验并返回受理回执。
+func (q itemCall36) call() object {
+	q.t.Helper()
+	var out object
+	withVerifyForm36(q.t, q.o, func() {
+		req := q.request()
+		out = q.o.reader.call(q.t, verifyPath+"item/verify", req, 200)
+	})
+	ctx, db := viewer.NewSystemViewerContext(q.t.Context()), q.o.db.Client
+	q.o.d = db.HcmPerDocket.GetX(ctx, q.o.d.ID)
+	return out
 }
 
 // photoSpec36 七项照片对照字段与新入口项目键的对应。
@@ -423,4 +527,24 @@ func TestPER0036VerifyItemManual(t *testing.T) {
 	q = itemRequest36(itemTarget36(t, o), "bank.holder", 1)
 	q["readKey"], q["otherOwner"], q["explanation"] = key, true, "已核为他人卡"
 	o.reader.call(t, verifyPath+"item/verify", q, 400)
+}
+
+// request 按本次已展示的原件、逐项判断与说明生成提交请求。
+func (q itemCall36) request() object {
+	req := itemRequest36(itemTarget36(q.t, q.o), q.item, q.generation)
+	if q.asset > 0 {
+		req["readKey"] = viewKeyForAsset36(q.t, q.o, q.asset, q.edition)
+	}
+	// 退回时不带已核实和通过标记。
+	if !q.pass {
+		delete(req, "pass")
+		delete(req, "verified")
+	}
+	if q.note != "" {
+		req["explanation"] = q.note
+	}
+	if q.ownerConfirmed {
+		req["ownerConfirmed"] = true
+	}
+	return req
 }

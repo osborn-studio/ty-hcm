@@ -13,7 +13,6 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
-	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -108,9 +107,7 @@ func (x *formal0037) approve0037(t *testing.T, d *ent.HcmPerDocket) (*intake0035
 	t.Helper()
 	v := x.fill0037(t, d)
 	t.Log("本人已激活、密封、上传和签署")
-	for _, field := range []per.PhotoField{per.IDType, per.IDName, per.IDNumber, per.IDExpiry, per.CardNumber, per.CardBank, per.CardHolder} {
-		v.verifyField0037(t, field)
-	}
+	v.verifyAllEntries37(t)
 	t.Log("七项核验完成")
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))

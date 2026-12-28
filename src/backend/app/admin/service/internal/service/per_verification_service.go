@@ -61,6 +61,7 @@ type ItemCheck struct {
 	SeenBy         ReviewStamp // 本项原件实际核看人
 	Proof          int64       // 本次核看、电话核实或材料核对凭据
 	At             time.Time   // 核对时刻
+	ExpiredChoice  *bool       // 无到期日记录时的人工判断
 	Recognition    string      // 识别提示
 	Verified       bool        // 实际人工核实
 	Pass           bool        // 通过或退回
@@ -117,11 +118,11 @@ func (v *EntryVerification) Check(a ReviewActor, p ItemCheck) error {
 	if _, exists := v.Results[p.Field]; exists || p.Generation <= 0 || v.generation(p.Field) != p.Generation || p.Proof <= 0 || p.At.IsZero() {
 		return roles.ErrConflict
 	}
-	if p.Field == "identity.expiry" && !v.validDates() {
+	if p.Field == "identity.expiry" && p.Pass && p.ExpiredChoice == nil && !v.validDates() {
 		return roles.ErrInvalid
 	}
 	// 不自动接受识别结果，每项都须有核验结论。
-	if !p.allowed(v.Expired() && p.Field == "identity.expiry") {
+	if !p.allowed((v.Expired() || p.ExpiredChoice != nil && *p.ExpiredChoice) && p.Field == "identity.expiry") {
 		return roles.ErrInvalid
 	}
 	if v.Results == nil {

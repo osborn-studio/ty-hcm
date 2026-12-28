@@ -66,18 +66,12 @@ func (s ProxyService) Change(ctx context.Context, tx *ent.Tx, in ProxyInput) err
 		// 仅服务端装入经办及核准范围。
 		k, err := s.Port.LockProxy(ctx, tx, in.Target)
 		if err != nil {
-			println("PSC_DEBUG lock", err.Error())
 			return false, err
 		}
 		if !k.allows(in) {
-			println("PSC_DEBUG allows")
 			return false, roles.ErrForbidden
 		}
-		ok, err := s.record(ctx, tx, k, in)
-		if err != nil {
-			println("PSC_DEBUG record", err.Error())
-		}
-		return ok, err
+		return s.record(ctx, tx, k, in)
 	})
 	return err
 }
@@ -86,17 +80,12 @@ func (s ProxyService) Change(ctx context.Context, tx *ent.Tx, in ProxyInput) err
 func (s ProxyService) record(ctx context.Context, tx *ent.Tx, k ProxyScope, in ProxyInput) (bool, error) {
 	change, err := k.prepare(in, s.Rules)
 	if err != nil {
-		println("PSC_DEBUG prepare", err.Error())
 		return false, err
 	}
 	if err = s.checkFiles(ctx, tx, change); err != nil {
-		println("PSC_DEBUG files", err.Error())
 		return false, err
 	}
 	err = s.Port.RecordProxy(ctx, tx, k, change)
-	if err != nil {
-		println("PSC_DEBUG port", err.Error())
-	}
 	return err == nil, err
 }
 

@@ -10,11 +10,11 @@ import (
 func TestPER0022Verify(t *testing.T) {
 	for _, s := range samples22() {
 		h, err := s.target.Compare(s.read)
-		if err != nil || (PhotoReview{}).Validate(h) == nil {
+		if err != nil || (PhotoDecision{}).Validate(h) == nil {
 			t.Fatal("自动形成结论")
 		}
 		// 逐项模拟经办已对照，但尚未给出例外说明。
-		choice := PhotoReview{Choice: "PASS", Checked: true}
+		choice := PhotoDecision{Choice: "PASS", Checked: true}
 		if h.Field == CardHolder {
 			choice.Owner = "CONTACTED"
 		}
@@ -26,7 +26,7 @@ func TestPER0022Verify(t *testing.T) {
 }
 
 // checkReturn22 退回原因只允许去除首尾空白后的一至五百个字符。
-func checkReturn22(t *testing.T, choice PhotoReview, h PhotoHint) {
+func checkReturn22(t *testing.T, choice PhotoDecision, h PhotoHint) {
 	choice.Choice = "RETURN"
 	for _, reason := range []string{"", "　 ", "实\t物", strings.Repeat("查", 501)} {
 		choice.Reason = reason
@@ -42,7 +42,7 @@ func checkReturn22(t *testing.T, choice PhotoReview, h PhotoHint) {
 
 // TestPER0022Owner 验明他人卡一律退回，误读和未印姓名须分别核实。
 func TestPER0022Owner(t *testing.T) {
-	choice := PhotoReview{Choice: "PASS", Checked: true, Reason: "已核对原件"}
+	choice := PhotoDecision{Choice: "PASS", Checked: true, Reason: "已核对原件"}
 	h := PhotoHint{Field: CardHolder, Result: Different}
 	for _, owner := range []string{"", "OTHER", "SELF", "CONTACTED"} {
 		choice.Owner = owner
@@ -59,7 +59,7 @@ func TestPER0022Owner(t *testing.T) {
 }
 
 // checkUnprinted22 卡上没印姓名须单独向本人核实。
-func checkUnprinted22(t *testing.T, h PhotoHint, choice PhotoReview) {
+func checkUnprinted22(t *testing.T, h PhotoHint, choice PhotoDecision) {
 	h.Result = Unprinted
 	if choice.Validate(h) == nil {
 		t.Fatal("没有向本人核实")
@@ -82,7 +82,7 @@ func TestPER0022Manual(t *testing.T) {
 	if h.Instruction() != "请人工核对银行卡照片，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式" || h.Reminder() != "" {
 		t.Fatal("提示角色错误")
 	}
-	choice := PhotoReview{Choice: "PASS", Checked: true}
+	choice := PhotoDecision{Choice: "PASS", Checked: true}
 	if choice.Validate(h) == nil {
 		t.Fatal("人工未核实本人")
 	}
@@ -99,7 +99,7 @@ func TestPER0022Manual(t *testing.T) {
 }
 
 // checkManual22 人工异常也须核实。
-func checkManual22(t *testing.T, h PhotoHint, choice PhotoReview) {
+func checkManual22(t *testing.T, h PhotoHint, choice PhotoDecision) {
 	choice.Finding = Unprinted
 	if choice.Validate(h) == nil {
 		t.Fatal("人工无姓名卡未留因")
@@ -148,7 +148,7 @@ func checkChange22(t *testing.T, required []PhotoVersion, reviews []PhotoConclus
 // TestPER0022BadOwner 退回也不能将无关字符串作为核实方式写入。
 func TestPER0022BadOwner(t *testing.T) {
 	h := PhotoHint{Field: CardHolder, Result: NoReading}
-	d := PhotoReview{Choice: "RETURN", Checked: true, Reason: "请核实", Owner: "任意文字"}
+	d := PhotoDecision{Choice: "RETURN", Checked: true, Reason: "请核实", Owner: "任意文字"}
 	if d.Validate(h) == nil {
 		t.Fatal("核实方式未限制")
 	}

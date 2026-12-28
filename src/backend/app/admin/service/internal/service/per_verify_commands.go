@@ -37,7 +37,6 @@ func (s *Platform) runEntryProxy(ctx context.Context, w directory.Workflow, call
 	}
 	err = w.VerifyEntry(ctx, command, s.proxyRunner(input))
 	if err != nil {
-		println("REP_DEBUG verify", err.Error())
 		return nil, err
 	}
 	return readEntryReceipt(ctx, w, command.Target.Case)

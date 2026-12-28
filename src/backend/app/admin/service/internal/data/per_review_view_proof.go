@@ -8,6 +8,7 @@ import (
 	asset "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	sec "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	v "go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
+
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -119,7 +120,25 @@ func (s entryReviewViewScope) formHasOriginal(form *materialForm, id, edition in
 			return true
 		}
 	}
-	return form.Content.Card.ID == id && form.Content.Card.Edition == edition
+	if form.Content.Card.ID == id && form.Content.Card.Edition == edition {
+		return true
+	}
+	for _, file := range form.Content.Cards {
+		if file.ID == id && file.Edition == edition && file.Category == "BANK_CARD" {
+			return true
+		}
+	}
+	return form.Content.hasMaterial(id, edition)
+}
+
+// hasMaterial 登记表和其他材料只认字段仍引用的当前原件版本。
+func (form FormContent) hasMaterial(id, edition int64) bool {
+	for _, file := range form.Pictures {
+		if file.ID == id && file.Edition == edition && form.currentMaterial(file) {
+			return true
+		}
+	}
+	return false
 }
 
 // entryReviewPhoneScope 手机核实说明以本单本命令密封保存。

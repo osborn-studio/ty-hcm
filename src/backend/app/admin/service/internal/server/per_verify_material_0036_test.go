@@ -4,7 +4,9 @@ package server_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data"
 	"testing"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
@@ -19,7 +21,8 @@ func verifyCatalog0036(items []object) []object {
 	fields := object{"name": []string{"read"}, "phone": []string{"read"}, "identity.kind": []string{"read"},
 		"identity.number": []string{"read"}, "identity.expiry": []string{"read"},
 		"identity.photo": []string{"original"}, "bank.name": []string{"read"}, "bank.number": []string{"read"},
-		"bank.holder": []string{"read"}, "bank.photo": []string{"original"}}
+		"bank.holder": []string{"read"}, "bank.photo": []string{"original"},
+		"registration": []string{"original"}, "materials": []string{"original"}}
 	profile := object{"fields": fields, "states": []string{"VERIFY"}}
 	return append(items, object{"id": "per.verify", "resource": "personnel", "action": "verify", "name": "逐件核验",
 		"objects": items[0]["objects"], "profile": profile})
@@ -29,7 +32,7 @@ func verifyCatalog0036(items []object) []object {
 func prepareVerify36(t *testing.T) (*originals21, object) {
 	t.Helper()
 	o := realOriginalsWith21(t, approvalAt(t, verifyCatalog0036, "4001"))
-	perDirect(t, o.fixture, o.readerID(t), "verify")
+	o.verifyGrant = perDirect(t, o.fixture, o.readerID(t), "verify")
 	onboardFixture(t, o.approvalEnv)
 	draft := o.completeEntry(t, true)
 	o.call(t, approvalPath+"publish", approvalRule(t, o.matchEnv, object{"mode": "PERSON", "personKey": "m2"}), 200)
@@ -129,4 +132,41 @@ func TestPER0036VerifyMaterialArrival(t *testing.T) {
 	o.view36(t, o.viewTarget(), 200)
 	// 审批人没有核验职责，到岗阶段同样不能取得核验原件。
 	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
+}
+
+// TestPER0036VerifyReadRights 同店核验人可以看状态，不能借回读权限取得非本人经办原件。
+func TestPER0036VerifyReadRights(t *testing.T) {
+	o := prepareItem36(t)
+	q := object{"caseId": fmt.Sprint(o.d.CaseID)}
+	o.checker.call(t, verifyPath+"read", q, 403)
+	id := o.checkerID(t)
+	grant := perDirect(t, o.fixture, id, "verify")
+	out := o.checker.call(t, verifyPath+"read", q, 200)
+	if out["stage"] != "VERIFY" || len(out["items"].([]any)) != 10 {
+		t.Fatal("回读缺核验阶段或应核项")
+	}
+	o.checker.call(t, verifyPath+"material/view", o.viewTarget(), 403)
+	revokeEntry(t, o.fixture, id, grant)
+	o.checker.call(t, verifyPath+"read", q, 403)
+}
+
+// TestPER0036VerifyArrivalScope 待到岗时同店有核验职责的非经办只能查证件，不能看卡。
+func TestPER0036VerifyArrivalScope(t *testing.T) {
+	v := fullIntake36(t)
+	verifyAllItems36(t, v)
+	clearOffer36(t, v)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, v.checker, sent)
+	approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
+	// 批准后按原单核对同一人的证件与卡照权限。
+	var form data.FormContent
+	ensure(t, json.Unmarshal(v.d.Form, &form))
+	id := v.checkerID(t)
+	grant := perDirect(t, v.fixture, id, "verify")
+	q := v.viewTarget()
+	v.checker.call(t, verifyPath+"material/view", q, 200)
+	q["assetId"], q["edition"] = fmt.Sprint(form.Card.ID), fmt.Sprint(form.Card.Edition)
+	v.checker.call(t, verifyPath+"material/view", q, 403)
+	revokeEntry(t, v.fixture, id, grant)
+	v.checker.call(t, verifyPath+"material/view", v.viewTarget(), 403)
 }

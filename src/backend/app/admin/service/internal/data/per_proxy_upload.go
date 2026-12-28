@@ -51,23 +51,17 @@ func (m ProxyMaterials) Save(ctx context.Context, tx *ent.Tx, values map[string]
 	}
 	k, f, err := m.load(ctx, tx)
 	if err != nil {
-		println("PMS_DEBUG load", err.Error())
 		return err
 	}
 	// 只用当前经办自己的命令完成密封，不能伪造之前的姓名或证件类型。
 	q.Values = make(map[string]int64)
 	if err = m.seal(ctx, tx, f, proxyEdit{values, q.Values}); err != nil {
-		println("PMS_DEBUG seal", err.Error())
 		return err
 	}
 	if err = q.saveMaterials(ctx, tx, k, f); err != nil {
-		println("PMS_DEBUG save", err.Error())
 		return err
 	}
-	if err = m.signProxy(ctx, tx, k); err != nil {
-		println("PMS_DEBUG sign", err.Error())
-	}
-	return err
+	return m.signProxy(ctx, tx, k)
 }
 
 // saveMaterials 复用核验失效和经办留证，表单与密文同事务生效。
@@ -100,10 +94,6 @@ func (m ProxyMaterials) seal(ctx context.Context, tx *ent.Tx, f *materialForm, v
 	// 证件、整卡、未退回的配对项与本人录入完全一致。
 	w := EntryMaterials{Store: m.Store, Command: q.Command, Write: SelfWrite{Values: v.refs}}
 	if err := w.sealValues(ctx, tx, &draft, v.input); err != nil {
-		println("PMS_DEBUG sealValues", err.Error(), len(v.input), len(q.Permitted))
-		for k := range v.input {
-			println("PMS_KEY", k)
-		}
 		return err
 	}
 	f.Content = draft.Content

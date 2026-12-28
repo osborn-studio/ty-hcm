@@ -98,6 +98,7 @@ message EntryItemVerifyRequest {
   string explanation = 8;    // 退回原因或例外说明
   bool other_owner = 9;      // 已确认为他人卡，只能退回
   bool owner_confirmed = 10; // 已向本人核实无印名卡
+  optional bool expired = 11; // 证件有效期通过时必选，已过期须附核实情况及原因
 }
 
 // 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。

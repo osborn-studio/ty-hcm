@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -92,12 +91,16 @@ func (s *Platform) runEntryWitness(ctx context.Context, w directory.Workflow, q 
 	if s.Materials == nil {
 		return nil, errVerifyDependency
 	}
+	access, err := entryOriginals(w)
+	if err != nil {
+		return nil, err
+	}
 	command := directory.VerifyCommand{Target: parsed, Kind: "inPerson", Action: "WITNESS", Request: q.GetRequestId(), Summary: proxySummary(ProxyInput{Values: map[string]string{"witness": mustJSON(q)}})}
 	err = w.VerifyEntry(ctx, command, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
 		if work.Prior {
 			return nil
 		}
-		port := &entryVerifyPort{work: work, store: s.Materials(work.Doc.TenantID)}
+		port := &entryVerifyPort{work: work, store: access.Store, access: access}
 		return port.witness(ctx, tx, q)
 	})
 	if err != nil {
@@ -143,7 +146,7 @@ func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope P
 	// 每个必核项都必须提交当前代次与匹配的凭据。
 	for _, key := range required {
 		item := items[key]
-		if item == nil || item.GetGeneration() <= 0 || int32(item.GetGeneration()) != witnessGeneration(scope.Review, key) {
+		if item == nil || item.GetGeneration() <= 0 || int32(item.GetGeneration()) != scope.Review.generation(key) {
 			return nil, roles.ErrConflict
 		}
 		if key == "phone" {
@@ -155,7 +158,7 @@ func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope P
 		if !viewKey(item.GetReadKey()) {
 			return nil, roles.ErrInvalid
 		}
-		proof, err := p.witnessProof(ctx, tx, key, item.GetReadKey())
+		proof, err := p.witnessProof(ctx, tx, scope.Review, itemInput{item: key, readKey: item.GetReadKey()})
 		if err != nil {
 			return nil, roles.ErrConflict
 		}
@@ -164,30 +167,11 @@ func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope P
 	return out, nil
 }
 
-// witnessGeneration 以当前已核代次为准，页面自报旧代不能沿用。
-func witnessGeneration(v EntryVerification, key string) int32 {
-	if generation := v.Generations[key]; generation > 0 {
-		return generation
-	}
-	return 1
-}
-
-// witnessProof 按当前资产和版本用共用回查口核对本次查看记录。
-func (p *entryVerifyPort) witnessProof(ctx context.Context, tx *ent.Tx, item, key string) (int64, error) {
-	assets, err := p.work.WitnessAssets(p.work.Doc, item)
-	if err != nil || len(assets) == 0 {
-		return 0, roles.ErrConflict
-	}
-	query := data.EntryViewProofQuery{Docket: p.work.Doc, User: int64(p.work.Account.UserID),
-		Binding: p.work.Actor.BindingID, Key: key}
-	// 整件照片可能有多面，命中当前引用的任一原件即可。
-	for _, file := range assets {
-		query.Asset, query.Edition = file.ID, file.Edition
-		if id, err := data.ReadEntryViewProof(ctx, tx, query); err == nil && id > 0 {
-			return id, nil
-		}
-	}
-	return 0, roles.ErrConflict
+// witnessProof 与逐项核验共用当前登录、VERIFY 定位和同一事务内的整件及单项回查。
+func (p *entryVerifyPort) witnessProof(ctx context.Context, tx *ent.Tx, v EntryVerification, in itemInput) (int64, error) {
+	run := itemApply{ctx: ctx, tx: tx, work: p.work, access: p.access, in: in}
+	proof, err := run.resolveProof(directory.VerifyState{Generations: v.Generations})
+	return proof.id, err
 }
 
 // meeting 组装实际核对人、时间、版本和逐项证据。
