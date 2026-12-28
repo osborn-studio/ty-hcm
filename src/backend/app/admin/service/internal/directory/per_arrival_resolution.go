@@ -4,44 +4,8 @@ package directory
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
-
-// arrivalCoveredByInspection 正式报到加亲自查验后，该查验即算核实同一修订内的消息。
-func arrivalCoveredByInspection(rows []*ent.HcmPerArrival) bool {
-	reported := false
-	// 先确认同修订存在首次报到事实。
-	for _, row := range rows {
-		if row.Kind == "REPORT" && row.PriorID == nil {
-			reported = true
-		}
-	}
-	if !reported {
-		return false
-	}
-	// 再确认存在指向报到的亲自查验事实。
-	for _, row := range rows {
-		if row.Kind == "INSPECT" && row.PriorID != nil {
-			return true
-		}
-	}
-	return false
-}
-
-// arrivalMessageState 返回消息当前核实结果：VERIFY、INVALID、COVERED 或空值待核。
-func arrivalMessageState(rows []*ent.HcmPerArrival, msg *ent.HcmPerArrival) string {
-	if arrivalCoveredByInspection(rows) {
-		return "COVERED"
-	}
-	for _, row := range rows {
-		if row.RevisionID != msg.RevisionID || row.PriorID == nil || *row.PriorID != msg.ID {
-			continue
-		}
-		if row.Kind == "VERIFY" || row.Kind == "INVALID" {
-			return row.Kind
-		}
-	}
-	return ""
-}
 
 // arrivalIssueState 返回异议当前核实结果：VERIFY、INVALID 或空值待核。
 func arrivalIssueState(rows []*ent.HcmPerArrival, issue *ent.HcmPerArrival) string {
@@ -66,7 +30,7 @@ func arrivalAbsenceBlocked(rows []*ent.HcmPerArrival) bool {
 			continue
 		}
 		// 已核实失效的消息和异议不阻断。
-		if row.Kind == "MESSAGE" && arrivalMessageState(rows, row) == "INVALID" {
+		if row.Kind == "MESSAGE" && perstore.ArrivalMessageState(rows, row) == "INVALID" {
 			continue
 		}
 		// 已核实失效的异议不阻断。
@@ -84,7 +48,7 @@ func arrivalStopIgnore(rows []*ent.HcmPerArrival, row *ent.HcmPerArrival) bool {
 	case "INVALID", "VERIFY":
 		return true
 	case "MESSAGE":
-		return arrivalMessageState(rows, row) != ""
+		return perstore.ArrivalMessageState(rows, row) != ""
 	case "OBJECTION", "MISMATCH":
 		return arrivalIssueState(rows, row) != ""
 	default:

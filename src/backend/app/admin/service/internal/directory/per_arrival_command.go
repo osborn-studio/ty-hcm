@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -726,13 +725,12 @@ func (v *ArrivalWork) checkMessagePending(msg *ent.HcmPerArrival) error {
 	d := v.docket
 	rows, err := v.ticket.Tx.HcmPerArrival.Query().Where(fact.TenantID(d.TenantID), fact.BookID(d.BookID), fact.CaseID(d.CaseID),
 		fact.RevisionID(d.RevisionID)).All(v.ticket.ctx)
-	if err != nil || arrivalCoveredByInspection(rows) {
-		return ErrConflict
+	if err != nil {
+		return err
 	}
-	for _, row := range rows {
-		if row.PriorID != nil && *row.PriorID == msg.ID && (row.Kind == "VERIFY" || row.Kind == "INVALID") {
-			return ErrConflict
-		}
+	// 与确认和终止共用同一条消息的覆盖判断。
+	if perstore.ArrivalMessageState(rows, msg) != "" {
+		return ErrConflict
 	}
 	return nil
 }
@@ -908,7 +906,7 @@ func (v *ArrivalWork) receipt(row *ent.HcmPerArrival, state string) *api.Personn
 		result = row.Kind
 	}
 	return &api.PersonnelArrivalReceipt{ArrivalId: fmt.Sprint(row.ID), Edition: fmt.Sprint(row.FactNo), Kind: row.Kind,
-		State: state, ActualDay: day, ReportedDay: arrivalReportedDay(row), Result: result}
+		State: state, ActualDay: day, ReportedDay: perstore.ArrivalReportedDay(row), Result: result}
 }
 
 // detail 按时间顺序回读已登记事实及最新查验尝试。
@@ -1009,25 +1007,8 @@ func arrivalFactReply(row *ent.HcmPerArrival) *api.PersonnelArrivalFact {
 		result = row.Kind
 	}
 	return &api.PersonnelArrivalFact{Id: fmt.Sprint(row.ID), Kind: row.Kind, Edition: fmt.Sprint(row.FactNo),
-		ActualDay: day, Inspected: row.Kind == "INSPECT", ReportedDay: arrivalReportedDay(row), Result: result,
+		ActualDay: day, Inspected: row.Kind == "INSPECT", ReportedDay: perstore.ArrivalReportedDay(row), Result: result,
 		Actor: row.ActorKey, RecordedAt: row.CreatedAt.UTC().Format(time.RFC3339Nano), Reference: row.ProofRef}
-}
-
-// arrivalReportedDay 从受控引用中还原消息所指业务日，其他事实不返回消息日。
-func arrivalReportedDay(row *ent.HcmPerArrival) string {
-	if row.Kind != "MESSAGE" {
-		return ""
-	}
-	const marker = ":day="
-	index := strings.Index(row.ProofRef, marker)
-	if index < 0 {
-		return ""
-	}
-	day := row.ProofRef[index+len(marker):]
-	if _, err := time.Parse(time.DateOnly, day); err != nil {
-		return ""
-	}
-	return day
 }
 
 // openArrivalReason 只按当前读取权限解封本命令密封说明；无读取凭证时留空不扩权。

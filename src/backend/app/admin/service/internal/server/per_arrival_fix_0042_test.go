@@ -281,3 +281,26 @@ func (a *registeredExecution) blockArrivalMessage43(t *testing.T) object {
 	require.Equal(t, "BLOCKED", blocked["execution"])
 	return blocked
 }
+
+// TestPER0042ArrivalLateMessage 亲验只涵盖此前的消息与后来同日消息，迟到异日消息须单独核实。
+func TestPER0042ArrivalLateMessage(t *testing.T) {
+	x, a := approved0043(t)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	other := a.before.BusinessDate.AddDate(0, 0, -1).Format(time.DateOnly)
+	before := a.arrival42(t, "message", a.messageBody42(other, "亲验前消息"), 200)
+	a.inspect42(t, a.report42(t, day, "正式报到")["arrivalId"].(string), 200)
+	same := a.arrival42(t, "message", a.messageBody42(day, "同日补报"), 200)
+	// 已覆盖的消息不能重复核实，也不阻断确认。
+	for _, msg := range []object{before, same} {
+		a.verify42(t, verify42Case{msg["arrivalId"].(string), "INVALID", "重复核实", 409})
+	}
+	a.reader.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 200)
+	late := a.arrival42(t, "message", a.messageBody42(other, "另一日到店"), 200)
+	a.reader.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+	// 受阻后也须先核清差异，保留原报到及交接。
+	q := endRequest(a.blockArrivalMessage43(t))
+	a.checker.call(t, approvalPath+"preview", q, 409)
+	a.verifyAs42(t, a.checker, verify42Case{late["arrivalId"].(string), "INVALID", "门店复核日期误记", 200})
+	x.closed0043(t, a, q)
+	require.Equal(t, "REPORT", x.stopProof0043(t, a)["state"])
+}

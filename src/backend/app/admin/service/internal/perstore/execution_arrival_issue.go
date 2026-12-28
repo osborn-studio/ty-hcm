@@ -20,6 +20,12 @@ func (s *ExecutionRecord) arrivalIssues(ctx context.Context, tx *ent.Tx) error {
 	if ArrivalIssuePending(rows) {
 		return flow.ErrConflict
 	}
+	// 仅首次确认另查消息，改期仍沿用原有的异议判定。
+	for _, row := range rows {
+		if row.Kind == "MESSAGE" && ArrivalMessageState(rows, row) == "" {
+			return flow.ErrConflict
+		}
+	}
 	return nil
 }
 
