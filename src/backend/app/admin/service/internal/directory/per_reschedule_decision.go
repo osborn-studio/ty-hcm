@@ -4,6 +4,7 @@ package directory
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -85,10 +86,33 @@ func (t *approvalTicket) applyDateApproved() error {
 	if err != nil {
 		return dateConflict(err)
 	}
-	if res.Stage == data.DateApproved && t.body.DateVisit != nil {
-		t.auto = &dateContinuation{visit: *t.body.DateVisit, root: root.Doc.CaseID, revision: t.row.ID, amend: t.execution.ID}
+	if res.Stage == data.DateApproved {
+		if err = t.afterDateSwitch(root); err != nil {
+			return err
+		}
 	}
 	return t.finishDateExecution(res)
+}
+
+// afterDateSwitch 新代已写成，统一重切预占并登记实际入职后续。
+func (t *approvalTicket) afterDateSwitch(root *data.RescheduleRoot) error {
+	if t.body.DateVisit != nil {
+		t.auto = &dateContinuation{visit: *t.body.DateVisit, root: root.Doc.CaseID, revision: t.row.ID, amend: t.execution.ID}
+	}
+	span := data.DateSpan{Original: root.Instr.EffectiveDay.Format(time.DateOnly), Next: t.row.BusinessDate.Format(time.DateOnly)}
+	if _, ok := span.Released(); !ok {
+		return nil
+	}
+	_, seat, err := t.dateParent()
+	if err != nil || seat.Reserve == nil {
+		return ErrConflict
+	}
+	if !*seat.Reserve {
+		return nil
+	}
+	d := root.Doc
+	doc := data.SeatDocument{TenantID: d.TenantID, BookID: d.BookID, CaseID: d.CaseID, RevisionID: d.RevisionID}
+	return seatError(doc.DelaySeats(t.ctx, t.Tx, data.DateSeatCut{Segment: seat.Segment, Day: *t.row.BusinessDate, Revision: t.row.ID, Proof: t.Value.Frozen.Digest, At: t.Now}))
 }
 
 // dateRoot 原单、已批修订、原执行和未封指令只从锁内装载。

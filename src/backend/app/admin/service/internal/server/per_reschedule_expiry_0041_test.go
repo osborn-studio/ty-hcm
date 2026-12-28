@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"fmt"
+	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
 	"testing"
 	"time"
 
@@ -94,5 +95,10 @@ func checkExpiryLookup41(t *testing.T, x *formal0037, v *intake0035, original *e
 		"reason": "员工实际到店日变化", "requestId": "date-expiry-submit-ok"}, 200)
 	if out["caseId"] == "" {
 		t.Fatal("重核后提交未建改期子单", out)
+	}
+	approvalConfirm(t, x.checker, approvalAction(dateDeskItem41(t, x, out), "APPROVE"))
+	held := x.db.Client.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(x.ctx)
+	if held.ValidFrom.Format(time.DateOnly) != day {
+		t.Fatal("推迟后仍保留提前期间", held.ValidFrom, day)
 	}
 }
