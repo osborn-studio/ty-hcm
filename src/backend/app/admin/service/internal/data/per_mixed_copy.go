@@ -19,6 +19,10 @@ func (p *purgeTxn) classifySource(ctx context.Context, rows []*ent.HcmPerRetenti
 		return nil, errSecret
 	}
 	kept, changed := p.remaining(rows, decisions)
+	if p.scope.Mixed && len(rows) > 1 && len(kept) == 0 {
+		// 每份均已到期才没有待保全份额，未决和暂缓仍阻止封底。
+		p.scope.Preserved = allExpired(decisions)
+	}
 	if !p.scope.Mixed || !changed || len(kept) == 0 {
 		return decisions, nil
 	}
@@ -32,6 +36,16 @@ func (p *purgeTxn) classifySource(ctx context.Context, rows []*ent.HcmPerRetenti
 		decisions[PurgeUse{v.TenantID, v.ID, v.Version}] = PurgeExpired
 	}
 	return decisions, nil
+}
+
+// allExpired 仅接受全部真实用途的明确到期结论。
+func allExpired(decisions map[PurgeUse]PurgeDecision) bool {
+	for _, d := range decisions {
+		if d != PurgeExpired {
+			return false
+		}
+	}
+	return len(decisions) > 0
 }
 
 // remaining 发现多人混件时不能降级成同一人的多个用途。
@@ -55,9 +69,31 @@ func (p *purgeTxn) remaining(rows []*ent.HcmPerRetention, decisions map[PurgeUse
 	return kept, changed
 }
 
+// originalVersion 外删意图和回封都可能升版，只从同代首次封底事件核回源版本。
+func (p *purgeTxn) originalVersion(ctx context.Context) int64 {
+	if p.row.EraseEpoch == 0 {
+		return p.row.Version
+	}
+	// 库内未发生外删时，封底事务只递增一次版本。
+	if p.row.ObjectKey == nil && p.row.EraseState == "SEALED" {
+		return p.row.Version - 1
+	}
+	if p.repo.Journal == nil {
+		return 0
+	}
+	rows, err := readBatches(ctx, p.Tx, p.repo.Journal, PurgeReceipt{Key: p.key, Stage: "SEALED"})
+	if err != nil || rows[0].Version > p.row.Version {
+		return 0
+	}
+	return rows[0].Version - 1
+}
+
 // preserved 使用原件封闭前的版本和密文摘要定位拆件映射。
 func (p *purgeTxn) preserved(ctx context.Context, kept []*ent.HcmPerRetention) bool {
-	version := p.row.Version - int64(p.row.EraseEpoch)
+	version := p.originalVersion(ctx)
+	if version < 1 {
+		return false
+	}
 	var fields []string
 	for _, v := range kept {
 		fields = append(fields, fmt.Sprintf("%s.%d", p.key.Item, v.ID))

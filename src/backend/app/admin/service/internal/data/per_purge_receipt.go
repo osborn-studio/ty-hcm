@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-// PurgeReceipt 新增批次确认必须指定全部字段。历史检索只指定对象及行版，可另限阶段。
+// PurgeReceipt 新增批次须指定全部字段。历史检索限对象及版次，查同代唯一封底时允许版本为零。
 type PurgeReceipt struct {
 	Key     per.PurgeKey // 对象与代次
 	Version int64        // 原行版本
@@ -32,6 +32,10 @@ func readBatches(ctx context.Context, tx *ent.Tx, j PurgeJournal, q PurgeReceipt
 	rows, err := j.Confirm(ctx, tx, q)
 	if err != nil || len(rows) == 0 {
 		return nil, ErrPurgePending
+	}
+	// 一个清除代次恰有一次封底，只允许此阶段按代次反查。
+	if q.Version == 0 && q.Stage == "SEALED" && q.Key.Epoch > 0 {
+		q.Version = rows[0].Version
 	}
 	last, err := j.Current(ctx, tx, q.Key.Tenant)
 	if err != nil || rows[len(rows)-1].Through > last {

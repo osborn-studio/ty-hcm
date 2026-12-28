@@ -234,7 +234,7 @@ func (j *batchJournal56) Confirm(_ context.Context, _ *ent.Tx, q PurgeReceipt) (
 	defer j.mu.Unlock()
 	var out []PurgeEvent
 	for _, v := range j.events {
-		if v.Key == q.Key && v.Version == q.Version && (q.Through == 0 || q.Through == v.Through) {
+		if v.Key == q.Key && (q.Version == 0 || v.Version == q.Version) && (q.Stage == "" || v.Stage == q.Stage) && (q.Through == 0 || q.Through == v.Through) {
 			out = append(out, v)
 		}
 	}

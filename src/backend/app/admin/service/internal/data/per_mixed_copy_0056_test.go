@@ -157,3 +157,59 @@ func (f *trial56) approved56(q SecretRead) {
 			v.Use.ID == f.keep && v.Use.ScopeKey == q.Scope && v.Target.UID == target.UID && v.Target.Version == target.Version && v.Target.Digest == target.Digest
 	}
 }
+
+// TestPER0056MixedAllExpired 全部用途明确到期且无暂缓时，不再有需要拆出保留的份额。
+func TestPER0056MixedAllExpired(t *testing.T) {
+	f, _ := splitSource56(t)
+	f.productionGuard56()
+	f.repo.Clock = clock56(PurgeExpired)
+	original := f.row()
+	f.finishInline(t, f.seal(t), original)
+}
+
+// checkedSplit56 用独立测试核准方保存源版本及已切换的目标。
+func checkedSplit56(t *testing.T) *trial56 {
+	f, use := splitSource56(t)
+	q := f.splitCopy56(t, use)
+	f.repo.Store.DB.HcmPerArchiveMap.Update().SetOriginalDigest(f.row().Digest).ExecX(f.ctx)
+	f.approved56(q)
+	f.scope.Preserved = false
+	return f
+}
+
+// TestPER0056MixedExternalRetry 登记意图和回封都升版，拆分依据必须仍取封底前的版本。
+func TestPER0056MixedExternalRetry(t *testing.T) {
+	f := checkedSplit56(t)
+	guard := f.repo.Guard
+	f.productionGuard56()
+	f.repo.Guard = guard
+	key := f.external(t)
+	for _, result := range []per.PurgeResult{per.PurgeRefused, per.PurgeAbsent} {
+		order, err := f.repo.Prepare(f.ctx, key)
+		if err != nil || f.repo.BeforeSend(f.ctx, order) != nil {
+			t.Fatal("外删复核遗失原版本", err)
+		}
+		if err = f.repo.Confirm(f.ctx, order, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.row().EraseState != "PURGED" {
+		t.Fatal("回封后未能重新完成外删")
+	}
+}
+
+// TestPER0056MixedRestore 独立核准证据仍在时允许从已撤权的旧混件快照复清。
+func TestPER0056MixedRestore(t *testing.T) {
+	f := checkedSplit56(t)
+	f.productionGuard56()
+	original := f.row()
+	key := f.seal(t)
+	f.finishInline(t, key, original)
+	journal := f.repo.Journal.(*batchJournal56)
+	proof := &RestoreProof{Through: journal.latest, Prior: journal.events[0].Revoked, Seal: journal.events[1], Receipt: journal.events[2]}
+	f.row().Update().SetVersion(original.Version).SetEraseState("OPEN").SetEraseEpoch(0).ClearPurgedAt().SetCipher(*original.Cipher).ExecX(f.ctx)
+	f.repo.Record = PurgeVerifyRecord(journal)
+	if err := f.recovery56(proof, proof.Through).Reclean(f.ctx, key); err != nil || f.hasCipher() {
+		t.Fatal("已保全混件不能复清", err)
+	}
+}

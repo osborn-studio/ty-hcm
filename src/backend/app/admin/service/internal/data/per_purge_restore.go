@@ -93,6 +93,12 @@ func (j PurgeRecovery) finish(ctx context.Context, key per.PurgeKey) error {
 
 // pending 核对还原库中真实存在的全部用途，禁止按人或按字段笼统撤权。
 func (j PurgeRecovery) pending(ctx context.Context, p *purgeTxn, key per.PurgeKey) ([]PurgeUse, error) {
+	// 生产守卫不预置保全结果。只有真实的锁内复核才能解除混件阻断。
+	if p.scope.Mixed {
+		if _, err := p.inspect(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if p.row.ObjectKey != nil || !p.scope.Ready() {
 		return nil, errSecret
 	}
