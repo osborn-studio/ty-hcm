@@ -29,10 +29,10 @@ func (m EntryMaterials) uploadGuard(ctx context.Context, tx *ent.Tx, p UploadPla
 	if err != nil {
 		return err
 	}
-	if p.Actor != f.actor || !f.CanEdit(photoKey(p)) || !f.Content.nextAsset(p) {
+	if p.Actor != f.actor || !f.CanEdit(photoKey(p)) {
 		return roles.ErrConflict
 	}
-	return nil
+	return f.verifyEdition(ctx, tx, p)
 }
 
 // photoKey 卡片和证件只允许按自己的范围写入。
@@ -99,7 +99,7 @@ func (u EntryUpload) place(ctx context.Context, tx *ent.Tx, x UploadedAsset) err
 	if err != nil || f.row.SubjectKey != u.use.Subject || f.row.CompanyKey != u.use.Company {
 		return roles.ErrConflict
 	}
-	if err = u.replace(ctx, tx, f.Content.previous(p)); err != nil {
+	if err = f.Content.withdrawPhotos(ctx, tx, p); err != nil {
 		return err
 	}
 	f.Content.place(u.original(x), p.Sequence)

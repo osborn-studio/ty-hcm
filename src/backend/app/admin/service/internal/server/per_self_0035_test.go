@@ -5,12 +5,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+
 	"fmt"
 	"strconv"
 	"testing"
 
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -124,7 +123,7 @@ func (v *intake0035) selfPhotoBase0035(t *testing.T, kind string, raw []byte) ob
 	return object{"caseId": strconv.FormatInt(v.d.CaseID, 10), "requestId": rand.Text(),
 		"revision": strconv.FormatInt(v.d.RevisionID, 10), "version": strconv.FormatInt(v.d.Version, 10),
 		"epoch": strconv.FormatInt(v.d.FillEpoch, 10), "category": kind, "sequence": 1, "extension": "png",
-		"edition": v.selfEdition0037(t, kind), "size": strconv.Itoa(len(raw)), "digest": fmt.Sprintf("%x", sha256.Sum256(raw))}
+		"size": strconv.Itoa(len(raw)), "digest": fmt.Sprintf("%x", sha256.Sum256(raw))}
 }
 
 // selfPhotoParts0037 按正式块大小逐块上传，末块只取剩余长度。
@@ -150,22 +149,6 @@ func selfPhase0037(base object, phase string) object {
 	}
 	q["phase"] = phase
 	return q
-}
-
-// selfEdition0037 从当前原单读取下一版，替换照片必须递增而不能重发旧版。
-func (v *intake0035) selfEdition0037(t *testing.T, kind string) string {
-	t.Helper()
-	var c data.FormContent
-	ensure(t, json.Unmarshal(v.d.Form, &c))
-	if kind == "BANK_CARD" {
-		return strconv.FormatInt(c.Card.Edition+1, 10)
-	}
-	for _, file := range c.Originals.Files {
-		if file.Category == kind {
-			return strconv.FormatInt(file.Edition+1, 10)
-		}
-	}
-	return "1"
 }
 
 // refresh0037 每步后只按库内当前版本继续。

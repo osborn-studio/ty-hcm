@@ -357,6 +357,14 @@ func selfUploadCommand(ctx context.Context, tx *ent.Tx, scope identity.EntryScop
 	if err != nil {
 		return nil, err
 	}
+	// 回执已提交后从原件回执还原服务端版号，未提交则交后续锁内流程。
+	_, edition, attached := selfAttachedRef(row.ResultRef)
+	if !attached {
+		return nil, nil
+	}
+	if r.in.Edition == 0 {
+		r.in.Edition = edition
+	}
 	// 命令对象和摘要必须属于本单本次上传。
 	digest, err := r.digest(e)
 	if err != nil {
@@ -398,9 +406,15 @@ func (r selfUploadRun) upload(scope identity.EntryScope, e data.SelfEntry) (*api
 
 // checkPhase 首传必须由服务端计算下一版，不接受页面自报版号。
 func (r selfUploadRun) checkPhase(e data.SelfEntry) error {
-	if r.in.Phase == "BEGIN" && r.in.Edition != e.NextEdition(r.in.Category, r.in.Sequence) {
+	p := data.UploadPlan{Category: r.in.Category, Sequence: r.in.Sequence}
+	next, err := e.NextEntryEdition(r.ctx, r.platform.Database, p)
+	if err != nil {
+		return err
+	}
+	if r.in.Edition != 0 && r.in.Edition != next {
 		return roles.ErrConflict
 	}
+	r.in.Edition = next
 	return nil
 }
 
@@ -513,7 +527,7 @@ func selfUploadBase(in *api.MyEntryUpload) bool {
 	if !entryRequest.MatchString(in.RequestId) || in.CaseId <= 0 || in.Revision <= 0 || in.Version <= 0 || in.Epoch <= 0 {
 		return false
 	}
-	return in.Sequence > 0 && in.Edition > 0 && in.Size > 0 && digestText(in.Digest) && selfCategory(in.Category)
+	return in.Sequence > 0 && in.Edition >= 0 && in.Size > 0 && digestText(in.Digest) && selfCategory(in.Category)
 }
 
 // selfUploadFile 扩展名受控，分块内容与摘要只在 PART 阶段提供。
