@@ -36,7 +36,7 @@ func returnItem(r *ent.HcmPerSeat, post *ent.HcmPerSegment) map[string]any {
 		"shareKey": r.ShareKey, "amount": r.Amount, "state": r.State, "validFrom": from, "validUntil": until,
 	}
 	return map[string]any{"before": before, "after": map[string]any{}, "removed": []map[string]string{{"validFrom": from, "validUntil": until}},
-		"segment": post.SegmentNo, "postVersion": fmt.Sprint(post.Version), "employment": fmt.Sprint(post.EmploymentID)}
+		"segment": post.SegmentNo, "position": post.PositionKey, "postVersion": fmt.Sprint(post.Version), "employment": fmt.Sprint(post.EmploymentID)}
 }
 
 // historyPlan 每次由锁内重新装载的原件生成，禁止客户端传入替代号或差额。

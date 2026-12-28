@@ -20,13 +20,11 @@ func TestPER0071ExemptHistory(t *testing.T) {
 	part := a.segment7("PART_TIME")
 	old := a.seat44(t, part.ID)
 	main := a.seat44(t, a.segment7("PRIMARY").ID)
-	q := a.action7(1)
-	q["relation"], q["occupy"], q["exemptReason"], q["exemptSegments"] = "LABOR", false, "合成历史兼岗免占", []string{part.SegmentNo}
+	q := a.exempt71(1)
 	// 相同岗位在兼岗截止后的申请没有交集，不得改写任何事实。
 	t.Run("拒绝无写入", func(t *testing.T) {
 		before := a.history71(t)
-		bad := a.action7(4)
-		bad["relation"], bad["occupy"], bad["exemptReason"], bad["exemptSegments"] = "LABOR", false, q["exemptReason"], q["exemptSegments"]
+		bad := a.exempt71(4)
 		a.reader.call(t, relationChange46, bad, 409)
 		require.True(t, before == a.history71(t), "拒绝申请后工作、类型、任职、席位或单据变化")
 	})
@@ -112,4 +110,21 @@ func (a *formalMove7) used71(t *testing.T, old *ent.HcmPerSeat) []int {
 		}
 	}
 	return counts
+}
+
+// exempt71 只选择本次工作中已经结束的兼岗。
+func (a *formalMove7) exempt71(day int) object {
+	q := a.action7(day)
+	q["relation"], q["occupy"], q["exemptReason"], q["exemptSegments"] = "LABOR", false, "合成历史兼岗免占", []string{a.segment7("PART_TIME").SegmentNo}
+	return q
+}
+
+// TestPER0071OneDayReturn 变更从兼岗最后一天开始，前一天实占和原主岗不变。
+func TestPER0071OneDayReturn(t *testing.T) {
+	a := occupiedHistory71(t)
+	old := a.seat44(t, a.segment7("PART_TIME").ID)
+	main := a.seat44(t, a.segment7("PRIMARY").ID)
+	a.apply7(t, a.send7(t, relationChange46, a.exempt71(3)))
+	require.Equal(t, []int{1, 0, 0}, a.used71(t, old))
+	require.Equal(t, main.Version, a.seat44(t, a.segment7("PRIMARY").ID).Version)
 }

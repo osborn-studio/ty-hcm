@@ -63,3 +63,40 @@ func (a *formalMove7) afterReturn71(t *testing.T, db *sql.DB, old *ent.HcmPerSea
 		t.Run(name, func(t *testing.T) { rejectHistory71(t, db, stmt, *old.SegmentID, a.primary) })
 	}
 }
+
+// TestPER0071ReturnLocked 送审批准都正常，直接在生效事务写入交集锁，延迟保护必须使退占回滚。
+func TestPER0071ReturnLocked(t *testing.T) {
+	a := occupiedHistory71(t)
+	part := a.segment7("PART_TIME")
+	sent := a.send7(t, relationChange46, a.exempt71(1))
+	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+	// 原锁在变更日前结束；注入的直写只发生在服务已做完最后一次核对之后。
+	a.lockEnd45(t, sent["caseId"].(string), a.date7(0))
+	db, _ := guardDB14(t, a.fixture)
+	_, err := db.ExecContext(a.ctx, lockReturn71)
+	require.NoError(t, err)
+	old := a.seat44(t, part.ID)
+	out := approvalConfirm(t, a.officer, entryAction(ready, "DISPATCH"))
+	require.Equal(t, "CHECKING", out["execution"])
+	var seen bool
+	require.NoError(t, db.QueryRowContext(a.ctx, "SELECT is_called FROM witnessed_lock71").Scan(&seen))
+	require.True(t, seen)
+	require.False(t, a.segment7("PART_TIME").SeatExempt)
+	require.Nil(t, a.db.Client.HcmPerSeat.GetX(a.ctx, old.ID).SupersededBy)
+	require.Equal(t, []int{1, 1, 0}, a.used71(t, old))
+}
+
+// lockReturn71 仅本例的独立模式安装；序列回滚后仍能证明锁已实际插入。
+const lockReturn71 = `
+CREATE SEQUENCE witnessed_lock71;
+CREATE FUNCTION insert_lock71() RETURNS trigger LANGUAGE plpgsql AS $body$
+BEGIN
+ INSERT INTO hcm_per_period_lock(tenant_id,book_id,company_key,business_code,policy_id,activated_at,proof_key,valid_from,valid_until)
+ SELECT tenant_id,book_id,company_key,business_code,policy_id,activated_at,proof_key,valid_from+2,valid_until+2
+ FROM hcm_per_period_lock WHERE business_code='MOVE';
+ IF FOUND THEN PERFORM nextval('witnessed_lock71'); END IF;
+ RETURN NEW;
+END
+$body$;
+CREATE TRIGGER inject_lock71 AFTER INSERT ON hcm_per_effect FOR EACH ROW
+ WHEN (NEW.source_kind='RELATION') EXECUTE FUNCTION insert_lock71();`

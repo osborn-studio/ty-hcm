@@ -21,7 +21,7 @@ RETURNS boolean LANGUAGE sql STABLE AS $allowed$
    AND ch.before_ref=format('SEGMENT:%s:%s',s.id,s.version-1) AND ch.after_ref=format('SEGMENT:%s:%s',s.id,s.version)
    AND r.item=jsonb_build_object('before',per_seat_image(src,src.version-1),'after','{}'::jsonb,
        'removed',per_seat_days(datemultirange(daterange(src.valid_from,src.valid_until,'[)'))),
-       'segment',s.segment_no,'employment',j.id::text,'postVersion',(s.version-1)::text)
+       'segment',s.segment_no,'position',s.position_key,'employment',j.id::text,'postVersion',(s.version-1)::text)
    -- 核准期间和工作均取自本单，不按今天的在职名单推测。
    AND f.source_kind='RELATION' AND t.axis='RELATION' AND t.value_key='LABOR'
    AND t.valid_from=r.business_date AND s.valid_until<=(f.applied_at AT TIME ZONE b.time_zone)::date
@@ -148,3 +148,22 @@ RETURNS boolean LANGUAGE sql STABLE AS $archive$
    (proof.tenant_id,proof.book_id,proof.revision_id,proof.command_id)
   AND (ch.object_kind,ch.object_id,ch.object_version)=('SEAT',u.id,(p.value->>'version')::bigint)
 $archive$;
+
+-- 原有未替代实占保持双向检查。整段免占后仍从任职端校验岗位、工作、日期和核准原因。
+CREATE OR REPLACE FUNCTION per_seat_owned(enterprise bigint, number_key text)
+RETURNS boolean LANGUAGE sql STABLE AS $owned$
+ SELECT NOT EXISTS (
+  SELECT FROM hcm_per_seat u
+  JOIN hcm_per_segment s ON (s.tenant_id,s.id)=(u.tenant_id,u.segment_id)
+  WHERE u.tenant_id=enterprise AND u.segment_no=number_key AND u.superseded_by IS NULL
+    AND (s.kind='SECONDMENT' OR s.seat_exempt OR s.replaced_by IS NOT NULL
+      OR (u.quota_key,u.occupancy_key,u.share_key) IS DISTINCT FROM (s.quota_key,s.occupancy_key,s.share_key)
+      OR NOT daterange(s.valid_from,s.valid_until,'[)') @> daterange(u.valid_from,u.valid_until,'[)')))
+ AND NOT EXISTS (
+  SELECT FROM hcm_per_seat u
+  JOIN hcm_per_segment s ON (s.tenant_id,s.id)=(u.tenant_id,u.segment_id)
+  JOIN hcm_per_evidence e ON (e.tenant_id,e.book_id,e.revision_id)=(u.tenant_id,u.origin_book_id,u.superseded_by)
+  WHERE u.tenant_id=enterprise AND number_key IN (u.segment_no,s.segment_no)
+    AND e.event_key='SEAT_REPLACE' AND e.edition=1 AND e.basis->(u.id::text)->'after'='{}'::jsonb
+    AND NOT per_relation_return(u,e))
+$owned$;
