@@ -39,6 +39,8 @@ func (s OriginalSet) Valid(purpose string) bool {
 		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD" && !materialCategory(s.Files[0].Category)
 	case "PREVIEW", "DETAIL", "OWNER":
 		return len(s.Files) == 1 && !materialCategory(s.Files[0].Category)
+	case "CARD":
+		return len(s.Files) == 1 && s.Files[0].Category == "BANK_CARD"
 	case "VERIFY":
 		return len(s.Files) == 1
 	}

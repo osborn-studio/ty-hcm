@@ -87,7 +87,8 @@ type EntryVerification struct {
 	Stage            string                // 当前办理阶段
 	Mode             string                // 本人或代录
 	Start            string                // 入职日
-	ValidThrough     string                // 证件截止日
+	ValidThrough     string                // 证件截止日，仅用于确实存有到期日的核验
+	Expiry           ExpiryCheck           // 证件有效期结论，改期按结论比对日期
 	Version          int64                 // 资料版本
 	Owner            ReviewStamp           // 本次办理身份
 	Registration     bool                  // 有入职登记表
@@ -95,6 +96,21 @@ type EntryVerification struct {
 	DuplicateClear   bool                  // 已排除同名或重复冲突
 	Generations      map[string]int32      // 逐项有效代次
 	Results          map[string]ItemResult // 逐项核验结果
+}
+
+// ExpiryCheck 证件有效期只存结论和依据日，不存到期日，也不从旧结论反推日期。
+type ExpiryCheck struct {
+	State string // CURRENT 没有过期；EXPIRED 已过期，通过须另附重核
+	Basis string // 原结论所依据的入职日期
+	Day   string // 已按新日期重新核到哪一天，未重核为空
+}
+
+// validExpiry 结论枚举与依据日都必须明确，缺一不能当作已核。
+func (e ExpiryCheck) validExpiry() bool {
+	if _, err := per.BusinessPeriod(e.Basis, ""); err != nil {
+		return false
+	}
+	return e.State == "CURRENT" || e.State == "EXPIRED"
 }
 
 // Items 补交非必需项时也对已有材料核验。

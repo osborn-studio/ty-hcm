@@ -57,7 +57,7 @@ func (g nameGroup) check(k NameCheck) string {
 	if !ok || g.digest == "" || g.digest != k.Set || k.Version != r.Version {
 		return "STALE"
 	}
-	if !r.Visible || !k.Grant.Covers("checkName", r.Works) || !k.Grant.Independent(g.aliases, g.excluded) {
+	if !r.Visible || !k.Grant.Covers("checkName", r.CheckWorks()) || !k.Grant.Independent(g.aliases, g.excluded) {
 		return "TRANSFER"
 	}
 	if k.Bound != k.Grant.Binding || k.Source != k.Grant.Authority || r.Photo == "AVAILABLE" && !k.Allowed {

@@ -14,6 +14,7 @@ import (
 	reg "go-wind-admin/app/admin/service/internal/data/ent/hcmperregistration"
 	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -78,10 +79,19 @@ type draftBuild struct {
 // checkIssueDraft 页面版本与当前修订必须一致，已发起稿只允许同一命令回查。
 func (e *entrySession) checkIssueDraft(d entryRecord, in *api.PersonnelIssueRequest) error {
 	q := in.GetDraft()
-	if d.row.ApprovalState != "DRAFT" || d.body.Data == nil {
+	if d.row.ApprovalState != "DRAFT" || d.body.Data == nil || q.GetRevisionNo() != fmt.Sprint(d.row.RevisionNo) {
 		return roles.ErrConflict
 	}
-	if q.GetExpectedVersion() != fmt.Sprint(d.row.Version) || q.GetRevisionNo() != fmt.Sprint(d.row.RevisionNo) {
+	if q.GetExpectedVersion() == fmt.Sprint(d.row.Version) {
+		return nil
+	}
+	// 已发草稿版本推进会改变当前版本，只有已有办理稿才允许原命令按旧版本回读。
+	seen, err := per.RecordID(q.GetExpectedVersion())
+	if err != nil || seen <= 0 || seen >= d.row.Version {
+		return roles.ErrConflict
+	}
+	version, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	if err != nil || version == 0 {
 		return roles.ErrConflict
 	}
 	return nil
@@ -113,7 +123,7 @@ func (e *entrySession) issueRegistrationEntry(in *api.PersonnelIssueRequest, cas
 
 // verifiedRow 已核登记必须属于本公司和当前原单且未被归并占用。
 func (e *entrySession) verifiedRow(row *ent.HcmPerRegistration, caseID int64) bool {
-	if row.State != "VERIFIED" && row.State != "ISSUED" || row.CompanyKey == nil || *row.CompanyKey != e.company {
+	if row.State != "VERIFIED" && row.State != "ISSUED" && row.State != "ACCEPTED" || row.CompanyKey == nil || *row.CompanyKey != e.company {
 		return false
 	}
 	if row.SubjectKey == "" || row.AliasID != nil || row.VerifiedRef == nil || row.BodyDigest == nil {
@@ -157,7 +167,7 @@ func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryReco
 		return data.EntryIssue{}, err
 	}
 	// 已有办理稿只作为同一命令重放依据。
-	dv, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	expected, dv, err := e.issueVersions(d, in)
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
@@ -171,8 +181,25 @@ func (e *entrySession) issueFromDraft(in *api.PersonnelIssueRequest, d entryReco
 	if err != nil {
 		return data.EntryIssue{}, err
 	}
-	return data.EntryIssue{Registration: g, Store: store, Revision: d.row.ID, Expected: d.row.Version, DocketVersion: dv,
+	return data.EntryIssue{Registration: g, Store: store, Revision: d.row.ID, Expected: expected, DocketVersion: dv,
 		Start: t.Offer.Start, Mode: in.GetMode(), Writable: w}, nil
+}
+
+// issueVersions 首次取当前版本，重放按原请求及首次无办理稿版本回查。
+func (e *entrySession) issueVersions(d entryRecord, in *api.PersonnelIssueRequest) (int64, int64, error) {
+	dv, err := e.docketVersion(d.row.CaseID, d.row.ID)
+	if err != nil {
+		return 0, 0, err
+	}
+	expected := in.GetDraft().GetExpectedVersion()
+	if expected != fmt.Sprint(d.row.Version) {
+		dv = 0
+	}
+	version, err := per.RecordID(expected)
+	if err != nil {
+		return 0, 0, roles.ErrInvalid
+	}
+	return version, dv, nil
 }
 
 // docketVersion 未发起稿为零，已有办理稿只作重放依据，不能覆盖为第二次发单。

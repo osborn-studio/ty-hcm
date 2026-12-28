@@ -95,6 +95,11 @@ var seatHistoryDDL string
 //go:embed migrations/per_integrity_guard.sql
 var seatIntegrityDDL string
 
+// 合并后原卡归属的最后一层保护，与正式安装顺序一致。
+//
+//go:embed migrations/per_card_owner.sql
+var seatCardOwnerDDL string
+
 // guardedSeats 仅用已有隔离夹具，在空白随机模式构造核准后目录。
 func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 	t.Helper()
@@ -134,11 +139,13 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	run(seatHistoryDDL)
 	run(seatIntegrityDDL)
 	run(seatIncrementDDL)
+	// 补齐后续增量，最后一次性检查延迟约束。
 	run(seatReleaseDDL)
 	run(seatRelationDDL)
 	run(seatMonthDDL)
 	run(seatRecutDDL)
 	run(seatReviewDDL)
+	run(seatCardOwnerDDL)
 	run("SET CONSTRAINTS ALL IMMEDIATE")
 }
 

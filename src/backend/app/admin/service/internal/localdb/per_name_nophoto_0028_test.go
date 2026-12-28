@@ -23,11 +23,17 @@ func TestPER0028NoPhotoProof(t *testing.T) {
 	before := f.namePhotoProof28(t, set, p.ID)
 	require.True(t, before.Marker)
 	require.False(t, before.History)
-	f.works(t, p)
+	for _, u := range f.works(t, p) {
+		set.Set.Rows[0].Works = append(set.Set.Rows[0].Works, u.Work)
+	}
 	proof := f.namePhotoProof28(t, set, p.ID)
 	require.False(t, proof.Available)
 	require.True(t, proof.MissingProof && proof.Marker && proof.Register && proof.History)
-	// 缺少已核标记和工号经历的旧档只能待补证。
+	f.checkMissingName28(t, p)
+}
+
+// checkMissingName28 缺少已核标记和工号经历的旧档只能待补证。
+func (f entryGuard) checkMissingName28(t *testing.T, p *ent.HcmPerPerson) {
 	rev2 := f.revision(t, "archive2", "entry")
 	p2 := f.db.Client.HcmPerPerson.Create().SetTenantID(p.TenantID).SetOriginBookID(p.OriginBookID).SetRevisionID(rev2).
 		SetPersonKey("archive-two").SetPersonNo("archive-two").SetDisplayName(p.DisplayName).SetProofRef("checked").SetState("ACTIVE").SaveX(f.ctx)

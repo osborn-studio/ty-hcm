@@ -61,7 +61,6 @@ func (x *formal0037) identify0037(tx *ent.Tx, a *data.EntryRegistration) error {
 	}
 	d := x.prior.source
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	q, err := o.store.EntryCandidate(x.ctx, tx, d)
 	if err != nil {
 		return fmt.Errorf("原件匹配 %w", err)
@@ -179,5 +178,15 @@ func (x *formal0037) checkWorkUses0037(t *testing.T, j *ent.HcmPerEmployment, id
 	ensure(t, json.Unmarshal(next.Form, &f))
 	for _, image := range []int64{f.Originals.Files[0].Secret, f.Card.Secret} {
 		require.Equal(t, &next.CaseID, db.HcmPerSecret.GetX(ctx, image).CaseID)
+	}
+}
+
+// checkSharedFields0037 从本人页面逐项核对共用字段只读且有本次需要确认的版本。
+func checkSharedFields0037(t *testing.T, view object, values map[string]string) {
+	t.Helper()
+	confirm, _ := view["confirm"].(object)
+	for key := range values {
+		require.NotContains(t, view["allowed"], key)
+		require.NotEmpty(t, confirm[key], key)
 	}
 }

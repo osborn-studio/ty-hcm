@@ -39,7 +39,7 @@ func (m matrixRecord12) save(t *testing.T, a *approvalEnv) *ent.HcmPerFieldPolic
 func (m matrixRecord12) saveFor(t *testing.T, a *approvalEnv, company string) *ent.HcmPerFieldPolicy {
 	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	// 同一个人键可由前台开户与经办别名各有一条有效绑定，沿用最早一条即可登记配置版本。
+	// 同一自然人可有多个在用账号，矩阵配置固定取最早签入的经办绑定。
 	binding := db.HcmPersonBinding.Query().Where(hcmpersonbinding.PersonKey("m1"), hcmpersonbinding.EndedAtIsNil()).
 		Order(ent.Asc(hcmpersonbinding.FieldID)).FirstX(ctx)
 	member := db.Membership.Query().Where(membership.UserID(uint32(binding.UserID)), membership.TenantID(1)).OnlyIDX(ctx)

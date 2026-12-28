@@ -10,6 +10,7 @@ import (
 	context "context"
 	http "github.com/go-kratos/kratos/v2/transport/http"
 	binding "github.com/go-kratos/kratos/v2/transport/http/binding"
+	v1 "go-wind-admin/api/gen/go/hcm/service/v1"
 )
 
 // This is a compile-time assertion to ensure that this generated file
@@ -26,11 +27,11 @@ const OperationPersonnelSelfSaveMyEntry = "/admin.service.v1.PersonnelSelf/SaveM
 const OperationPersonnelSelfUploadMyEntryPhoto = "/admin.service.v1.PersonnelSelf/UploadMyEntryPhoto"
 
 type PersonnelSelfHTTPServer interface {
-	AnswerMyEntry(context.Context, *MyEntryAnswer) (*MyEntryAnswerReply, error)
-	DeclareMyEntry(context.Context, *MyEntryChange) (*MyEntryReceipt, error)
-	ReadMyEntry(context.Context, *MyEntryViewQuery) (*MyEntryView, error)
-	SaveMyEntry(context.Context, *MyEntryChange) (*MyEntryReceipt, error)
-	UploadMyEntryPhoto(context.Context, *MyEntryUpload) (*MyEntryUploadReply, error)
+	AnswerMyEntry(context.Context, *v1.MyEntryAnswer) (*v1.MyEntryAnswerReply, error)
+	DeclareMyEntry(context.Context, *v1.MyEntryChange) (*v1.MyEntryReceipt, error)
+	ReadMyEntry(context.Context, *v1.MyEntryViewQuery) (*v1.MyEntryView, error)
+	SaveMyEntry(context.Context, *v1.MyEntryChange) (*v1.MyEntryReceipt, error)
+	UploadMyEntryPhoto(context.Context, *v1.MyEntryUpload) (*v1.MyEntryUploadReply, error)
 }
 
 func RegisterPersonnelSelfHTTPServer(s *http.Server, srv PersonnelSelfHTTPServer) {
@@ -44,7 +45,7 @@ func RegisterPersonnelSelfHTTPServer(s *http.Server, srv PersonnelSelfHTTPServer
 
 func _PersonnelSelf_ReadMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
-		var in MyEntryViewQuery
+		var in v1.MyEntryViewQuery
 		if err := ctx.Bind(&in); err != nil {
 			return err
 		}
@@ -53,20 +54,20 @@ func _PersonnelSelf_ReadMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(
 		}
 		http.SetOperation(ctx, OperationPersonnelSelfReadMyEntry)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.ReadMyEntry(ctx, req.(*MyEntryViewQuery))
+			return srv.ReadMyEntry(ctx, req.(*v1.MyEntryViewQuery))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
 			return err
 		}
-		reply := out.(*MyEntryView)
+		reply := out.(*v1.MyEntryView)
 		return ctx.Result(200, reply)
 	}
 }
 
 func _PersonnelSelf_SaveMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
-		var in MyEntryChange
+		var in v1.MyEntryChange
 		if err := ctx.Bind(&in); err != nil {
 			return err
 		}
@@ -75,20 +76,20 @@ func _PersonnelSelf_SaveMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(
 		}
 		http.SetOperation(ctx, OperationPersonnelSelfSaveMyEntry)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.SaveMyEntry(ctx, req.(*MyEntryChange))
+			return srv.SaveMyEntry(ctx, req.(*v1.MyEntryChange))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
 			return err
 		}
-		reply := out.(*MyEntryReceipt)
+		reply := out.(*v1.MyEntryReceipt)
 		return ctx.Result(200, reply)
 	}
 }
 
 func _PersonnelSelf_DeclareMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
-		var in MyEntryChange
+		var in v1.MyEntryChange
 		if err := ctx.Bind(&in); err != nil {
 			return err
 		}
@@ -97,20 +98,20 @@ func _PersonnelSelf_DeclareMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) fu
 		}
 		http.SetOperation(ctx, OperationPersonnelSelfDeclareMyEntry)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.DeclareMyEntry(ctx, req.(*MyEntryChange))
+			return srv.DeclareMyEntry(ctx, req.(*v1.MyEntryChange))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
 			return err
 		}
-		reply := out.(*MyEntryReceipt)
+		reply := out.(*v1.MyEntryReceipt)
 		return ctx.Result(200, reply)
 	}
 }
 
 func _PersonnelSelf_UploadMyEntryPhoto0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
-		var in MyEntryUpload
+		var in v1.MyEntryUpload
 		if err := ctx.Bind(&in); err != nil {
 			return err
 		}
@@ -119,20 +120,20 @@ func _PersonnelSelf_UploadMyEntryPhoto0_HTTP_Handler(srv PersonnelSelfHTTPServer
 		}
 		http.SetOperation(ctx, OperationPersonnelSelfUploadMyEntryPhoto)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.UploadMyEntryPhoto(ctx, req.(*MyEntryUpload))
+			return srv.UploadMyEntryPhoto(ctx, req.(*v1.MyEntryUpload))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
 			return err
 		}
-		reply := out.(*MyEntryUploadReply)
+		reply := out.(*v1.MyEntryUploadReply)
 		return ctx.Result(200, reply)
 	}
 }
 
 func _PersonnelSelf_AnswerMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
-		var in MyEntryAnswer
+		var in v1.MyEntryAnswer
 		if err := ctx.Bind(&in); err != nil {
 			return err
 		}
@@ -141,23 +142,23 @@ func _PersonnelSelf_AnswerMyEntry0_HTTP_Handler(srv PersonnelSelfHTTPServer) fun
 		}
 		http.SetOperation(ctx, OperationPersonnelSelfAnswerMyEntry)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
-			return srv.AnswerMyEntry(ctx, req.(*MyEntryAnswer))
+			return srv.AnswerMyEntry(ctx, req.(*v1.MyEntryAnswer))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
 			return err
 		}
-		reply := out.(*MyEntryAnswerReply)
+		reply := out.(*v1.MyEntryAnswerReply)
 		return ctx.Result(200, reply)
 	}
 }
 
 type PersonnelSelfHTTPClient interface {
-	AnswerMyEntry(ctx context.Context, req *MyEntryAnswer, opts ...http.CallOption) (rsp *MyEntryAnswerReply, err error)
-	DeclareMyEntry(ctx context.Context, req *MyEntryChange, opts ...http.CallOption) (rsp *MyEntryReceipt, err error)
-	ReadMyEntry(ctx context.Context, req *MyEntryViewQuery, opts ...http.CallOption) (rsp *MyEntryView, err error)
-	SaveMyEntry(ctx context.Context, req *MyEntryChange, opts ...http.CallOption) (rsp *MyEntryReceipt, err error)
-	UploadMyEntryPhoto(ctx context.Context, req *MyEntryUpload, opts ...http.CallOption) (rsp *MyEntryUploadReply, err error)
+	AnswerMyEntry(ctx context.Context, req *v1.MyEntryAnswer, opts ...http.CallOption) (rsp *v1.MyEntryAnswerReply, err error)
+	DeclareMyEntry(ctx context.Context, req *v1.MyEntryChange, opts ...http.CallOption) (rsp *v1.MyEntryReceipt, err error)
+	ReadMyEntry(ctx context.Context, req *v1.MyEntryViewQuery, opts ...http.CallOption) (rsp *v1.MyEntryView, err error)
+	SaveMyEntry(ctx context.Context, req *v1.MyEntryChange, opts ...http.CallOption) (rsp *v1.MyEntryReceipt, err error)
+	UploadMyEntryPhoto(ctx context.Context, req *v1.MyEntryUpload, opts ...http.CallOption) (rsp *v1.MyEntryUploadReply, err error)
 }
 
 type PersonnelSelfHTTPClientImpl struct {
@@ -168,8 +169,8 @@ func NewPersonnelSelfHTTPClient(client *http.Client) PersonnelSelfHTTPClient {
 	return &PersonnelSelfHTTPClientImpl{client}
 }
 
-func (c *PersonnelSelfHTTPClientImpl) AnswerMyEntry(ctx context.Context, in *MyEntryAnswer, opts ...http.CallOption) (*MyEntryAnswerReply, error) {
-	var out MyEntryAnswerReply
+func (c *PersonnelSelfHTTPClientImpl) AnswerMyEntry(ctx context.Context, in *v1.MyEntryAnswer, opts ...http.CallOption) (*v1.MyEntryAnswerReply, error) {
+	var out v1.MyEntryAnswerReply
 	pattern := "/admin/v1/my-entry/answer"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelSelfAnswerMyEntry))
@@ -181,8 +182,8 @@ func (c *PersonnelSelfHTTPClientImpl) AnswerMyEntry(ctx context.Context, in *MyE
 	return &out, nil
 }
 
-func (c *PersonnelSelfHTTPClientImpl) DeclareMyEntry(ctx context.Context, in *MyEntryChange, opts ...http.CallOption) (*MyEntryReceipt, error) {
-	var out MyEntryReceipt
+func (c *PersonnelSelfHTTPClientImpl) DeclareMyEntry(ctx context.Context, in *v1.MyEntryChange, opts ...http.CallOption) (*v1.MyEntryReceipt, error) {
+	var out v1.MyEntryReceipt
 	pattern := "/admin/v1/my-entry/declare"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelSelfDeclareMyEntry))
@@ -194,8 +195,8 @@ func (c *PersonnelSelfHTTPClientImpl) DeclareMyEntry(ctx context.Context, in *My
 	return &out, nil
 }
 
-func (c *PersonnelSelfHTTPClientImpl) ReadMyEntry(ctx context.Context, in *MyEntryViewQuery, opts ...http.CallOption) (*MyEntryView, error) {
-	var out MyEntryView
+func (c *PersonnelSelfHTTPClientImpl) ReadMyEntry(ctx context.Context, in *v1.MyEntryViewQuery, opts ...http.CallOption) (*v1.MyEntryView, error) {
+	var out v1.MyEntryView
 	pattern := "/admin/v1/my-entry/read"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelSelfReadMyEntry))
@@ -207,8 +208,8 @@ func (c *PersonnelSelfHTTPClientImpl) ReadMyEntry(ctx context.Context, in *MyEnt
 	return &out, nil
 }
 
-func (c *PersonnelSelfHTTPClientImpl) SaveMyEntry(ctx context.Context, in *MyEntryChange, opts ...http.CallOption) (*MyEntryReceipt, error) {
-	var out MyEntryReceipt
+func (c *PersonnelSelfHTTPClientImpl) SaveMyEntry(ctx context.Context, in *v1.MyEntryChange, opts ...http.CallOption) (*v1.MyEntryReceipt, error) {
+	var out v1.MyEntryReceipt
 	pattern := "/admin/v1/my-entry/save"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelSelfSaveMyEntry))
@@ -220,8 +221,8 @@ func (c *PersonnelSelfHTTPClientImpl) SaveMyEntry(ctx context.Context, in *MyEnt
 	return &out, nil
 }
 
-func (c *PersonnelSelfHTTPClientImpl) UploadMyEntryPhoto(ctx context.Context, in *MyEntryUpload, opts ...http.CallOption) (*MyEntryUploadReply, error) {
-	var out MyEntryUploadReply
+func (c *PersonnelSelfHTTPClientImpl) UploadMyEntryPhoto(ctx context.Context, in *v1.MyEntryUpload, opts ...http.CallOption) (*v1.MyEntryUploadReply, error) {
+	var out v1.MyEntryUploadReply
 	pattern := "/admin/v1/my-entry/photo"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelSelfUploadMyEntryPhoto))

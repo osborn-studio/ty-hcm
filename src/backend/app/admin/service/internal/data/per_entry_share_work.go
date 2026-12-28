@@ -29,6 +29,7 @@ func (q EntryCapacity) CheckShared(ctx context.Context, tx *ent.Tx, at time.Time
 	if err != nil {
 		return err
 	}
+	// 本人未解决的异议与在职范围均须在同一事务核清。
 	now := ProfileWorkQuery{Tenant: d.TenantID, Person: *d.PersonID, At: at}
 	// 确认现值前须排除本人未决异议。
 	if err = checkObjection(ctx, tx, d); err != nil {
@@ -135,10 +136,14 @@ func (q ProfileWorkQuery) authorizeWork(ctx context.Context, tx *ent.Tx, job Pro
 	if err != nil {
 		return err
 	}
+	subject, err := profileSubject(ctx, tx, q.Tenant, q.Person)
+	if err != nil {
+		return err
+	}
 	bulk := make([]*ent.HcmPerRetentionCreate, 0, len(rows))
 	for _, r := range rows {
 		plan := ProfileAdoption{Tenant: q.Tenant, Person: q.Person, Secret: *r.SecretID, Field: r.FieldCode, At: q.At}
-		bulk = append(bulk, plan.profileUse(tx, r.ID, job))
+		bulk = append(bulk, plan.profileUse(tx, r.ID, job).SetSubjectKey(subject))
 	}
 	return tx.HcmPerRetention.CreateBulk(bulk...).Exec(ctx)
 }

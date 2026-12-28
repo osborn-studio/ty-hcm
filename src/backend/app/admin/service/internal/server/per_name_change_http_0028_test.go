@@ -52,10 +52,17 @@ func employSameName28(t *testing.T, x *formal0037, name string) {
 	t.Helper()
 	// 第三位同名员工使用独立人员键和证件，不占用未到岗的第二位编号。
 	app := formalApplicant0037{Name: name, Subject: "verified-joiner-3", Login: "joiner3", Identity: document0037(3), Phone: "+8613900000002", Card: "000012345680"}
+	employNamedApplicant28(t, x, app)
+}
+
+// employNamedApplicant28 按指定的独立申请号建档，避免与多张在办原单共用身份。
+func employNamedApplicant28(t *testing.T, x *formal0037, app formalApplicant0037) {
+	t.Helper()
 	x.prepareApplicant0037(t, app)
 	d := x.register0037(t)
 	v := x.fill0037(t, d)
 	decideRevision28(t, x, d.RevisionID)
+	verifyPhotoFields28(t, v)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)
 	ap := approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))
@@ -272,6 +279,12 @@ func verifyEntrySubmit28(t *testing.T, v *intake0035, doc *ent.HcmPerDocket) obj
 	v.readDraft0037(t)
 	v.verifyAllEntries37(t)
 	return approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+}
+
+// verifyPhotoFields28 保留七项逐一对照，另按正式入口补齐原件和电话核验。
+func verifyPhotoFields28(t *testing.T, v *intake0035) {
+	t.Helper()
+	v.verifyAllEntries37(t)
 }
 
 // revokeCheckName28 通过正式直授撤销当前唯一核对人的同名核对权。

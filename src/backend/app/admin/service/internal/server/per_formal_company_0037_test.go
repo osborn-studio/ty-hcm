@@ -47,11 +47,11 @@ func (x *formal0037) secondCompany0037(t *testing.T) {
 func (x *formal0037) secondSupervisor0037(t *testing.T, post *ent.HcmPerPostVersion) {
 	t.Helper()
 	db, ctx := x.db.Client, x.ctx
-	// 复用原上级人员，但第二家公司须有自己的有效工作和主段。
+	// 取原上级在甲公司的有效工作与主段作为复制依据。
 	person := db.HcmPerPerson.Query().Where(p.PersonKey(x.supervisor)).OnlyX(ctx)
 	oldJob := db.HcmPerEmployment.Query().Where(e.PersonID(person.ID), e.EmployerKey("co1")).OnlyX(ctx)
 	oldSeg := db.HcmPerSegment.Query().Where(s.EmploymentID(oldJob.ID), s.Kind("PRIMARY")).OnlyX(ctx)
-	// 雇佣与主段同事务写入，满足雇佣期间覆盖约束。
+	// 同一事务写入乙公司工作和主段，任一失败整体回滚。
 	tx, err := db.Tx(ctx)
 	ensure(t, err)
 	defer func() { _ = tx.Rollback() }()
@@ -59,6 +59,7 @@ func (x *formal0037) secondSupervisor0037(t *testing.T, post *ent.HcmPerPostVers
 		SetEmployerKey("co2").SetRelationKind(oldJob.RelationKind).SetRelationProof("SUP-CO2").SetLastEventID(oldJob.LastEventID).
 		SetValidFrom(oldJob.ValidFrom).SetOriginBookID(oldJob.OriginBookID).SetRevisionID(oldJob.RevisionID).
 		SetNillableHiredOn(oldJob.HiredOn).SaveX(ctx)
+	// 乙公司岗位、编制和发薪主体必须来自本次核准岗位。
 	tx.HcmPerSegment.Create().SetTenantID(oldSeg.TenantID).SetSegmentNo("SUP-CO2").SetEmploymentID(job.ID).SetKind("PRIMARY").
 		SetOrgID(post.OrgID).SetWorksiteKey(post.LocationKey).SetSiteZone(oldSeg.SiteZone).SetPositionKey(post.PositionKey).
 		SetShareKey("SUP-CO2").SetFte(oldSeg.Fte).SetQuotaKey("quota2").SetOccupancyKey("SUP-CO2").SetPayGroup(oldSeg.PayGroup).

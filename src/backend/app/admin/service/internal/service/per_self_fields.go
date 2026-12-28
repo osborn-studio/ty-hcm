@@ -210,6 +210,9 @@ func (e EntryEdit) document(s ProfileService) error {
 	kind, number := e.Values["identity.kind"], e.Values["identity.number"]
 	if number != "" {
 		if !s.validDocument(kind, number) {
+			if kind != "" && kind != "CN_ID" {
+				return errEntryDocument
+			}
 			return roles.ErrInvalid
 		}
 		e.Values["identity.number"] = per.DocumentNumber(kind, number)
@@ -222,7 +225,17 @@ func (e EntryEdit) verify(p EntryPhotos) error {
 	if !e.Submit {
 		return nil
 	}
-	if missing := e.missing(); len(missing) > 0 {
+	missing := e.missing()
+	if e.Values["identity.kind"] == "CN_ID" && !p.Both {
+		if p.Front > 0 && p.Back == 0 {
+			missing = append(missing, "identity.back")
+		}
+		if p.Back > 0 && p.Front == 0 {
+			missing = append(missing, "identity.front")
+		}
+	}
+	// 优先报告可补齐的字段，再判定同件或证件形态冲突。
+	if len(missing) > 0 {
 		return missing
 	}
 	if p.Card <= 0 || p.Card == p.Page || p.Card == p.Front || p.Card == p.Back || !p.validID(e.Values["identity.kind"]) {
@@ -255,6 +268,18 @@ func (p EntryPhotos) validID(kind string) bool {
 		return p.Back == 0
 	}
 	return p.Back > 0 && p.Back != p.Front
+}
+
+// message 仅从固定字段表生成说明，不能把任意调用方字符串带出。
+func (m MissingEntryFields) message() string {
+	var keys []string
+	for _, key := range m {
+		if entryProfileKeys[key] != 0 || key == "identity.front" || key == "identity.back" {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return "请补齐以下入职资料 " + strings.Join(keys, "、")
 }
 
 // proxyPairChanged 代录整项改错时允许带回未变化的配对值，不能借此完成未改的补交项。

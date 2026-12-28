@@ -13,7 +13,8 @@ import (
 
 // profileChange 同一人有两个公司的当前用途。
 func profileChange(ctx context.Context, c *ent.Client, field string) ProfileAdoption {
-	a := ProfileAdoption{Tenant: 1, Person: 11, Field: field, Command: 8, At: time.Now().UTC().Truncate(time.Second),
+	person := profilePerson(ctx, c, "profile-owner", nil)
+	a := ProfileAdoption{Tenant: 1, Person: person.ID, Field: field, Command: 8, At: time.Now().UTC().Truncate(time.Second),
 		Uses: []ProfileUse{{Book: 5, Work: 2, Company: "甲"}, {Book: 6, Work: 3, Company: "乙"}}}
 	a.Secret = profileSecret(ctx, c, a)
 	return a
@@ -62,6 +63,8 @@ func checkProfileUses(t *testing.T, c *ent.Client, in ProfileAdoption, next *ent
 	rows := c.HcmPerRetention.Query().Order(ent.Asc("id")).AllX(t.Context())
 	require.Len(t, rows, 4)
 	for _, r := range rows {
+		require.NotNil(t, r.SubjectKey)
+		require.Equal(t, "profile-owner", *r.SubjectKey)
 		if *r.ProfileID == in.Previous {
 			require.Equal(t, in.At, r.UseUntil.UTC())
 		} else {

@@ -35,13 +35,13 @@ func (t *entryExecution) mayRecordAbsence() error {
 	if !t.validAbsence() {
 		return ErrConflict
 	}
-	// 锁内贯穿当前原单的全部修订检查报到或待查记录。
+	// 锁内贯穿当前原单的全部修订检查报到、未核消息和已核实结果。
 	r := t.row
-	reported, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID)).Exist(t.ctx)
+	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(r.TenantID), a.BookID(r.BookID), a.CaseID(r.CaseID)).All(t.ctx)
 	if err != nil {
 		return err
 	}
-	if reported {
+	if arrivalAbsenceBlocked(rows) {
 		return ErrConflict
 	}
 	return t.checkExhaustion()

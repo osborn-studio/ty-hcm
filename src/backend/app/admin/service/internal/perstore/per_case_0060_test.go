@@ -132,3 +132,19 @@ func denyNames(t *testing.T, q OpeningReview, change func(*OpeningNames)) {
 		t.Fatal("同名结论未核全")
 	}
 }
+
+// TestPER0060PurgedPhoto 共用入口有清除凭据时才接受 PURGED 的替代证明。
+func TestPER0060PurgedPhoto(t *testing.T) {
+	q, n := openingPair(), openingNames()
+	q.Candidates = append(q.Candidates, "other2")
+	n.Expected[0].Photo = "PURGED"
+	n.Proofs[0].Candidate.Photo = "PURGED"
+	if err := q.CheckNames(n); err != nil {
+		t.Fatal(err)
+	}
+	// 即使已有核看日志，缺少替代证明也不能放行。
+	n.Proofs[0].Viewed, n.Proofs[0].Alternate = true, false
+	if q.CheckNames(n) == nil {
+		t.Fatal("清除依据缺失仍然放行")
+	}
+}

@@ -1,0 +1,23 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_reschedule.proto";
+
+// 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
+// 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
+service PersonnelReschedule {
+  rpc PreviewReschedule(hcm.service.v1.ReschedulePreviewRequest) returns (hcm.service.v1.ReschedulePreviewReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/preview" body: "*" };
+  }
+  rpc SubmitReschedule(hcm.service.v1.RescheduleSubmitRequest) returns (hcm.service.v1.RescheduleSubmitReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/submit" body: "*" };
+  }
+  rpc ReadReschedule(hcm.service.v1.RescheduleReadRequest) returns (hcm.service.v1.RescheduleReadReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/read" body: "*" };
+  }
+  rpc RecheckRescheduleExpiry(hcm.service.v1.RescheduleExpiryRequest) returns (hcm.service.v1.RescheduleExpiryReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-reschedule/expiry" body: "*" };
+  }
+}

@@ -5,10 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -17,26 +17,23 @@ import (
 
 // nameCopyBatch 一次装载整组来源，避免逐候选查询数据库。
 type nameCopyBatch struct {
-	files   map[int64]per.Original
-	docs    map[int64]*ent.HcmPerDocket
-	applied map[int64]*ent.HcmPerDocket // 已核准的原名册
-	missing map[int64]string            // 逐人核实的缺件状态
-	assets  map[int64]*ent.HcmPerAsset
-	secrets map[int64]*ent.HcmPerSecret
-	uses    []*ent.HcmPerRetention
+	permitted map[int64][]*ent.HcmPerRetention // 事务内动态核准的源件用途，按密文归集
+	openings  map[int64]nameOpening            // 名单办成链
+	files     map[int64][]per.Original
+	applied   map[int64]*ent.HcmPerDocket // 已核准的原名册
+	missing   map[int64]string            // 逐人核实的缺件状态
+	assets    map[int64]*ent.HcmPerAsset
+	secrets   map[int64]*ent.HcmPerSecret
+	uses      []*ent.HcmPerRetention
 }
 
 // loadNameCopyBatch 只取候选已办成单中仍有效的证件原件。
 func loadNameCopyBatch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, people []*ent.HcmPerPerson) (*nameCopyBatch, error) {
-	ids := make([]int64, 0, len(people))
-	for _, person := range people {
-		ids = append(ids, person.ID)
-	}
-	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(row.TenantID), d.KindIn("ENTRY", "REVIEW"), d.Stage("APPLIED"), d.PersonIDIn(ids...)).Order(ent.Asc(d.FieldRevisionID)).All(ctx)
+	docs, openings, err := nameArchives(ctx, tx, row.TenantID, people)
 	if err != nil {
 		return nil, err
 	}
-	b := &nameCopyBatch{files: map[int64]per.Original{}, docs: map[int64]*ent.HcmPerDocket{}, applied: map[int64]*ent.HcmPerDocket{}, missing: map[int64]string{}}
+	b := &nameCopyBatch{openings: openings, files: map[int64][]per.Original{}, applied: map[int64]*ent.HcmPerDocket{}, missing: map[int64]string{}}
 	b.selectFiles(docs)
 	if err = b.lockSources(ctx, tx, row.TenantID); err != nil {
 		return nil, err
@@ -44,18 +41,21 @@ func loadNameCopyBatch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, p
 	return b, b.photoHistory(ctx, tx, row.TenantID)
 }
 
-// selectFiles 同一候选有多份办成单时只取最新原档，多槽位证件仍保持完整单件。
+// selectFiles 先按修订选定当前原档，再核验其完整槽位，缺件不得回退。
 func (b *nameCopyBatch) selectFiles(docs []*ent.HcmPerDocket) {
 	for _, doc := range docs {
-		if doc.PersonID != nil {
-			b.applied[*doc.PersonID] = doc
-		}
-		set, err := DocketOriginals(doc)
-		if doc.PersonID == nil || err != nil || len(set.Files) != 1 {
+		if doc.PersonID == nil {
 			continue
 		}
-		b.docs[*doc.PersonID] = doc
-		b.files[*doc.PersonID] = set.Files[0]
+		person := *doc.PersonID
+		if prev := b.applied[person]; prev == nil || prev.RevisionID < doc.RevisionID {
+			b.applied[person] = doc
+		}
+	}
+	// 同一份核准表单的正反面或所有资料页必须一起登记。
+	for person, doc := range b.applied {
+		set, _ := DocketOriginals(doc)
+		b.files[person] = set.Files
 	}
 }
 
@@ -69,14 +69,14 @@ func (b *nameCopyBatch) state(person int64) string {
 
 // photoHistory 批量重查原单和人员名下的证件密文，禁用、封闭、读取失败均不能推断为已清除。
 func (b *nameCopyBatch) photoHistory(ctx context.Context, tx *ent.Tx, tenant int64) error {
-	var people, cases, refs []int64
-	owners := map[int64]int64{}
+	var people, cases []int64
+	owners := map[int64]*ent.HcmPerDocket{}
 	for person, doc := range b.applied {
 		people = append(people, person)
 		cases = append(cases, doc.CaseID)
-		owners[doc.CaseID] = person
-		refs = append(refs, b.files[person].Secret)
+		owners[doc.CaseID] = doc
 	}
+	_, refs := b.sourceIDs()
 	if len(people) == 0 {
 		return nil
 	}
@@ -85,13 +85,16 @@ func (b *nameCopyBatch) photoHistory(ctx context.Context, tx *ent.Tx, tenant int
 	if err != nil {
 		return err
 	}
-	b.classifyMissing(rows, owners)
-	return nil
+	copies, err := isolateNameCopies(ctx, tx, owners, rows)
+	if err == nil {
+		b.classifyMissing(rows, owners, copies)
+	}
+	return err
 }
 
 // photoStates 批量核清除终态与密文载体是否一致，不把证件密文读入核对服务。
 func photoStates(ctx context.Context, q *ent.HcmPerSecretQuery) ([]*ent.HcmPerSecret, error) {
-	rows, err := q.Clone().Select(s.FieldID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
+	rows, err := q.Clone().Select(s.FieldID, s.FieldTenantID, s.FieldCommandID, s.FieldPersonID, s.FieldCaseID, s.FieldEraseState, s.FieldEraseEpoch, s.FieldPurgedAt).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -113,14 +116,14 @@ func photoStates(ctx context.Context, q *ent.HcmPerSecretQuery) ([]*ent.HcmPerSe
 }
 
 // classifyMissing 未收须有已办成的名册，清除须有对应的终态与完成时间。
-func (b *nameCopyBatch) classifyMissing(rows []*ent.HcmPerSecret, owners map[int64]int64) {
+func (b *nameCopyBatch) classifyMissing(rows []*ent.HcmPerSecret, owners map[int64]*ent.HcmPerDocket, copies map[int64]bool) {
 	byPerson := map[int64][]*ent.HcmPerSecret{}
 	for _, row := range rows {
 		if row.PersonID != nil {
 			byPerson[*row.PersonID] = append(byPerson[*row.PersonID], row)
 		}
-		if row.CaseID != nil {
-			person := owners[*row.CaseID]
+		if row.CaseID != nil && !copies[row.ID] && owners[*row.CaseID] != nil {
+			person := *owners[*row.CaseID].PersonID
 			byPerson[person] = append(byPerson[person], row)
 		}
 	}
@@ -132,24 +135,24 @@ func (b *nameCopyBatch) classifyMissing(rows []*ent.HcmPerSecret, owners map[int
 	}
 }
 
-// archivePhotoState 只有完整清除凭据或明确无照片的核准旧档可使用无照片例外。
-func archivePhotoState(doc *ent.HcmPerDocket, file per.Original, rows []*ent.HcmPerSecret) string {
-	var form struct {
-		Originals per.OriginalSet // 原单登记件
-	}
-	if json.Unmarshal(doc.Form, &form) != nil || len(form.Originals.Files) > 0 && file.Secret == 0 {
+// archivePhotoState 有引用但未通过完整槽位核验的原单，不能按无照片处理。
+func archivePhotoState(doc *ent.HcmPerDocket, files []per.Original, rows []*ent.HcmPerSecret) string {
+	var form struct{ Originals per.OriginalSet }
+	if json.Unmarshal(doc.Form, &form) != nil || len(form.Originals.Files) != len(files) {
 		return ""
 	}
-	// 每项都必须有清除终态，且原单指向的那一件不可缺失。
-	seen := file.Secret == 0
+	seen := map[int64]bool{}
 	for _, row := range rows {
 		if row.EraseState != "PURGED" || row.PurgedAt == nil || row.EraseEpoch <= 0 {
 			return ""
 		}
-		seen = seen || file.Secret == row.ID
+		seen[row.ID] = row.CaseID != nil && *row.CaseID == doc.CaseID
 	}
-	if !seen {
-		return ""
+	// 每一件都须有原单名下的清除终态。
+	for _, file := range files {
+		if !seen[file.Secret] {
+			return ""
+		}
 	}
 	if len(rows) > 0 {
 		return "PURGED"
@@ -157,13 +160,22 @@ func archivePhotoState(doc *ent.HcmPerDocket, file per.Original, rows []*ent.Hcm
 	return "NEVER"
 }
 
+// sourceIDs 只取当前修订的所有原件和密文，不混合其他版本。
+func (b *nameCopyBatch) sourceIDs() ([]int64, []int64) {
+	var assetIDs, secretIDs []int64
+	for _, files := range b.files {
+		for _, file := range files {
+			assetIDs = append(assetIDs, file.ID)
+			secretIDs = append(secretIDs, file.Secret)
+		}
+	}
+	return assetIDs, secretIDs
+}
+
 // lockSources 原件、密文和用途一次锁定，后续只在内存逐项复核归属。
 func (b *nameCopyBatch) lockSources(ctx context.Context, tx *ent.Tx, tenant int64) error {
-	var assetIDs, secretIDs []int64
-	for _, file := range b.files {
-		assetIDs = append(assetIDs, file.ID)
-		secretIDs = append(secretIDs, file.Secret)
-	}
+	assetIDs, secretIDs := b.sourceIDs()
+
 	if len(assetIDs) == 0 {
 		return nil
 	}
@@ -210,22 +222,32 @@ func mapSecrets(rows []*ent.HcmPerSecret) map[int64]*ent.HcmPerSecret {
 	return out
 }
 
-// has 只有完整旧件来源才声明候选照片可核看。
+// has 旧件整套核齐后才声明可核看，不能缺一面或少一页。
 func (b *nameCopyBatch) has(person int64) bool {
-	file, ok := b.files[person]
-	asset, secret := b.assets[file.ID], b.secrets[file.Secret]
-	doc := b.docs[person]
-	return ok && asset != nil && secret != nil && doc != nil && b.sourceUse(doc, file) != nil
-}
-
-// sourceUse 旧件必须仍属于候选、原办成单和登记用途，且未过实际读取期限。
-func (b *nameCopyBatch) sourceUse(doc *ent.HcmPerDocket, file per.Original) *ent.HcmPerRetention {
-	for _, use := range b.uses {
-		if use.SecretID == file.Secret && use.CaseID != nil && *use.CaseID == doc.CaseID && use.ScopeKey == file.Scope && usable(use) {
-			return use
+	doc := b.applied[person]
+	if doc == nil || doc.PersonID == nil || *doc.PersonID != person || len(b.files[person]) == 0 {
+		return false
+	}
+	for _, file := range b.files[person] {
+		if !b.validSource(doc, file) {
+			return false
 		}
 	}
-	return nil
+	return true
+}
+
+// validSource 复用原件查看的槽位、版次、范围和用途检查，并核对旧件所属原单。
+func (b *nameCopyBatch) validSource(doc *ent.HcmPerDocket, file per.Original) bool {
+	asset, secret := b.assets[file.ID], b.secrets[file.Secret]
+	if asset == nil || secret == nil || secret.Item != "ASSET" || secret.UID != file.UID || secret.CaseID == nil || *secret.CaseID != doc.CaseID {
+		return false
+	}
+	if secret.PersonID != nil && *secret.PersonID != *doc.PersonID {
+		return false
+	}
+	piece := viewPiece{file: file, ref: reference(secret)}
+	frame := &viewFrame{grant: per.ViewGrant{Route: per.ViewRoute{Case: doc.CaseID, Book: doc.BookID}}}
+	return piece.matchAsset([]*ent.HcmPerAsset{asset}) && piece.matchUse(b.uses, frame)
 }
 
 // nameCopyRun 单个候选副本复制的目标、人员和命令定位。
@@ -237,50 +259,64 @@ type nameCopyRun struct {
 	command int64             // 命令
 }
 
-// copy 复制前逐项复核人员、单号、密文和原件对应关系。
+// copy 锁定写入密钥后在同一事务逐件独立密封，任何一件失败则整组回滚。
 func (b *nameCopyBatch) copy(ctx context.Context, tx *ent.Tx, in nameCopyRun) error {
-	if !b.has(in.person.ID) || in.target == nil || in.person == nil {
+	if in.target == nil || in.person == nil || in.person.TenantID != in.target.TenantID || !b.has(in.person.ID) {
 		return roles.ErrConflict
 	}
-	// 原件、密文、人员、原单和用途必须仍一一对应。
-	file, doc := b.files[in.person.ID], b.docs[in.person.ID]
-	asset, secret := b.assets[file.ID], b.secrets[file.Secret]
-	if asset.SecretID != secret.ID || doc.PersonID == nil || *doc.PersonID != in.person.ID || secret.CaseID == nil || *secret.CaseID != doc.CaseID ||
-		secret.UID != file.UID || asset.Category != file.Category {
-		return roles.ErrConflict
-	}
-	plain, err := in.repo.Keys.verify(secret)
-	defer clear(plain)
-	if err != nil {
+	if err := b.permitCopies(ctx, tx, in); err != nil {
 		return err
 	}
-	// 解密后只为本次候选和核对行保存一份独立副本。
-	return b.saveCopy(ctx, tx, in.repo, nameCopyInput{target: in.target, person: in.person, doc: doc, asset: asset, file: file,
-		plain: plain, review: in.review, command: in.command})
+	if in.repo.Keys.guardWriter(ctx, tx, in.target.TenantID, "ASSET") != nil {
+		return errSecret
+	}
+	// 以冻结表单顺序生成每件独立用途。
+	files := b.files[in.person.ID]
+	for i, file := range files {
+		scope := nameCopyScope(in.review, len(files), i)
+		input := nameCopyInput{nameCopyRun: in, scope: scope, file: file}
+		if err := b.saveCopy(ctx, tx, input); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// nameCopyInput 一次复制只携带本任务必需的服务端定位。
+// nameCopyScope 单件沿用原有用途，多件同时标明总数与原单顺序以识别缺页。
+func nameCopyScope(review int64, count, index int) string {
+	if count == 1 {
+		return fmt.Sprintf("name/%d", review)
+	}
+	return fmt.Sprintf("name/%d/%d/%d", review, count, index+1)
+}
+
+// nameCopyInput 只携带当前件的受控定位。
 type nameCopyInput struct {
-	target  *ent.HcmPerDocket
-	person  *ent.HcmPerPerson
-	doc     *ent.HcmPerDocket
-	asset   *ent.HcmPerAsset
-	file    per.Original
-	plain   []byte
-	review  int64
-	command int64
+	nameCopyRun
+	scope string       // 任务、总件数及顺序
+	file  per.Original // 原单槽位
 }
 
-// saveCopy 新用途只覆盖当前候选和当前核对行，版次从独立副本的 1 开始。
-func (b *nameCopyBatch) saveCopy(ctx context.Context, tx *ent.Tx, r SecretRepo, in nameCopyInput) error {
-	d := in.target
+// saveCopy 每次只解开一件，写完独立副本即清空明文。
+func (b *nameCopyBatch) saveCopy(ctx context.Context, tx *ent.Tx, in nameCopyInput) error {
+	d, a := in.target, b.assets[in.file.ID]
 	use := SecretUse{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID, Person: in.person.ID, Command: in.command,
-		Subject: in.person.PersonKey, Company: d.CompanyKey, Scope: fmt.Sprintf("name/%d", in.review)}
-	ref, err := r.Write(ctx, tx, SecretWrite{Use: use, Item: "ASSET", Plain: in.plain})
+		Subject: in.person.PersonKey, Company: d.CompanyKey, Scope: in.scope}
+	now := time.Now().UTC()
+	if !use.valid(now) {
+		return errSecret
+	}
+	plain, err := in.repo.Keys.verify(b.secrets[in.file.Secret])
+	defer clear(plain)
+	if err != nil || int64(len(plain)) != a.SizeBytes {
+		return errSecret
+	}
+	// 已锁定本批写入密钥，逐件独立写入密文、用途和资产。
+	src := secretOrigin{SecretWrite: SecretWrite{Use: use, Item: "ASSET", Plain: plain}}
+	ref, err := in.repo.writeNew(ctx, tx, src, now)
 	if err != nil {
 		return err
 	}
-	a := in.asset
 	return tx.HcmPerAsset.Create().SetTenantID(d.TenantID).SetSecretID(ref.ID).SetCategory(a.Category).SetSeq(a.Seq).SetEdition(1).
 		SetFieldSet(a.FieldSet).SetFirstAt(a.FirstAt).SetSizeBytes(a.SizeBytes).Exec(ctx)
 }

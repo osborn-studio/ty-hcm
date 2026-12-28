@@ -17,6 +17,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -35,6 +36,7 @@ type formal0037 struct {
 	firstDay         string                        // 默认入职日
 	position         string                        // 当前核准岗位键
 	person           formalApplicant0037           // 当前申请
+	limit            *int64                        // 核准岗位编制上限
 	people           int                           // 已正式建档的申请人数
 	companies        map[string]*formalCompany0037 // 每家公司独立的号段与岗位
 	ctx              context.Context               // 本用例的企业上下文
@@ -102,7 +104,7 @@ func (options formalOptions0037) begin0037(t *testing.T, a *approvalEnv, ctx con
 	if day == "" {
 		day = c.today0037()
 	}
-	x := &formal0037{approvalEnv: a, ctx: ctx, formalClock0037: c, day: day, maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker)}
+	x := &formal0037{approvalEnv: a, ctx: ctx, formalClock0037: c, day: day, maker: configActor11(t, a.reader), checkerHR: configActor11(t, a.checker), limit: options.Limit}
 	x.setup0037(t)
 	// 初始化第一家公司的独立职位和号段。
 	x.firstDay, x.position, x.person = x.day, "post1", (formalApplicant0037{}).applicant0037(1)
@@ -125,7 +127,7 @@ func (x *formal0037) setup0037(t *testing.T) {
 	o := db.HcmOrgVersion.Query().Where(hcmorgversion.OrgID(4001)).OnlyIDX(ctx)
 	x.publish0037(t, "APPROVAL", "POST", object{"orgVersionId": o, "positionKey": "post1", "employerKey": "co1", "departmentId": 4001, "quotaKey": "quota1", "positionId": pos.ID, "locationKey": "S1", "rosterRevision": 1})
 	x.post = db.HcmPerPostVersion.Query().OnlyIDX(ctx)
-	x.publish0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post1", "postId": x.post, "quotaKey": "quota1", "rosterRevision": 1, "limit": 4})
+	x.publish0037(t, "APPROVAL", "CAPACITY", object{"positionKey": "post1", "postId": x.post, "quotaKey": "quota1", "rosterRevision": 1, "limit": x.seatLimit0037()})
 	x.policies0037(t)
 }
 
@@ -156,9 +158,11 @@ func (x *formal0037) policies0037(t *testing.T) {
 	d.Draft.From = min(x.day, x.today0037())
 	x.confirmDraft11(t, x.maker, x.checkerHR, d)
 	// 与登记、密封、核验及审批共用企业，不直接注入审批核看结论。
-	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON")
-	x.store = data.SecretRepo{DB: x.db.Client, Keys: x.keys.Tenant(1), Jobs: photoJobs0035()}
-	x.platform.Materials = func(int64) data.SecretRepo { return x.store }
+	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT")
+	// 正式构造器连接本人入口、受控用途和临时件互斥，测试仅提供合成企业目录。
+	x.http = server.NewPersonnelHTTP(x.platform, x.db.Client, x.keys)
+	x.reader.http, x.checker.http = x.http, x.http
+	x.store = x.platform.Materials(1)
 	x.platform.ApprovalViews = nil
 	if x.db.Client.HcmPerPolicy.Query().Where(hcmperpolicy.StateNEQ("CONFIRMED")).ExistX(x.ctx) {
 		t.Fatal("正式政策之外还出现了其他来源")
@@ -182,6 +186,7 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 	t.Helper()
 	key := "reg-" + rand.Text()
 	subject, verified := x.person.Subject, "verified"
+	// 复用既有人员时先按原证件核实身份并记下受控引用。
 	if x.prior != nil {
 		subject, verified = x.identifySeed0037(t, key, subject)
 	}
@@ -268,4 +273,25 @@ func (x *formal0037) seedRegistration0037(t *testing.T, key, subject, verified s
 func TestPER0037FormalCycle(t *testing.T) {
 	x := startFormal0037(t)
 	x.employ0037(t, formalApplicant0037{})
+}
+
+// seatLimit0037 默认沿用四人编制，特定用例可显式改为零或一人。
+func (x *formal0037) seatLimit0037() int64 {
+	if x.limit != nil {
+		return *x.limit
+	}
+	return 4
+}
+
+// fillFormal0037 完成正式发单、本人填写和十项核验，保留提交前状态供并发和冻结用例使用。
+func (x *formal0037) fillFormal0037(t *testing.T, a formalApplicant0037) *intake0035 {
+	t.Helper()
+	x.prepareApplicant0037(t, a)
+	d := x.register0037(t)
+	v := x.fill0037(t, d)
+	v.verifyAllEntries37(t)
+	// 并发前记录最后一次电话核实后的原单版本，用来检查败方是否被改写。
+	v.refresh0037(t)
+	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+	return v
 }

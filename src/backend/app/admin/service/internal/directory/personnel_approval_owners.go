@@ -57,6 +57,11 @@ func (o *caseOwners) excluded(key string, aliases map[string]string) bool {
 
 // caseOwners 首先按工作台已加载的本账原单取根，再收齐同根事实。
 func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseOwners, error) {
+	return x.loadCaseOwners(cases, true)
+}
+
+// loadCaseOwners 核对组的本人单独冻结，只有回避表需要将本人一并放入经办集合。
+func (x *workSession) loadCaseOwners(cases map[int64]*ent.HcmCase, includeSubject bool) (map[int64]*caseOwners, error) {
 	ids := slices.Collect(maps.Keys(cases))
 	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.CaseIDIn(ids...)).All(x.ctx)
 	if err != nil || len(rows) == 0 {
@@ -69,9 +74,12 @@ func (x *workSession) caseOwners(cases map[int64]*ent.HcmCase) (map[int64]*caseO
 		if roots[row.RootCaseID] == nil {
 			roots[row.RootCaseID] = map[string]bool{}
 		}
-		roots[row.RootCaseID][row.SubjectKey] = true
+		if includeSubject {
+			roots[row.RootCaseID][row.SubjectKey] = true
+		}
 		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
 	}
+	// 同时复原办理参与者和各版发起人，转交不能删除旧经办身份。
 	if err = x.registerOwners(owners, roots); err != nil {
 		return nil, err
 	}
@@ -186,6 +194,14 @@ func (t *approvalTicket) submitDocket() error {
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
+	// 改期预览已在原单锁内复核同名结论，子单没有第二套发单查重来源。
+	if row.Kind == "ENTRY_DATE" {
+		return nil
+	}
+	// 姓名更正在本稿提交事务派发，批准前逐人核清，不能把旧稿结论作为新稿送审条件。
+	if row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		return nil
+	}
 	return t.namesReady()
 }
 
@@ -204,8 +220,28 @@ func (t *approvalTicket) namesReady() error {
 	if err := t.checkHandlerScope(&op); err != nil {
 		return err
 	}
-	for _, r := range op.Names {
-		if !nameReviewPassed(r) || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
+	if t.nameRefresh != nil {
+		return nil
+	}
+	return t.requireNameDecisions(op.Names)
+}
+
+// requireNameDecisions 补人后允许原经办或接手人重试，审批本身仍停在原步骤。
+func (t *approvalTicket) requireNameDecisions(rows []*ent.HcmPerReview) error {
+	if t.row.FormKey == "entry" && len(rows) > 0 && rows[0].State == "BLOCKED" {
+		if t.Value.State != "DRAFT" {
+			return ErrNameReviewersMissing
+		}
+		t.nameRetry = true
+		return nil
+	}
+	return t.passedNames(rows)
+}
+
+// passedNames 核对每行异人结论及当事人与历任经办的回避关系。
+func (t *approvalTicket) passedNames(rows []*ent.HcmPerReview) error {
+	for _, r := range rows {
+		if !nameReviewPassed(r) || r.ProofID == nil || r.SourceKey == nil || r.CheckActorKey == nil || t.owners.excluded(*r.CheckActorKey, t.aliases) {
 			return ErrConflict
 		}
 		if r.CheckPrincipalKey != nil && t.owners.excluded(*r.CheckPrincipalKey, t.aliases) {
@@ -231,6 +267,10 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 	// 先算最新全集，缺少查重依赖时禁止送审。
 	m, ok, err := t.entryMatch(op)
 	if err != nil || !ok {
+		// 未能还原本单的核验资料，历史结论即使带着引用号也不能独立放行。
+		if err == nil && len(op.Names) > 0 {
+			return ErrConflict
+		}
 		return err
 	}
 	frozen, err := op.FrozenNames(t.ctx, t.Tx)
@@ -238,6 +278,9 @@ func (t *approvalTicket) compareEntryNames(op *perstore.Takeover) error {
 		return err
 	}
 	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: frozen.Source, Version: frozen.Version}
+	if m.State == "CANDIDATES" || len(op.Names) > 0 {
+		return t.compareNameGroup(op, h, frozen)
+	}
 	return op.ConfirmNames(t.ctx, t.Tx, h, frozen)
 }
 

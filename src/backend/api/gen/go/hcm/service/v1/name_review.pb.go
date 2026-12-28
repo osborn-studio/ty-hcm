@@ -103,7 +103,9 @@ type NameTask struct {
 	Version     int64                  `protobuf:"varint,8,opt,name=version,proto3" json:"version,omitempty"`
 	Candidates  []*NameCandidate       `protobuf:"bytes,9,rep,name=candidates,proto3" json:"candidates,omitempty"`
 	// 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
-	Originals     []*NameOriginalRef `protobuf:"bytes,10,rep,name=originals,proto3" json:"originals,omitempty"`
+	Originals []*NameOriginalRef `protobuf:"bytes,10,rep,name=originals,proto3" json:"originals,omitempty"`
+	// 仅当前候选的无照片核证详情，列表不返回。
+	Roster        *NameRosterDetail `protobuf:"bytes,11,opt,name=roster,proto3" json:"roster,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -208,6 +210,168 @@ func (x *NameTask) GetOriginals() []*NameOriginalRef {
 	return nil
 }
 
+func (x *NameTask) GetRoster() *NameRosterDetail {
+	if x != nil {
+		return x.Roster
+	}
+	return nil
+}
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+type NameRosterDetail struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ENTRY 或 REVIEW。
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// 旧档原单修订，本次来源取任务修订。
+	SourceRevision int64 `protobuf:"varint,2,opt,name=source_revision,json=sourceRevision,proto3" json:"source_revision,omitempty"`
+	// SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+	Comparison string `protobuf:"bytes,3,opt,name=comparison,proto3" json:"comparison,omitempty"`
+	// 仅当前候选的实际雇佣。
+	History []*NameEmployment `protobuf:"bytes,4,rep,name=history,proto3" json:"history,omitempty"`
+	// 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+	SubjectPhotoState string `protobuf:"bytes,5,opt,name=subject_photo_state,json=subjectPhotoState,proto3" json:"subject_photo_state,omitempty"`
+	// 候选旧档。NEVER 从未收取，PURGED 已清除。
+	CandidatePhotoState string `protobuf:"bytes,6,opt,name=candidate_photo_state,json=candidatePhotoState,proto3" json:"candidate_photo_state,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *NameRosterDetail) Reset() {
+	*x = NameRosterDetail{}
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NameRosterDetail) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NameRosterDetail) ProtoMessage() {}
+
+func (x *NameRosterDetail) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NameRosterDetail.ProtoReflect.Descriptor instead.
+func (*NameRosterDetail) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *NameRosterDetail) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *NameRosterDetail) GetSourceRevision() int64 {
+	if x != nil {
+		return x.SourceRevision
+	}
+	return 0
+}
+
+func (x *NameRosterDetail) GetComparison() string {
+	if x != nil {
+		return x.Comparison
+	}
+	return ""
+}
+
+func (x *NameRosterDetail) GetHistory() []*NameEmployment {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *NameRosterDetail) GetSubjectPhotoState() string {
+	if x != nil {
+		return x.SubjectPhotoState
+	}
+	return ""
+}
+
+func (x *NameRosterDetail) GetCandidatePhotoState() string {
+	if x != nil {
+		return x.CandidatePhotoState
+	}
+	return ""
+}
+
+// NameEmployment 不包含工资、账户或证件内容。
+type NameEmployment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 雇佣号。
+	EmploymentNo string `protobuf:"bytes,1,opt,name=employment_no,json=employmentNo,proto3" json:"employment_no,omitempty"`
+	// 有效起日。
+	ValidFrom string `protobuf:"bytes,2,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
+	// 有效止日，空表示未登记。
+	ValidUntil    string `protobuf:"bytes,3,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NameEmployment) Reset() {
+	*x = NameEmployment{}
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NameEmployment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NameEmployment) ProtoMessage() {}
+
+func (x *NameEmployment) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NameEmployment.ProtoReflect.Descriptor instead.
+func (*NameEmployment) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *NameEmployment) GetEmploymentNo() string {
+	if x != nil {
+		return x.EmploymentNo
+	}
+	return ""
+}
+
+func (x *NameEmployment) GetValidFrom() string {
+	if x != nil {
+		return x.ValidFrom
+	}
+	return ""
+}
+
+func (x *NameEmployment) GetValidUntil() string {
+	if x != nil {
+		return x.ValidUntil
+	}
+	return ""
+}
+
 // NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
 type NameOriginalRef struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -222,7 +386,7 @@ type NameOriginalRef struct {
 
 func (x *NameOriginalRef) Reset() {
 	*x = NameOriginalRef{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -234,7 +398,7 @@ func (x *NameOriginalRef) String() string {
 func (*NameOriginalRef) ProtoMessage() {}
 
 func (x *NameOriginalRef) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -247,7 +411,7 @@ func (x *NameOriginalRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameOriginalRef.ProtoReflect.Descriptor instead.
 func (*NameOriginalRef) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{2}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *NameOriginalRef) GetAssetId() int64 {
@@ -288,7 +452,7 @@ type NameTaskQuery struct {
 
 func (x *NameTaskQuery) Reset() {
 	*x = NameTaskQuery{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +464,7 @@ func (x *NameTaskQuery) String() string {
 func (*NameTaskQuery) ProtoMessage() {}
 
 func (x *NameTaskQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +477,7 @@ func (x *NameTaskQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameTaskQuery.ProtoReflect.Descriptor instead.
 func (*NameTaskQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{3}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *NameTaskQuery) GetReviewId() int64 {
@@ -333,7 +497,7 @@ type NameTaskPage struct {
 
 func (x *NameTaskPage) Reset() {
 	*x = NameTaskPage{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +509,7 @@ func (x *NameTaskPage) String() string {
 func (*NameTaskPage) ProtoMessage() {}
 
 func (x *NameTaskPage) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +522,7 @@ func (x *NameTaskPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameTaskPage.ProtoReflect.Descriptor instead.
 func (*NameTaskPage) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *NameTaskPage) GetItems() []*NameTask {
@@ -384,7 +548,7 @@ type NameDecision struct {
 
 func (x *NameDecision) Reset() {
 	*x = NameDecision{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -396,7 +560,7 @@ func (x *NameDecision) String() string {
 func (*NameDecision) ProtoMessage() {}
 
 func (x *NameDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -409,7 +573,7 @@ func (x *NameDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameDecision.ProtoReflect.Descriptor instead.
 func (*NameDecision) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *NameDecision) GetReviewId() int64 {
@@ -473,7 +637,7 @@ type NameOriginalQuery struct {
 
 func (x *NameOriginalQuery) Reset() {
 	*x = NameOriginalQuery{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -485,7 +649,7 @@ func (x *NameOriginalQuery) String() string {
 func (*NameOriginalQuery) ProtoMessage() {}
 
 func (x *NameOriginalQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -498,7 +662,7 @@ func (x *NameOriginalQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameOriginalQuery.ProtoReflect.Descriptor instead.
 func (*NameOriginalQuery) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NameOriginalQuery) GetReviewId() int64 {
@@ -533,7 +697,7 @@ type NameOriginal struct {
 
 func (x *NameOriginal) Reset() {
 	*x = NameOriginal{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +709,7 @@ func (x *NameOriginal) String() string {
 func (*NameOriginal) ProtoMessage() {}
 
 func (x *NameOriginal) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +722,7 @@ func (x *NameOriginal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameOriginal.ProtoReflect.Descriptor instead.
 func (*NameOriginal) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *NameOriginal) GetContent() []byte {
@@ -585,7 +749,7 @@ type NameDecisionReply struct {
 
 func (x *NameDecisionReply) Reset() {
 	*x = NameDecisionReply{}
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -597,7 +761,7 @@ func (x *NameDecisionReply) String() string {
 func (*NameDecisionReply) ProtoMessage() {}
 
 func (x *NameDecisionReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_name_review_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_name_review_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -610,7 +774,7 @@ func (x *NameDecisionReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NameDecisionReply.ProtoReflect.Descriptor instead.
 func (*NameDecisionReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{8}
+	return file_hcm_service_v1_name_review_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NameDecisionReply) GetTask() *NameTask {
@@ -629,7 +793,7 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"\fcandidate_id\x18\x01 \x01(\x03R\vcandidateId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1b\n" +
-	"\tperson_no\x18\x04 \x01(\tR\bpersonNo\"\xec\x02\n" +
+	"\tperson_no\x18\x04 \x01(\tR\bpersonNo\"\xa6\x03\n" +
 	"\bNameTask\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\x03R\breviewId\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\x03R\x06caseId\x12\x1f\n" +
@@ -646,7 +810,23 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"candidates\x18\t \x03(\v2\x1d.hcm.service.v1.NameCandidateR\n" +
 	"candidates\x12=\n" +
 	"\toriginals\x18\n" +
-	" \x03(\v2\x1f.hcm.service.v1.NameOriginalRefR\toriginals\"\x80\x01\n" +
+	" \x03(\v2\x1f.hcm.service.v1.NameOriginalRefR\toriginals\x128\n" +
+	"\x06roster\x18\v \x01(\v2 .hcm.service.v1.NameRosterDetailR\x06roster\"\x91\x02\n" +
+	"\x10NameRosterDetail\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12'\n" +
+	"\x0fsource_revision\x18\x02 \x01(\x03R\x0esourceRevision\x12\x1e\n" +
+	"\n" +
+	"comparison\x18\x03 \x01(\tR\n" +
+	"comparison\x128\n" +
+	"\ahistory\x18\x04 \x03(\v2\x1e.hcm.service.v1.NameEmploymentR\ahistory\x12.\n" +
+	"\x13subject_photo_state\x18\x05 \x01(\tR\x11subjectPhotoState\x122\n" +
+	"\x15candidate_photo_state\x18\x06 \x01(\tR\x13candidatePhotoState\"u\n" +
+	"\x0eNameEmployment\x12#\n" +
+	"\remployment_no\x18\x01 \x01(\tR\femploymentNo\x12\x1d\n" +
+	"\n" +
+	"valid_from\x18\x02 \x01(\tR\tvalidFrom\x12\x1f\n" +
+	"\vvalid_until\x18\x03 \x01(\tR\n" +
+	"validUntil\"\x80\x01\n" +
 	"\x0fNameOriginalRef\x12\x19\n" +
 	"\basset_id\x18\x01 \x01(\x03R\aassetId\x12\x18\n" +
 	"\aedition\x18\x02 \x01(\x03R\aedition\x12\x1a\n" +
@@ -689,28 +869,32 @@ func file_hcm_service_v1_name_review_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_name_review_proto_rawDescData
 }
 
-var file_hcm_service_v1_name_review_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_hcm_service_v1_name_review_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_hcm_service_v1_name_review_proto_goTypes = []any{
 	(*NameCandidate)(nil),     // 0: hcm.service.v1.NameCandidate
 	(*NameTask)(nil),          // 1: hcm.service.v1.NameTask
-	(*NameOriginalRef)(nil),   // 2: hcm.service.v1.NameOriginalRef
-	(*NameTaskQuery)(nil),     // 3: hcm.service.v1.NameTaskQuery
-	(*NameTaskPage)(nil),      // 4: hcm.service.v1.NameTaskPage
-	(*NameDecision)(nil),      // 5: hcm.service.v1.NameDecision
-	(*NameOriginalQuery)(nil), // 6: hcm.service.v1.NameOriginalQuery
-	(*NameOriginal)(nil),      // 7: hcm.service.v1.NameOriginal
-	(*NameDecisionReply)(nil), // 8: hcm.service.v1.NameDecisionReply
+	(*NameRosterDetail)(nil),  // 2: hcm.service.v1.NameRosterDetail
+	(*NameEmployment)(nil),    // 3: hcm.service.v1.NameEmployment
+	(*NameOriginalRef)(nil),   // 4: hcm.service.v1.NameOriginalRef
+	(*NameTaskQuery)(nil),     // 5: hcm.service.v1.NameTaskQuery
+	(*NameTaskPage)(nil),      // 6: hcm.service.v1.NameTaskPage
+	(*NameDecision)(nil),      // 7: hcm.service.v1.NameDecision
+	(*NameOriginalQuery)(nil), // 8: hcm.service.v1.NameOriginalQuery
+	(*NameOriginal)(nil),      // 9: hcm.service.v1.NameOriginal
+	(*NameDecisionReply)(nil), // 10: hcm.service.v1.NameDecisionReply
 }
 var file_hcm_service_v1_name_review_proto_depIdxs = []int32{
 	0, // 0: hcm.service.v1.NameTask.candidates:type_name -> hcm.service.v1.NameCandidate
-	2, // 1: hcm.service.v1.NameTask.originals:type_name -> hcm.service.v1.NameOriginalRef
-	1, // 2: hcm.service.v1.NameTaskPage.items:type_name -> hcm.service.v1.NameTask
-	1, // 3: hcm.service.v1.NameDecisionReply.task:type_name -> hcm.service.v1.NameTask
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 1: hcm.service.v1.NameTask.originals:type_name -> hcm.service.v1.NameOriginalRef
+	2, // 2: hcm.service.v1.NameTask.roster:type_name -> hcm.service.v1.NameRosterDetail
+	3, // 3: hcm.service.v1.NameRosterDetail.history:type_name -> hcm.service.v1.NameEmployment
+	1, // 4: hcm.service.v1.NameTaskPage.items:type_name -> hcm.service.v1.NameTask
+	1, // 5: hcm.service.v1.NameDecisionReply.task:type_name -> hcm.service.v1.NameTask
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_name_review_proto_init() }
@@ -724,7 +908,7 @@ func file_hcm_service_v1_name_review_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_name_review_proto_rawDesc), len(file_hcm_service_v1_name_review_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

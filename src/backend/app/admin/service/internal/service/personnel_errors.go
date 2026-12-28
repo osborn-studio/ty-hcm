@@ -7,6 +7,7 @@ import (
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
 	"go-wind-admin/app/admin/service/internal/accountwrite"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -23,17 +24,42 @@ func personnelFailure(err error) error {
 	return e.WithMetadata(map[string]string{"traceId": trace})
 }
 
+// errEntryDocument 不回显未核的证件类型和号码。
+var errEntryDocument = errors.New("证件类型尚未配置核验规则或号码不符合规则，请核对后联系 HR")
+
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
+	var missing MissingEntryFields
+	if errors.As(err, &missing) {
+		return kerr.BadRequest("PER_INVALID", missing.message())
+	}
+	return personnelWorkflowStatus(err)
+}
+
+// personnelWorkflowStatus 先处理可说明的本人资料和流程错误，再交给通用状态映射。
+func personnelWorkflowStatus(err error) *kerr.Error {
 	switch {
+	case errors.Is(err, errEntryDocument):
+		return kerr.BadRequest("PER_INVALID", errEntryDocument.Error())
+	case errors.Is(err, data.ErrCardSlot):
+		return kerr.Conflict("PER_CONFLICT", "换卡照片从第 1 版开始，换照请沿用原序号并将版号加一。")
+	case errors.Is(err, data.ErrCardReattach):
+		return kerr.Conflict("PER_CONFLICT", "换卡照片与当前申请不一致，请按当前办理依据重新归单。")
+	case errors.Is(err, data.ErrCardChecker):
+		return kerr.Conflict("PER_CONFLICT", "没有合格的核对人，请为其他人员补齐全部在职范围和原照核对权限后重试。")
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):
 		return kerr.Forbidden("PER_FORBIDDEN", "所选范围不能完整导出手机号，请取消手机号列或缩小范围。")
+	// 审批配置变动需要重新发布，不能用同一旧规则重试。
 	case errors.Is(err, flow.ErrMissingReceiptStep):
 		return kerr.Conflict("PER_CONFLICT", "跨店办理缺少接收店确认，请重新发布审批规则。")
 	case errors.Is(err, flow.ErrRepublishPersonnel):
 		return kerr.Conflict("PER_CONFLICT", "原审批步骤已停用，请重新发布审批规则。")
+	// 仅经办入口返回补人提示，不向员工披露候选状态。
+	case errors.Is(err, directory.ErrNameReviewersMissing):
+		return kerr.Conflict("PER_CONFLICT", "没有合格的同名核对人，请补人后重试。")
+	// 停用的旧入口仍保留原请求号查验提示。
 	case errors.Is(err, directory.ErrLegacyDisabled):
 		return kerr.Conflict("PER_LEGACY_DISABLED", "旧入口已停用，请使用新流程。已受理请求可按原请求号回查。")
 	default:
@@ -54,8 +80,9 @@ func personnelAccessStatus(err error) *kerr.Error {
 		return kerr.Unauthorized("SESSION_INVALID", "请重新登录")
 	case errors.Is(err, roles.ErrForbidden), errors.Is(err, identity.ErrBookForbidden), errors.Is(err, accountwrite.ErrForbidden):
 		return kerr.Forbidden("PER_FORBIDDEN", "当前账套无此权限")
+	default:
+		return personnelRecordStatus(err)
 	}
-	return personnelRecordStatus(err)
 }
 
 // personnelRecordStatus 记录不存在和版本冲突分别允许重新查询、重新核对。

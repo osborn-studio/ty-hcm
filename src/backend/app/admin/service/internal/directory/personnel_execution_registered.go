@@ -3,10 +3,12 @@ package directory
 
 import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // instructApproved 只在原终审事务内追加第一代，不另建审批或执行。
@@ -51,15 +53,20 @@ func (t *entryExecution) registeredOperator(action string) bool {
 }
 
 // arrivalPermit 待到岗首次确认由同一份门店授权覆盖执行和本单必看资料。
-func (t *entryExecution) arrivalPermit() bool {
-	if t.me == nil || t.me.Person == "" || t.body.Data == nil {
+func (t *entryExecution) arrivalPermit() bool { return t.arrivalPermitFor(t.me) }
+
+// arrivalPermitFor 续办时重新核查原查验人当前的完整授权。
+func (t *approvalTicket) arrivalPermitFor(m *scopeproof.Colleague) bool {
+	if m == nil || m.Person == "" || t.body.Data == nil {
 		return false
 	}
-	q := t.approvalRequest(t.me, "execute", "execute", "READY")
-	for key, use := range docketStep(t.owners.docket).reads() {
+	q := t.approvalRequest(m, "execute", "execute", "READY")
+	doc := *t.owners.docket
+	doc.Stage = "ARRIVAL"
+	for key, use := range docketStep(&doc).reads() {
 		q.Fields[key] = use
 	}
-	return t.storePermit(t.me, q, t.body.Store)
+	return t.storePermit(m, q, t.body.Store)
 }
 
 // handlerParty 已登记异动和离职均按员工本人及历任经办链核实，入职另验到岗资格。
@@ -80,7 +87,7 @@ func (t *entryExecution) formerHandler(a flow.Actor) bool {
 // dispatchPermit 现经办确认异动或离职时回避员工本人，仍须有执行权和涉及门店的范围。
 func (t *entryExecution) dispatchPermit(state string) bool {
 	// 首次到岗必须由同一份授权覆盖必看资料。回查不重新开放原件。
-	if t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && t.owners.docket.Stage == "ARRIVAL" {
+	if t.owners.docket.Kind == "ENTRY" && t.current.State == "READY" && t.current.AttemptNo == 0 && data.ArrivalWindow(t.owners.docket.Stage, "REPORT") {
 		return t.arrivalPermit()
 	}
 	if t.me == nil || !t.handlerParty(t.me.Person) {
@@ -135,17 +142,27 @@ func (t *entryExecution) readRegistered() error {
 	if err = v.ReadInstruction(t.ctx, t.Tx); err != nil {
 		return err
 	}
+	// 校验执行代后再核准签署人。
 	t.registered = v
-	return t.matchInstruction()
+	if err = t.matchInstruction(); err != nil {
+		return err
+	}
+	return t.dateOperator()
 }
 
 // matchInstruction 原代须能从冻结原单还原，禁止用其他业务的处理方。
 func (t *entryExecution) matchInstruction() error {
 	v := t.registered.Instruction
-	if v.AmendID != nil || v.Generation != 1 || v.BasisDigest != t.approvedInstruction() || !v.DueAt.Equal(t.current.DueAt) || !v.EffectiveDay.Equal(*t.row.BusinessDate) {
+	if !v.DueAt.Equal(t.current.DueAt) {
 		return ErrConflict
 	}
 	if t.business() == "" || !t.matchesDocket(t.registered.Docket) {
+		return ErrConflict
+	}
+	if v.AmendID != nil {
+		return t.matchAmended(*v.AmendID)
+	}
+	if v.Generation != 1 || v.BasisDigest != t.approvedInstruction() || !v.EffectiveDay.Equal(*t.row.BusinessDate) {
 		return ErrConflict
 	}
 	return nil
@@ -170,8 +187,10 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if err != nil {
 		return nil, err
 	}
-	r := t.registered
-	proof := orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
+	proof := t.registeredProof(q, next)
+	if t.nameRefresh != nil {
+		return t.confirmNameRefresh(q, req, write, proof)
+	}
 	// 预览只签署本次核实的步骤。
 	if !write {
 		out := t.receipt()
@@ -181,10 +200,21 @@ func (t *entryExecution) executeRegistered(q *api.PersonnelApprovalAction, req f
 	if proof != q.Proof {
 		return nil, ErrConflict
 	}
+	return t.persistRegistered(q, req, next, block)
+}
+
+// persistRegistered 锁定期只记录受阻，其他派发只写已签名的步骤。
+func (t *entryExecution) persistRegistered(q *api.PersonnelApprovalAction, req flow.Request, next flow.Execution, block bool) (*api.PersonnelApprovalReceipt, error) {
 	if block {
 		return t.blockDispatch(req)
 	}
 	return t.writeRegistered(q, req, next)
+}
+
+// registeredProof 原批准与亲验凭据必须绑定本次实际执行的步骤。
+func (t *entryExecution) registeredProof(q *api.PersonnelApprovalAction, next flow.Execution) string {
+	r := t.registered
+	return orgDigest(t.Guard, t.current, q.Action, q.Reason, r.Actor, r.Docket.Version, r.Instruction, r.Inspection, r.Confirmation, t.gate, t.facts, next)
 }
 
 // blockDispatch 保留原派发命令和请求号，复核旧尝试及未决取消后只登记受阻。
@@ -206,7 +236,13 @@ func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction, block bo
 		return e, ErrConflict
 	}
 	c := flow.Command{Action: q.Action, ExpectedVersion: e.Version, At: t.Now, Authorized: true}
-	return per.GateEntry(e, c, t.gate)
+	// 仅按已核准新代的生效时刻判定能否派发，原执行的冻结时刻不改写。
+	if !t.amendedDue.IsZero() {
+		e.DueAt = t.amendedDue
+	}
+	next, err := per.GateEntry(e, c, t.gate)
+	next.DueAt = t.current.DueAt
+	return next, err
 }
 
 // writeRegistered 先提交尝试与投递凭证，回查和重放均不得创建投递意图。
@@ -242,14 +278,25 @@ func (t *entryExecution) acceptVisit(cmd *ent.HcmCommand) error {
 		return nil
 	}
 	// 原始报到、本人签署和指令代已纳入预览摘要，不从请求补录。
+	return t.confirmVisit(cmd)
+}
+
+// confirmVisit 改期后自动办理时将签署与已落实的修订一同留存。
+func (t *entryExecution) confirmVisit(cmd *ent.HcmCommand) error {
+	v := t.registered
 	r, p := t.row, v.Inspection
 	if p == nil || p.PriorID == nil {
 		return ErrConflict
 	}
 	key := orgDigest(r.ID, v.Instruction.ID, p.ID, cmd.ID)
-	row, err := t.Tx.HcmPerArrivalCheck.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
+	check := t.Tx.HcmPerArrivalCheck.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCaseID(r.CaseID).
 		SetTryKey(key).SetArrivalID(*p.PriorID).SetInspectionID(p.ID).SetEntryExecID(t.execution.ID).SetEdition(1).
-		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now).Save(t.ctx)
+		SetState("CONFIRMED").SetBlocks([]byte("[]")).SetCommandID(cmd.ID).SetCreatedAt(t.Now)
+	if t.auto != nil {
+		// 原单处理尝试绑定实际改期的独立结果。
+		check.SetChangeRevisionID(t.auto.revision).SetChangeExecID(t.auto.amend)
+	}
+	row, err := check.Save(t.ctx)
 	v.Confirmation = row
 	return err
 }

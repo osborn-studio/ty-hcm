@@ -10,7 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
-	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -51,14 +51,48 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		return EntryFacts{}, err
 	}
 	f := EntryFacts{Form: e.Form}
-	if e.Form.Stage == "CANCELLED" || e.Form.Stage == "TERMINATED" || action == "STATUS" {
-		return f, nil
+	if e.Form.NeedsRetake() {
+		if action != "STATUS" {
+			return EntryFacts{}, errSelfVersion
+		}
+		f.Reauthenticate = true
+		return f, e.StartRetake(ctx, tx)
 	}
 	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
+	return load.project(f, action)
+}
+
+// project 办成、终止与取消只读取各自允许的进度。
+func (load selfFactsLoad) project(f EntryFacts, action string) (EntryFacts, error) {
+	e, ctx, tx := load.entry, load.ctx, load.tx
+	var err error
+	if e.Form.Stage == "APPLIED" || e.Form.Stage == "COMPLETED" {
+		f.Form.Stage = "COMPLETED"
+		f.Staff, err = e.IssuedStaff(ctx, tx)
+		return f, err
+	}
+	// 终止提示只引用报到事实，不能在此解封其他字段。
+	if e.Form.Stage == "TERMINATED" && action == "DETAIL" {
+		f.ArrivalState, err = e.ArrivalFact(ctx, tx)
+		return f, err
+	}
+	if e.Form.Stage == "CANCELLED" || action == "STATUS" {
+		return f, nil
+	}
+	return load.detail(f, action)
+}
+
+// detail 只为对外详情登记查阅，内部校验不产生新的查看授准。
+func (load selfFactsLoad) detail(f EntryFacts, action string) (EntryFacts, error) {
+	e, ctx, tx := load.entry, load.ctx, load.tx
+	var err error
 	if err = load.fill(&f); err != nil {
 		return EntryFacts{}, err
 	}
-	return f, nil
+	if action == "DETAIL" {
+		err = e.LogDetail(ctx, tx, f.Values, f.Reasons)
+	}
+	return f, err
 }
 
 // selfFactsLoad 在同一锁内事务装配本人可见事实。
@@ -98,7 +132,12 @@ func (r selfFactsLoad) planValues(store data.SecretRepo, f *EntryFacts) error {
 	if f.Reasons, err = r.entry.Reasons(r.ctx, r.tx, store); err != nil {
 		return err
 	}
+	// 保留用工安排的原日期，按本单核准的业务日决定当前日期。
 	f.Offer, err = offerOf(r.ctx, r.tx, r.entry, store)
+	if err != nil {
+		return err
+	}
+	f.PreviousStart, f.Offer.Start, err = r.entry.EntryDates(r.ctx, r.tx, f.Offer.Start)
 	return err
 }
 
@@ -123,8 +162,7 @@ func (r selfFactsLoad) responseStaff(f *EntryFacts) error {
 	if f.Region, err = selfRegion(r.ctx, r.tx, r.k.User); err != nil {
 		return err
 	}
-	f.Staff, err = selfStaff(r.ctx, r.tx, r.entry)
-	return err
+	return nil
 }
 
 // offerOf 只投影本人安排，金额单位不在此拼接。
@@ -170,7 +208,7 @@ func (p SelfPortImpl) RecordSelf(ctx context.Context, tx *ent.Tx, k identity.Ent
 	// 暂存与声明共用同一受理命令和本单页面版本。
 	write := data.SelfWriteContext{TX: tx, Store: store, Command: cmd.ID}
 	if edit.Submit {
-		return e.Declare(ctx, write, edit.Confirm)
+		return e.Declare(ctx, write, edit.Confirm, selfMasked(edit))
 	}
 	return e.SaveValues(ctx, write, selfMasked(edit))
 }
@@ -208,7 +246,7 @@ func selfMasked(edit EntryEdit) map[string]string {
 // selfCommandRow 暂存、声明与回应共用已受理命令，缺失即视为未受理。
 func selfCommandRow(ctx context.Context, tx *ent.Tx, e data.SelfEntry, key selfCommandKey) (*ent.HcmCommand, error) {
 	row, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(e.Row.TenantID), hcmcommand.BookID(e.Row.BookID),
-		hcmcommand.ActorKey(e.Subject()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
+		hcmcommand.ActorKey(e.CommandActor()), hcmcommand.ActionCode(key.Code), hcmcommand.RequestKey(key.Request)).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, roles.ErrConflict
@@ -231,21 +269,10 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 	return *row.Region, nil
 }
 
-// selfStaff 只有已办成的单据展示实发工号。
-func selfStaff(ctx context.Context, tx *ent.Tx, e data.SelfEntry) (string, error) {
-	if e.Form.Stage != "COMPLETED" || e.Row.PersonID == nil {
-		return "", nil
-	}
-	row, err := tx.HcmPerPerson.Query().Where(person.ID(*e.Row.PersonID), person.TenantID(e.Row.TenantID)).
-		Select(person.FieldPersonNo).Only(ctx)
-	if err != nil {
-		return "", err
-	}
-	return row.PersonNo, nil
-}
-
 // SelfProfileRules 使用账号所在属地的号码规则，未配置证件类型一律拒绝。
-type SelfProfileRules struct{}
+type SelfProfileRules struct {
+	Documents func(kind, number string) bool // 经批准的证件种类与号码规则。
+}
 
 // PhoneAllowed 只接受已配置区号的数字号码。
 func (SelfProfileRules) PhoneAllowed(region, local string) bool {
@@ -253,7 +280,9 @@ func (SelfProfileRules) PhoneAllowed(region, local string) bool {
 }
 
 // DocumentAllowed 非身份证类型缺少正式规则登记时拒绝保存。
-func (SelfProfileRules) DocumentAllowed(string, string) bool { return false }
+func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
+	return r.Documents != nil && r.Documents(kind, number)
+}
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。
 type SelfResponsePort struct {
@@ -270,6 +299,7 @@ func (p SelfResponsePort) LoadResponse(ctx context.Context, tx *ent.Tx, k identi
 	if err != nil {
 		return EntryVerification{}, err
 	}
+	// 代录回应与共用异议使用各自的本单证据。
 	v := EntryVerification{Stage: stage, Mode: e.Form.Mode, Version: e.Row.Version,
 		Registration: e.Form.Content.Fields["registration"].Ref > 0, Materials: e.Form.Content.Fields["materials"].Ref > 0}
 	// 共用现值异议与代录意见分别读取。

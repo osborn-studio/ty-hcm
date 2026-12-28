@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
@@ -41,19 +40,17 @@ func (x *formal0037) arrive0037(t *testing.T, v *intake0035, ap object) *ent.Hcm
 	return x.employed0040(t, d.ID)
 }
 
-// formalVisit0037 仅有批准或报到不产生查验结论、工号和工作。
+// formalVisit0037 实到和亲验只走正式入口，批准与报到不产生查验结论、工号和工作。
 func (a *registeredExecution) formalVisit0037(t *testing.T, v *intake0035) (*ent.HcmPerArrival, *ent.HcmPerArrival) {
 	t.Helper()
 	db, ctx, d, ap := v.db.Client, v.ctx, a.docket, a.ready
-	w := a.arrivalWrite42(t)
-	report := a.append42(t, w)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	report := a.arrivalRow42(t, a.report42(t, day, "37"))
 	v.reader.call(t, approvalPath+"preview", entryAction(ap, "DISPATCH"), 409)
 	require.Zero(t, db.HcmPerStaffOwner.Query().Where(hcmperstaffowner.SubjectKey(d.SubjectKey), hcmperstaffowner.CompanyKey(d.CompanyKey)).CountX(ctx))
 	require.Zero(t, db.HcmPerArrivalCheck.Query().Where(hcmperarrivalcheck.RevisionID(d.RevisionID)).CountX(ctx))
-	w.Expected++
-	w.Source++
-	w.Inspection = &data.ArrivalVisit{ID: report.ID, Episode: report.EpisodeKey, Edition: report.FactNo, At: w.At}
-	return report, a.append42(t, w)
+	inspect := a.arrivalRow42(t, a.inspect42(t, fmt.Sprint(report.ID), 200))
+	return report, inspect
 }
 
 // employed0040 取发单时没有人员号的当事人，核实一次性建档、生效和发号。

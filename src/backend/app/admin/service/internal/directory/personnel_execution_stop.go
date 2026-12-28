@@ -86,23 +86,56 @@ func (t *entryExecution) reviewStop(p flow.PersonnelExecutionReview) error {
 
 // readStop 原单所有代均不能有争议或无法关联的报到。已确认的旧尝试仍需查清出勤。
 func (t *entryExecution) readStop() error {
-	d := t.registered.Docket
-	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).ForShare().All(t.ctx)
+	rows, err := t.stopRows()
 	if err != nil {
 		return err
 	}
 	t.stop = &EntryStopFacts{Exhausted: t.exhaustion != nil}
+	if err = t.stop.ReadVisits(rows, t.registered.Docket.RevisionID); err != nil {
+		return err
+	}
+	return t.stopChecks()
+}
+
+// stopRows 持锁读取本单全部报到、消息和核实事实。
+func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
+	d := t.registered.Docket
+	rows, err := t.Tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).ForShare().All(t.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ReadVisits 终止和重开共用原修订核对，拒绝未核清的消息与异议。
+func (v *EntryStopFacts) ReadVisits(rows []*ent.HcmPerArrival, revision int64) error {
 	for _, r := range rows {
-		if r.RevisionID != d.RevisionID || !t.stop.consider(r) {
+		// 终止只处理当前修订事实。
+		if r.RevisionID != revision {
+			return ErrConflict
+		}
+		// 核清的消息、异议和结论不参与报到事实判定。
+		if arrivalStopIgnore(rows, r) {
+			continue
+		}
+		// 其余事实必须是唯一报到及其后续亲验。
+		if !v.consider(r) {
 			return ErrConflict
 		}
 	}
-	// 有确认却查不到原报到，绝不是未到。
+	return nil
+}
+
+// stopChecks 有确认却查不到原报到，绝不是未到；已报到须查清当日出勤。
+func (t *entryExecution) stopChecks() error {
 	if t.stop.Report == nil && t.registered.Confirmation != nil {
 		return ErrConflict
 	}
 	if t.stop.Report != nil {
-		if err = t.stopAttendance(t.stop.Report); err != nil {
+		if err := t.stop.ReadAttendance(t.ctx, t.Tx, t.registered.Docket); err != nil {
+			return err
+		}
+		if err := t.finalLock(t.stop.Report); err != nil {
 			return err
 		}
 	}
@@ -172,12 +205,12 @@ func (v *EntryStopFacts) consider(r *ent.HcmPerArrival) bool {
 	return true
 }
 
-// stopAttendance 只读本次报到当日、尚未被更正的出勤核实和交接，不把投递完成当作结清。
-func (t *entryExecution) stopAttendance(r *ent.HcmPerArrival) error {
-	d := t.registered.Docket
-	row, err := t.Tx.HcmPerFollowup.Query().Where(f.TenantID(d.TenantID), f.BookID(d.BookID), f.CaseID(d.CaseID), f.RevisionID(d.RevisionID),
+// ReadAttendance 只读本次报到当日、尚未被更正的出勤核实和交接，不把投递完成当作结清。
+func (v *EntryStopFacts) ReadAttendance(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	r := v.Report
+	row, err := tx.HcmPerFollowup.Query().Where(f.TenantID(d.TenantID), f.BookID(d.BookID), f.CaseID(d.CaseID), f.RevisionID(d.RevisionID),
 		f.SubjectKey(d.SubjectKey), f.CompanyKey(d.CompanyKey), f.EpisodeKey(r.EpisodeKey), f.ArrivalID(r.ID), f.EmploymentIDIsNil(),
-		f.Kind("ATTENDANCE"), f.FromDay(*r.ActualDay), f.UntilDay(r.ActualDay.AddDate(0, 0, 1)), f.SupersededAtIsNil()).ForShare().Only(t.ctx)
+		f.Kind("ATTENDANCE"), f.FromDay(*r.ActualDay), f.UntilDay(r.ActualDay.AddDate(0, 0, 1)), f.SupersededAtIsNil()).ForShare().Only(ctx)
 	if ent.IsNotFound(err) || ent.IsNotSingular(err) {
 		return ErrConflict
 	}
@@ -185,13 +218,13 @@ func (t *entryExecution) stopAttendance(r *ent.HcmPerArrival) error {
 		return err
 	}
 	// 跟进必须包含原登记凭据，不能把孤立的待处理行当作已核实。
-	proof, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
-		e.FollowupID(row.ID), e.Edition(row.Edition), e.ProofKind("REGISTER")).ForShare().Only(t.ctx)
+	proof, err := tx.HcmPerEvidence.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), e.RevisionID(d.RevisionID),
+		e.FollowupID(row.ID), e.Edition(row.Edition), e.ProofKind("REGISTER")).ForShare().Only(ctx)
 	if err != nil {
 		return err
 	}
-	t.stop.Followup, t.stop.Proof = row, proof
-	return t.finalLock(r)
+	v.Followup, v.Proof = row, proof
+	return nil
 }
 
 // stopHolds 同修订用过的号或已生效的席位须先查清，不得以终止覆盖。

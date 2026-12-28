@@ -24,58 +24,54 @@ type personnelSpec struct {
 	fields map[string]string // 字段及其用途
 }
 
-// personnelCatalog 返回动作在服务端目录中的条件，未列入的动作没有可核验的条件。
-func personnelCatalog(action string) (personnelSpec, bool) {
-	// 每次返回新的条件副本，调用方改写请求不会影响目录。
-	switch action {
+// catalogSpecs 是服务端目录中每个原子人事动作的固定条件，不在请求中扩展。
+var catalogSpecs = map[string]personnelSpec{
 	// 查重只显示掩码身份信息，不继承入职写权限。
-	case "match", "pending":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"personNo": "masked", "name": "masked"}}, true
+	"match":   {state: "STATELESS", fields: map[string]string{"personNo": "masked", "name": "masked"}},
+	"pending": {state: "STATELESS", fields: map[string]string{"personNo": "masked", "name": "masked"}},
 	// 名册查看不涉及流程，只读工号并按掩码查看姓名。
-	case "roster":
-		return personnelSpec{state: "STATELESS",
-			fields: map[string]string{"staffNo": "read", "name": "masked"}}, true
+	"roster": {state: "STATELESS", fields: map[string]string{"staffNo": "read", "name": "masked"}},
 	// 材料写入与原件读取分别核准，不继承办理资格。
-	case "upload":
-		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "write"}}, true
-	case "download":
-		return personnelSpec{state: "DRAFT", fields: map[string]string{"material": "original"}}, true
+	"upload":   {state: "DRAFT", fields: map[string]string{"material": "write"}},
+	"download": {state: "DRAFT", fields: map[string]string{"material": "original"}},
 	// 入职提交在草稿上写入工号和姓名，属于 submit 节点的 submit 操作。
-	case "entry":
-		return personnelSpec{state: "DRAFT", flow: "submit", node: "submit",
-			fields: map[string]string{"staffNo": "write", "name": "write"}}, true
-	}
-	return configOrFileSpec(action)
-}
-
-// configOrFileSpec 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
-func configOrFileSpec(action string) (personnelSpec, bool) {
-	switch action {
-	case ConfigLoad:
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"config": "write"}}, true
-	case ConfigConfirm:
-		return personnelSpec{state: "REQUESTED", flow: "confirm", node: "config", fields: map[string]string{"config": "read"}}, true
-	}
-	return fileSpec(action)
-}
-
-// fileSpec 文件预检不能复用入职或原件下载资格。
-func fileSpec(action string) (personnelSpec, bool) {
-	switch action {
-	case "enroll_submit", "enroll_check":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write", "salary": "read"}}, true
-	case "import":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write"}}, true
-	case "import_download":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "read"}}, true
+	"entry": {state: "DRAFT", flow: "submit", node: "submit", fields: map[string]string{"staffNo": "write", "name": "write"}},
+	// 规则由有权准备人提交，待核版只能由另一位有确认资格的自然人核对。
+	ConfigLoad:    {state: "STATELESS", fields: map[string]string{"config": "write"}},
+	ConfigConfirm: {state: "REQUESTED", flow: "confirm", node: "config", fields: map[string]string{"config": "read"}},
+	// 文件预检不能复用入职或原件下载资格。
+	"enroll_submit":   {state: "STATELESS", fields: map[string]string{"file": "write", "salary": "read"}},
+	"enroll_check":    {state: "STATELESS", fields: map[string]string{"file": "write", "salary": "read"}},
+	"import":          {state: "STATELESS", fields: map[string]string{"file": "write"}},
+	"import_download": {state: "STATELESS", fields: map[string]string{"file": "read"}},
+	// 换卡提交写四项新卡资料，核对只读卡面并单列原照用途。
+	"requestCard": {state: "ACTIVE", flow: "submit", node: "submit", fields: map[string]string{
+		"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}},
+	"checkCard": {state: "VERIFY", flow: "review", node: "card", fields: map[string]string{
+		"name": "read", "bank.name": "read", "bank.number": "read", "bank.holder": "read", "bank.photo": "original"}},
 	// 名册生成与工资签发是各自的文件写入资格，不继承查看或导入资格。
-	case "export", "payroll_issue":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "write"}}, true
+	"export":        {state: "STATELESS", fields: map[string]string{"file": "write"}},
+	"payroll_issue": {state: "STATELESS", fields: map[string]string{"file": "write"}},
 	// 两类文件的领取分别核准为文件读取资格，不继承生成或签发资格。
-	case "export_download", "payroll_download":
-		return personnelSpec{state: "STATELESS", fields: map[string]string{"file": "read"}}, true
+	"export_download":  {state: "STATELESS", fields: map[string]string{"file": "read"}},
+	"payroll_download": {state: "STATELESS", fields: map[string]string{"file": "read"}},
+}
+
+// personnelCatalog 返回动作在服务端目录中的条件副本，未列入的动作没有可核验的条件。
+func personnelCatalog(action string) (personnelSpec, bool) {
+	spec, ok := catalogSpecs[action]
+	if !ok {
+		return personnelSpec{}, false
 	}
-	return personnelSpec{}, false
+	// 每次返回新的条件副本，调用方改写请求不会影响目录。
+	if spec.fields != nil {
+		fields := make(map[string]string, len(spec.fields))
+		for key, use := range spec.fields {
+			fields[key] = use
+		}
+		spec.fields = fields
+	}
+	return spec, true
 }
 
 // ConfigConfirmCapability 只投影单个门店的配置核对能力，不推定具体规则的准备人。

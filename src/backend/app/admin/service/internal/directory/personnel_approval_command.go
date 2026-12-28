@@ -50,25 +50,41 @@ func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.Personn
 
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if err := w.prepareProfileNames(ctx, id, q); err != nil {
+		return nil, err
+	}
 	var out *api.PersonnelApprovalReceipt
+	var auto *dateContinuation
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
-		rows, err := x.approvalTickets(id)
+		t, err := x.oneDateApproval(id)
 		if err != nil {
 			return err
 		}
-		// 未获权不回显单据内容。
-		if len(rows) != 1 {
-			return roles.ErrNotFound
-		}
 		// 切换前已作出的旧决定可按原号回查，预览和无冻结依据的请求仍停用。
-		restricted := w.restrictLegacy(rows[0], q.Action)
-		if restricted && !rows[0].legacyApprovalLookup(q, write) {
-			return rows[0].legacyActor(q.Action)
+		restricted := w.restrictLegacy(t, q.Action)
+		if restricted && !t.legacyApprovalLookup(q, write) {
+			return t.legacyActor(q.Action)
 		}
-		out, err = rows[0].respond(q, write, restricted)
+		out, err = t.respond(q, write, restricted)
+		auto = t.auto
 		return err
 	})
+	if err == nil && auto != nil {
+		err = w.continueDate(ctx, auto)
+	}
 	return out, err
+}
+
+// oneDateApproval 只允许单一可见的办理原件，未获权不回显内容。
+func (x *workSession) oneDateApproval(id int64) (*approvalTicket, error) {
+	rows, err := x.approvalTickets(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, roles.ErrNotFound
+	}
+	return rows[0], nil
 }
 
 // legacyApprovalLookup 只回查切换前已冻结的送审、退回和批准，手动重开后沿原修订核实。
@@ -133,6 +149,12 @@ func (t *approvalTicket) acceptApproval(q *api.PersonnelApprovalAction, req flow
 		}
 		return t.newApproval(q, req, true)
 	}
+	if req.ActionCode == "PER_REDISPATCH" {
+		if !t.canAct(q.Action) {
+			return nil, ErrForbidden
+		}
+		return t.receipt(), nil
+	}
 	return t.approvalReceipt(q, old, restricted)
 }
 
@@ -177,8 +199,11 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 			return nil, err
 		}
 	}
-	if err := t.prepareDocket(q.Action); err != nil {
-		return nil, err
+	// 资料更正的办理记录在建立原单时已登记，确认不再推进草稿阶段。
+	if t.body.Profile == nil {
+		if err := t.prepareDocket(q.Action); err != nil {
+			return nil, err
+		}
 	}
 	return t.perform(q, req, write)
 }
@@ -193,7 +218,10 @@ func (t *approvalTicket) approvalCommand(q *api.PersonnelApprovalAction) (flow.R
 	}
 	actor, err := t.approvalActor(q)
 	req.ActorKey = actor
-	return req, err
+	if err != nil || q.RequestId == "" || t.row.FormKey != "entry" {
+		return req, err
+	}
+	return t.nameReplayRequest(req)
 }
 
 // replayed 受理重试只回执获权结果，绝不重复派单。
@@ -214,9 +242,17 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 	return nil, ErrForbidden
 }
 
+// performNumber 资料更正不派工号，其余原单核实旧号归属和实时余量。
+func (t *approvalTicket) performNumber() error {
+	if t.body.Profile != nil {
+		return nil
+	}
+	return t.numberFinding()
+}
+
 // verifyMaterials 同时核实工号归属和合拆原件，预览不确认核看回执。
 func (t *approvalTicket) verifyMaterials(action string, write bool) error {
-	if err := t.numberFinding(); err != nil {
+	if err := t.performNumber(); err != nil {
 		return err
 	}
 	return t.reviewPair(action, write)
@@ -228,41 +264,64 @@ func (t *approvalTicket) perform(q *api.PersonnelApprovalAction, req flow.Reques
 	if err != nil {
 		return nil, err
 	}
+	if t.nameRetry {
+		return t.answerRedispatch(q, write)
+	}
+	// 同单核实目标公司的旧号归属和实时余量，并核对合拆原件，资料更正不派工号。
 	if err = t.verifyMaterials(q.Action, write); err != nil {
 		return nil, err
 	}
 	t.bindApprovalProof()
+	return t.confirmMove(q, req, move, write)
+}
+
+// confirmMove 补核和办理只确认其中一项，两者签名不可互用。
+func (t *approvalTicket) confirmMove(q *api.PersonnelApprovalAction, req flow.Request, move per.ApprovalMove, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.nameRefresh != nil {
+		return t.confirmNameRefresh(q, req, write, t.proof)
+	}
 	if !write {
 		return t.previewReceipt(), nil
 	}
-	// 旧权限、路由、版本和原件都使旧预览失效。
-	if t.proof != q.Proof {
-		return nil, ErrConflict
+	// 改期子单与原审批共用送审落库，其他动作保持原路径。
+	if q.Action == "SUBMIT" {
+		return t.submitLocked(move, q, req)
 	}
-	before := t.Value.Version
-	if err = t.persistMove(move, q); err != nil {
-		return nil, err
-	}
-	return t.finishApproval(req, before)
+	return t.commitLocked(move, q, req)
 }
 
 // bindApprovalProof 核对本单的资料版本和接收人实际可见内容，不改变旧单原有凭据。
 func (t *approvalTicket) bindApprovalProof() {
+	// 每次都从本次基础摘要重新并入，预览后复用票据也不会自我叠加。
+	base := t.proof
 	if t.docketBasis != nil {
-		t.proof = orgDigest(t.proof, t.docketBasis)
+		base = orgDigest(base, t.docketBasis)
 	}
 	if t.receiving != nil {
-		t.proof = orgDigest(t.proof, t.receiving)
+		base = orgDigest(base, t.receiving)
 	}
+	t.proof = base
 }
 
 // finishApproval 原事件和新办理进度同事务落账。
 func (t *approvalTicket) finishApproval(req flow.Request, before int64) (*api.PersonnelApprovalReceipt, error) {
-	if err := t.logApproval(req, before); err != nil {
+	c, err := t.logApproval(req, before)
+	if err != nil {
 		return nil, err
 	}
+	// 资料更正在同一批准命令内采用，不建立入职执行。
+	if t.body.Profile != nil {
+		if err = t.finishProfile(c); err != nil {
+			return nil, err
+		}
+		return t.receipt(), nil
+	}
 	// 终审先由 readyEntry 建立唯一执行，再关联人事有效代。
-	if err := t.instructApproved(); err != nil {
+	if err = t.instructApproved(); err != nil {
+		return nil, err
+	}
+	// 已批改期在同一事务内落实新日或登记受阻。
+	if err := t.applyDateApproved(); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
@@ -287,23 +346,40 @@ func (t *approvalTicket) receipt() *api.PersonnelApprovalReceipt {
 }
 
 // logApproval 业务行、受理与事件必须同事务生效。
-func (t *approvalTicket) logApproval(req flow.Request, before int64) error {
-	c, err := t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
+func (t *approvalTicket) logApproval(req flow.Request, before int64) (*ent.HcmCommand, error) {
+	c, err := t.approvalCommandRow(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = t.docketParticipation(c); err != nil {
-		return err
+		return nil, err
 	}
 	// 核准必须能在同一命令下查到参与记录才可冻结。
 	if err = t.freezePair(c); err != nil {
-		return err
+		return nil, err
 	}
 	_, err = t.log(c, caseRef(t.record.ID), workLog{Revision: t.Value.Number, Before: before, After: t.Value.Version, Receipt: t.Value.State, ReasonDigest: orgDigest(t.Value.Reason)})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return t.finishDocket(c)
+	if err = t.expireDateVisit(c); err != nil {
+		return nil, err
+	}
+	return c, t.finishDocket(c)
+}
+
+// approvalCommandRow 改期子单沿用入口先登记的原单受理号，普通审批仍新记命令。
+func (t *approvalTicket) approvalCommandRow(req flow.Request) (*ent.HcmCommand, error) {
+	if t.sourceKind() == "ENTRY_DATE" && req.ActionCode == "PER_RESCHEDULE" {
+		old, err := t.priorRow(req)
+		if err != nil && !ent.IsNotFound(err) {
+			return nil, err
+		}
+		if old != nil {
+			return old, nil
+		}
+	}
+	return t.workSession.record(req, fmt.Sprint(t.row.ID), "COMPLETED")
 }
 
 // previewReceipt 只投影批准范围内的字段。

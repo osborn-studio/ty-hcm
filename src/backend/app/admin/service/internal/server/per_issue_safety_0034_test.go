@@ -4,11 +4,19 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/accounts"
+	"go-wind-admin/app/admin/service/internal/adminchange"
+	"go-wind-admin/app/admin/service/internal/allocation"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
@@ -18,6 +26,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 )
 
@@ -82,6 +93,171 @@ func captureIssueSeal23(x *formal0037, sealed *directory.EntryIssuePlan) func(co
 		terms := service.IssuedTerms{Offer: plan.Offer, Proxy: service.ProxyReason{Kind: plan.Proxy.Kind, Detail: plan.Proxy.Detail}}
 		return terms.Seal(x.store, plan.Issue)(ctx, tx, id)
 	}
+}
+
+// TestPER0034IssueConcurrentOwner 企业锁前真实新增本人绑定会触发重取并采用锁内新账号。
+func TestPER0034IssueConcurrentOwner(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	key := seedRegistration23(t, x)
+	in := issueProto23(x, issueInput23{Key: key, Login: x.person.Login, Name: x.person.Name, Company: "co1", Position: "post1"})
+	race := newConcurrentOwner23(x)
+	// 第二次控制行读取即企业排他锁，前置提交改变锁内账号集合。
+	x.db.Client.HcmTenantGuard.Intercept(race.interceptor())
+	var sealed directory.EntryIssuePlan
+	seal := captureIssueSeal23(x, &sealed)
+	id, err := x.maker.RegisterEntry(x.ctx, directory.EntryRegistrationCommand{Request: in, IssueSeal: seal})
+	ensure(t, err)
+	require.NotZero(t, id)
+	// 两轮尝试均采用新事实，不得新开首次计划中的待激活账号。
+	require.Equal(t, int32(1), race.changed.Load())
+	require.GreaterOrEqual(t, race.queries.Load(), int32(3))
+	access := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(id)).OnlyX(x.ctx)
+	require.Equal(t, race.userID, access.UserID)
+	require.Equal(t, uint32(race.userID), sealed.Issue.Registration.Owner.User)
+	require.Zero(t, x.db.Client.User.Query().Where(user.Username(x.person.Login)).CountX(x.ctx))
+}
+
+// ownerRace23 保存锁前并发变更及控制行查询计数。
+type ownerRace23 struct {
+	// db 是本次隔离测试客户端。
+	db *ent.Client
+	// book 是新本人档案的来源账套。
+	book int64
+	// subject 是已核登记的原主体键。
+	subject string
+	// name 是新本人档案的展示名。
+	name string
+	// userID 是已有但尚未绑定本人的平台账号。
+	userID int64
+	// queries 统计计划和企业锁读取次数。
+	queries atomic.Int32
+	// changed 确保真实并发提交只发生一次。
+	changed atomic.Int32
+}
+
+// newConcurrentOwner23 预备一个未绑定人员的有效平台账号。
+func newConcurrentOwner23(x *formal0037) *ownerRace23 {
+	db, ctx := x.db.Client, x.ctx
+	u := db.User.Create().SetTenantID(1).SetUsername("owner-" + rand.Text()).SetRealname("并发保留人").SetStatus(user.StatusNormal).SaveX(ctx)
+	db.Membership.Create().SetTenantID(1).SetUserID(u.ID).SetIsPrimary(true).SetStatus("ACTIVE").SaveX(ctx)
+	db.HcmAccountEpoch.Create().SetID(int64(u.ID)).SaveX(ctx)
+	return &ownerRace23{db: db, book: x.book.ID, subject: x.person.Subject, name: x.person.Name, userID: int64(u.ID)}
+}
+
+// interceptor 在首次计划之后、企业排他锁之前提交另一笔真实事务。
+func (r *ownerRace23) interceptor() ent.Interceptor {
+	return ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			if r.queries.Add(1) == 2 {
+				if err := r.createOwner(ctx); err != nil {
+					return nil, err
+				}
+				r.changed.Add(1)
+			}
+			return next.Query(ctx, q)
+		})
+	})
+}
+
+// createOwner 用独立事务提交 ACTIVE 本人和唯一有效绑定。
+func (r *ownerRace23) createOwner(ctx context.Context) error {
+	tx, err := r.db.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(r.book).SetRevisionID(1).
+		SetPersonKey(r.subject).SetPersonNo("P1099").SetDisplayName(r.name).SetProofRef("concurrent").SetState("ACTIVE").Save(ctx)
+	if err != nil {
+		return err
+	}
+	// 绑定使用锁前已存在的账号，第二次计划必须发现它。
+	_, err = tx.HcmPersonBinding.Create().SetUserID(r.userID).SetPersonKey(r.subject).
+		SetBoundAt(time.Now().Add(-time.Hour)).SetEvidenceRef("concurrent").Save(ctx)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// sourceRule23 保存一份合成来源规则的类别、键和正文。
+type sourceRule23 struct {
+	kind string // 政策类别
+	key  string // 来源规则键
+	spec object // 核准正文
+}
+
+// confirmDraftPolicy23 按数据库核准约束保存一份长期有效的合成来源规则。
+func confirmDraftPolicy23(t *testing.T, x *formal0037, rule sourceRule23) {
+	t.Helper()
+	specRaw, digest := digestSpec(t, rule.spec)
+	maker := x.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.maker.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(x.ctx)
+	checker := x.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.checkerHR.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(x.ctx)
+	row := x.db.Client.HcmPerPolicy.Create().SetTenantID(1).SetKind(rule.kind).SetPolicyKey(rule.key).SetRevisionNo(1).
+		SetValidFrom(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)).SetApprovalRef("draft-source").SetSpec(specRaw).SetDigest(digest).
+		SetState("REQUESTED").SetMakerBindingID(maker.ID).SaveX(x.ctx)
+	x.db.Client.HcmPerPolicy.UpdateOne(row).SetState("CONFIRMED").SetCheckerBindingID(checker.ID).SetDecisionAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+}
+
+// sourceForDraft23 用正式双人配置发布草稿来源及其实际文件。
+func sourceForDraft23(t *testing.T, x *formal0037) {
+	t.Helper()
+	raw, sum := digestSpec(t, sourceRow())
+	ensure(t, os.WriteFile(filepath.Join(x.dir, sum+".json"), raw, 0600))
+	confirmDraftPolicy23(t, x, sourceRule23{"MATCH", "draft-match", object{"domain": "ext", "company": "co1", "verifiedType": "test"}})
+	spec := object{"owner": "checker", "tracking": rand.Text(), "bookId": fmt.Sprint(x.book.ID), "store": "4001", "company": "co1",
+		"fileDigest": sum, "domain": "ext", "matchRule": "draft-match", "numberRule": "person-no-1"}
+	confirmDraftPolicy23(t, x, sourceRule23{"APPROVAL", "row-a", spec})
+}
+
+// restartDraft23 按当前旧入口配置重建平台和人员 HTTP，并保留正式材料仓储。
+func restartDraft23(t *testing.T, x *formal0037) {
+	t.Helper()
+	auth := identity.New(x.db.Client, x.key)
+	r := roles.New(x.db.Client)
+	svc := service.NewPlatform(auth, r, accounts.New(r, auth), service.Management{Directory: directory.NewWithMode(x.db.Client, auth, directory.BooksMode),
+		Allocations: allocation.New(x.db.Client, r), Authority: adminchange.New(r)})
+	x.platform, x.http = svc, server.NewHTTP(svc)
+	x.reader = perLoginHTTP(t, x.fixture, x.reader.login)
+	x.reader.http = server.NewPersonnelHTTP(x.reader.platform, x.db.Client, x.keys)
+}
+
+// savedDraft23 用旧保存入口生成真实首稿，再恢复正式禁用配置。
+func savedDraft23(t *testing.T, x *formal0037) object {
+	t.Helper()
+	sourceForDraft23(t, x)
+	q := draftCreate()
+	q["updateMask"] = "staffNo,arrivalDate,employerKey,relation,worksiteKey,positionKey,payGroup,quotaKey,occupancyKey"
+	q["data"] = object{"staffNo": "0007", "arrivalDate": x.day, "employerKey": "co1", "relation": "FULL_TIME", "worksiteKey": "S1",
+		"positionKey": "post1", "payGroup": "pay2", "quotaKey": "quota1", "occupancyKey": "occ1"}
+	t.Setenv(legacySwitch18, "")
+	restartDraft23(t, x)
+	saved := x.reader.call(t, draftPath+"create", q, 200)
+	t.Setenv(legacySwitch18, "1")
+	restartDraft23(t, x)
+	return saved
+}
+
+// TestPER0034IssueSavedDraftHTTP 已保存草稿从 HTTP 发单并按原请求号重放，只产生一份结果。
+func TestPER0034IssueSavedDraftHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	saved := savedDraft23(t, x)
+	in := issueBody23("reg-"+rand.Text(), x.person.Login, x.person.Name, x.day)
+	in["terms"].(object)["supervisor"] = x.supervisor
+	in["draft"] = object{"sourceKey": "row-a", "sourceVersion": "1", "objectId": "a", "revisionId": saved["revisionId"],
+		"revisionNo": saved["revisionNo"], "expectedVersion": saved["version"]}
+	before := x.db.Client.User.Query().CountX(x.ctx)
+	got := x.reader.call(t, issuePath, in, 200)
+	require.Equal(t, "FILL", got["state"])
+	// 重放回执相同，且本单只留一套命令、办理稿和入口。
+	require.Equal(t, got, x.reader.call(t, issuePath, in, 200))
+	require.Equal(t, before+1, x.db.Client.User.Query().CountX(x.ctx))
+	require.Equal(t, 1, x.db.Client.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ENTRY_ISSUE")).CountX(x.ctx))
+	caseID := int64Must23(t, got["caseId"])
+	require.Equal(t, 1, x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(caseID)).CountX(x.ctx))
+	require.Equal(t, 1, x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(caseID)).CountX(x.ctx))
 }
 
 // TestPER0034IssueDigestBinding 已核登记的登录名和姓名必须与请求一致，否则整笔拒绝。

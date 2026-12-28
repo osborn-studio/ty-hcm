@@ -3,132 +3,23 @@ package admin.service.v1;
 option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
 
 import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_self.proto";
 
 // 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
 service PersonnelSelf {
-  rpc ReadMyEntry(MyEntryViewQuery) returns (MyEntryView) {
+  rpc ReadMyEntry(hcm.service.v1.MyEntryViewQuery) returns (hcm.service.v1.MyEntryView) {
     option (google.api.http) = { post: "/admin/v1/my-entry/read" body: "*" };
   }
-  rpc SaveMyEntry(MyEntryChange) returns (MyEntryReceipt) {
+  rpc SaveMyEntry(hcm.service.v1.MyEntryChange) returns (hcm.service.v1.MyEntryReceipt) {
     option (google.api.http) = { post: "/admin/v1/my-entry/save" body: "*" };
   }
-  rpc DeclareMyEntry(MyEntryChange) returns (MyEntryReceipt) {
+  rpc DeclareMyEntry(hcm.service.v1.MyEntryChange) returns (hcm.service.v1.MyEntryReceipt) {
     option (google.api.http) = { post: "/admin/v1/my-entry/declare" body: "*" };
   }
-  rpc UploadMyEntryPhoto(MyEntryUpload) returns (MyEntryUploadReply) {
+  rpc UploadMyEntryPhoto(hcm.service.v1.MyEntryUpload) returns (hcm.service.v1.MyEntryUploadReply) {
     option (google.api.http) = { post: "/admin/v1/my-entry/photo" body: "*" };
   }
-  rpc AnswerMyEntry(MyEntryAnswer) returns (MyEntryAnswerReply) {
+  rpc AnswerMyEntry(hcm.service.v1.MyEntryAnswer) returns (hcm.service.v1.MyEntryAnswerReply) {
     option (google.api.http) = { post: "/admin/v1/my-entry/answer" body: "*" };
   }
-}
-
-// MyEntryViewQuery 只接受本人当前单据号。
-message MyEntryViewQuery {
-  int64 case_id = 1;
-}
-
-// MyEntryOffer 只含本人可读的用工安排。
-message MyEntryOffer {
-  string company = 1;
-  int64 store = 2;
-  string position = 3;
-  string department = 4;
-  string worksite = 5;
-  string supervisor = 6;
-  string employment = 7;
-  string start = 8;
-  string previous_start = 9;
-  string probation_end = 10;
-  bool no_probation = 11;
-  string amount = 12;
-  string currency = 13;
-  string unit = 14;
-}
-
-// MyEntryView 当前本人可见内容及后续动作。
-message MyEntryView {
-  int64 case_id = 1;
-  int64 revision = 2;
-  int64 version = 3;
-  int64 epoch = 4;
-  string stage = 5;
-  string message = 6;
-  string next = 7;
-  repeated string actions = 8;
-  string staff = 9;
-  MyEntryOffer offer = 10;
-  repeated string allowed = 11;
-  map<string, string> values = 12;
-  map<string, string> reasons = 13;
-  map<string, int64> confirm = 14;
-}
-
-// MyEntryChange 一次保存或带真实性声明的提交。
-message MyEntryChange {
-  int64 case_id = 1;
-  string request_id = 2;
-  int64 revision = 3;
-  int64 version = 4;
-  int64 epoch = 5;
-  string action = 6;
-  repeated string mask = 7;
-  map<string, string> values = 8;
-  map<string, int64> confirm = 9;
-  bool truth = 10;
-}
-
-// MyEntryReceipt 同一请求号只返回本单已提交版本。
-message MyEntryReceipt {
-  int64 case_id = 1;
-  int64 version = 2;
-  string stage = 3;
-}
-
-// MyEntryUpload 声明、分块与合件共用同一上传意图。
-message MyEntryUpload {
-  int64 case_id = 1;
-  string request_id = 2;
-  int64 revision = 3;
-  int64 version = 4;
-  int64 epoch = 5;
-  string phase = 6;
-  string category = 7;
-  int64 edition = 8;
-  int32 sequence = 9;
-  string extension = 10;
-  int64 size = 11;
-  string digest = 12;
-  int32 ordinal = 13;
-  bytes content = 14;
-  string part_digest = 15;
-}
-
-// MyEntryUploadReply 只返回进度和合件后的原件定位。
-message MyEntryUploadReply {
-  int64 upload_id = 1;
-  int64 command_id = 2;
-  int32 received = 3;
-  string state = 4;
-  int64 asset_id = 5;
-  int64 asset_edition = 6;
-}
-
-// MyEntryAnswer 本人确认或逐项报错。
-message MyEntryAnswer {
-  int64 case_id = 1;
-  string request_id = 2;
-  int64 revision = 3;
-  int64 version = 4;
-  int64 epoch = 5;
-  string action = 6;
-  repeated string fields = 7;
-  string reason = 8;
-}
-
-// MyEntryAnswerReply 只返回本单版本与处理状态。
-message MyEntryAnswerReply {
-  int64 case_id = 1;
-  int64 version = 2;
-  string state = 3;
 }

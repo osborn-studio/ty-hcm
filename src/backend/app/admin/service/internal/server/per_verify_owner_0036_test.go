@@ -96,3 +96,57 @@ func TestPER0036VerifyModernOnly(t *testing.T) {
 	db.HcmPerReview.Update().Where(hcmperreview.ObjectKey("identity.expiry")).ClearPhotoState().ExecX(v.ctx)
 	v.reader.call(t, approvalPath+"preview", q, 409)
 }
+
+// TestPER0036VerifyOwnerRebind 核验后同人换绑且未接手，旧绑定下的结论不能送审也不能批准。
+func TestPER0036VerifyOwnerRebind(t *testing.T) {
+	for _, step := range []string{"before-submit", "after-submit"} {
+		t.Run(step, func(t *testing.T) { rebindStep36(t, step) })
+	}
+}
+
+// rebindStep36 核验齐全后按步骤换绑，送审前和送审后各自验证。
+func rebindStep36(t *testing.T, step string) {
+	t.Helper()
+	v := fullIntake36(t)
+	verifyAllItems36(t, v)
+	clearOffer36(t, v)
+	var sent object
+	if step == "after-submit" {
+		sent = approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	}
+	// 与真实换绑一致：结束旧绑定段、为同一账号同一自然人建新段，原单不接手。
+	rebindExportReader(t, v.approvalEnv)
+	d := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID)
+	if step == "before-submit" {
+		rebindBeforeSubmit36(t, v, d)
+		return
+	}
+	rebindAfterSubmit36(t, v, sent, d)
+}
+
+// rebindBeforeSubmit36 换绑后原会话失效，经办本人已不能送审；闸门本身另行直接复核。
+func rebindBeforeSubmit36(t *testing.T, v *intake0035, d *ent.HcmPerDocket) {
+	t.Helper()
+	v.reader.call(t, approvalPath+"preview", approvalAction(v.draft, "SUBMIT"), 401)
+	assertRebindGate36(t, v, d)
+}
+
+// rebindAfterSubmit36 结论不是现行绑定作出的，审批池不发放带原件的批准资格，阶段不得推进。
+func rebindAfterSubmit36(t *testing.T, v *intake0035, sent object, d *ent.HcmPerDocket) {
+	t.Helper()
+	v.checker.call(t, approvalPath+"preview", approvalAction(sent, "APPROVE"), 403)
+	assertRebindGate36(t, v, d)
+	if after := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID); after.Stage != d.Stage {
+		t.Fatal("换绑后未重新核验仍被批准")
+	}
+}
+
+// assertRebindGate36 闸门本身必须因原单记录的经办绑定已结束而判未核齐。
+func assertRebindGate36(t *testing.T, v *intake0035, d *ent.HcmPerDocket) {
+	t.Helper()
+	q := data.EntryReviews{Store: v.store, Tenant: d.TenantID, Book: d.BookID, Complete: map[int64]bool{d.RevisionID: true}}
+	ensure(t, roles.AttemptTransaction(v.ctx, v.db.Client, func(tx *ent.Tx) error { return q.Require(v.ctx, tx) }).Err)
+	if q.Complete[d.RevisionID] {
+		t.Fatal("换绑后闸门仍按旧绑定结论放行")
+	}
+}

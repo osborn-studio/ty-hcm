@@ -191,9 +191,9 @@ func (x *formal0037) activateProxy0036(t *testing.T, v *intake0035) *fixture {
 	a := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.CaseID(v.d.CaseID)).OnlyX(x.ctx)
 	user := x.db.Client.User.GetX(x.ctx, uint32(a.UserID))
 	require.NotEqual(t, uint32(a.MemberID), v.store.Session.MembershipID)
-	ticket := issue24(t, x.fixture, user.ID, rand.Text())
+	no, token := issue24(t, x.fixture, user.ID, rand.Text())
 	password := newAccountInput(t, x.fixture)["password"].(string)
-	x.call(t, activationConsumePath, object{"issueNo": ticket.no, "token": ticket.token, "password": password, "requestId": rand.Text()}, 200)
+	x.call(t, activationConsumePath, object{"issueNo": no, "token": token, "password": password, "requestId": rand.Text()}, 200)
 	x.logins = map[string]string{v.d.SubjectKey: password}
 	return perLoginHTTP(t, x.fixture, object{"username": *user.Username, "password": password, "grant_type": "password"})
 }

@@ -49,6 +49,13 @@ func validSize(w, h int) bool {
 	return w > 0 && h > 0 && w <= 8192 && h <= 8192 && w*h <= 12000000
 }
 
+// Ready 启动装配复用私有目录与套接字核对，未就绪时由调用方停用本机识别。
+func Ready(dir string) bool {
+	// 只检查部署方给定的私有目录和本机套接字，不建立连接或读取模型。
+	_, err := endpoint(dir)
+	return err == nil
+}
+
 // endpoint 目录只能由部署方指定。拒绝抽象命名空间、符号链接与共享可写目录。
 func endpoint(dir string) (string, error) {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {

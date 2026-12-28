@@ -77,6 +77,7 @@ func (b RosterBasis) restrict(rows []DailyAssignment, versions perstore.FieldVer
 
 // visible 只接名册与获准导出的列，姓名和正式工号同一授权。待入职没有正式工号。
 func (r DailyAssignment) visible(m per.FieldMatrix) (per.DailyWork, bool) {
+	r = r.entryReadState()
 	a, q, w := per.FieldAccess{Subject: r.Work.Root}, r.Request, r.Work
 	if !r.stage() {
 		return per.DailyWork{}, false
@@ -114,10 +115,34 @@ func (r DailyAssignment) columns(a per.FieldAccess, m per.FieldMatrix) map[strin
 func (r DailyAssignment) stage() bool {
 	q, w := r.Request, r.Work
 	if w.Kind == "ENTRY" {
-		return w.Valid && w.Submitted && (q.State == "APPROVING" || q.State == "PENDING_ARRIVAL")
+		return w.Valid && w.Submitted && (q.State == "APPROVING" || q.State == "ARRIVAL" || q.State == "PENDING_ARRIVAL")
 	}
 	if w.LastDay != "" && w.LastDay < q.Date {
 		return w.Confirmed && q.State == "EXIT"
 	}
 	return q.State == "ACTIVE"
+}
+
+// entryReadState 名册等待到岗的进度名在资料目录中对应 ARRIVAL。
+// 只映射待到岗行及相同状态的授权，保留原拒绝项和其余状态。
+func (r DailyAssignment) entryReadState() DailyAssignment {
+	if r.Work.Kind != "ENTRY" || r.Request.State != "PENDING_ARRIVAL" {
+		return r
+	}
+	r.Request.State = "ARRIVAL"
+	r.Grants = slices.Clone(r.Grants)
+	for i, g := range r.Grants {
+		if !slices.Contains(g.State, "PENDING_ARRIVAL") {
+			continue
+		}
+		// 同一授权可能在其他行继续使用，不能改动原片。
+		states := slices.Clone(g.State)
+		for n, key := range states {
+			if key == "PENDING_ARRIVAL" {
+				states[n] = "ARRIVAL"
+			}
+		}
+		r.Grants[i].State = states
+	}
+	return r
 }

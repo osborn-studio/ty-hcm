@@ -23,6 +23,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -197,7 +198,7 @@ func selfSavePhone0035(t *testing.T, v *intake0035, f *fixture) {
 // selfUploadFlow0035 上传证件和银行卡原件，替换证件递增版号。
 func selfUploadFlow0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	t.Helper()
-	_ = x
+	assertAtomicAttach0035(t, x)
 	base := v.selfPhoto0037(t, f, "ID_BOTH")
 	// 合件响应丢失后同请求重试只回读原归单结果，不再换版。
 	before := v.db.Client.HcmPerDocket.GetX(v.ctx, v.d.ID).Version
@@ -265,10 +266,12 @@ func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
 	f := x.activateProxy0036(t, v)
-	selfProxyView0035(t, x, v.selfRead0037(t, f))
-	selfProxyConfirm0035(t, v, f)
-	selfProxyEdit0035(t, x, v, f)
+	view := v.selfRead0037(t, f)
+	selfProxyView0035(t, x, view)
+	selfProxyConfirm0035(t, v, f, view)
+	prior := selfProxyEdit0035(t, x, v, f)
 	selfProxyDispute0035(t, v, f)
+	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", prior, 200)["state"])
 }
 
 // selfProxyView0035 本人经入口看到代录内容和本人动作。
@@ -284,11 +287,10 @@ func selfProxyView0035(t *testing.T, x *formal0037, view object) {
 }
 
 // selfProxyConfirm0035 确认与重试只追加一份证据。
-func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
+func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture, view object) {
 	t.Helper()
-	confirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
-	confirmed := f.call(t, "my-entry/answer", confirm, 200)
-	require.Equal(t, "", confirmed["state"])
+	confirm, confirmed := confirmMyEntry(t, f, view)
+	require.Equal(t, confirmed["version"], v.selfRead0037(t, f)["version"])
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
 	retry := f.call(t, "my-entry/answer", confirm, 200)
 	require.Equal(t, confirmed["version"], retry["version"])
@@ -297,7 +299,7 @@ func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
 }
 
 // selfProxyEdit0035 经办再改银行名称后旧确认作废，本人重读新值并重新确认。
-func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) object {
 	t.Helper()
 	// 用正式代录入口修改整卡。
 	x.person.Bank = "示例银行新城支行"
@@ -308,6 +310,7 @@ func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	reconfirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
 	f.call(t, "my-entry/answer", reconfirm, 200)
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
+	return reconfirm
 }
 
 // selfProxyDispute0035 点有误须写明原因并选择项目，原因只以密文引用落账。
@@ -460,7 +463,7 @@ func selfProfileReconfirm0035(t *testing.T, v *intake0035, f *fixture, view obje
 	v.readDraft0037(t)
 }
 
-// selfProfileSubmit0035 完整核验后送审进入审批在审。
+// selfProfileSubmit0035 十项核验后送审进入审批在审。
 func selfProfileSubmit0035(t *testing.T, v *intake0035, f *fixture) {
 	t.Helper()
 	v.verifyAllEntries37(t)
@@ -573,11 +576,56 @@ func selfModeRegistered0035(t *testing.T, f *fixture, path string) bool {
 // selfModeSession0035 选账入口必须按专用会话拒绝空令牌与伪造令牌。
 func selfModeSession0035(t *testing.T, f *fixture) {
 	t.Helper()
-	// 会话校验先于资料服务装配，缺令牌同样要求重新登录。
-	f.platform.Materials = func(int64) data.SecretRepo { return data.SecretRepo{} }
+	// 会话校验在正式材料入口仍须先于资料读取。
+	f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keysFormal0037(t, "ID", "REASON"))
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
 	f.token = "forged"
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
+}
+
+// TestPER0035DeclareChanges 最后一次改值可以和声明一起送交，旧回执不重复签署。
+func TestPER0035DeclareChanges(t *testing.T) {
+	t.Helper()
+	x := startFormal0037(t)
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	v, f := x.selfOpen0035(t, x.register0037(t))
+	v.selfSave0037(t, f, x.person.details0037())
+	v.selfPhoto0037(t, f, "ID_BOTH")
+	v.selfPhoto0037(t, f, "BANK_CARD")
+	// 仅替换一项，签署证据必须取自最终表单。
+	phone := "+8613900000058"
+	body := v.selfBody0037(t, map[string]string{"phone": phone})
+	body["truth"] = true
+	reply := f.call(t, "my-entry/declare", body, 200)
+	require.Equal(t, "VERIFY", reply["stage"])
+	require.Equal(t, phone, v.selfRead0037(t, f)["values"].(object)["phone"])
+	require.Equal(t, reply, f.call(t, "my-entry/declare", body, 200))
+	require.Equal(t, 1, v.selfEvidenceCount(t, "ENTRY_TRUTH"))
+	v.refresh0037(t)
+	proof := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_TRUTH")).OnlyX(v.ctx)
+	require.Equal(t, v.d.BasisDigest, proof.Digest)
+}
+
+// assertAtomicAttach0035 模拟归单已提交后客户端中断，禁止依靠第二个事务回填回执。
+func assertAtomicAttach0035(t *testing.T, x *formal0037) {
+	t.Helper()
+	x.db.Client.HcmCommand.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, mu ent.Mutation) (ent.Value, error) {
+			m := mu.(*ent.HcmCommandMutation)
+			ref, _ := m.ResultRef()
+			if id, ok := m.ID(); ok && strings.HasPrefix(ref, "asset:") {
+				// 独立连接不得先观察到已归单却没有回执的尝试。
+				row, err := x.db.Client.HcmPerUpload.Get(x.ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				if row.State == "ATTACHED" {
+					return nil, context.Canceled
+				}
+			}
+			return next.Mutate(ctx, mu)
+		})
+	})
 }
 
 // TestPER0035SharedDisputeHTTP 换版后本人可报有误，未处理不得通过重认送交。

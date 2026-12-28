@@ -5,12 +5,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+
 	"fmt"
 	"strconv"
 	"testing"
 
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -23,9 +22,7 @@ const selfRead0037Path = "my-entry/read"
 func (x *formal0037) selfOpen0035(t *testing.T, d *ent.HcmPerDocket) (*intake0035, *fixture) {
 	t.Helper()
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	v := &intake0035{originals21: o, ctx: x.ctx}
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	s := x.session0037(t, v)
 	return v, x.selfLogin0037(t, v, s)
 }
@@ -99,7 +96,12 @@ func (v *intake0035) selfBody0037(t *testing.T, values map[string]string) object
 // selfPhoto0037 按声明、分块、合件三步上传，块大小沿用正式限制，返回原上传定位供重试。
 func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) object {
 	t.Helper()
-	raw := draftImage(t)
+	return v.selfPhotoBytes37(t, f, kind, draftImage(t))
+}
+
+// selfPhotoBytes37 实际上传的每一面均需与审批人所见字节一致。
+func (v *intake0035) selfPhotoBytes37(t *testing.T, f *fixture, kind string, raw []byte) object {
+	t.Helper()
 	v.refresh0037(t)
 	base := v.selfPhotoBase0035(t, kind, raw)
 	got := f.call(t, "my-entry/photo", selfPhase0037(base, "BEGIN"), 200)
@@ -107,7 +109,7 @@ func (v *intake0035) selfPhoto0037(t *testing.T, f *fixture, kind string) object
 		t.Fatalf("未受理上传：%v", got)
 	}
 	// 每块单独摘要并沿用同一请求号与页面版本。
-	v.selfPhotoParts0037(t, f, base, raw)
+	selfPhotoParts0037(t, f, base, raw)
 	done := f.call(t, "my-entry/photo", selfPhase0037(base, "ATTACH"), 200)
 	if done["assetId"] == nil || done["assetId"] == "0" {
 		t.Fatalf("未归单：%v", done)
@@ -126,11 +128,11 @@ func (v *intake0035) selfPhotoBase0035(t *testing.T, kind string, raw []byte) ob
 	return object{"caseId": strconv.FormatInt(v.d.CaseID, 10), "requestId": rand.Text(),
 		"revision": strconv.FormatInt(v.d.RevisionID, 10), "version": strconv.FormatInt(v.d.Version, 10),
 		"epoch": strconv.FormatInt(v.d.FillEpoch, 10), "category": kind, "sequence": 1, "extension": "png",
-		"edition": v.selfEdition0037(t, kind), "size": strconv.Itoa(len(raw)), "digest": fmt.Sprintf("%x", sha256.Sum256(raw))}
+		"size": strconv.Itoa(len(raw)), "digest": fmt.Sprintf("%x", sha256.Sum256(raw))}
 }
 
 // selfPhotoParts0037 按正式块大小逐块上传，末块只取剩余长度。
-func (v *intake0035) selfPhotoParts0037(t *testing.T, f *fixture, base object, raw []byte) {
+func selfPhotoParts0037(t *testing.T, f *fixture, base object, raw []byte) {
 	t.Helper()
 	rest := raw
 	for i := 1; len(rest) > 0; i++ {
@@ -152,22 +154,6 @@ func selfPhase0037(base object, phase string) object {
 	}
 	q["phase"] = phase
 	return q
-}
-
-// selfEdition0037 从当前原单读取下一版，替换照片必须递增而不能重发旧版。
-func (v *intake0035) selfEdition0037(t *testing.T, kind string) string {
-	t.Helper()
-	var c data.FormContent
-	ensure(t, json.Unmarshal(v.d.Form, &c))
-	if kind == "BANK_CARD" {
-		return strconv.FormatInt(c.Card.Edition+1, 10)
-	}
-	for _, file := range c.Originals.Files {
-		if file.Category == kind {
-			return strconv.FormatInt(file.Edition+1, 10)
-		}
-	}
-	return "1"
 }
 
 // refresh0037 每步后只按库内当前版本继续。

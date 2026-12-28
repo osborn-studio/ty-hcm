@@ -44,7 +44,8 @@ func (a SelfAccess) LegacyImportReceipt(ctx context.Context, q *api.PersonnelImp
 
 // restrictLegacy 新任务有本账当版原单和候选池，旧指派即使补充了历史登记也不转为池。
 func (w Workflow) restrictLegacy(t *approvalTicket, action string) bool {
-	return w.LegacyClosing != nil && t.pool == nil && !w.LegacyClosing(action)
+	// 资料更正使用新独立原单，不进入旧关闭入口。
+	return t.body.Profile == nil && w.LegacyClosing != nil && t.pool == nil && !w.LegacyClosing(action)
 }
 
 // legacyActor 在已锁定的原单上复查原绑定和独立授权。未送审的原稿无需重新选规则。

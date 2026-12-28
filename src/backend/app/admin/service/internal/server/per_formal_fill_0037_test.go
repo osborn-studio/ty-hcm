@@ -51,14 +51,14 @@ func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 	t.Helper()
 	v, f := x.selfOpen0035(t, d)
 	t.Log("本人独立登录")
-	v.selfRead0037(t, f)
-	x.selfBegin0037(t, v, f)
+	view := v.selfRead0037(t, f)
+	x.selfBegin0037(t, v, f, view)
 	t.Log("资料密封")
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	v.selfPhoto0037(t, f, "BANK_CARD")
 	t.Log("完成原件归单")
 	// 声明前再读当前页，补交与重认项随声明一并提交。
-	view := v.selfRead0037(t, f)
+	view = v.selfRead0037(t, f)
 	v.selfDeclare0037(t, f, view)
 	t.Log("本人声明送审")
 	v.readDraft0037(t)
@@ -66,11 +66,12 @@ func (x *formal0037) fill0037(t *testing.T, d *ent.HcmPerDocket) *intake0035 {
 }
 
 // selfBegin0037 首次填写提交资料，已有在职共用资料时只确认只读拒绝改写。
-func (x *formal0037) selfBegin0037(t *testing.T, v *intake0035, f *fixture) {
+func (x *formal0037) selfBegin0037(t *testing.T, v *intake0035, f *fixture, view object) {
 	t.Helper()
 	if x.person.Existing != 0 {
 		// 共用资料只读，借暂存改写他人现版必须被拒绝。
 		values := x.person.details0037()
+		checkSharedFields0037(t, view, values)
 		values["name"] = "借用改写姓名"
 		f.call(t, "my-entry/save", v.selfBody0037(t, values), 409)
 		return
@@ -88,13 +89,13 @@ func (v *intake0035) readDraft0037(t *testing.T) {
 	v.draft = object{"caseId": fmt.Sprint(v.d.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "version": fmt.Sprint(r.Version)}
 }
 
-// approve0037 旧来源关闭后，七项核实、展示原件和批准缺一不可。
+// approve0037 旧来源关闭后，十项核实、展示原件和批准缺一不可。
 func (x *formal0037) approve0037(t *testing.T, d *ent.HcmPerDocket) (*intake0035, object) {
 	t.Helper()
 	v := x.fill0037(t, d)
 	t.Log("本人已激活、密封、上传和签署")
 	v.verifyAllEntries37(t)
-	t.Log("七项核验完成")
+	t.Log("十项核验完成")
 	x.checker.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	v.view(t, v.checker, sent)

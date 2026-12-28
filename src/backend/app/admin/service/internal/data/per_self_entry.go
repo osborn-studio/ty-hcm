@@ -218,11 +218,19 @@ func (r *selfValueRead) shared(keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
+	if r.entry.Form.Content.Retake && !r.entry.Form.shared {
+		return r.priorValues(keys)
+	}
 	rows, err := r.entry.sharedRows(r.ctx, r.tx)
 	if err != nil {
 		return err
 	}
 	read := selfSharedRead{entry: r.entry, ctx: r.ctx, tx: r.tx, store: r.store, rows: rows}
+	return r.readShared(keys, read)
+}
+
+// readShared 只将当前原单仍可使用的现值加入本人回读。
+func (r *selfValueRead) readShared(keys []string, read selfSharedRead) error {
 	// 逐项读取与当前档案现值一致的共用字段。
 	for _, key := range keys {
 		text, err := read.text(key)
@@ -665,7 +673,7 @@ type SelfWriteContext struct {
 
 // SaveValues 只密封本次掩码内的改动项，原单版本由同一事务复核。
 func (e SelfEntry) SaveValues(ctx context.Context, w SelfWriteContext, values map[string]string) error {
-	if e.Row.PersonID != nil && e.Form.Content.Revision != 0 {
+	if e.Form.shared || e.Form.NeedsRetake() {
 		// 已转正式档案的单据不再接收普通值改写，只能补交原件。
 		return roles.ErrForbidden
 	}
@@ -686,7 +694,7 @@ func (e SelfEntry) Scope() identity.EntryScope {
 }
 
 // Declare 落本人真实性证据并切步，证据与原单版本同一事务。
-func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[string]int64) error {
+func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[string]int64, values map[string]string) error {
 	session := e.Scope()
 	if session.Binding <= 0 || session.User == 0 || session.Member == 0 {
 		return roles.ErrForbidden
@@ -694,7 +702,23 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 	if err := e.enforcePlan(ctx, w.TX, w.Store); err != nil {
 		return err
 	}
-	proof, err := e.truthProof(ctx, w, session)
+	// 工作截止需先把已确认的资料转为本单合法副本。
+	if e.Form.Content.Retake && e.Form.Content.independentValues() != nil {
+		if len(values) > 0 {
+			return roles.ErrConflict
+		}
+		return e.confirmedCopy(ctx, w, confirm)
+	}
+	if len(values) > 0 {
+		return e.declareChanges(ctx, w, confirm, values)
+	}
+	return e.declareSaved(ctx, w, confirm)
+}
+
+// declareSaved 未随本次签署改值时沿用原单当前依据。
+func (e SelfEntry) declareSaved(ctx context.Context, w SelfWriteContext, confirm map[string]int64) error {
+	session := e.Scope()
+	proof, err := e.truthProof(ctx, w, session, e.Row.BasisDigest)
 	if err != nil {
 		return err
 	}
@@ -704,10 +728,10 @@ func (e SelfEntry) Declare(ctx context.Context, w SelfWriteContext, confirm map[
 }
 
 // truthProof 写入本人真实性证据并返回其编号。
-func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session identity.EntryScope) (int64, error) {
+func (e SelfEntry) truthProof(ctx context.Context, w SelfWriteContext, session identity.EntryScope, digest string) (int64, error) {
 	row, err := w.TX.HcmPerEvidence.Create().SetTenantID(e.Row.TenantID).SetBookID(e.Row.BookID).SetRevisionID(e.Row.RevisionID).
 		SetCommandID(w.Command).SetMemberID(int64(session.Member)).SetBindingID(session.Binding).SetActorKey(e.Row.SubjectKey).
-		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(e.Row.BasisDigest).Save(ctx)
+		SetEventKey("ENTRY_TRUTH").SetEdition(e.Row.Version).SetBasis([]byte(`{"truth":true}`)).SetDigest(digest).Save(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -813,4 +837,35 @@ func (w SelfAnswerWrite) reasonRef(ctx context.Context, e SelfEntry) (int64, err
 		return 0, err
 	}
 	return sealed.ID, nil
+}
+
+// declareChanges 只持久化一次，改值、逐项失效、真实性声明和送交共用最终依据。
+func (e SelfEntry) declareChanges(ctx context.Context, w SelfWriteContext, confirm map[string]int64, values map[string]string) error {
+	if e.Form.shared {
+		return roles.ErrForbidden
+	}
+	w.Store.Session = e.Actor()
+	m := EntryMaterials{Store: w.Store, Command: w.Command, Write: SelfWrite{Session: e.Scope(), Target: e.Form.Target, Store: w.Store, Submit: true, Confirm: confirm, Values: map[string]int64{}}}
+	f, err := m.load(ctx, w.TX)
+	if err != nil {
+		return err
+	}
+	// 仅使用本人本步可改字段，证件与卡仍按整组规则密封。
+	if err = m.sealValues(ctx, w.TX, f, values); err != nil {
+		return err
+	}
+	return e.signChanges(ctx, w, m, f)
+}
+
+// signChanges 将最终改值版本与本人签署绑定。
+func (e SelfEntry) signChanges(ctx context.Context, w SelfWriteContext, m EntryMaterials, f *materialForm) error {
+	next, err := m.updated(f)
+	if err != nil {
+		return err
+	}
+	next.Truth, err = e.truthProof(ctx, w, next.Session, next.Digest)
+	if err != nil {
+		return err
+	}
+	return next.saveForm(ctx, w.TX, f.EntryForm)
 }

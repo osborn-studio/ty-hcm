@@ -88,22 +88,6 @@ func (a pairReader) openField(ctx context.Context, tx *ent.Tx, key string) ([]by
 	return a.store.Keys.verify(row)
 }
 
-// pairScope 两个卡字段共用开户行名下的同一份密文用途，证件按各自用途读取。
-func pairScope(key string) (string, string) {
-	switch key {
-	case "name":
-		return key, "NAME"
-	case "phone":
-		return key, "PHONE"
-	case "identity.number":
-		return key, "ID"
-	case "bank.name", "bank.number":
-		return "bank.name", "CARD"
-	default:
-		return key, "PROFILE"
-	}
-}
-
 // keepPair 未申请变更的字段仅跟随整组引用换版，不能进入本次本人改动清单。
 func (m EntryMaterials) keepPair(f *materialForm, requested map[string]string) {
 	for key, ref := range m.Write.Values {

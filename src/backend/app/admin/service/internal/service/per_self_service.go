@@ -37,19 +37,20 @@ type SelfService struct {
 
 // EntryFacts 仅由本单服务在锁内装配，绝不整包返回。
 type EntryFacts struct {
-	ArrivalState  string             // 由状态端核准的实际报到事实，缺失不推断已到
-	CanRespond    bool               // 本人仍具备确认和报错资格
-	AnswerState   string             // 待核实、待认可或须重开
-	Form          data.EntryForm     // 允许项与资料版本
-	Plan          perstore.EntryPlan // 其他公司在职时只读共用资料
-	Values        map[string]string  `json:"-"` // 本人现值和可用材料票据
-	Reasons       map[int64]string   `json:"-"` // 受控解封的本人逐项原因
-	Offer         per.EntryOffer     `json:"-"` // 核准用工安排
-	Region        string             // 手机属地
-	PreviousStart string             // 改期前日期
-	Staff         string             // 已办理实发工号
-	Proxy         ProxyReason        `json:"-"` // 当前代录原因
-	ProxyStarted  bool               // 本修订已有代录证据
+	Reauthenticate bool               // 旧代次不得继续读取详情。
+	ArrivalState   string             // 由状态端核准的实际报到事实，缺失不推断已到
+	CanRespond     bool               // 本人仍具备确认和报错资格
+	AnswerState    string             // 待核实、待认可或须重开
+	Form           data.EntryForm     // 允许项与资料版本
+	Plan           perstore.EntryPlan // 其他公司在职时只读共用资料
+	Values         map[string]string  `json:"-"` // 本人现值和可用材料票据
+	Reasons        map[int64]string   `json:"-"` // 受控解封的本人逐项原因
+	Offer          per.EntryOffer     `json:"-"` // 核准用工安排
+	Region         string             // 手机属地
+	PreviousStart  string             // 改期前日期
+	Staff          string             // 已办理实发工号
+	Proxy          ProxyReason        `json:"-"` // 当前代录原因
+	ProxyStarted   bool               // 本修订已有代录证据
 }
 
 // SelfInput 已核当前页面的变更和真实性勾选。

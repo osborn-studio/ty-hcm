@@ -75,7 +75,7 @@ func (t *approvalTicket) comparison(ctx context.Context, tx *ent.Tx, j per.Photo
 // recognitionAllowed 非本人操作只认当前经办，代录动作不能核实。
 func (t *approvalTicket) recognitionAllowed(q data.RecognitionAccess) bool {
 	s := docketStep(t.pool.docket)
-	if !slices.Contains([]string{"CLAIM", "PHOTO", "FINISH"}, q.Action) {
+	if !slices.Contains([]string{"CLAIM", "PHOTO", "FINISH", "HINT"}, q.Action) || q.Action == "HINT" && s.action != "verify" {
 		return false
 	}
 	owner, ok := t.currentHandler()

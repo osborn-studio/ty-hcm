@@ -27,16 +27,31 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	if err := t.submitDocket(); err != nil {
 		return err
 	}
-	p := t.body
-	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
-		return ErrInvalid
+	if err := t.approvalInputValid(); err != nil {
+		return err
 	}
-	day, err := time.Parse(time.DateOnly, p.Data.GetArrivalDate())
+	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
 	if err != nil {
 		return ErrInvalid
 	}
 	t.day = day
 	return t.approvalTime(c)
+}
+
+// approvalInputValid 资料更正只核业务日和受控范围，其他表单核查缺项或名额来源。
+func (t *approvalTicket) approvalInputValid() error {
+	p := t.body
+	// 资料更正只接受与冻结业务日一致的受控载荷。
+	if p.Profile != nil {
+		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
+		return ErrInvalid
+	}
+	return nil
 }
 
 // approvalTime 以账套当地的到岗日零点冻结执行时间。
@@ -62,6 +77,9 @@ func (t *approvalTicket) approvalTime(c *flow.Decision) error {
 
 // approvalDigest 核准来源、字段、材料及单位与原经办人共同构成送审依据。
 func (t *approvalTicket) approvalDigest(version int64) (string, error) {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return t.dateDigest(version)
+	}
 	if t.body.History != nil {
 		return t.historyDigest(version)
 	}
@@ -69,10 +87,18 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	if p.Term != nil {
 		return t.termDigest(version)
 	}
+	if p.Profile != nil {
+		return t.profileDigest(version)
+	}
 	if p.Issued != nil {
 		return t.issuedDigest(version)
 	}
 	return t.entryDigest(version)
+}
+
+// profileDigest 资料类别、范围、证据和受控引用共同冻结。
+func (t *approvalTicket) profileDigest(version int64) (string, error) {
+	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, t.body.entryPayload, t.body.Profile), nil
 }
 
 // entryDigest 材料、占用和入职证据共同冻结。

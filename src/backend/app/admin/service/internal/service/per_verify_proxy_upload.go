@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	adminv1 "go-wind-admin/api/gen/go/admin/service/v1"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -43,14 +42,14 @@ func parseProxyUpload(q *api.EntryProxyUploadRequest) (directory.ProxyUploadComm
 	if err != nil {
 		return directory.ProxyUploadCommand{}, roles.ErrInvalid
 	}
-	in := &adminv1.MyEntryUpload{CaseId: target.Case, Revision: target.Revision, Version: target.Version, Epoch: target.Epoch,
+	in := &api.MyEntryUpload{CaseId: target.Case, Revision: target.Revision, Version: target.Version, Epoch: target.Epoch,
 		RequestId: q.GetRequestId(), Phase: q.GetPhase(), Category: q.GetCategory(), Edition: q.GetEdition(),
 		Sequence: q.GetSequence(), Extension: q.GetExtension(), Size: q.GetSize(), Digest: q.GetDigest(),
 		Ordinal: q.GetOrdinal(), Content: q.GetContent(), PartDigest: q.GetPartDigest()}
 	if !selfUploadInput(in) {
 		return directory.ProxyUploadCommand{}, roles.ErrInvalid
 	}
-	return directory.ProxyUploadCommand{Target: target, Request: q.GetRequestId(), Digest: selfUploadDigest(in),
+	return directory.ProxyUploadCommand{Target: target, Request: q.GetRequestId(), Digest: profileDigest(in.CaseId, in.Revision, in.Category, in.Sequence, in.Edition, in.Size, in.Digest),
 		Category: q.GetCategory(), Replay: q.GetPhase() == "ATTACH"}, nil
 }
 

@@ -67,7 +67,12 @@ func NameSourceForReview(ctx context.Context, db *ent.Client, r *ent.HcmPerRevie
 	return selectNameSource(rows)
 }
 
-// selectNameSource 只在已注册类别的原单中选唯一一张，歧义或缺失都拒绝。
+// SelectNameSource 只在已注册类别的原单中选唯一一张，歧义或缺失都拒绝。
+func SelectNameSource(rows []*ent.HcmPerDocket) (NameSource, *ent.HcmPerDocket, error) {
+	return selectNameSource(rows)
+}
+
+// selectNameSource 单行、批量和变更刷新共用相同的注册表和冲突判断。
 func selectNameSource(rows []*ent.HcmPerDocket) (NameSource, *ent.HcmPerDocket, error) {
 	var src NameSource
 	var out *ent.HcmPerDocket
@@ -111,7 +116,7 @@ func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSource
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	if err = markNamePhotos(ctx, tx, in.Docket, cands); err != nil {
+	if err = MarkNamePhotos(ctx, tx, in.Docket, cands); err != nil {
 		return perstore.CandidateSet{}, err
 	}
 	// 本次详情重读企业归并关系，不继承派发时的身份。
@@ -122,9 +127,12 @@ func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSource
 	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Aliases: aliases, Cands: cands, At: in.At})
 }
 
-// markNamePhotos 候选仍有可复制的已办成旧件时，摘要按可核看照片状态冻结。
-func markNamePhotos(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate) error {
-	if d == nil || len(cands) == 0 {
+// MarkNamePhotos 候选仍有可复制的已办成旧件时，摘要按可核看照片状态冻结。
+func MarkNamePhotos(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate) error {
+	if tx == nil || d == nil || d.TenantID <= 0 {
+		return roles.ErrConflict
+	}
+	if len(cands) == 0 {
 		return nil
 	}
 	// 一次取齐候选并装载旧件状态，避免逐人查询。
@@ -168,7 +176,7 @@ func (entryNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceI
 	if state == "NEVER" || state == "PURGED" {
 		return fresh.Files, nil
 	}
-	original, err := k.candidateFile(ctx, tx, v)
+	original, err := k.candidateFiles(ctx, tx, v)
 	if err != nil {
 		return nil, err
 	}

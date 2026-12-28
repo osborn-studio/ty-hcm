@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func (a *takeoverSample) proxyVault0036(t *testing.T) {
 	// 本夹具只补隔离资料依赖，代录和异议仍全部经正式入口完成。
 	vault := &originals21{approvalEnv: a.approvalEnv}
 	keys := keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER")
-	vault.store = data.SecretRepo{DB: a.db.Client, Keys: keys.Tenant(1), Jobs: photoJobs0035()}
+	vault.store = data.SecretRepo{DB: a.db.Client, Keys: keys.Tenant(1), Jobs: server.PersonnelMaterials().Jobs}
 	vault.store.Uses = data.UseGuard{Clock: vault, Scopes: vault.scopes}
 	a.platform.Materials = func(int64) data.SecretRepo { return vault.store }
 }

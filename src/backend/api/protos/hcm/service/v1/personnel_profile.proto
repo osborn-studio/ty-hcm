@@ -1,0 +1,264 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 在职共用资料预取与手机号直接更正。
+service PersonnelProfile {
+  rpc ReadProfileBasis(ProfileBasisRequest) returns (ProfileBasisReply);
+  rpc ChangeProfilePhone(ProfilePhoneRequest) returns (ProfilePhoneReply);
+  // 换工资卡：现行依据、提交、待核列表、退回和核对确认。
+  rpc ReadCardBasis(CardBasisRequest) returns (CardBasisReply);
+  rpc SubmitCard(CardSubmitRequest) returns (CardSubmitReply);
+  rpc ListCardReviews(CardReviewQuery) returns (CardReviewListReply);
+  rpc ReturnCard(CardReturnRequest) returns (CardReturnReply);
+  rpc ConfirmCard(CardConfirmRequest) returns (CardConfirmReply);
+  // 核对人读取原照并登记已展示，确认前必须由本人完成。
+  rpc ReadCardPhoto(CardPhotoRequest) returns (CardPhotoReply);
+  rpc DisplayCardPhoto(CardDisplayRequest) returns (CardDisplayReply);
+  rpc ChangeProfileIdentity(ProfileIdentityRequest) returns (ProfileIdentityReply);
+  rpc ReadProfileCurrent(ProfileCurrentRequest) returns (ProfileCurrentReply);
+}
+
+// 预取只指定当前人员和字段，企业账套从会话取得。
+message ProfileBasisRequest {
+  string person_id = 1;
+  string field = 2;
+}
+
+// 范围摘要包含全部工作、现值版本和当前授权依据。
+message ProfileBasisReply {
+  string person_id = 1;
+  string field = 2;
+  string basis = 3;
+}
+
+// 手机号请求只允许区号、本地号码、原因及预取版本。
+message ProfilePhoneRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string basis = 3;
+  string region = 4;
+  string phone = 5;
+  string reason = 6;
+}
+
+// 手机号回执不返回完整号码或原因。
+message ProfilePhoneReply {
+  string state = 1;
+  string masked = 2;
+  string profile_id = 3;
+  int64 edition = 4;
+}
+
+// 换卡预取只指定人员，卡号和原因永不回显。
+message CardBasisRequest {
+  string person_id = 1;
+}
+
+// 换卡依据只给版本和掩码，原文仍走受控查看。
+message CardBasisReply {
+  string person_id = 1;
+  string basis = 2;
+  string profile_id = 3;
+  int64 edition = 4;
+  string bank = 5;
+  string masked = 6;
+  string holder = 7;
+  string photo_id = 8;
+  int64 photo_edition = 9;
+  bool pending = 10;
+}
+
+// 换卡提交由获权 HR 填写新卡、原因和本人照片。
+message CardSubmitRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string basis = 3;
+  string bank = 4;
+  string number = 5;
+  string holder = 6;
+  string photo_id = 7;
+  int64 photo_edition = 8;
+  string reason = 9;
+}
+
+// 提交回执只给待核号和代次。
+message CardSubmitReply {
+  string state = 1;
+  string review_id = 2;
+  int32 generation = 3;
+}
+
+// 待核列表按人员过滤，只返回核对所需定位。
+message CardReviewQuery {
+  string person_id = 1;
+}
+
+// 单条待核不返回卡号原文或原因。
+message CardReviewItem {
+  string review_id = 1;
+  int32 generation = 2;
+  string person_id = 3;
+  string state = 4;
+  string bank = 5;
+  string masked = 6;
+  string submitted_at = 7;
+  string basis = 8;
+  // 仅提供当前照片的逐项识别提示，核对人仍须看原照并作决定。
+  map<string, string> recognition_hints = 9;
+}
+
+// 待核列表按提交时间排列。
+message CardReviewListReply {
+  repeated CardReviewItem items = 1;
+}
+
+// 退回只关闭本代核对，原卡保持不变。
+message CardReturnRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string review_id = 3;
+  int32 generation = 4;
+  string basis = 5;
+  string reason = 6;
+}
+
+// 退回回执给关闭状态。
+message CardReturnReply {
+  string state = 1;
+  string review_id = 2;
+}
+
+// 确认只接受本次核看证明和人工结论，不能预先声明已核对。
+message CardConfirmRequest {
+  string person_id = 1;
+  string request_id = 2;
+  string review_id = 3;
+  int32 generation = 4;
+  string basis = 5;
+  string proof = 6;
+  bool photo_viewed = 7;
+  string recognition = 8;
+  string explanation = 9;
+  bool other_owner = 10;
+  bool owner_confirmed = 11;
+}
+
+// 确认回执给采用的资料版本。
+message CardConfirmReply {
+  string state = 1;
+  string profile_id = 2;
+  int64 edition = 3;
+}
+
+// 核对人取原照只按本代待核定位，不接受任意原件编号。
+message CardPhotoRequest {
+  string person_id = 1;
+  string review_id = 2;
+  int32 generation = 3;
+}
+
+// 原照正文与一次性查看键，展示回执必须使用同一代次。
+message CardPhotoReply {
+  bytes content = 1;
+  string view_key = 2;
+  string photo_id = 3;
+  int64 photo_edition = 4;
+}
+
+// 仅登记客户端确认已完整展示的原照，不重新授权原件。
+message CardDisplayRequest {
+  string person_id = 1;
+  string review_id = 2;
+  int32 generation = 3;
+  string view_key = 4;
+}
+
+// 展示回执闭合后才能被确认渠道的核看证明接受。
+message CardDisplayReply {
+  string state = 1;
+}
+
+// 资料上传复用受控分块、归单和原件检查，只由有权限的 HR 办理。
+message ProfileMaterialUpload {
+  string person_id = 1;
+  string request_id = 2;
+  string purpose = 3;   // CARD / NAME / ID
+  string category = 4;  // BANK_CARD / ID_FRONT / ID_BACK / ID_BOTH / ID_INFO / PROOF
+  string phase = 5;     // BEGIN / PART / ATTACH
+  string basis = 6;
+  int32 sequence = 7;
+  int64 edition = 8;
+  string extension = 9;
+  int64 size = 10;
+  string digest = 11;
+  int32 ordinal = 12;
+  bytes content = 13;
+  string part_digest = 14;
+}
+
+// 上传回执只返回受理进度、来源单据和密文定位，不返回文件正文。
+message ProfileMaterialUploadReply {
+  int64 upload_id = 1;
+  int64 command_id = 2;
+  int32 received = 3;
+  string state = 4;
+  string case_id = 5;
+  int64 revision_id = 6;
+  int64 asset_id = 7;
+  int64 asset_edition = 8;
+  string category = 9;
+  string scope = 10;
+  int64 secret_id = 11;
+  string secret_uid = 12;
+}
+
+// 姓名和证件更正只发起独立审批，不直接改现值。
+message ProfileIdentityRequest {
+  string person_id = 1; // 人员编号
+  string request_id = 2; // 幂等请求号
+  string basis = 3; // 预取范围摘要
+  string field = 4; // NAME 或 ID
+  string kind = 5; // 证件类型，仅证件更正
+  string value = 6; // 新姓名或新证件号码
+  string reason = 7; // 变更原因
+  bytes proof = 8; // 本次上传的证明原件
+  string extension = 9; // 证明文件扩展名
+  string expiry = 10; // 证件最后有效日 YYYY-MM-DD，仅证件更正必填
+  string expiry_note = 11; // 证件已过期时另行核实的说明
+}
+
+// 提交回执只返回审批定位，不含姓名或证件原文。
+message ProfileIdentityReply {
+  string state = 1; // 审批状态
+  string case_id = 2; // 原单编号
+  string revision_id = 3; // 修订编号
+  string revision_no = 4; // 修订号
+  string version = 5; // 审批版本
+  int32 generation = 6; // 办理代次
+}
+
+// 按人员与业务日查询现行资料。
+message ProfileCurrentRequest {
+  string person_id = 1; // 人员编号
+  string date = 2; // 业务日 YYYY-MM-DD
+}
+
+// 现行资料只列出该业务日有效的版本。
+message ProfileCurrentReply {
+  string person_id = 1; // 人员编号
+  string date = 2; // 业务日
+  repeated ProfileCurrentItem items = 3; // 各资料项现行版本
+}
+
+// 单项资料版本及来源，不返回密文或原文。
+message ProfileCurrentItem {
+  string field = 1; // 资料项
+  string masked = 2; // 脱敏展示
+  string profile_id = 3; // 资料版本编号
+  int64 edition = 4; // 版号
+  string revision_id = 5; // 来源修订
+  string command_id = 6; // 来源命令
+  string active_from = 7; // 生效时刻
+  string active_until = 8; // 失效时刻
+}

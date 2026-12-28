@@ -13,16 +13,17 @@ import (
 
 // Candidate 仅供持锁计算，候选原号和归并后的现根分别参与版本核对。
 type Candidate struct {
-	ID          int64   // 命中的原档
-	Root        int64   // 现根
-	Version     int64   // 原档版本
-	RootVersion int64   // 根版本
-	Person      string  // 原自然人
-	Owner       string  // 现根自然人
-	Strong      bool    // 经核定的证件归属
-	Visible     bool    // 当前身份对该候选的可见性
-	Photo       string  // 合法原件用途状态
-	Works       []int64 // 本对候选应核范围，服务按稳定顺序装入
+	ID          int64        // 命中的原档
+	Root        int64        // 现根
+	Version     int64        // 原档版本
+	RootVersion int64        // 根版本
+	Person      string       // 原自然人
+	Owner       string       // 现根自然人
+	Strong      bool         // 经核定的证件归属
+	Visible     bool         // 当前身份对该候选的可见性
+	Photo       string       // 合法原件用途状态
+	History     []NamePeriod `json:"-"` // 仅本次核对人可读的雇佣期间，不改变共同候选摘要
+	Works       []int64      // 本对候选应核范围，服务按稳定顺序装入
 }
 
 // CandidateSet 从原单、人员和接手记录重建，不对外返回。
@@ -116,4 +117,27 @@ func (s CandidateSet) Digest() string {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+// NamePeriod 由业务授权限定到主职期间，记录本次实际核准的工作和任职版本。
+type NamePeriod struct {
+	Work    int64  // 工作
+	Segment int64  // 主职段
+	Version int64  // 主职版次
+	From    string // 可见首日
+	Until   string // 首个不可见日
+}
+
+// CheckWorks 在职工作不能被历史资格替换。无现职时仅用有独立授权的历史工作。
+func (c Candidate) CheckWorks() []int64 {
+	if len(c.Works) > 0 || c.Photo != "NEVER" && c.Photo != "PURGED" {
+		return c.Works
+	}
+	var ids []int64
+	for _, p := range c.History {
+		if p.Segment > 0 && p.Version > 0 && p.From != "" && p.Until > p.From {
+			ids = append(ids, p.Work)
+		}
+	}
+	return ids
 }

@@ -128,7 +128,7 @@ type nameDecisionProof struct {
 
 // nameDecisionCheck 核对人意见绑定当前候选、整组摘要和来源授权。
 func nameDecisionCheck(in nameDecisionProof) perstore.NameCheck {
-	grant := per.ProfileGrant{Action: "checkName", Actor: in.p.ActorKey, Member: in.p.MemberID, Binding: in.p.BindingID, Works: in.cand.Works, Authority: in.p.SourceKey}
+	grant := per.ProfileGrant{Action: "checkName", Actor: in.p.ActorKey, Member: in.p.MemberID, Binding: in.p.BindingID, Works: in.cand.CheckWorks(), Authority: in.p.SourceKey}
 	return perstore.NameCheck{Candidate: in.cand.ID, Version: in.cand.Version, Set: *in.r.SetDigest, Grant: grant,
 		Bound: in.p.BindingID, Source: in.p.SourceKey, Verdict: in.in.GetVerdict(), Reason: in.reason, NewID: true, Allowed: true,
 		MissingProof: in.photo.MissingProof, Marker: in.photo.Marker, Register: in.photo.Register, History: in.photo.History}
@@ -161,7 +161,11 @@ func (x *workSession) nameReviewFor(p *ent.HcmPerTaskPool, candidate int64) (nam
 	if err != nil {
 		return nameReviewResult{}, err
 	}
-	// 来源查询和候选重建在同一事务与同一企业锁内完成。
+	return x.rebuildNameReview(bind, p, r, candidate)
+}
+
+// rebuildNameReview 来源查询和候选重建在同一事务与同一企业锁内完成。
+func (x *workSession) rebuildNameReview(bind nameSourceBinding, p *ent.HcmPerTaskPool, r *ent.HcmPerReview, candidate int64) (nameReviewResult, error) {
 	query, built, err := x.loadNameGroup(bind, r)
 	if err != nil {
 		return nameReviewResult{}, err
@@ -172,6 +176,10 @@ func (x *workSession) nameReviewFor(p *ent.HcmPerTaskPool, candidate int64) (nam
 	}
 	if built.Digest() != *r.SetDigest {
 		return nameReviewResult{}, roles.ErrConflict
+	}
+	// 核准整组后只计算当前一人的明细。
+	if err = x.namePeriods(&cand, built); err != nil {
+		return nameReviewResult{}, err
 	}
 	return x.buildNameReview(nameReviewBuild{p: p, r: r, bind: bind, query: query, built: built, cand: cand}), nil
 }
@@ -225,7 +233,7 @@ func (x *workSession) nameSourceBinding(r *ent.HcmPerReview) (nameSourceBinding,
 // buildNameReview 把已重建组、候选、原件访问和操作人装配成核对命令。
 func (x *workSession) buildNameReview(in nameReviewBuild) nameReviewResult {
 	// 授权范围仍取当前池行和候选工作，不接收页面值。
-	grant := per.ProfileGrant{Action: "checkName", Actor: in.p.ActorKey, Member: in.p.MemberID, Binding: in.p.BindingID, Works: in.cand.Works, Authority: in.p.SourceKey}
+	grant := per.ProfileGrant{Action: "checkName", Actor: in.p.ActorKey, Member: in.p.MemberID, Binding: in.p.BindingID, Works: in.cand.CheckWorks(), Authority: in.p.SourceKey}
 	check := perstore.NameCheck{Candidate: in.cand.ID, Version: in.cand.Version, Set: *in.r.SetDigest, Bound: in.p.BindingID, Source: in.p.SourceKey, Grant: grant}
 	return nameReviewResult{
 		Review: NameReview{Query: in.query, Operator: data.EntryOperator{Actor: x.Actor, Binding: in.p.BindingID, Person: in.p.ActorKey, At: x.Now},

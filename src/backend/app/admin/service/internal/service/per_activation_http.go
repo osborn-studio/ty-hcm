@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
+	epoch "go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	cred "go-wind-admin/app/admin/service/internal/data/ent/usercredential"
@@ -23,6 +24,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/perlog"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
+
+// errActivationReplayIntegrity 同域重放记录多于一行时按数据完整性错误拒绝。
+var errActivationReplayIntegrity = errors.New("激活命令重放记录不完整")
 
 // 激活命令的固定动作名与结果占位。
 const (
@@ -73,29 +77,72 @@ func (s *Platform) issueActivation(ctx context.Context, login identity.Actor, re
 	return out, nil
 }
 
-// issueLocked 先按请求号回查，再取统一人事锁并在锁内重查。
+// issueLocked 先取统一人事锁并重验当前权限与绑定，再按可信域回查原命令。
 func (s *Platform) issueLocked(ctx context.Context, tx *ent.Tx, login identity.Actor, req *api.ActivationIssueRequest) (*api.ActivationIssueReply, error) {
-	q := issueCommand(login, req)
-	if out, ok, err := s.issuePrior(ctx, tx, q); err != nil || ok {
-		return out, err
-	}
 	svc := ActivationService{Actor: rolesFrom(login), Target: req.GetUserId(), Platform: activationVerifier{Actor: login, Target: req.GetUserId()}, Identity: s.auth}
 	if err := svc.Lock(ctx, tx); err != nil {
 		return nil, err
 	}
+	if err := verifyIssueActor(ctx, tx, login); err != nil {
+		return nil, err
+	}
+	q := issueCommand(login, req)
 	if out, ok, err := s.issuePrior(ctx, tx, q); err != nil || ok {
 		return out, err
 	}
 	return s.issueNew(ctx, tx, login, req)
 }
 
+// verifyIssueActor 锁内重验当前账号代次、成员和目录用户维护权限。
+func verifyIssueActor(ctx context.Context, tx *ent.Tx, login identity.Actor) error {
+	// 绑定和账号状态先于权限复核。
+	if err := verifyIssuerBinding(ctx, tx, login); err != nil {
+		return err
+	}
+	return verifyIssuerCodes(ctx, tx, login)
+}
+
+// verifyIssuerBinding 当前账号代次和正常状态必须与登录会话一致。
+func verifyIssuerBinding(ctx context.Context, tx *ent.Tx, login identity.Actor) error {
+	ok, err := tx.HcmAccountEpoch.Query().Where(epoch.ID(int64(login.UserID)), epoch.Version(login.Epoch)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	// 绑定或代次已变化的旧会话不得继续发行。
+	if !ok {
+		return roles.ErrForbidden
+	}
+	active, err := tx.User.Query().Where(user.ID(login.UserID), user.TenantID(login.TenantID),
+		user.StatusEQ(user.StatusNormal), user.DeletedAtIsNil()).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return roles.ErrForbidden
+	}
+	return nil
+}
+
+// verifyIssuerCodes 每次发行和重放都按当前角色重新核目录用户维护权。
+func verifyIssuerCodes(ctx context.Context, tx *ent.Tx, login identity.Actor) error {
+	codes, err := directory.Codes(ctx, tx.Client(), login)
+	if err != nil {
+		return err
+	}
+	// 只读权限不能发行，撤权后重放同样在这里被拦下。
+	if !directory.Allowed(codes, "user", true) {
+		return roles.ErrForbidden
+	}
+	return nil
+}
+
 // issuePrior 同请求已有结果时只回原序号，绝不重新生成凭据。
 func (s *Platform) issuePrior(ctx context.Context, tx *ent.Tx, q activationCommand) (*api.ActivationIssueReply, bool, error) {
-	prior, err := activationPrior(ctx, tx, q, true)
+	prior, err := activationPrior(ctx, tx, q)
 	if err != nil || prior == nil {
 		return nil, false, err
 	}
-	out, err := issueReplay(prior, q)
+	out, err := issueReplay(ctx, tx, prior, q)
 	return out, true, err
 }
 
@@ -135,8 +182,9 @@ func (s *Platform) issueApply(ctx context.Context, in issueAttempt) (*api.Activa
 	return &api.ActivationIssueReply{IssueNo: strconv.FormatInt(ticket.Number, 10), Token: ticket.Token, ExpiresAt: a.Expires.UTC().Format(time.RFC3339Nano)}, nil
 }
 
-// issueReplay 同请求只回原序号，不再生成或返回凭据。
-func issueReplay(prior *ent.HcmCommand, q activationCommand) (*api.ActivationIssueReply, error) {
+// issueReplay 同请求先核原受理，再回当前最新可见发行序号且不返凭据。
+func issueReplay(ctx context.Context, tx *ent.Tx, prior *ent.HcmCommand, q activationCommand) (*api.ActivationIssueReply, error) {
+	// 原受理必须对应同一摘要、对象和动作。
 	if prior.RequestDigest != q.Digest || prior.ObjectKey != q.Object || prior.ActionCode != q.Action {
 		return nil, roles.ErrConflict
 	}
@@ -144,12 +192,41 @@ func issueReplay(prior *ent.HcmCommand, q activationCommand) (*api.ActivationIss
 	if err != nil || number <= 0 {
 		return nil, roles.ErrConflict
 	}
+	target, ok := activationActorUser(q.Object)
+	if !ok {
+		return nil, roles.ErrConflict
+	}
+	// 重发后重放只更新可见序号，绝不写票或返回凭据。
+	latest, ok, err := latestIssueNo(ctx, tx, q.Tenant, target)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return &api.ActivationIssueReply{IssueNo: latest}, nil
+	}
 	return &api.ActivationIssueReply{IssueNo: prior.ResultRef}, nil
+}
+
+// latestIssueNo 取目标账号当前有效主凭据的发行序号。
+func latestIssueNo(ctx context.Context, tx *ent.Tx, tenant, target uint32) (string, bool, error) {
+	row, err := tx.UserCredential.Query().Where(cred.UserID(target), cred.TenantID(tenant),
+		cred.IsPrimary(true), cred.DeletedAtIsNil()).Order(ent.Desc("id")).First(ctx)
+	if ent.IsNotFound(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	// 没有序号的旧凭据没有最新可见结果。
+	if row.IssueNo == nil || *row.IssueNo <= 0 {
+		return "", false, nil
+	}
+	return strconv.FormatInt(*row.IssueNo, 10), true, nil
 }
 
 // issueCommand 固定本次发行的企业、账套、目标与请求摘要。
 func issueCommand(login identity.Actor, req *api.ActivationIssueRequest) activationCommand {
-	return activationCommand{Tenant: login.TenantID, Book: login.BookID, Actor: activationActorKey(login.UserID),
+	return activationCommand{Tenant: login.TenantID, Book: login.BookID, Actor: activationActorKey(login),
 		Action: activationIssueAction, Object: fmt.Sprintf("user:%d", req.GetUserId()), Key: req.GetRequestId(),
 		Digest: activationDigest("issue", strconv.FormatUint(uint64(login.TenantID), 10), strconv.FormatUint(uint64(req.GetUserId()), 10), req.GetRequestId())}
 }
@@ -178,39 +255,101 @@ func (s *Platform) consumeActivation(ctx context.Context, req *api.ActivationCon
 	return out, nil
 }
 
-// consumeLocked 公开入口先按请求号回查，再在锁内重核同一结果。
+// consumeLocked 已消费票据按完整请求摘要定位原命令，首次设密再走锁内定位。
 func (s *Platform) consumeLocked(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
-	if out, ok, err := consumePrior(ctx, tx, req); err != nil || ok {
+	if out, ok, err := consumeReplay(ctx, tx, req); err != nil || ok {
 		return out, err
 	}
 	return s.consumeGuarded(ctx, tx, req)
 }
 
-// consumeGuarded 按票据定位本人，取统一人事锁后再查同请求号。
+// consumeReplay 只按动作、请求号和完整摘要找回已完成的唯一原命令。
+func consumeReplay(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, bool, error) {
+	digest := consumeDigest(req)
+	rows, err := tx.HcmCommand.Query().Where(hcmcommand.ActionCode(activationConsumeAction),
+		hcmcommand.RequestKey(req.GetRequestId()), hcmcommand.RequestDigest(digest)).All(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, false, err
+	}
+	// 同一完整请求指向多行命令按数据完整性错误拒绝。
+	if len(rows) > 1 || !activationReplayValid(rows[0], digest) {
+		return nil, false, errActivationReplayIntegrity
+	}
+	return consumeReplayScoped(ctx, tx, rows[0], digest)
+}
+
+// consumeReplayScoped 按原命令的企业、账套、账号、动作和请求号再查唯一行。
+func consumeReplayScoped(ctx context.Context, tx *ent.Tx, row *ent.HcmCommand, digest string) (*api.ActivationConsumeReply, bool, error) {
+	scoped := activationCommand{Tenant: uint32(row.TenantID), Book: *row.BookID, Actor: row.ActorKey,
+		Action: row.ActionCode, Object: row.ObjectKey, Key: row.RequestKey, Digest: row.RequestDigest}
+	prior, err := activationPrior(ctx, tx, scoped)
+	if err != nil {
+		return nil, false, err
+	}
+	// 可信域内必须仍回原命令本身。
+	if prior == nil || prior.ID != row.ID || prior.RequestDigest != digest {
+		return nil, false, errActivationReplayIntegrity
+	}
+	return &api.ActivationConsumeReply{Used: true}, true, nil
+}
+
+// consumeDigest 固定本人设密请求摘要，包含票号、票据、密文和请求号。
+func consumeDigest(req *api.ActivationConsumeRequest) string {
+	return activationDigest("consume", req.GetIssueNo(), req.GetToken(), req.GetPassword(), req.GetRequestId())
+}
+
+// activationReplayValid 原命令的企业、账套、账号、动作和请求号须自洽。
+func activationReplayValid(row *ent.HcmCommand, digest string) bool {
+	if row == nil || row.TenantID <= 0 || row.BookID == nil || *row.BookID <= 0 ||
+		row.Outcome != "COMPLETED" || row.ActionCode != activationConsumeAction || row.RequestDigest != digest {
+		return false
+	}
+	user, ok := activationActorUser(row.ObjectKey)
+	if !ok {
+		return false
+	}
+	// 操作者须为同一账号且含有效成员和代次。
+	actor, ok := activationActorParts(row.ActorKey)
+	if !ok || actor.User != user || actor.Member == 0 || actor.Epoch <= 0 {
+		return false
+	}
+	number, err := strconv.ParseInt(row.ResultRef, 10, 64)
+	return err == nil && number > 0
+}
+
+// consumeGuarded 按票据定位本人，取统一人事锁并从待入职单取账套和成员。
 func (s *Platform) consumeGuarded(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
+	// 先按未消费票据定位本人，再取统一人事锁。
 	found, err := consumeFound(ctx, tx, req)
 	if err != nil {
 		return nil, err
 	}
 	login := identity.Actor{TenantID: found.Tenant, UserID: found.User, Epoch: found.Epoch}
 	svc := ActivationService{Actor: rolesFrom(login), Target: found.User, Platform: activationVerifier{Actor: login, Target: found.User}, Identity: s.auth}
-	if err := svc.Lock(ctx, tx); err != nil {
+	if err = svc.Lock(ctx, tx); err != nil {
 		return nil, err
 	}
-	if out, ok, err := consumePrior(ctx, tx, req); err != nil || ok {
+	// 锁内从待入职单取成员和账套，再查同域原命令。
+	route, err := data.ActivationRoute(ctx, tx, found.Tenant, found.User)
+	if err != nil {
+		return nil, err
+	}
+	found.Member, found.Book = route.Member, route.Book
+	q := consumeCommand(found, req)
+	if out, ok, err := consumePrior(ctx, tx, q); err != nil || ok {
 		return out, err
 	}
 	return s.consumeNew(ctx, tx, req, found)
 }
 
-// consumePrior 同请求号已有结果时只按摘要回原结果，不重新设密。
-func consumePrior(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, bool, error) {
-	digest := activationDigest("consume", req.GetIssueNo(), req.GetToken(), req.GetPassword(), req.GetRequestId())
-	prior, err := activationPriorKey(ctx, tx, req.GetRequestId())
+// consumePrior 同企业、账套、账号、动作和请求号已有结果时只回原结果。
+func consumePrior(ctx context.Context, tx *ent.Tx, q activationCommand) (*api.ActivationConsumeReply, bool, error) {
+	prior, err := activationPrior(ctx, tx, q)
 	if err != nil || prior == nil {
 		return nil, false, err
 	}
-	used := prior.RequestDigest == digest && prior.ActionCode == activationConsumeAction && prior.Outcome == "COMPLETED"
+	used := prior.RequestDigest == q.Digest && prior.ActionCode == activationConsumeAction &&
+		prior.Outcome == "COMPLETED" && prior.ObjectKey == q.Object
 	if !used {
 		return nil, true, roles.ErrConflict
 	}
@@ -219,19 +358,18 @@ func consumePrior(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeReq
 
 // consumeNew 锁内核实本人后设密，命令与结果同一事务提交。
 func (s *Platform) consumeNew(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest, found data.Activation) (*api.ActivationConsumeReply, error) {
+	// 票号只接受正十进制整数。
 	number, err := activationNumber(req.GetIssueNo())
 	if err != nil {
 		return nil, err
 	}
-	q, err := consumeCommand(ctx, tx, req, found)
-	if err != nil {
-		return nil, err
-	}
-	// 命令与结果同事务记录，再执行本人设密。
+	// 命令记录与票据同源，重放只回原结果。
+	q := consumeCommand(found, req)
 	cmd, err := activationRecord(ctx, tx, q)
 	if err != nil {
 		return nil, err
 	}
+	// 设密和命令完成使用同一事务。
 	in := consumeAttempt{tx: tx, req: req, found: found, number: number, cmd: cmd}
 	if err = s.consumeApply(ctx, in); err != nil {
 		return nil, err
@@ -250,7 +388,7 @@ type consumeAttempt struct {
 
 // consumeApply 在锁内再次核实本人，再按原密码协议设密并完成命令。
 func (s *Platform) consumeApply(ctx context.Context, a consumeAttempt) error {
-	login := identity.Actor{TenantID: a.found.Tenant, UserID: a.found.User, Epoch: a.found.Epoch}
+	login := identity.Actor{TenantID: a.found.Tenant, UserID: a.found.User, MembershipID: a.found.Member, BookID: a.found.Book, Epoch: a.found.Epoch}
 	svc := ActivationService{Actor: rolesFrom(login), Target: a.found.User, Platform: activationVerifier{Actor: login, Target: a.found.User}, Identity: s.auth}
 	claim := ActivationClaim{Verb: "CONSUME", Ticket: data.ActivationTicket{Number: a.number, Token: a.req.GetToken()}, Operator: a.found.User, CommandID: a.cmd.ID}
 	verified, err := svc.VerifyLocked(ctx, a.tx, claim)
@@ -282,14 +420,10 @@ func activationNumber(text string) (int64, error) {
 	return number, nil
 }
 
-// consumeCommand 本人入口没有当前账套，命令仍须落在本企业一个有效账套上。
-func consumeCommand(ctx context.Context, tx *ent.Tx, req *api.ActivationConsumeRequest, found data.Activation) (activationCommand, error) {
-	book, err := activationBook(ctx, tx, found.Tenant)
-	if err != nil {
-		return activationCommand{}, err
-	}
-	return activationCommand{Tenant: found.Tenant, Book: int64(book), Actor: activationActorKey(found.User), Action: activationConsumeAction,
-		Object: fmt.Sprintf("user:%d", found.User), Key: req.GetRequestId(), Digest: activationDigest("consume", req.GetIssueNo(), req.GetToken(), req.GetPassword(), req.GetRequestId())}, nil
+// consumeCommand 本人入口的账套取票据对应待入职单，actor_key 与发行域同构。
+func consumeCommand(found data.Activation, req *api.ActivationConsumeRequest) activationCommand {
+	return activationCommand{Tenant: found.Tenant, Book: found.Book, Actor: activationActorKey(identity.Actor{UserID: found.User, MembershipID: found.Member, Epoch: found.Epoch}),
+		Action: activationConsumeAction, Object: fmt.Sprintf("user:%d", found.User), Key: req.GetRequestId(), Digest: consumeDigest(req)}
 }
 
 // ReadActivationResult 用户管理只回查状态和时刻，不返回凭据摘要或原文。
@@ -335,22 +469,14 @@ func activationReadable(ctx context.Context, tx *ent.Tx, login identity.Actor) e
 	return nil
 }
 
-// activationBook 本人入口没有当前账套，取本企业最早启用账套承载命令。
-func activationBook(ctx context.Context, tx *ent.Tx, tenant uint32) (uint32, error) {
-	row, err := tx.HcmBook.Query().Where(hcmbook.TenantID(int64(tenant)), hcmbook.StatusEQ("ENABLED")).Order(ent.Asc("id")).First(ctx)
-	if err != nil {
-		return 0, roles.ErrConflict
-	}
-	return uint32(row.ID), nil
-}
-
 // activationResult 只取本企业账号主凭据的当前状态与时刻。
 func activationResult(ctx context.Context, tx *ent.Tx, tenant, target uint32) (*api.ActivationResultReply, error) {
-	u, err := tx.User.Query().Where(user.TenantID(tenant), user.ID(target)).Only(ctx)
+	u, err := tx.User.Query().Where(user.TenantID(tenant), user.ID(target), user.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrForbidden
 	}
-	row, err := tx.UserCredential.Query().Where(cred.UserID(target), cred.TenantID(tenant)).Order(ent.Desc("id")).First(ctx)
+	row, err := tx.UserCredential.Query().Where(cred.UserID(target), cred.TenantID(tenant),
+		cred.IsPrimary(true), cred.DeletedAtIsNil()).Order(ent.Desc("id")).First(ctx)
 	if err != nil {
 		return nil, roles.ErrForbidden
 	}
@@ -375,30 +501,54 @@ func activationReply(u *ent.User, row *ent.UserCredential) *api.ActivationResult
 	return out
 }
 
-// activationPrior 只按企业、操作者、动作和请求号回查；书套为空时按目标限定。
-func activationPrior(ctx context.Context, tx *ent.Tx, q activationCommand, scoped bool) (*ent.HcmCommand, error) {
-	query := tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(q.Tenant)), hcmcommand.ActorKey(q.Actor),
-		hcmcommand.ActionCode(q.Action), hcmcommand.RequestKey(q.Key))
-	if q.Book > 0 {
-		query = query.Where(hcmcommand.BookID(q.Book))
-	}
-	if !scoped {
-		query = query.Where(hcmcommand.ObjectKey(q.Object))
-	}
-	row, err := query.Only(ctx)
-	if ent.IsNotFound(err) {
+// activationPrior 只按可信企业、账套、账号、动作和请求号回查，多行按完整性拒绝。
+func activationPrior(ctx context.Context, tx *ent.Tx, q activationCommand) (*ent.HcmCommand, error) {
+	if q.Tenant == 0 || q.Book <= 0 || q.Actor == "" || q.Action == "" || q.Key == "" {
 		return nil, nil
 	}
-	return row, err
+	rows, err := tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(q.Tenant)), hcmcommand.BookID(q.Book),
+		hcmcommand.ActorKey(q.Actor), hcmcommand.ActionCode(q.Action), hcmcommand.RequestKey(q.Key)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	// 同一可信域和请求号只能存在一条原命令。
+	if len(rows) > 1 {
+		return nil, errActivationReplayIntegrity
+	}
+	return rows[0], nil
 }
 
-// activationPriorKey 公开入口只凭随机请求号回查，摘要仍须一致才回原结果。
-func activationPriorKey(ctx context.Context, tx *ent.Tx, key string) (*ent.HcmCommand, error) {
-	row, err := tx.HcmCommand.Query().Where(hcmcommand.RequestKey(key), hcmcommand.ActionCode(activationConsumeAction)).Only(ctx)
-	if ent.IsNotFound(err) {
-		return nil, nil
+// activationActorUser 解析命令对象中的账号标识。
+func activationActorUser(object string) (uint32, bool) {
+	if !strings.HasPrefix(object, "user:") {
+		return 0, false
 	}
-	return row, err
+	n, err := strconv.ParseUint(strings.TrimPrefix(object, "user:"), 10, 32)
+	if err != nil || fmt.Sprintf("user:%d", n) != object {
+		return 0, false
+	}
+	return uint32(n), true
+}
+
+// activationActor 保存命令操作者键中的账号、成员和会话代次。
+type activationActor struct {
+	User   uint32 // 账号
+	Member uint32 // 企业成员
+	Epoch  int64  // 会话代次
+}
+
+// activationActorParts 解析账号、成员和代次组成的命令操作者键。
+func activationActorParts(key string) (activationActor, bool) {
+	var actor activationActor
+	_, err := fmt.Sscanf(key, "user:%d:member:%d:epoch:%d", &actor.User, &actor.Member, &actor.Epoch)
+	// 仅接受可逆向还原的完整键，拒绝前后缀噪声。
+	if err != nil || fmt.Sprintf("user:%d:member:%d:epoch:%d", actor.User, actor.Member, actor.Epoch) != key {
+		return activationActor{}, false
+	}
+	return actor, true
 }
 
 // activationRecord 先落事务内占位命令，业务失败随事务回滚。
@@ -427,8 +577,10 @@ func activationDigest(parts ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// activationActorKey 与命令域同一操作者格式。
-func activationActorKey(user uint32) string { return fmt.Sprintf("user:%d", user) }
+// activationActorKey 与现有访问主体组成一致，含账号、成员和会话代次。
+func activationActorKey(a identity.Actor) string {
+	return fmt.Sprintf("user:%d:member:%d:epoch:%d", a.UserID, a.MembershipID, a.Epoch)
+}
 
 // activationKeyOK 请求号限长且不含控制字符。
 func activationKeyOK(key string) bool {
@@ -437,5 +589,6 @@ func activationKeyOK(key string) bool {
 
 // rolesFrom 只把会话已验证的字段交给统一锁。
 func rolesFrom(a identity.Actor) roles.Actor {
-	return roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, BookID: a.BookID, Epoch: a.Epoch, Admin: a.Admin}
+	return roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, BookID: a.BookID,
+		Epoch: a.Epoch, Admin: a.Admin, Choice: a.Choice, SelectionEnabled: a.SelectionEnabled}
 }

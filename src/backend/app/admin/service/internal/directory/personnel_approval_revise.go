@@ -34,7 +34,7 @@ func (t *approvalTicket) reviseEntry() error {
 
 // createRevision 获权的原经办人方可重建材料引用。
 func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayload, same bool) error {
-	raw, err := json.Marshal(p)
+	raw, err := t.revisionPayload(p)
 	if err != nil {
 		return err
 	}
@@ -53,6 +53,14 @@ func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayloa
 	return t.rebindMaterials(original)
 }
 
+// revisionPayload 资料更正重送保留原来源域，清空前稿审批进度及批准人。
+func (t *approvalTicket) revisionPayload(p entryPayload) ([]byte, error) {
+	if p.Profile == nil {
+		return json.Marshal(p)
+	}
+	return json.Marshal(approvalPayload{entryPayload: p, SourceSystem: t.body.SourceSystem})
+}
+
 // rebindMaterials 仅批量增加引用，新旧修订均保留独立的归属凭据。
 func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 	e := entrySession{workSession: t.workSession}
@@ -62,7 +70,7 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
-		return checkEmptyMaterials(old.FormKey)
+		return t.noLegacyMaterials(old)
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
 	// 循环只建立语句，统一提交。
@@ -76,10 +84,18 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 	return t.Tx.HcmFileRef.CreateBulk(builders...).Exec(t.ctx)
 }
 
+// noLegacyMaterials 正式发单资料随新表单换版，历史代录稿仍须旧原件。
+func (t *approvalTicket) noLegacyMaterials(old *ent.HcmRevision) error {
+	if t.body.Issued != nil {
+		return nil
+	}
+	return checkEmptyMaterials(old.FormKey)
+}
+
 // checkEmptyMaterials 异动和离职可只凭核准任职依据受理，入职等仍须原件。
 func checkEmptyMaterials(form string) error {
 	switch form {
-	case "term", "secondment", "transfer", "exit":
+	case "term", "secondment", "transfer", "exit", "profile":
 		return nil
 	}
 	return ErrConflict
@@ -107,6 +123,10 @@ func (t *approvalTicket) rebindOriginal(r *ent.HcmFileRef, owner int64) (*ent.Hc
 func (t *approvalTicket) advanceDocket() error {
 	if t.owners == nil {
 		return nil
+	}
+	// 改期子单只推进自身状态，不自动开下一稿。
+	if t.dateChild() {
+		return t.advanceDateDocket()
 	}
 	row := t.owners.docket
 	stage := t.nextDocketStage()
@@ -143,6 +163,18 @@ func (t *approvalTicket) nextDocketStage() string {
 func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
 	update := t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
 		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now)
+	// 同名核对行绑定旧修订，换稿前关闭全组来源，旧原件链接也随池行失效。
+	if row.Kind == "IDENTITY" && row.RevisionID != t.row.ID && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		in := nameRefreshInput{ticket: t, at: t.Now}
+		rows, err := in.active(row)
+		if err != nil {
+			return err
+		}
+		if err = in.expire(row, rows); err != nil {
+			return err
+		}
+		update.AddMatchEpoch(1)
+	}
 	return t.advanceEntryForm(row, update)
 }
 

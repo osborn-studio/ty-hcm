@@ -77,9 +77,7 @@ func (r SecretRepo) newDispatch(ctx context.Context, tx *ent.Tx, in nameSubmit, 
 // markDispatchPhotos 用本批旧件状态覆盖候选照片状态，保持与后续重建同源。
 func markDispatchPhotos(cands []perstore.Candidate, copies *nameCopyBatch) {
 	for i := range cands {
-		if st := copies.state(cands[i].ID); st != "" {
-			cands[i].Photo = st
-		}
+		cands[i].Photo = copies.state(cands[i].ID)
 	}
 }
 

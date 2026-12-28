@@ -45,8 +45,7 @@ func intakeEnv0037(t *testing.T) (*approvalEnv, object) {
 // verifyField0037 照片项须查看当前原件并确认展示后按本项代次通过。
 func (v *intake0035) verifyField0037(t *testing.T, field per.PhotoField) {
 	t.Helper()
-	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
+	j := v.currentPhoto0037(t, field)
 	// 每一项只提交当前照片版本对应的核验项目键。
 	itemView36{t: t, v: v, item: verifyItemKey37(field), generation: int32(j.Generation), asset: j.Asset, edition: j.Edition,
 		explanation: "已人工核查合成原件", ownerConfirmed: field == per.CardHolder}.run()
@@ -67,8 +66,16 @@ func (v *intake0035) verifyRest0037(t *testing.T) {
 	t.Helper()
 	var form data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &form))
+	// 分拍两面会连续更新整件字段，核验采用当前字段代次。
+	generation := max(int32(form.Fields["identity.photo"].Edition), 1)
+	// 上一核验会刷新办理版本。整件核验在同一版本下逐页确认展示。
+	for i, file := range form.Originals.Files {
+		if i > 0 {
+			viewKeyForAsset36(t, v.originals21, file.ID, file.Edition)
+		}
+	}
 	for _, file := range form.Originals.Files {
-		itemView36{t: t, v: v, item: "identity.photo", generation: 1, asset: file.ID, edition: file.Edition, explanation: "已人工核查合成原件"}.run()
+		itemView36{t: t, v: v, item: "identity.photo", generation: generation, asset: file.ID, edition: file.Edition, explanation: "已人工核查合成原件"}.run()
 		break
 	}
 	if form.Card.ID > 0 {
@@ -101,8 +108,7 @@ func (v *intake0035) verifyAllEntries37(t *testing.T) {
 func TestPER0037ReviewRequestKey(t *testing.T) {
 	v := start0035(t)
 	ensure(t, v.capture0035(v.form0035(t)))
-	j, err := data.CurrentPhoto(v.d, per.IDType, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
+	j := v.currentPhoto0037(t, per.IDType)
 	withVerifyForm36(t, v.originals21, func() {
 		key := viewKeyForAsset36(t, v.originals21, j.Asset, j.Edition)
 		req := itemRequest36(itemTarget36(t, v.originals21), "identity.kind", int32(j.Generation))
@@ -118,14 +124,6 @@ func TestPER0037ReviewRequestKey(t *testing.T) {
 		replay := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
 		require.Equal(t, before.CommandID, replay.CommandID)
 	})
-}
-
-// currentPhoto0037 只从当前生效资料版本取本次识别任务。
-func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
-	t.Helper()
-	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
-	ensure(t, err)
-	return j
 }
 
 // submitted0037 核实前和少一项均不得送审。
@@ -174,4 +172,12 @@ func TestPER0037ReviewChange(t *testing.T) {
 	v.reader.call(t, approvalPath+"preview", in, 200)
 	db.HcmPerAsset.UpdateOneID(q.Form.Photos[0].ID).SetSupersededAt(time.Now().UTC()).AddVersion(1).ExecX(v.ctx)
 	v.reader.call(t, approvalPath+"preview", in, 409)
+}
+
+// currentPhoto0037 只从当前生效资料版本取本次识别任务。
+func (v *intake0035) currentPhoto0037(t *testing.T, field per.PhotoField) per.PhotoRequest {
+	t.Helper()
+	j, err := data.CurrentPhoto(v.d, field, v.d.EffectiveOn.Format(time.DateOnly), "MANUAL")
+	ensure(t, err)
+	return j
 }

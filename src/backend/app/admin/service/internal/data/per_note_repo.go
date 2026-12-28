@@ -61,7 +61,7 @@ func (w WorkNotes) Seal(ctx context.Context, tx *ent.Tx, cmd int64, v perstore.W
 // use 只取服务器生成的工作命令、真实雇主与人员主键。原登记或姓名不能当作正式工作。
 func (w WorkNotes) use(ctx context.Context, tx *ent.Tx, q NoteRead, cmd int64) (SecretUse, error) {
 	a := w.Store.Session
-	u := SecretUse{Tenant: int64(a.TenantID), Book: a.BookID, Command: cmd, Scope: q.scope()}
+	u := SecretUse{Tenant: int64(a.TenantID), Book: a.BookID, Command: cmd, Scope: q.scope(), Employment: q.Employment}
 	object := fmt.Sprintf("EMPLOYMENT:%d", q.Employment)
 	_, err := tx.HcmCommand.Query().Where(c.ID(cmd), c.TenantID(u.Tenant), c.BookID(u.Book), c.ActionCode("PER_NOTE"), c.ObjectKey(object), c.Outcome("COMPLETED"), c.ResultRef(u.Scope)).Only(ctx)
 	if err != nil {

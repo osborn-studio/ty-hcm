@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -53,10 +52,8 @@ func formalProxy0036(t *testing.T) (*formal0037, *intake0035) {
 	d := x.register0037(t)
 	require.Equal(t, "PROXY", d.FillMode)
 	o := &originals21{approvalEnv: x.approvalEnv, store: x.store, d: d}
-	o.store.Uses = data.UseGuard{Clock: o, Scopes: o.scopes}
 	v := &intake0035{originals21: o, ctx: x.ctx}
 	v.store.Session = proxyActor0036(t, v.reader)
-	v.platform.Materials = func(int64) data.SecretRepo { return v.store }
 	return x, v
 }
 
@@ -76,7 +73,7 @@ func (x *formal0037) submitProxy0036(t *testing.T, v *intake0035) {
 	require.Positive(t, signed.ReasonRef)
 }
 
-// TestPER0036FormalProxy 经办本人可以核验，不得审批自己的代录单；未确认也须真实核验七项。
+// TestPER0036FormalProxy 经办本人可以核验，不得审批自己的代录单；未确认也须真实核验十项。
 func TestPER0036FormalProxy(t *testing.T) {
 	x, v := formalProxy0036(t)
 	x.submitProxy0036(t, v)
@@ -101,7 +98,7 @@ func (x *formal0037) mode0036() string {
 func (x *formal0037) editProxy0036(t *testing.T, v *intake0035) {
 	t.Helper()
 	self := x.activateProxy0036(t, v)
-	selfProxyConfirm0035(t, v, self)
+	selfProxyConfirm0035(t, v, self, v.selfRead0037(t, self))
 	proof := &takeoverSample{approvalEnv: x.approvalEnv, docket: v.d, before: x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID)}
 	before := proof.status0036(t, v.store.Session)
 	require.Equal(t, "本人已确认", before.Label())

@@ -65,11 +65,7 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	hint, err := f.repo.Finish(f.ctx, l, per.Observation{Unavailable: true})
 	require.NoError(t, err)
 	require.Equal(t, per.NoReading, hint.Result)
-	// 持卡人另须提示印名核对及本人确认，逐字核对整个提示。
-	if l.Job.Field == per.CardHolder {
-		source += "，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式"
-	}
-	require.Equal(t, "请人工核对"+source, hint.Instruction())
+	require.Equal(t, f.wantHint54(source), hint.Instruction())
 	// 不生成识别取图凭证或密文读数。
 	db := f.repo.Store.DB
 	require.Zero(t, db.HcmPerViewLog.Query().CountX(f.ctx))
@@ -77,6 +73,15 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	require.Equal(t, "MANUAL", row.State)
 	require.Nil(t, row.ResultSecretID)
 	return l
+}
+
+// wantHint54 停用识别时卡主项还须交代是否印名及联系本人，其余项只指明核对哪张照片。
+func (f *scene22) wantHint54(source string) string {
+	if f.target.Job.Field != per.CardHolder {
+		return "请人工核对" + source
+	}
+	const verify = "，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式"
+	return "请人工核对" + source + verify
 }
 
 // TestPER0022P54Resume 开启后本版未人工定案的项目能重新识别，旧领取不得盖掉新判定。

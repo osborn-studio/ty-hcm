@@ -8,23 +8,25 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per/envelope"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// material62 仅在本次隔离库中提供真实的备注密封与计期服务。
+// material62 备注密封、用途计期和分块互斥只从正式 HTTP 提供器装配。
 func material62(t *testing.T, a *approvalEnv) {
 	t.Helper()
-	o := &originals21{approvalEnv: a}
 	var k envelope.EnvelopeKeys
 	k.Tenant, k.Version = 1, 1
 	rand.Read(k.SealKey[:])
 	rand.Read(k.MatchKey[:])
 	k.SealCheck, k.MatchCheck = k.Checks()
-	keys, err := data.NewSecretKeys([]data.SecretKey{{Item: "NOTE", Keys: k}})
+	path := vaultFile19(t, []keyRow19{{Item: "NOTE", EnvelopeKeys: k}})
+	t.Setenv("PLAT_PER_KEYS_FILE", path)
+	keys, err := data.LoadPersonnelKeys(path)
 	ensure(t, err)
-	// 只用本库连接，不从本地配置读取密钥。
-	o.store = data.SecretRepo{DB: a.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
-	a.platform.Materials = func(int64) data.SecretRepo { return o.store }
+	// 各会话共享同一平台指针，正式提供器一次性补齐全部材料依赖。
+	a.reader.http = server.NewPersonnelHTTP(a.platform, a.db.Client, keys)
+	a.checker.http = a.reader.http
 }
 
 // TestPER0062Route 先写实际主岗，再开第二份工作，原备注仅归首份工作。

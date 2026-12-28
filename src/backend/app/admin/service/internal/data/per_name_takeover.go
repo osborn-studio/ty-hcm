@@ -93,21 +93,27 @@ func (q CandidateQuery) sameCandidates(ctx context.Context, tx *ent.Tx, people [
 
 // nameWorks 将有效根及其别名一次映射到工作，避免逐候选查库。
 func (q ProfileWorkQuery) nameWorks(ctx context.Context, tx *ent.Tx, rows []perstore.Candidate) error {
+	_, err := q.nameWorkBatch(ctx, tx, rows)
+	return err
+}
+
+// nameWorkBatch 候选核对与批量工作范围共享工作原账套和截止日判定。
+func (q ProfileWorkQuery) nameWorkBatch(ctx context.Context, tx *ent.Tx, rows []perstore.Candidate) ([]ProfileUse, error) {
 	ids, roots, err := q.nameRoots(ctx, tx, rows)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// 工作顺序与共用资料核验保持一致，实际截止按工作原账套计算。
 	jobs, err := tx.HcmPerEmployment.Query().Where(e.TenantID(q.Tenant), e.PersonIDIn(ids...)).Order(e.ByID()).ForUpdate().All(ctx)
 	if err != nil || len(jobs) == 0 {
-		return err
+		return nil, err
 	}
 	uses, err := q.loadCutoffs(ctx, tx, jobs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	includeNameWorks(rows, roots, jobs, uses)
-	return nil
+	return uses, nil
 }
 
 // nameRoots 取当前组全部原档和已核实的别名。

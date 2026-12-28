@@ -15,8 +15,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmtask"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -25,6 +25,7 @@ type originals21 struct {
 	*approvalEnv
 	verifyGrant object            // 合成核验授权回执，用于撤权测试。
 	store       data.SecretRepo   // 隔离密钥和同一个连接池。
+	keyRows     []data.SecretKey  // 本例合成密钥登记行，供裁剪用途的用例派生密钥簿。
 	d           *ent.HcmPerDocket // 当前登记。
 	file        per.Original      // 最新受控引用。
 	body        []byte            // 随机像素。
@@ -59,31 +60,12 @@ func realOriginalsWith21(t *testing.T, env *approvalEnv) *originals21 {
 	t.Helper()
 	o := &originals21{approvalEnv: env}
 	o.platform.ApprovalViews = nil
-	// 原件与逐项核验说明使用同一企业的隔离密钥和匹配键。
-	keys, err := originalKeys21(t)
-	ensure(t, err)
-	// 隔离密钥只挂在本场景的仓储，不落到其他实例。
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: keys, Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
-	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
+	keys := keysFormal0037(t, "ASSET", "REASON", "NAME", "ID")
+	// 正式提供器一次装齐真实计期、范围和删除互斥，测试不另装 Uses。
+	o.reader.http = server.NewPersonnelHTTP(o.platform, o.db.Client, keys)
+	o.checker.http = o.reader.http
+	o.store = o.platform.Materials(1)
 	return o
-}
-
-// originalKeys21 为本次合成场景生成同企业同匹配键的独立用途密钥。
-func originalKeys21(t *testing.T) (*data.SecretKeys, error) {
-	t.Helper()
-	var match [32]byte
-	rand.Read(match[:])
-	var keyRows []data.SecretKey
-	for _, item := range []string{"ASSET", "REASON", "NAME", "ID"} {
-		// 每个用途独立密封键，共用同一企业匹配根。
-		var k envelope.EnvelopeKeys
-		k.Tenant, k.Version = 1, 1
-		k.MatchKey = match
-		rand.Read(k.SealKey[:])
-		k.SealCheck, k.MatchCheck = k.Checks()
-		keyRows = append(keyRows, data.SecretKey{Item: item, Keys: k})
-	}
-	return data.NewSecretKeys(keyRows)
 }
 
 // submit 旧附件无法替代必看原件，只有齐备的送审可以成功。

@@ -31,7 +31,10 @@ func (k reviewDocket) reconcileForm(ctx context.Context, tx *ent.Tx, form EntryF
 		return EntryForm{}, err
 	}
 	if len(uses) == 0 {
-		err = k.endShared(ctx, tx, &form, now.At)
+		// 本人入口由 StartRetake 同事务撤用旧件并提升账号代次，代录才由经办重开可填项。
+		if form.Mode == "PROXY" {
+			err = k.endShared(ctx, tx, &form, now.At)
+		}
 		return form, err
 	}
 	// 先收回实际在用资料的改写资格，核准现值发生变化再准备本人重认。

@@ -9,8 +9,10 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fr "go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmpergroup"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"strconv"
 	"time"
@@ -26,10 +28,14 @@ func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
 		return nil, err
 	}
 	// 未通过原件防重时不登记待核组。
-	if err = x.openingClaim().reserve(); err != nil {
+	if err = x.reserveGroup(); err != nil {
 		return nil, err
 	}
 	if err = x.openingBatch(); err != nil {
+		return nil, err
+	}
+	// 同名候选在提交事务内冻结并派核对任务，未出结论前不得启用。
+	if err = x.dispatchOpeningNames(); err != nil {
 		return nil, err
 	}
 	_, err = x.log(x.command, x.command.ObjectKey, workLog{After: x.rev.Version, Receipt: x.group.ID})
@@ -39,6 +45,7 @@ func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
 // openingRequest 原命令限定操作人、实名绑定、门店和同一份原请求。
 func (x *openingSession) openingRequest(action string) flow.Request {
 	q := x.request(action, x.in.RequestId, "", []any{x.binding, x.store, x.in})
+	// 命令按账号、成员及绑定防重，核对明细仍采用自然人回避。
 	q.ActorKey, q.ActionCode = x.personnelActor(x.binding), action
 	return q
 }
@@ -124,7 +131,7 @@ func (x *openingSession) openingRevision() error {
 		return err
 	}
 	q, f := x.lookup, x.frozen
-	c, err := x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(x.unit.Key).SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
+	c, err := x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(x.openingCaseKey()).SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -200,18 +207,80 @@ func (x *openingSession) openingLine() error {
 	if err != nil {
 		return err
 	}
+	x.linkParts()
+	for _, y := range x.parts {
+		if err = y.saveOpeningLine(review.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// saveOpeningLine 同一份核对修订的所有业务公司逐行回指。
+func (x *openingSession) saveOpeningLine(review int64) error {
+	q, f := x.lookup, x.frozen
 	item, err := x.Tx.HcmPerItem.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetGroupID(x.group.ID).SetSourceSystem("PER").SetSourceKind("OPENING").
-		SetSourceKey(x.unit.Lines[0].Origin).SetSourceVersion("1").SetSheetKey(x.row.Tab).SetRowNo(int32(x.row.Line)).SetDigest(x.row.Sum()).SetIssues([]byte("[]")).SetDataRef(f.Ref.UID).Save(x.ctx)
+		SetSourceKey(x.origin).SetSourceVersion("1").SetSheetKey(x.row.Tab).SetRowNo(int32(x.row.Line)).SetDigest(x.row.Sum()).SetIssues([]byte("[]")).SetDataRef(f.Ref.UID).Save(x.ctx)
 	if err != nil {
 		return err
 	}
 	// 原行、原号和实际办理账套均从已验签原件取得。
 	return x.Tx.HcmPerImportLine.Create().SetTenantID(q.Tenant).SetAttemptKey(f.Attempt).SetSubjectKey(f.Subject).SetCompanyKey(x.post.EmployerKey).
 		SetStaffNo(x.row.Values["原工号"]).SetBatchID(x.group.BatchID).SetGroupID(x.group.ID).SetItemID(item.ID).SetRowNo(item.RowNo).SetBookID(q.Book).SetSourceBookID(q.Book).
-		SetCommandID(x.command.ID).SetCaseID(x.rev.CaseID).SetRevisionID(x.rev.ID).SetReviewID(review.ID).SetState("PENDING").Exec(x.ctx)
+		SetCommandID(x.command.ID).SetCaseID(x.rev.CaseID).SetRevisionID(x.rev.ID).SetReviewID(review).SetState("PENDING").Exec(x.ctx)
 }
 
 // openingClaim 企业和公司原工号对应的来源在待核期间始终占用。
 func (x *openingSession) openingClaim() personnelSource {
-	return personnelSource{x.workSession, x.rev, "PER", "OPENING", x.unit.Lines[0].Origin, "1", x.unit.Digest}
+	return personnelSource{x.workSession, x.rev, "PER", "OPENING", x.origin, "1", x.unit.Digest}
+}
+
+// reserveGroup 只为新增公司原号保留，已在职补缺不得重复占号。
+func (x *openingSession) reserveGroup() error {
+	x.linkParts()
+	adopted, err := x.adoptedOrigins()
+	if err != nil {
+		return err
+	}
+	active, err := x.activeOwnerCompanies()
+	if err != nil {
+		return err
+	}
+	// 逐公司判断是否已有采用来源，再由原单事务占号。
+	for _, y := range x.parts {
+		if err := x.reservePart(y, adopted, active); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reservePart 已采用的来源只在现职补缺时放行，否则登记新在办。
+func (x *openingSession) reservePart(y *openingSession, adopted, active map[string]bool) error {
+	if adopted[y.origin] {
+		if !active[y.post.EmployerKey] {
+			return roles.ErrConflict
+		}
+		return nil
+	}
+	return y.openingClaim().reserve()
+}
+
+// dispatchOpeningNames 按 REVIEW 原单为同名候选建共用核对任务。
+func (x *openingSession) dispatchOpeningNames() error {
+	q := x.lookup
+	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
+	if err != nil {
+		return err
+	}
+	// 本修订保留实际经办身份，接手及同名核对均按整条历史回避。
+	actor := flow.Actor{MemberID: x.frozen.Member, BindingID: x.binding, PersonKey: x.frozen.Actor}
+	handler := perstore.DocketParticipant{Docket: doc, CommandID: x.command.ID, Actor: actor, Role: "HANDLER"}
+	if err = handler.Add(x.ctx, x.Tx); err != nil {
+		return err
+	}
+	// 启用名单核对沿用共用任务表，但核对来源由启用原单的现经办范围决定。
+	repo := x.vault
+	repo.Reviewers = DispatchOpeningNameReviewers
+	return data.DispatchOpeningNames(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now}, x.command.ID)
 }

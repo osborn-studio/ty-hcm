@@ -2,8 +2,12 @@
 package directory
 
 import (
+	"context"
+	"errors"
+
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -13,6 +17,9 @@ func (t *approvalTicket) reserveDocket() error {
 		return nil
 	}
 	d := t.owners.docket
+	if d.Kind == "ENTRY_DATE" {
+		return nil
+	}
 	if d.Kind != "ENTRY" {
 		return t.reserveMove(d)
 	}
@@ -28,7 +35,7 @@ func (t *approvalTicket) reserveDocket() error {
 func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
 	slot := *d
 	slot.Kind = t.sourceKind()
-	if err := perstore.ReserveDocket(t.ctx, t.Tx, &slot); err != nil {
+	if err := reserveDocket(t.ctx, t.Tx, &slot); err != nil {
 		return err
 	}
 	p := t.body.Term
@@ -36,7 +43,19 @@ func (t *approvalTicket) reserveMove(d *ent.HcmPerDocket) error {
 		return nil
 	}
 	slot.CompanyKey = p.Target.Company
-	return perstore.ReserveDocket(t.ctx, t.Tx, &slot)
+	return reserveDocket(t.ctx, t.Tx, &slot)
+}
+
+// reserveDocket 将唯一占用冲突折算为业务冲突，保留原锁定与原因。
+func reserveDocket(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) error {
+	err := perstore.ReserveDocket(ctx, tx, d)
+	if errors.Is(err, flow.ErrInvalid) {
+		return ErrInvalid
+	}
+	if errors.Is(err, flow.ErrConflict) {
+		return ErrConflict
+	}
+	return err
 }
 
 // openDocketExclusion 保留企业级排他，但只能归还本原单当前修订持有的键。
@@ -51,6 +70,10 @@ func (t *approvalTicket) releaseDocket(action, proof string) error {
 		return t.releaseHeld(action, proof)
 	}
 	d := t.pool.docket
+	// 改期沿用原入职在办，不另占也不释放原单限制。
+	if d.Kind == "ENTRY_DATE" {
+		return t.releaseHeld(action, proof)
+	}
 	// 入职直到正式生效或整单取消才归还在办，撤回时保留至新修订。
 	if d.Kind != "ENTRY" {
 		n, err := t.Tx.HcmPerExclusion.Update().Where(e.TenantID(d.TenantID), e.CaseID(d.CaseID), e.RevisionID(d.RevisionID),
@@ -67,7 +90,7 @@ func (t *approvalTicket) releaseDocket(action, proof string) error {
 
 // docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。
 func (t *approvalTicket) docketParticipation(c *ent.HcmCommand) error {
-	if t.pool == nil || c.ActionCode != "PER_SUBMIT" {
+	if t.pool == nil || c.ActionCode != "PER_SUBMIT" && c.ActionCode != "PER_RESCHEDULE" {
 		return t.poolEvidence(c)
 	}
 	return t.participate(c.ID, "SUBMITTER", nil)

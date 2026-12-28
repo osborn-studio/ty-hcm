@@ -26,6 +26,15 @@ const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
 var perHTTPActions = map[string]string{
 	// 独立重开入口，版本、登记及身份均不得写入请求日志。
 	"/admin/v1/enterprise-personnel-reissue/reopen": path.Base(admin.OperationPersonnelReissueReissueEntry),
+	// 合拆原因、临时号码和逐份核实均不得进入日志。
+	"/admin/v1/enterprise-personnel-records/identity": path.Base(admin.OperationPersonnelRecordsReadPersonnelRecordIdentity),
+	"/admin/v1/enterprise-personnel-records/open":     path.Base(admin.OperationPersonnelRecordsOpenPersonnelRecordPair),
+	"/admin/v1/enterprise-personnel-records/inspect":  path.Base(admin.OperationPersonnelRecordsInspectPersonnelRecordPair),
+	"/admin/v1/enterprise-personnel-records/review":   path.Base(admin.OperationPersonnelRecordsReviewPersonnelRecordPair),
+	// 当面激活只记录固定方法名，凭据和口令永不进入日志。
+	"/admin/v1/enterprise-personnel-activation/issue":  path.Base(admin.OperationPersonnelActivationIssueActivation),
+	"/admin/v1/personnel-activation/consume":           path.Base(admin.OperationPersonnelActivationConsumeActivation),
+	"/admin/v1/enterprise-personnel-activation/result": path.Base(admin.OperationPersonnelActivationReadActivationResult),
 	// 核验入口使用独立方法名，请求正文与身份均不进入日志。
 	"/admin/v1/enterprise-personnel-verify/proxy/switch":    path.Base(admin.OperationPersonnelVerifySwitchEntryProxy),
 	"/admin/v1/enterprise-personnel-verify/proxy/save":      path.Base(admin.OperationPersonnelVerifySaveEntryProxy),
@@ -38,15 +47,6 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-verify/read":            path.Base(admin.OperationPersonnelVerifyReadEntryVerification),
 	"/admin/v1/enterprise-personnel-verify/original/view":   path.Base(admin.OperationPersonnelVerifyViewApprovalOriginal),
 	"/admin/v1/enterprise-personnel-verify/original/shown":  path.Base(admin.OperationPersonnelVerifyAckApprovalOriginal),
-	// 合拆原因、临时号码和逐份核实均不得进入日志。
-	"/admin/v1/enterprise-personnel-records/identity": path.Base(admin.OperationPersonnelRecordsReadPersonnelRecordIdentity),
-	"/admin/v1/enterprise-personnel-records/open":     path.Base(admin.OperationPersonnelRecordsOpenPersonnelRecordPair),
-	"/admin/v1/enterprise-personnel-records/inspect":  path.Base(admin.OperationPersonnelRecordsInspectPersonnelRecordPair),
-	"/admin/v1/enterprise-personnel-records/review":   path.Base(admin.OperationPersonnelRecordsReviewPersonnelRecordPair),
-	// 当面激活只记录固定方法名，凭据和口令永不进入日志。
-	"/admin/v1/enterprise-personnel-activation/issue":  path.Base(admin.OperationPersonnelActivationIssueActivation),
-	"/admin/v1/personnel-activation/consume":           path.Base(admin.OperationPersonnelActivationConsumeActivation),
-	"/admin/v1/enterprise-personnel-activation/result": path.Base(admin.OperationPersonnelActivationReadActivationResult),
 	// 本人状态独立登记，参数永不进入日志。
 	"/admin/v1/enterprise-personnel-entry/list":   path.Base(admin.OperationPersonnelEntryListMyEntries),
 	"/admin/v1/enterprise-personnel-entry/status": path.Base(admin.OperationPersonnelEntryReadMyEntryStatus),
@@ -58,16 +58,61 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-fields/save":          path.Base(admin.OperationPersonnelFieldsSaveFieldMatrix),
 	"/admin/v1/enterprise-personnel-fields/history":       path.Base(admin.OperationPersonnelFieldsFieldHistory),
 	"/admin/v1/enterprise-personnel-fields/notices":       path.Base(admin.OperationPersonnelFieldsFieldNotices),
-	"/admin/v1/enterprise-personnel-opening/preview":      path.Base(admin.OperationPersonnelOpeningPreviewOpening),
-	"/admin/v1/enterprise-personnel-opening/submit":       path.Base(admin.OperationPersonnelOpeningSubmitOpening),
-	"/admin/v1/enterprise-personnel-opening/review":       path.Base(admin.OperationPersonnelOpeningReviewOpening),
-	"/admin/v1/enterprise-personnel-legacy/receipt":       path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	// 到岗事实与消息来源只按固定动作名记录，正文永不进入日志。
+	"/admin/v1/enterprise-personnel-arrival/notices":    path.Base(admin.OperationPersonnelArrivalArrivalNotices),
+	"/admin/v1/enterprise-personnel-reschedule/preview": path.Base(admin.OperationPersonnelReschedulePreviewReschedule),
+	"/admin/v1/enterprise-personnel-reschedule/submit":  path.Base(admin.OperationPersonnelRescheduleSubmitReschedule),
+	"/admin/v1/enterprise-personnel-reschedule/read":    path.Base(admin.OperationPersonnelRescheduleReadReschedule),
+	"/admin/v1/enterprise-personnel-reschedule/expiry":  path.Base(admin.OperationPersonnelRescheduleRecheckRescheduleExpiry),
+	"/admin/v1/enterprise-personnel-arrival/report":     path.Base(admin.OperationPersonnelArrivalReportPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/inspect":    path.Base(admin.OperationPersonnelArrivalInspectPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/message":    path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalMessage),
+	"/admin/v1/enterprise-personnel-arrival/objection":  path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalObjection),
+	"/admin/v1/enterprise-personnel-arrival/verify":     path.Base(admin.OperationPersonnelArrivalVerifyPersonnelArrival),
+	"/admin/v1/enterprise-personnel-arrival/detail":     path.Base(admin.OperationPersonnelArrivalReadPersonnelArrival),
+	// 交接事项只按固定方法名记录，事项依据和办理内容永不进入日志。
+	"/admin/v1/enterprise-personnel-followup/detail":   path.Base(admin.OperationPersonnelFollowupReadPersonnelFollowups),
+	"/admin/v1/enterprise-personnel-followup/reassign": path.Base(admin.OperationPersonnelFollowupReassignPersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/close":    path.Base(admin.OperationPersonnelFollowupClosePersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/correct":  path.Base(admin.OperationPersonnelFollowupCorrectPersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/note":     path.Base(admin.OperationPersonnelFollowupAddPersonnelFollowupNote),
+	"/admin/v1/enterprise-personnel-followup/manual":   path.Base(admin.OperationPersonnelFollowupManualCheckPersonnelFollowup),
+	"/admin/v1/enterprise-personnel-followup/result":   path.Base(admin.OperationPersonnelFollowupRecordPersonnelFollowupDelivery),
+	"/admin/v1/enterprise-personnel-opening/preview":   path.Base(admin.OperationPersonnelOpeningPreviewOpening),
+	"/admin/v1/enterprise-personnel-opening/submit":    path.Base(admin.OperationPersonnelOpeningSubmitOpening),
+	// 名单、资料更正和同名核对只登记受控动作，不记录正文。
+	"/admin/v1/enterprise-personnel-daily/list":       path.Base(admin.OperationPersonnelDailyListDaily),
+	"/admin/v1/enterprise-personnel-daily/detail":     path.Base(admin.OperationPersonnelDailyDetailDaily),
+	"/admin/v1/enterprise-personnel-daily/export":     path.Base(admin.OperationPersonnelDailyExportDaily),
+	"/admin/v1/enterprise-personnel-intake/template":  path.Base(admin.OperationPersonnelIntakeTemplateIntake),
+	"/admin/v1/enterprise-personnel-intake/begin":     path.Base(admin.OperationPersonnelIntakeBeginIntake),
+	"/admin/v1/enterprise-personnel-intake/part":      path.Base(admin.OperationPersonnelIntakePartIntake),
+	"/admin/v1/enterprise-personnel-intake/preview":   path.Base(admin.OperationPersonnelIntakePreviewIntake),
+	"/admin/v1/enterprise-personnel-intake/confirm":   path.Base(admin.OperationPersonnelIntakeConfirmIntake),
+	"/admin/v1/enterprise-personnel-profile/basis":    path.Base(admin.OperationPersonnelProfileReadProfileBasis),
+	"/admin/v1/enterprise-personnel-profile/phone":    path.Base(admin.OperationPersonnelProfileChangeProfilePhone),
+	"/admin/v1/enterprise-personnel-profile/identity": path.Base(admin.OperationPersonnelProfileChangeProfileIdentity),
+	"/admin/v1/enterprise-personnel-profile/current":  path.Base(admin.OperationPersonnelProfileReadProfileCurrent),
+	"/admin/v1/enterprise-personnel/names/tasks":      path.Base(admin.OperationNameReviewListNameTasks),
+	"/admin/v1/enterprise-personnel/names/task":       path.Base(admin.OperationNameReviewGetNameTask),
+	"/admin/v1/enterprise-personnel/names/original":   path.Base(admin.OperationNameReviewReadNameOriginal),
+	"/admin/v1/enterprise-personnel/names/decide":     path.Base(admin.OperationNameReviewDecideNameTask),
+	"/admin/v1/enterprise-personnel-opening/review":   path.Base(admin.OperationPersonnelOpeningReviewOpening),
+	"/admin/v1/enterprise-personnel-legacy/receipt":   path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
 	// 本人专用入口每次只受理本人当前单据，字段名和内容均不进入日志。
-	"/admin/v1/my-entry/read":    path.Base(admin.OperationPersonnelSelfReadMyEntry),
-	"/admin/v1/my-entry/save":    path.Base(admin.OperationPersonnelSelfSaveMyEntry),
-	"/admin/v1/my-entry/declare": path.Base(admin.OperationPersonnelSelfDeclareMyEntry),
-	"/admin/v1/my-entry/photo":   path.Base(admin.OperationPersonnelSelfUploadMyEntryPhoto),
-	"/admin/v1/my-entry/answer":  path.Base(admin.OperationPersonnelSelfAnswerMyEntry),
+	"/admin/v1/my-entry/read":                             path.Base(admin.OperationPersonnelSelfReadMyEntry),
+	"/admin/v1/my-entry/save":                             path.Base(admin.OperationPersonnelSelfSaveMyEntry),
+	"/admin/v1/my-entry/declare":                          path.Base(admin.OperationPersonnelSelfDeclareMyEntry),
+	"/admin/v1/my-entry/photo":                            path.Base(admin.OperationPersonnelSelfUploadMyEntryPhoto),
+	"/admin/v1/my-entry/answer":                           path.Base(admin.OperationPersonnelSelfAnswerMyEntry),
+	"/admin/v1/enterprise-personnel-profile/card/basis":   path.Base(admin.OperationPersonnelProfileReadCardBasis),
+	"/admin/v1/enterprise-personnel-profile/card/submit":  path.Base(admin.OperationPersonnelProfileSubmitCard),
+	"/admin/v1/enterprise-personnel-profile/card/reviews": path.Base(admin.OperationPersonnelProfileListCardReviews),
+	"/admin/v1/enterprise-personnel-profile/card/return":  path.Base(admin.OperationPersonnelProfileReturnCard),
+	"/admin/v1/enterprise-personnel-profile/card/confirm": path.Base(admin.OperationPersonnelProfileConfirmCard),
+	"/admin/v1/enterprise-personnel-profile/card/photo":   path.Base(admin.OperationPersonnelProfileReadCardPhoto),
+	"/admin/v1/enterprise-personnel-profile/card/display": path.Base(admin.OperationPersonnelProfileDisplayCardPhoto),
+	"/admin/v1/enterprise-personnel-profile/material":     path.Base(admin.OperationPersonnelProfileUploadProfileMaterial),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),
@@ -88,11 +133,6 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel/transfers/publish":   path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTransferRule),
 	"/admin/v1/enterprise-personnel/terms/create":        path.Base(admin.OperationEnterprisePersonnelCreatePersonnelTerm),
 	"/admin/v1/enterprise-personnel/terms/publish":       path.Base(admin.OperationEnterprisePersonnelPublishPersonnelTermRule),
-	// 同名核对任务、回读与结论均不记录候选或证件。
-	"/admin/v1/enterprise-personnel/names/tasks":    path.Base(admin.OperationNameReviewListNameTasks),
-	"/admin/v1/enterprise-personnel/names/task":     path.Base(admin.OperationNameReviewGetNameTask),
-	"/admin/v1/enterprise-personnel/names/original": path.Base(admin.OperationNameReviewReadNameOriginal),
-	"/admin/v1/enterprise-personnel/names/decide":   path.Base(admin.OperationNameReviewDecideNameTask),
 	// 名册及审批入口。
 	"/admin/v1/enterprise-personnel/roster/list":       path.Base(admin.OperationEnterprisePersonnelPersonnelRoster),
 	"/admin/v1/enterprise-personnel/roster/detail":     path.Base(admin.OperationEnterprisePersonnelPersonnelDetail),
@@ -122,17 +162,14 @@ var perHTTPActions = map[string]string{
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
 func isPersonnelHTTP(r *http.Request) bool {
-	// 旧人事域、核验域、本人域和各独立动作域都须走脱敏日志。
-	prefixes := []string{"/admin/v1/enterprise-personnel-reissue/", "/admin/v1/enterprise-personnel-records/",
-		"/admin/v1/enterprise-personnel-entry/", "/admin/v1/my-entry/", "/admin/v1/enterprise-personnel-verify/",
-		"/admin/v1/enterprise-personnel-activation/", "/admin/v1/personnel-activation/", perHTTPPrefix, "/admin/v1/enterprise-personnel-fields/", "/admin/v1/enterprise-personnel-legacy/",
-		"/admin/v1/enterprise-personnel-opening/"}
-	for _, prefix := range prefixes {
-		if strings.HasPrefix(r.URL.Path, prefix) {
-			return true
-		}
-	}
-	return false
+	return strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reschedule/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-reissue/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/personnel-activation/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-records/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-entry/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-profile/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-verify/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/my-entry/") ||
+		strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-daily/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-intake/") ||
+		strings.HasPrefix(r.URL.Path, perHTTPPrefix) || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-fields/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-legacy/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-opening/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-arrival/") || strings.HasPrefix(r.URL.Path, "/admin/v1/enterprise-personnel-followup/")
 }
 
 // personnelAction 返回注册 RPC 方法名，未知路由统一使用 PERSONNEL。

@@ -2,10 +2,13 @@
 package server_test
 
 import (
+	"context"
+
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmperseat"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -18,8 +21,9 @@ func (a *approvalEnv) freezeNumber0037(t *testing.T, company string) {
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
 	hold := db.HcmPerNumberHold.Query().OnlyX(ctx)
 	f := issueInput(t, a, db.HcmRevision.GetX(ctx, hold.RevisionID))
+	maker, reviewer := a.freezeActors0037(t, ctx)
 	claim := data.RosterClaim{TenantID: 1, Company: company, Subject: "verified-former", Number: "ST99999", RevisionID: hold.RevisionID, Proof: "signed-record",
-		Period: orgfacts.Period{From: "2020-01-01", Until: "2020-06-01"}, PreparedBy: "roster-maker", CheckedBy: "roster-reviewer", Verified: true}
+		Period: orgfacts.Period{From: "2020-01-01", Until: "2020-06-01"}, PreparedBy: maker, CheckedBy: reviewer, Verified: true}
 	ensure(t, roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		if _, err := roles.LockPersonnel(ctx, tx, f.actor, roles.AccountOperation{}); err != nil {
 			return err
@@ -32,6 +36,38 @@ func (a *approvalEnv) freezeNumber0037(t *testing.T, company string) {
 	if next.ID != hold.ID || next.State != "WAITING" || next.Generation != hold.Generation || series.State != "FROZEN" || series.Generation <= next.Generation {
 		t.Fatal("名册补录没有冻结预留")
 	}
+}
+
+// freezeActors0037 选两名各自只有一个有效绑定的账号，避免正式企业多账号撞绑定。
+func (a *approvalEnv) freezeActors0037(t *testing.T, ctx context.Context) (string, string) {
+	t.Helper()
+	rows := a.db.Client.HcmPersonBinding.Query().Where(b.EndedAtIsNil()).AllX(ctx)
+	counts := map[string]int{}
+	for _, row := range rows {
+		counts[row.PersonKey]++
+	}
+	keys := make([]string, 0, 2)
+	for _, row := range rows {
+		// 只取唯一有效的自然人号，保证双人核查落在各自真实账号。
+		if counts[row.PersonKey] == 1 && !containsKey0037(keys, row.PersonKey) {
+			keys = append(keys, row.PersonKey)
+		}
+		if len(keys) == 2 {
+			return keys[0], keys[1]
+		}
+	}
+	t.Fatal("缺少两个唯一有效绑定账号")
+	return "", ""
+}
+
+// containsKey0037 判断候选账号列表是否已有同名自然人。
+func containsKey0037(keys []string, key string) bool {
+	for _, item := range keys {
+		if item == key {
+			return true
+		}
+	}
+	return false
 }
 
 // rejectedApproval0037 冻结不回滚已核材料，受理和预占只能由原关闭途径释放。
@@ -55,13 +91,13 @@ func (a *approvalEnv) rejectedApproval0037(t *testing.T, sent object, company st
 	}
 }
 
-// TestPER0037FreezeApproval 真实填写、核验和查看原件后补录撞号，不得批准入职。
+// TestPER0037FreezeApproval 正式发单填写核实后补录撞号，不得批准入职。
 func TestPER0037FreezeApproval(t *testing.T) {
-	v := start0035(t)
-	ensure(t, v.capture0035(v.form0035(t)))
-	sent := v.submitted0037(t)
-	v.view(t, v.checker, sent)
-	v.rejectedApproval0037(t, sent, "co1")
+	x := startFormal0037(t)
+	v := x.fillFormal0037(t, formalApplicant0037{})
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, x.checker, sent)
+	x.rejectedApproval0037(t, sent, "co1")
 }
 
 // TestPER0037FreezeReceive 核对接收公司的号段，不能根据转出公司预览继续调入。

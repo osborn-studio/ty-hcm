@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -41,7 +42,7 @@ func setupCatalog22(t *testing.T, catalog func([]object) []object) *verification
 	a := approvalChecker(t, entryAt(t, personnelFixture(t, func(items []object) []object { return verifyCatalog22(catalog(items)) }), "4001", "upload", "withdraw", "verify"))
 	o := &originals21{approvalEnv: a}
 	o.platform.ApprovalViews = nil
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
+	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}, Jobs: server.PersonnelMaterials().Jobs}
 	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
 	// 在已启用两级资料矩阵的门店准备实际入职核验单。
 	onboardFixture(t, a)
@@ -102,7 +103,7 @@ func verificationKeys22(t *testing.T) *data.SecretKeys {
 	rows := vaultRows19()
 	defer clear(rows)
 	var keys []data.SecretKey
-	for _, item := range []string{"ASSET", "READING", "REASON", "NAME"} {
+	for _, item := range []string{"ASSET", "READING", "REASON", "NAME", "ID", "CARD"} {
 		k := per.EnvelopeKeys{Tenant: 1, Version: 1, MatchKey: rows[0].MatchKey}
 		rand.Read(k.SealKey[:])
 		k.SealCheck, k.MatchCheck = k.Checks()

@@ -17,6 +17,11 @@ func (r FormReturn) recollects(key string) bool {
 	return r.Recollect && !r.ReadOnly && (sharedField(key) || key == "identity.photo" || key == "bank.photo")
 }
 
+// requiresRecollection 本人重拍和经办重采都只能重新开放已点名的本单字段。
+func (c FormContent) requiresRecollection(key string) bool {
+	return c.RetakePhoto(key) || c.Returns[key].recollects(key)
+}
+
 // endShared 未送审的现值失效后按同一资料计划调整原单，已冻结的单据须先撤回或退回。
 func (k reviewDocket) endShared(ctx context.Context, tx *ent.Tx, f *EntryForm, at time.Time) error {
 	plan := perstore.EntryProfile{Stage: f.Stage, WasShared: f.Content.wasShared()}.Reconcile()
