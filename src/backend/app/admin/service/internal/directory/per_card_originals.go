@@ -3,7 +3,8 @@ package directory
 
 import (
 	"context"
-	"encoding/json"
+	"crypto/sha256"
+	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -23,6 +24,7 @@ type CardSubmissionCheck func(*ProfileSession, int64, *ent.HcmPerReview) error
 
 // CardView 换卡核看所需的待核行、本代来源和原件定位。
 type CardView struct {
+	Entry data.CardEntryRef   // 同代核看的整卡录入版
 	check CardSubmissionCheck // 每次核看重新校验提交人及冻结依据
 
 	access     SelfAccess      // 逐块重建当前登录会话
@@ -59,13 +61,14 @@ type cardPhotoQuery struct {
 
 // cardPhotoInfo 原件在视图中的定位与版本。
 type cardPhotoInfo struct {
-	assetID int64  // 原件
-	edition int64  // 版本
-	secret  int64  // 密文
-	caseID  int64  // 原单
-	viewRev int64  // 原单有效修订
-	uid     string // 密文不变编号
-	scope   string // 原件用途
+	entry   data.CardEntryRef // 同源整卡定位
+	assetID int64             // 原件
+	edition int64             // 版本
+	secret  int64             // 密文
+	caseID  int64             // 原单
+	viewRev int64             // 原单有效修订
+	uid     string            // 密文不变编号
+	scope   string            // 原件用途
 }
 
 // cardViewParts 装配视图所需的已锁定对象，避免长参数列表。
@@ -122,8 +125,7 @@ func cardViewSource(ctx context.Context, db *ent.Client, row *ent.HcmPerReview) 
 	if err != nil || docket.PersonID == nil {
 		return nil, cardPhotoInfo{}, roles.ErrForbidden
 	}
-	query := cardPhotoQuery{tenant: row.TenantID, book: row.BookID, revision: row.RevisionID}
-	photo, err := cardPhotoOriginal(ctx, db, query)
+	photo, err := cardPhotoOriginal(ctx, db, row)
 	if err != nil {
 		return nil, cardPhotoInfo{}, err
 	}
@@ -143,40 +145,27 @@ func cardReviewRow(ctx context.Context, db *ent.Client, o data.EntryOperator, re
 // view 只组装视图字段，不复制卡号或原因正文。
 func (p cardViewParts) view(store data.SecretRepo) CardView {
 	o, row, photo := p.operator, p.row, p.photo
-	return CardView{Tenant: row.TenantID, Book: row.BookID, Case: photo.caseID, Revision: row.RevisionID, ViewRev: photo.viewRev,
+	return CardView{Entry: photo.entry, Tenant: row.TenantID, Book: row.BookID, Case: photo.caseID, Revision: row.RevisionID, ViewRev: photo.viewRev,
 		User: int64(o.Actor.UserID), Person: *p.docket.PersonID, Review: row.ID, Generation: row.Generation, Pool: p.pool.ID, Source: p.pool.SourceKey,
 		Member: int64(o.Actor.MembershipID), Binding: o.Binding, Actor: o.Person, OwnerEpoch: p.docket.OwnerEpoch,
 		Photo: photo.assetID, Edition: photo.edition, Secret: photo.secret, UID: photo.uid, Scope: photo.scope, Store: store}
 }
 
-// cardPhotoRef 修订正文只带原件号和版本，不复制卡面内容。
-func cardPhotoRef(db *ent.Client, revision int64) (int64, int64, error) {
-	row, err := db.HcmRevision.Query().Where(rv.ID(revision)).Only(context.Background())
-	if err != nil {
-		return 0, 0, roles.ErrNotFound
-	}
-	var body struct {
-		Photo   int64 `json:"photo"`   // 本人原件
-		Edition int64 `json:"edition"` // 原件版本
-	}
-	if err = json.Unmarshal(row.Payload, &body); err != nil || body.Photo <= 0 || body.Edition <= 0 {
-		return 0, 0, roles.ErrNotFound
-	}
-	return body.Photo, body.Edition, nil
-}
-
-// cardPhotoOriginal 原件、密文和当前用途必须指向同一原单与人员。
-func cardPhotoOriginal(ctx context.Context, db *ent.Client, q cardPhotoQuery) (cardPhotoInfo, error) {
-	photo, edition, err := cardPhotoRef(db, q.revision)
+// cardPhotoOriginal 原件与待核整卡须取自同一份冻结录入。
+func cardPhotoOriginal(ctx context.Context, db *ent.Client, row *ent.HcmPerReview) (cardPhotoInfo, error) {
+	entry, err := data.CardEntry(ctx, db, row)
 	if err != nil {
 		return cardPhotoInfo{}, err
 	}
-	// 原件必须是本企业仍在用的整卡照片及冻结版本。
-	asset, err := cardAsset(ctx, db, cardAssetQuery{tenant: q.tenant, photo: photo, edition: edition})
+	asset, err := cardAsset(ctx, db, cardAssetQuery{tenant: row.TenantID, photo: entry.Photo, edition: entry.Edition})
 	if err != nil {
 		return cardPhotoInfo{}, err
 	}
-	return cardAssetUse(ctx, db, q, asset)
+	// 旧入职照片的原单可能不同，换卡定位始终取本次修订。
+	q := cardPhotoQuery{tenant: row.TenantID, book: row.BookID, revision: row.RevisionID}
+	photo, err := cardAssetUse(ctx, db, q, asset)
+	photo.entry = entry
+	return photo, err
 }
 
 // cardAssetQuery 本次原件核对的版本定位。
@@ -281,12 +270,18 @@ func (v CardView) authorize(ctx context.Context, tx *ent.Tx, route per.ViewRoute
 	if err != nil || row.RevisionID != v.Revision || row.Generation != v.Generation || row.BasisDigest != v.basis {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
+	entry, err := data.CardEntry(ctx, tx.Client(), row)
+	if err != nil || entry != v.Entry {
+		return per.ViewGrant{}, roles.ErrForbidden
+	}
 	source, err := v.check.source(session, v.Person, row)
 	if err != nil || source.ID != v.Pool || source.SourceKey != v.Source || source.MemberID != v.Member ||
 		source.BindingID != v.Binding || source.ActorKey != v.Actor {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
-	return per.ViewGrant{Route: route, Member: v.Member, Qualification: source.Version, Source: source.SourceKey, Scope: source.BasisDigest, Allowed: true}, nil
+	// 授准、展示和最终核对共用同一整卡录入版。
+	scope := fmt.Sprintf("%x", sha256.Sum256([]byte(source.BasisDigest+"/"+entry.Version())))
+	return per.ViewGrant{Route: route, Member: v.Member, Qualification: source.Version, Source: source.SourceKey, Scope: scope, Allowed: true}, nil
 }
 
 // pool 来源行和本代待核行都必须仍然开放。

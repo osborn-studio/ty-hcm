@@ -253,7 +253,7 @@ func (r *cardProduction) submitDraftCard(ctx context.Context, tx *ent.Tx, q card
 func (r *cardProduction) submitLegacyCard(ctx context.Context, tx *ent.Tx, k CardBasis, in CardChange) error {
 	operator := r.session.Operator()
 	// 卡号与原因先密封，再建立只引用摘要的修订。
-	refs, err := r.seal(ctx, tx, in)
+	refs, err := r.seal(ctx, tx, in, k.Scope.Subject)
 	if err != nil {
 		return err
 	}
@@ -312,14 +312,14 @@ func withScope(base data.SecretUse, scope string) data.SecretUse {
 // revision 提交时冻结范围摘要、工作集、姓名和提交人授权。
 func (r *cardProduction) revision(k CardBasis, refs [2]data.SecretRef, operator data.EntryOperator) data.CardRevision {
 	return data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
-		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
+		Subject: k.Scope.Subject, Employment: r.employment, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
 		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis,
 		ScopeBasis: k.Scope.Basis, Profile: k.Scope.Profile, Works: k.Scope.Works, Name: k.Name, Submitter: k.Scope.Submitter,
 		Photo: k.Photo, Edition: k.Edition, At: r.session.Now()}
 }
 
 // seal 整卡和原因分别密封，正文写后立即清除。
-func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange) ([2]data.SecretRef, error) {
+func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange, subject string) ([2]data.SecretRef, error) {
 	var refs [2]data.SecretRef
 	body, err := json.Marshal(map[string]string{"name": in.Bank, "number": in.Number})
 	if err != nil {
@@ -330,7 +330,8 @@ func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange) ([
 	store := r.storeRepo
 	store.Session = r.session.Operator().Actor
 	base := data.SecretUse{Tenant: r.tenant, Book: r.session.Operator().Actor.BookID, Command: r.command.ID,
-		Person: r.target.Person, Company: r.company, Subject: r.session.Operator().Person}
+		// 兼容原照在换卡建单前密封，以本人的实际工作核验使用期限。
+		Person: r.target.Person, Company: r.company, Subject: subject, Employment: r.employment}
 	base.Scope = "card/change"
 	if refs[0], err = store.Write(ctx, tx, data.SecretWrite{Use: base, Item: "CARD", Plain: body}); err != nil {
 		return refs, err

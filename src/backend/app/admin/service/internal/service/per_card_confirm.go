@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -137,7 +138,7 @@ func (c *cardConfirm) load(ctx context.Context) error {
 // newChecks 人工结论取请求，授权和已看结论由服务端重算。
 func (c *cardConfirm) newChecks() *cardChecks {
 	return &cardChecks{session: c.session, target: directory.ProfileTarget{Person: c.person}, store: c.store(),
-		verdict: cardVerdict{recognition: c.in.GetRecognition(), explanation: c.in.GetExplanation(),
+		verdict: cardVerdict{recognition: c.in.GetRecognition(), explanation: strings.TrimSpace(c.in.GetExplanation()),
 			otherOwner: c.in.GetOtherOwner(), ownerConfirmed: c.in.GetOwnerConfirmed()}}
 }
 
@@ -212,18 +213,27 @@ func (c *cardConfirm) confirm(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = c.adoptViewed(ctx, adoption); err != nil {
+		return err
+	}
+	return c.finish(ctx, cmd)
+}
+
+// adoptViewed 先保存同次意见及凭据，再令共用资料生效。
+func (c *cardConfirm) adoptViewed(ctx context.Context, adoption data.ProfileAdoption) error {
 	q := c.application(adoption)
 	// 核看证据由本轮实际展示记录生成，不接受客户端指定证明号。
-	c.checks.command = cmd.ID
+	c.checks.command = adoption.Command
+	if err := c.checks.sealOpinion(c.row, c.in.GetExplanation()); err != nil {
+		return err
+	}
+	q.Command.Reason = c.checks.reason
 	proof, err := c.checks.StampCard(ctx, c.tx, c.reviewKey())
 	if err != nil {
 		return err
 	}
 	q.Command.Claim.Proof = proof
-	if err = q.Confirm(ctx, c.tx); err != nil {
-		return err
-	}
-	return c.finish(ctx, cmd)
+	return q.Confirm(ctx, c.tx)
 }
 
 // finish 采用成功后回读新卡版本并保存可重放回执。

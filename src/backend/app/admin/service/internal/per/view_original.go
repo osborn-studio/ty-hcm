@@ -32,17 +32,23 @@ func (s OriginalSet) Valid(purpose string) bool {
 	if len(s.Files) == 0 || !s.Files[0].valid() {
 		return false
 	}
-	switch purpose {
-	case "APPROVAL":
+	if purpose == "APPROVAL" {
 		return strings.TrimSpace(s.Document) != "" && s.required()
+	}
+	return len(s.Files) == 1 && singleOriginalAllowed(purpose, s.Files[0].Category)
+}
+
+// singleOriginalAllowed 只在单件原件已通过基本校验后检查用途和类别。
+func singleOriginalAllowed(purpose, category string) bool {
+	switch purpose {
 	case "NAME":
-		return len(s.Files) == 1 && s.Files[0].Category != "BANK_CARD" && !materialCategory(s.Files[0].Category)
+		return category != "BANK_CARD" && !materialCategory(category)
 	case "PREVIEW", "DETAIL", "OWNER":
-		return len(s.Files) == 1 && !materialCategory(s.Files[0].Category)
+		return !materialCategory(category)
 	case "CARD":
-		return len(s.Files) == 1 && s.Files[0].Category == "BANK_CARD"
+		return category == "BANK_CARD"
 	case "VERIFY":
-		return len(s.Files) == 1
+		return true
 	}
 	return false
 }

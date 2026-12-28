@@ -5470,6 +5470,11 @@ components:
                     type: string
                 photoEdition:
                     type: string
+                bank:
+                    type: string
+                    description: 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+                number:
+                    type: string
             description: 原照正文与一次性查看键，展示回执必须使用同一代次。
         CardPhotoRequest:
             type: object
@@ -5507,6 +5512,19 @@ components:
                 reason:
                     type: string
             description: 退回只关闭本代核对，原卡保持不变。
+        CardReviewDecision:
+            type: object
+            properties:
+                reviewId:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                state:
+                    type: string
+                reason:
+                    type: string
+            description: 核对结论与本代核实经过或退回原因。
         CardReviewItem:
             type: object
             properties:
@@ -5540,12 +5558,22 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/CardReviewItem'
+                decision:
+                    allOf:
+                        - $ref: '#/components/schemas/CardReviewDecision'
+                    description: 仅点查本人有权回看的已办事项时返回。
             description: 待核列表按提交时间排列。
         CardReviewQuery:
             type: object
             properties:
                 personId:
                     type: string
+                reviewId:
+                    type: string
+                    description: 同时指定核对行和代次时只回看这一笔结论。
+                generation:
+                    type: integer
+                    format: int32
             description: 待核列表按人员过滤，只返回核对所需定位。
         CardSubmitReply:
             type: object

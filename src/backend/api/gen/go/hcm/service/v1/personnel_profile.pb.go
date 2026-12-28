@@ -623,8 +623,11 @@ func (x *CardSubmitReply) GetGeneration() int32 {
 
 // 待核列表按人员过滤，只返回核对所需定位。
 type CardReviewQuery struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PersonId      string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	PersonId string                 `protobuf:"bytes,1,opt,name=person_id,json=personId,proto3" json:"person_id,omitempty"`
+	// 同时指定核对行和代次时只回看这一笔结论。
+	ReviewId      string `protobuf:"bytes,2,opt,name=review_id,json=reviewId,proto3" json:"review_id,omitempty"`
+	Generation    int32  `protobuf:"varint,3,opt,name=generation,proto3" json:"generation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -664,6 +667,20 @@ func (x *CardReviewQuery) GetPersonId() string {
 		return x.PersonId
 	}
 	return ""
+}
+
+func (x *CardReviewQuery) GetReviewId() string {
+	if x != nil {
+		return x.ReviewId
+	}
+	return ""
+}
+
+func (x *CardReviewQuery) GetGeneration() int32 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
 }
 
 // 单条待核不返回卡号原文或原因。
@@ -778,8 +795,10 @@ func (x *CardReviewItem) GetRecognitionHints() map[string]string {
 
 // 待核列表按提交时间排列。
 type CardReviewListReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*CardReviewItem      `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*CardReviewItem      `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	// 仅点查本人有权回看的已办事项时返回。
+	Decision      *CardReviewDecision `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -821,6 +840,82 @@ func (x *CardReviewListReply) GetItems() []*CardReviewItem {
 	return nil
 }
 
+func (x *CardReviewListReply) GetDecision() *CardReviewDecision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+// 核对结论与本代核实经过或退回原因。
+type CardReviewDecision struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReviewId      string                 `protobuf:"bytes,1,opt,name=review_id,json=reviewId,proto3" json:"review_id,omitempty"`
+	Generation    int32                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CardReviewDecision) Reset() {
+	*x = CardReviewDecision{}
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CardReviewDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CardReviewDecision) ProtoMessage() {}
+
+func (x *CardReviewDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CardReviewDecision.ProtoReflect.Descriptor instead.
+func (*CardReviewDecision) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CardReviewDecision) GetReviewId() string {
+	if x != nil {
+		return x.ReviewId
+	}
+	return ""
+}
+
+func (x *CardReviewDecision) GetGeneration() int32 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *CardReviewDecision) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *CardReviewDecision) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 // 退回只关闭本代核对，原卡保持不变。
 type CardReturnRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -836,7 +931,7 @@ type CardReturnRequest struct {
 
 func (x *CardReturnRequest) Reset() {
 	*x = CardReturnRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -848,7 +943,7 @@ func (x *CardReturnRequest) String() string {
 func (*CardReturnRequest) ProtoMessage() {}
 
 func (x *CardReturnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -861,7 +956,7 @@ func (x *CardReturnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardReturnRequest.ProtoReflect.Descriptor instead.
 func (*CardReturnRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{11}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CardReturnRequest) GetPersonId() string {
@@ -917,7 +1012,7 @@ type CardReturnReply struct {
 
 func (x *CardReturnReply) Reset() {
 	*x = CardReturnReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -929,7 +1024,7 @@ func (x *CardReturnReply) String() string {
 func (*CardReturnReply) ProtoMessage() {}
 
 func (x *CardReturnReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -942,7 +1037,7 @@ func (x *CardReturnReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardReturnReply.ProtoReflect.Descriptor instead.
 func (*CardReturnReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{12}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CardReturnReply) GetState() string {
@@ -979,7 +1074,7 @@ type CardConfirmRequest struct {
 
 func (x *CardConfirmRequest) Reset() {
 	*x = CardConfirmRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -991,7 +1086,7 @@ func (x *CardConfirmRequest) String() string {
 func (*CardConfirmRequest) ProtoMessage() {}
 
 func (x *CardConfirmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[13]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1099,7 @@ func (x *CardConfirmRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardConfirmRequest.ProtoReflect.Descriptor instead.
 func (*CardConfirmRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{13}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CardConfirmRequest) GetPersonId() string {
@@ -1096,7 +1191,7 @@ type CardConfirmReply struct {
 
 func (x *CardConfirmReply) Reset() {
 	*x = CardConfirmReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1108,7 +1203,7 @@ func (x *CardConfirmReply) String() string {
 func (*CardConfirmReply) ProtoMessage() {}
 
 func (x *CardConfirmReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[14]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1121,7 +1216,7 @@ func (x *CardConfirmReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardConfirmReply.ProtoReflect.Descriptor instead.
 func (*CardConfirmReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{14}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CardConfirmReply) GetState() string {
@@ -1157,7 +1252,7 @@ type CardPhotoRequest struct {
 
 func (x *CardPhotoRequest) Reset() {
 	*x = CardPhotoRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1169,7 +1264,7 @@ func (x *CardPhotoRequest) String() string {
 func (*CardPhotoRequest) ProtoMessage() {}
 
 func (x *CardPhotoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[15]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1182,7 +1277,7 @@ func (x *CardPhotoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardPhotoRequest.ProtoReflect.Descriptor instead.
 func (*CardPhotoRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{15}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CardPhotoRequest) GetPersonId() string {
@@ -1208,18 +1303,21 @@ func (x *CardPhotoRequest) GetGeneration() int32 {
 
 // 原照正文与一次性查看键，展示回执必须使用同一代次。
 type CardPhotoReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Content       []byte                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	ViewKey       string                 `protobuf:"bytes,2,opt,name=view_key,json=viewKey,proto3" json:"view_key,omitempty"`
-	PhotoId       string                 `protobuf:"bytes,3,opt,name=photo_id,json=photoId,proto3" json:"photo_id,omitempty"`
-	PhotoEdition  int64                  `protobuf:"varint,4,opt,name=photo_edition,json=photoEdition,proto3" json:"photo_edition,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Content      []byte                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	ViewKey      string                 `protobuf:"bytes,2,opt,name=view_key,json=viewKey,proto3" json:"view_key,omitempty"`
+	PhotoId      string                 `protobuf:"bytes,3,opt,name=photo_id,json=photoId,proto3" json:"photo_id,omitempty"`
+	PhotoEdition int64                  `protobuf:"varint,4,opt,name=photo_edition,json=photoEdition,proto3" json:"photo_edition,omitempty"`
+	// 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+	Bank          string `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
+	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CardPhotoReply) Reset() {
 	*x = CardPhotoReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1329,7 @@ func (x *CardPhotoReply) String() string {
 func (*CardPhotoReply) ProtoMessage() {}
 
 func (x *CardPhotoReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[16]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1342,7 @@ func (x *CardPhotoReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardPhotoReply.ProtoReflect.Descriptor instead.
 func (*CardPhotoReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{16}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CardPhotoReply) GetContent() []byte {
@@ -1275,6 +1373,20 @@ func (x *CardPhotoReply) GetPhotoEdition() int64 {
 	return 0
 }
 
+func (x *CardPhotoReply) GetBank() string {
+	if x != nil {
+		return x.Bank
+	}
+	return ""
+}
+
+func (x *CardPhotoReply) GetNumber() string {
+	if x != nil {
+		return x.Number
+	}
+	return ""
+}
+
 // 仅登记客户端确认已完整展示的原照，不重新授权原件。
 type CardDisplayRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1288,7 +1400,7 @@ type CardDisplayRequest struct {
 
 func (x *CardDisplayRequest) Reset() {
 	*x = CardDisplayRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[17]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1300,7 +1412,7 @@ func (x *CardDisplayRequest) String() string {
 func (*CardDisplayRequest) ProtoMessage() {}
 
 func (x *CardDisplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[17]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1313,7 +1425,7 @@ func (x *CardDisplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardDisplayRequest.ProtoReflect.Descriptor instead.
 func (*CardDisplayRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{17}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CardDisplayRequest) GetPersonId() string {
@@ -1354,7 +1466,7 @@ type CardDisplayReply struct {
 
 func (x *CardDisplayReply) Reset() {
 	*x = CardDisplayReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[18]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1478,7 @@ func (x *CardDisplayReply) String() string {
 func (*CardDisplayReply) ProtoMessage() {}
 
 func (x *CardDisplayReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[18]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1491,7 @@ func (x *CardDisplayReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CardDisplayReply.ProtoReflect.Descriptor instead.
 func (*CardDisplayReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{18}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CardDisplayReply) GetState() string {
@@ -1412,7 +1524,7 @@ type ProfileMaterialUpload struct {
 
 func (x *ProfileMaterialUpload) Reset() {
 	*x = ProfileMaterialUpload{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1424,7 +1536,7 @@ func (x *ProfileMaterialUpload) String() string {
 func (*ProfileMaterialUpload) ProtoMessage() {}
 
 func (x *ProfileMaterialUpload) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[19]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1437,7 +1549,7 @@ func (x *ProfileMaterialUpload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileMaterialUpload.ProtoReflect.Descriptor instead.
 func (*ProfileMaterialUpload) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{19}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ProfileMaterialUpload) GetPersonId() string {
@@ -1559,7 +1671,7 @@ type ProfileMaterialUploadReply struct {
 
 func (x *ProfileMaterialUploadReply) Reset() {
 	*x = ProfileMaterialUploadReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1571,7 +1683,7 @@ func (x *ProfileMaterialUploadReply) String() string {
 func (*ProfileMaterialUploadReply) ProtoMessage() {}
 
 func (x *ProfileMaterialUploadReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[20]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1584,7 +1696,7 @@ func (x *ProfileMaterialUploadReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileMaterialUploadReply.ProtoReflect.Descriptor instead.
 func (*ProfileMaterialUploadReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{20}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ProfileMaterialUploadReply) GetUploadId() int64 {
@@ -1691,7 +1803,7 @@ type ProfileIdentityRequest struct {
 
 func (x *ProfileIdentityRequest) Reset() {
 	*x = ProfileIdentityRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[21]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1703,7 +1815,7 @@ func (x *ProfileIdentityRequest) String() string {
 func (*ProfileIdentityRequest) ProtoMessage() {}
 
 func (x *ProfileIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[21]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1716,7 +1828,7 @@ func (x *ProfileIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileIdentityRequest.ProtoReflect.Descriptor instead.
 func (*ProfileIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{21}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ProfileIdentityRequest) GetPersonId() string {
@@ -1811,7 +1923,7 @@ type ProfileIdentityReply struct {
 
 func (x *ProfileIdentityReply) Reset() {
 	*x = ProfileIdentityReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[22]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1823,7 +1935,7 @@ func (x *ProfileIdentityReply) String() string {
 func (*ProfileIdentityReply) ProtoMessage() {}
 
 func (x *ProfileIdentityReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[22]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1836,7 +1948,7 @@ func (x *ProfileIdentityReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileIdentityReply.ProtoReflect.Descriptor instead.
 func (*ProfileIdentityReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{22}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ProfileIdentityReply) GetState() string {
@@ -1892,7 +2004,7 @@ type ProfileCurrentRequest struct {
 
 func (x *ProfileCurrentRequest) Reset() {
 	*x = ProfileCurrentRequest{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[23]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1904,7 +2016,7 @@ func (x *ProfileCurrentRequest) String() string {
 func (*ProfileCurrentRequest) ProtoMessage() {}
 
 func (x *ProfileCurrentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[23]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1917,7 +2029,7 @@ func (x *ProfileCurrentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileCurrentRequest.ProtoReflect.Descriptor instead.
 func (*ProfileCurrentRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{23}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ProfileCurrentRequest) GetPersonId() string {
@@ -1946,7 +2058,7 @@ type ProfileCurrentReply struct {
 
 func (x *ProfileCurrentReply) Reset() {
 	*x = ProfileCurrentReply{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[24]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1958,7 +2070,7 @@ func (x *ProfileCurrentReply) String() string {
 func (*ProfileCurrentReply) ProtoMessage() {}
 
 func (x *ProfileCurrentReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[24]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1971,7 +2083,7 @@ func (x *ProfileCurrentReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileCurrentReply.ProtoReflect.Descriptor instead.
 func (*ProfileCurrentReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{24}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ProfileCurrentReply) GetPersonId() string {
@@ -2012,7 +2124,7 @@ type ProfileCurrentItem struct {
 
 func (x *ProfileCurrentItem) Reset() {
 	*x = ProfileCurrentItem{}
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[25]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2024,7 +2136,7 @@ func (x *ProfileCurrentItem) String() string {
 func (*ProfileCurrentItem) ProtoMessage() {}
 
 func (x *ProfileCurrentItem) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[25]
+	mi := &file_hcm_service_v1_personnel_profile_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2037,7 +2149,7 @@ func (x *ProfileCurrentItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileCurrentItem.ProtoReflect.Descriptor instead.
 func (*ProfileCurrentItem) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{25}
+	return file_hcm_service_v1_personnel_profile_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ProfileCurrentItem) GetField() string {
@@ -2153,9 +2265,13 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x03 \x01(\x05R\n" +
-	"generation\".\n" +
+	"generation\"k\n" +
 	"\x0fCardReviewQuery\x12\x1b\n" +
-	"\tperson_id\x18\x01 \x01(\tR\bpersonId\"\x8d\x03\n" +
+	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1b\n" +
+	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x03 \x01(\x05R\n" +
+	"generation\"\x8d\x03\n" +
 	"\x0eCardReviewItem\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
@@ -2170,9 +2286,17 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\x11recognition_hints\x18\t \x03(\v24.hcm.service.v1.CardReviewItem.RecognitionHintsEntryR\x10recognitionHints\x1aC\n" +
 	"\x15RecognitionHintsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8b\x01\n" +
 	"\x13CardReviewListReply\x124\n" +
-	"\x05items\x18\x01 \x03(\v2\x1e.hcm.service.v1.CardReviewItemR\x05items\"\xba\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x1e.hcm.service.v1.CardReviewItemR\x05items\x12>\n" +
+	"\bdecision\x18\x02 \x01(\v2\".hcm.service.v1.CardReviewDecisionR\bdecision\"\x7f\n" +
+	"\x12CardReviewDecision\x12\x1b\n" +
+	"\treview_id\x18\x01 \x01(\tR\breviewId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x02 \x01(\x05R\n" +
+	"generation\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xba\x01\n" +
 	"\x11CardReturnRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1d\n" +
 	"\n" +
@@ -2213,12 +2337,14 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x03 \x01(\x05R\n" +
-	"generation\"\x85\x01\n" +
+	"generation\"\xb1\x01\n" +
 	"\x0eCardPhotoReply\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12\x19\n" +
 	"\bview_key\x18\x02 \x01(\tR\aviewKey\x12\x19\n" +
 	"\bphoto_id\x18\x03 \x01(\tR\aphotoId\x12#\n" +
-	"\rphoto_edition\x18\x04 \x01(\x03R\fphotoEdition\"\x89\x01\n" +
+	"\rphoto_edition\x18\x04 \x01(\x03R\fphotoEdition\x12\x12\n" +
+	"\x04bank\x18\x05 \x01(\tR\x04bank\x12\x16\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\"\x89\x01\n" +
 	"\x12CardDisplayRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1b\n" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
@@ -2336,7 +2462,7 @@ func file_hcm_service_v1_personnel_profile_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_profile_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_hcm_service_v1_personnel_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
 	(*ProfileBasisRequest)(nil),        // 0: hcm.service.v1.ProfileBasisRequest
 	(*ProfileBasisReply)(nil),          // 1: hcm.service.v1.ProfileBasisReply
@@ -2349,54 +2475,56 @@ var file_hcm_service_v1_personnel_profile_proto_goTypes = []any{
 	(*CardReviewQuery)(nil),            // 8: hcm.service.v1.CardReviewQuery
 	(*CardReviewItem)(nil),             // 9: hcm.service.v1.CardReviewItem
 	(*CardReviewListReply)(nil),        // 10: hcm.service.v1.CardReviewListReply
-	(*CardReturnRequest)(nil),          // 11: hcm.service.v1.CardReturnRequest
-	(*CardReturnReply)(nil),            // 12: hcm.service.v1.CardReturnReply
-	(*CardConfirmRequest)(nil),         // 13: hcm.service.v1.CardConfirmRequest
-	(*CardConfirmReply)(nil),           // 14: hcm.service.v1.CardConfirmReply
-	(*CardPhotoRequest)(nil),           // 15: hcm.service.v1.CardPhotoRequest
-	(*CardPhotoReply)(nil),             // 16: hcm.service.v1.CardPhotoReply
-	(*CardDisplayRequest)(nil),         // 17: hcm.service.v1.CardDisplayRequest
-	(*CardDisplayReply)(nil),           // 18: hcm.service.v1.CardDisplayReply
-	(*ProfileMaterialUpload)(nil),      // 19: hcm.service.v1.ProfileMaterialUpload
-	(*ProfileMaterialUploadReply)(nil), // 20: hcm.service.v1.ProfileMaterialUploadReply
-	(*ProfileIdentityRequest)(nil),     // 21: hcm.service.v1.ProfileIdentityRequest
-	(*ProfileIdentityReply)(nil),       // 22: hcm.service.v1.ProfileIdentityReply
-	(*ProfileCurrentRequest)(nil),      // 23: hcm.service.v1.ProfileCurrentRequest
-	(*ProfileCurrentReply)(nil),        // 24: hcm.service.v1.ProfileCurrentReply
-	(*ProfileCurrentItem)(nil),         // 25: hcm.service.v1.ProfileCurrentItem
-	nil,                                // 26: hcm.service.v1.CardReviewItem.RecognitionHintsEntry
+	(*CardReviewDecision)(nil),         // 11: hcm.service.v1.CardReviewDecision
+	(*CardReturnRequest)(nil),          // 12: hcm.service.v1.CardReturnRequest
+	(*CardReturnReply)(nil),            // 13: hcm.service.v1.CardReturnReply
+	(*CardConfirmRequest)(nil),         // 14: hcm.service.v1.CardConfirmRequest
+	(*CardConfirmReply)(nil),           // 15: hcm.service.v1.CardConfirmReply
+	(*CardPhotoRequest)(nil),           // 16: hcm.service.v1.CardPhotoRequest
+	(*CardPhotoReply)(nil),             // 17: hcm.service.v1.CardPhotoReply
+	(*CardDisplayRequest)(nil),         // 18: hcm.service.v1.CardDisplayRequest
+	(*CardDisplayReply)(nil),           // 19: hcm.service.v1.CardDisplayReply
+	(*ProfileMaterialUpload)(nil),      // 20: hcm.service.v1.ProfileMaterialUpload
+	(*ProfileMaterialUploadReply)(nil), // 21: hcm.service.v1.ProfileMaterialUploadReply
+	(*ProfileIdentityRequest)(nil),     // 22: hcm.service.v1.ProfileIdentityRequest
+	(*ProfileIdentityReply)(nil),       // 23: hcm.service.v1.ProfileIdentityReply
+	(*ProfileCurrentRequest)(nil),      // 24: hcm.service.v1.ProfileCurrentRequest
+	(*ProfileCurrentReply)(nil),        // 25: hcm.service.v1.ProfileCurrentReply
+	(*ProfileCurrentItem)(nil),         // 26: hcm.service.v1.ProfileCurrentItem
+	nil,                                // 27: hcm.service.v1.CardReviewItem.RecognitionHintsEntry
 }
 var file_hcm_service_v1_personnel_profile_proto_depIdxs = []int32{
-	26, // 0: hcm.service.v1.CardReviewItem.recognition_hints:type_name -> hcm.service.v1.CardReviewItem.RecognitionHintsEntry
+	27, // 0: hcm.service.v1.CardReviewItem.recognition_hints:type_name -> hcm.service.v1.CardReviewItem.RecognitionHintsEntry
 	9,  // 1: hcm.service.v1.CardReviewListReply.items:type_name -> hcm.service.v1.CardReviewItem
-	25, // 2: hcm.service.v1.ProfileCurrentReply.items:type_name -> hcm.service.v1.ProfileCurrentItem
-	0,  // 3: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
-	2,  // 4: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
-	4,  // 5: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
-	6,  // 6: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
-	8,  // 7: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
-	11, // 8: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
-	13, // 9: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
-	15, // 10: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
-	17, // 11: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
-	21, // 12: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
-	23, // 13: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
-	1,  // 14: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
-	3,  // 15: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
-	5,  // 16: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
-	7,  // 17: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
-	10, // 18: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
-	12, // 19: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
-	14, // 20: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
-	16, // 21: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
-	18, // 22: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
-	22, // 23: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
-	24, // 24: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
-	14, // [14:25] is the sub-list for method output_type
-	3,  // [3:14] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	11, // 2: hcm.service.v1.CardReviewListReply.decision:type_name -> hcm.service.v1.CardReviewDecision
+	26, // 3: hcm.service.v1.ProfileCurrentReply.items:type_name -> hcm.service.v1.ProfileCurrentItem
+	0,  // 4: hcm.service.v1.PersonnelProfile.ReadProfileBasis:input_type -> hcm.service.v1.ProfileBasisRequest
+	2,  // 5: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:input_type -> hcm.service.v1.ProfilePhoneRequest
+	4,  // 6: hcm.service.v1.PersonnelProfile.ReadCardBasis:input_type -> hcm.service.v1.CardBasisRequest
+	6,  // 7: hcm.service.v1.PersonnelProfile.SubmitCard:input_type -> hcm.service.v1.CardSubmitRequest
+	8,  // 8: hcm.service.v1.PersonnelProfile.ListCardReviews:input_type -> hcm.service.v1.CardReviewQuery
+	12, // 9: hcm.service.v1.PersonnelProfile.ReturnCard:input_type -> hcm.service.v1.CardReturnRequest
+	14, // 10: hcm.service.v1.PersonnelProfile.ConfirmCard:input_type -> hcm.service.v1.CardConfirmRequest
+	16, // 11: hcm.service.v1.PersonnelProfile.ReadCardPhoto:input_type -> hcm.service.v1.CardPhotoRequest
+	18, // 12: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:input_type -> hcm.service.v1.CardDisplayRequest
+	22, // 13: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:input_type -> hcm.service.v1.ProfileIdentityRequest
+	24, // 14: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:input_type -> hcm.service.v1.ProfileCurrentRequest
+	1,  // 15: hcm.service.v1.PersonnelProfile.ReadProfileBasis:output_type -> hcm.service.v1.ProfileBasisReply
+	3,  // 16: hcm.service.v1.PersonnelProfile.ChangeProfilePhone:output_type -> hcm.service.v1.ProfilePhoneReply
+	5,  // 17: hcm.service.v1.PersonnelProfile.ReadCardBasis:output_type -> hcm.service.v1.CardBasisReply
+	7,  // 18: hcm.service.v1.PersonnelProfile.SubmitCard:output_type -> hcm.service.v1.CardSubmitReply
+	10, // 19: hcm.service.v1.PersonnelProfile.ListCardReviews:output_type -> hcm.service.v1.CardReviewListReply
+	13, // 20: hcm.service.v1.PersonnelProfile.ReturnCard:output_type -> hcm.service.v1.CardReturnReply
+	15, // 21: hcm.service.v1.PersonnelProfile.ConfirmCard:output_type -> hcm.service.v1.CardConfirmReply
+	17, // 22: hcm.service.v1.PersonnelProfile.ReadCardPhoto:output_type -> hcm.service.v1.CardPhotoReply
+	19, // 23: hcm.service.v1.PersonnelProfile.DisplayCardPhoto:output_type -> hcm.service.v1.CardDisplayReply
+	23, // 24: hcm.service.v1.PersonnelProfile.ChangeProfileIdentity:output_type -> hcm.service.v1.ProfileIdentityReply
+	25, // 25: hcm.service.v1.PersonnelProfile.ReadProfileCurrent:output_type -> hcm.service.v1.ProfileCurrentReply
+	15, // [15:26] is the sub-list for method output_type
+	4,  // [4:15] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_profile_proto_init() }
@@ -2410,7 +2538,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_profile_proto_rawDesc), len(file_hcm_service_v1_personnel_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

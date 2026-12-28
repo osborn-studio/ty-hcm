@@ -2605,7 +2605,10 @@ export type CardSubmitReply = {
 
 // 待核列表按人员过滤，只返回核对所需定位。
 export type CardReviewQuery = {
+  generation: number | undefined;
   personId: string | undefined;
+  // 同时指定核对行和代次时只回看这一笔结论。
+  reviewId: string | undefined;
 };
 
 // 单条待核不返回卡号原文或原因。
@@ -2624,7 +2627,17 @@ export type CardReviewItem = {
 
 // 待核列表按提交时间排列。
 export type CardReviewListReply = {
+  // 仅点查本人有权回看的已办事项时返回。
+  decision: CardReviewDecision | undefined;
   items: CardReviewItem[] | undefined;
+};
+
+// 核对结论与本代核实经过或退回原因。
+export type CardReviewDecision = {
+  generation: number | undefined;
+  reason: string | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
 };
 
 // 退回只关闭本代核对，原卡保持不变。
@@ -2674,7 +2687,10 @@ export type CardPhotoRequest = {
 
 // 原照正文与一次性查看键，展示回执必须使用同一代次。
 export type CardPhotoReply = {
+  // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
+  bank: string | undefined;
   content: string | undefined;
+  number: string | undefined;
   photoEdition: string | undefined;
   photoId: string | undefined;
   viewKey: string | undefined;
