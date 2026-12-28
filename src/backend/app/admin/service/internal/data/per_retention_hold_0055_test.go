@@ -55,6 +55,8 @@ func TestPER0055HoldFacts(t *testing.T) {
 	open := f.hold(id, second.ID)
 	f.checkHolds55(t, old, next)
 	f.close55(t, second, open)
+	f.expectHeld55(t, next.ID, true)
+	f.expectHeld55(t, second.ID, false)
 	f.decision55(t, time.Now(), PurgePending)
 	f.close55(t, next, changed)
 	f.decision55(t, time.Now(), PurgeExpired)
@@ -76,11 +78,15 @@ func (f *trial56) close55(t *testing.T, item *ent.HcmPerFollowup, h *ent.HcmPerH
 	f.register55(tx, item)
 	actor := FollowupActor{Member: q.Member, Binding: q.Binding, Key: q.Actor, Command: cmd.ID}
 	at := time.Now().UTC()
-	_, err = CloseFollowup(f.ctx, tx, FollowupClose{Tenant: 1, Book: 2, Followup: item.ID, Actor: actor, Proof: q.Proof, Edition: item.Edition, Version: item.Version, At: at})
+	closed, err := CloseFollowup(f.ctx, tx, FollowupClose{Tenant: 1, Book: 2, Followup: item.ID, Actor: actor, Proof: q.Proof, Edition: item.Edition, Version: item.Version, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx.HcmPerHold.UpdateOneID(h.ID).SetEndedAt(at).ExecX(f.ctx)
+	// 办结和释放本项暂缓必须在同一事务生效。
+	ended := tx.HcmPerHold.GetX(f.ctx, h.ID)
+	if ended.EndedAt == nil || closed.ClosedAt == nil || !ended.EndedAt.Equal(*closed.ClosedAt) || ended.Version != h.Version+1 {
+		t.Fatal("办结没有同步解除本项暂缓")
+	}
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}

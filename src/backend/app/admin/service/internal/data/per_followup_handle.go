@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
+	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperhold"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -84,7 +85,10 @@ func (c FollowupClose) closedEvidence(ctx context.Context, tx *ent.Tx, id int64)
 	if err = proof.record(ctx, tx); err != nil {
 		return nil, err
 	}
-	return updated, nil
+	// 同一项可暂缓多份用途，其他日件和更正版各自保留至其实际办结。
+	err = tx.HcmPerHold.Update().Where(h.TenantID(c.Tenant), h.FollowupID(updated.ID), h.EndedAtIsNil()).
+		SetEndedAt(c.At).SetUpdatedAt(c.At).AddVersion(1).Exec(ctx)
+	return updated, err
 }
 
 // closeProofKey 按事项、版次和受控依据生成不可撞的固定证据键。
