@@ -3,8 +3,7 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -56,7 +55,11 @@ func (s *Platform) runVerifyItem(ctx context.Context, w directory.Workflow, q *a
 	if err != nil {
 		return nil, err
 	}
-	cmd := directory.VerifyCommand{Target: in.target, Kind: "verify", Request: in.requestID, Summary: verifyItemSummary(in)}
+	summary, err := verifyItemSummary(in, a.Store.Keys)
+	if err != nil {
+		return nil, roles.ErrConflict
+	}
+	cmd := directory.VerifyCommand{Target: in.target, Kind: "verify", Request: in.requestID, Summary: summary}
 	var out *api.EntryVerifyReceipt
 	// 统一锁内重验身份、权限、页面版本和凭据来源。
 	err = w.VerifyEntry(ctx, cmd, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
@@ -90,20 +93,21 @@ func parseItemInput(q *api.EntryItemVerifyRequest) (itemInput, error) {
 }
 
 // verifyItemSummary 同请求号下业务字段必须完全一致，重试才能回读原受理。
-func verifyItemSummary(in itemInput) string {
+func verifyItemSummary(in itemInput, keys *data.SecretKeys) (string, error) {
 	raw, _ := json.Marshal([]any{in.target.Case, in.target.Revision, in.target.Version, in.target.Epoch, in.item, in.generation,
 		in.pass, in.verified, in.readKey, in.note, in.otherOwner, in.ownerConfirmed, in.expired})
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
+	defer clear(raw)
+	return keys.EntryDecisionDigest(raw)
 }
 
 // itemApply 一次逐项核验的锁内上下文，依赖由调用方传入。
 type itemApply struct {
-	ctx    context.Context               // 锁内上下文
-	tx     *ent.Tx                       // 同一业务事务
-	work   *directory.VerifyWork         // 已核原单与经办
-	access directory.EntryOriginalAccess // 原件仓储
-	in     itemInput                     // 已校验输入
+	photoState string                        // 本项是否采用识别读数
+	ctx        context.Context               // 锁内上下文
+	tx         *ent.Tx                       // 同一业务事务
+	work       *directory.VerifyWork         // 已核原单与经办
+	access     directory.EntryOriginalAccess // 原件仓储
+	in         itemInput                     // 已校验输入
 }
 
 // applyEntryItem 只允许本单当前经办核验，并复用同一套逐项判断及写入。
@@ -151,7 +155,7 @@ func (run itemApply) rights() (directory.VerifyRights, error) {
 }
 
 // check 校验凭据类型并复用既有逐项判断，识别只作人工核对的提示。
-func (run itemApply) check(actor ReviewActor, state directory.VerifyState) error {
+func (run *itemApply) check(actor ReviewActor, state directory.VerifyState) error {
 	if !run.inputValid() {
 		return roles.ErrInvalid
 	}
@@ -162,6 +166,12 @@ func (run itemApply) check(actor ReviewActor, state directory.VerifyState) error
 		return err
 	}
 	p.Recognition = reading
+	if _, ok := directory.VerifyPhotoField(run.in.item); ok {
+		run.photoState = "READ"
+		if manualRecognition(reading) {
+			run.photoState = "MANUAL"
+		}
+	}
 	return rule.Check(actor, p)
 }
 
@@ -215,7 +225,7 @@ func (run itemApply) persist(rights directory.VerifyRights, state directory.Veri
 
 // decision 按项目来源生成凭据引用：手机密封说明，其余回查本次展示记录。
 func (run itemApply) decision(state directory.VerifyState, command int64) (data.EntryItemDecision, error) {
-	d := data.EntryItemDecision{Expired: run.in.expired, Key: run.in.item, Generation: run.in.generation, Pass: run.in.pass}
+	d := data.EntryItemDecision{PhotoState: run.photoState, Expired: run.in.expired, Key: run.in.item, Generation: run.in.generation, Pass: run.in.pass}
 	if run.in.item == "phone" {
 		return run.phoneDecision(d, command)
 	}

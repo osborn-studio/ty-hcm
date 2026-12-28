@@ -125,6 +125,19 @@ func (v *Envelope) Marker(number []byte) (string, error) {
 	return hex.EncodeToString(mac[:]), nil
 }
 
+// PhotoReviewDigest 在企业内为核验请求单独派生匹配子键，密封换版不改变重试结果。
+func PhotoReviewDigest(v *Envelope, request []byte) (string, error) {
+	if v == nil || v.gcm == nil || len(request) == 0 {
+		return "", errSecret
+	}
+	// 复用受控摘要，与证件查重和密钥校验值分别隔离。
+	tenant := binary.BigEndian.AppendUint64(nil, uint64(v.tenant))
+	key := secretMAC(v.match, "PER/PHOTO_REVIEW/KEY/", tenant)
+	defer clear(key[:])
+	mac := secretMAC(key, "PER/PHOTO_REVIEW/V2/", request)
+	return hex.EncodeToString(mac[:]), nil
+}
+
 // Version 返回经库外凭据核准的当前写入密钥版本。
 func (v *Envelope) Version() int32 {
 	if v == nil {

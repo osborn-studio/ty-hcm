@@ -100,3 +100,15 @@ func (f *scene22) checkBounded(t *testing.T, text string) {
 		t.Fatal("完整无效输出被持久化")
 	}
 }
+
+// TestPER0022LegacyReview 旧核实动作在识别仓储不再开启事务，即使原件可用也只能走逐项核验。
+func TestPER0022LegacyReview(t *testing.T) {
+	f := setup22(t)
+	tx, err := f.repo.open(f.ctx, f.target.Job, "REVIEW")
+	if err == nil {
+		if rollback := tx.Rollback(); rollback != nil {
+			t.Fatal(rollback)
+		}
+		t.Fatal("旧核实动作未退役")
+	}
+}

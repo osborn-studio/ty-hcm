@@ -7,6 +7,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/per/envelope"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -38,4 +39,14 @@ func SealEntryReviewNote(ctx context.Context, tx *ent.Tx, q EntryReviewNote) (in
 		return 0, roles.ErrConflict
 	}
 	return ref.ID, nil
+}
+
+// EntryDecisionDigest 复用企业核验凭据，避免说明以普通摘要进入请求重放依据。
+func (k *SecretKeys) EntryDecisionDigest(raw []byte) (string, error) {
+	if k == nil {
+		return "", errSecret
+	}
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return envelope.PhotoReviewDigest(k.versions["REASON"][k.active["REASON"]], raw)
 }

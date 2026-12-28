@@ -65,6 +65,10 @@ func (f *scene22) off54(t *testing.T, source string) per.PhotoLease {
 	hint, err := f.repo.Finish(f.ctx, l, per.Observation{Unavailable: true})
 	require.NoError(t, err)
 	require.Equal(t, per.NoReading, hint.Result)
+	// 持卡人另须提示印名核对及本人确认，逐字核对整个提示。
+	if l.Job.Field == per.CardHolder {
+		source += "，确认卡上是否印有姓名。未印姓名时无需重拍，请联系本人核实并写明核实方式"
+	}
 	require.Equal(t, "请人工核对"+source, hint.Instruction())
 	// 不生成识别取图凭证或密文读数。
 	db := f.repo.Store.DB

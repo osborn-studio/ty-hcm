@@ -49,6 +49,9 @@ type recognitionTx struct {
 
 // open 任何动作先复核最新业务依赖，缺少守卫就拒绝。
 func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action string) (*recognitionTx, error) {
+	if action != "CLAIM" && action != "PHOTO" && action != "FINISH" {
+		return nil, errSecret
+	}
 	if !j.Valid() || r.Store.DB == nil || r.Store.Keys == nil || r.Guard == nil || r.Store.Keys.tenant != j.Tenant {
 		return nil, errSecret
 	}
@@ -59,7 +62,7 @@ func (r RecognitionRepo) open(ctx context.Context, j per.PhotoRequest, action st
 	current, err := r.lockedTarget(ctx, tx, RecognitionAccess{j, action})
 	t := &recognitionTx{tx, current, r.Store}
 	// 已核项只可经核验命令回读，不再领取、取图或写回。
-	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.permitted(ctx, action) {
+	if err != nil || !current.matches(j) || !t.lockAsset(ctx) || !t.permitted(ctx) {
 		cleanup.Finish(tx.Rollback)
 		return nil, errSecret
 	}
@@ -127,15 +130,12 @@ func (t *recognitionTx) lockAsset(ctx context.Context) bool {
 func (t *recognitionTx) pending(ctx context.Context) bool {
 	j := t.Job
 	exists, err := t.HcmPerReview.Query().Where(v.TenantID(j.Tenant), v.BookID(j.Book), v.RevisionID(j.Revision),
-		v.Kind("FIELD"), v.ObjectKey(string(j.Field)), v.Generation(j.Generation)).Exist(ctx)
+		v.Kind("FIELD"), v.ObjectKeyIn(string(j.Field), reviewItemKey(j.Field)), v.Generation(j.Generation), v.StateNEQ("INVALID")).Exist(ctx)
 	return err == nil && !exists
 }
 
 // permitted 同一业务依据已有读数时即使切换引擎也只能由人工核实。
-func (t *recognitionTx) permitted(ctx context.Context, action string) bool {
-	if action == "REVIEW" {
-		return true
-	}
+func (t *recognitionTx) permitted(ctx context.Context) bool {
 	if !t.pending(ctx) {
 		return false
 	}

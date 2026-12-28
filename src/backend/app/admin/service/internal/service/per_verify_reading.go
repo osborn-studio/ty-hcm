@@ -27,6 +27,10 @@ func (run itemApply) recognition() (string, error) {
 	if err != nil {
 		return "", roles.ErrConflict
 	}
+	// 与原识别流程共用人工例外规则，退回另由逐项入口校验原因。
+	if run.in.pass && run.in.photoDecision(field, result).Validate(per.PhotoHint{Field: field, Result: result}) != nil {
+		return "", roles.ErrInvalid
+	}
 	return checkReading(field, result)
 }
 
@@ -47,4 +51,16 @@ func checkReading(field per.PhotoField, result per.PhotoResult) (string, error) 
 		return "MATCH", nil
 	}
 	return "", roles.ErrConflict
+}
+
+// photoDecision 有差异时只有经核实属于本人且说明误读才能通过，真实异人卡始终退回。
+func (in itemInput) photoDecision(field per.PhotoField, result per.PhotoResult) per.PhotoDecision {
+	choice := per.PhotoDecision{Checked: in.verified, Choice: "PASS", Reason: in.note}
+	if field == per.CardHolder && in.ownerConfirmed && !in.otherOwner {
+		choice.Owner = "CONTACTED"
+		if result == per.Different {
+			choice.Owner = "MISREAD"
+		}
+	}
+	return choice
 }
