@@ -23,6 +23,8 @@ message IntakeRequest {
   bytes content = 8;
   string snapshot = 9;
   repeated string keys = 10;
+  // 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
+  repeated string verified_new_registrations = 11;
 }
 
 // 只公开本次原件可见的行号、去向和已核原单。

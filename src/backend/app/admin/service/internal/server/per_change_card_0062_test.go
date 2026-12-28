@@ -12,6 +12,12 @@ import (
 func TestPER0062ChangedCard(t *testing.T) {
 	catalog := func(rows []object) []object { return cardCatalog27(dailyCatalog61(rows)) }
 	x := startFormalWith0037(t, formalOptions0037{Extend: catalog})
+	x.changeCard62(t)
+}
+
+// changeCard62 从入职至换卡撤权使用同一企业。
+func (x *formal0037) changeCard62(t *testing.T) {
+	t.Helper()
 	job := x.employ0037(t, formalApplicant0037{Name: "合成换卡", Card: "000001234567"})
 	grant := perDirect(t, x.fixture, x.maker.User.UserID, "handle")
 	perDirect(t, x.fixture, x.maker.User.UserID, "card_edit")

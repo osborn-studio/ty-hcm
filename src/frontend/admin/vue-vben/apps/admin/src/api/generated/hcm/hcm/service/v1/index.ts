@@ -2525,6 +2525,8 @@ export type IntakeRequest = {
   size: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
+  // 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
+  verifiedNewRegistrations: string[] | undefined;
 };
 
 // 只公开本次原件可见的行号、去向和已核原单。
@@ -2805,6 +2807,8 @@ export type OpeningRequest = {
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
+  // 整组退回时填写，由独立核对人说明原因。
+  returnReason: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
 };
@@ -3221,6 +3225,8 @@ export type EntryReissueReply = {
 export type PersonnelRelationRequest = {
   effectiveOn: string | undefined;
   employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
   expectedVersion: string | undefined;
   objectId: string | undefined;
   occupy?: boolean;
@@ -3229,7 +3235,7 @@ export type PersonnelRelationRequest = {
   requestId: string | undefined;
 };
 
-// 在原工作办理转全职，沿用原试用安排与已占名额。
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
 export interface PersonnelRelation {
 }
 

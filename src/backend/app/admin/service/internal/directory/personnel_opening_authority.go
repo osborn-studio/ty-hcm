@@ -3,6 +3,8 @@ package directory
 
 import (
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
+	"go-wind-admin/app/admin/service/internal/orgclock"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
@@ -143,21 +145,14 @@ func (x *openingSession) openingAreas(extra []per.ActionArea) ([]per.ActionArea,
 
 // openingGrants 每本账套只取当前仍有效且覆盖对应门店的授权行。
 func (x *openingSession) openingGrants(areas []per.ActionArea, action string, actor openingActor) ([]openingGrant, error) {
-	books := map[int64]*openingBookProof{}
+	books, err := x.openingBooks(areas, actor)
+	if err != nil {
+		return nil, err
+	}
 	grants := make([]openingGrant, 0, len(areas))
 	for _, area := range areas {
-		// 同一账套只重算一次目录和授权。
-		bp, ok := books[area.Book]
-		if !ok {
-			loaded, err := x.openingBook(area.Book, actor)
-			if err != nil {
-				return nil, err
-			}
-			books[area.Book] = loaded
-			bp = loaded
-		}
 		// 每一家相关公司都要有覆盖该门店的当前授权。
-		grant, ok := x.openingMatch(bp, area, action)
+		grant, ok := x.openingMatch(books[area.Book], area, action)
 		if !ok {
 			return nil, roles.ErrForbidden
 		}
@@ -166,10 +161,52 @@ func (x *openingSession) openingGrants(areas []per.ActionArea, action string, ac
 	return grants, nil
 }
 
+// openingBooks 各账套按当地业务日重算目录和授权，同账套只取一次。
+func (x *openingSession) openingBooks(areas []per.ActionArea, actor openingActor) (map[int64]*openingBookProof, error) {
+	days, err := x.openingBookDays(areas)
+	if err != nil {
+		return nil, err
+	}
+	// 账套内多家公司共用同次核权结果，门店范围仍需逐个验证。
+	books := map[int64]*openingBookProof{}
+	for _, area := range areas {
+		if books[area.Book] != nil {
+			continue
+		}
+		proof, err := x.openingBook(area.Book, actor, days[area.Book])
+		if err != nil {
+			return nil, err
+		}
+		books[area.Book] = proof
+	}
+	return books, nil
+}
+
+// openingBookDays 同一事务时刻按目标账套时区确定权限起止日。
+func (x *openingSession) openingBookDays(areas []per.ActionArea) (map[int64]string, error) {
+	var ids []int64
+	for _, a := range areas {
+		ids = append(ids, a.Book)
+	}
+	rows, err := x.Tx.HcmBook.Query().Where(hcmbook.TenantID(x.lookup.Tenant), hcmbook.IDIn(ids...)).All(x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 不使用提交方日期为缺失或非法时区兜底。
+	days := map[int64]string{}
+	for _, book := range rows {
+		days[book.ID], err = orgclock.Day(x.Now, book.TimeZone)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return days, nil
+}
+
 // openingBook 用保存的账号代次在目标账套独立重算目录与授权，不信任客户端范围。
-func (x *openingSession) openingBook(book int64, actor openingActor) (*openingBookProof, error) {
+func (x *openingSession) openingBook(book int64, actor openingActor, day string) (*openingBookProof, error) {
 	q := x.access.q
-	q.Book, q.Actor, q.Member = book, actor.Key, int64(actor.Member)
+	q.Book, q.Actor, q.Member, q.Date = book, actor.Key, int64(actor.Member), day
 	cat, err := scopecatalog.Load(uint32(q.Tenant), book)
 	if err != nil {
 		return nil, roles.ErrForbidden
@@ -191,10 +228,10 @@ func (x *openingSession) openingBook(book int64, actor openingActor) (*openingBo
 func (x *openingSession) openingMatch(b *openingBookProof, area per.ActionArea, action string) (openingGrant, bool) {
 	for _, row := range b.proof.Rows {
 		it, ok := b.items[row.ItemID]
-		if !ok || it.Action != action || row.Kind != "STORE" || row.ObjectID != x.object || row.Key != area.Store {
+		if !ok || it.Action != action || row.Kind != "STORE" || row.BookID != area.Book || row.Key != area.Store {
 			continue
 		}
-		if b.proof.Denied(b.cat, it.ID, x.object) || !personnelAllowed(b.q, it, row) {
+		if b.proof.Denied(b.cat, it.ID, row.ObjectID) || !personnelAllowed(b.q, it, row) {
 			continue
 		}
 		return openingGrant{Book: area.Book, Catalog: b.cat.Version, ItemID: it.ID, DirectID: row.DirectID,

@@ -1,4 +1,4 @@
-// 转全职同笔提交类型轴、原段截止、接续依据、差额实占与审计。
+// 变更类型同笔提交类型轴、原段截止、接续依据、差额实占与审计。
 package directory
 
 import (
@@ -10,7 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 )
 
-// apply 既有占用只核不改。实际新占的每片都必须来自本单预留。
+// apply 沿用的占用只核不改，转免的在生效时退。实际新占的每片都必须来自本单预留。
 func (w *relationWork) apply(log *changeBatch) error {
 	if err := w.writeAxis(log); err != nil {
 		return err
@@ -54,29 +54,39 @@ type relationSeats struct {
 	whole, cut []predicate.HcmPerSegment // 两类原段的精确版本条件
 	prior      []*ent.HcmPerBasis        // 要随原段截止的任职依据
 	next       []*transferPart           // 要接续的原岗位
+	release    []*ent.HcmPerSeat         // 转免时只退所选岗位实占
 	numbers    []string                  // 本次预占的全部目标段号
 }
 
-// seatChanges 仅为原免占岗位生成实际变动，沿用岗位不能重复占用。
+// seatChanges 为原免占或新免占岗位生成实际变动，沿用岗位不能重复占用。
 func (w *relationWork) seatChanges() relationSeats {
 	var c relationSeats
 	for i, p := range w.posts {
 		r := p.Post
-		if !r.SeatExempt {
+		if !r.SeatExempt && w.exemptRef(r) == nil {
 			continue
 		}
-		key := s.And(s.ID(r.ID), s.Version(r.Version), s.SeatExempt(true), s.ExemptRef(*r.ExemptRef), originalEnd(r.ValidUntil, s.ValidUntilIsNil, s.ValidUntil))
-		c.numbers = append(c.numbers, w.needs[i].Job)
-		if !r.ValidFrom.Before(w.q.Day) {
-			c.whole = append(c.whole, key)
-			continue
+		// 原来已免占且本次继续免占的段没有实占行可退。
+		if w.exemptRef(r) == nil {
+			c.numbers = append(c.numbers, w.needs[i].Job)
+		} else {
+			c.release = append(c.release, p.Seats...)
 		}
-		// 原段仍可回查免占原因和当时的完整核准件。
-		c.cut = append(c.cut, key)
-		c.prior = append(c.prior, p.Basis...)
-		c.next = append(c.next, p)
+		c.splitPost(p, w.q.Day)
 	}
 	return c
+}
+
+// splitPost 变更日以前的原段仍可回查原免占原因和当时的完整核准件。
+func (c *relationSeats) splitPost(p *transferPart, day time.Time) {
+	key := relationSegmentKey(p.Post)
+	if !p.Post.ValidFrom.Before(day) {
+		c.whole = append(c.whole, key)
+		return
+	}
+	c.cut = append(c.cut, key)
+	c.prior = append(c.prior, p.Basis...)
+	c.next = append(c.next, p)
 }
 
 // apply 按两类批量处理，整段转占的原核准说明保留在历史 QUOTA 依据。
@@ -87,8 +97,9 @@ func (c *relationSeats) apply(w *relationWork, log *changeBatch) error {
 	if err := w.convert(c.cut, &w.q.Day); err != nil {
 		return err
 	}
+	// 原段切分单独留存变更前版本。
 	for _, p := range w.posts {
-		if p.Post.SeatExempt {
+		if p.Post.SeatExempt || w.exemptRef(p.Post) != nil {
 			log.closeRow("SEGMENT", p.Post.ID, p.Post.Version)
 		}
 	}
@@ -96,7 +107,15 @@ func (c *relationSeats) apply(w *relationWork, log *changeBatch) error {
 		return nil
 	}
 	// 截断任职及依据必须同成败，新增席位随后才能绑定。
+	return c.continueChanges(w, log)
+}
+
+// continueChanges 批量退原实占并接续任职及各项依据。
+func (c *relationSeats) continueChanges(w *relationWork, log *changeBatch) error {
 	x := &transferChange{termChange: w.termChange}
+	if err := x.releaseRows(log, c.release); err != nil {
+		return err
+	}
 	if err := x.endBasis(log, c.prior); err != nil {
 		return err
 	}
@@ -119,4 +138,14 @@ func (w *relationWork) convert(keys []predicate.HcmPerSegment, end *time.Time) e
 		return ErrConflict
 	}
 	return err
+}
+
+// relationSegmentKey 原免占原因也须一致，实占段不得夹带原因。
+func relationSegmentKey(r *ent.HcmPerSegment) predicate.HcmPerSegment {
+	ref := s.ExemptRefIsNil()
+	if r.ExemptRef != nil {
+		ref = s.ExemptRef(*r.ExemptRef)
+	}
+	end := originalEnd(r.ValidUntil, s.ValidUntilIsNil, s.ValidUntil)
+	return s.And(s.ID(r.ID), s.Version(r.Version), s.SeatExempt(r.SeatExempt), ref, end)
 }

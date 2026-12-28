@@ -30,8 +30,10 @@ type PersonnelRelationRequest struct {
 	ExpectedVersion string                 `protobuf:"bytes,4,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 工作版本
 	EffectiveOn     string                 `protobuf:"bytes,5,opt,name=effective_on,json=effectiveOn,proto3" json:"effective_on,omitempty"`             // 实际生效首日
 	Reason          string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 受控说明
-	Relation        string                 `protobuf:"bytes,7,opt,name=relation,proto3" json:"relation,omitempty"`                                      // 本入口只受理 FULL_TIME
-	Occupy          *bool                  `protobuf:"varint,8,opt,name=occupy,proto3,oneof" json:"occupy,omitempty"`                                   // 全职必须明确占编制，各段按交集补齐
+	Relation        string                 `protobuf:"bytes,7,opt,name=relation,proto3" json:"relation,omitempty"`                                      // 新用工类型，只有 LABOR 可申请免占
+	Occupy          *bool                  `protobuf:"varint,8,opt,name=occupy,proto3,oneof" json:"occupy,omitempty"`                                   // 必须明确选择，true 表示所有岗位占编制
+	ExemptReason    string                 `protobuf:"bytes,9,opt,name=exempt_reason,json=exemptReason,proto3" json:"exempt_reason,omitempty"`          // 选择免占时必填的受控原因
+	ExemptSegments  []string               `protobuf:"bytes,10,rep,name=exempt_segments,json=exemptSegments,proto3" json:"exempt_segments,omitempty"`   // 申请免占的原任职段号，单段工作可省略，其余段占用
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -122,11 +124,25 @@ func (x *PersonnelRelationRequest) GetOccupy() bool {
 	return false
 }
 
+func (x *PersonnelRelationRequest) GetExemptReason() string {
+	if x != nil {
+		return x.ExemptReason
+	}
+	return ""
+}
+
+func (x *PersonnelRelationRequest) GetExemptSegments() []string {
+	if x != nil {
+		return x.ExemptSegments
+	}
+	return nil
+}
+
 var File_hcm_service_v1_personnel_relation_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_relation_proto_rawDesc = "" +
 	"\n" +
-	"'hcm/service/v1/personnel_relation.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xa5\x02\n" +
+	"'hcm/service/v1/personnel_relation.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xf3\x02\n" +
 	"\x18PersonnelRelationRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -136,7 +152,10 @@ const file_hcm_service_v1_personnel_relation_proto_rawDesc = "" +
 	"\feffective_on\x18\x05 \x01(\tR\veffectiveOn\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1a\n" +
 	"\brelation\x18\a \x01(\tR\brelation\x12\x1b\n" +
-	"\x06occupy\x18\b \x01(\bH\x00R\x06occupy\x88\x01\x01B\t\n" +
+	"\x06occupy\x18\b \x01(\bH\x00R\x06occupy\x88\x01\x01\x12#\n" +
+	"\rexempt_reason\x18\t \x01(\tR\fexemptReason\x12'\n" +
+	"\x0fexempt_segments\x18\n" +
+	" \x03(\tR\x0eexemptSegmentsB\t\n" +
 	"\a_occupy2\x82\x01\n" +
 	"\x11PersonnelRelation\x12m\n" +
 	"\x17CreatePersonnelRelation\x12(.hcm.service.v1.PersonnelRelationRequest\x1a(.hcm.service.v1.PersonnelApprovalReceiptB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"

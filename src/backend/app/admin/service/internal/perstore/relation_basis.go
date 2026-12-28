@@ -22,7 +22,7 @@ func RelationBasis(b *ent.HcmPerBasis, r *ent.HcmPerSegment, p TermProof) ([]byt
 	e.Relation, e.Segment, e.Status = p.Value, r.SegmentNo, ""
 	e.Service, e.Authority, e.Org, e.Attendance, e.State, e.Revision, e.Source, e.Version, e.Book, e.Arrival = "", "", "", "", "", "", "", "", "", ""
 	p.Service, p.Authority = "PER_RELATION", "LOCAL"
-	p.Target = &TransferTarget{EntryProof: e, Occupancy: r.OccupancyKey}
+	p.Target = &TransferTarget{EntryProof: e, Occupancy: r.OccupancyKey, SeatExempt: r.SeatExempt, ExemptRef: r.ExemptRef}
 	return relationDigest(p)
 }
 

@@ -6993,6 +6993,11 @@ components:
                     type: array
                     items:
                         type: string
+                verifiedNewRegistrations:
+                    type: array
+                    items:
+                        type: string
+                    description: 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
             description: 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
         LoginRequest:
             type: object
@@ -7691,6 +7696,9 @@ components:
                     type: string
                 decision:
                     type: string
+                returnReason:
+                    type: string
+                    description: 整组退回时填写，由独立核对人说明原因。
             description: 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
         OrgApplication:
             type: object
@@ -9395,6 +9403,12 @@ components:
                     type: string
                 occupy:
                     type: boolean
+                exemptReason:
+                    type: string
+                exemptSegments:
+                    type: array
+                    items:
+                        type: string
             description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelResolutionItem:
             type: object
@@ -11014,7 +11028,7 @@ tags:
     - name: PersonnelReissue
       description: 已选账的本店人事经办从取消单发起独立的新入职登记。
     - name: PersonnelRelation
-      description: 在原工作办理转全职，沿用原试用安排与已占名额。
+      description: 在原工作变更用工类型，沿用试用安排并按各段核算名额。
     - name: PersonnelReschedule
       description: |-
         已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。

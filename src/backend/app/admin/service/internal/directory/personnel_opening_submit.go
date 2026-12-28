@@ -20,6 +20,20 @@ import (
 
 // submitOpening 同号回执在统一命令账中识别，重试不另开待核件。
 func (x *openingSession) submitOpening() (*api.OpeningReply, error) {
+	// 预览不占号，正式提交须先排除其他公司已发出的同人入职。
+	q := data.OpeningFactQuery{Tenant: x.lookup.Tenant, Root: x.frozen.Subject, At: x.Now}
+	entries, err := q.OpeningEntries(x.ctx, x.Tx)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) > 0 {
+		return nil, roles.ErrConflict
+	}
+	return x.acceptOpening()
+}
+
+// acceptOpening 企业锁内一次完成原单、占号、同名派发和回执。
+func (x *openingSession) acceptOpening() (*api.OpeningReply, error) {
 	var err error
 	if err = x.openingRevision(); err != nil {
 		return nil, err
@@ -81,6 +95,10 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 		return nil, roles.ErrConflict
 	}
 	x.group = group
+	// 退回回查要区分已核明退回与普通受理失败。
+	if action == "PER_REVIEW" && group.State == "FAILED" && group.IssueCode != nil && *group.IssueCode == "RETURNED" {
+		return x.replyOpening("RETURNED"), nil
+	}
 	if action == "PER_REVIEW" {
 		return x.replyOpening("APPLIED"), nil
 	}

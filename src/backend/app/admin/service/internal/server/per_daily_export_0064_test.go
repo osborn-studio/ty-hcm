@@ -22,6 +22,12 @@ func TestPER0064FormalPhone(t *testing.T) {
 func verifyDailyFile64(t *testing.T, fields, want []string) {
 	t.Helper()
 	x := startFormalWith0037(t, formalOptions0037{Extend: dailyCatalog61})
+	x.dailyFile64(t, fields, want)
+}
+
+// dailyFile64 核对正式启用后获准下载的原文件。
+func (x *formal0037) dailyFile64(t *testing.T, fields, want []string) {
+	t.Helper()
 	openFirst60(t, x)
 	id := x.maker.User.UserID
 	perDirect(t, x.fixture, id, "handle")
