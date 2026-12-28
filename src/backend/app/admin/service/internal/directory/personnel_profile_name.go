@@ -98,6 +98,7 @@ func (in nameRefreshInput) profileNameGroup(d *ent.HcmPerDocket) (nameRefreshSta
 	if err != nil {
 		return st, err
 	}
+	// 未注册来源和同证冲突都不属于可放行的空组。
 	if st.src == nil {
 		return st, ErrConflict
 	}
@@ -118,6 +119,7 @@ func (t *approvalTicket) profileNamesReady() error {
 		return ErrConflict
 	}
 	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now}
+	// 以审批锁内最新候选为准，拒绝过期组。
 	st, err := in.profileNameGroup(t.owners.docket)
 	if err != nil {
 		return err
@@ -125,7 +127,11 @@ func (t *approvalTicket) profileNamesReady() error {
 	if st.changed || len(st.rows) != len(st.set.Rows) {
 		return ErrConflict
 	}
-	// 每一候选必须有独立异人结论，不能用另一人的结论补位。
+	return t.checkProfileGroup(st)
+}
+
+// checkProfileGroup 每一候选必须有独立异人结论，不能用另一人的结论补位。
+func (t *approvalTicket) checkProfileGroup(st nameRefreshState) error {
 	ids := map[int64]bool{}
 	for _, c := range st.set.Rows {
 		ids[c.ID] = true
@@ -161,6 +167,7 @@ func (w Workflow) prepareProfileNames(ctx context.Context, id int64, q *api.Pers
 		if p == nil || p.Field != "NAME" || t.Value.State != "PENDING" || t.row.ApprovalState != "PENDING" {
 			return nil
 		}
+		// 只有原步骤实际审批人能触发重派。
 		if err = t.selectRule(); err != nil || !t.canAct("APPROVE") || t.owners == nil || t.owners.docket == nil {
 			return nil
 		}

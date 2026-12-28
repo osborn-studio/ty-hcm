@@ -34,6 +34,12 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 	default:
 		return ErrInvalid
 	}
+	return t.approveProfile(c, key, archive)
+}
+
+// approveProfile 独立批准时才冻结批准人并写入现行资料。
+func (t *approvalTicket) approveProfile(c *ent.HcmCommand, key per.ApprovalKey, archive ProfileArchive) error {
+	p := t.body.Profile
 	grant, err := t.approverGrant(p)
 	if err != nil {
 		return err

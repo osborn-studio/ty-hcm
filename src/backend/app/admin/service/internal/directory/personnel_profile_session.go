@@ -195,6 +195,11 @@ func (p *ProfileSession) profileDays(uses []data.ProfileUse, at time.Time) (map[
 	if err != nil {
 		return nil, err
 	}
+	return profileWorkDays(books, uses, at)
+}
+
+// profileWorkDays 由原账套的真实时区计算各份工作业务日。
+func profileWorkDays(books []*ent.HcmBook, uses []data.ProfileUse, at time.Time) (map[int64]string, error) {
 	zones := map[int64]string{}
 	for _, book := range books {
 		zones[book.ID] = book.TimeZone
@@ -219,6 +224,7 @@ func currentMainSegments(rows []*ent.HcmPerSegment, days map[int64]string) (map[
 		if row.ValidFrom.Format(time.DateOnly) > day || row.ValidUntil != nil && row.ValidUntil.Format(time.DateOnly) <= day {
 			continue
 		}
+		// 同一业务日多份主职段意味着范围不明确。
 		if out[row.EmploymentID] != nil {
 			return nil, ErrConflict
 		}
@@ -453,21 +459,35 @@ func (p *ProfileSession) CurrentReadableFields(person int64) (map[string]bool, e
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
+	// 没有现行工作时不输出任何资料项。
 	if len(works) == 0 {
-		return out, nil
+		return nil, nil
 	}
 	aliases, err := p.Aliases()
 	if err != nil {
 		return nil, err
 	}
-	ids := profileWorkIDList(works)
+	scope := profileReadScope{subject: row.PersonKey, works: works, ids: profileWorkIDList(works), aliases: aliases}
+	return p.readableFields(scope), nil
+}
+
+// profileReadScope 单次资料读取统一使用的主体和工作范围。
+type profileReadScope struct {
+	subject string            // 主体自然人键
+	works   []ProfileWork     // 全部在职工作
+	ids     []int64           // 对应的工作编号
+	aliases map[string]string // 归并链
+}
+
+// readableFields 逐一收录当前授权覆盖的资料项。
+func (p *ProfileSession) readableFields(scope profileReadScope) map[string]bool {
+	out := map[string]bool{}
 	for _, spec := range profileReadSpec() {
-		if p.readableField(row.PersonKey, works, ids, aliases, spec) {
+		if p.readableField(scope, spec) {
 			out[spec.code] = true
 		}
 	}
-	return out, nil
+	return out
 }
 
 // profileWorkIDList 保持锁内全部在职工作顺序。
@@ -480,13 +500,13 @@ func profileWorkIDList(works []ProfileWork) []int64 {
 }
 
 // readableField 对一项资料逐个职责复算完整授权，本地授权和代理来源均需覆盖全部工作。
-func (p *ProfileSession) readableField(subject string, works []ProfileWork, ids []int64, aliases map[string]string, spec profileReadField) bool {
+func (p *ProfileSession) readableField(scope profileReadScope, spec profileReadField) bool {
 	for _, action := range spec.actions {
-		grants, err := p.grantsFor(p.x.me, profileGrantQuery{action: action, subject: subject, works: works, fields: spec.fields, read: true})
+		grants, err := p.grantsFor(p.x.me, profileGrantQuery{action: action, subject: scope.subject, works: scope.works, fields: spec.fields, read: true})
 		if err != nil {
 			continue
 		}
-		if readableGrant(grants, action, ids, aliases, subject) {
+		if scope.readableGrant(grants, action) {
 			return true
 		}
 	}
@@ -494,16 +514,16 @@ func (p *ProfileSession) readableField(subject string, works []ProfileWork, ids 
 }
 
 // readableGrant 返回是否有一份当前授予覆盖全部工作并满足回避关系。
-func readableGrant(grants []per.ProfileGrant, action string, ids []int64, aliases map[string]string, subject string) bool {
+func (scope profileReadScope) readableGrant(grants []per.ProfileGrant, action string) bool {
 	for _, g := range grants {
-		if !g.Covers(action, ids) {
+		if !g.Covers(action, scope.ids) {
 			continue
 		}
 		// 本人只读动作允许本人，其余职责必须与员工是不同自然人。
 		if isSelfReadAction(action) {
 			return true
 		}
-		if g.Independent(aliases, []string{subject}) {
+		if g.Independent(scope.aliases, []string{scope.subject}) {
 			return true
 		}
 	}

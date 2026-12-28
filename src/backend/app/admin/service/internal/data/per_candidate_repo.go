@@ -39,6 +39,11 @@ func LockCandidates(ctx context.Context, tx *ent.Tx, q CandidateQuery) ([]persto
 	if err != nil {
 		return nil, err
 	}
+	return q.candidateFamily(ctx, tx, rows, hits)
+}
+
+// candidateFamily 归并后按人员根排除资料更正本人。
+func (q CandidateQuery) candidateFamily(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerPerson, hits map[int64]bool) ([]perstore.Candidate, error) {
 	roots, err := q.roots(ctx, tx, rows)
 	if err != nil {
 		return nil, err

@@ -18,11 +18,14 @@ import (
 
 // profileNamePayload 只读审批载荷中的受控引用，不取客户端字段。
 type profileNamePayload struct {
-	Profile *struct {
-		Field  string `json:"Field"`
-		Person int64  `json:"Person"`
-		Secret int64  `json:"Secret"`
-	} `json:"Profile"`
+	Profile *profileNameChange // 修订中的姓名更正引用
+}
+
+// profileNameChange 仅限已密封的修订载荷引用。
+type profileNameChange struct {
+	Field  string // 资料项
+	Person int64  // 原单本人
+	Secret int64  // 新值密文号
 }
 
 // ProfileNameSource 资料更正来源适配器。
@@ -61,7 +64,8 @@ func profileNameQuery(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, stor
 	if err != nil {
 		return empty, err
 	}
-	name, err := profileDecryptedName(ctx, tx, store, d.TenantID, profileRef.Person, profileRef.Secret)
+	// 同一企业本人名下的密文才能构建条件。
+	name, err := profileRef.profileDecryptedName(ctx, tx, store, d.TenantID)
 	if err != nil {
 		return empty, err
 	}
@@ -73,11 +77,7 @@ func profileNameQuery(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, stor
 }
 
 // profileNameRef 读取本修订载荷的 NAME 变更引用并核原单人员一致。
-func profileNameRef(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*struct {
-	Field  string `json:"Field"`
-	Person int64  `json:"Person"`
-	Secret int64  `json:"Secret"`
-}, error) {
+func profileNameRef(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*profileNameChange, error) {
 	row, err := tx.HcmRevision.Query().Where(revision.ID(d.RevisionID), revision.TenantID(d.TenantID), revision.BookID(d.BookID)).Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
@@ -91,12 +91,13 @@ func profileNameRef(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (*stru
 }
 
 // profileDecryptedName 只打开本单本人的姓名密文，清除状态或密文缺失都停止。
-func profileDecryptedName(ctx context.Context, tx *ent.Tx, store SecretRepo, tenant, personID, secretID int64) (string, error) {
-	row, err := tx.HcmPerSecret.Query().Where(secret.TenantID(tenant), secret.ID(secretID), secret.PersonID(personID),
+func (ref *profileNameChange) profileDecryptedName(ctx context.Context, tx *ent.Tx, store SecretRepo, tenant int64) (string, error) {
+	row, err := tx.HcmPerSecret.Query().Where(secret.TenantID(tenant), secret.ID(ref.Secret), secret.PersonID(ref.Person),
 		secret.Item("NAME"), secret.PurgedAtIsNil(), secret.EraseState("OPEN"), secret.CipherNotNil()).Only(ctx)
 	if err != nil {
 		return "", roles.ErrConflict
 	}
+	// 密文完整性通过后才允许规范化姓名。
 	raw, err := store.Keys.verify(row)
 	defer clear(raw)
 	if err != nil {
@@ -121,6 +122,7 @@ func profileDocumentMarker(ctx context.Context, tx *ent.Tx, tenant, personID int
 	if err != nil {
 		return "", "", roles.ErrConflict
 	}
+	// 证件标记必须仍由本人持有。
 	ident, err := tx.HcmPerIdentifier.Query().Where(identifier.TenantID(tenant), identifier.PersonID(personID),
 		identifier.Kind("VERIFIED"), identifier.ReplacedByIsNil(), identifier.ValueKey(*sec.Marker)).Only(ctx)
 	if err != nil || ident.Namespace == "" {
@@ -131,7 +133,6 @@ func profileDocumentMarker(ctx context.Context, tx *ent.Tx, tenant, personID int
 
 // SettleProfileNames 复用共用派发、独立副本与空组证据，强证件冲突不能送审。
 func (in NameSourceInput) SettleProfileNames(ctx context.Context, tx *ent.Tx, command int64) error {
-	d := in.Docket
 	q, err := (ProfileNameSource{}).Query(ctx, tx, in)
 	if err != nil {
 		return err
@@ -143,15 +144,20 @@ func (in NameSourceInput) SettleProfileNames(ctx context.Context, tx *ent.Tx, co
 	if match.State != "NONE" && match.State != "CANDIDATES" {
 		return roles.ErrConflict
 	}
-	// 经办以锁内现任为准，不能由核对人替代。
+	return in.dispatchProfile(ctx, tx, command, nameHit{match: match, cands: cands})
+}
+
+// dispatchProfile 经办以锁内现任为准，不能由核对人替代。
+func (in NameSourceInput) dispatchProfile(ctx context.Context, tx *ent.Tx, command int64, hit nameHit) error {
+	d := in.Docket
 	owner, err := currentOwner(ctx, tx, d)
 	if err != nil {
 		return err
 	}
 	actor := flow.Actor{MemberID: uint32(d.OwnerMember), BindingID: d.OwnerBindingID, PersonKey: owner.personKey}
 	sub := nameSubmit{Docket: d, Actor: actor, Command: command, At: in.At}
-	if err = in.Store.dispatchNames(ctx, tx, sub, nameHit{match: match, cands: cands}); err != nil {
+	if err = in.Store.dispatchNames(ctx, tx, sub, hit); err != nil {
 		return err
 	}
-	return in.Store.firstNames(ctx, tx, sub, match)
+	return in.Store.firstNames(ctx, tx, sub, hit.match)
 }

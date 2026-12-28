@@ -26,7 +26,7 @@ func profileRevisionCase26(t *testing.T, action string) {
 	x, out, before := submittedName26(t)
 	db := x.db.Client
 	old := revision26(t, db, out)
-	beforeSnap := append([]byte(nil), old.Snapshot...)
+	// 比较旧稿快照与回退后重新查询的快照。
 	actor := x.checker
 	if action == "WITHDRAW" {
 		actor = x.reader
@@ -35,10 +35,11 @@ func profileRevisionCase26(t *testing.T, action string) {
 	if action == "RETURN" {
 		q["reason"] = "请补充证明材料"
 	}
+	// 两条回退路径都必须开第二稿。
 	next := approvalConfirm(t, actor, q)
 	require.Equal(t, "DRAFT", next["state"])
 	require.Equal(t, "2", next["revisionNo"])
-	assertProfileRetained26(t, db, x, old, beforeSnap, action)
+	assertProfileRetained26(t, x, old, action)
 	require.Equal(t, before.ID, x.current26(t, before.PersonID, "NAME").ID)
 	assertProfileNoApprover26(t, db, old.ID)
 	assertProfileReopen26(t, x, next)
@@ -65,7 +66,8 @@ func revision26(t *testing.T, db *ent.Client, out object) *ent.HcmRevision {
 }
 
 // assertProfileRetained26 旧修订、原快照、在办释放和无批准证据均须保持。
-func assertProfileRetained26(t *testing.T, db *ent.Client, x *formal0037, old *ent.HcmRevision, snap []byte, action string) {
+func assertProfileRetained26(t *testing.T, x *formal0037, old *ent.HcmRevision, action string) {
+	db := x.db.Client
 	t.Helper()
 	saved := db.HcmRevision.GetX(x.ctx, old.ID)
 	state := action + "ED"
@@ -73,9 +75,10 @@ func assertProfileRetained26(t *testing.T, db *ent.Client, x *formal0037, old *e
 		state = "WITHDRAWN"
 	}
 	require.Equal(t, state, saved.ApprovalState)
-	require.True(t, bytes.Equal(snap, saved.Snapshot))
+	require.True(t, bytes.Equal(old.Snapshot, saved.Snapshot))
 	open := db.HcmPerExclusion.Query().Where(e.CaseID(saved.CaseID), e.ClosedAtIsNil()).CountX(x.ctx)
 	require.Zero(t, open)
+	// 下一稿不继承任何受理和批准字段。
 	next := db.HcmRevision.Query().Where(r.CaseID(saved.CaseID), r.RevisionNo(2)).OnlyX(x.ctx)
 	require.Equal(t, "DRAFT", next.ApprovalState)
 	require.NotNil(t, next.PreviousID)

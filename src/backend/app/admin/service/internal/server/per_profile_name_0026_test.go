@@ -43,21 +43,27 @@ func TestPER0026FormalProfileNameReview(t *testing.T) {
 	require.Equal(t, "PENDING", out["state"])
 	// 待核同名期间终审预览不能放行。
 	x.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 409)
+	checkNameTask26(t, x, candidate.PersonID, out)
+	approved := approvalConfirm(t, x.checker, approvalAction(out, "APPROVE"))
+	require.Equal(t, "APPROVED", approved["state"])
+	require.Equal(t, "合成更正姓名", x.db.Client.HcmPerPerson.GetX(x.ctx, target.PersonID).DisplayName)
+	require.NotEqual(t, before.ID, x.current26(t, target.PersonID, "NAME").ID)
+}
+
+// checkNameTask26 只放行指定候选完成的异人核对。
+func checkNameTask26(t *testing.T, x *formal0037, candidate int64, out object) {
 	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
 	require.Len(t, page.Items, 1)
 	task := nameTask28(t, x.checker, page.Items[0].ReviewId)
 	require.Len(t, task.Candidates, 1)
-	require.Equal(t, candidate.PersonID, task.Candidates[0].CandidateId)
+	require.Equal(t, candidate, task.Candidates[0].CandidateId)
 	require.NotEmpty(t, task.Originals)
+	// 核清后核实实际落库判定。
 	profileNameHTTP26(x)
 	decideName28(t, x.checker, task)
 	row := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(parseRevision26(t, out)), hcmperreview.Kind("NAME")).OnlyX(x.ctx)
 	require.Equal(t, "PASSED", row.State)
 	require.Equal(t, "DIFFERENT", *row.Verdict)
-	approved := approvalConfirm(t, x.checker, approvalAction(out, "APPROVE"))
-	require.Equal(t, "APPROVED", approved["state"])
-	require.Equal(t, "合成更正姓名", x.db.Client.HcmPerPerson.GetX(x.ctx, target.PersonID).DisplayName)
-	require.NotEqual(t, before.ID, x.current26(t, target.PersonID, "NAME").ID)
 }
 
 // TestPER0026FormalProfileLateName 批准时新出现同名须补核，旧批准不采用，核清后回原审批步骤。
@@ -68,16 +74,13 @@ func TestPER0026FormalProfileLateName(t *testing.T) {
 	out := x.reader.call(t, profilePath26+"identity", x.identityInputFor26(t, target.PersonID, "NAME", object{"value": "后续同名"}), 200)
 	require.Equal(t, "PENDING", out["state"])
 	require.Zero(t, x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(parseRevision26(t, out)), hcmperreview.Kind("NAME")).CountX(x.ctx))
+	stale := pendingAction(t, x.checker, approvalAction(out, "APPROVE"))
 	// 批准前出现同名的另一在职人员，批准入口须生成待核任务且不采用新值。
 	candidate := x.employ0037(t, formalApplicant0037{Name: "后续同名"})
+	x.checker.call(t, approvalPath+"change", stale, 409)
 	x.checker.call(t, approvalPath+"preview", approvalAction(out, "APPROVE"), 409)
 	require.Equal(t, before.ID, x.current26(t, target.PersonID, "NAME").ID)
-	page := nameTaskPage28(t, x.checker.call(t, "enterprise-personnel/names/tasks", object{}, 200))
-	require.Len(t, page.Items, 1)
-	task := nameTask28(t, x.checker, page.Items[0].ReviewId)
-	require.Equal(t, candidate.PersonID, task.Candidates[0].CandidateId)
-	profileNameHTTP26(x)
-	decideName28(t, x.checker, task)
+	checkNameTask26(t, x, candidate.PersonID, out)
 	approved := approvalConfirm(t, x.checker, approvalAction(out, "APPROVE"))
 	require.Equal(t, "APPROVED", approved["state"])
 	require.Equal(t, "后续同名", x.db.Client.HcmPerPerson.GetX(x.ctx, target.PersonID).DisplayName)

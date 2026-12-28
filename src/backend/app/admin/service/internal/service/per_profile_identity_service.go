@@ -373,27 +373,33 @@ func (s *Platform) ReadProfileCurrent(ctx context.Context, in *api.ProfileCurren
 		out := &api.ProfileCurrentReply{PersonId: in.GetPersonId(), Date: in.GetDate()}
 		// 业务日先在账套时区内换算成半开区间再回查。
 		err = access.Profile(ctx, directory.ProfileTarget{Person: person}, false, func(session *directory.ProfileSession) error {
-			from, to, err := session.DayRange(in.GetDate())
-			if err != nil {
-				return err
-			}
-			// 按当前会话重算字段授权，没有任何有效授权直接拒绝。
-			allowed, err := session.CurrentReadableFields(person)
-			if err != nil {
-				return err
-			}
-			if len(allowed) == 0 {
-				return roles.ErrForbidden
-			}
-			rows, err := data.ReadProfileCurrent(ctx, session.Tx(), data.ProfileCurrentQuery{Tenant: int64(access.User.TenantID), Person: person, From: from, To: to})
-			if err != nil {
-				return err
-			}
-			out.Items = currentItemsAllowed(rows, allowed)
-			return nil
+			return readCurrentProfile(session, person, out)
 		})
 		return out, err
 	})
+}
+
+// readCurrentProfile 只对获权的资料项构建脱敏回执。
+func readCurrentProfile(session *directory.ProfileSession, person int64, out *api.ProfileCurrentReply) error {
+	from, to, err := session.DayRange(out.Date)
+	if err != nil {
+		return err
+	}
+	// 按当前会话重算字段授权，没有任何有效授权直接拒绝。
+	allowed, err := session.CurrentReadableFields(person)
+	if err != nil {
+		return err
+	}
+	if len(allowed) == 0 {
+		return roles.ErrForbidden
+	}
+	// 先核当前权限，再读取获准业务日的资料。
+	rows, err := data.ReadProfileCurrent(session.Context(), session.Tx(), data.ProfileCurrentQuery{Tenant: int64(session.Operator().Actor.TenantID), Person: person, From: from, To: to})
+	if err != nil {
+		return err
+	}
+	out.Items = currentItemsAllowed(rows, allowed)
+	return nil
 }
 
 // currentItemsAllowed 回执只含版本定位和固定掩码，并逐项过滤当前授权。
