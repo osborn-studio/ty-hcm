@@ -25,7 +25,12 @@ func (r personnelRead) rehireAccess(ctx context.Context, job *ent.HcmPerEmployme
 	if !ok {
 		return nil, nil
 	}
-	// 原店当日必须有完整名册权限，显式收回优先。
+	return r.rehireMatrix(job, seg, v)
+}
+
+// rehireMatrix 原店当日必须有完整名册权限，显式收回优先。
+func (r personnelRead) rehireMatrix(job *ent.HcmPerEmployment, seg *ent.HcmPerSegment, v perstore.FieldVersion) (per.FieldMatrix, error) {
+	key := fmt.Sprint(seg.OrgID)
 	items := personnelItems(r.cat)
 	q := r.q
 	q.Date = seg.ValidFrom.Format(time.DateOnly)
@@ -34,6 +39,7 @@ func (r personnelRead) rehireAccess(ctx context.Context, job *ent.HcmPerEmployme
 		if row.Kind != "STORE" || row.Key != key || row.Group != "" && row.Group != seg.PayGroup || r.proof.Denied(r.cat, it.ID, row.ObjectID) {
 			continue
 		}
+		// 必须由同一条离职名册授权覆盖原工作与字段范围。
 		grant, ok := r.rosterPermit(row, it, "EXITED")
 		if ok && grant.Action == "roster" && grant.limitFields(job.EmployerKey, v).allowed(q) {
 			return v.Matrix, nil
