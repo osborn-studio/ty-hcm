@@ -36,11 +36,7 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 	if err != nil {
 		return 0, err
 	}
-	tasks, err := due.Where(grantbasis.Inventory(true)).Order(ent.Asc(d.FieldID)).Limit(exitCutBatch).All(ctx)
-	if err != nil {
-		return 0, err
-	}
-	done, err := runCutBatch(ctx, db, tasks)
+	done, err := currentCutPage(db).scan(ctx, db, due.Where(grantbasis.Inventory(true)))
 	if blocked {
 		return done, errors.Join(ErrExitInventory, err)
 	}
@@ -48,17 +44,25 @@ func RunDueExitCuts(ctx context.Context, db *ent.Client, at time.Time) (int, err
 }
 
 // runCutBatch 每项只按提交回执计数，所有失败一起交给调度入口记录。
-func runCutBatch(ctx context.Context, db *ent.Client, tasks []*ent.HcmPerDelivery) (int, error) {
+func (p *cutPage) runCutBatch(ctx context.Context, db *ent.Client, tasks []*ent.HcmPerDelivery) (int, error) {
 	var failures []error
 	done := 0
 	for _, task := range tasks {
+		if err := ctx.Err(); err != nil {
+			return done, errors.Join(append(failures, err)...)
+		}
 		cut, err := runExitCutTask(ctx, db, task)
+		p.after = task.ID
 		// 提交未明时不能按事务回调的结果计数。
 		if err != nil {
 			failures = append(failures, fmt.Errorf("停权意图 %d: %w", task.ID, err))
 		} else if cut {
 			done++
 		}
+	}
+	// 最后一页可能因其他实例已经提交而缩短或变空。
+	if len(tasks) < exitCutBatch {
+		p.after = p.end
 	}
 	return done, errors.Join(failures...)
 }
