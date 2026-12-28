@@ -308,14 +308,17 @@ func writePrivateBytes(t *testing.T, path string, value any, v2 bool) {
 }
 
 // seedCommand 建立真实受理命令，供密文迁出和归档引用。
-func (f *maintFixture) seedCommand(t *testing.T, id int64, book int64) {
+func (f *maintFixture) seedCommand(t *testing.T, id int64, book int64, outcome string) {
 	t.Helper()
 	if f.commandSet {
 		return
 	}
+	if outcome == "" {
+		outcome = "COMPLETED"
+	}
 	const q = `INSERT INTO hcm_command(id,tenant_id,book_id,actor_key,action_code,object_key,request_key,request_digest,trace_id,outcome,result_ref)
- VALUES($1,$2,$3,'u:1:m:1:b:1','PER_ENTRY','maint-case','maint-req',repeat('b',64),'maint-trace','COMPLETED','maint-ref')`
-	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, id, f.tenantID, book); err != nil {
+ VALUES($1,$2,$3,'u:1:m:1:b:1','PER_ENTRY','maint-case','maint-req',repeat('b',64),'maint-trace',$4,'maint-ref')`
+	if _, err := f.db.MaintenanceSQL().ExecContext(f.ctx, q, id, f.tenantID, book, outcome); err != nil {
 		t.Fatalf("建立合成命令失败：%v", err)
 	}
 	f.commandSet = true
@@ -402,13 +405,14 @@ func (f *maintFixture) secondBook(t *testing.T) *ent.HcmBook {
 
 // fileSeed 描述一份合成旧附件及其归属清单。
 type fileSeed struct {
-	root       string // 私有材料根。
-	rowID      int64  // 原文件引用。
-	fileID     int64  // 文件登记。
-	revisionID int64  // 原修订。
-	slot       string // 人事附件位置。
-	raw        []byte // 合成原文。
-	bookID     int64  // 来源账套，零值用夹具账套。
+	root           string // 私有材料根。
+	rowID          int64  // 原文件引用。
+	fileID         int64  // 文件登记。
+	revisionID     int64  // 原修订。
+	slot           string // 人事附件位置。
+	raw            []byte // 合成原文。
+	bookID         int64  // 来源账套，零值用夹具账套。
+	commandOutcome string // 来源指令结果，零值按已完成登记。
 }
 
 // sourceBook 返回旧件实际来源账套。
@@ -424,7 +428,7 @@ func (f *maintFixture) seedFilePiece(t *testing.T, seed fileSeed) (migrations.PE
 	t.Helper()
 	// 原单、修订、人员、指令和文件引用必须同属来源账套，才能满足复合外键和来源核对。
 	book := seed.sourceBook(f.bookID)
-	f.seedCommand(t, 1, book)
+	f.seedCommand(t, 1, book, seed.commandOutcome)
 	ref := draftRef{book: book, caseID: seed.revisionID, revisionID: seed.revisionID}
 	f.seedDraftRevision(t, ref)
 	f.seedPersonOnce(t, ref)
@@ -521,7 +525,7 @@ type seededSecrets struct {
 // seedOldSecrets 用旧版密钥真实写入库内密文，并准备双读新写密钥文件。
 func (f *maintFixture) seedOldSecrets(t *testing.T, item string, count int) seededSecrets {
 	t.Helper()
-	f.seedCommand(t, 1, f.bookID)
+	f.seedCommand(t, 1, f.bookID, "")
 	oldKey, newKey := newEnvelopePair(t, f.tenantID, item)
 	oldIDs, plains := f.writeOldRows(t, oldKey, item, count)
 	keyFile := writeMaintVault(t, envelopeRows(oldKey, newKey, item))

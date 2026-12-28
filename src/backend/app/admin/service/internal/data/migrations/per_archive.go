@@ -189,15 +189,16 @@ func (p PERPiece) verified(ctx context.Context, tx *sql.Tx, v *envelope.Envelope
 	return err == nil && archiveDigest(plain) == p.Digest
 }
 
-// sourceFile8 文件归属、版本及摘要必须来自旧修订，已移除的资料不能复活。
+// sourceFile8 文件归属、版本及摘要必须来自旧修订，已移除的资料不能复活；原指令须已完成。
 const sourceFile8 = `SELECT true, f.created_at FROM hcm_file_ref f
  JOIN hcm_per_person u ON u.tenant_id=f.tenant_id AND u.id=$7 AND u.person_key=$8
- JOIN hcm_command c ON c.tenant_id=f.tenant_id AND c.book_id=f.book_id AND c.id=$9
+ JOIN hcm_command c ON c.tenant_id=f.tenant_id AND c.book_id=f.book_id AND c.id=$9 AND c.outcome='COMPLETED'
  WHERE f.tenant_id=$1 AND f.book_id=$2 AND f.id=$3 AND f.file_id=$4 AND f.file_version=$5
  AND f.content_digest=$6 AND left(f.slot_key,4)='PER_' AND f.removed_at IS NULL
  FOR UPDATE OF f`
 
 // artifactProven8 签发件首次迁出以库内归档凭证核对清单依据，不以取件截止作保存期限。
+// 导入导出的受理指令只记 ACCEPTED，签发完成以件本身的 ISSUED 状态和归档凭证为准，不按指令结果核对。
 const artifactProven8 = `SELECT true, a.created_at FROM hcm_per_artifact a
  JOIN hcm_per_person u ON u.tenant_id=a.tenant_id AND u.id=$7 AND u.person_key=$8
  JOIN hcm_command c ON c.tenant_id=a.tenant_id AND c.book_id=a.book_id AND c.id=$9
