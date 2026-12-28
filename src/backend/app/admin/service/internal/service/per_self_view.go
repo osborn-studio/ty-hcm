@@ -102,7 +102,7 @@ func (v *SelfView) responseActions(f EntryFacts) {
 	}
 	if f.Form.Mode == "PROXY" {
 		v.Actions = []string{"CONFIRM", "DISPUTE"}
-	} else if len(f.Form.Content.Returns) > 0 {
+	} else if len(v.Confirm) > 0 {
 		v.Actions = append(v.Actions, "DISPUTE")
 	}
 }

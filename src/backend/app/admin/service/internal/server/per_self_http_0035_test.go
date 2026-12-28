@@ -581,3 +581,34 @@ func selfModeSession0035(t *testing.T, f *fixture) {
 	f.token = "forged"
 	f.call(t, selfRead0037Path, object{"caseId": "1"}, 401)
 }
+
+// TestPER0035SharedDisputeHTTP 换版后本人可报有误，未处理不得通过重认送交。
+func TestPER0035SharedDisputeHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	first := x.employ0037(t, formalApplicant0037{})
+	x.prepareApplicant0037(t, formalApplicant0037{Company: "co2", Existing: first.PersonID})
+	v, f := x.selfOpen0035(t, x.register0037(t))
+	selfProfileOpen0035(t, v, f)
+	sharedSwap0035{x: x, v: v, field: "NAME", value: "合成新名"}.swap(t)
+	view := v.selfRead0037(t, f)
+	require.Contains(t, view["actions"], "DISPUTE")
+	q := v.selfAnswerBody0035(t, selfAnswer0035{Action: "DISPUTE", Fields: []string{"name"}, Reason: "共用姓名有误"})
+	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
+	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", q, 200)["state"])
+	selfSharedBlocked0035(t, v, f, view)
+}
+
+// selfSharedBlocked0035 不能直接确认或以新请求提交先前的确认版本。
+func selfSharedBlocked0035(t *testing.T, v *intake0035, f *fixture, view object) {
+	t.Helper()
+	blocked := v.selfRead0037(t, f)
+	require.Equal(t, "等待 HR 核实", blocked["message"])
+	require.Empty(t, blocked["confirm"])
+	f.call(t, "my-entry/answer", v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM"}), 409)
+	body := v.selfChangeBody0035(t, nil, rand.Text())
+	body["truth"], body["confirm"] = true, view["confirm"]
+	f.call(t, "my-entry/declare", body, 409)
+	last := v.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.RevisionID(v.d.RevisionID), hcmperevidence.EventKey("ENTRY_SHARED")).OnlyX(v.ctx)
+	require.NotNil(t, last.ReasonRef)
+	require.NotContains(t, string(last.Basis), "共用姓名有误")
+}

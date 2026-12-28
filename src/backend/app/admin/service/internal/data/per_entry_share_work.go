@@ -30,6 +30,9 @@ func (q EntryCapacity) CheckShared(ctx context.Context, tx *ent.Tx, at time.Time
 		return err
 	}
 	now := ProfileWorkQuery{Tenant: d.TenantID, Person: *d.PersonID, At: at}
+	if err = checkObjection(ctx, tx, d); err != nil {
+		return err
+	}
 	return now.reviewShared(ctx, tx, f.Content)
 }
 

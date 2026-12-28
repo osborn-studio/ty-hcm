@@ -68,3 +68,12 @@ func TestPER0035BlockedFact(t *testing.T) {
 		}
 	}
 }
+
+// TestPER0035PendingActions 代录审批中的页面与回应入口开放相同动作。
+func TestPER0035PendingActions(t *testing.T) {
+	f, _, _ := sampleSelf()
+	f.facts.Form.Stage, f.facts.Form.Mode, f.facts.CanRespond = "PENDING", "PROXY", true
+	view := SelfView{Stage: "PENDING"}
+	view.responseActions(f.facts)
+	require.ElementsMatch(t, []string{"CONFIRM", "DISPUTE"}, view.Actions)
+}
