@@ -352,7 +352,7 @@ func (v *ArrivalWork) blockedRead(e *entryExecution) (*ArrivalWork, error) {
 func (v *ArrivalWork) blockedReadable() bool {
 	d, e := v.docket, v.exec
 	// 已入职或非到岗步骤不得按受阻读取。
-	if d.EmploymentID != nil || d.Stage != "ARRIVAL" && d.Stage != "ARRIVAL_LOCKED" {
+	if d.EmploymentID != nil || !data.ArrivalWindow(d.Stage, "VERIFY") && d.Stage != "ARRIVAL_LOCKED" {
 		return false
 	}
 	return e.current.State == "BLOCKED"
@@ -416,7 +416,7 @@ func (x *workSession) arrivalVerifyBase(q arrivalRequest) (*ArrivalWork, error) 
 // verifyOpen 新核实请求只允许在待到岗或受阻时追加，重放由原受理回执处理。
 func (v *ArrivalWork) verifyOpen() error {
 	d, e := v.docket, v.exec
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+	if !data.ArrivalWindow(d.Stage, "VERIFY") || d.EmploymentID != nil {
 		return ErrConflict
 	}
 	// 待到岗由到岗办理人或经办 HR 核实。
@@ -574,7 +574,7 @@ func (v *ArrivalWork) mismatch(in *api.PersonnelArrivalInspect, q arrivalRequest
 		return out, err
 	}
 	// 新请求才核对单据是否开放及原报到是否存在。
-	if err := v.issueOpen(); err != nil {
+	if err := v.issueOpen("MISMATCH"); err != nil {
 		return nil, err
 	}
 	if _, err := v.reported(q.Source); err != nil {
@@ -591,17 +591,17 @@ func (v *ArrivalWork) objection(in *api.PersonnelArrivalObjection, issue arrival
 		return out, err
 	}
 	// 新请求才检查单据是否仍开放。
-	if err := v.issueOpen(); err != nil {
+	if err := v.issueOpen(issue.Kind); err != nil {
 		return nil, err
 	}
 	return v.newIssue(req, issue)
 }
 
 // issueOpen 异议只允许待办理入职单在待到岗或受阻时登记，不重新开放终态。
-func (v *ArrivalWork) issueOpen() error {
+func (v *ArrivalWork) issueOpen(kind string) error {
 	d, e := v.docket, v.exec
 	// 原单仍须处于到岗步骤且尚未生效。
-	if d.Stage != "ARRIVAL" || d.EmploymentID != nil {
+	if !data.ArrivalWindow(d.Stage, kind) || d.EmploymentID != nil {
 		return ErrConflict
 	}
 	// 待到岗或执行受阻均可登记到场情况。

@@ -55,3 +55,51 @@ func TestPER0041NewInspectorHTTP(t *testing.T) {
 	f.approve(t, child)
 	f.checkEntry(t, child)
 }
+
+// TestPER0041PendingObjectionHTTP 异议使旧同意失效，撤回后才准核实和重验。
+func TestPER0041PendingObjectionHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	perDirect(t, f.fixture, float64(f.x.maker.User.UserID), "arrival")
+	reasonVault0016(t, f.reader)
+	report := f.report42(t, f.x.firstDay, "门店报到")
+	f.signVisit(t, f.reader, report)
+	child := f.reader.call(t, datePath41+"submit", f.input(0, "pending-issue"), 200)
+	item := dateDeskItem41(t, f.x, child)
+	q := pendingAction(t, f.checker, approvalAction(item, "APPROVE"))
+	issue := f.arrival42(t, "objection", f.objectionBody42(t, "OBJECTION", "本人反映资料有误"), 200)
+	// 在审期间不得直接核实跳过退回或撤回。
+	id := issue["arrivalId"].(string)
+	f.verify42(t, verify42Case{id, "INVALID", "核验资料正确", 409})
+	f.checker.call(t, approvalPath+"change", q, 409)
+	approvalConfirm(t, f.reader, approvalAction(item, "WITHDRAW"))
+	f.verify42(t, verify42Case{id, "INVALID", "核验资料正确", 200})
+	f.signVisit(t, f.reader, report)
+	f.reader.call(t, datePath41+"submit", f.input(0, "resolved-issue"), 200)
+}
+
+// TestPER0041AppliedAbsenceHTTP 已落实计划可记异议，核实失效才准确认确未到。
+func TestPER0041AppliedAbsenceHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	reasonVault0016(t, f.reader)
+	child := f.reader.call(t, datePath41+"submit", f.input(0, "absent-plan"), 200)
+	q := cancel0017(f.ready, "NO_SHOW")
+	q["reason"] = "已与本人和店长核实确未到岗"
+	f.reader.call(t, approvalPath+"preview", q, 409)
+	f.approve(t, child)
+	f.reader.call(t, approvalPath+"preview", q, 200)
+	issue := f.arrival42(t, "objection", f.objectionBody42(t, "MISMATCH", "现场发现资料对不上"), 200)
+	f.reader.call(t, approvalPath+"preview", q, 409)
+	f.verify42(t, verify42Case{issue["arrivalId"].(string), "INVALID", "原记录核实无误", 200})
+	f.reader.call(t, approvalPath+"preview", q, 200)
+}
+
+// TestPER0041WithdrawnAbsenceHTTP 已撤回且确未到可正常关闭，保留原单关闭核查。
+func TestPER0041WithdrawnAbsenceHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	reasonVault0016(t, f.reader)
+	child := f.reader.call(t, datePath41+"submit", f.input(0, "withdraw-before-absence"), 200)
+	approvalConfirm(t, f.reader, approvalAction(dateDeskItem41(t, f.x, child), "WITHDRAW"))
+	q := cancel0017(f.ready, "NO_SHOW")
+	q["reason"] = "已与本人和店长核实确未到岗"
+	require.Equal(t, "TERMINATED", approvalConfirm(t, f.reader, q)["execution"])
+}
