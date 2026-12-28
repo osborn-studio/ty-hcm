@@ -11,6 +11,7 @@ import (
 	epoch "go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	access "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -34,10 +35,18 @@ func (e SelfEntry) StartRetake(ctx context.Context, tx *ent.Tx) error {
 	at := time.Now().UTC()
 	k := reviewDocket{row: e.Row, self: entryWriter(e.Access)}
 	changed := e.Form.retakeItems()
+	if err := e.Form.Content.retireOriginals(ctx, tx, e.Row.TenantID); err != nil {
+		return err
+	}
 	q := EntryReviewCommand{Target: e.Form.Target, OwnerEpoch: e.Row.OwnerEpoch, At: at, Values: changed}
 	if err := k.refreshShared(ctx, tx, &e.Form, q); err != nil {
 		return err
 	}
+	return e.renewAccess(ctx, tx, at)
+}
+
+// renewAccess 与补交基线一起提升账号代次，旧票据不能继续处理。
+func (e SelfEntry) renewAccess(ctx context.Context, tx *ent.Tx, at time.Time) error {
 	// 只同步同一已核账号、成员和绑定的原有入口，不激活已失效或换绑记录。
 	a := e.Access
 	if err := tx.HcmAccountEpoch.UpdateOneID(a.UserID).Where(epoch.Version(a.Epoch)).SetInvalidatedAt(at).AddVersion(1).Exec(ctx); err != nil {
@@ -186,4 +195,19 @@ func (f *EntryForm) requireRetake(changed map[string]int64) {
 			f.Allowed = append(f.Allowed, key)
 		}
 	}
+}
+
+// retireOriginals 一次撤用证件全部分面和整卡。各槽历史版次仍从归单记录读取。
+func (c *FormContent) retireOriginals(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	if err := c.withdrawPhotos(ctx, tx, UploadPlan{Tenant: tenant, Category: "ID_BOTH"}); err != nil {
+		return err
+	}
+	if err := c.withdrawPhotos(ctx, tx, UploadPlan{Tenant: tenant, Category: "BANK_CARD"}); err != nil {
+		return err
+	}
+	// 保留证件类型与逐项重拍基线，清空原件和识别引用，禁止新旧分面混用。
+	c.Originals.Files, c.Originals.Confirmed = nil, false
+	c.Card = per.Original{}
+	c.retarget(0, per.IDName, per.IDType, per.IDNumber, per.IDExpiry, per.CardBank, per.CardNumber, per.CardHolder)
+	return nil
 }

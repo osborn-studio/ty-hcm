@@ -80,3 +80,32 @@ func (v *intake0035) retake0035(t *testing.T, f *fixture, old object) {
 	v.selfDeclare0037(t, f, v.selfRead0037(t, f))
 	require.Equal(t, "VERIFY", v.selfRead0037(t, f)["stage"])
 }
+
+// TestPER0035RetakeSplitHTTP 原来分开拍摄的两面不能在截止后只换一面就继续提交。
+func TestPER0035RetakeSplitHTTP(t *testing.T) {
+	x := startFormal0037(t)
+	first := x.employ0037(t, formalApplicant0037{})
+	x.prepareApplicant0037(t, formalApplicant0037{Company: "co2", Existing: first.PersonID})
+	v, f := x.selfOpen0035(t, x.register0037(t))
+	old := v.selfRead0037(t, f)
+	for _, kind := range []string{"ID_FRONT", "ID_BACK", "BANK_CARD"} {
+		v.selfPhoto0037(t, f, kind)
+	}
+	// 跨日截止后旧会话不可写，重登也不能借用原来的另一面。
+	x.db.Client.HcmPerEmployment.Intercept(endWork0035(first.ID))
+	f.call(t, selfRead0037Path, object{"caseId": old["caseId"]}, 401)
+	v.splitReconfirm0035(t, x.relogin0035(t, v))
+}
+
+// splitReconfirm0035 新件必须含两个独立新面，补齐后才能声明。
+func (v *intake0035) splitReconfirm0035(t *testing.T, f *fixture) {
+	t.Helper()
+	view := v.selfRead0037(t, f)
+	v.selfPhoto0037(t, f, "ID_FRONT")
+	v.selfPhoto0037(t, f, "BANK_CARD")
+	body := v.selfBody0037(t, nil)
+	body["truth"], body["confirm"] = true, view["confirm"]
+	require.Contains(t, f.call(t, "my-entry/declare", body, 400)["message"], "identity.back")
+	v.selfPhoto0037(t, f, "ID_BACK")
+	v.selfDeclare0037(t, f, v.selfRead0037(t, f))
+}
