@@ -4806,6 +4806,8 @@ export type hcmservicev1_IntakeRequest = {
   size: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
+  // 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
+  verifiedNewRegistrations: string[] | undefined;
 };
 
 // 模板与问题清单只在有对应权限时返回。
@@ -5251,6 +5253,8 @@ export type hcmservicev1_OpeningRequest = {
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
+  // 整组退回时填写，由独立核对人说明原因。
+  returnReason: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
 };

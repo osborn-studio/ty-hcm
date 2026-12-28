@@ -22,6 +22,9 @@ func (x *intakeIssuer) Issue(ctx context.Context, q HireOrder) (perstore.ImportR
 	if q.Mode != "SELF" || q.RequestID != x.attempt.Ref.Attempt || q.Registration != x.reg.RegKey || q.Row.Sum() != x.row.Sum() {
 		return perstore.ImportReceipt{}, roles.ErrConflict
 	}
+	if err := x.intakeProof(ctx); err != nil {
+		return perstore.ImportReceipt{}, err
+	}
 	terms, err := x.terms(ctx)
 	if err != nil {
 		return perstore.ImportReceipt{}, err
@@ -58,7 +61,7 @@ func (x *intakeIssuer) entry(ctx context.Context) (data.EntryIssue, error) {
 		return data.EntryIssue{}, err
 	}
 	g := data.EntryRegistration{Tenant: a.TenantID, Book: p.Book, Issuer: a.MembershipID, Company: x.job.Company, Command: cmd.ID, Key: x.reg.RegKey, Subject: x.reg.SubjectKey,
-		VerifiedRef: fmt.Sprintf("registration:%d", x.reg.ID), BodyDigest: key.Digest, ScopeDigest: x.reg.ScopeDigest, Login: x.login, Name: x.row.Values["姓名"], At: x.at.Now}
+		VerifiedRef: x.proof, BodyDigest: key.Digest, ScopeDigest: x.reg.ScopeDigest, Login: x.login, Name: x.row.Values["姓名"], At: x.at.Now}
 	// 不预建人员，原单只关联待核主体。
 	g.AfterVerified = func(ctx context.Context, tx *ent.Tx, v data.VerifiedEntry) error {
 		return (perstore.DocketLink{Tenant: p.Tenant, Registration: v.ID, Version: v.Version, Revision: v.Revision}).Associate(ctx, tx)

@@ -23,7 +23,7 @@ type intakeDesk struct {
 // confirmIntake 每组独立事务，回执只有当前有权且真正已收的原单。
 func confirmIntake(ctx context.Context, j directory.IntakeJob, in *api.IntakeRequest) (*api.IntakeReply, error) {
 	d := intakeDesk{job: j, rows: map[string]perfile.Row{}}
-	b := d.source()
+	b := d.source(in.VerifiedNewRegistrations)
 	sel := directory.ImportSelection{Snapshot: in.Snapshot, Keys: in.Keys}
 	results, err := b.Confirm(ctx, sel, HireFiling{Check: d.check, Resolve: d.binding, Use: d.destination})
 	if err != nil {
@@ -42,8 +42,8 @@ func confirmIntake(ctx context.Context, j directory.IntakeJob, in *api.IntakeReq
 }
 
 // source 原件行来自本次确认仓储验签，按当前权限再次预检。
-func (d intakeDesk) source() HireWorkbook {
-	b := intakeBook(d.job)
+func (d intakeDesk) source(verified []string) HireWorkbook {
+	b := intakeBook(d.job, verified)
 	inspect := b.Inspect
 	b.Inspect = func(ctx context.Context, tx *ent.Tx, rows []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) {
 		x, p, err := inspect(ctx, tx, rows)
@@ -91,6 +91,7 @@ type intakeIssuer struct {
 	k          HireKey                 // 本次被选组
 	tx         *ent.Tx                 // 已加锁的事务
 	at         roles.AccountSnapshot   // 实际办理时刻
+	proof      string                  // 发单时重核的企业内安排引用
 	login      string                  // 经平台锁定的登录名
 	row        perfile.Row             // 该登记的原行
 	reg        *ent.HcmPerRegistration // 预发登记
@@ -109,7 +110,7 @@ func (x *intakeIssuer) verify(ctx context.Context) error {
 		return err
 	}
 	r := idx.Reviews[x.row.Line]
-	if !r.Checked || r.VerifyPerson || idx.Facts[x.row.Line] != x.k.Person {
+	if !r.Checked || r.VerifyPerson || x.k.Match.Verified > 0 && x.k.Match.Verified != r.RegistrationID || idx.Facts[x.row.Line] != x.k.Person {
 		return roles.ErrForbidden
 	}
 	return x.lockRegistration(ctx)
