@@ -45,7 +45,13 @@ func (a *termEnv) replaced94(t *testing.T, next *fixture, form, permission strin
 	perDirect(t, a.fixture, a.userID, form+"_withdraw")
 	draft := a.draft22(t, form)
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	d := docket0015(t, a.approvalEnv, form, db.HcmPerPerson.Query().OnlyX(ctx).PersonKey)
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	d := docket0015(t, a.approvalEnv, form, p.PersonKey)
+	// 旧离职单已有人员依据，批准时由冻结雇佣号补齐工作主键。
+	if form == "exit" {
+		legacyExitInventory(t, a.fixture)
+		db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
+	}
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	fresh := a.revise46(t, sent, "WITHDRAW")
 	// 原单转交后原人不能借恢复的办理权限继续操作。
