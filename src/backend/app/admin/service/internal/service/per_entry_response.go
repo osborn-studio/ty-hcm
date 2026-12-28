@@ -124,12 +124,12 @@ func (v *EntryVerification) respond(s identity.EntryScope, q SelfResponse) error
 
 // responseOpen 资料核验、审批或待到岗才开放代录核对。
 func (v EntryVerification) responseOpen() bool {
-	if v.Mode == "SELF" {
+	if v.Mode == "SELF" && !v.Reopened {
 		return v.Stage == "SUPPLEMENT"
 	}
 	switch v.Stage {
 	case "VERIFY", "RETURNED", "PENDING", "APPROVING", "APPROVAL_BLOCKED", "ARRIVAL", "DATE_APPROVING":
-		return v.Mode == "PROXY"
+		return v.Mode == "PROXY" || v.Reopened
 	default:
 		return false
 	}

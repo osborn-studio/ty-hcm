@@ -32,7 +32,7 @@ func TestPER0071Scenarios(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "dbdefbcfd8a15f2e8e7c659fba872a6eda20c084d728285308945337b3e26ad6"
+const reviewed71 = "d523044ff86fb0482260e2ba519f18dca85fe24afce30c7a9ad875f35bd3a116"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
@@ -177,12 +177,11 @@ func (b *acceptance71) checkLinks(t *testing.T, row []string) {
 	t.Helper()
 	covered, partial := row[5] == "已覆盖", row[5] == "部分覆盖"
 	outside := row[0] == "P09" && row[2] == "后续·薪酬 B4" && row[5] == "属于前端或后续"
-	// 缺口与证据必须符合所填结论，不能将无证据的本期用例改成移交。
-	waiting := row[5] == "等用户决定" && row[0] == "P113"
-	if !covered && !partial && !outside && !waiting && row[5] != "没有覆盖" {
+	// 缺口与证据必须符合所填结论，不能将无证据的本期用例改成移交；已批准的决定同样按结果核对。
+	if !covered && !partial && !outside && row[5] != "没有覆盖" {
 		t.Fatalf("%s 范围或结论无效", row[0])
 	}
-	if (covered || outside) != (row[6] == "—") || (covered || partial || waiting) != (row[7] != "无") {
+	if (covered || outside) != (row[6] == "—") || (covered || partial) != (row[7] != "无") {
 		t.Fatalf("%s 证据、缺口与结论矛盾", row[0])
 	}
 	b.checkProofIDs(t, row)
@@ -230,8 +229,8 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	if row[5] == "属于前端或后续" {
 		t.Skip(row[5], row[2], row[4])
 	}
-	// 待决定只排除整段退占，已登记的其他证据仍须核验。
-	if row[5] != "已覆盖" && row[5] != "等用户决定" {
+	// 只有整例覆盖不算缺口，待决定的用例也按证据结果核对。
+	if row[5] != "已覆盖" {
 		t.Errorf("%s，原卡 %s，%s", row[5], row[1], row[6])
 	}
 	if row[7] == "无" {
@@ -239,9 +238,6 @@ func (b *acceptance71) verify(t *testing.T, row []string) {
 	}
 	for _, id := range strings.Split(row[7], "、") {
 		b.verifyProof(t, b.proofs[id])
-	}
-	if row[5] == "等用户决定" && !t.Failed() {
-		t.Skip(row[5], row[6])
 	}
 }
 

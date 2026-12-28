@@ -78,6 +78,7 @@ type ItemResult struct {
 
 // EntryVerification 持锁读取当前步骤、已核字段和本人确认依据。
 type EntryVerification struct {
+	Reopened         bool                  // 未变受控重开，复用代录的确认门槛
 	LoginUnavailable bool                  // 本人当前无法登录，由办理端核实
 	ArrivalIssue     bool                  // 现场查验有异，与本人异议分开
 	ArrivalNote      string                `json:"-"` // 现场核实说明，交外层按项留证

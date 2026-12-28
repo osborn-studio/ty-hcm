@@ -58,8 +58,17 @@ func exactDraftBody(in proto.Message, raw []byte) bool {
 	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(standard, &b) != nil {
 		return false
 	}
-	// 严格比对默认省略规则，仅到岗亲验允许显式 match=false。
+	// 只规范填写方式的既定 false 含义，未知键和其他默认值仍逐字核对。
+	canonicalProxySwitch(in, a)
 	return canonicalExitChange(in, a) && reflect.DeepEqual(a, b) || arrivalExplicitFalse(in, raw)
+}
+
+// canonicalProxySwitch 仅回切本人的布尔值可显式 false，不移除空值、字符串或任何其他键。
+func canonicalProxySwitch(in proto.Message, raw map[string]any) {
+	q, ok := in.(*api.EntryProxySwitchRequest)
+	if ok && !q.GetProxy() && raw["proxy"] == false {
+		delete(raw, "proxy")
+	}
 }
 
 // arrivalExplicitFalse 只放行到岗亲验显式 false 布尔字段，其他入口保持原严格比对。

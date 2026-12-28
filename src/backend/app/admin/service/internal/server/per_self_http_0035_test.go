@@ -501,7 +501,7 @@ func TestPER0035SelfEntryOtherCaseHTTP(t *testing.T) {
 	selfOtherProbe0035(t, v, f, other)
 }
 
-// selfOtherProbe0035 用本人令牌读取、保存、上传和回应他单均返回不可见且原单不变。
+// selfOtherProbe0035 用本人令牌读取、保存、上传、回应和声明他单均返回不可见且原单不变。
 func selfOtherProbe0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
 	t.Helper()
 	before := v.db.Client.HcmPerDocket.GetX(v.ctx, other.ID)
@@ -510,9 +510,19 @@ func selfOtherProbe0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmP
 	selfOtherSave0035(t, v, f, other)
 	selfOtherUpload0035(t, v, f, other)
 	selfOtherAnswer0035(t, v, f, other)
+	selfOtherDeclare0035(t, v, f, other)
 	after := v.db.Client.HcmPerDocket.GetX(v.ctx, other.ID)
 	require.Equal(t, before.Version, after.Version)
 	require.Equal(t, before.Form, after.Form)
+}
+
+// selfOtherDeclare0035 借他单编号声明送审同样不可见，不能替他人作出本人声明。
+func selfOtherDeclare0035(t *testing.T, v *intake0035, f *fixture, other *ent.HcmPerDocket) {
+	t.Helper()
+	declare := v.selfChangeBody0035(t, nil, rand.Text())
+	declare["truth"] = true
+	selfLocateCase0035(declare, other)
+	f.call(t, "my-entry/declare", declare, 404)
 }
 
 // selfOtherSave0035 借他单编号暂存同样不可见。

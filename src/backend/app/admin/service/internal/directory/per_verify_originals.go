@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
 )
 
@@ -162,7 +163,7 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 		return true
 	}
 	// 单有现场查验权、单有核验权或本人填写均不得取代完整当面核对权。
-	if d.Stage != "ARRIVAL" || d.FillMode != "PROXY" {
+	if d.Stage != "ARRIVAL" || !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
 		return false
 	}
 	w, err := t.verifyLoad("inPerson")
