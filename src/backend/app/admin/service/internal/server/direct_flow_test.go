@@ -46,7 +46,9 @@ func directRequest(t *testing.T, f *fixture, id any, action string) object {
 		now := time.Now().UTC()
 		q["itemId"], q["objectId"] = "view", "a"
 		q["until"] = now.Add(24 * time.Hour).Format(time.RFC3339)
-		q["dateFrom"], q["dateTo"] = now.Add(-24*time.Hour).Format(time.DateOnly), now.Add(48*time.Hour).Format(time.DateOnly)
+		// 业务日起止按公司时区取，不能用 UTC 日期，否则上海零点到八点的授权少覆盖一天。
+		today := companyNow(t)
+		q["dateFrom"], q["dateTo"] = today.AddDate(0, 0, -1).Format(time.DateOnly), today.AddDate(0, 0, 2).Format(time.DateOnly)
 	}
 	return q
 }
