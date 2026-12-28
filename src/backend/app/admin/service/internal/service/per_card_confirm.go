@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -121,8 +122,7 @@ func (c *cardConfirm) load(ctx context.Context) error {
 		return roles.ErrForbidden
 	}
 	// 来源行必须仍属于当前登录人的同一代次。
-	source, err := c.tx.HcmPerTaskPool.Query().Where(pool.ReviewID(row.ID), pool.Generation(row.Generation),
-		pool.MemberID(int64(o.Actor.MembershipID)), pool.BindingID(o.Binding), pool.ActorKey(o.Person), pool.ClosedAtIsNil()).Only(ctx)
+	source, err := c.confirmSource(ctx, row, o)
 	if err != nil {
 		return roles.ErrForbidden
 	}
@@ -315,4 +315,15 @@ func cardPoolPrincipal(p *ent.HcmPerTaskPool) string {
 		return ""
 	}
 	return *p.PrincipalKey
+}
+
+// confirmSource 优先选择与原照回执一致的实时来源，全部失权时保留旧行仅供重评。
+func (c *cardConfirm) confirmSource(ctx context.Context, row *ent.HcmPerReview, o data.EntryOperator) (*ent.HcmPerTaskPool, error) {
+	source, err := c.session.CurrentCardSource(c.person, row)
+	if !errors.Is(err, roles.ErrForbidden) {
+		return source, err
+	}
+	// 失权后的原池行只能触发回收，实际采用仍由 CardChecks 再次验权。
+	return c.tx.HcmPerTaskPool.Query().Where(pool.TenantID(row.TenantID), pool.BookID(row.BookID), pool.ReviewID(row.ID), pool.Generation(row.Generation),
+		pool.MemberID(int64(o.Actor.MembershipID)), pool.BindingID(o.Binding), pool.ActorKey(o.Person), pool.ClosedAtIsNil()).Order(ent.Asc(pool.FieldID)).First(ctx)
 }

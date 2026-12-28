@@ -241,7 +241,7 @@ func (p *ProfileSession) directGrants(m *scopeproof.Colleague, scope GrantScope)
 func (p *ProfileSession) delegatedGrantsFor(m *scopeproof.Colleague, direct []per.ProfileGrant, scope GrantScope) []per.ProfileGrant {
 	out := append([]per.ProfileGrant{}, direct...)
 	for _, d := range p.x.delegates {
-		if d.Delegate != workActor(m) || d.NodeCode != scope.Action {
+		if d.Delegate != workActor(m) || !delegatedScope(d, scope) {
 			continue
 		}
 		out = append(out, p.delegatedFor(m, d, direct, scope)...)
@@ -252,7 +252,14 @@ func (p *ProfileSession) delegatedGrantsFor(m *scopeproof.Colleague, direct []pe
 // delegatedFor 一条有效委托为每份直授生成独立代理依据。
 func (p *ProfileSession) delegatedFor(m *scopeproof.Colleague, d flow.Delegation, direct []per.ProfileGrant, scope GrantScope) []per.ProfileGrant {
 	principal := p.x.team.Members[d.Principal.MemberID]
+	if principal == nil {
+		return nil
+	}
 	principalGrants := p.directGrants(principal, scope)
+	// 委托方也须有一条独立授权覆盖全部在职工作。
+	if scope.Action == "checkCard" {
+		principalGrants = slices.DeleteFunc(principalGrants, func(g per.ProfileGrant) bool { return len(g.Works) != len(scope.Works) })
+	}
 	if len(principalGrants) == 0 {
 		return nil
 	}
@@ -263,6 +270,11 @@ func (p *ProfileSession) delegatedFor(m *scopeproof.Colleague, d flow.Delegation
 		delegated.Principal = d.Principal.PersonKey
 		delegated.PrincipalWorks = principalGrants[0].Works
 		delegated.Delegation = per.ProfileDelegation{ID: p.x.delegationIDs[orgDigest(d)], Member: int64(d.Principal.MemberID), Binding: d.Principal.BindingID, Authority: orgDigest(d)}
+		// 核卡来源需同时绑定委托原件与委托方本次实际授权。
+		if scope.Action == "checkCard" {
+			delegated.Delegation.Epoch = principalGrants[0].Epoch
+			delegated.Delegation.Authority = orgDigest(d, delegated.Delegation.ID, principalGrants[0].Authority)
+		}
 		delegated.Authority = orgDigest(grant.Authority, delegated.Delegation.Authority)
 		out = append(out, delegated)
 	}

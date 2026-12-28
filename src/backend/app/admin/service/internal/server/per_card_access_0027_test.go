@@ -4,10 +4,15 @@ package server_test
 import (
 	"context"
 	"crypto/rand"
+	"go-wind-admin/app/admin/service/internal/allocation"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	bind "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	pool "go-wind-admin/app/admin/service/internal/data/ent/hcmpertaskpool"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -151,4 +156,36 @@ func TestPER0027AbsentChecker(t *testing.T) {
 	revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
 	other := c.x.approvalAgent(t, "card_check")
 	c.adoptReassigned27(t, other, item)
+}
+
+// delegateChecker27 委托只有平台内部受理入口，双方权限、换卡及原照均走正式 HTTP。
+func delegateChecker27(t *testing.T, x *formal0037, principal uint32) {
+	t.Helper()
+	s, actor := sourceStore(t, x.fixture)
+	begin := time.Now().UTC().Add(-time.Minute)
+	binding := x.db.Client.HcmPersonBinding.Query().Where(bind.UserID(int64(principal)), bind.EndedAtIsNil()).OnlyX(x.ctx)
+	fact := allocation.DelegationFact{Key: rand.Text(), Principal: allocation.GrantParty{User: principal, Binding: binding.ID}, Delegate: grantParty(t, x.fixture, "m3"),
+		Business: "PER", Node: "card", Scope: []string{"a"}, From: begin, Until: begin.Add(time.Hour), Source: rand.Text(), Edition: "v1", Approval: rand.Text(),
+		Evidence: grantbasis.Evidence{Independent: true, Proof: rand.Text()}}
+	_, err := s.ReceiveDelegation(t.Context(), actor, fact)
+	require.NoError(t, err)
+}
+
+// TestPER0027DelegatedChecker 同人直授和受托均保留，来自经办的委托不计入池。
+func TestPER0027DelegatedChecker(t *testing.T) {
+	c := newCardCase27(t)
+	x := c.x
+	other := x.approvalAgent(t, "card_check")
+	perDirect(t, x.fixture, x.maker.User.UserID, "card_check")
+	delegateChecker27(t, x, x.checkerHR.User.UserID)
+	delegateChecker27(t, x, x.maker.User.UserID)
+	out := x.submit27(t, c.submitBody27(c.uploadCard27(t, 1, draftImage(t))), c.person)
+	// 校验真实委托来源，不能把受托人自己的直授误计成代理。
+	rows := x.db.Client.HcmPerTaskPool.Query().Where(pool.ReviewID(cardID27(t, out["reviewId"])), pool.ActorKey("m3"), pool.PrincipalKeyNotNil()).AllX(x.ctx)
+	require.Len(t, rows, 1)
+	require.Equal(t, "m2", *rows[0].PrincipalKey)
+	item := x.cardItem27(t, other, c.read, out)
+	x.checker = other
+	x.viewCard27(t, item, c.read)
+	require.Equal(t, "APPLIED", other.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), 200)["state"])
 }

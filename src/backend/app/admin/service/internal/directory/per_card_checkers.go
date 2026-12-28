@@ -2,6 +2,8 @@
 package directory
 
 import (
+	"cmp"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"slices"
 	"strings"
 
@@ -13,21 +15,38 @@ func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork
 	p.cardMaker = maker
 	fields := []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}
 	scope := GrantScope{Action: "checkCard", Subject: subject, Works: works, Fields: fields}
+	// 委托一次加载，全团队只在内存中匹配双方资格。
+	if err := p.x.approvalDelegates(); err != nil {
+		return nil
+	}
 	var out []per.ProfileGrant
-	// 当前人完整授权已包括直授，不能在重派时重复入池。
-	if delegated, err := p.Grants("checkCard", subject, works, fields); err == nil {
-		out = append(out, delegated...)
+	for _, m := range p.x.team.Members {
+		direct := p.directGrants(m, scope)
+		out = append(out, p.delegatedGrantsFor(m, direct, scope)...)
 	}
-	for _, member := range p.x.team.Members {
-		if member.MembershipID == p.x.me.MembershipID {
-			continue
+	// 同一来源只派发一次，同人有多份来源时核看和确认使用相同顺序。
+	slices.SortFunc(out, compareCardGrant)
+	return slices.CompactFunc(out, func(a, b per.ProfileGrant) bool { return compareCardGrant(a, b) == 0 })
+}
+
+// compareCardGrant 稳定区分代理和直授来源，受委托的核对任务独立留痕。
+func compareCardGrant(a, b per.ProfileGrant) int {
+	return cmp.Or(cmp.Compare(a.Member, b.Member), cmp.Compare(a.Binding, b.Binding), strings.Compare(a.Actor, b.Actor),
+		strings.Compare(b.Principal, a.Principal), strings.Compare(a.Authority, b.Authority))
+}
+
+// delegatedScope 委托按批准节点及实际门店逐一核对，不能把一店委托用于另一店。
+func delegatedScope(d flow.Delegation, scope GrantScope) bool {
+	if scope.Action != "checkCard" {
+		return d.NodeCode == scope.Action
+	}
+	if d.NodeCode != "card" && d.NodeCode != scope.Action {
+		return false
+	}
+	for _, w := range scope.Works {
+		if !slices.Contains(d.Scope, w.Object) {
+			return false
 		}
-		out = append(out, p.directGrants(member, scope)...)
 	}
-	// 复核请求必须携带独立经办人，核对人不能自核。
-	// 团队映射顺序不得影响入池依据。
-	slices.SortFunc(out, func(a, b per.ProfileGrant) int {
-		return strings.Compare(a.Authority, b.Authority)
-	})
-	return out
+	return true
 }
