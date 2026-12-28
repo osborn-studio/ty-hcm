@@ -165,3 +165,24 @@ func (f *dateFlow41) raceEnd(t *testing.T, q object) {
 	require.Equal(t, []int{200, 409}, []int{code, <-result})
 	require.Equal(t, code == 200, f.x.db.Client.HcmPerDocket.GetX(f.x.ctx, f.docket.ID).Stage == "CANCELLED")
 }
+
+// TestPER0041HeldReviewHTTP 在审时额度依据失效，旧同意页不能继续，但撤回可正常释放。
+func TestPER0041HeldReviewHTTP(t *testing.T) {
+	f := beginDate41(t, 1)
+	out := f.reader.call(t, datePath41+"submit", f.input(0, "date-quota"), 200)
+	item := dateDeskItem41(t, f.x, out)
+	q := approvalAction(item, "APPROVE")
+	q["proof"], q["requestId"] = f.checker.call(t, approvalPath+"preview", q, 200)["proof"], "date-review-quota"
+	// 仅在本例读取编制时模拟依据已不再可用，保留原数据库行。
+	f.x.db.Client.HcmPerCapacity.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, query ent.Query) (ent.Value, error) {
+			if _, ok := query.(*ent.HcmPerCapacityQuery); ok {
+				return []*ent.HcmPerCapacity{}, nil
+			}
+			return next.Query(ctx, query)
+		})
+	}))
+	f.checker.call(t, approvalPath+"change", q, 409)
+	approvalConfirm(t, f.reader, approvalAction(item, "WITHDRAW"))
+	require.Equal(t, f.before.ID, f.x.db.Client.HcmPerSeat.Query().Where(s.State("HELD")).OnlyX(f.x.ctx).RevisionID)
+}

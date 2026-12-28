@@ -218,9 +218,33 @@ func (t *approvalTicket) recheckDateParent() error {
 		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
 		return ErrConflict
 	}
+	// 不能凭送审时的锁期判断终审时是否仍能办理。
 	locks, err := t.dateLocks(root, t.body.Data.GetArrivalDate())
+	if err != nil {
+		return dateConflict(err)
+	}
 	if len(locks) > 0 {
 		return ErrConflict
 	}
-	return dateConflict(err)
+	return t.reviewDateDelta(root)
+}
+
+// reviewDateDelta 终审按当前核准额度和本次额外预留再算，不补占或改变原工号。
+func (t *approvalTicket) reviewDateDelta(root *data.RescheduleRoot) error {
+	span := data.DateSpan{Original: root.Instr.EffectiveDay.Format(time.DateOnly), Next: t.body.Data.GetArrivalDate()}
+	if _, added := span.Additions(); !added {
+		return nil
+	}
+	_, seat, err := t.dateParent()
+	if err != nil || seat.Reserve == nil {
+		return ErrConflict
+	}
+	seat.Arrival = span.Original
+	t.seat = seat
+	// 与提交按同一差额期间、段号和单位来源复核。
+	order, err := t.seatOrder()
+	if err != nil {
+		return err
+	}
+	return seatError(order.ReviewSeats(t.ctx, t.Tx, *seat.Reserve))
 }
