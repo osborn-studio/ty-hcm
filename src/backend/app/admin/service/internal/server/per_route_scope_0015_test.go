@@ -72,6 +72,14 @@ func (c storeRoute15) draft(t *testing.T, a *transferEnv) object {
 // draftFor 原公司和目标公司分别来自两侧核准原件，不能用经办人的公司覆盖目标。
 func (c storeRoute15) draftFor(t *testing.T, a *transferEnv, target object) object {
 	t.Helper()
+	q := c.request15(t, a, target)
+	path := map[string]string{"transfer": transferPath, "secondment": loanPath}[c.form()]
+	return a.reader.call(t, path+"create", q, 200)
+}
+
+// request15 原核准来源与名额先准备齐全，再由建单入口采用指定版本。
+func (c storeRoute15) request15(t *testing.T, a *transferEnv, target object) object {
+	t.Helper()
 	q := c.source(t, a, target)
 	if c.axis != "SECONDMENT" {
 		share, amount := "share1", "1"
@@ -82,14 +90,19 @@ func (c storeRoute15) draftFor(t *testing.T, a *transferEnv, target object) obje
 			"sourceKey": q["sourceKey"], "sourceVersion": "1", "segmentNo": target["segmentNo"], "arrivalDate": q["effectiveOn"],
 			"quota": target["quota"], "unit": "unit-" + target["store"].(string), "share": share, "amount": amount, "reserve": true})
 	}
-	path := map[string]string{"transfer": transferPath, "secondment": loanPath}[c.form()]
-	return a.reader.call(t, path+"create", q, 200)
+	return q
 }
 
 // register 用实际人员键形成受理，只有跨店登记需要第二个组织。
 func (c storeRoute15) register(t *testing.T, a *transferEnv) (object, *ent.HcmPerDocket) {
 	t.Helper()
 	draft := c.draft(t, a)
+	return c.registerDraft15(t, a, draft)
+}
+
+// registerDraft15 正式来源与旧来源共用实际人员登记，不改原单或冻结依据。
+func (c storeRoute15) registerDraft15(t *testing.T, a *transferEnv, draft object) (object, *ent.HcmPerDocket) {
+	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	person := db.HcmPerPerson.Query().OnlyX(ctx)
 	d := docket0015(t, a.approvalEnv, c.form(), person.PersonKey)
