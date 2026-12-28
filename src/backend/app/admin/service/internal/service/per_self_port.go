@@ -239,7 +239,9 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 }
 
 // SelfProfileRules 使用账号所在属地的号码规则，未配置证件类型一律拒绝。
-type SelfProfileRules struct{}
+type SelfProfileRules struct {
+	Documents func(kind, number string) bool // 经批准的证件种类与号码规则。
+}
 
 // PhoneAllowed 只接受已配置区号的数字号码。
 func (SelfProfileRules) PhoneAllowed(region, local string) bool {
@@ -247,7 +249,9 @@ func (SelfProfileRules) PhoneAllowed(region, local string) bool {
 }
 
 // DocumentAllowed 非身份证类型缺少正式规则登记时拒绝保存。
-func (SelfProfileRules) DocumentAllowed(string, string) bool { return false }
+func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
+	return r.Documents != nil && r.Documents(kind, number)
+}
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。
 type SelfResponsePort struct {

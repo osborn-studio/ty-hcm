@@ -210,6 +210,9 @@ func (e EntryEdit) document(s ProfileService) error {
 	kind, number := e.Values["identity.kind"], e.Values["identity.number"]
 	if number != "" {
 		if !s.validDocument(kind, number) {
+			if kind != "" && kind != "CN_ID" {
+				return errEntryDocument
+			}
 			return roles.ErrInvalid
 		}
 		e.Values["identity.number"] = per.DocumentNumber(kind, number)

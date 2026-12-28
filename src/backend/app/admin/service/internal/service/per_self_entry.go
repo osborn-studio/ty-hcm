@@ -532,7 +532,7 @@ func selfUploadBase(in *api.MyEntryUpload) bool {
 
 // selfUploadFile 扩展名受控，分块内容与摘要只在 PART 阶段提供。
 func selfUploadFile(in *api.MyEntryUpload) bool {
-	if in.Extension != "png" && in.Extension != "jpg" && in.Extension != "jpeg" {
+	if in.Extension != "png" && in.Extension != "jpg" && in.Extension != "jpeg" && in.Extension != "pdf" {
 		return false
 	}
 	switch in.Phase {
@@ -760,7 +760,7 @@ func (s *Platform) selfService() (SelfService, error) {
 	if s.auth == nil || s.Database == nil || s.Materials == nil {
 		return SelfService{}, errSelfUnavailable()
 	}
-	return SelfService{Session: s.auth, Port: SelfPortImpl{Materials: s.Materials}, Rules: SelfProfileRules{}}, nil
+	return SelfService{Session: s.auth, Port: SelfPortImpl{Materials: s.Materials}, Rules: SelfProfileRules{Documents: s.EntryDocuments}}, nil
 }
 
 // selfActor 只由专用链接构造平台身份，绑定和代次均来自服务端。
