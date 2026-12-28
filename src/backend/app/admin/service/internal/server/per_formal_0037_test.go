@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -168,35 +167,40 @@ func (x *formal0037) seedIssueRegistration0037(t *testing.T) string {
 	t.Helper()
 	key := "reg-" + rand.Text()
 	subject, verified := x.person.Subject, "verified"
-	// 既有人员先在锁内按原证件匹配其当前根。
 	if x.prior != nil {
-		v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
-			Company: x.person.Company, Key: key, Subject: subject, BodyDigest: strings.Repeat("a", 64),
-			ScopeDigest: strings.Repeat("b", 64), Login: x.person.Login, Name: x.person.Name, At: time.Now().UTC()}
-		v.Owner = &x.prior.owner
-		result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-			a := x.maker.User
-			actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
-			// 按同一企业锁核对原证件的唯一强命中，不新建第二份人员。
-			if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
-				return e
-			}
-			// 只有强命中落在原人员根才保留核实引用。
-			return x.identify0037(tx, &v)
-		})
-		ensure(t, result.Err)
-		subject, verified = v.Subject, v.VerifiedRef
+		subject, verified = x.identifySeed0037(t, key, subject)
 	}
-	// 预置本次已核登记供 HTTP 发起入口读取。
 	return x.seedRegistration0037(t, key, subject, verified)
+}
+
+// identifySeed0037 在锁内按原证件强命中确认既有人员根和核实引用。
+func (x *formal0037) identifySeed0037(t *testing.T, key, subject string) (string, string) {
+	t.Helper()
+	login, name := x.issueLoginName0037(key)
+	d := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{
+		Tenant: 1, Book: x.book.ID, Company: x.person.Company, Store: "4001", Key: key, Login: login, Name: name,
+	})
+	v := data.EntryRegistration{Tenant: x.maker.User.TenantID, Book: x.maker.User.BookID, Issuer: x.maker.User.MembershipID,
+		Company: x.person.Company, Key: key, Subject: subject, BodyDigest: d.Body, ScopeDigest: d.Scope,
+		Login: login, Name: name, At: time.Now().UTC()}
+	v.Owner = &x.prior.owner
+	result := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
+		a := x.maker.User
+		actor := roles.Actor{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, Choice: a.Choice}
+		// 沿用真实上级开启的账号、登录名和原企业锁。
+		if _, e := roles.LockPersonnel(x.ctx, tx, actor, account0037(v)); e != nil {
+			return e
+		}
+		// 只有强命中落在原人员根才保留核实引用。
+		return x.identify0037(tx, &v)
+	})
+	ensure(t, result.Err)
+	return v.Subject, v.VerifiedRef
 }
 
 // issueRequest0037 只提交已核登记和本次用工安排，员工账号与范围由服务端核对。
 func (x *formal0037) issueRequest0037(key string) object {
-	login, name := x.person.Login, x.person.Name
-	if x.prior != nil {
-		login, name = "reuse-"+key, "复用原账号"
-	}
+	login, name := x.issueLoginName0037(key)
 	q := object{"registration": key, "login": login, "name": name, "mode": x.mode0036(), "terms": x.issueTerms0037(),
 		"requestId": rand.Text(), "confirmed": true}
 	// 代录只带本次原因，本人模式不夹带说明。
@@ -207,6 +211,14 @@ func (x *formal0037) issueRequest0037(key string) object {
 		}
 	}
 	return q
+}
+
+// issueLoginName0037 返回本次请求的账号选择；复用原账号只带占位文本。
+func (x *formal0037) issueLoginName0037(key string) (string, string) {
+	if x.prior != nil {
+		return "reuse-" + key, "复用原账号"
+	}
+	return x.person.Login, x.person.Name
 }
 
 // issueTerms0037 按正式入口的 JSON 默认值投影本次用工安排。
@@ -224,12 +236,16 @@ func (x *formal0037) issueTerms0037() object {
 	return terms
 }
 
-// seedRegistration0037 预置已核登记；真实核实记录由 0033 流程产生，测试只提供稳定引用。
+// seedRegistration0037 预置已核登记；无真实核实入口时按同一规范摘要生成引用。
 func (x *formal0037) seedRegistration0037(t *testing.T, key, subject, verified string) string {
 	t.Helper()
+	login, name := x.issueLoginName0037(key)
+	d := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{
+		Tenant: 1, Book: x.book.ID, Company: x.person.Company, Store: "4001", Key: key, Login: login, Name: name,
+	})
 	x.db.Client.HcmPerRegistration.Create().SetTenantID(1).SetIssueBookID(x.book.ID).SetIssuerMember(int64(x.maker.User.MembershipID)).
 		SetCompanyKey(x.person.Company).SetRegKey(key).SetSubjectKey(subject).SetState("VERIFIED").SetVerifiedRef(verified).
-		SetBodyDigest(strings.Repeat("a", 64)).SetScopeDigest(strings.Repeat("b", 64)).SaveX(x.ctx)
+		SetBodyDigest(d.Body).SetScopeDigest(d.Scope).SaveX(x.ctx)
 	return key
 }
 
