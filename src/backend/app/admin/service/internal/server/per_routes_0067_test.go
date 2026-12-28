@@ -98,8 +98,11 @@ func TestPER0067Move(t *testing.T) {
 
 // TestPER0067Exit 经终审和实际离职确认，到期按七项办结证据清除原件。
 func TestPER0067Exit(t *testing.T) {
-	a := newFormalExit52(t, formalApplicant0037{})
+	x := startFormalWith0037(t, formalOptions0037{Extend: func(items []object) []object { return followupHandleExtend(formalExitCatalog52(items)) }})
+	a := x.prepareExit52(t, x.employ0037(t, formalApplicant0037{}))
 	p := applicant67(t, a.formal0037)
+	// 七项结清由既有责任人按正式直授办理，不借终审或离职确认资格。
+	a.grant52(t, a.maker.User.UserID, "handle")
 	p.markers["到期说明"] = "合成到期说明"
 	a.issue52(t)
 	a.grant52(t, a.account, "confirm_exit")
