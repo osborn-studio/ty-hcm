@@ -22,7 +22,7 @@ func TestPER0017P22Disabled(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			a := setup(t)
 			ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-			q := pendingAction(t, a.officer, entryAction(a.ready, "DISPATCH"))
+			q := a.disabledPreview22(t, action)
 			id := db.HcmDirectGrant.Query().Where(hcmdirectgrant.ItemID("per." + action)).OnlyX(ctx).UserID
 			// 两次使用同一待提交凭证，对照原审批和任职事实。
 			for _, change := range []string{"DISABLE", "ENABLE"} {
@@ -33,6 +33,19 @@ func TestPER0017P22Disabled(t *testing.T) {
 			}
 		})
 	}
+}
+
+// disabledPreview22 离职必须按已完成停权的专用确认取得凭证，不能借通用派发生效。
+func (a *closing0017) disabledPreview22(t *testing.T, permission string) object {
+	t.Helper()
+	action := "DISPATCH"
+	if permission == "exit_execute" {
+		// 终审已按实际截止停权，确认权限仍须独立授予。
+		a.officer.call(t, approvalPath+"preview", entryAction(a.ready, action), 409)
+		a.grantConfirm51(t)
+		action = "CONFIRM_EXIT"
+	}
+	return pendingAction(t, a.officer, entryAction(a.ready, action))
 }
 
 // unchanged22 原发起人、审批依据和已有在职工作不动，不能产生本单生效记录。
