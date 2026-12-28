@@ -98,11 +98,7 @@ func (OpeningNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourc
 	default:
 		return nil, roles.ErrConflict
 	}
-	file, err := k.candidateFile(ctx, tx, v)
-	if err != nil {
-		return nil, err
-	}
-	return []per.Original{file}, nil
+	return k.candidateFiles(ctx, tx, v)
 }
 
 // openingMissingOriginals 在当前事务重读密封行和两方原件状态，来源不可读或缺少清除凭据均拒绝。

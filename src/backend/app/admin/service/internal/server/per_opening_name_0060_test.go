@@ -74,6 +74,8 @@ func (c *sameNameCase60) checkPending(t *testing.T) {
 	require.Equal(t, c.candidate.PersonID, c.task.Candidates[0].CandidateId)
 	require.NotEmpty(t, c.task.Originals)
 	require.Nil(t, c.task.Roster)
+	// 仅打开资料未查阅候选原件，不能先作异人结论。
+	rosterDecision60(t, c.x, c.task, 409)
 	// 同名无结论时整组拒绝启用。
 	reviewOpeningName60(t, c.x, c.sent, 409)
 }

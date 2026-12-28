@@ -3,7 +3,6 @@ package data
 
 import (
 	"context"
-	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
@@ -48,13 +47,15 @@ func (k NameCommand) sourceOriginals(ctx context.Context, tx *ent.Tx, v per.View
 }
 
 // separateNameFiles 候选的单人副本不能复用本人的现有材料。
-func separateNameFiles(fresh per.OriginalSet, original per.Original) ([]per.Original, error) {
-	for _, file := range fresh.Files {
-		if file.ID == original.ID || file.Secret == original.Secret {
-			return nil, roles.ErrConflict
+func separateNameFiles(fresh per.OriginalSet, originals []per.Original) ([]per.Original, error) {
+	for _, original := range originals {
+		for _, file := range fresh.Files {
+			if file.ID == original.ID || file.Secret == original.Secret {
+				return nil, roles.ErrConflict
+			}
 		}
 	}
-	return append(fresh.Files, original), nil
+	return append(fresh.Files, originals...), nil
 }
 
 // currentName 旧版、错候选、未决以外的核查不得再签发核看依据。
@@ -87,29 +88,88 @@ func candidatePhotoState(s perstore.CandidateSet, candidate int64) string {
 	return ""
 }
 
-// candidateFile 只准使用当前候选人、当前核查号的单人密封副本，不回退到账套里同名人的照片。
-func (k NameCommand) candidateFile(ctx context.Context, tx *ent.Tx, v per.ViewRoute) (per.Original, error) {
+// candidateFiles 只取该候选在本核对行的独立副本，整套回读，禁止缺件、串人或跨单。
+func (k NameCommand) candidateFiles(ctx context.Context, tx *ent.Tx, v per.ViewRoute) ([]per.Original, error) {
 	row, err := tx.HcmPerPerson.Query().Where(p.ID(k.Check.Candidate), p.Version(k.Check.Version), p.TenantID(v.Tenant)).Only(ctx)
 	if err != nil {
-		return per.Original{}, roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
-	scope := fmt.Sprintf("name/%d", v.Review)
-	use, err := tx.HcmPerRetention.Query().Where(u.TenantID(v.Tenant), u.BookID(v.Book), u.CaseID(v.Case), u.SubjectKey(row.PersonKey),
-		u.ScopeKey(scope), u.State("OPEN")).Only(ctx)
+	return k.personNameFiles(ctx, tx, v, row.PersonKey)
+}
+
+// personNameFiles 用已确认的人员键限定本核对行的全部用途。
+func (k NameCommand) personNameFiles(ctx context.Context, tx *ent.Tx, v per.ViewRoute, person string) ([]per.Original, error) {
+	scope := nameCopyScope(v.Review, 1, 0)
+	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(v.Tenant), u.BookID(v.Book), u.CaseID(v.Case), u.SubjectKey(person),
+		u.Or(u.ScopeKey(scope), u.ScopeKeyHasPrefix(scope+"/")), u.State("OPEN")).All(ctx)
+	if err != nil || len(uses) == 0 {
+		return nil, roles.ErrConflict
+	}
+	// 每个用途的总件数和顺序都必须一致，旧单件仍使用原有名称。
+	ids, err := orderedNameCopies(v.Review, uses)
 	if err != nil {
-		return per.Original{}, roles.ErrConflict
+		return nil, err
 	}
-	// 按用途取件，真正传送前 0021 还会复核每份用途、来源及密文是否仍可用。
-	ref, err := tx.HcmPerSecret.Query().Where(s.TenantID(v.Tenant), s.PersonID(row.ID), s.CaseID(v.Case), s.ID(use.SecretID), s.Item("ASSET")).
-		Select(s.FieldID, s.FieldUID).Only(ctx)
-	if err != nil {
-		return per.Original{}, roles.ErrConflict
+	return k.copyFiles(ctx, tx, v, ids)
+}
+
+// orderedNameCopies 从用途恢复原单顺序，单面或单页失效不能降级为单件。
+func orderedNameCopies(review int64, uses []*ent.HcmPerRetention) ([]int64, error) {
+	byScope := map[string]int64{}
+	for _, use := range uses {
+		if !usable(use) || byScope[use.ScopeKey] != 0 {
+			return nil, roles.ErrConflict
+		}
+		byScope[use.ScopeKey] = use.SecretID
 	}
-	file, err := tx.HcmPerAsset.Query().Where(a.TenantID(v.Tenant), a.SecretID(ref.ID), a.SupersededAtIsNil(), a.CategoryIn("ID_FRONT", "ID_INFO", "ID_BOTH")).Only(ctx)
-	if err != nil {
-		return per.Original{}, roles.ErrConflict
+	// 缺任何一件时，剩余用途的件数或序号必然不符。
+	ids := make([]int64, len(uses))
+	for i := range ids {
+		ids[i] = byScope[nameCopyScope(review, len(uses), i)]
+		if ids[i] == 0 {
+			return nil, roles.ErrConflict
+		}
 	}
-	return per.Original{ID: file.ID, Secret: ref.ID, UID: ref.UID, Category: file.Category, Edition: file.Edition, Scope: scope}, nil
+	return ids, nil
+}
+
+// copyFiles 一次读取各件的密文定位和原件版本，传送时再逐件核对。
+func (k NameCommand) copyFiles(ctx context.Context, tx *ent.Tx, v per.ViewRoute, ids []int64) ([]per.Original, error) {
+	refs, err := tx.HcmPerSecret.Query().Where(s.TenantID(v.Tenant), s.PersonID(k.Check.Candidate), s.CaseID(v.Case), s.IDIn(ids...), s.Item("ASSET"),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).Select(s.FieldID, s.FieldUID).All(ctx)
+	if err != nil || len(refs) != len(ids) {
+		return nil, roles.ErrConflict
+	}
+	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(v.Tenant), a.SecretIDIn(ids...), a.SupersededAtIsNil()).All(ctx)
+	if err != nil || len(assets) != len(ids) {
+		return nil, roles.ErrConflict
+	}
+	return nameCopyFiles(v.Review, ids, mapSecrets(refs), assets)
+}
+
+// nameCopyFiles 核实完整正反面、明确合拍件或多页资料，不能借用其他类别。
+func nameCopyFiles(review int64, ids []int64, refs map[int64]*ent.HcmPerSecret, assets []*ent.HcmPerAsset) ([]per.Original, error) {
+	bySecret := map[int64]*ent.HcmPerAsset{}
+	for _, asset := range assets {
+		bySecret[asset.SecretID] = asset
+	}
+	files := make([]per.Original, len(ids))
+	for i, id := range ids {
+		a, ref := bySecret[id], refs[id]
+		if a == nil || ref == nil {
+			return nil, roles.ErrConflict
+		}
+		files[i] = per.Original{ID: a.ID, Secret: id, UID: ref.UID, Category: a.Category, Edition: a.Edition, Scope: nameCopyScope(review, len(ids), i)}
+	}
+	// 分类从独立副本取得，调用方不能自行减少必看件。
+	set := per.OriginalSet{Document: "ID", Confirmed: files[0].Category == "ID_BOTH", Files: files}
+	if files[0].Category == "ID_INFO" {
+		set.Document, set.Other = "OTHER", true
+	}
+	if !set.Valid("APPROVAL") {
+		return nil, roles.ErrConflict
+	}
+	return files, nil
 }
 
 // NameShown 只为同名用途闭合展示环节，普通预览或审批记录均不可替代。
