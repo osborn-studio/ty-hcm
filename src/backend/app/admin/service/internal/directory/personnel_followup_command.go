@@ -26,6 +26,7 @@ type followupWork struct {
 	d     *ent.HcmPerDocket   // 当前办理稿
 	row   *ent.HcmPerFollowup // 本事务锁住的事项
 	actor data.FollowupActor  // 当前实际办理身份
+	owner data.FollowupOwner  // 登记或合法接手后的当前责任人
 }
 
 // followupInput 承接入口原始编号，逐项校验后再定位原单。
@@ -55,11 +56,11 @@ func (w Workflow) ReadFollowups(ctx context.Context, in *api.PersonnelFollowupQu
 			return roles.ErrNotFound
 		}
 		t, d := ts[0], ts[0].owners.docket
-		// 查看同样复用本单门店与既有目录授权。
-		if d == nil || !followupPermit(x, t, d, false) {
+		// 整单查看沿用既有目录授权；无整单权的负责人仍可查看自己的事项。
+		if d == nil {
 			return ErrForbidden
 		}
-		out, err = x.readFollowups(t, d)
+		out, err = x.readFollowups(t, d, followupPermit(x, t, d, false))
 		return err
 	})
 	return out, err
@@ -122,7 +123,7 @@ func (w Workflow) AddFollowupNote(ctx context.Context, in *api.PersonnelFollowup
 // ManualCheckFollowup 无外部系统时把投递意图转人工核对，不发起外部发送。
 func (w Workflow) ManualCheckFollowup(ctx context.Context, in *api.PersonnelFollowupManualCheck) (*api.PersonnelFollowupDeliveryReceipt, error) {
 	v, err := newFollowupInput(followupRaw{caseID: in.GetCaseId(), followup: in.GetFollowupId(), version: in.GetExpectedVersion(), request: in.GetRequestId()})
-	if err != nil || !perstore.FollowupRef(in.GetProofRef()) {
+	if err != nil || v.version == "" || !perstore.FollowupRef(in.GetProofRef()) {
 		return nil, ErrInvalid
 	}
 	var out *api.PersonnelFollowupDeliveryReceipt
@@ -140,7 +141,7 @@ func (w Workflow) ManualCheckFollowup(ctx context.Context, in *api.PersonnelFoll
 // RecordFollowupDelivery 登记人工核对取回的结论，真实回执按既有确认规则回写。
 func (w Workflow) RecordFollowupDelivery(ctx context.Context, in *api.PersonnelFollowupDeliveryResult) (*api.PersonnelFollowupDeliveryReceipt, error) {
 	v, err := newFollowupInput(followupRaw{caseID: in.GetCaseId(), followup: in.GetFollowupId(), version: in.GetExpectedVersion(), request: in.GetRequestId()})
-	if err != nil || !perstore.FollowupRef(in.GetProofRef()) || !manualDeliveryResult(in.GetResult()) {
+	if err != nil || v.version == "" || !perstore.FollowupRef(in.GetProofRef()) || !manualDeliveryResult(in.GetResult()) {
 		return nil, ErrInvalid
 	}
 	// 终态回执必须同时带逐项回执键和受控引用。
@@ -221,11 +222,12 @@ func (x *workSession) followupWork(v followupInput, write bool) (*followupWork, 
 	if err != nil {
 		return nil, err
 	}
-	if err = followupOwner(x, row); err != nil {
+	owner, _, err := followupOwner(x, d, row)
+	if err != nil {
 		return nil, err
 	}
 	actor := data.FollowupActor{Member: int64(x.me.MembershipID), Binding: x.me.BindingID, Key: x.me.Person}
-	return &followupWork{x: x, t: t, d: d, row: row, actor: actor}, nil
+	return &followupWork{x: x, t: t, d: d, row: row, actor: actor, owner: owner}, nil
 }
 
 // followupTicket 锁内重验当前原单与门店办理资格。
@@ -250,12 +252,22 @@ func (x *workSession) followupRow(d *ent.HcmPerDocket, id int64) (*ent.HcmPerFol
 	return row, err
 }
 
-// readFollowups 按稳定明细和版次读取全部事项、投递状态与说明。
-func (x *workSession) readFollowups(t *approvalTicket, d *ent.HcmPerDocket) (*api.PersonnelFollowupReply, error) {
+// readFollowups 按稳定明细和版次读取事项；无整单查看权时仅保留当前责任人自己的项。
+func (x *workSession) readFollowups(t *approvalTicket, d *ent.HcmPerDocket, all bool) (*api.PersonnelFollowupReply, error) {
 	rows, err := x.Tx.HcmPerFollowup.Query().Where(follow.TenantID(d.TenantID), follow.BookID(d.BookID), follow.CaseID(d.CaseID)).
 		Order(ent.Asc(follow.FieldItemKey), ent.Asc(follow.FieldFromDay), ent.Asc(follow.FieldEdition), ent.Asc(follow.FieldID)).All(x.ctx)
 	if err != nil {
 		return nil, err
+	}
+	if !all {
+		// 负责人过滤只按批量登记证据和当前办理稿责任身份计算。
+		rows, err = x.followupReadableRows(d, rows)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, ErrForbidden
+		}
 	}
 	// 先批量取齐投递和说明，再按稳定顺序投影给页面。
 	states, err := x.followupDeliveries(d, rows)
@@ -273,6 +285,68 @@ func (x *workSession) readFollowups(t *approvalTicket, d *ent.HcmPerDocket) (*ap
 	}
 	out.Notes = notes
 	return out, nil
+}
+
+// followupReadableRows 只保留当前登录人作为责任人的事项，避免循环逐行查库。
+func (x *workSession) followupReadableRows(d *ent.HcmPerDocket, rows []*ent.HcmPerFollowup) ([]*ent.HcmPerFollowup, error) {
+	if len(rows) == 0 || x.me == nil || x.me.Person == "" {
+		return nil, nil
+	}
+	owners, err := data.RegistrationOwners(x.ctx, x.Tx, d.TenantID, d.BookID, followupRowIDs(rows))
+	if err != nil {
+		return nil, err
+	}
+	current, err := followupDocketOwner(x.ctx, x.Tx, d)
+	if err != nil {
+		return nil, err
+	}
+	// 接手记录只需在出现不同责任人时查询一次。
+	takeover := followupTakeoverCheck{x: x, d: d, owner: current}
+	var visible []*ent.HcmPerFollowup
+	for _, row := range rows {
+		owner, err := takeover.forRow(row.OwnerMember, owners[row.ID])
+		if err == nil && followupActorMatches(x, owner) {
+			visible = append(visible, row)
+		}
+	}
+	return visible, nil
+}
+
+// followupTakeoverCheck 缓存接手记录查询，避免按事项逐行访问数据库。
+type followupTakeoverCheck struct {
+	x      *workSession       // 本事务会话
+	d      *ent.HcmPerDocket  // 当前办理稿
+	owner  data.FollowupOwner // 当前办理稿责任人
+	loaded bool               // 是否已核对接手记录
+	valid  bool               // 是否存在有效接手记录
+}
+
+// forRow 返回该事项当前可办理的责任人，旧行缺登记身份时只认现办理稿成员一致项。
+func (c *followupTakeoverCheck) forRow(member int64, registered data.FollowupOwner) (data.FollowupOwner, error) {
+	if followupOwnerReady(registered) {
+		if registered.Member != member {
+			return data.FollowupOwner{}, roles.ErrForbidden
+		}
+		if sameFollowupOwner(registered, c.owner) {
+			return registered, nil
+		}
+		// 仅经已记录接手变更到现责任人时才认可新责任人。
+		if !c.loaded {
+			ok, err := followupTakeoverRecorded(c.x.ctx, c.x.Tx, c.d, c.owner)
+			if err != nil {
+				return data.FollowupOwner{}, err
+			}
+			c.loaded, c.valid = true, ok
+		}
+		if c.valid {
+			return c.owner, nil
+		}
+		return registered, nil
+	}
+	if c.owner.Member != member {
+		return data.FollowupOwner{}, roles.ErrForbidden
+	}
+	return c.owner, nil
 }
 
 // followupDeliveries 一次取齐本原单的逐日投递状态，不在循环中查询。
@@ -368,6 +442,10 @@ func (v *followupWork) begin(req flow.Request) (*ent.HcmCommand, *ent.HcmPerFoll
 	if old != nil {
 		row, e := v.x.replayFollowup(old)
 		return old, row, e
+	}
+	// 已被更正替代的旧行不再作为新请求目标，不新增命令或事件。
+	if v.row.SupersededAt != nil {
+		return nil, nil, ErrConflict
 	}
 	cmd, err := v.x.record(req, fmt.Sprint(v.row.ID), "COMPLETED")
 	return cmd, nil, err
@@ -476,6 +554,10 @@ func (v *followupWork) closeApply(cmd *ent.HcmCommand, in followupInput, proof s
 
 // facts 把锁内现行行交给既有判定层，不另立一套规则。
 func (v *followupWork) facts() perstore.FollowupFacts {
+	owner := v.owner.Member
+	if owner == 0 {
+		owner = v.row.OwnerMember
+	}
 	return perstore.FollowupFacts{Item: v.row.ItemKey, Period: followupPeriod(v.row), ID: v.row.ID, Edition: v.row.Edition, Version: v.row.Version,
-		Owner: uint32(v.row.OwnerMember), Kind: v.row.Kind, Status: v.row.Status, Proof: v.row.ProofRef, Downstream: v.row.Routing != "MANUAL"}
+		Owner: uint32(owner), Kind: v.row.Kind, Status: v.row.Status, Proof: v.row.ProofRef, Downstream: v.row.Routing != "MANUAL"}
 }

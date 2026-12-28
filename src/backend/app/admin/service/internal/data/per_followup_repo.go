@@ -7,11 +7,25 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
+	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
+
+// FollowupOwner 记录登记时责任人的成员、绑定和自然人，不依赖会变化的当前会话。
+type FollowupOwner struct {
+	Member  int64  // 责任成员
+	Binding int64  // 当时有效绑定
+	Key     string // 当时自然人键
+}
+
+// valid 责任人身份三项必须同时具备。
+func (o FollowupOwner) valid() bool {
+	return o.Member > 0 && o.Binding > 0 && per.TermReference(o.Key)
+}
 
 // FollowupActor 通过上层同账、同人和授权核验后的受理身份。
 type FollowupActor struct {
@@ -33,6 +47,8 @@ type FollowupRequest struct {
 	EmploymentID int64                     // 工作未建时留空
 	ArrivalID    int64                     // 报到来源
 	OwnerMember  int64                     // 交接责任人
+	OwnerBinding int64                     // 登记时责任人绑定
+	OwnerKey     string                    // 登记时责任人自然人
 	Period       orgfacts.Period           // 当地核实覆盖
 	Zone         string                    // 公司核准时区
 	Proof        string                    // 未结事项或差额的受控依据
@@ -93,7 +109,55 @@ func RegisterFollowups(ctx context.Context, tx *ent.Tx, q FollowupRequest) ([]in
 	if err = lockStaffTenant(ctx, tx, q.Source.TenantID); err != nil {
 		return nil, err
 	}
+	// 责任人的当时绑定和自然人随登记证据固化，后续换绑不能接管旧事项。
+	q, err = q.resolveOwner(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	return q.register(ctx, tx, days)
+}
+
+// resolveOwner 补齐并核对登记时责任人的成员、绑定和自然人。
+func (q FollowupRequest) resolveOwner(ctx context.Context, tx *ent.Tx) (FollowupRequest, error) {
+	// 显式提供的身份先校验绑定和成员归属。
+	if q.OwnerBinding > 0 || q.OwnerKey != "" {
+		if err := q.verifyOwner(ctx, tx, FollowupOwner{Member: q.OwnerMember, Binding: q.OwnerBinding, Key: q.OwnerKey}); err != nil {
+			return q, err
+		}
+		return q, nil
+	}
+	// 规格未单列责任人时，仅在当前办理人就是责任人的旧调用中使用其可信身份。
+	if q.OwnerMember == q.Actor.Member {
+		q.OwnerBinding, q.OwnerKey = q.Actor.Binding, q.Actor.Key
+		return q, nil
+	}
+	// 否则按责任人成员当前有效绑定补齐。
+	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(q.OwnerMember)), membership.DeletedAtIsNil()).Only(ctx)
+	if err != nil {
+		return q, roles.ErrInvalid
+	}
+	row, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(*member.UserID)), binding.EndedAtIsNil()).Order(ent.Asc(binding.FieldID)).Only(ctx)
+	if err != nil {
+		return q, roles.ErrInvalid
+	}
+	q.OwnerBinding, q.OwnerKey = row.ID, row.PersonKey
+	return q, q.verifyOwner(ctx, tx, FollowupOwner{Member: q.OwnerMember, Binding: q.OwnerBinding, Key: q.OwnerKey})
+}
+
+// verifyOwner 绑定、自然人和成员必须一一对应，禁止借用他人的登记身份。
+func (q FollowupRequest) verifyOwner(ctx context.Context, tx *ent.Tx, owner FollowupOwner) error {
+	if !owner.valid() {
+		return roles.ErrInvalid
+	}
+	row, err := tx.HcmPersonBinding.Query().Where(binding.ID(owner.Binding), binding.PersonKey(owner.Key), binding.EndedAtIsNil()).Only(ctx)
+	if err != nil {
+		return roles.ErrInvalid
+	}
+	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(owner.Member)), membership.DeletedAtIsNil()).Only(ctx)
+	if err != nil || int64(*member.UserID) != row.UserID {
+		return roles.ErrInvalid
+	}
+	return nil
 }
 
 // register 同一事务内批量核对全部受影响日。

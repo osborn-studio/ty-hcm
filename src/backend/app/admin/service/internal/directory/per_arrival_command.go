@@ -357,10 +357,15 @@ func (v *ArrivalWork) followups(row *ent.HcmPerArrival, cmd int64) error {
 	if err != nil {
 		return ErrConflict
 	}
-	m := v.ticket.me
+	m, owner := v.ticket.me, data.FollowupOwner{}
+	// 登记证据固定责任人当时的绑定和自然人，不能只记到岗操作人。
+	if owner, err = followupDocketOwner(v.ticket.ctx, v.ticket.Tx, v.docket); err != nil {
+		return err
+	}
 	q := data.FollowupRequest{Source: perstore.FollowupSource{TenantID: row.TenantID, Episode: row.EpisodeKey, Kind: "ATTENDANCE", Origin: row.ProofRef},
 		BookID: row.BookID, CaseID: row.CaseID, RevisionID: row.RevisionID, Company: v.docket.CompanyKey, Subject: v.docket.SubjectKey,
-		ArrivalID: row.ID, OwnerMember: int64(v.docket.OwnerMember), Period: period, Zone: v.ticket.team.Book.TimeZone,
+		ArrivalID: row.ID, OwnerMember: int64(v.docket.OwnerMember), OwnerBinding: owner.Binding, OwnerKey: owner.Key,
+		Period: period, Zone: v.ticket.team.Book.TimeZone,
 		Proof: "arrival:" + fmt.Sprint(row.ID), Actor: data.FollowupActor{Member: int64(m.MembershipID), Binding: m.BindingID, Key: m.Person, Command: cmd}, At: v.ticket.Now}
 	_, err = data.RegisterFollowups(v.ticket.ctx, v.ticket.Tx, q)
 	return entryEditError(err)

@@ -39,7 +39,9 @@ type followupTest38 struct {
 // TestPER0038FollowupEntries 责任人可查看、办结、补说明并逐版追加更正，原记录保持只读。
 func TestPER0038FollowupEntries(t *testing.T) {
 	x := newFollowupTest38(t)
-	x.a.followupAs(t, x.a.reader, followupCall38{"detail", x.query}, 403)
+	// 负责人即使没有整单查看权也能看到自己的事项；非负责人无权查看。
+	x.a.followupAs(t, x.a.reader, followupCall38{"detail", x.query}, 200)
+	x.a.followupAs(t, x.a.checker, followupCall38{"detail", x.query}, 403)
 	x.a.grantFollowup38(t)
 	item := x.item38(t)
 	x.checkOwnerOnly38(t, item)
@@ -87,6 +89,11 @@ func (x *followupTest38) closeItem38(t *testing.T) object {
 // addNoteAndCheck38 纯说明只追加证据，不改变原版本或结论。
 func (x *followupTest38) addNoteAndCheck38(t *testing.T, closed object) {
 	t.Helper()
+	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	before := x.a.followupAs(t, x.a.reader, followupCall38{"detail", x.query}, 200)
+	deliveries := db.HcmPerDelivery.Query().CountX(ctx)
+	followups := db.HcmPerFollowup.Query().CountX(ctx)
+	evidences := db.HcmPerEvidence.Query().CountX(ctx)
 	item := object{"id": x.id, "edition": x.edition, "version": x.version}
 	body := x.bodyFor38("note", item, "text-ref")
 	body["noteKey"] = "supplement-1"
@@ -95,6 +102,10 @@ func (x *followupTest38) addNoteAndCheck38(t *testing.T, closed object) {
 	detail := x.a.followupAs(t, x.a.reader, followupCall38{"detail", x.query}, 200)
 	require.Len(t, detail["notes"], 1)
 	require.Equal(t, "supplement-1", detail["notes"].([]any)[0].(object)["key"])
+	require.Equal(t, before["items"], detail["items"])
+	require.Equal(t, deliveries, db.HcmPerDelivery.Query().CountX(ctx))
+	require.Equal(t, followups, db.HcmPerFollowup.Query().CountX(ctx))
+	require.Equal(t, evidences+1, db.HcmPerEvidence.Query().CountX(ctx))
 }
 
 // firstCorrection38 第一次更正接在已办结版本后，重放只回原结果。
@@ -114,10 +125,10 @@ func (x *followupTest38) firstCorrection38(t *testing.T, closed object) object {
 // secondCorrection38 旧凭据换义及跳过最新前件均拒绝，第二次更正指向最新一版。
 func (x *followupTest38) secondCorrection38(t *testing.T, closed, first object) {
 	t.Helper()
-	item := object{"id": x.id, "edition": x.edition, "version": x.version}
-	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(item, "correction-1", "proof-c2")}, 409)
-	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(item, "correction-2", "proof-c2")}, 409)
-	next := object{"id": fmt.Sprint(first["followupId"]), "edition": fmt.Sprint(first["edition"]), "version": fmt.Sprint(first["version"])}
+	old := x.detailItem38(t, x.id)
+	next := x.detailItem38(t, first["followupId"])
+	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(next, "correction-1", "proof-c2")}, 409)
+	x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(old, "correction-2", "proof-c2")}, 409)
 	second := x.a.followupAs(t, x.a.reader, followupCall38{"correct", x.correctBody38(next, "correction-2", "proof-c2")}, 200)
 	require.Equal(t, "3", second["edition"])
 	require.Equal(t, next["id"], second["priorId"])
@@ -178,6 +189,8 @@ func followupItems(items []object) []object {
 		object{"id": "per.handle", "resource": "personnel", "action": "handle", "name": "交接经办", "objects": items[0]["objects"],
 			"profile": object{"fields": object{"handover": []string{"read", "write"}}, "states": states}},
 		object{"id": "per.storeView", "resource": "personnel", "action": "storeView", "name": "交接查看", "objects": items[0]["objects"],
+			"profile": object{"fields": object{"handover": []string{"read"}}, "states": states}},
+		object{"id": "per.approvalView", "resource": "personnel", "action": "approvalView", "name": "交接审批查看", "objects": items[0]["objects"],
 			"profile": object{"fields": object{"handover": []string{"read"}}, "states": states}})
 	return items
 }

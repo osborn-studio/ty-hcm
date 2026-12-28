@@ -54,9 +54,9 @@ func (q ManualDeliveryCheck) valid() bool {
 		q.Tenant > 0 && q.Book > 0 && q.Followup > 0
 }
 
-// markManual 终态不可回退，仍在租约内的在途尝试不能被人工登记替代。
+// markManual 终态不可回退，尚未真实尝试或仍在租约内的在途尝试不能被人工登记替代。
 func (d lockedDelivery) markManual(ctx context.Context, tx *ent.Tx, q ManualDeliveryCheck) (DeliveryResult, error) {
-	if d.row.State == "SUCCESS" || d.row.LeaseUntil != nil && q.At.Before(*d.row.LeaseUntil) {
+	if d.row.Attempt == 0 || d.row.State == "SUCCESS" || d.row.LeaseUntil != nil && q.At.Before(*d.row.LeaseUntil) {
 		return DeliveryResult{}, roles.ErrConflict
 	}
 	if d.row.State == "MANUAL" {

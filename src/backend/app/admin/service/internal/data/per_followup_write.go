@@ -207,9 +207,14 @@ func (q FollowupRequest) issueProof(tx *ent.Tx, f *dailyFollowup) (*ent.HcmPerEv
 		return nil, "", err
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(basis))
-	proof := q.Actor.evidence(tx).SetTenantID(q.Source.TenantID).SetBookID(q.BookID).SetRevisionID(q.RevisionID).
+	proof := q.ownerEvidence(tx).SetTenantID(q.Source.TenantID).SetBookID(q.BookID).SetRevisionID(q.RevisionID).
 		SetFollowupID(f.id).SetEdition(edition).SetEventKey(f.key).SetProofKind("REGISTER").SetProofKey(f.key).SetBasis(basis).SetDigest(digest)
 	return proof, digest, nil
+}
+
+// ownerEvidence 登记证据记录责任人的当时身份，命令仍关联本次登记操作。
+func (q FollowupRequest) ownerEvidence(tx *ent.Tx) *ent.HcmPerEvidenceCreate {
+	return tx.HcmPerEvidence.Create().SetMemberID(q.OwnerMember).SetBindingID(q.OwnerBinding).SetActorKey(q.OwnerKey).SetCommandID(q.Actor.Command)
 }
 
 // evidence 只采用上层核准的实际经办人。
@@ -221,7 +226,9 @@ func (a FollowupActor) evidence(tx *ent.Tx) *ent.HcmPerEvidenceCreate {
 func (q FollowupRequest) basis(f *dailyFollowup, edition int64) ([]byte, error) {
 	return json.Marshal(map[string]any{"source": f.source, "instruction": f.key, "item": f.day.Item, "day": f.day.Period, "edition": edition,
 		"legacy": q.Legacy[f.day.Period], "change": q.Change, "proof": q.Proof, "target": q.Target, "revision": q.RevisionID,
-		"work": q.EmploymentID, "arrival": q.ArrivalID})
+		"work": q.EmploymentID, "arrival": q.ArrivalID,
+		"owner": map[string]any{"member": q.OwnerMember, "binding": q.OwnerBinding, "key": q.OwnerKey},
+		"actor": map[string]any{"member": q.Actor.Member, "binding": q.Actor.Binding, "key": q.Actor.Key}})
 }
 
 // samePayload 报到类没有交接行，也必须通过不可变投递摘要验明原义。

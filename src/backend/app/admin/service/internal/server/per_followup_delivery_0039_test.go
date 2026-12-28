@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -25,24 +27,43 @@ type deliveryResult39 struct {
 	result, key, ref, proof string // 结果、回执键、受控回执和依据
 }
 
-// TestPER0039FollowupManual 人工核对不发送；未真实尝试的终态凭据只能留人工核对记录。
+// TestPER0039FollowupManual 尚未真实尝试的外部交接不能转人工核对，投递保持待处理。
 func TestPER0039FollowupManual(t *testing.T) {
 	a, item := workDeliveryFixture39(t, false)
 	body := followupManualBody39(a, item)
+	a.followupAs(t, a.reader, followupCall38{"manual", body}, 409)
+	// 未转人工前也不能用人工终态或待查登记绕行。
+	a.followupAs(t, a.reader, followupCall38{"result", a.resultBody39(item, deliveryResult39{"CLOSED", "row-1", "signed-1", "manual-proof"})}, 409)
+	a.checkManualPending39(t, item)
+}
+
+// TestPER0039FollowupManualAttempted 已有真实尝试后可转人工并登记待查依据。
+func TestPER0039FollowupManualAttempted(t *testing.T) {
+	a, item := workDeliveryFixture39(t, true)
+	body := followupManualBody39(a, item)
 	out := a.followupAs(t, a.reader, followupCall38{"manual", body}, 200)
 	require.Equal(t, "MANUAL", out["state"])
-	require.Equal(t, "0", out["attempt"])
-	// 同一请求重放只回原状态，不重复推进。
+	require.Equal(t, "1", out["attempt"])
 	require.Equal(t, out["state"], a.followupAs(t, a.reader, followupCall38{"manual", body}, 200)["state"])
-	// 未登记真实尝试前不能把外部系统写成已结清。
-	a.followupAs(t, a.reader, followupCall38{"result", a.resultBody39(item, deliveryResult39{"CLOSED", "row-1", "signed-1", "manual-proof"})}, 409)
-	// 人工仍有疑问只登记待查依据，投递保持人工核对。
 	unresolved := object{"caseId": fmt.Sprint(a.docket.CaseID), "followupId": item["id"], "expectedVersion": item["version"],
 		"result": "UNRESOLVED", "proofRef": "manual-unresolved", "requestId": rand.Text()}
 	res := a.followupAs(t, a.reader, followupCall38{"result", unresolved}, 200)
 	require.Equal(t, "MANUAL", res["state"])
 	require.Equal(t, "MANUAL", res["action"])
 	a.checkManualEvidence39(t, item)
+}
+
+// checkManualPending39 未尝试项保持待处理，不产生人工核对证据。
+func (a *registeredExecution) checkManualPending39(t *testing.T, item object) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	d := db.HcmPerDelivery.Query().Where(hcmperdelivery.TenantID(1), hcmperdelivery.FollowupID(mustID38(t, fmt.Sprint(item["id"])))).OnlyX(ctx)
+	require.Equal(t, "PENDING", d.State)
+	require.Equal(t, int32(0), d.Attempt)
+	require.Nil(t, d.ReceiptKey)
+	require.Nil(t, d.LeaseUntil)
+	require.False(t, db.HcmPerEvidence.Query().Where(hcmperevidence.FollowupID(mustID38(t, fmt.Sprint(item["id"]))),
+		hcmperevidence.ProofKind("MANUAL_CHECK")).ExistX(ctx))
 }
 
 // TestPER0039FollowupManualResult 已真实尝试且人工取回受控回执时按既有确认规则回写本地。
@@ -55,10 +76,13 @@ func TestPER0039FollowupManualResult(t *testing.T) {
 	got := a.followupAs(t, a.reader, followupCall38{"result", closed}, 200)
 	require.Equal(t, "SUCCESS", got["state"])
 	require.Equal(t, "CLOSED", got["action"])
+	again := a.followupAs(t, a.reader, followupCall38{"result", closed}, 200)
+	require.Equal(t, got["state"], again["state"])
+	require.Equal(t, "REPLAY", again["action"])
 	a.checkManualSuccess39(t, item, got)
 }
 
-// checkManualSuccess39 核对既有确认链落库的投递、回执和事项结清。
+// checkManualSuccess39 核对既有确认链落库的投递、交接回执、事项结清和命令唯一性。
 func (a *registeredExecution) checkManualSuccess39(t *testing.T, item, got object) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -69,6 +93,11 @@ func (a *registeredExecution) checkManualSuccess39(t *testing.T, item, got objec
 	require.Equal(t, "signed-2", *d.ReceiptRef)
 	row := db.HcmPerFollowup.GetX(ctx, mustID38(t, fmt.Sprint(item["id"])))
 	require.Equal(t, "CLOSED", row.Status)
+	h := db.HcmPerHandoff.Query().Where(hcmperhandoff.TenantID(1), hcmperhandoff.FollowupID(mustID38(t, fmt.Sprint(item["id"])))).OnlyX(ctx)
+	require.Equal(t, "CONFIRMED", h.State)
+	require.NotNil(t, h.ReceiptRef)
+	require.Equal(t, "signed-2", *h.ReceiptRef)
+	require.Equal(t, 1, db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_DELIVERY_RESULT")).CountX(ctx))
 }
 
 // workDeliveryFixture39 用正式入职与报到建立真实工作，再登记一条带下游意图的逐日事项。
@@ -124,6 +153,7 @@ func workRequest39(t *testing.T, a *registeredExecution, day string) data.Follow
 	job := db.HcmPerEmployment.Query().OnlyX(ctx)
 	person := db.HcmPerPerson.GetX(ctx, job.PersonID)
 	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.MembershipID(a.docket.OwnerMember), hcmdirectgrant.ItemID("per.handle")).OnlyX(ctx)
+	binding := db.HcmPersonBinding.GetX(ctx, g.BindingID)
 	cmd := db.HcmCommand.Query().Where(hcmcommand.ActionCode("PER_ARRIVAL_REPORT"), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", a.docket.CaseID))).Order(ent.Desc(hcmcommand.FieldID)).FirstX(ctx)
 	episode := "WORK." + fmt.Sprint(job.ID)
 	if job.EpisodeKey != nil {
@@ -136,10 +166,10 @@ func workRequest39(t *testing.T, a *registeredExecution, day string) data.Follow
 		BookID: job.OriginBookID, CaseID: a.docket.CaseID, RevisionID: a.docket.RevisionID, Company: job.EmployerKey, Subject: person.PersonKey,
 		EmploymentID: job.ID, OwnerMember: int64(g.MembershipID), Period: orgfacts.Period{From: day, Until: from.AddDate(0, 0, 1).Format(time.DateOnly)},
 		Zone: "Asia/Shanghai", Proof: "work-proof-39", Target: "payroll", At: time.Now().UTC().Add(-3 * time.Hour),
-		Actor: data.FollowupActor{Member: int64(g.MembershipID), Binding: g.BindingID, Key: person.PersonKey, Command: cmd.ID}}
+		Actor: data.FollowupActor{Member: int64(g.MembershipID), Binding: g.BindingID, Key: binding.PersonKey, Command: cmd.ID}}
 }
 
-// registerFixture39 在独立事务内登记一条测试事项，复用正式仓储。
+// registerFixture39 仓储夹具：在独立事务内直接登记一条测试事项，非正式 HTTP 前置链路。
 func registerFixture39(t *testing.T, db *ent.Client, q data.FollowupRequest) *ent.HcmPerFollowup {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
@@ -155,7 +185,7 @@ func registerFixture39(t *testing.T, db *ent.Client, q data.FollowupRequest) *en
 	return db.HcmPerFollowup.GetX(viewer.NewSystemViewerContext(t.Context()), id)
 }
 
-// claimAttempt39 由后台领取一次真实发送代并让租约到期，只做本地领取不连接外部系统。
+// claimAttempt39 仓储夹具：只做本地领取并让租约到期，不连接外部系统，不代表真实外部送达。
 func claimAttempt39(t *testing.T, a *registeredExecution, row *ent.HcmPerFollowup) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
@@ -191,7 +221,7 @@ func (a *registeredExecution) resultBody39(item object, edit deliveryResult39) o
 	return out
 }
 
-// checkManualEvidence39 人工核对只记录本地证据，不伪造成功投递。
+// checkManualEvidence39 人工核对只记录本地证据，不伪造成功投递，并核对证据归属和命令。
 func (a *registeredExecution) checkManualEvidence39(t *testing.T, item object) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -200,4 +230,18 @@ func (a *registeredExecution) checkManualEvidence39(t *testing.T, item object) {
 	require.Nil(t, d.ReceiptKey)
 	h := db.HcmPerHandoff.Query().Where(hcmperhandoff.TenantID(1), hcmperhandoff.FollowupID(mustID38(t, fmt.Sprint(item["id"])))).OnlyX(ctx)
 	require.Equal(t, "MANUAL", h.State)
+	rows := db.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(1), hcmperevidence.FollowupID(mustID38(t, fmt.Sprint(item["id"]))),
+		hcmperevidence.ProofKind("MANUAL_CHECK")).Order(ent.Desc(hcmperevidence.FieldID)).AllX(ctx)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		require.Positive(t, row.MemberID)
+		require.Positive(t, row.BindingID)
+		require.NotEmpty(t, row.ActorKey)
+		require.Positive(t, row.CommandID)
+		require.True(t, db.HcmCommand.Query().Where(hcmcommand.ID(row.CommandID)).ExistX(ctx))
+	}
+	var basis map[string]any
+	require.NoError(t, json.Unmarshal(rows[0].Basis, &basis))
+	require.Equal(t, "RESULT", fmt.Sprint(basis["action"]))
+	require.Equal(t, "UNRESOLVED", fmt.Sprint(basis["result"]))
 }

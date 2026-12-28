@@ -41,6 +41,39 @@ func AddFollowupNote(ctx context.Context, tx *ent.Tx, n FollowupNote) error {
 	return p.record(ctx, tx)
 }
 
+// RegistrationOwners 批量读取每个事项登记证据中的责任人身份，缺项返回零值。
+func RegistrationOwners(ctx context.Context, tx *ent.Tx, tenant, book int64, ids []int64) (map[int64]FollowupOwner, error) {
+	out := map[int64]FollowupOwner{}
+	if tx == nil || len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := tx.HcmPerEvidence.Query().Where(hcmperevidence.TenantID(tenant), hcmperevidence.BookID(book),
+		hcmperevidence.FollowupIDIn(ids...), hcmperevidence.ProofKind("REGISTER")).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		owner := FollowupOwner{Member: row.MemberID, Binding: row.BindingID, Key: row.ActorKey}
+		if !owner.valid() {
+			continue
+		}
+		// 只取最早登记记录，避免后续版本覆盖原责任身份。
+		if prior, ok := out[followupID(row.FollowupID)]; !ok || prior.Binding == 0 {
+			out[followupID(row.FollowupID)] = owner
+		}
+	}
+	return out, nil
+}
+
+// RegistrationOwner 读取单事项登记时的责任人身份。
+func RegistrationOwner(ctx context.Context, tx *ent.Tx, tenant, book, followup int64) (FollowupOwner, error) {
+	owners, err := RegistrationOwners(ctx, tx, tenant, book, []int64{followup})
+	if err != nil {
+		return FollowupOwner{}, err
+	}
+	return owners[followup], nil
+}
+
 // dailyProof 版本归属于具体原事项。受控引用和核实版本写入不可改写的凭据。
 type dailyProof struct {
 	item  *ent.HcmPerFollowup // 原项
