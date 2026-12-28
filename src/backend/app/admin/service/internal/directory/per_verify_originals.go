@@ -10,7 +10,6 @@ import (
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/policy"
-	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
 // EntryOriginalAccess 核验查看沿用审批原件的仓储与选账，只换用核验用途。
@@ -132,33 +131,34 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	return t, d, nil
 }
 
-// verifyPermit 逐件核验按核验职责和本店资料矩阵授权，不借审批或到岗资格。
-func (t *approvalTicket) verifyPermit(m *scopeproof.Colleague, field string) bool {
-	if m == nil || m.Person == "" || t.body.Data == nil {
+// attachmentPermit 只在当前核验步骤按门店资料矩阵和同一份授权整体核验，不能拼接授权。
+func (x *VerifyWork) attachmentPermit(fields map[string]string) bool {
+	t, m := x.t, x.t.me
+	if t.verificationStep(x.Doc) != "VERIFY" || len(fields) == 0 {
 		return false
 	}
+	// 每个资料叶子都受本单当前门店版本约束。
+	for key := range fields {
+		if !x.Fields.Matrix.Allows("verify", key, false) {
+			return false
+		}
+	}
 	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(m.MembershipID), At: t.Now,
-		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "verify", State: "VERIFY", Actor: m.Person, Objects: []string{t.body.Object}}
-	// 字段为空只核核验动作本身，具体件版由调用方另核。
-	if field != "" {
-		q.Fields = map[string]string{field: originalPurpose(field)}
-	}
+		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "verify", State: "VERIFY", Actor: m.Person,
+		Objects: []string{t.body.Object}, Fields: fields}
 	return t.storePermit(m, q, t.body.Store)
-}
-
-// originalPurpose 原件查看复用资料矩阵的既有用途，不新增用途值。
-func originalPurpose(field string) string {
-	if field == "identity.photo" || field == "bank.photo" || field == "registration" || field == "materials" {
-		return "original"
-	}
-	return "read"
 }
 
 // entryOriginalPermit 改期核验仅看证件，待到岗代录另须整份当面核对授权才能看卡。
 func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	d := t.owners.docket
+	// 归类由服务端按已绑定的原件确定，核验路由和仓储锁内均执行。
+	if fields := per.AttachmentFields(category); fields != nil {
+		w, err := t.verifyLoad("verify")
+		return err == nil && w.attachmentPermit(fields)
+	}
 	field := per.OriginalField(category)
-	if (t.verificationStep(d) == "VERIFY" || per.IdentityCategory(category)) && t.verifyPermit(t.me, field) {
+	if (t.verificationStep(d) == "VERIFY" || per.IdentityCategory(category)) && t.verifyFieldPermit(t.me, field, verifyItemPurpose(field), "VERIFY") {
 		return true
 	}
 	// 单有现场查验权、单有核验权或本人填写均不得取代完整当面核对权。

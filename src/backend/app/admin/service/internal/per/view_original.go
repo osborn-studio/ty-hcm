@@ -128,3 +128,17 @@ func OriginalBytes(extension string, body []byte) bool {
 	ext, err := CheckMaterial("original."+extension, body)
 	return err == nil && ext == extension
 }
+
+// AttachmentFields 无法拆分的登记表和其他材料共用完整查看范围，按叶子区分原件和普通读取。
+func AttachmentFields(category string) map[string]string {
+	if !materialCategory(category) {
+		return nil
+	}
+	fields := map[string]string{}
+	// 附件可夹带另一类别的内容，两个原件用途均不可省略。
+	for _, key := range []string{"identity.kind", "identity.number", "identity.photo", "bank.name",
+		"bank.number", "bank.holder", "bank.photo", "salary", "registration", "materials"} {
+		fields[key] = fieldUse(key)
+	}
+	return fields
+}

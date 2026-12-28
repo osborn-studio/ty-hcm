@@ -154,6 +154,10 @@ func (x *VerifyWork) pageFiles(purpose string) []per.Original {
 		if purpose == "WITNESS" && key != "identity.photo" && key != "bank.photo" {
 			continue
 		}
+		// 混合附件的定位与实际打开使用同一完整授权。
+		if fields := per.AttachmentFields(f.Category); fields != nil && !x.attachmentPermit(fields) {
+			continue
+		}
 		if !x.pageField(purpose, key) {
 			continue
 		}

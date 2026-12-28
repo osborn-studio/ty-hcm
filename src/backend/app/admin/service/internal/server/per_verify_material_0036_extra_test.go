@@ -29,6 +29,8 @@ func allowMaterials36(t *testing.T, v *intake0035) {
 func materialIntake36(t *testing.T) (*intake0035, per.Original, per.Original) {
 	t.Helper()
 	v := start0035(t)
+	// 混合附件正例的本店经办还须明确取得本步工资查看权。
+	attachmentGrant36(t, v, "")
 	allowMaterials36(t, v)
 	// 两类原件按普通受控上传归单，字段引用指向当前附件。
 	reg := v.attach0035(t, "ENTRY_FORM", 1)
