@@ -1860,10 +1860,12 @@ export type PersonnelArrivalReceipt = {
   arrivalId: string | undefined;
   edition: string | undefined;
   kind: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
   state: string | undefined;
 };
 
-// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
 export type PersonnelArrivalInspect = {
   arrivalId: string | undefined;
   caseId: string | undefined;
@@ -1871,6 +1873,16 @@ export type PersonnelArrivalInspect = {
   match: boolean | undefined;
   originalSeen: boolean | undefined;
   personSeen: boolean | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+};
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+export type PersonnelArrivalObjection = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  kind: string | undefined;
+  reason: string | undefined;
   requestId: string | undefined;
 };
 
@@ -1883,27 +1895,47 @@ export type PersonnelArrivalMessage = {
   sourceRef: string | undefined;
 };
 
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+export type PersonnelArrivalVerify = {
+  arrivalId: string | undefined;
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  result: string | undefined;
+};
+
 // 回读当前原单上已登记的报到、消息和亲验事实。
 export type PersonnelArrivalDetailRequest = {
   caseId: string | undefined;
 };
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 export type PersonnelArrivalDetailReply = {
   actualDay: string | undefined;
+  blockDigest: string | undefined;
   caseId: string | undefined;
   checkState: string | undefined;
+  executionState: string | undefined;
   facts: PersonnelArrivalFact[] | undefined;
+  issue: string | undefined;
+  lockBasis: string | undefined;
   state: string | undefined;
 };
 
-// 单条事实只含编号、类别、版本和业务日。
+// 单条事实只含编号、类别、版本、业务日和受控结果。
 export type PersonnelArrivalFact = {
+  actor: string | undefined;
   actualDay: string | undefined;
   edition: string | undefined;
   id: string | undefined;
   inspected: boolean | undefined;
   kind: string | undefined;
+  reason: string | undefined;
+  recordedAt: string | undefined;
+  reference: string | undefined;
+  reportedDay: string | undefined;
+  result: string | undefined;
 };
 
 // 只传公司稳定键，操作者及账套由服务端复核。

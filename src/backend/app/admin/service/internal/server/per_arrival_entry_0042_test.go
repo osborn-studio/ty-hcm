@@ -53,8 +53,10 @@ func TestPER0042ArrivalReplay(t *testing.T) {
 	first := a.arrival42(t, "message", q, 200)
 	require.Equal(t, first["arrivalId"], a.arrival42(t, "message", q, 200)["arrivalId"])
 	require.Equal(t, 1, db.HcmPerArrival.Query().Where(hcmperarrival.Kind("MESSAGE")).CountX(ctx))
-	// 换请求号再记同样来源属于另一次事实，须先核实。
-	a.arrival42(t, "message", a.messageBody42(day, "72"), 409)
+	// 换请求号再记同样来源是并存的另一条消息事实，不覆盖原消息。
+	second := a.arrival42(t, "message", a.messageBody42(day, "72"), 200)
+	require.NotEqual(t, first["arrivalId"], second["arrivalId"])
+	require.Equal(t, 2, db.HcmPerArrival.Query().Where(hcmperarrival.Kind("MESSAGE")).CountX(ctx))
 	r := a.reportBody42(day, "31")
 	report := a.arrival42(t, "report", r, 200)
 	require.Equal(t, report["arrivalId"], a.arrival42(t, "report", r, 200)["arrivalId"])
@@ -73,9 +75,10 @@ func TestPER0042ArrivalReject(t *testing.T) {
 	// 非法日期、缺签署与过期版本均不落事实。
 	a.rejectBefore42(t, day)
 	report := a.report42(t, day, "43")
-	// 已有实到时不能再报第二条，也不能以消息代替核实。
+	// 已有实到时不能再报第二条；消息来源可并存，但不能当作实到或代替核实。
 	a.arrival42(t, "report", a.reportBody42(day, "44"), 409)
-	a.arrival42(t, "message", a.messageBody42(day, "45"), 409)
+	a.arrival42(t, "message", a.messageBody42(day, "45"), 200)
+	require.Equal(t, 1, a.db.Client.HcmPerArrival.Query().Where(hcmperarrival.Kind("MESSAGE")).CountX(viewer.NewSystemViewerContext(t.Context())))
 	// 亲验只认本修订已保存的实到。
 	a.inspect42(t, "999999", 409)
 	a.inspect42(t, report["arrivalId"].(string), 200)
@@ -154,11 +157,12 @@ func (a *registeredExecution) checkMessage42(t *testing.T, msg object, day strin
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
 	require.Equal(t, "MESSAGE", msg["state"])
 	require.Equal(t, "MESSAGE", msg["kind"])
-	require.Equal(t, day, msg["actualDay"])
+	require.Empty(t, msg["actualDay"])
+	require.Equal(t, day, msg["reportedDay"])
 	require.Zero(t, db.HcmPerEmployment.Query().CountX(ctx))
 	require.Zero(t, db.HcmPerPerson.Query().CountX(ctx))
 	require.Zero(t, db.HcmPerStaffOwner.Query().CountX(ctx))
-	require.Equal(t, 1, db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID)).CountX(ctx))
+	require.NotZero(t, db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("MESSAGE")).CountX(ctx))
 }
 
 // checkReported42 实到回读只认当前修订最近一次事实，并已登记当日跟进。

@@ -27,7 +27,7 @@ type PersonnelArrivalReport struct {
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
 	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
 	ActualDay       string                 `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`                   // 员工真实到岗日 YYYY-MM-DD
-	SourceRef       string                 `protobuf:"bytes,4,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店核实实际到店的受控来源
+	SourceRef       string                 `protobuf:"bytes,4,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店记录编号文字说明，不作为证据或受控来源
 	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号，同一请求只办一次
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -101,11 +101,13 @@ func (x *PersonnelArrivalReport) GetRequestId() string {
 // 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
 type PersonnelArrivalReceipt struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArrivalId     string                 `protobuf:"bytes,1,opt,name=arrival_id,json=arrivalId,proto3" json:"arrival_id,omitempty"` // 报到事实编号
-	Edition       string                 `protobuf:"bytes,2,opt,name=edition,proto3" json:"edition,omitempty"`                      // 事实版本
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                            // 事实类别：REPORT、MESSAGE 或 INSPECT
-	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                          // 当前状况：未报到、仅有消息、已报到或已亲验
-	ActualDay     string                 `protobuf:"bytes,5,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"` // 已登记的实际到岗日
+	ArrivalId     string                 `protobuf:"bytes,1,opt,name=arrival_id,json=arrivalId,proto3" json:"arrival_id,omitempty"`       // 报到事实编号
+	Edition       string                 `protobuf:"bytes,2,opt,name=edition,proto3" json:"edition,omitempty"`                            // 事实版本
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                  // 事实类别：REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`                                // 当前状况：未报到、仅有消息、已报到或已亲验
+	ActualDay     string                 `protobuf:"bytes,5,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`       // 已登记的实际到岗日
+	ReportedDay   string                 `protobuf:"bytes,6,opt,name=reported_day,json=reportedDay,proto3" json:"reported_day,omitempty"` // 消息所指的当地业务日，仅消息回执有值
+	Result        string                 `protobuf:"bytes,7,opt,name=result,proto3" json:"result,omitempty"`                              // 核实或失效结果：VERIFY 或 INVALID
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -175,7 +177,21 @@ func (x *PersonnelArrivalReceipt) GetActualDay() string {
 	return ""
 }
 
-// 亲验只能指向本人已提交的报到事实，不能由计划日期推补。
+func (x *PersonnelArrivalReceipt) GetReportedDay() string {
+	if x != nil {
+		return x.ReportedDay
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalReceipt) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+// 亲验只能指向本人已提交的报到事实；对不上时须写明原因并登记异议事实。
 type PersonnelArrivalInspect struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
@@ -183,8 +199,9 @@ type PersonnelArrivalInspect struct {
 	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
 	PersonSeen      bool                   `protobuf:"varint,4,opt,name=person_seen,json=personSeen,proto3" json:"person_seen,omitempty"`               // 已见到本人
 	OriginalSeen    bool                   `protobuf:"varint,5,opt,name=original_seen,json=originalSeen,proto3" json:"original_seen,omitempty"`         // 已对照证件原件
-	Match           bool                   `protobuf:"varint,6,opt,name=match,proto3" json:"match,omitempty"`                                           // 本人与原件一致
+	Match           bool                   `protobuf:"varint,6,opt,name=match,proto3" json:"match,omitempty"`                                           // 本人与原件一致；false 时登记对不上
 	RequestId       string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
+	Reason          string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 对不上时写明哪里不对
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -268,12 +285,96 @@ func (x *PersonnelArrivalInspect) GetRequestId() string {
 	return ""
 }
 
+func (x *PersonnelArrivalInspect) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 登记本人异议或查验对不上，只追加异议事实并使单据仍待到岗。
+type PersonnelArrivalObjection struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
+	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
+	Kind            string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                              // OBJECTION 本人异议或 MISMATCH 查验对不上
+	Reason          string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 哪里不对或异议说明
+	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PersonnelArrivalObjection) Reset() {
+	*x = PersonnelArrivalObjection{}
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelArrivalObjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelArrivalObjection) ProtoMessage() {}
+
+func (x *PersonnelArrivalObjection) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelArrivalObjection.ProtoReflect.Descriptor instead.
+func (*PersonnelArrivalObjection) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PersonnelArrivalObjection) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalObjection) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // 只收到消息先记来源待核，不产生实到、不占用号额和席位。
 type PersonnelArrivalMessage struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
 	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
-	SourceRef       string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 消息来源凭据
+	SourceRef       string                 `protobuf:"bytes,3,opt,name=source_ref,json=sourceRef,proto3" json:"source_ref,omitempty"`                   // 门店记录编号文字说明，不作为证据或受控来源
 	ReportedDay     string                 `protobuf:"bytes,4,opt,name=reported_day,json=reportedDay,proto3" json:"reported_day,omitempty"`             // 消息所指的当地业务日 YYYY-MM-DD
 	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
 	unknownFields   protoimpl.UnknownFields
@@ -282,7 +383,7 @@ type PersonnelArrivalMessage struct {
 
 func (x *PersonnelArrivalMessage) Reset() {
 	*x = PersonnelArrivalMessage{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -294,7 +395,7 @@ func (x *PersonnelArrivalMessage) String() string {
 func (*PersonnelArrivalMessage) ProtoMessage() {}
 
 func (x *PersonnelArrivalMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,7 +408,7 @@ func (x *PersonnelArrivalMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalMessage.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalMessage) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{3}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PersonnelArrivalMessage) GetCaseId() string {
@@ -345,6 +446,91 @@ func (x *PersonnelArrivalMessage) GetRequestId() string {
 	return ""
 }
 
+// 对仅有消息的来源核实：核实或失效追加事实，不改原消息行。
+type PersonnelArrivalVerify struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 入职原单
+	ArrivalId       string                 `protobuf:"bytes,2,opt,name=arrival_id,json=arrivalId,proto3" json:"arrival_id,omitempty"`                   // 原消息事实编号
+	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 页面上的原单办理版本
+	Result          string                 `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`                                          // 核实结果：VERIFY 属实或 INVALID 失效
+	Reason          string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`                                          // 核实结果和依据说明
+	RequestId       string                 `protobuf:"bytes,6,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 本次请求号
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PersonnelArrivalVerify) Reset() {
+	*x = PersonnelArrivalVerify{}
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelArrivalVerify) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelArrivalVerify) ProtoMessage() {}
+
+func (x *PersonnelArrivalVerify) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelArrivalVerify.ProtoReflect.Descriptor instead.
+func (*PersonnelArrivalVerify) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PersonnelArrivalVerify) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalVerify) GetArrivalId() string {
+	if x != nil {
+		return x.ArrivalId
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalVerify) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalVerify) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalVerify) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalVerify) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
 // 回读当前原单上已登记的报到、消息和亲验事实。
 type PersonnelArrivalDetailRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -355,7 +541,7 @@ type PersonnelArrivalDetailRequest struct {
 
 func (x *PersonnelArrivalDetailRequest) Reset() {
 	*x = PersonnelArrivalDetailRequest{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -367,7 +553,7 @@ func (x *PersonnelArrivalDetailRequest) String() string {
 func (*PersonnelArrivalDetailRequest) ProtoMessage() {}
 
 func (x *PersonnelArrivalDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -380,7 +566,7 @@ func (x *PersonnelArrivalDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalDetailRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalDetailRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PersonnelArrivalDetailRequest) GetCaseId() string {
@@ -390,21 +576,25 @@ func (x *PersonnelArrivalDetailRequest) GetCaseId() string {
 	return ""
 }
 
-// 原单、报到事实和查验结论按时间顺序回读，不返回人员资料正文。
+// 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 type PersonnelArrivalDetailReply struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	CaseId        string                  `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 入职原单
-	State         string                  `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                             // 当前状况
-	ActualDay     string                  `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`    // 已登记的实际到岗日
-	CheckState    string                  `protobuf:"bytes,4,opt,name=check_state,json=checkState,proto3" json:"check_state,omitempty"` // 最新查验尝试结论
-	Facts         []*PersonnelArrivalFact `protobuf:"bytes,5,rep,name=facts,proto3" json:"facts,omitempty"`                             // 有序事实
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState  `protogen:"open.v1"`
+	CaseId         string                  `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                         // 入职原单
+	State          string                  `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                                         // 当前状况
+	ActualDay      string                  `protobuf:"bytes,3,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`                // 已登记的实际到岗日
+	CheckState     string                  `protobuf:"bytes,4,opt,name=check_state,json=checkState,proto3" json:"check_state,omitempty"`             // 最新查验尝试结论
+	Facts          []*PersonnelArrivalFact `protobuf:"bytes,5,rep,name=facts,proto3" json:"facts,omitempty"`                                         // 有序事实
+	ExecutionState string                  `protobuf:"bytes,6,opt,name=execution_state,json=executionState,proto3" json:"execution_state,omitempty"` // 当前执行状态
+	Issue          string                  `protobuf:"bytes,7,opt,name=issue,proto3" json:"issue,omitempty"`                                         // 执行受阻原因类别
+	LockBasis      string                  `protobuf:"bytes,8,opt,name=lock_basis,json=lockBasis,proto3" json:"lock_basis,omitempty"`                // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
+	BlockDigest    string                  `protobuf:"bytes,9,opt,name=block_digest,json=blockDigest,proto3" json:"block_digest,omitempty"`          // 受阻证据摘要
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PersonnelArrivalDetailReply) Reset() {
 	*x = PersonnelArrivalDetailReply{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +606,7 @@ func (x *PersonnelArrivalDetailReply) String() string {
 func (*PersonnelArrivalDetailReply) ProtoMessage() {}
 
 func (x *PersonnelArrivalDetailReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +619,7 @@ func (x *PersonnelArrivalDetailReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalDetailReply.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalDetailReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PersonnelArrivalDetailReply) GetCaseId() string {
@@ -467,21 +657,55 @@ func (x *PersonnelArrivalDetailReply) GetFacts() []*PersonnelArrivalFact {
 	return nil
 }
 
-// 单条事实只含编号、类别、版本和业务日。
+func (x *PersonnelArrivalDetailReply) GetExecutionState() string {
+	if x != nil {
+		return x.ExecutionState
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetIssue() string {
+	if x != nil {
+		return x.Issue
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetLockBasis() string {
+	if x != nil {
+		return x.LockBasis
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalDetailReply) GetBlockDigest() string {
+	if x != nil {
+		return x.BlockDigest
+	}
+	return ""
+}
+
+// 单条事实只含编号、类别、版本、业务日和受控结果。
 type PersonnelArrivalFact struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                // 事实编号
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                            // REPORT、MESSAGE 或 INSPECT
-	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`                      // 事实版本
-	ActualDay     string                 `protobuf:"bytes,4,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"` // 业务日
-	Inspected     bool                   `protobuf:"varint,5,opt,name=inspected,proto3" json:"inspected,omitempty"`                 // 是否已完成亲验
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                      // 事实编号
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`                                  // REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
+	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`                            // 事实版本
+	ActualDay     string                 `protobuf:"bytes,4,opt,name=actual_day,json=actualDay,proto3" json:"actual_day,omitempty"`       // 已登记实际到岗日，仅实到与亲验有值
+	Inspected     bool                   `protobuf:"varint,5,opt,name=inspected,proto3" json:"inspected,omitempty"`                       // 是否已完成亲验
+	ReportedDay   string                 `protobuf:"bytes,6,opt,name=reported_day,json=reportedDay,proto3" json:"reported_day,omitempty"` // 消息所指业务日
+	Result        string                 `protobuf:"bytes,7,opt,name=result,proto3" json:"result,omitempty"`                              // 核实结果：VERIFY 或 INVALID
+	Reason        string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`                              // 受控说明原文，按当前读取权限解封
+	Actor         string                 `protobuf:"bytes,9,opt,name=actor,proto3" json:"actor,omitempty"`                                // 事实登记或核实自然人键
+	RecordedAt    string                 `protobuf:"bytes,10,opt,name=recorded_at,json=recordedAt,proto3" json:"recorded_at,omitempty"`   // 事实登记时刻，RFC3339Nano
+	Reference     string                 `protobuf:"bytes,11,opt,name=reference,proto3" json:"reference,omitempty"`                       // 服务端受控引用
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PersonnelArrivalFact) Reset() {
 	*x = PersonnelArrivalFact{}
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -493,7 +717,7 @@ func (x *PersonnelArrivalFact) String() string {
 func (*PersonnelArrivalFact) ProtoMessage() {}
 
 func (x *PersonnelArrivalFact) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -506,7 +730,7 @@ func (x *PersonnelArrivalFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelArrivalFact.ProtoReflect.Descriptor instead.
 func (*PersonnelArrivalFact) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PersonnelArrivalFact) GetId() string {
@@ -544,6 +768,48 @@ func (x *PersonnelArrivalFact) GetInspected() bool {
 	return false
 }
 
+func (x *PersonnelArrivalFact) GetReportedDay() string {
+	if x != nil {
+		return x.ReportedDay
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalFact) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalFact) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalFact) GetActor() string {
+	if x != nil {
+		return x.Actor
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalFact) GetRecordedAt() string {
+	if x != nil {
+		return x.RecordedAt
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalFact) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_arrival_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
@@ -557,7 +823,7 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\n" +
 	"source_ref\x18\x04 \x01(\tR\tsourceRef\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"\x9b\x01\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xd6\x01\n" +
 	"\x17PersonnelArrivalReceipt\x12\x1d\n" +
 	"\n" +
 	"arrival_id\x18\x01 \x01(\tR\tarrivalId\x12\x18\n" +
@@ -565,7 +831,9 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x1d\n" +
 	"\n" +
-	"actual_day\x18\x05 \x01(\tR\tactualDay\"\xf7\x01\n" +
+	"actual_day\x18\x05 \x01(\tR\tactualDay\x12!\n" +
+	"\freported_day\x18\x06 \x01(\tR\vreportedDay\x12\x16\n" +
+	"\x06result\x18\a \x01(\tR\x06result\"\x8f\x02\n" +
 	"\x17PersonnelArrivalInspect\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -576,7 +844,15 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\roriginal_seen\x18\x05 \x01(\bR\foriginalSeen\x12\x14\n" +
 	"\x05match\x18\x06 \x01(\bR\x05match\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tR\trequestId\"\xbe\x01\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\"\xaa\x01\n" +
+	"\x19PersonnelArrivalObjection\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xbe\x01\n" +
 	"\x17PersonnelArrivalMessage\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12)\n" +
 	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x1d\n" +
@@ -584,9 +860,18 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"source_ref\x18\x03 \x01(\tR\tsourceRef\x12!\n" +
 	"\freported_day\x18\x04 \x01(\tR\vreportedDay\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"8\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\"\xca\x01\n" +
+	"\x16PersonnelArrivalVerify\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"arrival_id\x18\x02 \x01(\tR\tarrivalId\x12)\n" +
+	"\x10expected_version\x18\x03 \x01(\tR\x0fexpectedVersion\x12\x16\n" +
+	"\x06result\x18\x04 \x01(\tR\x06result\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x06 \x01(\tR\trequestId\"8\n" +
 	"\x1dPersonnelArrivalDetailRequest\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xc8\x01\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xc9\x02\n" +
 	"\x1bPersonnelArrivalDetailReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1d\n" +
@@ -594,14 +879,27 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"actual_day\x18\x03 \x01(\tR\tactualDay\x12\x1f\n" +
 	"\vcheck_state\x18\x04 \x01(\tR\n" +
 	"checkState\x12:\n" +
-	"\x05facts\x18\x05 \x03(\v2$.hcm.service.v1.PersonnelArrivalFactR\x05facts\"\x91\x01\n" +
+	"\x05facts\x18\x05 \x03(\v2$.hcm.service.v1.PersonnelArrivalFactR\x05facts\x12'\n" +
+	"\x0fexecution_state\x18\x06 \x01(\tR\x0eexecutionState\x12\x14\n" +
+	"\x05issue\x18\a \x01(\tR\x05issue\x12\x1d\n" +
+	"\n" +
+	"lock_basis\x18\b \x01(\tR\tlockBasis\x12!\n" +
+	"\fblock_digest\x18\t \x01(\tR\vblockDigest\"\xb9\x02\n" +
 	"\x14PersonnelArrivalFact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
 	"\aedition\x18\x03 \x01(\tR\aedition\x12\x1d\n" +
 	"\n" +
 	"actual_day\x18\x04 \x01(\tR\tactualDay\x12\x1c\n" +
-	"\tinspected\x18\x05 \x01(\bR\tinspectedB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\tinspected\x18\x05 \x01(\bR\tinspected\x12!\n" +
+	"\freported_day\x18\x06 \x01(\tR\vreportedDay\x12\x16\n" +
+	"\x06result\x18\a \x01(\tR\x06result\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x12\x14\n" +
+	"\x05actor\x18\t \x01(\tR\x05actor\x12\x1f\n" +
+	"\vrecorded_at\x18\n" +
+	" \x01(\tR\n" +
+	"recordedAt\x12\x1c\n" +
+	"\treference\x18\v \x01(\tR\treferenceB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_arrival_proto_rawDescOnce sync.Once
@@ -615,18 +913,20 @@ func file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_arrival_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_hcm_service_v1_personnel_arrival_proto_goTypes = []any{
 	(*PersonnelArrivalReport)(nil),        // 0: hcm.service.v1.PersonnelArrivalReport
 	(*PersonnelArrivalReceipt)(nil),       // 1: hcm.service.v1.PersonnelArrivalReceipt
 	(*PersonnelArrivalInspect)(nil),       // 2: hcm.service.v1.PersonnelArrivalInspect
-	(*PersonnelArrivalMessage)(nil),       // 3: hcm.service.v1.PersonnelArrivalMessage
-	(*PersonnelArrivalDetailRequest)(nil), // 4: hcm.service.v1.PersonnelArrivalDetailRequest
-	(*PersonnelArrivalDetailReply)(nil),   // 5: hcm.service.v1.PersonnelArrivalDetailReply
-	(*PersonnelArrivalFact)(nil),          // 6: hcm.service.v1.PersonnelArrivalFact
+	(*PersonnelArrivalObjection)(nil),     // 3: hcm.service.v1.PersonnelArrivalObjection
+	(*PersonnelArrivalMessage)(nil),       // 4: hcm.service.v1.PersonnelArrivalMessage
+	(*PersonnelArrivalVerify)(nil),        // 5: hcm.service.v1.PersonnelArrivalVerify
+	(*PersonnelArrivalDetailRequest)(nil), // 6: hcm.service.v1.PersonnelArrivalDetailRequest
+	(*PersonnelArrivalDetailReply)(nil),   // 7: hcm.service.v1.PersonnelArrivalDetailReply
+	(*PersonnelArrivalFact)(nil),          // 8: hcm.service.v1.PersonnelArrivalFact
 }
 var file_hcm_service_v1_personnel_arrival_proto_depIdxs = []int32{
-	6, // 0: hcm.service.v1.PersonnelArrivalDetailReply.facts:type_name -> hcm.service.v1.PersonnelArrivalFact
+	8, // 0: hcm.service.v1.PersonnelArrivalDetailReply.facts:type_name -> hcm.service.v1.PersonnelArrivalFact
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -645,7 +945,7 @@ func file_hcm_service_v1_personnel_arrival_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_arrival_proto_rawDesc), len(file_hcm_service_v1_personnel_arrival_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

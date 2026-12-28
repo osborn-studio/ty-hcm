@@ -67,6 +67,8 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-opening/submit":     path.Base(admin.OperationPersonnelOpeningSubmitOpening),
 	"/admin/v1/enterprise-personnel-opening/review":     path.Base(admin.OperationPersonnelOpeningReviewOpening),
 	"/admin/v1/enterprise-personnel-legacy/receipt":     path.Base(admin.OperationPersonnelLegacyReadLegacyReceipt),
+	"/admin/v1/enterprise-personnel-arrival/objection":  path.Base(admin.OperationPersonnelArrivalRecordPersonnelArrivalObjection),
+	"/admin/v1/enterprise-personnel-arrival/verify":     path.Base(admin.OperationPersonnelArrivalVerifyPersonnelArrival),
 	// 原始四十项操作。
 	"/admin/v1/enterprise-personnel/imports/history/publish": path.Base(admin.OperationEnterprisePersonnelPublishPersonnelHistoryRule),
 	"/admin/v1/enterprise-personnel/imports/groups":          path.Base(admin.OperationEnterprisePersonnelPersonnelImportGroups),

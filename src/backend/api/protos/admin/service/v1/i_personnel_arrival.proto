@@ -19,6 +19,14 @@ service PersonnelArrival {
   rpc RecordPersonnelArrivalMessage(hcm.service.v1.PersonnelArrivalMessage) returns (hcm.service.v1.PersonnelArrivalReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/message" body: "*" };
   }
+  // 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+  rpc RecordPersonnelArrivalObjection(hcm.service.v1.PersonnelArrivalObjection) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/objection" body: "*" };
+  }
+  // 对消息来源追加核实或失效事实，不改原消息行。
+  rpc VerifyPersonnelArrival(hcm.service.v1.PersonnelArrivalVerify) returns (hcm.service.v1.PersonnelArrivalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/verify" body: "*" };
+  }
   // 回读本原单已登记的报到、消息和亲验事实。
   rpc ReadPersonnelArrival(hcm.service.v1.PersonnelArrivalDetailRequest) returns (hcm.service.v1.PersonnelArrivalDetailReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/detail" body: "*" };

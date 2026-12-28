@@ -68,3 +68,53 @@
 - `go build -mod=readonly ./...` 7.46s、`go vet -mod=readonly ./...` 3.07s、`golangci-lint run`（data、directory、service、server、perlog）9.54s 均 0；`harness-check` 0。
 - 既有失败（在本线基线和最新 `origin/codex/per-756044-b45` 均同样失败，不是本线改动引起）：`TestPER0037DifferentApplicants`、`TestPER0037FreezeApproval`、`TestPER0037LaborExemption`、`TestPER0036ForeignCard`。`TestPER0029FormalOverlap` 则因本线基线早于 b45 `9dd8b758`，缺少必要测试 helper。
 - 未做：全量测试与整批验收未跑；真实写入保持关闭；0041 改期入口及必须依赖改期的场景留 b41；0042/0043 中跨终止与重开的并发用例未在本线新增。
+
+## A 分支复核修复补充（`codex/per-756044-b42f`，2026-12-28）
+
+按独立检查报告的 A-1～A-6 修复，分支从 `codex/per-756044-b42` 的 `7376d89a` 新开；未改表、列和已批准规则，真实写入仍关闭。
+
+### 新增入口与动作（0066 需要登记）
+
+| RPC | HTTP 路径 | 动作名（日志/命令） | 请求消息 | 说明 |
+| --- | --- | --- | --- | --- |
+| `RecordPersonnelArrivalObjection` | `POST /admin/v1/enterprise-personnel-arrival/objection` | `PER_ARRIVAL_OBJECTION` | `PersonnelArrivalObjection` | 登记本人异议 `OBJECTION` 或查验对不上 `MISMATCH`，须写明 `reason` |
+| `VerifyPersonnelArrival` | `POST /admin/v1/enterprise-personnel-arrival/verify` | `PER_ARRIVAL_VERIFY` | `PersonnelArrivalVerify` | 对原消息或原异议追加 `VERIFY`（属实）或 `INVALID`（失效）事实 |
+
+- `InspectPersonnelArrival` 在未见本人、未对照原件或 `match=false` 时写命令 `PER_ARRIVAL_MISMATCH` 并登记 `MISMATCH` 事实，须写明 `reason`，缺 `reason` 仍返回 400。
+- 人事安全日志动作名 `RecordPersonnelArrivalObjection`、`VerifyPersonnelArrival` 已加入 `perlog/allowlist.go`；路径 `objection`、`verify` 已加入 `server/per_safe_log.go` 的 `perHTTPActions`。
+- 命令动作码新增 `PER_ARRIVAL_MISMATCH`、`PER_ARRIVAL_OBJECTION`、`PER_ARRIVAL_VERIFY`。
+- 事实类别 `hcm_per_arrival.kind` 新增 `OBJECTION`、`MISMATCH`、`VERIFY`、`INVALID`。核实或失效行的 `prior_id` 指向原消息或原异议并沿用同一 `episode_key`，`reason_ref` 指向按 `DECISION_REASON` 密封的说明，原行不改写；`MESSAGE` 行的 `actual_day` 为空，消息所指日保存在受控引用末尾的 `:day=YYYY-MM-DD`。
+- 系统内提醒事件 `HcmEvent.event_code = PER_ARRIVAL_NOTICE`：对象键为 `arrivalNotice:` 加当前经办成员和绑定的摘要，正文 `{}`，沿用 `PER_FIELDS_NOTICE` 的写法，不建对外投递。
+- 回执与明细新增字段：`PersonnelArrivalReceipt.reportedDay`、`result`；`PersonnelArrivalFact` 的 `result`、`reason`、`actor`、`recordedAt`、`reference`；`PersonnelArrivalDetailReply` 的 `executionState`、`issue`、`lockBasis`、`blockDigest`。`sourceRef` 改为门店记录编号文字说明，不作证据。
+
+### 行为变化
+
+- A-1 消息：只记消息所指业务日，不写实际到岗日，多条来源并存。未核实的消息阻断未入职（预览与写入）和独立终止；核实属实仍阻断，核实失效后按真实结果办理；已有正式报到加亲自查验的消息视为已核实。
+- A-2 重放：报到、亲验、消息、对不上、异议、核实入口都先按当前身份重验本人回避和办理权，再按当前身份与请求号查原受理。同请求返回原回执，办结、受阻或版本推进后不变；只有新请求才检查单据是否仍开放。
+- A-3 对不上与异议：单据仍在 ARRIVAL，不写实际日，通知当前经办；未核清或核实属实时阻断首次到岗确认，核实失效后才放行，且仍须满足原报到与亲验规则。
+- A-4 受阻回读：执行 `BLOCKED` 且原单仍在 ARRIVAL 或 ARRIVAL_LOCKED 时，核实经办或独立处置人可读报到、亲验事实、受阻原因和锁定依据；普通到岗确认人仍 409，无权 403。b45 的 0043 处置入口没有可复用的只读接口。
+- A-5 来源：页面 `sourceRef` 只作文字说明记入审计事件。`proof_ref` 由服务端按企业、账套、本单、门店、成员、绑定、服务时间和受理命令生成 `arr:` 受控引用，回读为 `reference`。
+
+### 测试对应（均走 HTTP 路由）
+
+- A-1：`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalMessageBlocksNoShowWrite`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`。
+- A-2：`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ArrivalReplayBlocked`。
+- A-3：`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalInspectNotSeen`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`。
+- A-4：`TestPER0042ArrivalBlockedRead`。
+- A-5：`TestPER0042ArrivalControlledSource`。
+- A-6：检查报告列的四个场景（消息→未入职或独立终止、办结后原请求重放、对不上或异议、受阻后获权回读）均由上述用例覆盖。“报到与终止、重开同时提交”的并发用例由 b42 原作者在 `3e1918e2` 补，本线未写。
+
+### 提交
+
+- 首位：A-1 `a668ba18`、A-2 `d934f89b`、A-3 `c49bd583`、A-4 `f85cbe9a`、A-5 `c1f61a72`。
+- 二次接手：`e74f5690`（受阻后重放用例）、`588f5d49`（消息阻断写入与失效事实指向断言）、`b0bfa388`（未见本人或原件按对不上登记）、`b4d2ef48`（删除不再使用的旧门禁 `arrivalTicket`）、`3fd18f4a`（任务卡断点）。
+
+### 验证记录（2026-12-28，隔离库 55532，用完已停）
+
+- `TZ=UTC go test -mod=readonly -count=1 -run '^(TestPER0042|TestPER0040Arrival|TestPER0043Formal)' ./app/admin/service/internal/server`：通过，209.63 秒，退出 0。
+- `TZ=Asia/Shanghai` 同范围：通过，174.25 秒，退出 0。
+- `TZ=UTC go test -race -mod=readonly -count=1 -run '^(TestPER0042|TestPER0040ArrivalRollback|TestPER0043FormalEndAttendance)'` 同包：通过，412.68 秒，无数据竞态。
+- 先红后绿：`TestPER0042ArrivalInspectNotSeen` 改前返回 400（期望 200），`b0bfa388` 后连同 `MessageBlocksClose`、`MessageBlocksNoShowWrite`、`ReplayBlocked`、`InspectMismatch`、`Reject` 共 6 项通过，约 32 秒。
+- `go build -mod=readonly ./...`、`go vet -mod=readonly ./...` 均 0。`golangci-lint run`（data、directory、service、server、perlog、perstore）首次报 `arrivalTicket` unused，`b4d2ef48` 删除后复跑 0 issues。`harness-check` 对 `origin/main` 以来全部变更 Go 文件为 `map[]`。
+- 未跑：全量测试；localdb、service 包的 `TestPER0042` 未重跑（本次未改这些包，也没有 server 包以外的测试直接调用到岗入口）。
+- 未做：真实写入保持关闭；`PersonnelArrivalFact` 未暴露核实或失效行指向的原事实编号（库内 `prior_id` 已写，回读按事实顺序体现）；受阻回读用例未单独断言完全无权身份的 403（沿用原门禁，未改）。

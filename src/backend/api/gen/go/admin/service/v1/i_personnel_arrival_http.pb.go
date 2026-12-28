@@ -23,7 +23,9 @@ const _ = http.SupportPackageIsVersion1
 const OperationPersonnelArrivalInspectPersonnelArrival = "/admin.service.v1.PersonnelArrival/InspectPersonnelArrival"
 const OperationPersonnelArrivalReadPersonnelArrival = "/admin.service.v1.PersonnelArrival/ReadPersonnelArrival"
 const OperationPersonnelArrivalRecordPersonnelArrivalMessage = "/admin.service.v1.PersonnelArrival/RecordPersonnelArrivalMessage"
+const OperationPersonnelArrivalRecordPersonnelArrivalObjection = "/admin.service.v1.PersonnelArrival/RecordPersonnelArrivalObjection"
 const OperationPersonnelArrivalReportPersonnelArrival = "/admin.service.v1.PersonnelArrival/ReportPersonnelArrival"
+const OperationPersonnelArrivalVerifyPersonnelArrival = "/admin.service.v1.PersonnelArrival/VerifyPersonnelArrival"
 
 type PersonnelArrivalHTTPServer interface {
 	// InspectPersonnelArrival 亲验须已有本次报到事实，逐项核本人和证件原件。
@@ -32,8 +34,12 @@ type PersonnelArrivalHTTPServer interface {
 	ReadPersonnelArrival(context.Context, *v1.PersonnelArrivalDetailRequest) (*v1.PersonnelArrivalDetailReply, error)
 	// RecordPersonnelArrivalMessage 仅有消息时只记来源待核，不算实到。
 	RecordPersonnelArrivalMessage(context.Context, *v1.PersonnelArrivalMessage) (*v1.PersonnelArrivalReceipt, error)
+	// RecordPersonnelArrivalObjection 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+	RecordPersonnelArrivalObjection(context.Context, *v1.PersonnelArrivalObjection) (*v1.PersonnelArrivalReceipt, error)
 	// ReportPersonnelArrival 报到只登记真实到店，不代替本人确认或批准。
 	ReportPersonnelArrival(context.Context, *v1.PersonnelArrivalReport) (*v1.PersonnelArrivalReceipt, error)
+	// VerifyPersonnelArrival 对消息来源追加核实或失效事实，不改原消息行。
+	VerifyPersonnelArrival(context.Context, *v1.PersonnelArrivalVerify) (*v1.PersonnelArrivalReceipt, error)
 }
 
 func RegisterPersonnelArrivalHTTPServer(s *http.Server, srv PersonnelArrivalHTTPServer) {
@@ -41,6 +47,8 @@ func RegisterPersonnelArrivalHTTPServer(s *http.Server, srv PersonnelArrivalHTTP
 	r.POST("/admin/v1/enterprise-personnel-arrival/report", _PersonnelArrival_ReportPersonnelArrival0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-arrival/inspect", _PersonnelArrival_InspectPersonnelArrival0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-arrival/message", _PersonnelArrival_RecordPersonnelArrivalMessage0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-arrival/objection", _PersonnelArrival_RecordPersonnelArrivalObjection0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-arrival/verify", _PersonnelArrival_VerifyPersonnelArrival0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-arrival/detail", _PersonnelArrival_ReadPersonnelArrival0_HTTP_Handler(srv))
 }
 
@@ -110,6 +118,50 @@ func _PersonnelArrival_RecordPersonnelArrivalMessage0_HTTP_Handler(srv Personnel
 	}
 }
 
+func _PersonnelArrival_RecordPersonnelArrivalObjection0_HTTP_Handler(srv PersonnelArrivalHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelArrivalObjection
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelArrivalRecordPersonnelArrivalObjection)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RecordPersonnelArrivalObjection(ctx, req.(*v1.PersonnelArrivalObjection))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelArrivalReceipt)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelArrival_VerifyPersonnelArrival0_HTTP_Handler(srv PersonnelArrivalHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PersonnelArrivalVerify
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelArrivalVerifyPersonnelArrival)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.VerifyPersonnelArrival(ctx, req.(*v1.PersonnelArrivalVerify))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelArrivalReceipt)
+		return ctx.Result(200, reply)
+	}
+}
+
 func _PersonnelArrival_ReadPersonnelArrival0_HTTP_Handler(srv PersonnelArrivalHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
 		var in v1.PersonnelArrivalDetailRequest
@@ -139,8 +191,12 @@ type PersonnelArrivalHTTPClient interface {
 	ReadPersonnelArrival(ctx context.Context, req *v1.PersonnelArrivalDetailRequest, opts ...http.CallOption) (rsp *v1.PersonnelArrivalDetailReply, err error)
 	// RecordPersonnelArrivalMessage 仅有消息时只记来源待核，不算实到。
 	RecordPersonnelArrivalMessage(ctx context.Context, req *v1.PersonnelArrivalMessage, opts ...http.CallOption) (rsp *v1.PersonnelArrivalReceipt, err error)
+	// RecordPersonnelArrivalObjection 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+	RecordPersonnelArrivalObjection(ctx context.Context, req *v1.PersonnelArrivalObjection, opts ...http.CallOption) (rsp *v1.PersonnelArrivalReceipt, err error)
 	// ReportPersonnelArrival 报到只登记真实到店，不代替本人确认或批准。
 	ReportPersonnelArrival(ctx context.Context, req *v1.PersonnelArrivalReport, opts ...http.CallOption) (rsp *v1.PersonnelArrivalReceipt, err error)
+	// VerifyPersonnelArrival 对消息来源追加核实或失效事实，不改原消息行。
+	VerifyPersonnelArrival(ctx context.Context, req *v1.PersonnelArrivalVerify, opts ...http.CallOption) (rsp *v1.PersonnelArrivalReceipt, err error)
 }
 
 type PersonnelArrivalHTTPClientImpl struct {
@@ -193,12 +249,40 @@ func (c *PersonnelArrivalHTTPClientImpl) RecordPersonnelArrivalMessage(ctx conte
 	return &out, nil
 }
 
+// RecordPersonnelArrivalObjection 登记本人异议或查验对不上，单据仍待到岗并通知经办。
+func (c *PersonnelArrivalHTTPClientImpl) RecordPersonnelArrivalObjection(ctx context.Context, in *v1.PersonnelArrivalObjection, opts ...http.CallOption) (*v1.PersonnelArrivalReceipt, error) {
+	var out v1.PersonnelArrivalReceipt
+	pattern := "/admin/v1/enterprise-personnel-arrival/objection"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelArrivalRecordPersonnelArrivalObjection))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ReportPersonnelArrival 报到只登记真实到店，不代替本人确认或批准。
 func (c *PersonnelArrivalHTTPClientImpl) ReportPersonnelArrival(ctx context.Context, in *v1.PersonnelArrivalReport, opts ...http.CallOption) (*v1.PersonnelArrivalReceipt, error) {
 	var out v1.PersonnelArrivalReceipt
 	pattern := "/admin/v1/enterprise-personnel-arrival/report"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelArrivalReportPersonnelArrival))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// VerifyPersonnelArrival 对消息来源追加核实或失效事实，不改原消息行。
+func (c *PersonnelArrivalHTTPClientImpl) VerifyPersonnelArrival(ctx context.Context, in *v1.PersonnelArrivalVerify, opts ...http.CallOption) (*v1.PersonnelArrivalReceipt, error) {
+	var out v1.PersonnelArrivalReceipt
+	pattern := "/admin/v1/enterprise-personnel-arrival/verify"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelArrivalVerifyPersonnelArrival))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {
