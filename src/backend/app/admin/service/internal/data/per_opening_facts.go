@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	book "go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	pay "go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
@@ -16,6 +17,7 @@ import (
 	g "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
+	"go-wind-admin/app/admin/service/internal/orgclock"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -205,14 +207,21 @@ func (q OpeningFactQuery) openingActive(ctx context.Context, tx *ent.Tx) ([]pers
 	if err != nil {
 		return nil, err
 	}
-	ids := activeIDs(uses)
-	// 主岗、待遇和密文分别批量装载，不在循环中访问数据库。
-	segs, err := q.activeSegments(ctx, tx, ids)
+	scope, err := q.activeDays(ctx, tx, uses)
+	if err != nil {
+		return nil, err
+	}
+	return q.activeRows(ctx, tx, uses, scope)
+}
+
+// activeRows 主岗、待遇和密文分别批量装载，不在循环中访问数据库。
+func (q OpeningFactQuery) activeRows(ctx context.Context, tx *ent.Tx, uses []ProfileUse, scope openingDays) ([]perstore.OpeningWork, error) {
+	segs, err := q.activeSegments(ctx, tx, scope)
 	if err != nil {
 		return nil, err
 	}
 	// 只有存在现职时才需要继续读取待遇版和金额密文。
-	pays, err := q.activePays(ctx, tx, ids)
+	pays, err := q.activePays(ctx, tx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -225,13 +234,41 @@ func (q OpeningFactQuery) openingActive(ctx context.Context, tx *ent.Tx) ([]pers
 	return q.activeWorks(uses, activeTables{segs: segs, pays: pays, secrets: secrets})
 }
 
-// activeIDs 只取一次在职工作中的编号供批量查询。
-func activeIDs(uses []ProfileUse) []int64 {
-	ids := make([]int64, len(uses))
-	for i, v := range uses {
-		ids[i] = v.Work
+// openingDays 由锁内的实际办理时刻和各在职账套时区确定，主岗与待遇共用。
+type openingDays struct {
+	ids  []int64          // 全部工作
+	days map[int64]string // 每个账套的当地业务日
+}
+
+// activeDays 一次取齐各工作账套，避免数据库所在时区改变日期比较。
+func (q OpeningFactQuery) activeDays(ctx context.Context, tx *ent.Tx, uses []ProfileUse) (openingDays, error) {
+	scope := openingDays{days: map[int64]string{}}
+	var books []int64
+	for _, use := range uses {
+		scope.ids = append(scope.ids, use.Work)
+		books = append(books, use.Book)
 	}
-	return ids
+	rows, err := tx.HcmBook.Query().Where(book.TenantID(q.Tenant), book.IDIn(books...)).All(ctx)
+	if err != nil {
+		return scope, err
+	}
+	// 账套缺失或时区不合法时不推定任何工作已失效。
+	for _, row := range rows {
+		scope.days[row.ID], err = orgclock.Day(q.At, row.TimeZone)
+		if err != nil {
+			return scope, err
+		}
+	}
+	return scope, nil
+}
+
+// current 雇佣、主岗和待遇都以账套日的半开区间为准。
+func (s openingDays) current(book int64, from time.Time, until *time.Time) (bool, error) {
+	day := s.days[book]
+	if day == "" {
+		return false, roles.ErrConflict
+	}
+	return day >= from.Format(time.DateOnly) && (until == nil || day < until.Format(time.DateOnly)), nil
 }
 
 // activeWorks 逐份组合在职范围与现行待遇引用。
@@ -249,14 +286,21 @@ func (q OpeningFactQuery) activeWorks(uses []ProfileUse, tables activeTables) ([
 }
 
 // activeSegments 批量读当前主岗，重复主岗不能任取其一。
-func (q OpeningFactQuery) activeSegments(ctx context.Context, tx *ent.Tx, ids []int64) (map[int64]*ent.HcmPerSegment, error) {
-	rows, err := tx.HcmPerSegment.Query().Where(g.TenantID(q.Tenant), g.EmploymentIDIn(ids...), g.Kind("PRIMARY"), g.ReplacedByIsNil(),
-		g.ValidFromLTE(q.At), g.Or(g.ValidUntilIsNil(), g.ValidUntilGT(q.At))).Order(ent.Asc(g.FieldID)).All(ctx)
+func (q OpeningFactQuery) activeSegments(ctx context.Context, tx *ent.Tx, scope openingDays) (map[int64]*ent.HcmPerSegment, error) {
+	rows, err := tx.HcmPerSegment.Query().Where(g.TenantID(q.Tenant), g.EmploymentIDIn(scope.ids...), g.Kind("PRIMARY"), g.ReplacedByIsNil()).Order(ent.Asc(g.FieldID)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int64]*ent.HcmPerSegment{}
 	for _, row := range rows {
+		// 只采用该账套当日的有效版本。
+		current, err := scope.current(row.OriginBookID, row.ValidFrom, row.ValidUntil)
+		if err != nil {
+			return nil, err
+		}
+		if !current {
+			continue
+		}
 		// 同一工作存在两段当前主岗时停止判断。
 		if out[row.EmploymentID] != nil {
 			return nil, roles.ErrConflict
@@ -267,14 +311,21 @@ func (q OpeningFactQuery) activeSegments(ctx context.Context, tx *ent.Tx, ids []
 }
 
 // activePays 批量读当下待遇版，缺版保持空值以便补缺。
-func (q OpeningFactQuery) activePays(ctx context.Context, tx *ent.Tx, ids []int64) (map[int64]*ent.HcmPerPay, error) {
-	rows, err := tx.HcmPerPay.Query().Where(pay.TenantID(q.Tenant), pay.EmploymentIDIn(ids...), pay.ReplacedByIsNil(),
-		pay.ValidFromLTE(q.At), pay.Or(pay.ValidUntilIsNil(), pay.ValidUntilGT(q.At))).Order(ent.Asc(pay.FieldID)).All(ctx)
+func (q OpeningFactQuery) activePays(ctx context.Context, tx *ent.Tx, scope openingDays) (map[int64]*ent.HcmPerPay, error) {
+	rows, err := tx.HcmPerPay.Query().Where(pay.TenantID(q.Tenant), pay.EmploymentIDIn(scope.ids...), pay.ReplacedByIsNil()).Order(ent.Asc(pay.FieldID)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int64]*ent.HcmPerPay{}
 	for _, row := range rows {
+		// 只采用该账套当日的有效版本。
+		current, err := scope.current(row.OriginBookID, row.ValidFrom, row.ValidUntil)
+		if err != nil {
+			return nil, err
+		}
+		if !current {
+			continue
+		}
 		// 同一工作存在两份当前待遇时不任选其一代入。
 		if out[row.EmploymentID] != nil {
 			return nil, roles.ErrConflict

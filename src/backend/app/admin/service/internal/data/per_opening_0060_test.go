@@ -3,7 +3,9 @@ package data
 
 import (
 	"errors"
+	"github.com/stretchr/testify/require"
 	"testing"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -115,5 +117,29 @@ func checkOpeningModes(t *testing.T, c *ent.Client) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestPER0060OpeningBookDay 同一瞬间按原任职账套日期判主岗与待遇，不按连接或服务器日期。
+func TestPER0060OpeningBookDay(t *testing.T) {
+	ctx, c := entryDB(t)
+	for i, zone := range []string{"Asia/Shanghai", "UTC"} {
+		c.HcmBook.Create().SetTenantID(1).SetCode(zone).SetName(zone).SetTimeZone(zone).SetStatus("ENABLED").SetID(int64(i + 7)).ExecX(ctx)
+	}
+	tx, err := c.Tx(ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback()) }()
+	day := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	q := OpeningFactQuery{Tenant: 1, At: day.Add(-time.Hour)}
+	scope, err := q.activeDays(ctx, tx, []ProfileUse{{Book: 7, Work: 1}, {Book: 8, Work: 2}})
+	require.NoError(t, err)
+	// 上海已进入新的一天，UTC 仍适用旧段。
+	for book, want := range map[int64]bool{7: true, 8: false} {
+		got, err := scope.current(book, day, nil)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		old, err := scope.current(book, day.AddDate(0, 0, -1), &day)
+		require.NoError(t, err)
+		require.Equal(t, !want, old)
 	}
 }
