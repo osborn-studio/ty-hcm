@@ -267,8 +267,9 @@ func TestPER0035SelfEntryProxyHTTP(t *testing.T) {
 	f := x.selfLogin0037(t, v, x.session0037(t, v))
 	selfProxyView0035(t, x, v.selfRead0037(t, f))
 	selfProxyConfirm0035(t, v, f)
-	selfProxyEdit0035(t, x, v, f)
+	prior := selfProxyEdit0035(t, x, v, f)
 	selfProxyDispute0035(t, v, f)
+	require.Equal(t, "CHECK", f.call(t, "my-entry/answer", prior, 200)["state"])
 }
 
 // selfProxyView0035 本人经入口看到代录内容和本人动作。
@@ -297,7 +298,7 @@ func selfProxyConfirm0035(t *testing.T, v *intake0035, f *fixture) {
 }
 
 // selfProxyEdit0035 经办再改银行名称后旧确认作废，本人重读新值并重新确认。
-func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
+func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) object {
 	t.Helper()
 	// HR 代录改写入口由 b36e 线提供，此处沿用其既有正式代录夹具推动原单。
 	x.person.Bank = "示例银行新城支行"
@@ -308,6 +309,7 @@ func selfProxyEdit0035(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	reconfirm := v.selfAnswerBody0035(t, selfAnswer0035{Action: "CONFIRM", Request: rand.Text()})
 	f.call(t, "my-entry/answer", reconfirm, 200)
 	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
+	return reconfirm
 }
 
 // selfProxyDispute0035 点有误须写明原因并选择项目，原因只以密文引用落账。

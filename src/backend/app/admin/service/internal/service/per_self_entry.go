@@ -605,7 +605,7 @@ func (r selfAnswerRun) execute() (*api.MyEntryAnswerReply, error) {
 		return nil, err
 	}
 	if replay {
-		return currentAnswerReply(r.ctx, r.tx, r.entry, r.in.Action)
+		return currentAnswerReply(r.ctx, r.tx, r.entry)
 	}
 	if err = r.checkVersion(); err != nil {
 		return nil, err
@@ -659,14 +659,12 @@ func (r selfAnswerRun) reply() (*api.MyEntryAnswerReply, error) {
 }
 
 // currentAnswerReply 同一请求回读当前决定与版本，不再次写入证据。
-func currentAnswerReply(ctx context.Context, tx *ent.Tx, e data.SelfEntry, action string) (*api.MyEntryAnswerReply, error) {
+func currentAnswerReply(ctx context.Context, tx *ent.Tx, e data.SelfEntry) (*api.MyEntryAnswerReply, error) {
 	state, err := e.ProxyAnswer(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	if action == "CONFIRM" {
-		state = ""
-	}
+
 	return &api.MyEntryAnswerReply{CaseId: e.Row.CaseID, Version: e.Form.Target.Version, State: state}, nil
 }
 

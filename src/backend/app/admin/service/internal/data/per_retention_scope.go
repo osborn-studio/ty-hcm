@@ -94,6 +94,9 @@ func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAss
 	case "TEMP":
 		// 仅独立的启用名单原批可核期，其他临时件保持关闭。
 		return scope, len(uses) == 1 && file == nil && strings.HasPrefix(uses[0].ScopeKey, "opening:")
+	case "REASON":
+		// 本单代录和本人异议说明只允许单一已核用途，不通用放行附件。
+		return scope, len(uses) == 1 && file == nil && uses[0].ScopeKey == "entry/proxy"
 	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
 		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
 		return scope, len(uses) > 0 && file == nil && !scope.Mixed
