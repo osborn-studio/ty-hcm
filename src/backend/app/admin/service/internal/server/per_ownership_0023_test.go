@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/data/ent/usercredential"
 )
@@ -49,9 +48,7 @@ func TestPER0023PendingPauseHTTP(t *testing.T) {
 	x := startFormal0037(t)
 	id := pendingScoped24(t, x, "acctpending")
 	issue24(t, x.fixture, id, rand.Text())
-	a := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.UserID(int64(id))).OnlyX(x.ctx)
-	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(a.CaseID)).OnlyX(x.ctx)
-	e := e2eCase{x: x, userID: id, caseID: fmt.Sprint(d.CaseID), revision: fmt.Sprint(d.RevisionID)}
+	e := pendingCase23(t, x, id)
 	pause23(t, e, x.fixture)
 	c := x.db.Client.UserCredential.Query().Where(usercredential.UserID(id)).OnlyX(x.ctx)
 	require.Empty(t, c.ActivateTokenHash)
@@ -117,6 +114,7 @@ func TestPER0023CheckRevokedHTTP(t *testing.T) {
 	q["documentChecked"] = true
 	r := a.fixture.call(t, ownership23, q, 200)
 	approve := decision23(ownerCall23(t, e, "REVIEW", r["receipt"].(string)), "RESTORE", 0)
+	// 比较两个账号的自然人，再核准撤权后的失败。
 	same.call(t, ownership23, approve, 403)
 	revokeActivationWrite24(t, e.x.fixture, a)
 	b.call(t, ownership23, approve, 409)
@@ -128,9 +126,7 @@ func TestPER0023PendingResumeHTTP(t *testing.T) {
 	x := startFormal0037(t)
 	id := pendingScoped24(t, x, "pendingresume")
 	no, token := issue24(t, x.fixture, id, rand.Text())
-	access := x.db.Client.HcmPerEntryAccess.Query().Where(hcmperentryaccess.UserID(int64(id))).OnlyX(x.ctx)
-	d := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.CaseID(access.CaseID)).OnlyX(x.ctx)
-	e := e2eCase{x: x, userID: id, caseID: fmt.Sprint(d.CaseID), revision: fmt.Sprint(d.RevisionID)}
+	e := pendingCase23(t, x, id)
 	a, b := pair23(t, x)
 	pause := pause23(t, e, x.fixture)
 	checked := a.call(t, ownership23, decision23(ownerCall23(t, e, "CHECK", pause), "RESTORE", 0), 200)

@@ -22,7 +22,11 @@ func (k EntryExpiry) PauseEntry(ctx context.Context, tx *ent.Tx, subject string)
 	if err = k.exclusive(ctx, tx, r, subject); err != nil {
 		return err
 	}
-	// 禁止把其他原因停用的账号认作本次保护停用。
+	return k.pauseAccount(ctx, tx, r)
+}
+
+// pauseAccount 禁止把其他原因停用的账号认作本次保护停用。
+func (k EntryExpiry) pauseAccount(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntryAccess) error {
 	status := user.StatusNormal
 	if r.State == "PENDING" {
 		status = user.StatusPending
@@ -46,6 +50,7 @@ func (k EntryExpiry) exclusive(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEnt
 	if other {
 		return roles.ErrConflict
 	}
+	// 归并到在职人员的入口不属于本次停用范围。
 	active, err := (entryEmployment{tenant: r.TenantID, key: subject, at: k.At}).employed(ctx, tx)
 	if err != nil {
 		return err

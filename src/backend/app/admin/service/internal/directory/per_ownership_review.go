@@ -4,7 +4,6 @@ package directory
 import (
 	"errors"
 	"fmt"
-	"go-wind-admin/app/admin/service/internal/roles"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -12,6 +11,7 @@ import (
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 )
 
@@ -36,6 +36,11 @@ func validOwnership(q *api.EntryOwnershipRequest) bool {
 	if q.Action == "PAUSE" {
 		return blank && ownershipNote(q.Reason)
 	}
+	return validOwnershipDecision(q)
+}
+
+// validOwnershipDecision 无法确认时仅允许停办，确定归属须核全三项。
+func validOwnershipDecision(q *api.EntryOwnershipRequest) bool {
 	if q.Action == "CHECK" && q.Conclusion == "UNRESOLVED" {
 		return q.OriginalUserId == 0 && ownershipNote(q.Reason)
 	}
@@ -59,14 +64,7 @@ func (v *ownershipWork) checkOrReview(cmd *ent.HcmCommand) (*api.EntryOwnershipR
 	if !v.manager() || !v.independent(v.me) {
 		return nil, ErrForbidden
 	}
-	k, p := v.expiry(cmd.ID), v.proof
-	if p.State != "PAUSED" && p.State != "CHECKED" && p.State != "UNRESOLVED" {
-		return nil, ErrOwnershipChanged
-	}
-	if p.Access != k.Access || p.Version != k.Version || p.Epoch != k.Epoch+1 {
-		return nil, ErrOwnershipChanged
-	}
-	if _, err := k.PausedEntry(v.ctx, v.Tx, v.doc.SubjectKey); err != nil {
+	if err := v.confirmPause(cmd.ID); err != nil {
 		return nil, err
 	}
 	basis, err := v.basis()
@@ -77,6 +75,19 @@ func (v *ownershipWork) checkOrReview(cmd *ent.HcmCommand) (*api.EntryOwnershipR
 		return v.check(cmd, basis)
 	}
 	return v.review(cmd, basis)
+}
+
+// confirmPause 原专号、旧入口及停用代次均须一致。
+func (v *ownershipWork) confirmPause(id int64) error {
+	k, p := v.expiry(id), v.proof
+	if p.State != "PAUSED" && p.State != "CHECKED" && p.State != "UNRESOLVED" {
+		return ErrOwnershipChanged
+	}
+	if p.Access != k.Access || p.Version != k.Version || p.Epoch != k.Epoch+1 {
+		return ErrOwnershipChanged
+	}
+	_, err := k.PausedEntry(v.ctx, v.Tx, v.doc.SubjectKey)
+	return err
 }
 
 // basis 绑定历史、登记与原单各自版本都参加复算，不能只比较账号名。
@@ -90,6 +101,7 @@ func (v *ownershipWork) basis() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// 原单外的绑定变化也会使复核依据失效。
 	history, err := v.Tx.HcmPersonBinding.Query().Where(b.UserIDIn(v.access.UserID, int64(v.input.OriginalUserId))).Order(ent.Asc(b.FieldID)).All(v.ctx)
 	if err != nil {
 		return "", err
@@ -168,6 +180,7 @@ func (v *ownershipWork) review(cmd *ent.HcmCommand, basis string) (*api.EntryOwn
 	if m.UserID == v.Actor.UserID || perstore.PolicyPerson(m.Person, v.aliases) == perstore.PolicyPerson(v.me.Person, v.aliases) {
 		return nil, ErrForbidden
 	}
+	// 一次复核只允许执行冻结的那一种结论。
 	if p.Conclusion == "TRANSFER" {
 		return v.transfer(cmd)
 	}
@@ -195,6 +208,7 @@ func (v *ownershipWork) read() (*api.EntryOwnershipReply, error) {
 		return nil, ErrForbidden
 	}
 	out.SuspendedUserId, out.Conclusion, out.OriginalUserId = uint32(v.access.UserID), v.proof.Conclusion, v.proof.Original
+	// 已验证独立身份，只按上次回执定位密封依据。
 	q := data.SecretRead{User: int64(v.Actor.UserID), Binding: v.me.BindingID, Ref: data.SecretRef{ID: v.proof.Secret}}
 	reason, err := v.profileStore.OwnershipReason(v.ctx, v.Tx, v.use(v.last), q)
 	if err != nil {

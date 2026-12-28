@@ -75,14 +75,19 @@ func (repo SecretRepo) OwnershipReason(ctx context.Context, tx *ent.Tx, u Secret
 	if err != nil || !usable(use) {
 		return "", roles.ErrForbidden
 	}
-	// 用绑定的真实载体和用户记录本次授权，外层事务成功后才能返回。
+	q.Book, q.Scope = u.Book, u.Scope
+	return repo.readOwnershipReason(ctx, tx, row, q)
+}
+
+// readOwnershipReason 用真实载体和用户记录本次授权，外层事务成功后才能返回。
+func (repo SecretRepo) readOwnershipReason(ctx context.Context, tx *ent.Tx, row *ent.HcmPerSecret, q SecretRead) (string, error) {
 	plain, err := repo.Keys.verify(row)
 	if err != nil {
 		return "", err
 	}
 	defer clear(plain)
-	q.Book, q.Ref, q.Purpose = u.Book, reference(row), "DETAIL"
-	d := delivery{request: q, row: row, scope: sumText([]byte(u.Scope))}
+	q.Ref, q.Purpose = reference(row), "DETAIL"
+	d := delivery{request: q, row: row, scope: sumText([]byte(q.Scope))}
 	if err = d.grant(ctx, tx); err != nil {
 		return "", err
 	}
@@ -99,6 +104,7 @@ func (in EntryRegistration) CheckOriginal(ctx context.Context, tx *ent.Tx) error
 	if err != nil {
 		return err
 	}
+	// 未登录过的账号和封禁账号均不得用此通道启用。
 	if row.Status == nil {
 		return roles.ErrConflict
 	}
@@ -108,7 +114,12 @@ func (in EntryRegistration) CheckOriginal(ctx context.Context, tx *ent.Tx) error
 	if *row.Status != user.StatusDisabled {
 		return roles.ErrConflict
 	}
-	// 离职或专号到期的复用还须在移交时重验当前工作。
+	return in.checkOriginalStop(ctx, tx)
+}
+
+// checkOriginalStop 离职或专号到期的复用还须在移交时重验当前工作。
+func (in EntryRegistration) checkOriginalStop(ctx context.Context, tx *ent.Tx) error {
+	o := in.Owner
 	epoch, err := tx.HcmAccountEpoch.Query().Where(e.ID(int64(o.User)), e.Version(o.Epoch)).Only(ctx)
 	if err != nil {
 		return err

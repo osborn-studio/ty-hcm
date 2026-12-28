@@ -53,6 +53,7 @@ func TestPER0023TransferHTTP(t *testing.T) {
 	check := decision23(ownerCall23(t, e, "CHECK", pause), "TRANSFER", old)
 	r := a.call(t, ownership23, check, 200)
 	require.Equal(t, "CHECKED", r["state"])
+	// 复核页面必须独立返回核对时选定的两方账号。
 	page := b.call(t, ownership23, object{"caseId": e.caseID, "action": "READ"}, 200)
 	require.Equal(t, float64(old), page["originalUserId"])
 	require.Equal(t, float64(e.userID), page["suspendedUserId"])

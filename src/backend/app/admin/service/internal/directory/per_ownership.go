@@ -59,14 +59,10 @@ func (w Workflow) EntryOwnership(ctx context.Context, q *api.EntryOwnershipReque
 	var out *api.EntryOwnershipReply
 	// 保护动作不要求办理人绑定，仍用 WithWork 的企业写锁并重验用户管理写权。
 	err = w.ownershipTransaction(ctx, id, q, func(x *workSession) error {
-		rows, e := x.ownershipTickets(id)
+		v, e := x.ownershipWork(id, q)
 		if e != nil {
 			return e
 		}
-		if len(rows) != 1 || rows[0].owners == nil || rows[0].row.FormKey != "entry" {
-			return ErrForbidden
-		}
-		v := &ownershipWork{approvalTicket: rows[0], doc: rows[0].owners.docket, input: q}
 		out, e = v.handle()
 		return e
 	})
@@ -74,6 +70,18 @@ func (w Workflow) EntryOwnership(ctx context.Context, q *api.EntryOwnershipReque
 		return nil, ErrOwnershipChanged
 	}
 	return out, err
+}
+
+// ownershipWork 核对单一当前入职修订及其办理稿。
+func (x *workSession) ownershipWork(id int64, q *api.EntryOwnershipRequest) (*ownershipWork, error) {
+	rows, err := x.ownershipTickets(id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 || rows[0].owners == nil || rows[0].row.FormKey != "entry" {
+		return nil, ErrForbidden
+	}
+	return &ownershipWork{approvalTicket: rows[0], doc: rows[0].owners.docket, input: q}, nil
 }
 
 // ownershipTickets 仅允许有用户管理写权的未绑定账号暂停，不授予核对和复核权。
@@ -89,7 +97,12 @@ func (x *workSession) ownershipTickets(id int64) ([]*approvalTicket, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 限定原单最新入职修订，不打开员工详情。
+	return x.protectionTicket(row)
+}
+
+// protectionTicket 限定原单最新入职修订，不打开员工详情。
+func (x *workSession) protectionTicket(row *ent.HcmCase) ([]*approvalTicket, error) {
+	id := row.ID
 	rev, err := x.Tx.HcmRevision.Query().Where(r.TenantID(row.TenantID), r.BookID(row.BookID), r.CaseID(id), r.RevisionNo(row.CurrentNo), r.FormKey("entry")).Only(x.ctx)
 	if err != nil {
 		return nil, err
@@ -122,7 +135,9 @@ func (v *ownershipWork) handle() (*api.EntryOwnershipReply, error) {
 	if !v.manager() && !v.handler() {
 		return nil, ErrForbidden
 	}
-	if err := v.latest(); err != nil {
+	var err error
+	v.last, v.proof, err = latestOwnership(v.ctx, v.Tx, v.doc)
+	if err != nil {
 		return nil, err
 	}
 	// 已办完的结果仍可回查，不再开放本人资料。
@@ -132,6 +147,11 @@ func (v *ownershipWork) handle() (*api.EntryOwnershipReply, error) {
 	if err := v.load(); err != nil {
 		return nil, err
 	}
+	return v.dispatch()
+}
+
+// dispatch 对比原单和上一笔回执，防止重复提交或覆盖另一人结果。
+func (v *ownershipWork) dispatch() (*api.EntryOwnershipReply, error) {
 	q, d := v.input, v.doc
 	if !validOwnership(q) {
 		return nil, ErrInvalid
@@ -150,23 +170,22 @@ func ownershipNote(note string) bool {
 	return strings.TrimSpace(note) != "" && utf8.RuneCountInString(note) <= 500 && strings.IndexFunc(note, unicode.IsControl) < 0
 }
 
-// latest 按原单取最后一笔已办事件，锁内前序号防止双击和跨页覆盖。
-func (v *ownershipWork) latest() error {
-	d := v.doc
-	row, err := v.Tx.HcmEvent.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.ObjectKey(caseRef(d.CaseID)),
-		ev.EventCodeHasPrefix("PER_OWNERSHIP_"), ev.Outcome("COMPLETED")).Order(ent.Desc(ev.FieldID)).First(v.ctx)
+// latestOwnership 只查本账套同一单据最后的已办事件，供查锁和受理时分别复核。
+func latestOwnership(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (int64, ownershipReceipt, error) {
+	row, err := tx.HcmEvent.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.ObjectKey(caseRef(d.CaseID)),
+		ev.EventCodeHasPrefix("PER_OWNERSHIP_"), ev.Outcome("COMPLETED")).Order(ent.Desc(ev.FieldID)).First(ctx)
 	if ent.IsNotFound(err) {
-		return nil
+		return 0, ownershipReceipt{}, nil
 	}
 	if err != nil {
-		return err
+		return 0, ownershipReceipt{}, err
 	}
+	// 不完整回执不可按首次办理受理。
 	var log struct{ Receipt ownershipReceipt }
 	if row.CommandID == nil || json.Unmarshal(row.Details, &log) != nil || log.Receipt.State == "" {
-		return ErrOwnershipChanged
+		return 0, ownershipReceipt{}, ErrOwnershipChanged
 	}
-	v.last, v.proof = *row.CommandID, log.Receipt
-	return nil
+	return *row.CommandID, log.Receipt, nil
 }
 
 // closedOwnershipStage 保护动作覆盖待到岗等在办阶段，不重新打开已结束的原单。
@@ -213,8 +232,14 @@ func (v *ownershipWork) write() (*api.EntryOwnershipReply, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 只保存资料密钥生成的请求摘要。
 	req := flow.Request{TenantID: v.Actor.TenantID, BookID: d.BookID, ActorKey: v.personnelActor(workActor(v.me).BindingID), ActionCode: "PER_OWNERSHIP_" + q.Action,
 		ObjectKey: caseRef(d.CaseID), RequestKey: q.RequestId, Digest: orgDigest(digest)}
+	return v.accept(req)
+}
+
+// accept 同一操作人重复请求号不再次执行。
+func (v *ownershipWork) accept(req flow.Request) (*api.EntryOwnershipReply, error) {
 	old, err := v.prior(req)
 	if err != nil {
 		return nil, err
@@ -222,7 +247,7 @@ func (v *ownershipWork) write() (*api.EntryOwnershipReply, error) {
 	if old != nil {
 		return nil, ErrOwnershipChanged
 	}
-	cmd, err := v.workSession.record(req, fmt.Sprint(d.RevisionID), "COMPLETED")
+	cmd, err := v.workSession.record(req, fmt.Sprint(v.doc.RevisionID), "COMPLETED")
 	if err != nil {
 		return nil, err
 	}

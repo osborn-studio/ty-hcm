@@ -41,11 +41,11 @@ func ownershipSubjects(scope *data.PERApprovalScope) func(context.Context, *ent.
 			return nil, err
 		}
 		d := &ent.HcmPerDocket{TenantID: scope.Tenant, BookID: scope.Book, CaseID: scope.Case}
-		v := &ownershipWork{doc: d, approvalTicket: &approvalTicket{ticket: &ticket{workSession: &workSession{ctx: ctx, Editor: roles.Editor{Tx: tx}}}}}
-		if err = v.latest(); err != nil {
+		_, proof, err := latestOwnership(ctx, tx, d)
+		if err != nil {
 			return nil, err
 		}
-		return append(ids, v.proof.Checker.User, v.proof.Original), nil
+		return append(ids, proof.Checker.User, proof.Original), nil
 	}
 }
 
@@ -62,6 +62,11 @@ func (v *ownershipWork) resolveOriginal() error {
 	if bind.EvidenceRef == "" || bind.BoundAt.After(v.Now) {
 		return ErrOwnershipChanged
 	}
+	return v.resolveOwner(bind)
+}
+
+// resolveOwner 账号对应的保留人必须仍有唯一原绑定。
+func (v *ownershipWork) resolveOwner(bind *ent.HcmPersonBinding) error {
 	session := entrySession{workSession: v.workSession}
 	res, err := session.resolveSubject(bind.PersonKey)
 	if err != nil {
@@ -72,7 +77,7 @@ func (v *ownershipWork) resolveOriginal() error {
 		return ErrForbidden
 	}
 	owner, err := session.issueOwner(res.root, bind.PersonKey, res.aliases)
-	if err != nil || owner.User != id || owner.Binding != bind.ID {
+	if err != nil || owner.User != v.input.OriginalUserId || owner.Binding != bind.ID {
 		return ErrOwnershipChanged
 	}
 	v.target = data.EntryRegistration{Subject: res.root, Owner: owner, Tenant: v.Actor.TenantID, At: v.Now}
