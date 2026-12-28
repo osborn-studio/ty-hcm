@@ -257,7 +257,16 @@ func TestPER0067Recognition(t *testing.T) {
 	repo, err := v.platform.PersonnelRecognitionRepo(v.ctx, "synthetic")
 	ensure(t, err)
 	p.recognize(v, repo, j)
+	// 机器取图独立记账，再以当前核验人的展示凭据人工退回。
 	p.verify(1)
+	p.watch(v.reader)
+	itemCall36{t: t, o: v.originals21, item: "name", generation: j.Generation,
+		asset: j.Asset, edition: j.Edition, note: p.markers["核验说明"]}.call()
+	row := v.db.Client.HcmPerReview.Query().OnlyX(v.ctx)
+	if row.State != "RETURNED" || row.Generation != j.Generation || row.ReasonRef == nil || *row.ReasonRef <= 0 {
+		t.Fatal("人工退回未保留本代核验和说明")
+	}
+	p.verify(4)
 }
 
 // recognize 只在内存中比对原件，退出即清除。
@@ -277,6 +286,4 @@ func (p *probe67) recognize(v *verification22, repo data.RecognitionRepo, j per.
 	if h.Result != per.Different {
 		t.Fatal("应识别为差异")
 	}
-	_, err = repo.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-67", Checked: true, Choice: "RETURN", Reason: p.markers["核验说明"]})
-	ensure(t, err)
 }
