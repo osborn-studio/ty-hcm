@@ -324,7 +324,7 @@ func rejectTransfer(out io.Writer, request string, items []preparedConversion, r
 	return errMaintGate
 }
 
-// check 核对单件结构、企业、部署公钥签名和当前用途密钥。
+// check 核对单件结构、企业、账套、部署公钥签名和当前用途密钥。
 func (env conversionCheckEnv) check(raw signedConversionInput) (preparedConversion, string) {
 	conv, reason := conversionPiece(raw)
 	if reason != "" {
@@ -333,6 +333,10 @@ func (env conversionCheckEnv) check(raw signedConversionInput) (preparedConversi
 	// 企业范围必须与登录企业一致，签名只接受部署登记的签发公钥。
 	if conv.Piece.Tenant != env.actor.TenantID {
 		return preparedConversion{}, "TENANT"
+	}
+	// 清单来源账套必须与登录选账一致，否则历史会记在错误的账套下。
+	if conv.Piece.Book != env.actor.BookID {
+		return preparedConversion{}, "BOOK"
 	}
 	return env.accept(raw, conv)
 }
