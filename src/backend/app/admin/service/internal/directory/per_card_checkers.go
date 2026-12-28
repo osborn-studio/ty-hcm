@@ -13,8 +13,8 @@ func (p *ProfileSession) CardCheckers(subject, maker string, works []ProfileWork
 	p.cardMaker = maker
 	fields := []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}
 	scope := GrantScope{Action: "checkCard", Subject: subject, Works: works, Fields: fields}
-	out := p.directGrants(p.x.me, scope)
-	// 当前登录人的委托来源与其直授分开保留。
+	var out []per.ProfileGrant
+	// 当前人完整授权已包括直授，不能在重派时重复入池。
 	if delegated, err := p.Grants("checkCard", subject, works, fields); err == nil {
 		out = append(out, delegated...)
 	}

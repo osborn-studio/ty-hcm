@@ -344,6 +344,11 @@ func (r *cardProduction) sources(ctx context.Context, tx *ent.Tx, row *ent.HcmPe
 	if err != nil {
 		return nil
 	}
+	return r.cardSources(row, parties)
+}
+
+// cardSources 初次下发和重新派发共用回避条件与来源摘要。
+func (r *cardProduction) cardSources(row *ent.HcmPerReview, parties directory.CardParties) []data.CardSource {
 	out := make([]data.CardSource, 0, len(r.checkers))
 	for _, g := range r.checkers {
 		if !parties.Eligible(g, r.workIDs) {
@@ -394,5 +399,5 @@ func cardPending(ctx context.Context, tx *ent.Tx, person int64) (bool, error) {
 	if len(ids) == 0 {
 		return false, nil
 	}
-	return tx.HcmPerReview.Query().Where(rv.Kind("CARD"), rv.State("PENDING"), rv.RevisionIDIn(ids...)).Exist(ctx)
+	return tx.HcmPerReview.Query().Where(rv.Kind("CARD"), rv.StateIn("PENDING", "BLOCKED"), rv.RevisionIDIn(ids...)).Exist(ctx)
 }

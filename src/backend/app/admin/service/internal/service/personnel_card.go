@@ -107,7 +107,7 @@ func (s *Platform) ListCardReviews(ctx context.Context, in *api.CardReviewQuery)
 		out := &api.CardReviewListReply{}
 		target := directory.ProfileTarget{Person: person}
 		// 待核列表只按当前登录人自己的开放来源过滤。
-		err = access.Profile(ctx, target, false, func(session *directory.ProfileSession) error {
+		err = access.Profile(ctx, target, true, func(session *directory.ProfileSession) error {
 			rows, err := cardQueue(session, person)
 			if err != nil {
 				return err
@@ -127,7 +127,11 @@ func cardQueue(session *directory.ProfileSession, person int64) ([]*api.CardRevi
 	}
 	// 已失权和从未入池的账号均看不到待核元数据。
 	_, err = session.CurrentCardSource(person, row)
+	// 失权者无需再次登录才能让其他合格人员接手。
 	if errors.Is(err, roles.ErrForbidden) {
+		row, err = refreshCardPool(session, person, row)
+	}
+	if errors.Is(err, roles.ErrForbidden) || row == nil && err == nil {
 		return nil, nil
 	}
 	if err != nil {

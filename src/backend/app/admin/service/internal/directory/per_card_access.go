@@ -16,7 +16,7 @@ import (
 func (s *ProfileSession) PendingCard(person int64) (*ent.HcmPerReview, error) {
 	o := s.Operator()
 	row, err := s.Tx().HcmPerReview.Query().Where(r.TenantID(int64(o.Actor.TenantID)), r.BookID(o.Actor.BookID),
-		r.Kind("CARD"), r.ObjectKey(fmt.Sprintf("card:%d", person)), r.State("PENDING")).Only(s.Context())
+		r.Kind("CARD"), r.ObjectKey(fmt.Sprintf("card:%d", person)), r.StateIn("PENDING", "BLOCKED")).Only(s.Context())
 	// 其他账套和已办结都只给空列表。
 	if ent.IsNotFound(err) {
 		return nil, nil

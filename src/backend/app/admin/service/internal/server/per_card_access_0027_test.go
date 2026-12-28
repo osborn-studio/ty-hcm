@@ -103,3 +103,52 @@ func TestPER0027NoEligible(t *testing.T) {
 	perDirect(t, x.fixture, x.account, "card_check")
 	require.Equal(t, "PENDING", x.reader.call(t, cardPath27+"submit", body, 200)["state"])
 }
+
+// TestPER0027Redispatch 原核对人失权，在已有替补和稍后补权两种情况下均能换代接办。
+func TestPER0027Redispatch(t *testing.T) {
+	t.Run("立即派发", func(t *testing.T) { redispatch27(t, false) })
+	t.Run("受阻恢复", func(t *testing.T) { redispatch27(t, true) })
+}
+
+// redispatch27 旧人完成核看后撤权，替补必须重新核看自己的原照。
+func redispatch27(t *testing.T, later bool) {
+	c, item, _ := pendingAccess27(t)
+	x := c.x
+	x.viewCard27(t, item, c.read)
+	revokeCardGrant27(t, x, "checker", cardGrants27{checker: c.checkGrant})
+	var other *fixture
+	if !later {
+		other = x.approvalAgent(t, "card_check")
+	}
+	x.checker.call(t, cardPath27+"confirm", cardConfirm27(c.read, item), 409)
+	row := x.db.Client.HcmPerReview.GetX(x.ctx, cardID27(t, item["reviewId"]))
+	require.Equal(t, int32(2), row.Generation)
+	if later {
+		require.Equal(t, "BLOCKED", row.State)
+		other = x.approvalAgent(t, "card_check")
+	} else {
+		require.Equal(t, "PENDING", row.State)
+	}
+	c.adoptReassigned27(t, other, item)
+}
+
+// adoptReassigned27 迟到确认和沿用上一代核看均失败，替补看过当前原件后才可采用。
+func (c cardCase27) adoptReassigned27(t *testing.T, other *fixture, old object) {
+	x := c.x
+	next := x.cardItem27(t, other, c.read, old)
+	require.Equal(t, float64(2), next["generation"])
+	x.checker.call(t, cardPath27+"confirm", cardConfirm27(c.read, old), 409)
+	other.call(t, cardPath27+"confirm", cardConfirm27(c.read, next), 409)
+	x.checker = other
+	x.viewCard27(t, next, c.read)
+	require.Equal(t, "APPLIED", other.call(t, cardPath27+"confirm", cardConfirm27(c.read, next), 200)["state"])
+	x.assertCardAdopted27(t, c.old, c.person)
+}
+
+// TestPER0027AbsentChecker 原人离开后无需其再操作，替补打开待核即可接续。
+func TestPER0027AbsentChecker(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+	other := c.x.approvalAgent(t, "card_check")
+	c.adoptReassigned27(t, other, item)
+}

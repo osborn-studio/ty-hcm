@@ -178,7 +178,7 @@ func (c *cardConfirm) reassess(ctx context.Context, decision string) error {
 	if err = c.application(adoption).Reassess(ctx, c.tx); err != nil {
 		return err
 	}
-	if err = c.session.FinishCommand(cmd, &cardReassessReply{State: cardRetiredState(decision)}); err != nil {
+	if err = c.finishReassessment(cmd, decision); err != nil {
 		return err
 	}
 	// 重核已提交，外层据此改为冲突响应而不回滚回收结果。
