@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"go-wind-admin/app/admin/service/internal/data"
+	"slices"
 	"strconv"
 	"time"
 
@@ -133,10 +134,36 @@ func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.Ent
 }
 
 // entryReviewView 普通回读保持状态投影，明示用途才有对应字段。
-func entryReviewView(page directory.EntryReviewPage) *api.EntryVerificationView {
+func entryReviewView(page directory.EntryReviewPage) (*api.EntryVerificationView, error) {
 	v := verificationView(page.State)
 	v.Values, v.Disputed, v.Checked = page.Values, page.Disputed, page.Checked
-	return withOriginals(v, page)
+	// 展示和提交共用提示码，已核的人工结论保持原值。
+	for _, item := range v.Items {
+		field, ok := directory.VerifyPhotoField(item.Item)
+		if result, found := page.Readings[field]; ok && found {
+			code, err := checkReading(field, result)
+			if err != nil {
+				return nil, err
+			}
+			item.RecognitionHint = code
+		}
+	}
+	// 只调整疑项优先级，同级沿用原表单顺序。
+	slices.SortStableFunc(v.Items, func(a, b *api.EntryVerifyItemView) int {
+		return readingPriority(b) - readingPriority(a)
+	})
+	return withOriginals(v, page), nil
+}
+
+// readingPriority 待核疑项排在前面，其余项沿用表单顺序。
+func readingPriority(item *api.EntryVerifyItemView) int {
+	switch item.RecognitionHint {
+	case "DIFFERENCE", "BLURRED", "UNNAMED", "EXPIRED":
+		if item.State == "PENDING" {
+			return 1
+		}
+	}
+	return 0
 }
 
 // withOriginals 只给出核准槽位及在用资产版，不暴露密文、路径或用途标识。

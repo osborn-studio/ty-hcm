@@ -329,6 +329,8 @@
 | `POST /admin/v1/enterprise-personnel-verify/read` | 传 `caseId` 默认只看状态。指定 `purpose` 时重新核本次身份和当前原单。VERIFY 为经办核验，PROXY 为代录重认，WITNESS 为到岗当面核对，APPROVAL 为独立审批任务。 | `TestPER0036TaskOriginals`、`TestPER0036VerifyReadRights`、`TestPER0036ProxySharedRenew`、`TestPER0036ProxyWitnessHTTP` |
 | `POST /admin/v1/enterprise-personnel-verify/material/view`、`material/shown`、`original/view`、`original/shown` | 核验、当面核对走 material，审批走 original。单件用 `caseId`、`assetId`、`edition` 查看，实际展示后另传本次 `readKey` 回执。 | `TestPER0036TaskOriginals` |
 
+仅 `purpose=VERIFY` 且核验人获准查看原件和对应项时，`items[].recognitionHint` 提供当代比对提示。未识别为 `MANUAL`，一致或未过期为 `MATCH`。不一致 `DIFFERENCE`、看不清 `BLURRED`、卡上无姓名 `UNNAMED`、已过期 `EXPIRED` 的待核项优先展示，核实后通过须填说明。该提示不含机器原文，不替代人工结论。本人声明保留未改项，换件、换人或改值后重判。见 `TestPER0036VerifyWorkerHTTP` 和 `TestPER0036ReadingNameHTTP`。
+
 `originals` 只含本步有权打开的各件定位、类别和同类序号，不能作展示凭据。核验及当面核对按权限返回 `values` 和原异议项 `disputed`，代录另回需核实的只读项版本 `checked`。审批只列当前开放任务的证件，代录时提示原因类别和确认状态，不回卡照、卡号或填写值。查阅留证不写正文。真实写入开关保持关闭。
 ### 首次入职发单接口（0034/0023 正式入口，选账模式，真实写入关闭）
 
@@ -336,6 +338,7 @@
 - 请求 `PersonnelIssueRequest`：可带已保存稿 `draft`（`sourceKey`、`sourceVersion`、`objectId`、`revisionId`、`revisionNo`、`expectedVersion`，不可夹带保存字段）；或直接发起（省略 `draft`，使用 `registration`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`、`requestId`、`confirmed`）。`terms` 含 `company`、`store`、`position`、`start`、`employment`、`probationEnd`、`noProbation`、`supervisor`、`seat`、`exemptReason`、`payGroup`、`amount`。本人填写 `mode=SELF` 不得带代录原因；`mode=PROXY` 必须带合法 `proxyKind`（`NO_COMPUTER`、`NO_LOGIN`、`OTHER`，`OTHER` 必须带 1～500 字说明）。
 - 应答 `PersonnelIssueReply`：`caseId`、`revisionId`、`docketId`、`state`（首次为 `FILL`）、`registration`、`login`；编号均为十进制字符串。同一 `requestId` 重放只回读原命令，不产生第二个账号、原单或办理稿。
 - 校验与失败：未确认、请求号含空白或超过 128 字符、模式未知、登记号或公司不匹配、上级无效、无权账号等 400/403/409 拒绝且整笔回滚；登录名重复返回 409 `PER_LOGIN_CONFLICT`；开户失败不改变待发起稿。响应不返回密码，账号为待激活且凭据未验证。真实业务写入总开关保持关闭。
+- 同一主体在同一公司已有在办入职单时，另一份登记发单返回 409 `PER_CONFLICT`。仅同账套、同店、同一当前经办和绑定能收到原单号。范围外只提示“请联系有权限的 HR 办理”。第二次发单整笔回滚，原受理号重放仍回读原结果。见 `TestPER0033DuplicateIssueHTTP`。
 - 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
 - 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
 - 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。

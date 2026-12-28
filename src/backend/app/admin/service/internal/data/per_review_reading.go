@@ -4,6 +4,8 @@ package data
 import (
 	"context"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	m "go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -22,4 +24,42 @@ func EntryPhotoResult(ctx context.Context, tx *ent.Tx, j per.PhotoRequest) (per.
 		return "", errSecret
 	}
 	return per.PhotoResult(*row.Verdict), nil
+}
+
+// EntryPhotoResults 一次读取经核准的当前照片项。无读数保留人工提示，重复或残缺结论拒绝展示。
+func EntryPhotoResults(ctx context.Context, tx *ent.Tx, jobs []per.PhotoRequest) (map[per.PhotoField]per.PhotoResult, error) {
+	out := make(map[per.PhotoField]per.PhotoResult)
+	if len(jobs) == 0 {
+		return out, nil
+	}
+	// 与单项决定共用企业、原件、字段、依据和完成状态，不读取密文。
+	var filters []predicate.HcmPerRecognition
+	for _, j := range jobs {
+		out[j.Field] = per.NoReading
+		filters = append(filters, readingFilter(j))
+	}
+	rows, err := tx.HcmPerRecognition.Query().Where(m.Or(filters...)).Select(m.FieldFieldCode, m.FieldVerdict, m.FieldResultSecretID).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return collectReadings(rows, out)
+}
+
+// collectReadings 只有带结果凭据的唯一终态可作为当前项提示。
+func collectReadings(rows []*ent.HcmPerRecognition, out map[per.PhotoField]per.PhotoResult) (map[per.PhotoField]per.PhotoResult, error) {
+	seen := map[per.PhotoField]bool{}
+	for _, row := range rows {
+		field := per.PhotoField(row.FieldCode)
+		if seen[field] || row.Verdict == nil || row.ResultSecretID == nil {
+			return nil, errSecret
+		}
+		seen[field] = true
+		out[field] = per.PhotoResult(*row.Verdict)
+	}
+	return out, nil
+}
+
+// readingFilter 按逐项依据跨引擎查已完成读数。
+func readingFilter(j per.PhotoRequest) predicate.HcmPerRecognition {
+	return m.And(m.TenantID(j.Tenant), m.AssetID(j.Asset), m.FieldCode(string(j.Field)), m.BasisDigest(j.Basis), m.State("DONE"))
 }

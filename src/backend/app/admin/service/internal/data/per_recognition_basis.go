@@ -37,7 +37,7 @@ func CurrentPhoto(d *ent.HcmPerDocket, field per.PhotoField, day, engine string)
 	return f.request(d, field, day, engine)
 }
 
-// CurrentReadingPhoto 按机器任务的整单依据查找已完成读数。查询跨引擎，不能用人工核验的逐项依据。
+// CurrentReadingPhoto 按机器任务的实际依据查找已完成读数。查询跨引擎，不能用人工核验的逐项依据。
 func CurrentReadingPhoto(d *ent.HcmPerDocket, field per.PhotoField, day string) (per.PhotoRequest, error) {
 	return CurrentPhoto(d, field, day, "READING")
 }
@@ -53,7 +53,7 @@ func (f comparisonForm) request(d *ent.HcmPerDocket, field per.PhotoField, day, 
 	} else if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return per.PhotoRequest{}, errSecret
 	}
-	// 人工核验按本项代次、录入引用、原件、经办和本项日期判断，机器任务仍核整单版本。
+	// 人工核验按本项代次、录入引用、原件、经办和本项日期判断，机器读数另绑定业务主体。
 	b, err := photoDigestInput(d, c, file, photoContext{engine, field, f.Originals.Document, day})
 	if err != nil {
 		return per.PhotoRequest{}, errSecret
@@ -77,11 +77,16 @@ type photoContext struct {
 
 // photoDigestInput 手机、材料或补交阶段变化不能影响未变的证件和银行卡。
 func photoDigestInput(d *ent.HcmPerDocket, c Comparison, file per.Original, p photoContext) ([]byte, error) {
+	// 换卡独立单沿用原有整单依据。入职卡照不依赖身份证类型。
+	if file.Category == "BANK_CARD" && (d.Kind == "ENTRY" || p.engine == "MANUAL") {
+		p.document = ""
+	}
 	if p.engine == "MANUAL" {
-		if file.Category == "BANK_CARD" {
-			p.document = ""
-		}
 		return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, p.field, c, file, p.document, p.day})
+	}
+	// 本人声明会切填写代次和整单摘要，核验仅沿用同一主体、经办和同一项的读数。
+	if d.Kind == "ENTRY" {
+		return json.Marshal([]any{d.CaseID, d.RevisionID, d.SubjectKey, d.OwnerEpoch, d.OwnerBindingID, p.field, c, file, p.document, p.day})
 	}
 	return json.Marshal([]any{d.CaseID, d.RevisionID, d.OwnerEpoch, d.FillEpoch, d.BasisDigest, p.field, c, file, p.document, p.day})
 }

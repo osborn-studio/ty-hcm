@@ -455,17 +455,15 @@ func TestPER0027CardWorkerHints(t *testing.T) {
 	require.Zero(t, mustRound22(t, worker, c.x.ctx))
 	// 后台结果只包含逐项状态，不能回传读出的姓名、卡号等原文。
 	next := c.x.cardItem27(t, c.x.checker, c.read, item)
-	hints, ok := next["recognitionHints"].(map[string]any)
-	require.True(t, ok)
-	require.Len(t, hints, 3)
-	require.Equal(t, "DIFFERENCE", hints["CARD_BANK"])
-	require.NotContains(t, fmt.Sprint(next), "合成银行")
+	assertCardHints27(t, next)
 	c.x.viewCard27(t, next, c.read)
 	// 自报一致不能跳过差异说明，核对人解释后可决定采用。
 	confirm := cardConfirm27(c.read, next)
 	c.x.checker.call(t, cardPath27+"confirm", confirm, 409)
+	require.Equal(t, c.old.ID, c.x.cardCurrent27(t, c.person).ID)
 	confirm["explanation"] = "已当面核实本人原卡"
 	require.Equal(t, "APPLIED", c.x.checker.call(t, cardPath27+"confirm", confirm, 200)["state"])
+	c.x.assertCardAdopted27(t, c.old, c.person)
 }
 
 // TestPER0027ProfileUploads 经办按资料更正权上传证件和证明，同一证件单复用，姓名单隔离。
@@ -488,4 +486,16 @@ func TestPER0027ProfileUploads(t *testing.T) {
 	name := runMaterialUpload27(t, x.reader, base, raw)
 	require.NotEqual(t, id["caseId"], name["caseId"])
 	require.Equal(t, name, uploadAttach27(t, x.reader, base))
+}
+
+// assertCardHints27 核对逐项异常，不允许返回识别原文。
+func assertCardHints27(t *testing.T, next object) {
+	t.Helper()
+	hints, ok := next["recognitionHints"].(map[string]any)
+	require.True(t, ok)
+	require.Len(t, hints, 3)
+	require.Equal(t, "DIFFERENCE", hints["CARD_BANK"])
+	require.Equal(t, "DIFFERENCE", hints["CARD_HOLDER"])
+	require.Equal(t, "BLURRED", hints["CARD_NUMBER"])
+	require.NotContains(t, fmt.Sprint(next), "合成银行")
 }

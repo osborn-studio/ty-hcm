@@ -138,6 +138,12 @@ func TestPEREntryE2ESelfHTTP(t *testing.T) {
 // e2eFillSelf 本人读取并暂存本次登记的资料，分别上传证件与银行卡后声明。
 func e2eFillSelf(t *testing.T, e *e2eCase) {
 	t.Helper()
+	e.declareSelf(t, e.prepareSelf(t))
+}
+
+// prepareSelf 保留声明前的本人会话，便于核对识别完成与本人声明的先后顺序。
+func (e *e2eCase) prepareSelf(t *testing.T) *fixture {
+	t.Helper()
 	f := e2eGuest(e.x.fixture)
 	f.token = e.token
 	view := e.selfView(t, f)
@@ -153,7 +159,7 @@ func e2eFillSelf(t *testing.T, e *e2eCase) {
 	for _, kind := range []string{"ID_BOTH", "BANK_CARD"} {
 		e.photos[kind] = e.uploadSelf(t, f, kind)
 	}
-	e.declareSelf(t, f)
+	return f
 }
 
 // selfView 只从本人页面取最新版本，单据号与修订都须符合发单回执。

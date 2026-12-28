@@ -234,8 +234,8 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 			if err != nil {
 				return err
 			}
-			out = entryReviewView(page)
-			return nil
+			out, err = entryReviewView(page)
+			return err
 		})
 		return out, err
 	})

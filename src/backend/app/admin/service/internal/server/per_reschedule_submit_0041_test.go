@@ -77,8 +77,8 @@ func (v *intake0035) readCurrent41(t *testing.T) {
 	t.Helper()
 	repo, err := v.platform.PersonnelRecognitionRepo(identity22(t, v.reader), "LOCAL")
 	ensure(t, err)
-	job := v.currentPhoto0037(t, per.IDExpiry)
-	job.Engine = "LOCAL"
+	// 按实际领取引擎计算机器依据，不能沿用人工核验的逐项摘要。
+	job := currentJob22(t, v.d, per.IDExpiry, "LOCAL")
 	lease, err := repo.Claim(identity22(t, v.reader), job)
 	if err != nil {
 		t.Fatal("领取有效期识别", err)
