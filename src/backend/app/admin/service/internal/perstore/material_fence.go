@@ -24,7 +24,7 @@ func WithMaterialParts(ctx context.Context, tenant int64, run func(context.Conte
 	defer cleanup.Finish(root.Close)
 	// 专属锁名不符合任何临时件或原件的键格式。
 	name := fmt.Sprintf(".per-parts-%d.lock", tenant)
-	f, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0600)
+	f, err := openMaterialFence(root, name)
 	if err != nil {
 		return err
 	}
@@ -55,4 +55,15 @@ func lockMaterialParts(ctx context.Context, f *os.File) error {
 		}
 	}
 	return ctx.Err()
+}
+
+// openMaterialFence 两个调度方同时首次建锁时，竞争方只重开胜者已建的文件，不替换锁。
+func openMaterialFence(root *os.Root, name string) (*os.File, error) {
+	const flags = os.O_RDWR | syscall.O_NOFOLLOW
+	file, err := root.OpenFile(name, flags|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, os.ErrExist) || errors.Is(err, os.ErrNotExist) {
+		// 同名创建竞争可能返回 ENOENT，重开仍失败就停止，不得无锁继续。
+		return root.OpenFile(name, flags, 0)
+	}
+	return file, err
 }
