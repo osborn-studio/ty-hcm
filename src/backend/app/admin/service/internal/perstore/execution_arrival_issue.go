@@ -17,14 +17,20 @@ func (s *ExecutionRecord) arrivalIssues(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 只有明确核实异议失效后才放行，缺失核实结果仍阻断。
-	if arrivalIssuePending(rows) {
+	if ArrivalIssuePending(rows) {
 		return flow.ErrConflict
+	}
+	// 仅首次确认另查消息，改期仍沿用原有的异议判定。
+	for _, row := range rows {
+		if row.Kind == "MESSAGE" && ArrivalMessageState(rows, row) == "" {
+			return flow.ErrConflict
+		}
 	}
 	return nil
 }
 
-// arrivalIssuePending 任一对不上或本人异议未被 INVALID 结论消除即阻断确认。
-func arrivalIssuePending(rows []*ent.HcmPerArrival) bool {
+// ArrivalIssuePending 任一对不上或本人异议未被 INVALID 结论消除即阻断确认。
+func ArrivalIssuePending(rows []*ent.HcmPerArrival) bool {
 	for _, issue := range rows {
 		// 只判断异议类事实，其他事实由原亲验规则处理。
 		if issue.Kind != "OBJECTION" && issue.Kind != "MISMATCH" {

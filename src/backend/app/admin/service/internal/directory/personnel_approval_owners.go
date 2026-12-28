@@ -194,6 +194,10 @@ func (t *approvalTicket) submitDocket() error {
 	} else if row.OwnerEpoch > 1 && row.Stage != "SUBMIT" {
 		return ErrConflict
 	}
+	// 改期预览已在原单锁内复核同名结论，子单没有第二套发单查重来源。
+	if row.Kind == "ENTRY_DATE" {
+		return nil
+	}
 	// 姓名更正在本稿提交事务派发，批准前逐人核清，不能把旧稿结论作为新稿送审条件。
 	if row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
 		return nil

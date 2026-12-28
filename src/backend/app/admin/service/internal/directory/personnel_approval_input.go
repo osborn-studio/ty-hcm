@@ -77,6 +77,9 @@ func (t *approvalTicket) approvalTime(c *flow.Decision) error {
 
 // approvalDigest 核准来源、字段、材料及单位与原经办人共同构成送审依据。
 func (t *approvalTicket) approvalDigest(version int64) (string, error) {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return t.dateDigest(version)
+	}
 	if t.body.History != nil {
 		return t.historyDigest(version)
 	}

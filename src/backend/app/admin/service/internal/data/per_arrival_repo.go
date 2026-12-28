@@ -228,7 +228,12 @@ func (w ArrivalWrite) lockCurrent(ctx context.Context, tx *ent.Tx, current int32
 		return nil, roles.ErrConflict
 	}
 	// 接手后经办人与实际查验人可能不同，本步不拿经办人替代到岗资格。
-	return w.scope(tx).Where(docket.RevisionID(w.Revision), docket.Stage("ARRIVAL")).ForUpdate().Only(ctx)
+	q := w.scope(tx).Where(docket.RevisionID(w.Revision))
+	d, err := q.ForUpdate().Only(ctx)
+	if err == nil && !ArrivalWindow(d.Stage, w.factKind()) {
+		return nil, roles.ErrConflict
+	}
+	return d, err
 }
 
 // replay 同一命令可在实到、消息和亲验各记一次，异义重放不得返回另一笔事实。
@@ -390,7 +395,7 @@ func (w ArrivalWrite) factUsed(ctx context.Context, tx *ent.Tx, id int64) (bool,
 		event.RevisionID(w.Revision), event.PriorID(id), event.KindIn("VERIFY", "INVALID")).Exist(ctx)
 }
 
-// unused 同单已有实到不得再报，受控引用只在整家企业的本人及公司范围判重。
+// unused 同单已有报到或亲验不得再报；兼查相同受控引用，页面来源编号仅作说明，不参与判重。
 func (w ArrivalWrite) unused(ctx context.Context, tx *ent.Tx) error {
 	var refs []int64
 	err := tx.HcmPerArrival.Query().Where(event.TenantID(w.Tenant), event.Or(
@@ -504,4 +509,15 @@ func (w ArrivalWrite) append(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocke
 		return nil, err
 	}
 	return row, nil
+}
+
+// ArrivalWindow 日期申请在审时仍可如实记报到，不能将计划改为亲验。
+func ArrivalWindow(stage, kind string) bool {
+	switch stage {
+	case "ARRIVAL", "ARRIVAL_PLAN", DateApproved, "DATE_WITHDRAWN", "DATE_RETURNED", "DATE_STOPPED":
+		return true
+	case DateApproving:
+		return kind == "REPORT" || kind == "OBJECTION" || kind == "MISMATCH"
+	}
+	return false
 }

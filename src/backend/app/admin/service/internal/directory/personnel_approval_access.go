@@ -148,6 +148,9 @@ func (t *approvalTicket) canAct(action string) bool {
 		if t.body.Handover {
 			return false
 		}
+		if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" && action == "SUBMIT" {
+			return actor == t.Value.Owner && (t.permit(t.me, "entry", "submit", "DRAFT") || t.rescheduleArrivalPermit())
+		}
 		return actor == t.Value.Owner && t.permit(t.me, "entry", "submit", "DRAFT")
 	}
 	// 撤回只允许原提交人办理。

@@ -305,7 +305,8 @@ func executionEnd(doc *ent.HcmPerDocket, action *ent.HcmExecution) (*time.Time, 
 	}
 	// 已亲验的本地入职在已受理尝试内重验原件，未收到回执前不得提前到期。
 	if action.State == "CHECKING" {
-		return nil, doc.Stage == "ARRIVAL" && action.FinishedAt == nil
+		return nil, ArrivalRecheckStage(doc.Stage) && action.FinishedAt == nil
 	}
-	return nil, (action.State == "READY" || action.State == "BLOCKED") && continuingEntry(doc.Stage)
+	// 已批准的改期沿用入职原执行，撤回、退回或待核时仍须核实执行未结束。
+	return nil, (action.State == "READY" || action.State == "BLOCKED") && action.FinishedAt == nil && (continuingEntry(doc.Stage) || ArrivalRecheckStage(doc.Stage))
 }

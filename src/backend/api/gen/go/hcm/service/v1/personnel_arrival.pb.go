@@ -810,6 +810,59 @@ func (x *PersonnelArrivalFact) GetReference() string {
 	return ""
 }
 
+// 本单现经办的站内提示只返回单号和通知时点。
+type PersonnelArrivalNoticeList struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`          // 入职原单
+	ChangedAt     []string               `protobuf:"bytes,2,rep,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"` // 最近一百次提示，按时点倒序
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PersonnelArrivalNoticeList) Reset() {
+	*x = PersonnelArrivalNoticeList{}
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PersonnelArrivalNoticeList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PersonnelArrivalNoticeList) ProtoMessage() {}
+
+func (x *PersonnelArrivalNoticeList) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_arrival_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PersonnelArrivalNoticeList.ProtoReflect.Descriptor instead.
+func (*PersonnelArrivalNoticeList) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PersonnelArrivalNoticeList) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *PersonnelArrivalNoticeList) GetChangedAt() []string {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return nil
+}
+
 var File_hcm_service_v1_personnel_arrival_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
@@ -899,7 +952,11 @@ const file_hcm_service_v1_personnel_arrival_proto_rawDesc = "" +
 	"\vrecorded_at\x18\n" +
 	" \x01(\tR\n" +
 	"recordedAt\x12\x1c\n" +
-	"\treference\x18\v \x01(\tR\treferenceB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\treference\x18\v \x01(\tR\treference\"T\n" +
+	"\x1aPersonnelArrivalNoticeList\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1d\n" +
+	"\n" +
+	"changed_at\x18\x02 \x03(\tR\tchangedAtB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_arrival_proto_rawDescOnce sync.Once
@@ -913,7 +970,7 @@ func file_hcm_service_v1_personnel_arrival_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_arrival_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_hcm_service_v1_personnel_arrival_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_hcm_service_v1_personnel_arrival_proto_goTypes = []any{
 	(*PersonnelArrivalReport)(nil),        // 0: hcm.service.v1.PersonnelArrivalReport
 	(*PersonnelArrivalReceipt)(nil),       // 1: hcm.service.v1.PersonnelArrivalReceipt
@@ -924,6 +981,7 @@ var file_hcm_service_v1_personnel_arrival_proto_goTypes = []any{
 	(*PersonnelArrivalDetailRequest)(nil), // 6: hcm.service.v1.PersonnelArrivalDetailRequest
 	(*PersonnelArrivalDetailReply)(nil),   // 7: hcm.service.v1.PersonnelArrivalDetailReply
 	(*PersonnelArrivalFact)(nil),          // 8: hcm.service.v1.PersonnelArrivalFact
+	(*PersonnelArrivalNoticeList)(nil),    // 9: hcm.service.v1.PersonnelArrivalNoticeList
 }
 var file_hcm_service_v1_personnel_arrival_proto_depIdxs = []int32{
 	8, // 0: hcm.service.v1.PersonnelArrivalDetailReply.facts:type_name -> hcm.service.v1.PersonnelArrivalFact
@@ -945,7 +1003,7 @@ func file_hcm_service_v1_personnel_arrival_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_arrival_proto_rawDesc), len(file_hcm_service_v1_personnel_arrival_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2076,6 +2076,12 @@ export type PersonnelArrivalFact = {
   result: string | undefined;
 };
 
+// 本单现经办的站内提示只返回单号和通知时点。
+export type PersonnelArrivalNoticeList = {
+  caseId: string | undefined;
+  changedAt: string[] | undefined;
+};
+
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 export type DailyRosterRequest = {
   day: string | undefined;
@@ -2897,6 +2903,74 @@ export type EntryReissueRequest = {
 // 只返回本次有权办理的新单号。旧资料、本人账号和内部回执不对外投影。
 export type EntryReissueReply = {
   newCaseId: string | undefined;
+};
+
+// 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
+// 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
+export type ReschedulePreviewRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
+export type ReschedulePreviewReply = {
+  action: string | undefined;
+  blocks: string[] | undefined;
+  extraFrom: string | undefined;
+  extraUntil: string | undefined;
+  missing: string[] | undefined;
+};
+
+// 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
+export type RescheduleSubmitRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 关联单号与新修订只返回给有权办理的人，回执按命令键回读。
+export type RescheduleSubmitReply = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
+// 回读按原单和请求号取本次改期结果，不返回其他关联单。
+export type RescheduleReadRequest = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
+export type RescheduleReadReply = {
+  blocks: string[] | undefined;
+  caseId: string | undefined;
+  day: string | undefined;
+  generation: string | undefined;
+  originalDay: string | undefined;
+  state: string | undefined;
+};
+
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+export type RescheduleExpiryRequest = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+export type RescheduleExpiryReply = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
 };
 
 // MyEntryViewQuery 只接受本人当前单据号。

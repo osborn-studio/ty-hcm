@@ -49,3 +49,10 @@ func (s *Platform) ReadPersonnelArrival(ctx context.Context, in *api.PersonnelAr
 		return w.ReadArrival(ctx, in)
 	})
 }
+
+// ArrivalNotices 仅向当前经办返回本单到岗核实提示。
+func (s *Platform) ArrivalNotices(ctx context.Context, in *api.PersonnelArrivalDetailRequest) (*api.PersonnelArrivalNoticeList, error) {
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelArrivalNoticeList, error) {
+		return w.ArrivalNotices(ctx, in)
+	})
+}

@@ -31,4 +31,8 @@ service PersonnelArrival {
   rpc ReadPersonnelArrival(hcm.service.v1.PersonnelArrivalDetailRequest) returns (hcm.service.v1.PersonnelArrivalDetailReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/detail" body: "*" };
   }
+  // 现经办按原单读取异议与对不上提示。
+  rpc ArrivalNotices(hcm.service.v1.PersonnelArrivalDetailRequest) returns (hcm.service.v1.PersonnelArrivalNoticeList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-arrival/notices" body: "*" };
+  }
 }

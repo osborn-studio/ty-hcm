@@ -38,7 +38,7 @@ func (t *approvalTicket) matchesDocketScope(d *ent.HcmPerDocket) bool {
 
 // docketKind 已登记的异动允许统一 MOVE 类别，仍由原修订区分异动、调动和支援步骤。
 func docketKind(form, kind string) bool {
-	return kind == strings.ToUpper(form) || form == "profile" && kind == "IDENTITY" || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
+	return kind == strings.ToUpper(form) || form == "entry" && kind == "ENTRY_DATE" || form == "profile" && kind == "IDENTITY" || kind == "MOVE" && (form == "term" || form == "transfer" || form == "secondment")
 }
 
 // docketSnapshot 仅冻结版本、稳定引用和授权依据摘要，不把新的明文抄入原件。
@@ -76,13 +76,21 @@ func (t *approvalTicket) prepareDocket(action string) error {
 			return err
 		}
 	}
-	if action == "APPROVE" {
+	return t.prepareDocketAction(d, action)
+}
+
+// prepareDocketAction 关联改期沿用原工号，其他批准仍核验号额。
+func (t *approvalTicket) prepareDocketAction(d *ent.HcmPerDocket, action string) error {
+	switch action {
+	case "APPROVE":
+		if t.dateChild() {
+			return t.recheckDateParent()
+		}
 		return t.approvalNumber()
+	case "SUBMIT":
+		return t.prepareDocketVersions(d)
 	}
-	if action != "SUBMIT" {
-		return nil
-	}
-	return t.prepareDocketVersions(d)
+	return nil
 }
 
 // prepareDocketVersions 送审前读取实际版本，门店恢复沿用公司版也有独立的门店版号。
@@ -103,7 +111,7 @@ func (t *approvalTicket) checkHandledEntry(d *ent.HcmPerDocket, action string) e
 	if err := t.approvalPeriods(d, action); err != nil {
 		return err
 	}
-	if action == "APPROVE" && t.row.FormKey == "entry" {
+	if action == "APPROVE" && t.row.FormKey == "entry" && !t.dateChild() {
 		return t.namesReady()
 	}
 	return nil

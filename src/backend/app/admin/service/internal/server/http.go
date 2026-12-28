@@ -86,6 +86,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelActivationHTTPServer(s, svc)
 		admin.RegisterPersonnelIssueHTTPServer(s, svc)
 		admin.RegisterPersonnelArrivalHTTPServer(s, svc)
+		admin.RegisterPersonnelRescheduleHTTPServer(s, svc)
 		admin.RegisterPersonnelFollowupHTTPServer(s, svc)
 		// 代录、逐项核验、当面核对和审批原件核看同样只在选账整合服务注册。
 		admin.RegisterPersonnelVerifyHTTPServer(s, svc)

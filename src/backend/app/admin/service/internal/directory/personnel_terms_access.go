@@ -60,6 +60,9 @@ func (t *approvalTicket) personnelTitle() string {
 
 // sourceKind 同雇佣的三条属性轴分别防重。
 func (t *approvalTicket) sourceKind() string {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return "ENTRY_DATE"
+	}
 	if t.body.History != nil {
 		return "HISTORY"
 	}

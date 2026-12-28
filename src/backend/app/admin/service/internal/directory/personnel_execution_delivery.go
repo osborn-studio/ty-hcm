@@ -11,10 +11,11 @@ import (
 
 // entryDelivery 仅来自已提交的本次新尝试，重放不能创建。
 type entryDelivery struct {
-	caseID    int64           // 原单
-	command   *ent.HcmCommand // 处置命令
-	state     flow.Execution  // 已登记尝试
-	processor EntryProcessor  // 原服务
+	auto      *dateContinuation // 本次批准明确绑定的原查验者
+	caseID    int64             // 原单
+	command   *ent.HcmCommand   // 处置命令
+	state     flow.Execution    // 已登记尝试
+	processor EntryProcessor    // 原服务
 }
 
 // deliverEntry 不在提交前发出。回执事务不明时，仍以已登记的待核状态响应。
@@ -38,7 +39,8 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 	if err != nil {
 		return nil, err
 	}
-	if t.current != d.state || !t.entryOperator("DISPATCH") {
+	t.auto = d.auto
+	if t.current != d.state || d.auto == nil && !t.entryOperator("DISPATCH") {
 		return nil, ErrConflict
 	}
 	t.processor = d.processor

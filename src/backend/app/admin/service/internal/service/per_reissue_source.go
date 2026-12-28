@@ -14,7 +14,6 @@ import (
 	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	l "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
-	h "go-wind-admin/app/admin/service/internal/data/ent/hcmperhandoff"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -77,7 +76,7 @@ func (r *reissueRepo) decision(ctx context.Context, tx *ent.Tx, f *ReissueScope,
 // arrival 真实未到不含实际日，同一天有异议或仍需核实时不得按未到处理。
 func (r *reissueRepo) arrival(ctx context.Context, tx *ent.Tx, f *ReissueScope, decision *ent.HcmPerDecision) error {
 	d := r.work.Doc
-	rows, err := tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo)).All(ctx)
+	rows, err := tx.HcmPerArrival.Query().Where(a.TenantID(d.TenantID), a.BookID(d.BookID), a.CaseID(d.CaseID)).Order(ent.Asc(a.FieldFactNo), ent.Asc(a.FieldID)).All(ctx)
 	if err != nil {
 		return err
 	}
@@ -107,14 +106,14 @@ func (r *reissueRepo) absence(f *ReissueScope, decision *ent.HcmPerDecision, row
 
 // actual 无法判清本次报到、已核日期和交接时拒绝重新发单。
 func (r *reissueRepo) actual(f *ReissueScope, rows []*ent.HcmPerArrival) error {
-	first := rows[0]
-	if first.Kind != "REPORT" || first.ActualDay == nil || first.RevisionID != r.work.Doc.RevisionID {
+	if err := r.visit.ReadVisits(rows, r.work.Doc.RevisionID); err != nil {
 		return roles.ErrConflict
 	}
-	for _, v := range rows[1:] {
-		if v.Kind != "INSPECT" || v.EpisodeKey != first.EpisodeKey || v.ActualDay == nil || !v.ActualDay.Equal(*first.ActualDay) {
-			return roles.ErrConflict
-		}
+	// 仅有核清的异议时无实到日，沿用终止单的原安排重填。
+	first := r.visit.Report
+	if first == nil {
+		f.Source.Fact.State = "ABSENT"
+		return nil
 	}
 	// 核查首次报到来源，后继亲验不能代替实际凭据。
 	src, err := arrivalSource(first.ProofRef, first.ID)
@@ -197,8 +196,13 @@ func (r *reissueRepo) followups(ctx context.Context, tx *ent.Tx, f *ReissueScope
 		return err
 	}
 	f.Unsettled = ids
-	f.Resolved, err = tx.HcmPerHandoff.Query().Where(h.TenantID(d.TenantID), h.BookID(d.BookID), h.RevisionID(d.RevisionID), h.Kind("ATTENDANCE"), h.State("CONFIRMED"), h.ReceiptRefNotNil()).Exist(ctx)
-	return err
+	// 尚未建立雇佣，以本次报到当天的出勤跟进和登记依据核实承接状态。
+	if err = r.visit.ReadAttendance(ctx, tx, d); err != nil {
+		return err
+	}
+	item := r.visit.Followup
+	f.Resolved = item.Status == "CLOSED" && item.ClosedAt != nil || item.Status == "ACCEPTED" && item.ClosedAt == nil
+	return nil
 }
 
 // noChanges 已终止不代表独立改期已结清，同根改动未办完时不得另发一单。

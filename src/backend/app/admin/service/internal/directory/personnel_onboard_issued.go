@@ -57,6 +57,9 @@ func (t *entryExecution) issuedProof(v perstore.EntryProof) perstore.EntryProof 
 	b, a := t.body, t.body.Data
 	v.Book, v.Source, v.Version, v.Segment = fmt.Sprint(t.row.BookID), b.Key, b.Version, b.Segment
 	v.Revision, v.Arrival, v.Service, v.Authority = fmt.Sprint(t.row.ID), a.GetArrivalDate(), "PER_ENTRY", "LOCAL"
+	if !t.amendedDue.IsZero() {
+		v.Arrival = t.registered.Instruction.EffectiveDay.Format(time.DateOnly)
+	}
 	v.Org, v.Position, v.Quota, v.Relation = v.Store, a.GetPositionKey(), a.GetQuotaKey(), a.GetRelation()
 	if check := t.registered.Inspection; check != nil {
 		v.Attendance, v.State = fmt.Sprint(check.ID), "ARRIVED"

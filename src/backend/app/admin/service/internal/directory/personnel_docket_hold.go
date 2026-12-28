@@ -17,6 +17,9 @@ func (t *approvalTicket) reserveDocket() error {
 		return nil
 	}
 	d := t.owners.docket
+	if d.Kind == "ENTRY_DATE" {
+		return nil
+	}
 	if d.Kind != "ENTRY" {
 		return t.reserveMove(d)
 	}
@@ -67,6 +70,10 @@ func (t *approvalTicket) releaseDocket(action, proof string) error {
 		return t.releaseHeld(action, proof)
 	}
 	d := t.pool.docket
+	// 改期沿用原入职在办，不另占也不释放原单限制。
+	if d.Kind == "ENTRY_DATE" {
+		return t.releaseHeld(action, proof)
+	}
 	// 入职直到正式生效或整单取消才归还在办，撤回时保留至新修订。
 	if d.Kind != "ENTRY" {
 		n, err := t.Tx.HcmPerExclusion.Update().Where(e.TenantID(d.TenantID), e.CaseID(d.CaseID), e.RevisionID(d.RevisionID),
@@ -83,7 +90,7 @@ func (t *approvalTicket) releaseDocket(action, proof string) error {
 
 // docketParticipation 首次办理和自动开稿的 HANDLER 由 recordDocket 按经办代次核准，另存实际送审人。
 func (t *approvalTicket) docketParticipation(c *ent.HcmCommand) error {
-	if t.pool == nil || c.ActionCode != "PER_SUBMIT" {
+	if t.pool == nil || c.ActionCode != "PER_SUBMIT" && c.ActionCode != "PER_RESCHEDULE" {
 		return t.poolEvidence(c)
 	}
 	return t.participate(c.ID, "SUBMITTER", nil)

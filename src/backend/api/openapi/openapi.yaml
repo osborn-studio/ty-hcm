@@ -479,6 +479,31 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-arrival/notices:
+        post:
+            tags:
+                - PersonnelArrival
+            description: 现经办按原单读取异议与对不上提示。
+            operationId: PersonnelArrival_ArrivalNotices
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelArrivalDetailRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelArrivalNoticeList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel-arrival/objection:
         post:
             tags:
@@ -1635,6 +1660,102 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/EntryReissueReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-reschedule/expiry:
+        post:
+            tags:
+                - PersonnelReschedule
+            operationId: PersonnelReschedule_RecheckRescheduleExpiry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RescheduleExpiryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RescheduleExpiryReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-reschedule/preview:
+        post:
+            tags:
+                - PersonnelReschedule
+            operationId: PersonnelReschedule_PreviewReschedule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ReschedulePreviewRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ReschedulePreviewReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-reschedule/read:
+        post:
+            tags:
+                - PersonnelReschedule
+            operationId: PersonnelReschedule_ReadReschedule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RescheduleReadRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RescheduleReadReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-reschedule/submit:
+        post:
+            tags:
+                - PersonnelReschedule
+            operationId: PersonnelReschedule_SubmitReschedule
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RescheduleSubmitRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RescheduleSubmitReply'
                 default:
                     description: Default error response
                     content:
@@ -7343,6 +7464,16 @@ components:
                 requestId:
                     type: string
             description: 只收到消息先记来源待核，不产生实到、不占用号额和席位。
+        PersonnelArrivalNoticeList:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                changedAt:
+                    type: array
+                    items:
+                        type: string
+            description: 本单现经办的站内提示只返回单号和通知时点。
         PersonnelArrivalObjection:
             type: object
             properties:
@@ -9028,6 +9159,116 @@ components:
                     type: string
                 grant_type:
                     type: string
+        RescheduleExpiryReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                day:
+                    type: string
+                conclusion:
+                    type: string
+            description: 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+        RescheduleExpiryRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                day:
+                    type: string
+                conclusion:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+            description: |-
+                证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+                 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+        ReschedulePreviewReply:
+            type: object
+            properties:
+                action:
+                    type: string
+                blocks:
+                    type: array
+                    items:
+                        type: string
+                missing:
+                    type: array
+                    items:
+                        type: string
+                extraFrom:
+                    type: string
+                extraUntil:
+                    type: string
+            description: 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
+        ReschedulePreviewRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                day:
+                    type: string
+                requestId:
+                    type: string
+            description: |-
+                入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
+                 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
+        RescheduleReadReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                caseId:
+                    type: string
+                day:
+                    type: string
+                originalDay:
+                    type: string
+                generation:
+                    type: string
+                blocks:
+                    type: array
+                    items:
+                        type: string
+            description: 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
+        RescheduleReadRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                requestId:
+                    type: string
+            description: 回读按原单和请求号取本次改期结果，不返回其他关联单。
+        RescheduleSubmitReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                state:
+                    type: string
+            description: 关联单号与新修订只返回给有权办理的人，回执按命令键回读。
+        RescheduleSubmitRequest:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                day:
+                    type: string
+                reason:
+                    type: string
+                requestId:
+                    type: string
+            description: 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
         Role:
             type: object
             properties:
@@ -9883,6 +10124,10 @@ tags:
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue
       description: 已选账的本店人事经办从取消单发起独立的新入职登记。
+    - name: PersonnelReschedule
+      description: |-
+        已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
+         审批、退回和撤回仍走现有审批入口，本服务不另造审批。
     - name: PersonnelSelf
       description: 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
     - name: PersonnelStewards

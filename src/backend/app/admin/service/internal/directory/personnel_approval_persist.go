@@ -9,9 +9,28 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
+	"go-wind-admin/app/admin/service/internal/flow"
 	// 使用已经核验的版本和审批迁移结果。
 	"go-wind-admin/app/admin/service/internal/per"
 )
+
+// submitLocked 在调用方已取得企业锁和单据锁后完成原送审写入及回执。
+func (t *approvalTicket) submitLocked(move per.ApprovalMove, q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	return t.commitLocked(move, q, req)
+}
+
+// commitLocked 共用预览校验和落库顺序，不让其他审批动作产生第二份实现。
+func (t *approvalTicket) commitLocked(move per.ApprovalMove, q *api.PersonnelApprovalAction, req flow.Request) (*api.PersonnelApprovalReceipt, error) {
+	// 预览后的权限、路由、版本和原件变化一律失效。
+	if t.proof != q.Proof {
+		return nil, ErrConflict
+	}
+	before := t.Value.Version
+	if err := t.persistMove(move, q); err != nil {
+		return nil, err
+	}
+	return t.finishApproval(req, before)
+}
 
 // persistMove 先推进原单条件版本，再保存本修订及其副作用。
 func (t *approvalTicket) persistMove(move per.ApprovalMove, q *api.PersonnelApprovalAction) error {
@@ -74,8 +93,11 @@ func (t *approvalTicket) submitSource(move per.ApprovalMove) error {
 // releaseSource 撤回和退回同时释放来源与名额。
 func (t *approvalTicket) releaseSource(q *api.PersonnelApprovalAction) error {
 	// 先关闭来源占用再归还原单，保持同一锁内顺序。
-	if err := t.closeClaim("RELEASED"); err != nil {
-		return err
+	// 改期只退新增日期的预留，不关闭原单来源。
+	if !t.dateChild() {
+		if err := t.closeClaim("RELEASED"); err != nil {
+			return err
+		}
 	}
 	return t.releaseDocket(q.Action, orgDigest(q))
 }

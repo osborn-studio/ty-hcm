@@ -3828,6 +3828,10 @@ export interface PersonnelArrival {
   ReadPersonnelArrival(
     request: hcmservicev1_PersonnelArrivalDetailRequest,
   ): Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+  // 现经办按原单读取异议与对不上提示。
+  ArrivalNotices(
+    request: hcmservicev1_PersonnelArrivalDetailRequest,
+  ): Promise<hcmservicev1_PersonnelArrivalNoticeList>;
 }
 
 export function createPersonnelArrivalClient(
@@ -3881,6 +3885,14 @@ export function createPersonnelArrivalClient(
         service: 'PersonnelArrival',
         method: 'ReadPersonnelArrival',
       }) as Promise<hcmservicev1_PersonnelArrivalDetailReply>;
+    },
+    ArrivalNotices(request) {
+      const path = `/admin/v1/enterprise-personnel-arrival/notices`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelArrival',
+        method: 'ArrivalNotices',
+      }) as Promise<hcmservicev1_PersonnelArrivalNoticeList>;
     },
   };
 }
@@ -3975,6 +3987,12 @@ export type hcmservicev1_PersonnelArrivalFact = {
   reference: string | undefined;
   reportedDay: string | undefined;
   result: string | undefined;
+};
+
+// 本单现经办的站内提示只返回单号和通知时点。
+export type hcmservicev1_PersonnelArrivalNoticeList = {
+  caseId: string | undefined;
+  changedAt: string[] | undefined;
 };
 
 // 正式日名册依据每日有效关系按人归并。
@@ -5376,6 +5394,129 @@ export type hcmservicev1_EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
+// 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
+// 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
+export interface PersonnelReschedule {
+  PreviewReschedule(
+    request: hcmservicev1_ReschedulePreviewRequest,
+  ): Promise<hcmservicev1_ReschedulePreviewReply>;
+  SubmitReschedule(
+    request: hcmservicev1_RescheduleSubmitRequest,
+  ): Promise<hcmservicev1_RescheduleSubmitReply>;
+  ReadReschedule(
+    request: hcmservicev1_RescheduleReadRequest,
+  ): Promise<hcmservicev1_RescheduleReadReply>;
+  RecheckRescheduleExpiry(
+    request: hcmservicev1_RescheduleExpiryRequest,
+  ): Promise<hcmservicev1_RescheduleExpiryReply>;
+}
+
+export function createPersonnelRescheduleClient(
+  transport: ClientTransport,
+): PersonnelReschedule {
+  return {
+    PreviewReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/preview`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'PreviewReschedule',
+      }) as Promise<hcmservicev1_ReschedulePreviewReply>;
+    },
+    SubmitReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'SubmitReschedule',
+      }) as Promise<hcmservicev1_RescheduleSubmitReply>;
+    },
+    ReadReschedule(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'ReadReschedule',
+      }) as Promise<hcmservicev1_RescheduleReadReply>;
+    },
+    RecheckRescheduleExpiry(request) {
+      const path = `/admin/v1/enterprise-personnel-reschedule/expiry`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReschedule',
+        method: 'RecheckRescheduleExpiry',
+      }) as Promise<hcmservicev1_RescheduleExpiryReply>;
+    },
+  };
+}
+// 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
+// 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
+export type hcmservicev1_ReschedulePreviewRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
+export type hcmservicev1_ReschedulePreviewReply = {
+  action: string | undefined;
+  blocks: string[] | undefined;
+  extraFrom: string | undefined;
+  extraUntil: string | undefined;
+  missing: string[] | undefined;
+};
+
+// 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
+export type hcmservicev1_RescheduleSubmitRequest = {
+  caseId: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 关联单号与新修订只返回给有权办理的人，回执按命令键回读。
+export type hcmservicev1_RescheduleSubmitReply = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+  state: string | undefined;
+};
+
+// 回读按原单和请求号取本次改期结果，不返回其他关联单。
+export type hcmservicev1_RescheduleReadRequest = {
+  caseId: string | undefined;
+  requestId: string | undefined;
+};
+
+// 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
+export type hcmservicev1_RescheduleReadReply = {
+  blocks: string[] | undefined;
+  caseId: string | undefined;
+  day: string | undefined;
+  generation: string | undefined;
+  originalDay: string | undefined;
+  state: string | undefined;
+};
+
+// 证件有效期只存结论，不存到期日；重核单独一个动作，由有权核验的 HR 看原件后给出。
+// 服务端把结论绑定原单已批修订、证件照片版本、新日期、核验人和本次查看凭据，换照片或换日期即作废。
+export type hcmservicev1_RescheduleExpiryRequest = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只回本次结论，证据引用留在服务端，页面不能拿它替代下一次查找。
+export type hcmservicev1_RescheduleExpiryReply = {
+  caseId: string | undefined;
+  conclusion: string | undefined;
+  day: string | undefined;
+};
+
 // 本人专用入口只使用独立登录会话和逐单纯文本单号，不复用人事选账与角色。
 export interface PersonnelSelf {
   ReadMyEntry(
@@ -5885,6 +6026,7 @@ export class ApiClient {
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
+  private _personnelReschedule?: PersonnelReschedule;
   private _personnelSelf?: PersonnelSelf;
   private _personnelStewards?: PersonnelStewards;
   private _personnelVerify?: PersonnelVerify;
@@ -5981,6 +6123,10 @@ export class ApiClient {
 
   get personnelReissue(): PersonnelReissue {
     return this._personnelReissue ??= createPersonnelReissueClient(this._transport);
+  }
+
+  get personnelReschedule(): PersonnelReschedule {
+    return this._personnelReschedule ??= createPersonnelRescheduleClient(this._transport);
   }
 
   get personnelSelf(): PersonnelSelf {

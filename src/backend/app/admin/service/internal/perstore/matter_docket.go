@@ -131,8 +131,9 @@ func matterStage(d *ent.HcmPerDocket) string {
 			return "PENDING"
 		}
 		return "DRAFT"
-	// 待到岗已经批准，审批中和执行结果待核分别保留其办理限制。
-	case "ARRIVAL":
+	// 待到岗和改期各阶段都属于已批准的原入职，不重新占在办。
+	case "ARRIVAL", "ARRIVAL_PLAN", "DATE_APPROVING", "DATE_PENDING", "DATE_BLOCKED", "DATE_APPROVED",
+		"DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
 		return "APPROVED"
 	case "APPROVING":
 		return "PENDING"

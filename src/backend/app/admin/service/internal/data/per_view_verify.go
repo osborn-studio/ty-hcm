@@ -102,3 +102,13 @@ func EntryMaterialNote(doc *ent.HcmPerDocket, item string) bool {
 	}
 	return item == "materials" || item == "registration"
 }
+
+// ArrivalRecheckStage 待到岗及日期改动阶段开放证件查看，只服务改期有效期重核。
+func ArrivalRecheckStage(stage string) bool {
+	switch stage {
+	case "ARRIVAL", "ARRIVAL_PLAN", "DATE_APPROVING", "DATE_PENDING", "DATE_BLOCKED", "DATE_APPROVED",
+		"DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
+		return true
+	}
+	return false
+}

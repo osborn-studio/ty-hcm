@@ -47,6 +47,11 @@ var allowedActions = map[string]struct{}{
 	// 当面激活的三个入口只记录固定方法名。
 	"IssueActivation": {}, "ConsumeActivation": {}, "ReadActivationResult": {},
 	// 到岗、亲验与消息待核各自独立动作，不记录证件或来源正文。
+	"ArrivalNotices":                  {},
+	"PreviewReschedule":               {},
+	"SubmitReschedule":                {},
+	"ReadReschedule":                  {},
+	"RecheckRescheduleExpiry":         {},
 	"ReportPersonnelArrival":          {},
 	"InspectPersonnelArrival":         {},
 	"RecordPersonnelArrivalMessage":   {},

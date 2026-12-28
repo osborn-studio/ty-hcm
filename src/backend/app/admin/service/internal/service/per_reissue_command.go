@@ -42,9 +42,10 @@ func (s *Platform) reissue(ctx context.Context, tx *ent.Tx, w *directory.Reissue
 
 // reissueRepo 只活在同一次命令事务，旧单及权限已由审批域锁定。
 type reissueRepo struct {
-	work      *directory.ReissueWork // 当前授权
-	issue     data.EntryIssue        // 受理登记
-	materials data.ReissueMaterials  // 本轮合法资料
+	visit     directory.EntryStopFacts // 原单已核报到和原出勤跟进
+	work      *directory.ReissueWork   // 当前授权
+	issue     data.EntryIssue          // 受理登记
+	materials data.ReissueMaterials    // 本轮合法资料
 }
 
 // LockReissue 先比对结束版，已关联时只核两单范围，不再重算过期旧照片或占号。

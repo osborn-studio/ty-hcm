@@ -205,7 +205,7 @@
 
 ### 756044 第 6 批 · 报到、亲验与仅有消息（0042，未正式验收）
 
-[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。六条 POST 均只接受 JSON 正文；编号、版本、原消息号必须为规范十进制字符串，缺失或非规范写法返回 400。报到与消息的 `sourceRef` 只作“门店记录编号”文字说明（非空、无控制字符，最多 500 字），不解析为数字、不作证据或来源判重；各事实的 `proof_ref`/回读 `reference` 均由服务端按原单、门店、登记人、服务端时间与受理命令生成受控引用（`arr:...`）。说明文字另记在对应事实事件的 `storeRecord` 字段，不进入受控引用。
+[到岗消息与绑定](../../../src/backend/api/protos/hcm/service/v1/personnel_arrival.proto) 与 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_arrival.proto) 独立声明 PersonnelArrival。七条 POST 均只接受 JSON 正文；编号、版本、原消息号必须为规范十进制字符串，缺失或非规范写法返回 400。报到与消息的 `sourceRef` 只作“门店记录编号”文字说明（非空、无控制字符，最多 500 字），不解析为数字、不作证据或来源判重；各事实的 `proof_ref`/回读 `reference` 均由服务端按原单、门店、登记人、服务端时间与受理命令生成受控引用（`arr:...`）。说明文字另记在对应事实事件的 `storeRecord` 字段，不进入受控引用。
 
 | 路径 | 用途 | 回执 |
 | --- | --- | --- |
@@ -213,11 +213,13 @@
 | `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；见到本人和原件且 `match=true` 记亲验；`personSeen`、`originalSeen` 任一为 false 或 `match=false` 均按对不上处理，须写明 `reason` 并登记 `MISMATCH` 异议（缺 `reason` 返回 400） | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
 | `/admin/v1/enterprise-personnel-arrival/message` | 多条消息来源并存待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`、`reportedDay`；不生成实际到岗日、人员、雇佣、工号、号额或待办 |
 | `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
-| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留 |
+| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留。核实属实仍挡未入职，属实异议仍挡确认到岗，独立终止须另核受阻、处置权和出勤交接 |
+| `/admin/v1/enterprise-personnel-arrival/notices` | 按 `caseId` 查询当前经办绑定收到的到岗异议提示，非现经办或失权返回 403 | 仅 `caseId` 和最近 100 条提示的 `changedAt[]`，UTC 倒序，无说明原文 |
 | `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
 
 - 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
-- 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；已有正式报到加亲自查验的消息视为已核实，不再重复追加。
+- 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；亲验覆盖此前登记的消息和后来补报的同日消息，不再重复追加。亲验后新收到且所指日不同的消息，须先核实才能确认到岗或独立终止。
+- 资料异议核实属实后，按第 14 条独立终止，再由本店有权限的 HR 调用 `POST /admin/v1/enterprise-personnel-reissue/reopen` 按原内容重新填写。有实到时按原报到日复核期间锁及当日出勤跟进，待核时返回 409。新单须重新核验和审批，原单保持已取消。
 - 存在未核实消息时不能确认未入职，也不能独立终止；核实为失效后可按真实未到办理，核实为属实（或已有正式报到亲验）则按已到事实处理，不能按未到关闭。
 - 查验对不上和本人异议使用独立 `MISMATCH`/`OBJECTION` 事实，不改写报到、亲验或计划，单据仍在 ARRIVAL；说明按 `DECISION_REASON` 密封保存，回读时仅在具备读取凭证的解封。通知按现有系统内提醒 `HcmEvent` 写法写入 `PER_ARRIVAL_NOTICE` 事件（按当前经办成员和绑定生成 `arrivalNotice:` 对象键，正文不携带原因和资料），不创建对外发送投递。未核清或已核清属实的异议阻断首次到岗确认；只有明确核实失效后才放行，且之后仍须满足原报到/亲验规则。
 - 已有实到时不能再报第二条；亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
