@@ -47,7 +47,7 @@ func TestPER0028ApprovalNameReissueHTTP(t *testing.T) {
 	v := x.fill0037(t, d)
 	verifyPhotoFields28(t, v)
 	require.Equal(t, 1, decideNextName28(t, x))
-	old := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.State("PASSED")).OnlyX(x.ctx)
+	old := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME"), hcmperreview.State("PASSED")).OnlyX(x.ctx)
 	// 新增同名员工后旧结论即失效、保留证据并升代重派，未核清不能送审。
 	employSameName28(t, x, "同名核对员工")
 	require.Equal(t, "INVALID", x.db.Client.HcmPerReview.GetX(x.ctx, old.ID).State)

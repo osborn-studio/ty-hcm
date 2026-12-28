@@ -3,7 +3,10 @@ package server_test
 
 import (
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -127,4 +130,24 @@ func verifyEntryArchive28(t *testing.T, x *formal0037, task *api.NameTask) {
 	rosterDecision60(t, x, task, 409)
 	reopened := nameTask28(t, x.checker, task.ReviewId)
 	rosterDecision60(t, x, reopened, 200)
+}
+
+// TestPER0028CopyExpiryHTTP 已派发的副本不能延长候选原证件的读取期限。
+func TestPER0028CopyExpiryHTTP(t *testing.T) {
+	x := startNameFormal0037(t)
+	a := formalApplicant0037{Name: "同名原档截止"}
+	job := x.employ0037(t, a)
+	x.prepareApplicant0037(t, a)
+	x.fill0037(t, x.register0037(t))
+	task := openSingleNameTask28(t, x)
+	require.Equal(t, job.PersonID, task.CandidateId)
+	// 核对任务和副本仍在，原档先到期。
+	old := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.PersonID(job.PersonID), hcmperdocket.Kind("ENTRY")).OnlyX(x.ctx)
+	files, err := data.DocketOriginals(old)
+	require.NoError(t, err)
+	require.Len(t, files.Files, 1)
+	use := x.db.Client.HcmPerRetention.Query().Where(hcmperretention.SecretID(files.Files[0].Secret)).OnlyX(x.ctx)
+	x.db.Client.HcmPerRetention.UpdateOne(use).SetUseUntil(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+	out := x.checker.call(t, nameTaskPath, object{"reviewId": fmt.Sprint(task.ReviewId)}, 503)
+	require.NotContains(t, out, "originals")
 }

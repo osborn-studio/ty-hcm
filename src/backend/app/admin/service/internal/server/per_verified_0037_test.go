@@ -66,8 +66,16 @@ func (v *intake0035) verifyRest0037(t *testing.T) {
 	t.Helper()
 	var form data.FormContent
 	ensure(t, json.Unmarshal(v.d.Form, &form))
+	// 分拍两面会连续更新整件字段，核验采用当前字段代次。
+	generation := max(int32(form.Fields["identity.photo"].Edition), 1)
+	// 上一核验会刷新办理版本。整件核验在同一版本下逐页确认展示。
+	for i, file := range form.Originals.Files {
+		if i > 0 {
+			viewKeyForAsset36(t, v.originals21, file.ID, file.Edition)
+		}
+	}
 	for _, file := range form.Originals.Files {
-		itemView36{t: t, v: v, item: "identity.photo", generation: 1, asset: file.ID, edition: file.Edition, explanation: "已人工核查合成原件"}.run()
+		itemView36{t: t, v: v, item: "identity.photo", generation: generation, asset: file.ID, edition: file.Edition, explanation: "已人工核查合成原件"}.run()
 		break
 	}
 	if form.Card.ID > 0 {
