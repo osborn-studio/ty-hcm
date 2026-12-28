@@ -111,17 +111,10 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 	if r.Keys == nil || in.Command <= 0 || in.Docket == nil {
 		return nil
 	}
-	// 无合格核对人挂起的当前组在补上来源后允许按新提交重派。
-	retry, err := r.blockedNames(ctx, tx, in.Docket)
-	if err != nil {
+	// 受阻组补上来源后可重派，其余同代重复提交只回读已留证据。
+	retry, skip, err := r.settlePlan(ctx, tx, in.Docket)
+	if err != nil || skip {
 		return err
-	}
-	if !retry {
-		// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
-		done, err := r.namesRecorded(ctx, tx, in.Docket)
-		if err != nil || done {
-			return err
-		}
 	}
 	// 本人未填姓名或证件时本来就没有可查依据，不能把读取失败也当作无事。
 	q, ok, err := r.entryNameQuery(ctx, tx, in.Docket)
@@ -132,6 +125,17 @@ func (r SecretRepo) SettleNames(ctx context.Context, tx *ent.Tx, in nameSubmit) 
 		return r.retryMatches(ctx, tx, in, q)
 	}
 	return r.settleMatches(ctx, tx, in, q)
+}
+
+// settlePlan 先判断当前组是否受阻可重派，再检查同代证据是否已存在。
+func (r SecretRepo) settlePlan(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (bool, bool, error) {
+	retry, err := r.blockedNames(ctx, tx, d)
+	if err != nil || retry {
+		return retry, retry, err
+	}
+	// 同代重复提交只留一份证据，并发由事件唯一索引兜底。
+	done, err := r.namesRecorded(ctx, tx, d)
+	return false, done, err
 }
 
 // blockedNames 只把当前代全为 BLOCKED 且没有任务池的组视为可重派受阻。
@@ -172,19 +176,32 @@ func (r SecretRepo) retryMatches(ctx context.Context, tx *ent.Tx, in nameSubmit,
 		return err
 	}
 	in.Docket = next
-	if m.State == "CONFLICT" {
+	return r.resumeRetry(ctx, tx, in, retryState{match: m, hit: hit})
+}
+
+// retryState 一次受阻重查得到的判定和整组候选。
+type retryState struct {
+	match EntryNameMatch // 当前判定
+	hit   nameHit        // 当前候选全集
+}
+
+// resumeRetry 按新的组代重新冻结摘要、写核对行并留当前代证据。
+func (r SecretRepo) resumeRetry(ctx context.Context, tx *ent.Tx, in nameSubmit, st retryState) error {
+	if st.match.State == "CONFLICT" {
 		return nil
 	}
-	if m.State != "CANDIDATES" || len(m.People) == 0 {
-		return r.firstNames(ctx, tx, in, m)
+	if st.match.State != "CANDIDATES" || len(st.match.People) == 0 {
+		return r.firstNames(ctx, tx, in, st.match)
 	}
-	if w, err = r.newDispatch(ctx, tx, in, hit); err != nil {
+	// 候选重新以新代冻结，旧候选摘要不能沿用。
+	w, err := r.newDispatch(ctx, tx, in, st.hit)
+	if err != nil {
 		return err
 	}
 	if err = w.write(); err != nil {
 		return err
 	}
-	return r.firstNames(ctx, tx, in, m)
+	return r.firstNames(ctx, tx, in, st.match)
 }
 
 // expireBlocked 只核销已挂起的当前代组并关闭遗留池，不删除原记录。
@@ -302,6 +319,7 @@ func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.Hc
 	if tx == nil || r.Keys == nil || d == nil {
 		return EntryNameMatch{}, false, nil
 	}
+	// 只读取已密封且姓名、证件两项齐全的原单。
 	form, err := decodeForm(d)
 	if err != nil {
 		return EntryNameMatch{}, false, nil
@@ -309,10 +327,12 @@ func (r SecretRepo) EntryNameMatchFor(ctx context.Context, tx *ent.Tx, d *ent.Hc
 	if form.Content.Fields["name"].Ref <= 0 || form.Content.Fields["identity.number"].Ref <= 0 {
 		return EntryNameMatch{}, false, nil
 	}
+	// 有密封依据时读取失败必须上抛，不能当作没有同名。
 	q, err := r.EntryIdentifier(ctx, tx, d)
 	if err != nil {
 		return EntryNameMatch{}, true, err
 	}
+	// 同一次判定与审批查重共用锁定结果。
 	m, err := EntryMatches(ctx, tx, q)
 	return m, true, err
 }

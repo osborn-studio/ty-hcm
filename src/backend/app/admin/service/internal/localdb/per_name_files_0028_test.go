@@ -27,6 +27,7 @@ func TestPER0028NameFiles(t *testing.T) {
 	require.NoError(t, err)
 	fresh, err := data.DocketOriginals(f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx))
 	require.NoError(t, err)
+	// 新证在前，候选独立副本另列且不与其他候选混用。
 	require.Len(t, files, len(fresh.Files)+1)
 	require.Equal(t, id, files[len(files)-1].ID)
 	// 清单不是展示，不得写授准、返回和核看日志。

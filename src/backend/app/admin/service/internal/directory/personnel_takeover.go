@@ -250,16 +250,30 @@ func (t *approvalTicket) nameScope(op *perstore.Takeover, handler flow.Actor) ([
 // latestNames 自填来源按本单密封资料重建，其他来源仍读核准目录。
 func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
 	op.InProgress = CandidateDockets(t.ctx, t.Tx, t.row.TenantID)
-	if m, ok, err := t.entryMatch(op); err != nil {
+	m, ok, err := t.entryMatch(op)
+	if err != nil {
 		return nil, err
-	} else if ok {
-		h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: op.Docket.BasisDigest, Version: t.row.Version}
-		return m.People, op.RebuildDirectNames(t.ctx, t.Tx, h)
 	}
+	// 有密封姓名证件的自填来源不套外部核准目录。
+	if ok {
+		return t.rebuildDirectNames(op, m)
+	}
+	return t.approvedNames(op)
+}
+
+// rebuildDirectNames 按本单已核姓名证件重建整组候选。
+func (t *approvalTicket) rebuildDirectNames(op *perstore.Takeover, m data.EntryNameMatch) ([]*ent.HcmPerPerson, error) {
+	h := perstore.FirstMatch{Outcome: m.State, People: m.People, Source: op.Docket.BasisDigest, Version: t.row.Version}
+	return m.People, op.RebuildDirectNames(t.ctx, t.Tx, h)
+}
+
+// approvedNames 按当前业务日、门店和执行回执确认在办登记。
+func (t *approvalTicket) approvedNames(op *perstore.Takeover) ([]*ent.HcmPerPerson, error) {
 	version, err := per.RecordID(t.body.Version)
 	if err != nil {
 		return nil, ErrConflict
 	}
+	// 业务日按门店时区解释后再定位核准目录。
 	date, err := orgclock.Day(t.Now, t.team.Book.TimeZone)
 	if err != nil {
 		return nil, err
@@ -268,7 +282,6 @@ func (t *approvalTicket) latestNames(op *perstore.Takeover) ([]*ent.HcmPerPerson
 	if err != nil {
 		return nil, err
 	}
-	// 各类命中均按同一当前版和执行回执确认哪些登记仍在办。
 	q := perstore.Lookup{Tenant: t.row.TenantID, Book: t.row.BookID, Day: day, Store: t.body.Store, Key: t.body.Key, Version: version}
 	return op.RebuildNames(t.ctx, t.Tx, q, t.body.Digest)
 }
@@ -304,7 +317,7 @@ func (t *approvalTicket) nameCopyHook(d *ent.HcmPerDocket) func(context.Context,
 		return nil
 	}
 	return func(ctx context.Context, tx *ent.Tx, cmd *ent.HcmCommand, rows []*ent.HcmPerReview) error {
-		return store.CopyNameOriginals(ctx, tx, cmd, d, rows)
+		return store.CopyNameOriginals(ctx, tx, data.NameCopyInput{Cmd: cmd, Docket: d, Rows: rows})
 	}
 }
 

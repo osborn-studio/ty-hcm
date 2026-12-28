@@ -78,10 +78,12 @@ func (b *nameCopyBatch) lockSources(ctx context.Context, tx *ent.Tx, tenant int6
 	if len(assetIDs) == 0 {
 		return nil
 	}
+	// 先锁仍有效的资产行，再锁密文与用途份额。
 	assets, err := tx.HcmPerAsset.Query().Where(a.TenantID(tenant), a.IDIn(assetIDs...), a.SupersededAtIsNil()).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}
+	// 密文或用途不可用时本批不能复制，逐候选回退为缺件状态。
 	secrets, uses, err := lockNameSecrets(ctx, tx, tenant, secretIDs)
 	if err != nil {
 		return err
@@ -137,24 +139,35 @@ func (b *nameCopyBatch) sourceUse(doc *ent.HcmPerDocket, file per.Original) *ent
 	return nil
 }
 
+// nameCopyRun 单个候选副本复制的目标、人员和命令定位。
+type nameCopyRun struct {
+	repo    SecretRepo        // 资料仓储
+	target  *ent.HcmPerDocket // 目标原单
+	person  *ent.HcmPerPerson // 候选人员
+	review  int64             // 核对行
+	command int64             // 命令
+}
+
 // copy 复制前逐项复核人员、单号、密文和原件对应关系。
-func (b *nameCopyBatch) copy(ctx context.Context, tx *ent.Tx, r SecretRepo, target *ent.HcmPerDocket, person *ent.HcmPerPerson, review, command int64) error {
-	if !b.has(person.ID) || target == nil || person == nil {
+func (b *nameCopyBatch) copy(ctx context.Context, tx *ent.Tx, in nameCopyRun) error {
+	if !b.has(in.person.ID) || in.target == nil || in.person == nil {
 		return roles.ErrConflict
 	}
-	file, doc := b.files[person.ID], b.docs[person.ID]
+	// 原件、密文、人员、原单和用途必须仍一一对应。
+	file, doc := b.files[in.person.ID], b.docs[in.person.ID]
 	asset, secret := b.assets[file.ID], b.secrets[file.Secret]
-	if asset.SecretID != secret.ID || doc.PersonID == nil || *doc.PersonID != person.ID || secret.CaseID == nil || *secret.CaseID != doc.CaseID ||
+	if asset.SecretID != secret.ID || doc.PersonID == nil || *doc.PersonID != in.person.ID || secret.CaseID == nil || *secret.CaseID != doc.CaseID ||
 		secret.UID != file.UID || asset.Category != file.Category {
 		return roles.ErrConflict
 	}
-	plain, err := r.Keys.verify(secret)
+	plain, err := in.repo.Keys.verify(secret)
 	defer clear(plain)
 	if err != nil {
 		return err
 	}
-	return b.saveCopy(ctx, tx, r, nameCopyInput{target: target, person: person, doc: doc, asset: asset, file: file,
-		plain: plain, review: review, command: command})
+	// 解密后只为本次候选和核对行保存一份独立副本。
+	return b.saveCopy(ctx, tx, in.repo, nameCopyInput{target: in.target, person: in.person, doc: doc, asset: asset, file: file,
+		plain: plain, review: in.review, command: in.command})
 }
 
 // nameCopyInput 一次复制只携带本任务必需的服务端定位。

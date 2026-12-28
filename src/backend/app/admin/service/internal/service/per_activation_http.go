@@ -227,6 +227,7 @@ func (s *Platform) consumeNew(ctx context.Context, tx *ent.Tx, req *api.Activati
 	if err != nil {
 		return nil, err
 	}
+	// 命令与结果同事务记录，再执行本人设密。
 	cmd, err := activationRecord(ctx, tx, q)
 	if err != nil {
 		return nil, err

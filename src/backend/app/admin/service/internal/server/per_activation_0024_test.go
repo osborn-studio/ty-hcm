@@ -42,15 +42,33 @@ func pendingActivation24(t *testing.T, f *fixture, login string) uint32 {
 	book := client.HcmBook.Query().OnlyX(ctx)
 	owner := activationOwner24(t, f)
 	// 原单与当前修订互相引用，必须同事务提交后才能通过延迟外键。
+	c := activationCase24(t, client, int64(tenant.ID), book.ID, owner, login)
+	registerActivation24(t, client, int64(tenant.ID), book.ID, c, owner, login)
+	row := client.HcmPerEntryAccess.Query().Where().Order(ent.Desc("id")).FirstX(ctx)
+	return uint32(row.UserID)
+}
+
+// activationCase24 同事务建立原单和首修订。
+func activationCase24(t *testing.T, client *ent.Client, tenant, book int64, owner activationOwner, login string) *ent.HcmCase {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
 	setup, err := client.Tx(ctx)
 	ensure(t, err)
-	c := setup.HcmCase.Create().SetTenantID(int64(tenant.ID)).SetBookID(book.ID).SetBusinessCode("PER").
+	c := setup.HcmCase.Create().SetTenantID(tenant).SetBookID(book).SetBusinessCode("PER").
 		SetObjectKey("case-" + login).SetCompanyKey("co24").SetCurrentNo(1).SaveX(ctx)
-	setup.HcmRevision.Create().SetTenantID(int64(tenant.ID)).SetBookID(book.ID).SetCaseID(c.ID).SetRevisionNo(1).
+	// 首修订只填最小经办身份，供激活登记关联。
+	setup.HcmRevision.Create().SetTenantID(tenant).SetBookID(book).SetCaseID(c.ID).SetRevisionNo(1).
 		SetOwnerMemberID(int64(owner.member)).SetOwnerBindingID(owner.binding).SetBusinessDate(time.Now()).
 		SetFormKey("entry").SetFormVersion("1").SetPayload([]byte("{}")).SaveX(ctx)
 	ensure(t, setup.Commit())
-	in := data.EntryRegistration{Tenant: uint32(tenant.ID), Book: book.ID, Case: c.ID, Command: 240, Issuer: owner.member,
+	return c
+}
+
+// registerActivation24 写入已当面核实的登记并生成待激活入口。
+func registerActivation24(t *testing.T, client *ent.Client, tenant, book int64, c *ent.HcmCase, owner activationOwner, login string) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	in := data.EntryRegistration{Tenant: uint32(tenant), Book: book, Case: c.ID, Command: 240, Issuer: owner.member,
 		Company: "co24", Key: rand.Text(), Subject: "subject-" + login, VerifiedRef: "当面核对-" + login,
 		BodyDigest: strings.Repeat("a", 64), ScopeDigest: strings.Repeat("b", 64), Login: login, Name: "合成待激活", At: time.Now().UTC()}
 	tx, err := client.Tx(ctx)
@@ -58,8 +76,6 @@ func pendingActivation24(t *testing.T, f *fixture, login string) uint32 {
 	_, err = data.RegisterEntry(ctx, tx, in)
 	ensure(t, err)
 	ensure(t, tx.Commit())
-	row := client.HcmPerEntryAccess.Query().Where().Order(ent.Desc("id")).FirstX(ctx)
-	return uint32(row.UserID)
 }
 
 // activationOwner24 取管理员成员和当前关联，供原单修订记录经办身份。
@@ -69,26 +85,38 @@ func activationOwner24(t *testing.T, f *fixture) activationOwner {
 	client := f.db.Client
 	tenant := client.Tenant.Query().OnlyX(ctx)
 	member := client.Membership.Query().Where().Order(ent.Asc("id")).FirstX(ctx)
-	// 用独立占位账号承载修订经办关联，避免改动当前管理员会话的人员绑定。
-	owner, err := client.User.Query().Where(user.Username("owner24"), user.TenantID(tenant.ID)).Only(ctx)
+	owner := activationOwnerUser24(t, client, tenant.ID)
+	return activationOwner{member: uint32(member.ID), binding: activationOwnerBinding24(t, client, owner.ID)}
+}
+
+// activationOwnerUser24 用独立占位账号承载修订经办关联，避免改动管理员会话。
+func activationOwnerUser24(t *testing.T, client *ent.Client, tenant uint32) *ent.User {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	owner, err := client.User.Query().Where(user.Username("owner24"), user.TenantID(tenant)).Only(ctx)
 	if ent.IsNotFound(err) {
-		owner = client.User.Create().SetTenantID(tenant.ID).SetUsername("owner24").SetRealname("合成经办").SetStatus("NORMAL").SaveX(ctx)
-	} else {
-		ensure(t, err)
+		return client.User.Create().SetTenantID(tenant).SetUsername("owner24").SetRealname("合成经办").SetStatus("NORMAL").SaveX(ctx)
 	}
-	// 关联外键指向账号失效控制行，占位账号先补最小控制行。
-	if !client.HcmAccountEpoch.Query().Where(epoch.ID(int64(owner.ID))).ExistX(ctx) {
-		client.HcmAccountEpoch.Create().SetID(int64(owner.ID)).ExecX(ctx)
+	ensure(t, err)
+	return owner
+}
+
+// activationOwnerBinding24 确保占位账号有最小控制行和有效人员绑定。
+func activationOwnerBinding24(t *testing.T, client *ent.Client, ownerID uint32) int64 {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if !client.HcmAccountEpoch.Query().Where(epoch.ID(int64(ownerID))).ExistX(ctx) {
+		client.HcmAccountEpoch.Create().SetID(int64(ownerID)).ExecX(ctx)
 	}
-	binding, err := client.HcmPersonBinding.Query().Where(binding.UserID(int64(owner.ID)), binding.EndedAtIsNil()).Only(ctx)
+	binding, err := client.HcmPersonBinding.Query().Where(binding.UserID(int64(ownerID)), binding.EndedAtIsNil()).Only(ctx)
 	if ent.IsNotFound(err) {
-		binding, err = client.HcmPersonBinding.Create().SetUserID(int64(owner.ID)).SetPersonKey("activation-owner").
+		binding, err = client.HcmPersonBinding.Create().SetUserID(int64(ownerID)).SetPersonKey("activation-owner").
 			SetBoundAt(time.Now().UTC()).SetEvidenceRef("fixture").Save(ctx)
 		ensure(t, err)
-	} else {
-		ensure(t, err)
+		return binding.ID
 	}
-	return activationOwner{member: uint32(member.ID), binding: binding.ID}
+	ensure(t, err)
+	return binding.ID
 }
 
 // activationOwner 原单修订所需的经办成员和关联。
@@ -131,14 +159,35 @@ func nonAdmin24(t *testing.T, f *fixture, login, secret string) {
 func TestPER0024ActivationHTTP(t *testing.T) {
 	f := personnelFixture(t, policyCatalog11)
 	joiner := pendingActivation24(t, f, "joiner24")
-	// 无用户管理权限的普通账号不能发行。
+	// 无用户管理权限的普通账号不能发行，也不能回查结果。
+	other := activationOther24(t, f)
+	requireActivationDenied24(t, f, &other, joiner)
+	// 首次发行返回一次凭据，摘要不落原文。
+	firstNo, firstToken := issue24(t, f, joiner, "issue-1")
+	if firstNo != "1" || firstToken == "" {
+		t.Fatal("首次发行未返回单次凭据")
+	}
+	requireActivationTokenHashed24(t, f, firstToken)
+	secondNo, secondToken := requireActivationReissue24(t, f, joiner, firstNo, firstToken)
+	requireActivationConsume24(t, f, joiner, firstNo, firstToken, secondNo, secondToken)
+}
+
+// activationOther24 建立普通同事账号并返回其独立会话夹具。
+func activationOther24(t *testing.T, f *fixture) fixture {
+	t.Helper()
 	_, secret := rand.Text()[:16], rand.Text()
 	nonAdmin24(t, f, "hr24", secret)
 	other := *f
 	raw, err := crypto.AesEncrypt([]byte(secret), []byte(f.key), []byte(f.key))
 	ensure(t, err)
 	other.token = other.call(t, "login", object{"username": "hr24", "password": base64.StdEncoding.EncodeToString(raw), "grant_type": "password"}, 200)["access_token"].(string)
-	code, body := activationRaw24(&other, activationIssuePath, object{"userId": joiner, "requestId": rand.Text()})
+	return other
+}
+
+// requireActivationDenied24 普通成员发行、管理员自发行和普通成员回查均被拒绝。
+func requireActivationDenied24(t *testing.T, f *fixture, other *fixture, joiner uint32) {
+	t.Helper()
+	code, body := activationRaw24(other, activationIssuePath, object{"userId": joiner, "requestId": rand.Text()})
 	if code != 403 {
 		t.Fatalf("普通成员发行返回 %d %v", code, body)
 	}
@@ -147,15 +196,20 @@ func TestPER0024ActivationHTTP(t *testing.T) {
 	// 经办人不得给自己发行，结果回查同样要求用户管理查看权。
 	f.call(t, activationIssuePath, object{"userId": me["id"], "requestId": rand.Text()}, 403)
 	other.call(t, activationResultPath, object{"userId": joiner}, 403)
-	// 首次发行返回一次凭据，摘要不落原文。
-	firstNo, firstToken := issue24(t, f, joiner, "issue-1")
-	if firstNo != "1" || firstToken == "" {
-		t.Fatal("首次发行未返回单次凭据")
-	}
+}
+
+// requireActivationTokenHashed24 发行凭据只存摘要，不落原文。
+func requireActivationTokenHashed24(t *testing.T, f *fixture, token string) {
+	t.Helper()
 	cred := f.db.Client.UserCredential.Query().Where(usercredential.ActivateTokenHashNotNil()).OnlyX(viewer.NewSystemViewerContext(t.Context()))
-	if cred.ActivateTokenHash != nil && *cred.ActivateTokenHash == firstToken {
+	if cred.ActivateTokenHash != nil && *cred.ActivateTokenHash == token {
 		t.Fatal("凭据原文进入数据库")
 	}
+}
+
+// requireActivationReissue24 重放不返密，重发撤销旧票。
+func requireActivationReissue24(t *testing.T, f *fixture, joiner uint32, firstNo, firstToken string) (string, string) {
+	t.Helper()
 	// 同一请求重放不再返密。
 	replay := f.call(t, activationIssuePath, object{"userId": joiner, "requestId": "issue-1"}, 200)
 	if replay["token"] != "" || replay["issueNo"] != firstNo {
@@ -167,6 +221,12 @@ func TestPER0024ActivationHTTP(t *testing.T) {
 		t.Fatal("重发未换票")
 	}
 	f.call(t, activationConsumePath, object{"issueNo": firstNo, "token": firstToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-old"}, 403)
+	return secondNo, secondToken
+}
+
+// requireActivationConsume24 新票设密成功，重放只读结果，换请求号重放拒绝。
+func requireActivationConsume24(t *testing.T, f *fixture, joiner uint32, firstNo, firstToken, secondNo, secondToken string) {
+	t.Helper()
 	// 新票由本人设密，重放只返回结果。
 	f.call(t, activationConsumePath, object{"issueNo": secondNo, "token": secondToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
 	again := f.call(t, activationConsumePath, object{"issueNo": secondNo, "token": secondToken, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": "use-1"}, 200)
@@ -189,18 +249,30 @@ func TestPER0024ActivationConcurrent(t *testing.T) {
 	f := personnelFixture(t, policyCatalog11)
 	joiner := pendingActivation24(t, f, "race24")
 	no, token := issue24(t, f, joiner, "race-issue")
-	body := func(request string) object {
-		return object{"issueNo": no, "token": token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": request}
+	ok := activationRace24(t, f, no, token)
+	if ok != 1 {
+		t.Fatalf("同一张票成功 %d 次", ok)
 	}
-	run := func(request string) int {
-		code, _ := activationRaw24(f, activationConsumePath, body(request))
-		return code
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if n := f.db.Client.HcmPerActivation.Query().Where(hcmperactivation.Kind("USED")).CountX(ctx); n != 1 {
+		t.Fatalf("设密事件 %d 条", n)
 	}
+}
+
+// activationRace24 并发提交两个请求号并统计成功次数。
+func activationRace24(t *testing.T, f *fixture, no, token string) int {
+	t.Helper()
 	var wait sync.WaitGroup
 	codes := make(chan int, 2)
 	for _, request := range []string{"race-use-1", "race-use-2"} {
 		wait.Add(1)
-		go func(request string) { defer wait.Done(); codes <- run(request) }(request)
+		// 每个请求独立编码口令并并发调用正式消费入口。
+		go func(request string) {
+			defer wait.Done()
+			body := object{"issueNo": no, "token": token, "password": encoded24(t, f, "Jx7!mQ2#pL9a"), "requestId": request}
+			code, _ := activationRaw24(f, activationConsumePath, body)
+			codes <- code
+		}(request)
 	}
 	wait.Wait()
 	close(codes)
@@ -210,13 +282,7 @@ func TestPER0024ActivationConcurrent(t *testing.T) {
 			ok++
 		}
 	}
-	if ok != 1 {
-		t.Fatalf("同一张票成功 %d 次", ok)
-	}
-	ctx := viewer.NewSystemViewerContext(t.Context())
-	if n := f.db.Client.HcmPerActivation.Query().Where(hcmperactivation.Kind("USED")).CountX(ctx); n != 1 {
-		t.Fatalf("设密事件 %d 条", n)
-	}
+	return ok
 }
 
 // TestPER0024ActivationUnverified 没有当面核实登记时不得发行，页面不能自带结论。

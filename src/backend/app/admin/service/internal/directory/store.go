@@ -194,10 +194,24 @@ func loadVersions(ctx context.Context, db *ent.Client, rows []*api.DirectoryItem
 	if len(rows) == 0 {
 		return nil
 	}
+	// 先收集目标编号再分组取最大版本，避免循环查询。
 	ids := make([]uint32, 0, len(rows))
 	for _, r := range rows {
 		ids = append(ids, r.Id)
 	}
+	revisions, err := maxDirectoryVersions(ctx, db, ids, key)
+	if err != nil {
+		return err
+	}
+	// 没有变更记录的旧数据版本保持为零。
+	for _, r := range rows {
+		r.Version = strconv.FormatInt(revisions[r.Id], 10)
+	}
+	return nil
+}
+
+// maxDirectoryVersions 按资源编号聚合最大审计版本。
+func maxDirectoryVersions(ctx context.Context, db *ent.Client, ids []uint32, key objectKey) (map[uint32]int64, error) {
 	var values []struct {
 		ObjectID uint32 `json:"object_id"` // 目标
 		Revision int64  `json:"revision"`  // 审计版本
@@ -205,14 +219,11 @@ func loadVersions(ctx context.Context, db *ent.Client, rows []*api.DirectoryItem
 	err := db.DirectoryChange.Query().Where(directorychange.TenantID(key.tenant), directorychange.Resource(key.kind), directorychange.ObjectIDIn(ids...)).
 		GroupBy(directorychange.FieldObjectID).Aggregate(ent.As(ent.Max(directorychange.FieldID), "revision")).Scan(ctx, &values)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	revisions := map[uint32]int64{}
 	for _, v := range values {
 		revisions[v.ObjectID] = v.Revision
 	}
-	for _, r := range rows {
-		r.Version = strconv.FormatInt(revisions[r.Id], 10)
-	}
-	return nil
+	return revisions, nil
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
@@ -22,6 +23,7 @@ type testNameSource28 struct {
 // source28 在测试包初始化时登记专用来源，不与启用名单实际类别冲突。
 var source28 = &testNameSource28{}
 
+// init 测试进程内登记专用来源，验证共用入口不依赖入职内置适配器。
 func init() {
 	if err := data.RegisterNameSource("NAME_SRC_TEST", source28); err != nil {
 		panic(err)
@@ -50,28 +52,48 @@ func TestPER0028NameSource(t *testing.T) {
 	require.NotEmpty(t, raw)
 	id := f.copy28(t, s, q, raw)
 	// 原单类别换成本用例登记的来源，共用入口仍须按核对行找到它。
+	f.setSourceKind28(t)
+	source28.query, source28.files = q.Query, f.sourceFiles28(q, id)
+	a := f.nameAccess28(q, s)
+	require.Equal(t, source28.files, f.sourceFilesResult28(t, a))
+	// 来源当前资料变化时，即使适配器仍返回同一清单也不能继续取件。
+	source28.query.Name += "-changed"
+	require.Error(t, f.sourceFilesError28(t, a))
+}
+
+// setSourceKind28 只改来源类别，核对行仍由正式路径生成。
+func (f entryGuard) setSourceKind28(t *testing.T) {
+	t.Helper()
 	require.NoError(t, f.write(func(tx *ent.Tx) error {
 		return tx.HcmPerDocket.Update().SetKind("NAME_SRC_TEST").Exec(context.Background())
 	}))
-	source28.query = q.Query
+}
+
+// sourceFiles28 按当前资产和密文组装来源声明原件。
+func (f entryGuard) sourceFiles28(q directory.NameReview, id int64) []per.Original {
 	asset := f.db.Client.HcmPerAsset.GetX(f.ctx, id)
 	secret := f.db.Client.HcmPerSecret.GetX(f.ctx, asset.SecretID)
-	source28.files = []per.Original{{ID: asset.ID, Secret: secret.ID, UID: secret.UID, Category: asset.Category, Edition: asset.Edition,
+	return []per.Original{{ID: asset.ID, Secret: secret.ID, UID: secret.UID, Category: asset.Category, Edition: asset.Edition,
 		Scope: fmt.Sprintf("name/%d", q.Command.Review)}}
-	a := f.nameAccess28(q, s)
+}
+
+// sourceFilesResult28 读取适配器清单并返回。
+func (f entryGuard) sourceFilesResult28(t *testing.T, a directory.NameOriginals) []per.Original {
+	t.Helper()
 	var files []per.Original
 	require.NoError(t, f.write(func(tx *ent.Tx) error {
 		var err error
 		files, err = a.Files(f.ctx, tx)
 		return err
 	}))
-	require.Equal(t, source28.files, files)
-	// 来源当前资料变化时，即使适配器仍返回同一清单也不能继续取件。
-	source28.query.Marker = q.Query.Marker
-	source28.query.Name += "-changed"
-	err := f.write(func(tx *ent.Tx) error {
+	return files
+}
+
+// sourceFilesError28 断言当前资料变化后取件失败。
+func (f entryGuard) sourceFilesError28(t *testing.T, a directory.NameOriginals) error {
+	t.Helper()
+	return f.write(func(tx *ent.Tx) error {
 		_, err := a.Files(f.ctx, tx)
 		return err
 	})
-	require.Error(t, err)
 }

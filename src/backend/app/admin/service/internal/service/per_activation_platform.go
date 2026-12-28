@@ -51,6 +51,7 @@ func (v activationVerifier) consume(ctx context.Context, tx *ent.Tx, claim Activ
 	if claim.Operator != v.Actor.UserID || claim.Ticket.Number <= 0 || claim.Ticket.Token == "" {
 		return data.Activation{}, roles.ErrForbidden
 	}
+	// 只用未消费票据定位本人，再核发行记录。
 	found, err := data.LocateActivation(ctx, tx.Client(), claim.Ticket.Number, claim.Ticket.Token)
 	if err != nil {
 		return data.Activation{}, err
@@ -61,6 +62,7 @@ func (v activationVerifier) consume(ctx context.Context, tx *ent.Tx, claim Activ
 	if err = v.issued(ctx, tx, found, claim.Ticket.Number); err != nil {
 		return data.Activation{}, err
 	}
+	// 当前企业时钟须仍落在票据有效期内。
 	at, err := roles.CurrentTime(ctx, tx, found.Tenant)
 	if err != nil {
 		return data.Activation{}, err

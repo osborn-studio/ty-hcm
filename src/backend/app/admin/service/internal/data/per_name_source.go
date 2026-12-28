@@ -64,16 +64,22 @@ func NameSourceForReview(ctx context.Context, db *ent.Client, r *ent.HcmPerRevie
 	if err != nil {
 		return nil, nil, err
 	}
+	return selectNameSource(rows)
+}
+
+// selectNameSource 只在已注册类别的原单中选唯一一张，歧义或缺失都拒绝。
+func selectNameSource(rows []*ent.HcmPerDocket) (NameSource, *ent.HcmPerDocket, error) {
 	var src NameSource
 	var out *ent.HcmPerDocket
 	for _, row := range rows {
+		// 每种来源类别由对应模块注册，未注册原单不参与选择。
 		nameSourceMu.RLock()
 		found, ok := nameSources[row.Kind]
 		nameSourceMu.RUnlock()
 		if !ok {
 			continue
 		}
-		// 同一修订只允许一张已注册来源原单，不能任选一张继续。
+		// 同一修订出现两张已注册来源原单即拒绝，避免任选。
 		if src != nil {
 			return nil, nil, roles.ErrConflict
 		}
@@ -105,7 +111,7 @@ func (entryNameSource) Candidates(ctx context.Context, tx *ent.Tx, in NameSource
 	if err = markNamePhotos(ctx, tx, in.Docket, cands); err != nil {
 		return perstore.CandidateSet{}, err
 	}
-	return entryNameSet(ctx, tx, in.Docket, cands, in.At)
+	return entryNameSet(ctx, tx, entrySetInput{Docket: in.Docket, Cands: cands, At: in.At})
 }
 
 // markNamePhotos 候选仍有可复制的已办成旧件时，摘要按可核看照片状态冻结。
@@ -113,24 +119,30 @@ func markNamePhotos(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands 
 	if d == nil || len(cands) == 0 {
 		return nil
 	}
+	// 一次取齐候选并装载旧件状态，避免逐人查询。
+	people, err := namePhotoPeople(ctx, tx, d, cands)
+	if err != nil {
+		return err
+	}
+	copies, err := loadNameCopyBatch(ctx, tx, d, people)
+	if err != nil {
+		return err
+	}
+	markDispatchPhotos(cands, copies)
+	return nil
+}
+
+// namePhotoPeople 一次取回整组候选人员，缺失即拒绝冻结摘要。
+func namePhotoPeople(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate) ([]*ent.HcmPerPerson, error) {
 	ids := make([]int64, 0, len(cands))
 	for _, c := range cands {
 		ids = append(ids, c.ID)
 	}
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(d.TenantID), p.IDIn(ids...)).Order(ent.Asc(p.FieldID)).All(ctx)
 	if err != nil || len(people) != len(ids) {
-		return roles.ErrConflict
+		return nil, roles.ErrConflict
 	}
-	copies, err := loadNameCopyBatch(ctx, tx, d, people)
-	if err != nil {
-		return err
-	}
-	for i := range cands {
-		if st := copies.state(cands[i].ID); st != "" {
-			cands[i].Photo = st
-		}
-	}
-	return nil
+	return people, nil
 }
 
 // Originals 只取本修订新证和当前候选的独立副本，不借用他人或其他用途原件。
@@ -155,13 +167,22 @@ func (entryNameSource) Originals(ctx context.Context, tx *ent.Tx, in NameSourceI
 	return separateNameFiles(fresh, original)
 }
 
+// entrySetInput 入职来源重建整组摘要的输入。
+type entrySetInput struct {
+	Docket *ent.HcmPerDocket    // 来源原单
+	Cands  []perstore.Candidate // 已锁定的候选全集
+	At     time.Time            // 本次服务时刻
+}
+
 // entryNameSet 入职来源的摘要包含候选现行工作、现任及历任经办和归并链。
-func entryNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []perstore.Candidate, at time.Time) (perstore.CandidateSet, error) {
+func entryNameSet(ctx context.Context, tx *ent.Tx, in entrySetInput) (perstore.CandidateSet, error) {
+	d := in.Docket
 	if d == nil {
 		return perstore.CandidateSet{}, roles.ErrConflict
 	}
-	q := ProfileWorkQuery{Tenant: d.TenantID, At: at}
-	if err := q.nameWorks(ctx, tx, cands); err != nil {
+	// 现行工作与归并链都来自同一锁内快照。
+	q := ProfileWorkQuery{Tenant: d.TenantID, At: in.At}
+	if err := q.nameWorks(ctx, tx, in.Cands); err != nil {
 		return perstore.CandidateSet{}, err
 	}
 	aliases, err := tenantAliases(ctx, tx, d.TenantID)
@@ -172,6 +193,11 @@ func entryNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []
 	if err != nil {
 		return perstore.CandidateSet{}, err
 	}
+	return buildEntryNameSet(d, in.Cands, handlers, aliases), nil
+}
+
+// buildEntryNameSet 组摘要绑定本单主体、整条经办链和全部候选根。
+func buildEntryNameSet(d *ent.HcmPerDocket, cands []perstore.Candidate, handlers []string, aliases map[string]string) perstore.CandidateSet {
 	set := perstore.CandidateSet{Tenant: d.TenantID, Book: d.BookID, Revision: d.RevisionID, Binding: d.OwnerBindingID,
 		Epoch: d.MatchEpoch, Basis: d.BasisDigest, Subject: d.SubjectKey, Handlers: handlers, Rows: cands}
 	keys := append([]string{d.SubjectKey}, handlers...)
@@ -179,7 +205,7 @@ func entryNameSet(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, cands []
 		keys = append(keys, v.Person, v.Owner)
 	}
 	set.Aliases = takeoverAliases(keys, aliases)
-	return set, nil
+	return set
 }
 
 // entryNameHandlers 取锁内现任与历次经办，排除核对自己提交或经办的单据。

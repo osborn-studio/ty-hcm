@@ -58,12 +58,17 @@ type NamePhotoProof struct {
 	History      bool // 已有工号经历
 }
 
+// namePhotoQuery 无照片依据查询共用的租户、候选、根和人员。
+type namePhotoQuery struct {
+	set    perstore.CandidateSet // 冻结组
+	cand   int64                 // 当前候选
+	root   int64                 // 归并根
+	person *ent.HcmPerPerson     // 候选人员
+}
+
 // NamePhotoProofFor 只把真实资料事实作为无照片核对依据，页面不能声明已核。
 func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, s perstore.CandidateSet, candidate int64) (NamePhotoProof, error) {
 	state := candidatePhotoState(s, candidate)
-	if state == "" {
-		return NamePhotoProof{}, roles.ErrConflict
-	}
 	if state == "AVAILABLE" {
 		return NamePhotoProof{Available: true}, nil
 	}
@@ -74,31 +79,44 @@ func NamePhotoProofFor(ctx context.Context, tx *ent.Tx, s perstore.CandidateSet,
 	if !ok {
 		return NamePhotoProof{}, roles.ErrConflict
 	}
-	ids := []int64{candidate, row.Root}
+	// 缺件事实必须由当前人员和旧件状态重新核实。
 	person, err := tx.HcmPerPerson.Get(ctx, candidate)
 	if err != nil {
 		return NamePhotoProof{}, roles.ErrConflict
 	}
-	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: s.Tenant, BookID: s.Book}, []*ent.HcmPerPerson{person})
+	q := namePhotoQuery{set: s, cand: candidate, root: row.Root, person: person}
+	return photoProofFor(ctx, tx, q, state)
+}
+
+// photoProofFor 重算旧件当前状态并按事实取缺件、标记、名册和经历。
+func photoProofFor(ctx context.Context, tx *ent.Tx, q namePhotoQuery, state string) (NamePhotoProof, error) {
+	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: q.set.Tenant, BookID: q.set.Book}, []*ent.HcmPerPerson{q.person})
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	// 旧件状态必须与冻结组一致，事后变化不能继续按缺件放行。
-	if copies.state(candidate) != state {
+	if copies.state(q.cand) != state {
 		return NamePhotoProof{Available: true}, nil
 	}
-	proof := NamePhotoProof{MissingProof: true, Register: person.ProofRef != "" && person.PersonNo != ""}
-	marker, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(s.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.ReplacedByIsNil()).Exist(ctx)
+	return nameArchiveEvidence(ctx, tx, q)
+}
+
+// nameArchiveEvidence 逐项查询已核名册、标记和工号经历，缺任一项只记待补证。
+func nameArchiveEvidence(ctx context.Context, tx *ent.Tx, q namePhotoQuery) (NamePhotoProof, error) {
+	ids := []int64{q.cand, q.root}
+	proof := NamePhotoProof{MissingProof: true, Register: q.person.ProofRef != "" && q.person.PersonNo != ""}
+	// 已核标记与工号经历分别取现行有效归属行。
+	marker, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.set.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"), id.ReplacedByIsNil()).Exist(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
-	history, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(s.Tenant), id.PersonIDIn(ids...)).Exist(ctx)
+	history, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.set.Tenant), id.PersonIDIn(ids...)).Exist(ctx)
 	if err != nil {
 		return NamePhotoProof{}, err
 	}
+	// 标记缺失或没有工号经历时不能按缺件规则判定同异。
 	proof.Marker, proof.History = marker, history
 	if !history {
-		employed, e := tx.HcmPerEmployment.Query().Where(emp.TenantID(s.Tenant), emp.PersonIDIn(ids...)).Exist(ctx)
+		employed, e := tx.HcmPerEmployment.Query().Where(emp.TenantID(q.set.Tenant), emp.PersonIDIn(ids...)).Exist(ctx)
 		if e != nil {
 			return NamePhotoProof{}, e
 		}
@@ -199,13 +217,25 @@ func (p NamePacket) ProofFor(ctx context.Context, tx *ent.Tx, v NameEvidence) er
 	if err != nil {
 		return err
 	}
-	// JSONB 读取时可能调整属性顺序，逐字段比对。
-	k := p.Command
-	row, err := tx.HcmPerEvidence.Query().Where(e.ID(id), e.TenantID(v.Tenant), e.BookID(v.Book), e.RevisionID(v.Revision),
+	return p.savedSeal(ctx, tx, nameSealCheck{evidence: v, id: id, seal: seal})
+}
+
+// nameSealCheck 本次回读证据的定位与预期摘要。
+type nameSealCheck struct {
+	evidence NameEvidence // 当前意见证据
+	id       int64        // 证据号
+	seal     nameSeal     // 预期签署
+}
+
+// savedSeal 只按本次真实命令、版本与摘要回读并逐字段比对证据。
+func (p NamePacket) savedSeal(ctx context.Context, tx *ent.Tx, in nameSealCheck) error {
+	k, v := p.Command, in.evidence
+	row, err := tx.HcmPerEvidence.Query().Where(e.ID(in.id), e.TenantID(v.Tenant), e.BookID(v.Book), e.RevisionID(v.Revision),
 		e.CommandID(k.Command), e.Edition(int64(v.Generation)), e.ReasonRef(k.Check.Reason), e.EventKey(fmt.Sprintf("name/%d/%d", k.Review, k.Command)),
-		e.Digest(seal.Digest)).Only(ctx)
+		e.Digest(in.seal.Digest)).Only(ctx)
 	var saved nameSeal
-	if err != nil || json.Unmarshal(row.Basis, &saved) != nil || saved != seal {
+	// JSONB 读取时可能调整属性顺序，逐字段比对。
+	if err != nil || json.Unmarshal(row.Basis, &saved) != nil || saved != in.seal {
 		return roles.ErrConflict
 	}
 	return nil

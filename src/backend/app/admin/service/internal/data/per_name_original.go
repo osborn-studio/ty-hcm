@@ -27,10 +27,12 @@ func (k NameCommand) NameOriginalSet(ctx context.Context, tx *ent.Tx, v per.View
 	if err != nil {
 		return nil, roles.ErrConflict
 	}
+	// 来源原单按核对行所属类别定位，不写死入职单。
 	src, d, err := NameSourceForReview(ctx, tx.Client(), row)
 	if err != nil || d == nil {
 		return nil, roles.ErrConflict
 	}
+	// 可看原件由来源适配器按本任务候选和授权生成。
 	in := NameSourceInput{Review: row, Docket: d, Store: store, At: k.At, Command: k}
 	return src.Originals(ctx, tx, in, v)
 }
