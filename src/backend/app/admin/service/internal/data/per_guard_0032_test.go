@@ -85,11 +85,6 @@ var seatRecutDDL string
 //go:embed migrations/per_seat_review.sql
 var seatReviewDDL string
 
-// 只准核准合并沿用原主同一份完整卡引用。
-//
-//go:embed migrations/per_card_owner.sql
-var seatCardOwnerDDL string
-
 // 历史保留。
 //
 //go:embed migrations/per_seat_guard.sql
@@ -99,6 +94,11 @@ var seatHistoryDDL string
 //
 //go:embed migrations/per_integrity_guard.sql
 var seatIntegrityDDL string
+
+// 合并后原卡归属的最后一层保护，与正式安装顺序一致。
+//
+//go:embed migrations/per_card_owner.sql
+var seatCardOwnerDDL string
 
 // guardedSeats 仅用已有隔离夹具，在空白随机模式构造核准后目录。
 func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
@@ -126,35 +126,17 @@ func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 func installSeatDDL(t *testing.T, tx *sql.Tx) {
 	t.Helper()
 	run := seatDDLRunner(t, tx)
-	installSeatBaseDDL(run)
-	installSeatIncrementDDL(run)
+	for _, script := range []string{
+		seatLockDDL, followupDocketDDL, followupMaterialDDL, followupPeriodDDL,
+		followupActionDDL, seatReferenceDDL, seatKeyDDL, seatPolicyDDL,
+		seatExclusionDDL, seatHistoryDDL, seatIntegrityDDL, seatIncrementDDL,
+		seatReleaseDDL, seatRelationDDL, seatMonthDDL, seatRecutDDL,
+		seatReviewDDL, seatCardOwnerDDL,
+	} {
+		run(script)
+	}
+	// 全部保护生效后统一检查延迟约束。
 	run("SET CONSTRAINTS ALL IMMEDIATE")
-}
-
-// installSeatBaseDDL 先建立兼容入口、引用核对及席位排他保护。
-func installSeatBaseDDL(run func(string)) {
-	run(seatLockDDL)
-	run(followupDocketDDL)
-	run(followupMaterialDDL)
-	run(followupPeriodDDL)
-	run(followupActionDDL)
-	run(seatReferenceDDL)
-	run(seatKeyDDL)
-	run(seatPolicyDDL)
-	run(seatExclusionDDL)
-	run(seatHistoryDDL)
-	run(seatIntegrityDDL)
-}
-
-// installSeatIncrementDDL 再按核准顺序装入各增量保护及合并卡引用。
-func installSeatIncrementDDL(run func(string)) {
-	run(seatIncrementDDL)
-	run(seatReleaseDDL)
-	run(seatRelationDDL)
-	run(seatMonthDDL)
-	run(seatRecutDDL)
-	run(seatReviewDDL)
-	run(seatCardOwnerDDL)
 }
 
 // seatDDLRunner 在同一安装事务中装入一份固定脚本。

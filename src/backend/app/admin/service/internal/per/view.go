@@ -37,7 +37,7 @@ func (r ViewRoute) forPurpose() bool {
 	switch r.Purpose {
 	case "APPROVAL":
 		return r.Task > 0 && r.Step > 0 && r.hasPool() && r.Review == 0 && r.OwnerEpoch > 0
-	case "NAME":
+	case "NAME", "CARD":
 		return r.Task == 0 && r.Step == 0 && r.Review > 0 && r.hasPool()
 	case "OWNER", "VERIFY", "DETAIL", "PREVIEW":
 		return (r.Purpose != "OWNER" || r.OwnerEpoch > 0) && r.ordinary()
@@ -120,6 +120,7 @@ type ViewTicket struct {
 
 // ViewContent 仅用于仓储和内部传输方交接，接收方须负责清空正文。
 type ViewContent struct {
-	Ticket ViewTicket `json:"-"` // 交付完成后才能出具
-	Bytes  []byte     `json:"-"` // 已由 0019 验读
+	Ticket    ViewTicket `json:"-"` // 交付完成后才能出具
+	Bytes     []byte     `json:"-"` // 已由 0019 验读
+	Extension string     `json:"-"` // 归单时已规范化的扩展名，不取上传文件名
 }

@@ -19,8 +19,8 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// keys0034 每一用途均单独生成合成密钥，企业匹配键保持一致。
-func keys0034(t *testing.T, items ...string) *data.SecretKeys {
+// keyRows0034 每一用途单独生成合成密钥，企业匹配键保持一致，登记行留给调用方处理。
+func keyRows0034(t *testing.T, items ...string) []data.SecretKey {
 	t.Helper()
 	k := per.EnvelopeKeys{Tenant: 1, Version: 1}
 	rand.Read(k.MatchKey[:])
@@ -30,6 +30,13 @@ func keys0034(t *testing.T, items ...string) *data.SecretKeys {
 		k.SealCheck, k.MatchCheck = k.Checks()
 		rows = append(rows, data.SecretKey{Item: item, Keys: k})
 	}
+	return rows
+}
+
+// keys0034 只返回密钥簿，登记行用完即清理。
+func keys0034(t *testing.T, items ...string) *data.SecretKeys {
+	t.Helper()
+	rows := keyRows0034(t, items...)
 	defer clear(rows)
 	keys, err := data.NewSecretKeys(rows)
 	ensure(t, err)

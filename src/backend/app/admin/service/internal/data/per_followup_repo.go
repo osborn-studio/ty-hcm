@@ -6,12 +6,28 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	execution "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
+	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
+
+// FollowupOwner 记录登记时责任人的成员、绑定和自然人，不依赖会变化的当前会话。
+type FollowupOwner struct {
+	Member  int64  `json:"member"`  // 责任成员
+	Binding int64  `json:"binding"` // 当时有效绑定
+	Key     string `json:"key"`     // 当时自然人键
+}
+
+// valid 责任人身份三项必须同时具备。
+func (o FollowupOwner) valid() bool {
+	return o.Member > 0 && o.Binding > 0 && per.TermReference(o.Key)
+}
 
 // FollowupActor 通过上层同账、同人和授权核验后的受理身份。
 type FollowupActor struct {
@@ -33,6 +49,8 @@ type FollowupRequest struct {
 	EmploymentID int64                     // 工作未建时留空
 	ArrivalID    int64                     // 报到来源
 	OwnerMember  int64                     // 交接责任人
+	OwnerBinding int64                     // 登记时责任人绑定
+	OwnerKey     string                    // 登记时责任人自然人
 	Period       orgfacts.Period           // 当地核实覆盖
 	Zone         string                    // 公司核准时区
 	Proof        string                    // 未结事项或差额的受控依据
@@ -93,7 +111,67 @@ func RegisterFollowups(ctx context.Context, tx *ent.Tx, q FollowupRequest) ([]in
 	if err = lockStaffTenant(ctx, tx, q.Source.TenantID); err != nil {
 		return nil, err
 	}
+	// 责任人的当时绑定和自然人随登记证据固化，后续换绑不能接管旧事项。
+	q, err = q.resolveOwner(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	return q.register(ctx, tx, days)
+}
+
+// resolveOwner 补齐并核对登记时责任人的成员、绑定和自然人。
+func (q FollowupRequest) resolveOwner(ctx context.Context, tx *ent.Tx) (FollowupRequest, error) {
+	// 经办本人沿用已在上层核过的身份，其他责任人按本企业成员取有效绑定。
+	if q.OwnerMember == q.Actor.Member && q.OwnerBinding == 0 && q.OwnerKey == "" {
+		q.OwnerBinding, q.OwnerKey = q.Actor.Binding, q.Actor.Key
+		return q, nil
+	}
+	if int64(uint32(q.OwnerMember)) != q.OwnerMember {
+		return q, roles.ErrInvalid
+	}
+	member, err := tx.Membership.Query().Where(membership.TenantID(uint32(q.Source.TenantID)), membership.ID(uint32(q.OwnerMember)), membership.DeletedAtIsNil()).Only(ctx)
+	if err != nil || member.UserID == nil {
+		return q, roles.ErrInvalid
+	}
+	return q.bindOwner(ctx, tx, int64(*member.UserID))
+}
+
+// bindOwner 原单指定的身份不得被当前绑定悄悄替换。受阻补报仅保存原绑定证据，不授予办理权。
+func (q FollowupRequest) bindOwner(ctx context.Context, tx *ent.Tx, user int64) (FollowupRequest, error) {
+	query := tx.HcmPersonBinding.Query().Where(binding.UserID(user))
+	blocked, err := q.blockedReport(ctx, tx)
+	if err != nil {
+		return q, err
+	}
+	if blocked {
+		query.Where(binding.ID(q.OwnerBinding), binding.PersonKey(q.OwnerKey))
+	} else {
+		query.Where(binding.EndedAtIsNil())
+	}
+	// 错绑、归属不符和缺失均拒绝。
+	row, err := query.Only(ctx)
+	if err != nil || !per.TermReference(row.PersonKey) {
+		return q, roles.ErrInvalid
+	}
+	if (q.OwnerBinding != 0 || q.OwnerKey != "") && (q.OwnerBinding != row.ID || q.OwnerKey != row.PersonKey) {
+		return q, roles.ErrInvalid
+	}
+	q.OwnerBinding, q.OwnerKey = row.ID, row.PersonKey
+	return q, nil
+}
+
+// blockedReport 补报必须对应同账套受阻执行和原入职单的责任成员与绑定。
+func (q FollowupRequest) blockedReport(ctx context.Context, tx *ent.Tx) (bool, error) {
+	if q.ArrivalID == 0 || q.EmploymentID != 0 || q.Source.Kind != "ATTENDANCE" || q.OwnerBinding <= 0 {
+		return false, nil
+	}
+	tenant := q.Source.TenantID
+	blocked, err := tx.HcmExecution.Query().Where(execution.TenantID(tenant), execution.BookID(q.BookID), execution.RevisionID(q.RevisionID), execution.State("BLOCKED")).Exist(ctx)
+	if err != nil || !blocked {
+		return false, err
+	}
+	return tx.HcmPerDocket.Query().Where(docket.TenantID(tenant), docket.BookID(q.BookID), docket.CaseID(q.CaseID), docket.RevisionID(q.RevisionID),
+		docket.Kind("ENTRY"), docket.OwnerMember(q.OwnerMember), docket.OwnerBindingID(q.OwnerBinding)).Exist(ctx)
 }
 
 // register 同一事务内批量核对全部受影响日。
@@ -105,7 +183,7 @@ func (q FollowupRequest) register(ctx context.Context, tx *ent.Tx, days []persto
 	if err != nil {
 		return nil, err
 	}
-	if err = q.checkLegacy(ctx, tx, days); err != nil {
+	if err = q.checkLegacyLinks(ctx, tx, days, history); err != nil {
 		return nil, err
 	}
 	// 所有来源一致后才写入新增或更正的日期。

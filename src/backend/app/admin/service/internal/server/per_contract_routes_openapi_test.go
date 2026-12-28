@@ -33,7 +33,7 @@ type perOpenAPIBlock struct {
 // perRoutesOpenAPI 解析真实生成的 OpenAPI，返回人员前缀下每个路径块对应的契约行。
 func perRoutesOpenAPI(t *testing.T, root string) []perRouteRow {
 	t.Helper()
-	return perServiceOpenAPI(t, root, "EnterprisePersonnel", nil)
+	return perServiceOpenAPI(t, root, "EnterprisePersonnel", perRoutesIndex(perRoutesContract()))
 }
 
 // perServiceOpenAPI 逐服务复用原有的路径、消息、标签和全文计数检查。

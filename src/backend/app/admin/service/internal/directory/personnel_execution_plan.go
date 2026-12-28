@@ -87,6 +87,12 @@ func (t *entryExecution) writeEntry(q *api.PersonnelApprovalAction, req flow.Req
 // saveEntry 未知结果保留当前版本，同时登记核对事件。
 func (t *entryExecution) saveEntry(cmd *ent.HcmCommand, next flow.Execution) error {
 	if next != t.current {
+		// 入职用途随原单办结而结束，先在投递事务内复核免占依据。
+		if next.State == "APPLIED" && t.local != nil {
+			if err := t.local.prepareExemption(cmd.ID); err != nil {
+				return err
+			}
+		}
 		if err := t.entryEffects(cmd, next); err != nil {
 			return err
 		}

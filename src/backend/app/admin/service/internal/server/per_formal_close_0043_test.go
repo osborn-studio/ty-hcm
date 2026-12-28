@@ -2,22 +2,17 @@
 package server_test
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
-	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
-	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
-	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // blocked0043 以原绑定确实结束作为永久事由，受阻登记人与独立终止人分开。
@@ -44,19 +39,20 @@ func TestPER0043FormalEndAbsent(t *testing.T) {
 	require.Zero(t, x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID)).CountX(x.ctx))
 }
 
-// TestPER0043FormalEndAttendance 没有出勤核实和交接时，即使确有永久障碍也不能关闭。
+// TestPER0043FormalEndAttendance 报到同事务留下当日跟进，终止只引用该交接并保留事实。
 func TestPER0043FormalEndAttendance(t *testing.T) {
 	x, a := approved0043(t)
-	report := a.append42(t, a.arrivalWrite42(t))
+	report := a.arrivalRow42(t, a.report42(t, a.before.BusinessDate.Format(time.DateOnly), "45"))
 	b := a.blocked0043(t)
 	q := endRequest(b)
 	q["reason"] = "已到店但未生效，原经办绑定永久结束"
-	a.checker.call(t, approvalPath+"preview", q, 409)
+	a.checker.call(t, approvalPath+"preview", q, 200)
 	db, ctx := x.db.Client, x.ctx
 	require.Zero(t, db.HcmPerDecision.Query().Where(hcmperdecision.RevisionID(a.before.ID)).CountX(ctx))
 	require.Equal(t, "RESERVED", db.HcmPerNumberHold.Query().Where(hcmpernumberhold.RevisionID(a.before.ID)).OnlyX(ctx).State)
 	require.Equal(t, "REPORT", db.HcmPerArrival.GetX(ctx, report.ID).Kind)
 	// 正式逐日登记后可关入职，跟进本身不得自动结清。
+	// 报到入口已在同一事务登记当日本人的按日跟进。
 	id := x.attendance0043(t, a, report)
 	x.closed0043(t, a, q)
 	stop := x.stopProof0043(t, a)
@@ -80,49 +76,13 @@ func (x *formal0037) stopProof0043(t *testing.T, a *registeredExecution) object 
 	return data.Stop
 }
 
-// attendance0043 当次经办核实实际工作日并按 0038 留下本人、门店和考勤记录的跟进凭据。
+// attendance0043 回读报到入口在同事务登记的当日跟进，不再手插命令。
 func (x *formal0037) attendance0043(t *testing.T, a *registeredExecution, r *ent.HcmPerArrival) int64 {
 	t.Helper()
-	u := configActor11(t, a.officer).User
-	user := roles.Actor{TenantID: u.TenantID, BookID: u.BookID, UserID: u.UserID, MembershipID: u.MembershipID, Epoch: u.Epoch, Choice: u.Choice}
-	var ids []int64
-	res := roles.AttemptTransaction(x.ctx, x.db.Client, func(tx *ent.Tx) error {
-		if _, err := roles.LockPersonnel(x.ctx, tx, user, roles.AccountOperation{Write: true}); err != nil {
-			return err
-		}
-		d := a.docket
-		p, err := tx.HcmPersonBinding.Query().Where(binding.UserID(int64(u.UserID)), binding.EndedAtIsNil()).Only(x.ctx)
-		if err != nil {
-			return err
-		}
-		// 跟进由独立的当次实名命令登记，沿用真实报到，不代替终止签署。
-		actor := data.FollowupActor{Member: int64(u.MembershipID), Binding: p.ID, Key: p.PersonKey}
-		ids, err = x.followup0043(tx, d, r, actor)
-		return err
-	})
-	require.NoError(t, res.Err)
-	require.Len(t, ids, 1)
-	return ids[0]
-}
-
-// followup0043 只使用正式的跟进仓储及同一原单的报到日。
-func (x *formal0037) followup0043(tx *ent.Tx, d *ent.HcmPerDocket, r *ent.HcmPerArrival, a data.FollowupActor) ([]int64, error) {
-	c, err := tx.HcmCommand.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetActorKey(a.Key).SetActionCode("PER_FOLLOWUP").
-		SetObjectKey(d.SubjectKey).SetRequestKey(rand.Text()).SetRequestDigest(r.BasisDigest).SetTraceID(rand.Text()).SetOutcome("ACCEPTED").SetResultRef("accepted").Save(x.ctx)
-	if err != nil {
-		return nil, err
-	}
-	a.Command = c.ID
-	day := r.ActualDay.Format(time.DateOnly)
-	period, err := per.BusinessPeriod(day, day)
-	if err != nil {
-		return nil, err
-	}
-	// 人工跟进保留承接人和原始工作日，明确凭据并未产生结算回执。
-	q := data.FollowupRequest{Source: perstore.FollowupSource{TenantID: d.TenantID, Episode: r.EpisodeKey, Kind: "ATTENDANCE", Origin: r.ProofRef},
-		BookID: d.BookID, CaseID: d.CaseID, RevisionID: d.RevisionID, Company: d.CompanyKey, Subject: d.SubjectKey, ArrivalID: r.ID,
-		OwnerMember: a.Member, Period: period, Zone: x.book.TimeZone, Proof: "attendance-evidence", Actor: a, At: time.Now().UTC()}
-	return data.RegisterFollowups(x.ctx, tx, q)
+	row := x.db.Client.HcmPerFollowup.Query().Where(hcmperfollowup.ArrivalID(r.ID)).OnlyX(x.ctx)
+	require.Equal(t, "ATTENDANCE", row.Kind)
+	require.Equal(t, "PENDING", row.Status)
+	return row.ID
 }
 
 // closed0043 回读正式终止及退号，不回写未入职决定。

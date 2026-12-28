@@ -61,18 +61,31 @@ func (s SelfAccess) ConfigurePolicy(ctx context.Context, q PolicyCommand) (*Poli
 
 // policySession 锁内重取真实账号、绑定、授权、当前成员和实际团队，不继承管理员身份。
 func (x *workSession) policySession(s SelfAccess) (perstore.PolicySession, error) {
+	office, _, err := x.policyState(s)
+	return office, err
+}
+
+// policyState 同时返回授权会话与目录快照，供配置查看和备齐检查复用。
+func (x *workSession) policyState(s SelfAccess) (perstore.PolicySession, personnelRead, error) {
 	var office perstore.PolicySession
 	r, err := s.personnelSnapshot(x.ctx, x.Tx.Client(), x.Now)
 	if err != nil {
-		return office, err
+		return office, r, err
 	}
+	if err = x.loadPolicyTeam(); err != nil {
+		return office, r, err
+	}
+	office, err = x.policyPrincipal(r)
+	return office, r, err
+}
+
+// loadPolicyTeam 按当前账套重新装配实际团队，供配置权限与候选统计使用。
+func (x *workSession) loadPolicyTeam() error {
 	a := x.Actor
 	k := scopeproof.Key{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, BookID: a.BookID, Choice: a.Choice, At: x.Now}
+	var err error
 	x.team, err = scopeproof.TeamAt(x.ctx, x.Tx.Client(), k)
-	if err != nil {
-		return office, err
-	}
-	return x.policyPrincipal(r)
+	return err
 }
 
 // policyPrincipal 会话主库判断和团队路由必须指向同一身份。

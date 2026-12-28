@@ -128,7 +128,7 @@ func (v EntryVerification) responseOpen() bool {
 		return v.Stage == "SUPPLEMENT"
 	}
 	switch v.Stage {
-	case "VERIFY", "RETURNED", "APPROVING", "APPROVAL_BLOCKED", "ARRIVAL", "DATE_APPROVING":
+	case "VERIFY", "RETURNED", "PENDING", "APPROVING", "APPROVAL_BLOCKED", "ARRIVAL", "DATE_APPROVING":
 		return v.Mode == "PROXY"
 	default:
 		return false

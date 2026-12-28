@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"strings"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
@@ -113,24 +114,6 @@ func groupScopesMode(links []SecretLink, uses []*ent.HcmPerRetention, files map[
 	return out, nil
 }
 
-// readScope 未明确归类的说明、报告和普通附件不能猜测内容。
-func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset) (per.PurgeScope, bool) {
-	scope, ok := scopeSubjects(uses)
-	if !ok || len(uses) == 0 {
-		return scope, false
-	}
-	// 结构化字段仍逐份核期，不能把它们归为证卡、跨人混件或附件。
-	if structuredItem(link.Item) {
-		return scope, file == nil && !scope.Mixed
-	}
-	// 证卡槽位须有归档材料证明，混件标记沿用同一原件多份用途。
-	if link.Item == "ASSET" {
-		scope.Mixed = scope.Mixed || len(uses) > 1
-	}
-	scopeItem(link.Item, file, &scope)
-	return scope, scope.Certificate
-}
-
 // scopeSubjects 核每份用途都有主体，并标记跨人混件。
 func scopeSubjects(uses []*ent.HcmPerRetention) (per.PurgeScope, bool) {
 	scope := per.PurgeScope{}
@@ -145,26 +128,47 @@ func scopeSubjects(uses []*ent.HcmPerRetention) (per.PurgeScope, bool) {
 	return scope, true
 }
 
-// structuredItem 列出不按证卡期限清除的结构化资料类别。
-func structuredItem(item string) bool {
-	switch item {
-	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
-		return true
+// readScope 未明确归类的说明、报告和普通附件不能猜测内容。
+func readScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset) (per.PurgeScope, bool) {
+	scope, ok := scopeSubjects(uses)
+	if !ok || len(uses) == 0 {
+		return scope, false
 	}
-	return false
+	return classifyReadScope(link, uses, file, scope)
 }
 
-// scopeItem 只补充证卡、资产类别和文件体积，未知类别不取得证卡资格。
-func scopeItem(item string, file *ent.HcmPerAsset, scope *per.PurgeScope) {
-	switch item {
+// classifyReadScope 识别已批准内容类别，未知用途保持拒绝。
+func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
+	// 证件槽位须有归档材料证明。
+	switch link.Item {
+	case "TEMP":
+		// 仅独立的启用名单原批可核期，其他临时件保持关闭。
+		return scope, len(uses) == 1 && file == nil && strings.HasPrefix(uses[0].ScopeKey, "opening:")
+	case "REASON":
+		// 代录说明及核卡意见只允许单一已核用途，不通用放行附件。
+		return scope, len(uses) == 1 && file == nil && (uses[0].ScopeKey == "entry/proxy" || uses[0].ScopeKey == CardOpinionScope || uses[0].ScopeKey == OldStaffNote)
+	case "OFFER", "NAME", "PHONE", "PROFILE", "NOTE":
+		// 结构化字段仍逐份核期。不能把它们归为证卡、跨人混件或附件。
+		return scope, len(uses) > 0 && file == nil && !scope.Mixed
 	case "ID", "CARD", "READING":
 		scope.Certificate = true
 	case "ASSET":
-		scope.Certificate = certificateAsset(file)
-		if file != nil && file.SizeBytes > 0 {
-			scope.Size = uint64(file.SizeBytes)
-		}
+		return classifyAssetScope(uses, file, scope)
 	}
+	return scope, len(uses) > 0 && scope.Certificate
+}
+
+// classifyAssetScope 更正证明只允许独立工作用途，证卡仍按原有混件规则核期。
+func classifyAssetScope(uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
+	if file != nil && file.Category == "PROOF" {
+		return scope, len(uses) == 1 && (profileProofScope(uses[0].ScopeKey) || uses[0].ScopeKey == OldStaffProof)
+	}
+	if file != nil && file.SizeBytes > 0 {
+		scope.Size = uint64(file.SizeBytes)
+	}
+	scope.Certificate = certificateAsset(file)
+	scope.Mixed = scope.Mixed || len(uses) > 1
+	return scope, len(uses) > 0 && scope.Certificate
 }
 
 // readDecisions 直接在本次已锁的用途上附加实时截止，供提交与分段交付复验。
@@ -178,14 +182,21 @@ func (g UseGuard) readDecisions(ctx context.Context, tx *ent.Tx, rows []*ent.Hcm
 	return g.Clock.Classify(ctx, tx, keys)
 }
 
-// certificateAsset 仅识别已核准的证卡照片类别。
+// certificateAsset 登记表和其他材料可能夹带证卡原文，沿用证卡清除范围。
 func certificateAsset(file *ent.HcmPerAsset) bool {
-	if file == nil {
-		return false
-	}
+	return file != nil && (certificatePhoto(file) || file.Category == per.CategoryEntryForm || file.Category == per.CategoryOther)
+}
+
+// certificatePhoto 核验说明只接受有证件或银行卡归类的原照片。
+func certificatePhoto(file *ent.HcmPerAsset) bool {
 	switch file.Category {
 	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
 		return true
 	}
 	return false
+}
+
+// profileProofScope 限定正式资料上传登记的证明槽位。
+func profileProofScope(scope string) bool {
+	return strings.HasPrefix(scope, "profile/NAME/PROOF/") || strings.HasPrefix(scope, "profile/ID/PROOF/")
 }

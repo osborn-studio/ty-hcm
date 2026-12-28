@@ -12,8 +12,11 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
-// needsNumber 只有新工作需要核对本公司主号。
+// needsNumber 只有新工作需要核对本公司主号，改期沿用原预留。
 func (t *approvalTicket) needsNumber() bool {
+	if t.dateChild() {
+		return false
+	}
 	p := t.body.Term
 	return t.owners != nil && (t.row.FormKey == "entry" || p != nil && p.Target != nil && p.Target.Company != p.Company)
 }
@@ -77,10 +80,15 @@ func (t *approvalTicket) verifiedApplicant(d *ent.HcmPerDocket) error {
 
 // submitSeats 一笔送审只登记一次受理次序，免预占也使用相同号段复核。
 func (t *approvalTicket) submitSeats(hold bool) error {
+	// 改期子单只补新增日期段的差额占位，沿用原单工号。
+	if t.dateChild() {
+		return t.submitDateSeats()
+	}
 	number, err := t.staffOrder()
 	if err != nil {
 		return numberError(err)
 	}
+	// 送审即占或免占均走整单预留。
 	if hold || t.seat.ExemptOffer > 0 {
 		return t.reserveSeats(number)
 	}
@@ -88,6 +96,15 @@ func (t *approvalTicket) submitSeats(hold bool) error {
 		_, err = data.ReserveNumber(t.ctx, t.Tx, *number)
 	}
 	return numberError(err)
+}
+
+// submitDateSeats 早到追加差额，晚到没有新增日期不重复占位。
+func (t *approvalTicket) submitDateSeats() error {
+	_, added := (data.DateSpan{Original: t.seat.Arrival, Next: t.body.Data.GetArrivalDate()}).Additions()
+	if !added {
+		return nil
+	}
+	return t.reserveSeats(nil)
 }
 
 // numberError 原单外不暴露号主、待核人数或他店的履历。

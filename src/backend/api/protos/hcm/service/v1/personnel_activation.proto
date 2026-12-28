@@ -1,0 +1,42 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
+message ActivationIssueRequest {
+  uint32 user_id = 1; // 待激活账号，必须属于当前企业
+  string request_id = 2; // 本次提交的唯一请求号
+}
+
+// 凭据原文只在首次提交后当面返回一次，重放不再返回。
+message ActivationIssueReply {
+  string issue_no = 1; // 凭据发行序号
+  string token = 2; // 单次凭据，重放为空
+  string expires_at = 3; // 到期时刻
+}
+
+// 本人凭原密码协议提交单次凭据，不携带账号或企业。
+message ActivationConsumeRequest {
+  string issue_no = 1; // 凭据发行序号
+  string token = 2; // 单次凭据
+  string password = 3; // 原密码协议密文
+  string request_id = 4; // 本次提交的唯一请求号
+}
+
+// 本人只能知道是否已设置，不能再次取密。
+message ActivationConsumeReply {
+  bool used = 1; // 本次或原请求是否已消费
+}
+
+// 用户管理按账号回查激活结果，不返回凭据。
+message ActivationResultRequest {
+  uint32 user_id = 1; // 目标账号
+}
+
+// 结果只含状态与受控时刻。
+message ActivationResultReply {
+  string status = 1; // 账号状态
+  string issue_no = 2; // 最近发行序号
+  string used_at = 3; // 凭据使用时刻
+  string expires_at = 4; // 凭据到期时刻
+}

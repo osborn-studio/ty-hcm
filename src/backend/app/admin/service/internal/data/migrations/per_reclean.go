@@ -101,7 +101,7 @@ func (p PERReclean) evidence(ctx context.Context, tx *sql.Tx, a PERApproval) boo
 	case "MOVED":
 		return p.Receipt == v.Proof && a.Vault != nil && v.proven(ctx, tx) && v.verified(ctx, tx, a.Vault, p.Secret)
 	case "CLEARED":
-		return p.Epoch == 1 && !v.Due.After(time.Now()) && v.approvedSource(ctx, tx)
+		return p.Epoch == 1 && !v.Due.After(time.Now()) && v.proven(ctx, tx)
 	}
 	return false
 }

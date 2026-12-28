@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperexclusion"
 	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"testing"
 )
 
@@ -48,6 +49,11 @@ func (f entryGuard) writeOwner23(t *testing.T, s identity.EntryScope, k data.For
 	run := func(tx *ent.Tx) error {
 		return m.Save(f.ctx, tx, map[string]string{"registration": "合成登记附项"})
 	}
+	// 人员键不是命令身份，须从已接回的本人入口还原账号、成员、绑定和代次。
+	err := f.write(run)
+	require.Error(t, err)
+	require.ErrorIs(t, err, roles.ErrForbidden)
+	m.Command = f.selfMaterialCommand25("entry-material", w)
 	require.NoError(t, f.write(run))
 	require.Error(t, f.write(run))
 }

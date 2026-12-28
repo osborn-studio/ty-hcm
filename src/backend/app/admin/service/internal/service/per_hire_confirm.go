@@ -35,7 +35,7 @@ type HireLock struct {
 	Receipt perstore.ImportReceipt // 已核原收件、尚未查明或明确未受理
 }
 
-// HireOrder 仅用于 0034 IssueService.Issue 的同事务适配，姓名和账号取登记，不接受密码。
+// HireOrder 仅用于同事务发单适配，姓名和账号取登记，不接受密码。
 type HireOrder struct {
 	RequestID    string      // 已核实的企业原命令号
 	Registration string      // 原企业登记号

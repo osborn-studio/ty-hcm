@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -11,7 +12,12 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 )
+
+// ErrViewProof 查看凭据与本件当前授权不符，调用方按状态变化处理而非依赖故障。
+var ErrViewProof = errors.New("查看凭据已失效")
 
 // ViewRepo 所有回调使用传入的事务。缺失的职责适配不得退回普通查看。
 // Revision 只复核已锁的修订。后续授权及用途复核不能反向补锁。
@@ -25,6 +31,7 @@ type ViewRepo struct {
 
 // viewFrame 本次锁内核对的资料集合，每次交付、回执和同意均重新构建。
 type viewFrame struct {
+	roster  *nameRosterView // 仅启用名单无件时绑定核证资料
 	*ent.Tx                 // 不跨事务复用
 	grant   per.ViewGrant   // 当前单一来源
 	set     per.OriginalSet // 原件集合
@@ -53,6 +60,19 @@ func (r ViewRepo) current(ctx context.Context, tx *ent.Tx, q per.ViewRequest) (*
 
 // authorized 来源通过后按附件顺序加锁，核准全部用途及最早截止。
 func (r ViewRepo) authorized(ctx context.Context, tx *ent.Tx, route per.ViewRoute, set per.OriginalSet) (*viewFrame, error) {
+	f, err := r.granted(ctx, tx, route, set)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.load(ctx, r.Store.Uses); err != nil || !f.live(ctx) {
+		return nil, errSecret
+	}
+	f.guardCommit()
+	return f, nil
+}
+
+// granted 有件与无件核对共用同一授权、当前池行和资格复验。
+func (r ViewRepo) granted(ctx context.Context, tx *ent.Tx, route per.ViewRoute, set per.OriginalSet) (*viewFrame, error) {
 	grant, err := r.Authorize(ctx, tx, route, set)
 	if err != nil || !grant.Valid(route) || !r.eligible(ctx, tx, grant) {
 		return nil, errSecret
@@ -60,10 +80,6 @@ func (r ViewRepo) authorized(ctx context.Context, tx *ent.Tx, route per.ViewRout
 	// 同一绝对时间由不同进程读取时不受本机时区影响。
 	grant.Until = grant.Until.UTC()
 	f := &viewFrame{Tx: tx, grant: grant, set: set, until: grant.Until}
-	if err = f.load(ctx, r.Store.Uses); err != nil || !f.live(ctx) {
-		return nil, errSecret
-	}
-	f.guardCommit()
 	return f, nil
 }
 
@@ -82,7 +98,7 @@ func (f *viewFrame) guardCommit() {
 // eligible 不以经办、普通资料查看或现场查验替代审批资格。
 func (r ViewRepo) eligible(ctx context.Context, tx *ent.Tx, g per.ViewGrant) bool {
 	switch g.Route.Purpose {
-	case "APPROVAL", "NAME":
+	case "APPROVAL", "NAME", "CARD":
 		return r.Pool != nil && r.Pool(ctx, tx, g) == nil
 	case "VERIFY":
 		return r.Verify != nil && r.Verify(ctx, tx, g) == nil
@@ -99,18 +115,17 @@ func (f *viewFrame) live(ctx context.Context) bool {
 
 // begin 仅处理一件原件，异常时回滚尚未交给调用者的事务。
 func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFrame, piece *viewPiece, err error) {
+	// HTTP 入口没有会话视图，受控回调前统一放入系统视图，禁止游离查询。
+	ctx = viewer.NewSystemViewerContext(ctx)
 	if r.Store.DB == nil || q.Asset <= 0 || q.Edition <= 0 || perlog.Trace(ctx) == "" {
 		return nil, nil, errSecret
 	}
+	// 平台事务建立失败按依赖故障返回，不纳管业务错误。
 	tx, err := r.Store.DB.Tx(ctx)
 	if err != nil {
 		return nil, nil, errSecretFault
 	}
-	defer func() {
-		if piece == nil {
-			cleanup.Finish(tx.Rollback)
-		}
-	}()
+	defer cleanupViewTx(tx, &piece)
 	// 核看不得在获得企业及原单锁之前解析当前授权。
 	if err = r.Store.lockRequest(ctx, tx, viewTarget(q.Route)); err != nil {
 		return nil, nil, errSecret
@@ -121,6 +136,13 @@ func (r ViewRepo) begin(ctx context.Context, q per.ViewRequest) (frame *viewFram
 		return nil, nil, err
 	}
 	return frame.find(q)
+}
+
+// cleanupViewTx 未取得具体件版时回滚事务，取得后由调用方管理。
+func cleanupViewTx(tx *ent.Tx, piece **viewPiece) {
+	if *piece == nil {
+		cleanup.Finish(tx.Rollback)
+	}
 }
 
 // find 按原件和版本同时定位，不能只比较上传槽位。
@@ -164,12 +186,14 @@ func (r ViewRepo) openContent(ctx context.Context, f *viewFrame, p *viewPiece, t
 		}
 		return per.ViewContent{}, errSecret
 	}
-	return per.ViewContent{Ticket: ticket, Bytes: raw}, nil
+	// 扩展名来自归单登记，正文已按该扩展名验真。
+	return per.ViewContent{Ticket: ticket, Bytes: raw, Extension: p.version.Extension}, nil
 }
 
 // RequireViewed 只证明本次审批步骤具备全部原件回执，不代替审批决定或核验结论。
 func (r ViewRepo) RequireViewed(ctx context.Context, tx *ent.Tx, route per.ViewRoute) error {
-	if route.Purpose != "APPROVAL" {
+	// 核对用途只在本代来源仍开放时成立，其余用途仍在入口拒绝。
+	if route.Purpose != "APPROVAL" && route.Purpose != "CARD" {
 		return flow.ErrIncomplete
 	}
 	f, err := r.current(ctx, tx, per.ViewRequest{Route: route})
@@ -192,5 +216,14 @@ func viewProofError(err error) error {
 	if err == errSecret {
 		return flow.ErrIncomplete
 	}
+	return err
+}
+
+// CardShown 只为换卡核对用途闭合展示环节，普通预览或审批记录均不可替代。
+func (r ViewRepo) CardShown(ctx context.Context, t per.ViewTicket) error {
+	if t.Request.Route.Purpose != "CARD" {
+		return roles.ErrForbidden
+	}
+	_, err := r.transition(ctx, t, "VIEWED")
 	return err
 }

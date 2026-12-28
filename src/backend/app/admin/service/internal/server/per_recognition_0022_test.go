@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/server"
 	"go-wind-admin/app/admin/service/internal/service"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -36,18 +39,57 @@ func setupVerification22(t *testing.T) *verification22 {
 func setupCatalog22(t *testing.T, catalog func([]object) []object) *verification22 {
 	t.Helper()
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
-	a := approvalChecker(t, entryAt(t, personnelFixture(t, catalog), "4001", "upload", "withdraw", "verify"))
+	a := approvalChecker(t, entryAt(t, personnelFixture(t, func(items []object) []object { return verifyCatalog22(catalog(items)) }), "4001", "upload", "withdraw", "verify"))
 	o := &originals21{approvalEnv: a}
 	o.platform.ApprovalViews = nil
-	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}}
+	o.store = data.SecretRepo{DB: o.db.Client, Keys: verificationKeys22(t), Uses: data.UseGuard{Clock: o, Scopes: o.scopes}, Jobs: server.PersonnelMaterials().Jobs}
 	o.platform.Materials = func(int64) data.SecretRepo { return o.store }
 	// 在已启用两级资料矩阵的门店准备实际入职核验单。
 	onboardFixture(t, a)
 	day := time.Now().UTC().Format(time.DateOnly)
 	a.completeEntryOn(t, true, day)
 	o.d = docket0015(t, a, "entry", "registration")
+	// 核验状态读取要求当前入职日，合成单补齐当天生效日和本人入口。
+	at, err := time.Parse(time.DateOnly, day)
+	ensure(t, err)
+	o.d = o.db.Client.HcmPerDocket.UpdateOneID(o.d.ID).SetEffectiveOn(at).AddVersion(1).SaveX(viewer.NewSystemViewerContext(t.Context()))
+	attachAccess22(t, o)
 	o.photo(t)
 	return &verification22{originals21: o, day: day, ctx: identity22(t, o.reader)}
+}
+
+// verifyCatalog22 为旧识别用例补齐逐项核验所需字段用途，不扩大权限范围。
+func verifyCatalog22(items []object) []object {
+	for _, row := range items {
+		if row["action"] != "verify" {
+			continue
+		}
+		fields := row["profile"].(object)["fields"].(object)
+		for _, key := range []string{"phone", "identity.expiry", "bank.name", "bank.holder", "bank.number"} {
+			fields[key] = []string{"read"}
+		}
+		// 原件用途沿用逐件核验口径，两类材料也按原件查看。
+		for _, key := range []string{"identity.photo", "bank.photo", "registration", "materials"} {
+			fields[key] = []string{"original"}
+		}
+	}
+	return items
+}
+
+// attachAccess22 为旧夹具补当前登记和只读入口，使逐项核验能在原单锁内定位。
+func attachAccess22(t *testing.T, o *originals21) {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), o.db.Client
+	binding := db.HcmPersonBinding.GetX(ctx, o.d.OwnerBindingID)
+	// 已核登记与原单同主体、同公司和同账套。
+	reg := db.HcmPerRegistration.Create().SetTenantID(o.d.TenantID).SetRegKey("reg-" + o.d.SubjectKey + "-" + fmt.Sprint(o.d.CaseID)).
+		SetSubjectKey(o.d.SubjectKey).SetCompanyKey(o.d.CompanyKey).SetIssueBookID(o.d.BookID).SetIssuerMember(o.d.OwnerMember).
+		SetScopeDigest(strings.Repeat("c", 64)).SetBodyDigest(strings.Repeat("d", 64)).SetVerifiedRef("verified-22").
+		SetCaseID(o.d.CaseID).SetState("VERIFIED").SaveX(ctx)
+	// 入口只读，当前账号绑定与原单经办一致。
+	db.HcmPerEntryAccess.Create().SetTenantID(o.d.TenantID).SetBookID(o.d.BookID).SetCaseID(o.d.CaseID).
+		SetRegistrationID(reg.ID).SetUserID(binding.UserID).SetMemberID(o.d.OwnerMember).SetEpoch(1).
+		SetDedicated(false).SetState("READ_ONLY").SaveX(ctx)
 }
 
 // identity22 复用当前登录凭据，不从请求中指定成员。
@@ -61,7 +103,7 @@ func verificationKeys22(t *testing.T) *data.SecretKeys {
 	rows := vaultRows19()
 	defer clear(rows)
 	var keys []data.SecretKey
-	for _, item := range []string{"ASSET", "READING", "REASON", "NAME"} {
+	for _, item := range []string{"ASSET", "READING", "REASON", "NAME", "ID", "CARD"} {
 		k := per.EnvelopeKeys{Tenant: 1, Version: 1, MatchKey: rows[0].MatchKey}
 		rand.Read(k.SealKey[:])
 		k.SealCheck, k.MatchCheck = k.Checks()
@@ -144,8 +186,7 @@ func (v *verification22) finish(t *testing.T, repo data.RecognitionRepo, l per.P
 	if h.Result != per.Same || v.db.Client.HcmPerReview.Query().ExistX(v.ctx) {
 		t.Fatal("未核对原值或自动决定")
 	}
-	_, err = repo.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS"})
-	ensure(t, err)
+	itemCall36{t: t, o: v.originals21, item: verifyItemKey37(j.Field), generation: j.Generation, asset: j.Asset, edition: j.Edition, pass: true}.call()
 	if _, err = repo.Claim(v.ctx, j); err == nil {
 		t.Fatal("人工决定后仍可重新领取")
 	}
@@ -193,9 +234,7 @@ func TestPER0022Permission(t *testing.T) {
 	if raw, err := r.Photo(v.ctx, l); err == nil || len(raw) > 0 {
 		t.Fatal("撤权后取到图片")
 	}
-	if _, err = r.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS", Reason: "已核验"}); err == nil {
-		t.Fatal("撤权后仍可核实")
-	}
+	v.reader.call(t, verifyPath+"material/view", object{"caseId": fmt.Sprint(v.d.CaseID), "assetId": fmt.Sprint(j.Asset), "edition": fmt.Sprint(j.Edition)}, 403)
 }
 
 // revokeRecognition22 只收回核验用途，不影响送审和旧稿。
@@ -247,13 +286,24 @@ func TestPER0022ManualService(t *testing.T) {
 	j := v.job(t, per.IDExpiry)
 	svc, err := v.platform.PersonnelRecognition(v.ctx, service.LocalRecognition{})
 	ensure(t, err)
+	// 机读依据不能通过改引擎名转为人工任务，也不能留下领取记录。
+	db := v.db.Client
+	if _, err = svc.Run(v.ctx, j); err == nil || db.HcmPerRecognition.Query().ExistX(v.ctx) {
+		t.Fatal("人工服务接受了机读依据或留下领取记录")
+	}
+	// 停用时只落当前字段的转人工状态，不读取照片或代替人工决定。
+	j, err = data.CurrentPhoto(v.d, j.Field, v.day, "MANUAL")
+	ensure(t, err)
 	h, err := svc.Run(v.ctx, j)
 	ensure(t, err)
-	if h.Result != per.NoReading || v.db.Client.HcmPerViewLog.Query().ExistX(v.ctx) {
+	row := db.HcmPerRecognition.Query().OnlyX(v.ctx)
+	if row.EngineVersion != "MANUAL" || row.State != "MANUAL" || row.ResultSecretID != nil || row.BasisDigest != j.Basis {
+		t.Fatal("未按当前依据转人工或产生了识别读数")
+	}
+	if h.Result != per.NoReading || db.HcmPerViewLog.Query().ExistX(v.ctx) || db.HcmPerReview.Query().ExistX(v.ctx) {
 		t.Fatal("停用识别仍读取了原件或给出自动结果")
 	}
-	_, err = svc.Review(v.ctx, j, per.PhotoReview{RequestKey: "review-22", Checked: true, Choice: "PASS", Reason: "合成人工说明"})
-	ensure(t, err)
+	itemCall36{t: t, o: v.originals21, item: verifyItemKey37(j.Field), generation: j.Generation, asset: j.Asset, edition: j.Edition, pass: true, note: "合成人工说明"}.call()
 }
 
 // TestPER0022MissingValue 未登记完整比对密文不得领取。

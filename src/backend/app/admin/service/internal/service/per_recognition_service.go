@@ -6,14 +6,12 @@ import (
 	"errors"
 	"time"
 
-	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perlog"
 )
 
 // RecognitionStore 仅在校验当前资料后发图或接收结果。
 type RecognitionStore interface {
-	Review(context.Context, per.PhotoRequest, per.PhotoReview) (per.PhotoConclusion, error)
 	Claim(context.Context, per.PhotoRequest) (per.PhotoLease, error)
 	Photo(context.Context, per.PhotoLease) ([]byte, error)
 	Finish(context.Context, per.PhotoLease, per.Observation) (per.PhotoHint, error)
@@ -30,6 +28,7 @@ type LocalRecognition struct {
 	Reader  localReader   // 受控的本机实现
 	Version string        // 已核准的部署版本
 	Timeout time.Duration // 单次执行限时
+	Slots   int           // 同时执行上限，零值按一个执行位处理
 }
 
 // RecognitionService 同一实例至多执行一个未退出的识别，防止超时后积累原图。
@@ -44,7 +43,15 @@ var errRecognition = errors.New("照片核验条件已变化，请重新核对")
 
 // NewRecognitionService 只注入受控仓储和本机读取器。
 func NewRecognitionService(repo RecognitionStore, cfg LocalRecognition) *RecognitionService {
-	return &RecognitionService{repo: repo, config: cfg, slot: make(chan struct{}, 1)}
+	return newRecognitionService(repo, cfg, make(chan struct{}, max(1, cfg.Slots)))
+}
+
+// newRecognitionService 允许后台任务共享同一组执行位，超时未退出仍继续占位。
+func newRecognitionService(repo RecognitionStore, cfg LocalRecognition, slot chan struct{}) *RecognitionService {
+	if slot == nil {
+		slot = make(chan struct{}, max(1, cfg.Slots))
+	}
+	return &RecognitionService{repo: repo, config: cfg, slot: slot}
 }
 
 // Run 按本机配置选择引擎，请求方不可指定去向或版本。
@@ -166,29 +173,4 @@ func (s *RecognitionService) invoke(ctx context.Context, field per.PhotoField, i
 	if err != nil {
 		o = per.Observation{Unavailable: true}
 	}
-}
-
-// Review 人工核验与引擎开关无关，也不接受请求方自报比对结果。
-func (s *RecognitionService) Review(ctx context.Context, j per.PhotoRequest, d per.PhotoReview) (per.PhotoConclusion, error) {
-	ctx, err := perlog.Begin(ctx, "PERSONNEL")
-	if err != nil || s == nil || s.repo == nil {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	j.Engine = s.config.version()
-	if !j.Valid() {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	// 保存失败不向调用者透出底层资料。
-	c, err := s.repo.Review(ctx, j, d)
-	if err != nil {
-		_ = perlog.Record(ctx, "REFUSED", errRecognition)
-		if errors.Is(err, flow.ErrConflict) {
-			return per.PhotoConclusion{}, flow.ErrConflict
-		}
-		return per.PhotoConclusion{}, errRecognition
-	}
-	if perlog.Record(ctx, "OK", nil) != nil {
-		return per.PhotoConclusion{}, errRecognition
-	}
-	return c, nil
 }

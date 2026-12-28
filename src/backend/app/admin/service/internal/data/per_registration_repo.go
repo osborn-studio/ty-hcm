@@ -117,11 +117,13 @@ func (in EntryRegistration) checkCase(ctx context.Context, tx *ent.Tx) error {
 // claim 预发号按版受理，竞争失败交调用方回滚并查原命令。
 func (in EntryRegistration) claim(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRegistration) (*ent.HcmPerRegistration, error) {
 	if row != nil {
-		// 已核主体或已归属的登记不得被重传替换。
+		// 已核主体或已归属的登记不得被重传替换；合并旧档只接受核准归并链。
 		if row.IssueBookID != in.Book || row.ScopeDigest != in.ScopeDigest || row.IssuerMember != int64(in.Issuer) ||
-			(row.SubjectKey != in.Key && row.SubjectKey != in.Subject) || (row.CompanyKey != nil && *row.CompanyKey != in.Company) ||
-			row.CaseID != nil || row.AliasID != nil {
+			(row.CompanyKey != nil && *row.CompanyKey != in.Company) || row.CaseID != nil || row.AliasID != nil {
 			return nil, accountwrite.ErrForbidden
+		}
+		if err := in.claimSubject(ctx, tx, row); err != nil {
+			return nil, err
 		}
 		return tx.HcmPerRegistration.UpdateOne(row).Where(reg.Version(row.Version)).AddVersion(1).SetCompanyKey(in.Company).
 			SetSubjectKey(in.Subject).SetVerifiedRef(in.VerifiedRef).SetBodyDigest(in.BodyDigest).SetCaseID(in.Case).SetState("ACCEPTED").Save(ctx)
@@ -130,6 +132,21 @@ func (in EntryRegistration) claim(ctx context.Context, tx *ent.Tx, row *ent.HcmP
 	return tx.HcmPerRegistration.Create().SetTenantID(int64(in.Tenant)).SetIssueBookID(in.Book).SetIssuerMember(int64(in.Issuer)).
 		SetCompanyKey(in.Company).SetRegKey(in.Key).SetSubjectKey(in.Subject).SetVerifiedRef(in.VerifiedRef).
 		SetBodyDigest(in.BodyDigest).SetScopeDigest(in.ScopeDigest).SetState("ACCEPTED").SetCaseID(in.Case).Save(ctx)
+}
+
+// claimSubject 同一登记只能由原主体或已核准归并到的保留人领取。
+func (in EntryRegistration) claimSubject(ctx context.Context, tx *ent.Tx, row *ent.HcmPerRegistration) error {
+	if row.SubjectKey == in.Key || row.SubjectKey == in.Subject {
+		return nil
+	}
+	ok, err := mergedSubject(ctx, tx, subjectMerge{Tenant: in.Tenant, OldKey: row.SubjectKey, NewKey: in.Subject})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return accountwrite.ErrForbidden
+	}
+	return nil
 }
 
 // attach 禁登开户、本人关联和通知意图不单独提交。

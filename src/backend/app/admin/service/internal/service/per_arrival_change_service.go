@@ -14,11 +14,12 @@ type ArrivalChange struct {
 
 // ArrivalExpiry 仅按本次与新日绑定的已保存记录判定，不允许沿用原核验。
 type ArrivalExpiry struct {
-	Key     ArrivalKey   // 原批准和当前指令代
-	Version int64        // 证件所属资料版
-	Day     string       // 重核针对的拟生效日
-	Grant   ArrivalGrant // 当前办理人的实时授权
-	Check   ItemCheck    // 本次证件核实和通过原因
+	Key        ArrivalKey   // 原批准和当前指令代
+	Version    int64        // 证件所属资料版
+	Day        string       // 重核针对的拟生效日
+	Grant      ArrivalGrant // 当前办理人的实时授权
+	Check      ItemCheck    // 本次证件核实和通过原因
+	Conclusion string       // 本次重核结论 CURRENT 或 EXPIRED
 }
 
 // Propose 先查询已有结果，禁止在审期间将计划改期转换成实际查验。
@@ -85,18 +86,23 @@ func (d ArrivalDates) submission(v ArrivalCase, g ArrivalGrant) ArrivalDateResul
 	return result
 }
 
-// expiryChecked 有效期含最后一日，过期时核本次经办、核看证据及逐项说明。
+// expiryChecked 只问该日期是否已有有效结论，新日不晚于原依据日且未过期时沿用原结论。
 func (c ArrivalChange) expiryChecked(v ArrivalCase) bool {
 	r := v.Review
-	r.Start = c.Dates.Day
-	if _, err := per.BusinessPeriod(r.ValidThrough, ""); err != nil || r.Version <= 0 {
+	// 没有原结论、依据日不明或版本缺失都不能视作已核。
+	if r.Version <= 0 || !r.Expiry.validExpiry() {
 		return false
 	}
-	if !r.Expired() {
+	// 新日不晚于原依据日且原结论是没有过期，原结论仍成立，不必重看原件。
+	if c.Dates.Day <= r.Expiry.Basis && r.Expiry.State == "CURRENT" {
 		return true
 	}
+	// 更晚或原结论已过期，必须对新日期另有一次有权重核。
+	if r.Expiry.Day != c.Dates.Day {
+		return false
+	}
 	e := c.Expiry
-	if e == nil || e.Key != v.Key || e.Version != r.Version || e.Day != r.Start || !v.permits(e.Grant) {
+	if e == nil || e.Key != v.Key || e.Version != r.Version || e.Day != c.Dates.Day || !v.permits(e.Grant) {
 		return false
 	}
 	return e.validProof(v)
@@ -106,11 +112,14 @@ func (c ArrivalChange) expiryChecked(v ArrivalCase) bool {
 func (e ArrivalExpiry) validProof(v ArrivalCase) bool {
 	r := v.Review
 	g, p := e.Grant, e.Check
-	if g.Role != "HR" || !g.Actor.Handle || !g.Actor.Original || p.SeenBy != r.Owner || p.SeenBy != g.Actor.Stamp() {
+	// 核验人必须是实时获权的 HR，且与本次查看凭据为同一人；不要求改期提交人自己看件。
+	if g.Role != "HR" || !g.Actor.Handle || !g.Actor.Original || p.SeenBy != g.Actor.Stamp() {
 		return false
 	}
 	if p.Field != "identity.expiry" || p.Generation <= r.generation(p.Field) || p.At.IsZero() || p.At.After(v.Now) {
 		return false
 	}
-	return p.Proof > 0 && p.Proof != r.Results[p.Field].Proof && p.Pass && p.allowed(true)
+	// 已过期仍通过才必须写明核实情况和原因。
+	expired := e.Conclusion == "EXPIRED" || e.Conclusion == "" && r.Expiry.State == "EXPIRED"
+	return p.Proof > 0 && p.Proof != r.Results[p.Field].Proof && p.Pass && p.allowed(expired)
 }

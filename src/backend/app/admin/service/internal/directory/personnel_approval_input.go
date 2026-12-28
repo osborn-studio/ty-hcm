@@ -27,7 +27,7 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	if err = t.submitDocket(); err != nil {
 		return err
 	}
-	if err = t.checkEntryBody(); err != nil {
+	if err := t.approvalInputValid(); err != nil {
 		return err
 	}
 	day, err := time.Parse(time.DateOnly, t.body.Data.GetArrivalDate())
@@ -42,9 +42,16 @@ func (t *approvalTicket) approvalInput(c *flow.Decision) error {
 	return t.approvalTime(c)
 }
 
-// checkEntryBody 送审数据必须完整且属于当前受理公司。
-func (t *approvalTicket) checkEntryBody() error {
+// approvalInputValid 资料更正只核业务日和受控范围，其他表单核查缺项或名额来源。
+func (t *approvalTicket) approvalInputValid() error {
 	p := t.body
+	// 资料更正只接受与冻结业务日一致的受控载荷。
+	if p.Profile != nil {
+		if p.Profile.Day == "" || p.Data.GetArrivalDate() != p.Profile.Day {
+			return ErrInvalid
+		}
+		return nil
+	}
 	if p.Issued == nil && p.History == nil && p.Term == nil && len(entryMissing(p.Data)) != 1 || p.Data.GetEmployerKey() != t.record.CompanyKey {
 		return ErrInvalid
 	}
@@ -117,6 +124,9 @@ func (t *approvalTicket) approvalTime(c *flow.Decision) error {
 
 // approvalDigest 核准来源、字段、材料及单位与原经办人共同构成送审依据。
 func (t *approvalTicket) approvalDigest(version int64) (string, error) {
+	if t.owners != nil && t.owners.docket.Kind == "ENTRY_DATE" {
+		return t.dateDigest(version)
+	}
 	if t.body.History != nil {
 		return t.historyDigest(version)
 	}
@@ -124,10 +134,19 @@ func (t *approvalTicket) approvalDigest(version int64) (string, error) {
 	if p.Term != nil {
 		return t.termDigest(version)
 	}
+	// 更正与正式发单按各自的冻结依据计算摘要。
+	if p.Profile != nil {
+		return t.profileDigest(version)
+	}
 	if p.Issued != nil {
 		return t.issuedDigest(version)
 	}
 	return t.entryDigest(version)
+}
+
+// profileDigest 资料类别、范围、证据和受控引用共同冻结。
+func (t *approvalTicket) profileDigest(version int64) (string, error) {
+	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, t.body.entryPayload, t.body.Profile), nil
 }
 
 // entryDigest 材料、占用和入职证据共同冻结。

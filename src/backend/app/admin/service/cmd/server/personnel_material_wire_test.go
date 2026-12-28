@@ -26,8 +26,8 @@ func TestPersonnelMaterialWireGenerated(t *testing.T) {
 	}
 	t.Setenv("PLAT_PER_MATERIAL_DIR", t.TempDir())
 	t.Setenv("PLAT_PER_KEYS_FILE", wireKeyFile(t, "NOTE", "ASSET"))
-	srv, err := wireServer(db.Client, rand.Text()[:16], directory.BooksMode)
-	if err != nil || srv == nil {
+	bundle, err := wireServer(db.Client, rand.Text()[:16], directory.BooksMode)
+	if err != nil || bundle.Server == nil || bundle.Platform == nil || bundle.Platform.Materials == nil {
 		t.Fatal("生成 Wire 的材料装配不完整", err)
 	}
 }
@@ -36,7 +36,6 @@ func TestPersonnelMaterialWireGenerated(t *testing.T) {
 func wireKeyFile(t *testing.T, items ...string) string {
 	t.Helper()
 	rows := make([]wireKeyRow, 0, len(items))
-	// 每个用途使用独立密钥，企业内匹配键保持一致。
 	for _, item := range items {
 		var k envelope.EnvelopeKeys
 		k.Tenant, k.Version = 1, 1

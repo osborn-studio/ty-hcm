@@ -69,9 +69,13 @@ func (f *entryGuard) materials25(t *testing.T) data.EntryMaterials {
 	t.Helper()
 	w := f.activeForm(t)
 	w.Truth, w.Submit = 0, false
-	s := w.Session
-	actor := roles.Actor{TenantID: s.Tenant, UserID: s.User, MembershipID: s.Member, BookID: s.Book, Epoch: 1}
-	return data.EntryMaterials{Store: f.store25(t, actor), Write: w, Command: f.command("entry-material", "registration")}
+	return data.EntryMaterials{Store: w.Store, Write: w, Command: f.selfMaterialCommand25("entry-material", w)}
+}
+
+// selfMaterialCommand25 本人命令由当前入口账号、成员、绑定和代次共同标识。
+func (f entryGuard) selfMaterialCommand25(action string, w data.SelfWrite) int64 {
+	e := data.SelfEntry{Row: f.db.Client.HcmPerDocket.Query().OnlyX(f.ctx), Access: f.db.Client.HcmPerEntryAccess.GetX(f.ctx, w.Session.Access)}
+	return f.command(action, e.CommandActor())
 }
 
 // upload25 首块之前的意图和实际合件指向同一原单本版。
@@ -110,7 +114,7 @@ func TestPER0025SealedEntry(t *testing.T) {
 	// 换成真实密封的号码标记，旧表单不得借新用途。
 	f.marker25(t, m, values)
 	m.Write.Target.Version = d.Version
-	m.Command = f.command("entry-photo", "registration")
+	m.Command = f.selfMaterialCommand25("entry-photo", m.Write)
 	plan, raw := f.upload25(t, m, "ID_BOTH")
 	_, err := m.Attach(f.ctx, plan, "ID_BOTH")
 	require.NoError(t, err)
@@ -164,8 +168,8 @@ func (f entryGuard) compare25(t *testing.T, r data.RecognitionRepo, j per.PhotoR
 	hint, err := r.Finish(f.ctx, lease, per.Observation{Text: "合成甲"})
 	require.NoError(t, err)
 	require.Equal(t, per.Same, hint.Result)
-	_, err = r.Review(f.ctx, j, per.PhotoReview{})
-	require.Error(t, err)
+	// 自动比对只给提示，不写人工核验结论。
+	require.Zero(t, f.db.Client.HcmPerReview.Query().CountX(f.ctx))
 }
 
 // jobs25 每个隔离企业只注册分块与删除的共用互斥，未核准清扫和退钥。

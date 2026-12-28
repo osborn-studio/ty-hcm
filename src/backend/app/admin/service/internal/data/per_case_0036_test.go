@@ -226,3 +226,20 @@ func TestPER0036Concurrent(t *testing.T) {
 	require.Error(t, b)
 	require.Equal(t, change.Target.Version+1, c.HcmPerDocket.Query().OnlyX(ctx).Version)
 }
+
+// TestPER0036SwitchScope 局部授权经办切换两次，仍可交回本人填写完整原单。
+func TestPER0036SwitchScope(t *testing.T) {
+	f := EntryForm{Mode: "SELF", Stage: "FILL", Allowed: []string{"phone", "bank.name", "bank.number"}}
+	q := EntryReviewCommand{Action: "TO_PROXY", Permitted: []string{"phone"}, Reason: 7}
+	require.NoError(t, q.switchWriter(&f))
+	q.Action, q.Reason = "TO_SELF", 0
+	require.NoError(t, q.switchWriter(&f))
+	require.True(t, f.CanEdit("bank.number"))
+	// 补交只按本步退补项重建，不能借切换开放别的字段。
+	f.Stage = "SUPPLEMENT"
+	f.Allowed = []string{"phone"}
+	f.Content.Returns = map[string]FormReturn{"bank.name": {Reason: 8}, "phone": {ReadOnly: true, Edition: 2}}
+	q.Action, q.Reason = "TO_PROXY", 7
+	require.NoError(t, q.switchWriter(&f))
+	require.ElementsMatch(t, []string{"bank.name"}, f.Allowed)
+}

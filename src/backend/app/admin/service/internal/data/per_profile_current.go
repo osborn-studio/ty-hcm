@@ -56,22 +56,33 @@ func sameProfileEnd(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-// available 受影响的别名也不能有已送审入职，否则先撤回或退回。
-func (a ProfileAdoption) available(ctx context.Context, tx *ent.Tx, subject string) error {
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(a.Tenant), p.Or(p.ID(a.Person), p.CanonicalID(a.Person))).Select(p.FieldID, p.FieldPersonKey).All(ctx)
+// ProfileSubjectQuery 指定企业和人员根，主体键只用于复核，不用于筛选可见范围。
+type ProfileSubjectQuery struct {
+	Tenant  int64  // 企业
+	Person  int64  // 当前人员根
+	Subject string // 已核自然人键
+}
+
+// EntryProfileSubmitted 按当前根和核准别名检查已送入职，不依据页面可见范围删减。
+func EntryProfileSubmitted(ctx context.Context, tx *ent.Tx, q ProfileSubjectQuery) (bool, error) {
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.Or(p.ID(q.Person), p.CanonicalID(q.Person))).Select(p.FieldID, p.FieldPersonKey).All(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	keys := make([]string, 0, len(rows))
 	for _, row := range rows {
-		if row.ID == a.Person && row.PersonKey != subject {
-			return roles.ErrConflict
+		if row.ID == q.Person && row.PersonKey != q.Subject {
+			return false, roles.ErrConflict
 		}
 		keys = append(keys, row.PersonKey)
 	}
-	// 任一已核别名的在审入职都不能绕过共用资料限制。
-	sent, err := tx.HcmPerDocket.Query().Where(d.TenantID(a.Tenant), d.Kind("ENTRY"), d.SubjectKeyIn(keys...),
+	return tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.Kind("ENTRY"), d.SubjectKeyIn(keys...),
 		d.StageIn(perstore.FrozenEntryStages()...)).Exist(ctx)
+}
+
+// available 受影响的别名也不能有已送审入职，否则先撤回或退回。
+func (a ProfileAdoption) available(ctx context.Context, tx *ent.Tx, subject string) error {
+	sent, err := EntryProfileSubmitted(ctx, tx, ProfileSubjectQuery{Tenant: a.Tenant, Person: a.Person, Subject: subject})
 	if err == nil && sent {
 		return roles.ErrConflict
 	}

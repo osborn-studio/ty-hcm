@@ -79,7 +79,7 @@ func (e *entrySession) entryAccess(s SelfAccess) error {
 	if err != nil {
 		return err
 	}
-	store, ok := r.matchStore(e.input.ObjectId, "entry")
+	store, ok := e.matchEntryStore(r)
 	if !ok {
 		return roles.ErrForbidden
 	}

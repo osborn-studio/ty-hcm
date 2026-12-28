@@ -112,7 +112,7 @@ func (t *approvalTicket) issuedDeclaration(d *ent.HcmPerDocket, f data.FormConte
 		if f.Truth <= 0 {
 			return ErrConflict
 		}
-		query.Where(h.ID(f.Truth), h.ActorKey(d.SubjectKey), h.PrincipalKeyIsNil(), h.EventKeyNotIn("PROXY_SAVE", "PROXY_SUBMIT", "ENTRY_REVISE"))
+		return t.issuedTruth(d, f)
 	// 实际代录人和代录原因按本次承担的办理责任确定。
 	case "PROXY":
 		if err := t.issuedProxy(d, f, query); err != nil {
@@ -163,7 +163,10 @@ func (t *approvalTicket) issuedFacts(d *ent.HcmPerDocket, reg *ent.HcmPerRegistr
 		return err
 	}
 	refs := issuedEntry{Offer: t.body.Issued.Offer, Post: post.ID, Duty: pay.Duty.ID, Payroll: pay.Payroll.ID}
-	return t.installIssued(reg, refs, a, post.QuotaKey)
+	if err = t.installIssued(reg, refs, a, post.QuotaKey); err != nil {
+		return err
+	}
+	return t.checkSubmission(d)
 }
 
 // issuedPost 先按核准门店及岗位定位，实际可选上级由原发单选择再查有效任职。

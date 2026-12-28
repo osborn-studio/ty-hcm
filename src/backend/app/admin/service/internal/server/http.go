@@ -58,6 +58,10 @@ func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
 	registerPersonnel(s, svc)
+	// 本人表单入口按设计 15.4 单独按装配条件注册，不进入免登录名单也不走普通选账。
+	if svc.Database != nil {
+		admin.RegisterPersonnelSelfHTTPServer(s, svc)
+	}
 	return s
 }
 
@@ -74,9 +78,22 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelRecordsHTTPServer(s, svc)
 		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
 		admin.RegisterPersonnelOpeningHTTPServer(s, svc)
+		// 同名、资料更正及随源分支带入的名单入口仅在选账环境装配。
+		admin.RegisterNameReviewHTTPServer(s, svc)
+		admin.RegisterPersonnelDailyHTTPServer(s, svc)
+		admin.RegisterPersonnelIntakeHTTPServer(s, svc)
+		admin.RegisterPersonnelProfileHTTPServer(s, svc)
 		// 本人入口只核登录令牌与单据，不从当前选择的账套推断本人。
 		admin.RegisterPersonnelEntryHTTPServer(s, svc)
 		admin.RegisterPersonnelReissueHTTPServer(s, svc)
+		// 当面激活的三个入口共用同一登录会话和命令事务。
+		admin.RegisterPersonnelActivationHTTPServer(s, svc)
+		admin.RegisterPersonnelIssueHTTPServer(s, svc)
+		admin.RegisterPersonnelArrivalHTTPServer(s, svc)
+		admin.RegisterPersonnelRescheduleHTTPServer(s, svc)
+		admin.RegisterPersonnelFollowupHTTPServer(s, svc)
+		// 代录、逐项核验、当面核对和审批原件核看同样只在选账整合服务注册。
+		admin.RegisterPersonnelVerifyHTTPServer(s, svc)
 	}
 }
 

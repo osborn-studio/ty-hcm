@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"slices"
 	"testing"
 
 	"go-wind-admin/pkg/entgo/viewer"
@@ -164,7 +165,8 @@ func TestPERDraftSave(t *testing.T) {
 
 // draftItems 工号与任职条件已获批，原件另行授权。
 func draftItems(items []object, notes bool) []object {
-	entry := items[len(items)-1]
+	// 目录还可追加代录等动作，草稿写项只授给本人事经办入口。
+	entry := items[slices.IndexFunc(items, func(row object) bool { return row["id"] == "per.entry" })]
 	f := entry["profile"].(object)["fields"].(object)
 	for _, field := range []string{"arrivalDate", "employerKey", "relation", "worksiteKey", "positionKey", "payGroup", "quotaKey", "occupancyKey"} {
 		f[field] = []string{"write"}

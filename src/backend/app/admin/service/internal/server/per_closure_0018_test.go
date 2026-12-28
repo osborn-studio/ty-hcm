@@ -108,13 +108,22 @@ func held18(t *testing.T, a *approvalEnv) {
 	}
 }
 
+// cutoverWithNames18 切换后仍通过正式提供器复核姓名、证件并密封处置说明。
+func cutoverWithNames18(t *testing.T, a *approvalEnv) {
+	t.Helper()
+	rows := keyRows0034(t, "NAME", "ID", "DECISION_REASON")
+	defer clear(rows)
+	t.Setenv("PLAT_PER_KEYS_FILE", formalKeyFile0037(t, rows))
+	cutover18(t, a)
+}
+
 // TestPER0018Approved 原批准和原指令可按原身份执行，重试不重复占用。
 func TestPER0018Approved(t *testing.T) {
 	a := onboardSetup(t)
 	spec := onboardFixture(t, a)
 	ready := executionReady(t, a)
 	authorizeOnboard(t, a, spec)
-	cutover18(t, a)
+	cutoverWithNames18(t, a)
 	q := entryAction(ready, "DISPATCH")
 	out := approvalConfirm(t, a.reader, q)
 	if out["execution"] != "APPLIED" {
@@ -196,10 +205,8 @@ func TestPER0018NewTakeover(t *testing.T) {
 	perDirect(t, a.fixture, float64(g.UserID), "download")
 	saved := a.owned(t)
 	link := object{"target": draftTarget(saved), "material": saved["materials"].([]any)[0]}
-	cutover18(t, a.approvalEnv)
+	cutoverWithNames18(t, a.approvalEnv)
 	a.officer = perLoginHTTP(t, a.fixture, a.officer.login)
-	// 切换后的新服务仍须持有密封接手说明的测试密钥。
-	reasonVault0016(t, a.officer)
 	a.reader.call(t, draftPath+"download", link, 200)
 	a.revokeEntry0016(t)
 	approvalConfirm(t, a.officer, a.in)

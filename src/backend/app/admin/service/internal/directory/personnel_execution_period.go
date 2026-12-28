@@ -32,6 +32,9 @@ func (t *entryExecution) periods(action string) error {
 	if action != "CANCEL" && action != "CONFIRM_CANCEL" {
 		t.closing.Periods = w
 	}
+	if err := t.loadCorrection(action); err != nil {
+		return err
+	}
 	return t.obstacle()
 }
 
@@ -229,6 +232,8 @@ func (t *entryExecution) obstacle() error {
 		c.Cause, c.Permanent = "PER_NUMBER_EXHAUSTED", true
 	case t.ended:
 		c.Cause, c.Permanent = "PER_IDENTITY_LOST", true
+	case t.stop != nil && t.stop.Correction != nil:
+		c.Cause, c.Permanent = "PER_BASIS_INVALID", true
 	// 旧批准件的永久撤销与当前尚未报到这类临时依赖分别处理。
 	case t.facts.Service && t.facts.Permanent && !t.facts.Arrived && t.facts.Evidence != "":
 		c.Cause, c.Permanent = "PER_BASIS_INVALID", true
@@ -249,6 +254,10 @@ func (t *entryExecution) obstacleBasis() {
 	c.Basis = orgDigest(t.registered.Instruction.BasisDigest, c.Cause, c.Permanent, c.Periods.Locks, c.Periods.Policies, t.gate, t.facts, t.registered.Confirmation)
 	if t.exhaustion != nil {
 		c.Basis = orgDigest(c.Basis, t.exhaustion)
+	}
+	// 资料纠错须绑定具体异议核实版本，不能沿用旧受阻。
+	if t.stop != nil && t.stop.Correction != nil {
+		c.Basis = orgDigest(c.Basis, t.stop.Correction)
 	}
 	// 原提交绑定的结束证据或版本发生变化时，旧受阻不得再签署终止，须重记当前证据。
 	if c.Cause == "PER_IDENTITY_LOST" && t.bindingEnd != "" {
@@ -286,17 +295,19 @@ func (t *entryExecution) closeReview(qAction, reason string, id int64) flow.Pers
 	if check := t.registered.Inspection; check != nil {
 		p.Excluded = append(p.Excluded, t.partyRoot(check.ActorKey))
 	}
-	t.excludeBindingReporter(&p)
+	t.excludeStopReporter(&p)
 	if c.Waiting != nil && qAction == "CONFIRM_CANCEL" {
 		t.cancellationActors(&p, c.Waiting)
 	}
 	return p
 }
 
-// excludeBindingReporter 入职原绑定终结须由登记人以外的独立处置者复核，不得以新账号自证。
-func (t *entryExecution) excludeBindingReporter(p *flow.PersonnelExecutionReview) {
+// excludeStopReporter 入职原绑定终结或资料纠错须由登记人以外的独立处置者复核，不得以新账号自证。
+func (t *entryExecution) excludeStopReporter(p *flow.PersonnelExecutionReview) {
 	b := t.closing.Block
-	if b == nil || t.bindingEnd == "" || t.closing.Cause != "PER_IDENTITY_LOST" || p.Request.Action != "TERMINATE" {
+	lost := t.bindingEnd != "" && t.closing.Cause == "PER_IDENTITY_LOST"
+	correction := t.stop != nil && t.stop.Correction != nil
+	if b == nil || (!lost && !correction) || p.Request.Action != "TERMINATE" {
 		return
 	}
 	p.Excluded = append(p.Excluded, t.partyRoot(b.ActorKey))

@@ -25,7 +25,7 @@ func (v EntryIssue) reserveEntry(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 与原办理流程共用稳定业务键，不按登录名或请求号排他。
-	if err = perstore.ReserveDocket(ctx, tx, row); err != nil {
+	if err = perstore.ReserveEntry(ctx, tx, row); err != nil {
 		return err
 	}
 	p := perstore.DocketParticipant{Docket: row, CommandID: a.Command, Actor: owner, Role: "HANDLER"}

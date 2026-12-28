@@ -1,0 +1,35 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_issue.proto";
+
+// 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
+service PersonnelIssue {
+  rpc IssuePersonnelEntry(hcm.service.v1.PersonnelIssueRequest) returns (hcm.service.v1.PersonnelIssueReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/issue" body: "*" };
+  }
+  // 用户管理核实误开专号和原账号，另一人复核后才换回本人入口。
+  rpc HandleEntryOwnership(hcm.service.v1.EntryOwnershipRequest) returns (hcm.service.v1.EntryOwnershipReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/ownership" body: "*" };
+  }
+  rpc PrepareOldStaff(hcm.service.v1.OldStaffPreparation) returns (hcm.service.v1.OldStaffReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/prepare" body: "*" };
+  }
+  rpc UploadOldStaff(hcm.service.v1.OldStaffUpload) returns (hcm.service.v1.OldStaffReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/upload" body: "*" };
+  }
+  rpc ListOldStaff(hcm.service.v1.OldStaffQuery) returns (hcm.service.v1.OldStaffPage) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/tasks" body: "*" };
+  }
+  rpc ViewOldStaff(hcm.service.v1.OldStaffView) returns (hcm.service.v1.OldStaffReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/view" body: "*" };
+  }
+  rpc ShowOldStaff(hcm.service.v1.OldStaffView) returns (hcm.service.v1.OldStaffReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/shown" body: "*" };
+  }
+  rpc DecideOldStaff(hcm.service.v1.OldStaffDecision) returns (hcm.service.v1.OldStaffReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/old-staff/decide" body: "*" };
+  }
+}

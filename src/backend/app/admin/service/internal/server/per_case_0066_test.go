@@ -2,6 +2,8 @@
 package server_test
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,75 +11,130 @@ import (
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	admin "go-wind-admin/api/gen/go/admin/service/v1"
+	"go-wind-admin/app/admin/service/internal/server"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
-	return map[string]map[string]string{
-		"PersonnelStewards":   {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
-		"PersonnelFields":     {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
-		"PersonnelEntry":      {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":    {"reopen": "ReissueEntry"},
-		"PersonnelOpening":    {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+	out := baseActions66()
+	maps.Copy(out, addedActions66())
+	maps.Copy(out, map[string]map[string]string{
+
 		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},
 		"PersonnelAssignment": {"assignments/create": "CreatePersonnelAssignment", "assignments/end/preview": "PreviewPersonnelAssignmentEnd", "assignments/end": "CreatePersonnelAssignmentEnd"},
 		"PersonnelRelation":   {"relations/create": "CreatePersonnelRelation"},
-		"PersonnelLegacy":     {"receipt": "ReadLegacyReceipt"},
 		"PersonnelExit":       {"exits/issue": "IssuePersonnelExit"},
-		"PersonnelRecords":    {"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair", "identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair"},
+		"NameReview":          {"names/tasks": "ListNameTasks", "names/task": "GetNameTask", "names/original": "ReadNameOriginal", "names/decide": "DecideNameTask"},
+		"PersonnelDaily":      {"list": "ListDaily", "detail": "DetailDaily", "export": "ExportDaily"},
+		"PersonnelIntake":     {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
+	})
+	return out
+}
+
+// baseActions66 原有的办理人、资料、本人查询和旧开单入口。
+func baseActions66() map[string]map[string]string {
+	out := map[string]map[string]string{
+		"PersonnelStewards": {"stewards/read": "ReadStewards", "stewards/set": "SetStewards"},
+		"PersonnelFields":   {"read": "ReadFieldMatrix", "preview": "PreviewFieldMatrix", "save": "SaveFieldMatrix", "history": "FieldHistory", "notices": "FieldNotices"},
+		"PersonnelSelf": {"read": "ReadMyEntry", "save": "SaveMyEntry", "declare": "DeclareMyEntry",
+			"photo": "UploadMyEntryPhoto", "answer": "AnswerMyEntry"},
+		"PersonnelVerify": {"proxy/switch": "SwitchEntryProxy", "proxy/save": "SaveEntryProxy", "proxy/upload": "UploadEntryProxyPhoto", "material/view": "ViewEntryMaterial",
+			"material/shown": "AckEntryMaterialView", "item/verify": "VerifyEntryItem", "dispute/resolve": "ResolveEntryDispute",
+			"proxy/witness": "WitnessEntryProxy", "read": "ReadEntryVerification", "original/view": "ViewApprovalOriginal", "original/shown": "AckApprovalOriginal"},
 	}
+	maps.Copy(out, issueActions66())
+	return out
+}
+
+// issueActions66 本人查询、重开、启用和首次发单的既有入口。
+func issueActions66() map[string]map[string]string {
+	return map[string]map[string]string{
+		"PersonnelProfile": {"basis": "ReadProfileBasis", "phone": "ChangeProfilePhone",
+			"card/basis": "ReadCardBasis", "card/submit": "SubmitCard", "card/reviews": "ListCardReviews",
+			"card/return": "ReturnCard", "card/confirm": "ConfirmCard", "card/photo": "ReadCardPhoto", "card/display": "DisplayCardPhoto",
+			"identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent", "material": "UploadProfileMaterial"},
+		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue": {"reopen": "ReissueEntry"},
+		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelLegacy":  {"receipt": "ReadLegacyReceipt"},
+		"PersonnelIssue": {"drafts/issue": "IssuePersonnelEntry", "drafts/ownership": "HandleEntryOwnership",
+			"old-staff/prepare": "PrepareOldStaff", "old-staff/upload": "UploadOldStaff", "old-staff/tasks": "ListOldStaff",
+			"old-staff/view": "ViewOldStaff", "old-staff/shown": "ShowOldStaff", "old-staff/decide": "DecideOldStaff"},
+	}
+}
+
+// addedActions66 本合并线合入的核对、激活、到岗和交接入口。
+func addedActions66() map[string]map[string]string {
+	out := map[string]map[string]string{
+		"PersonnelRecords": {
+			"open": "OpenPersonnelRecordPair", "inspect": "InspectPersonnelRecordPair",
+			"identity": "ReadPersonnelRecordIdentity", "review": "ReviewPersonnelRecordPair",
+		},
+		"PersonnelActivation": {
+			"enterprise-personnel-activation/issue": "IssueActivation", "personnel-activation/consume": "ConsumeActivation",
+			"enterprise-personnel-activation/result": "ReadActivationResult",
+		},
+	}
+	maps.Copy(out, arrivalFollowupActions66())
+	return out
+}
+
+// arrivalFollowupActions66 报到查验与交接事项办理的入口。
+func arrivalFollowupActions66() map[string]map[string]string {
+	return map[string]map[string]string{
+		"PersonnelReschedule": {"preview": "PreviewReschedule", "submit": "SubmitReschedule", "read": "ReadReschedule", "expiry": "RecheckRescheduleExpiry"},
+		"PersonnelArrival": {
+			"notices": "ArrivalNotices", "report": "ReportPersonnelArrival", "inspect": "InspectPersonnelArrival",
+			"message": "RecordPersonnelArrivalMessage", "detail": "ReadPersonnelArrival",
+			"objection": "RecordPersonnelArrivalObjection", "verify": "VerifyPersonnelArrival",
+		},
+		"PersonnelFollowup": {
+			"detail": "ReadPersonnelFollowups", "reassign": "ReassignPersonnelFollowup", "close": "ClosePersonnelFollowup", "correct": "CorrectPersonnelFollowup",
+			"note": "AddPersonnelFollowupNote", "manual": "ManualCheckPersonnelFollowup", "result": "RecordPersonnelFollowupDelivery",
+		},
+	}
+}
+
+// extraService66 一项增量服务的描述符和路径前缀。
+type extraService66 struct {
+	file   protoreflect.FileDescriptor // 管理端服务描述符
+	prefix string                      // 固定路径前缀
+}
+
+// extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
+var extraServices66 = map[string]extraService66{
+	"PersonnelMove":       {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
+	"PersonnelAssignment": {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
+	"PersonnelRelation":   {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
+	"PersonnelExit":       {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
+
+	"PersonnelReschedule": {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
+	"PersonnelProfile":    {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
+	"NameReview":          {admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelDaily":      {admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"},
+	"PersonnelIntake":     {admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"},
+	"PersonnelVerify":     {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
+	"PersonnelSelf":       {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
+	"PersonnelLegacy":     {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
+	"PersonnelOpening":    {admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"},
+	"PersonnelEntry":      {admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"},
+	"PersonnelReissue":    {admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"},
+	"PersonnelIssue":      {admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelRecords":    {admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"},
+	// 激活含独立的公开设密入口，统一按管理端前缀逐方法核对。
+	"PersonnelActivation": {admin.File_admin_service_v1_i_personnel_activation_proto, "/admin/v1/"},
+	"PersonnelArrival":    {admin.File_admin_service_v1_i_personnel_arrival_proto, "/admin/v1/enterprise-personnel-arrival/"},
+	"PersonnelFollowup":   {admin.File_admin_service_v1_i_personnel_followup_proto, "/admin/v1/enterprise-personnel-followup/"},
 }
 
 // extraFile66 按独立服务选择描述符及核准路径。
 func extraFile66(name string) (protoreflect.FileDescriptor, string) {
-	return extraFile66Descriptor(name), extraFile66Prefix(name)
-}
-
-// extraFile66Descriptor 按服务取生成的描述符，办理人和资料矩阵共用一份。
-func extraFile66Descriptor(name string) protoreflect.FileDescriptor {
-	// 独立服务各取自身描述符，同前缀不合并文件。
-	files := map[string]protoreflect.FileDescriptor{
-		"PersonnelExit":       admin.File_admin_service_v1_i_personnel_exit_proto,
-		"PersonnelRecords":    admin.File_admin_service_v1_i_personnel_records_proto,
-		"PersonnelMove":       admin.File_admin_service_v1_i_personnel_move_proto,
-		"PersonnelAssignment": admin.File_admin_service_v1_i_personnel_assignment_proto,
-		"PersonnelRelation":   admin.File_admin_service_v1_i_personnel_relation_proto,
-		// 原有独立入口使用各自的固定前缀。
-		"PersonnelLegacy":  admin.File_admin_service_v1_i_personnel_legacy_proto,
-		"PersonnelOpening": admin.File_admin_service_v1_i_personnel_opening_proto,
-		"PersonnelEntry":   admin.File_admin_service_v1_i_personnel_entry_proto,
-		"PersonnelReissue": admin.File_admin_service_v1_i_personnel_reissue_proto,
-	}
-	if f := files[name]; f != nil {
-		return f
+	if row, ok := extraServices66[name]; ok {
+		return row.file, row.prefix
 	}
 	// 办理人和资料矩阵沿用同一描述符。
-	return admin.File_admin_service_v1_i_personnel_fields_proto
-}
-
-// extraFile66Prefix 独立入口各有固定前缀，同前缀服务共用核准路径。
-func extraFile66Prefix(name string) string {
-	const moves = "/admin/v1/enterprise-personnel/"
-	// 每个服务只认自身核准前缀，不能命中共用默认前缀。
-	paths := map[string]string{
-		"PersonnelExit":    perRoutesPrefix,
-		"PersonnelRecords": "/admin/v1/enterprise-personnel-records/",
-		// 调动、兼任和关系共用企业人员前缀。
-		"PersonnelMove":       moves,
-		"PersonnelAssignment": moves,
-		"PersonnelRelation":   moves,
-		// 其余独立入口各自核对固定前缀。
-		"PersonnelLegacy":  "/admin/v1/enterprise-personnel-legacy/",
-		"PersonnelOpening": "/admin/v1/enterprise-personnel-opening/",
-		"PersonnelEntry":   "/admin/v1/enterprise-personnel-entry/",
-		"PersonnelReissue": "/admin/v1/enterprise-personnel-reissue/",
-	}
-	if p := paths[name]; p != "" {
-		return p
-	}
-	// 办理人和资料矩阵沿用同一前缀。
-	return "/admin/v1/enterprise-personnel-fields/"
+	return admin.File_admin_service_v1_i_personnel_fields_proto, "/admin/v1/enterprise-personnel-fields/"
 }
 
 // added66 每个描述符必须有对应的动作，附加绑定也不能绕开实际路由核验。
@@ -119,6 +176,10 @@ func TestPER0066Modes(t *testing.T) {
 	for _, mode := range modes {
 		t.Run(mode.name, func(t *testing.T) {
 			f := mode.newFixture(t)
+			// 本人入口先核对材料依赖，使用同一选账平台和合成登记装配全部入口。
+			if mode.want == http.StatusUnauthorized {
+				f.http = server.NewPersonnelHTTP(f.platform, f.db.Client, keysFormal0037(t, "ASSET"))
+			}
 			// 无人员入口的模式先登录通用目录，证明有效会话也不能进入。
 			if mode.want == 404 {
 				perInventoryDirectory(t, f, mode.name)
@@ -139,7 +200,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 25 || len(perRoutesIndex(extra)) != 25 {
+	if len(extra) != 94 || len(perRoutesIndex(extra)) != 94 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
@@ -153,8 +214,11 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 		want = perRoutesIndex(append(perInventoryRows(t), extra...))
 	}
 	ensure(t, f.http.(*khttp.Server).WalkRoute(func(r khttp.RouteInfo) error {
-		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") {
-			return nil
+		// 人员前缀之外的公开激活设密入口也只按增量清单核对。
+		if !strings.HasPrefix(r.Path, "/admin/v1/enterprise-personnel") && !strings.HasPrefix(r.Path, "/admin/v1/my-entry/") {
+			if _, ok := want[r.Path]; !ok {
+				return nil
+			}
 		}
 		// 每个路径仅允许命中一次，验证后从待核集合移除。
 		if v, ok := want[r.Path]; !ok || v.method != r.Method {
@@ -171,14 +235,7 @@ func checkRegistered66(t *testing.T, f *fixture, extra []perRouteRow, enabled bo
 // checkSession66 只认可会话拒绝，不能把参数报错或异常当成鉴权通过。
 func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want int) {
 	t.Helper()
-	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
-	// 本人入口先解析分页或原单号，使用合法最小请求才能检验会话。
-	switch row.rpc {
-	case "ListMyEntries":
-		probe.body = `{"page":1,"pageSize":1}`
-	case "ReadMyEntryStatus":
-		probe.body = `{"caseId":"1"}`
-	}
+	probe := sessionProbe66(t, row)
 	got := client.send(t, probe)
 	if got.cache != "no-store" {
 		t.Fatalf("%s 响应可缓存", row.rpc)
@@ -188,10 +245,42 @@ func checkSession66(t *testing.T, client acceptanceClient, row perRouteRow, want
 		perInventoryUnregistered(t, client, probe, got)
 		return
 	}
+	// 公开激活设密入口不靠会话鉴权，由独立断言核对参数拒绝。
+	if row.rpc == "ConsumeActivation" {
+		checkConsumeSession66(t, client, probe, got)
+		return
+	}
 	// 不能把响应状态码以外的解析错误当作登录拒绝。
 	acceptanceWant(t, probe, got, acceptanceLoginExpect())
 	probe.session = acceptanceForged
 	acceptanceWant(t, probe, client.send(t, probe), acceptanceLoginExpect())
+}
+
+// sessionProbe66 为需要先过参数的入口准备规范正文。
+func sessionProbe66(t *testing.T, row perRouteRow) acceptanceProbe {
+	probe := acceptanceProbe{method: row.method, path: row.path, body: "{}"}
+	// 本人入口和激活入口先核参数，合法请求才能真实核验会话。
+	switch row.rpc {
+	case "ListMyEntries":
+		probe.body = `{"page":1,"pageSize":1}`
+	case "ReadMyEntryStatus", "ReadMyEntry":
+		probe.body = `{"caseId":"1"}`
+	case "SaveMyEntry", "DeclareMyEntry", "UploadMyEntryPhoto", "AnswerMyEntry":
+		probe.body = selfProbe66(t, row.rpc)
+	case "IssueActivation":
+		probe.body = `{"userId":1,"requestId":"1"}`
+	case "ReadActivationResult":
+		probe.body = `{"userId":1}`
+	}
+	return probe
+}
+
+// checkConsumeSession66 公开设密入口不要求会话，空参数只能由参数校验拒绝。
+func checkConsumeSession66(t *testing.T, client acceptanceClient, probe acceptanceProbe, got acceptanceReply) {
+	t.Helper()
+	acceptanceWant(t, probe, got, acceptanceInvalid(acceptanceEmpty))
+	probe.session = acceptanceForged
+	acceptanceWant(t, probe, client.send(t, probe), acceptanceInvalid(acceptanceEmpty))
 }
 
 // TestPER0066Reconnect 每次新建连接只回获准变更时点，撤销后同一令牌也不能读取。
@@ -227,4 +316,25 @@ func checkNotice66(t *testing.T, raw string) {
 	}
 	_, e := time.Parse(time.RFC3339Nano, stamp)
 	ensure(t, e)
+}
+
+// selfProbe66 用最小合法参数核实请求必须先取得本人会话。
+func selfProbe66(t *testing.T, rpc string) string {
+	t.Helper()
+	q := object{"caseId": "1", "revision": "1", "version": "1", "epoch": "1", "requestId": "self-probe"}
+	switch rpc {
+	case "SaveMyEntry":
+		q["mask"], q["values"] = []string{"name"}, object{"name": "合成姓名"}
+	case "DeclareMyEntry":
+		q["truth"] = true
+	case "UploadMyEntryPhoto":
+		q["phase"], q["category"], q["extension"] = "BEGIN", "ID_BOTH", "png"
+		q["sequence"], q["edition"], q["size"], q["digest"] = 1, "1", "1", strings.Repeat("a", 64)
+	case "AnswerMyEntry":
+		q["action"] = "CONFIRM"
+	}
+	// 全部通过管理端相同的 JSON 字段编码。
+	raw, err := json.Marshal(q)
+	ensure(t, err)
+	return string(raw)
 }

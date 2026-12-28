@@ -29,6 +29,11 @@ func checkEntryMaterials(w *directory.Workflow, in *api.PersonnelApprovalAction)
 	w.ApprovalViews = checkedOriginals{access}
 }
 
+// NameSourceStore 同名核对从包装器取回同一资料仓储。
+func (v checkedOriginals) NameSourceStore() data.SecretRepo {
+	return v.Store
+}
+
 // CompleteOriginals 仅当出现已登记的入职修订时才判定本企业的依赖。
 func (v checkedOriginals) CompleteOriginals(ctx context.Context, tx *ent.Tx, q directory.ApprovalRevisions) (map[int64]bool, error) {
 	if len(q.IDs) > 0 {

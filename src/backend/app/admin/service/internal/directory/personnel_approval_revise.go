@@ -34,7 +34,7 @@ func (t *approvalTicket) reviseEntry() error {
 
 // createRevision 获权的原经办人方可重建材料引用。
 func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayload, same bool) error {
-	raw, err := json.Marshal(p)
+	raw, err := t.revisionPayload(p)
 	if err != nil {
 		return err
 	}
@@ -53,6 +53,14 @@ func (t *approvalTicket) createRevision(original *ent.HcmRevision, p entryPayloa
 	return t.rebindMaterials(original)
 }
 
+// revisionPayload 资料更正重送保留原来源域，清空前稿审批进度及批准人。
+func (t *approvalTicket) revisionPayload(p entryPayload) ([]byte, error) {
+	if p.Profile == nil {
+		return json.Marshal(p)
+	}
+	return json.Marshal(approvalPayload{entryPayload: p, SourceSystem: t.body.SourceSystem})
+}
+
 // rebindMaterials 仅批量增加引用，新旧修订均保留独立的归属凭据。
 func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 	e := entrySession{workSession: t.workSession}
@@ -62,7 +70,7 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 		return err
 	}
 	if len(rows) == 0 {
-		return checkEmptyMaterials(old.FormKey)
+		return t.noLegacyMaterials(old)
 	}
 	builders := make([]*ent.HcmFileRefCreate, 0, len(rows))
 	// 循环只建立语句，统一提交。
@@ -76,10 +84,18 @@ func (t *approvalTicket) rebindMaterials(old *ent.HcmRevision) error {
 	return t.Tx.HcmFileRef.CreateBulk(builders...).Exec(t.ctx)
 }
 
+// noLegacyMaterials 正式发单资料随新表单换版，历史代录稿仍须旧原件。
+func (t *approvalTicket) noLegacyMaterials(old *ent.HcmRevision) error {
+	if t.body.Issued != nil {
+		return nil
+	}
+	return checkEmptyMaterials(old.FormKey)
+}
+
 // checkEmptyMaterials 异动和离职可只凭核准任职依据受理，入职等仍须原件。
 func checkEmptyMaterials(form string) error {
 	switch form {
-	case "term", "secondment", "transfer", "exit":
+	case "term", "secondment", "transfer", "exit", "profile":
 		return nil
 	}
 	return ErrConflict
@@ -107,6 +123,10 @@ func (t *approvalTicket) rebindOriginal(r *ent.HcmFileRef, owner int64) (*ent.Hc
 func (t *approvalTicket) advanceDocket() error {
 	if t.owners == nil {
 		return nil
+	}
+	// 改期子单只推进自身状态，不自动开下一稿。
+	if t.dateChild() {
+		return t.advanceDateDocket()
 	}
 	row := t.owners.docket
 	stage := t.nextDocketStage()
@@ -143,6 +163,12 @@ func (t *approvalTicket) nextDocketStage() string {
 func (t *approvalTicket) moveDocket(row *ent.HcmPerDocket, stage string) error {
 	update := t.Tx.HcmPerDocket.UpdateOne(row).Where(d.Version(row.Version), d.RevisionID(row.RevisionID), d.OwnerEpoch(row.OwnerEpoch)).
 		SetRevisionID(t.row.ID).SetStage(stage).AddVersion(1).SetUpdatedAt(t.Now)
+	// 同名核对行绑定旧修订，换稿前关闭全组来源，旧原件链接也随池行失效。
+	if row.RevisionID != t.row.ID && (row.Kind == "ENTRY" || row.Kind == "IDENTITY" && t.body.Profile != nil && t.body.Profile.Field == "NAME") {
+		if err := t.reviseNameGroup(row, update); err != nil {
+			return err
+		}
+	}
 	return t.advanceEntryForm(row, update)
 }
 
@@ -155,4 +181,39 @@ func (t *approvalTicket) reopenDocket() error {
 	}
 	t.Value = next
 	return t.reviseEntry()
+}
+
+// legacyNameGroup 仅保留无新稿材料可重冻的旧已结组，正式发单和未决项仍随换稿失效。
+func (t *approvalTicket) legacyNameGroup(d *ent.HcmPerDocket, rows []*ent.HcmPerReview) bool {
+	var source struct{ Revision int64 }
+	if d.Kind != "ENTRY" || t.body.Issued != nil || len(rows) == 0 || json.Unmarshal(d.Form, &source) != nil || source.Revision != 0 {
+		return false
+	}
+	// 旧结论不授权新稿送审，接手须靠原核对人的身份判定回避和换代。
+	for _, row := range rows {
+		if row.State != "COMPLETED" || row.MatchEpoch == nil || *row.MatchEpoch != d.MatchEpoch {
+			return false
+		}
+	}
+	return true
+}
+
+// reviseNameGroup 有材料的新稿另冻查重依据，旧目录已结组在接手时重查。
+func (t *approvalTicket) reviseNameGroup(row *ent.HcmPerDocket, update *ent.HcmPerDocketUpdateOne) error {
+	in := nameRefreshInput{ticket: t, at: t.Now}
+	rows, err := in.active(row)
+	if err != nil {
+		return err
+	}
+	// 两种换稿均立即关闭旧核对来源。
+	if t.legacyNameGroup(row, rows) {
+		return in.closeNameSources(row, nameReviewIDs(rows))
+	}
+	if err = in.expire(row, rows); err != nil {
+		return err
+	}
+	if row.Kind == "IDENTITY" || len(rows) > 0 {
+		update.AddMatchEpoch(1)
+	}
+	return nil
 }

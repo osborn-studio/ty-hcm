@@ -36,5 +36,9 @@ func (q CardApplication) Confirm(ctx context.Context, tx *ent.Tx) error {
 	if err := data.ConfirmCard(ctx, tx, q.Command); err != nil {
 		return err
 	}
-	return k.CloseReviewPool(ctx, tx, a.Tenant, a.At)
+	// 采用、关闭来源与释放原单占用必须一起提交。
+	if err := k.CloseReviewPool(ctx, tx, a.Tenant, a.At); err != nil {
+		return err
+	}
+	return data.ReleaseCardDocket(ctx, tx, v.row, a.At)
 }

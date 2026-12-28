@@ -23,6 +23,7 @@ type CardReviewKey struct {
 	Proof      int64  // 核看证据
 	Member     int64  // 实际核对人
 	Binding    int64  // 绑定
+	Actor      string // 核对人自然人
 	Principal  string // 委托人
 }
 
@@ -99,7 +100,7 @@ func (q CardApplication) assess(ctx context.Context, tx *ent.Tx) (cardReview, er
 	k := q.Command.Claim
 	// 核对本次办理来源及同一份核看输入。
 	v.key = CardReviewKey{Tenant: v.row.TenantID, Book: k.Book, Revision: v.row.RevisionID, Review: k.ID, Generation: k.Generation,
-		Pool: q.Source.Pool, Proof: k.Proof, Member: k.Member, Binding: k.Binding, Principal: k.Principal}
+		Pool: q.Source.Pool, Proof: k.Proof, Member: k.Member, Binding: k.Binding, Actor: k.Actor, Principal: k.Principal}
 	v.decision, err = q.Checks.ReadCard(ctx, tx, v.key)
 	if err != nil {
 		return cardReview{}, err
@@ -139,6 +140,15 @@ func cardPrincipal(r *ent.HcmPerReview) string {
 		return ""
 	}
 	return *r.PrincipalKey
+}
+
+// Decision 返回当前检查结论，调用方据此重核回收或继续确认。
+func (q CardApplication) Decision(ctx context.Context, tx *ent.Tx) (string, error) {
+	v, err := q.assess(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	return v.next(), nil
 }
 
 // next 先废止依据变化的申请，纯回避或失权才保留原申请换代。

@@ -15,10 +15,11 @@ import (
 
 // ProxyEvent 在调用方锁内核完本人准入或经办授权之后写入，身份和命令不取自表单。
 type ProxyEvent struct {
-	Command *ent.HcmCommand // 同事务的受理记录
-	Actor   flow.Actor      // 当前获权绑定
-	Action  per.ProxyAction // 针对本版的实际动作
-	Reason  string          // 初次代录原因
+	Command  *ent.HcmCommand  // 同事务的受理记录
+	Actor    flow.Actor       // 当前获权绑定
+	Action   per.ProxyAction  // 针对本版的实际动作
+	Reason   string           // 初次代录原因
+	Reported map[string]int64 // 本人报错时锁内读取的版本
 }
 
 // Append 每次在已锁原单上追加一份完整受控证据，改变版本防止另一页覆盖结论。
@@ -32,11 +33,15 @@ func (q ProxyEvent) Append(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket)
 		return err
 	}
 	q.Action.Actor, q.Action.Stage = q.Actor.PersonKey, d.Stage
+	// matches 已核当前成员与绑定。到岗接手仅转交核实责任。
+	if q.Action.Kind == "UPHOLD" || q.Action.Kind == "REOPEN" {
+		q.Action.Handler = q.Actor.PersonKey
+	}
 	next, err := q.next(d, prev)
 	if err != nil {
 		return err
 	}
-	return q.persist(ctx, tx, d, proxyBasis{Record: next, Edition: prev.Edition + 1, Form: digest(d.Form), Kind: q.Action.Kind, Checked: q.Action.Checked})
+	return q.persist(ctx, tx, d, proxyBasis{Record: next, Edition: prev.Edition + 1, Form: digest(d.Form), Kind: q.Action.Kind, Checked: q.Action.Checked, Reported: q.Reported})
 }
 
 // authorizedProxy 先核本代填写引用和指派，再校验实际办理账号。
@@ -70,7 +75,7 @@ func (q ProxyEvent) matches(d *ent.HcmPerDocket) bool {
 		return false
 	}
 	switch q.Action.Kind {
-	case "START", "EDIT", "UPHOLD":
+	case "START", "EDIT", "UPHOLD", "REOPEN":
 		return int64(a.MemberID) == d.OwnerMember && a.BindingID == d.OwnerBindingID
 	case "CONFIRM", "DISPUTE":
 		return a.PersonKey == d.SubjectKey

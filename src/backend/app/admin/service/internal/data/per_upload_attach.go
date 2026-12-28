@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
@@ -108,9 +109,16 @@ type assetData struct {
 	ext string    // 已经解码的格式
 }
 
+// assetFieldSet 服务端按归单类别写定内容，锁内用同一规则核查，不读取客户端分类。
+func assetFieldSet(category, extension string) map[string]string {
+	fields := map[string]string{"category": category, "extension": extension}
+	maps.Copy(fields, per.AttachmentFields(category))
+	return fields
+}
+
 // save 不保留原文件名、照片内容或分块地址。
 func (a attachment) save(ctx context.Context, tx *ent.Tx, p UploadPlan, d assetData) (UploadedAsset, error) {
-	fields, err := json.Marshal(map[string]string{"category": p.Category, "extension": d.ext})
+	fields, err := json.Marshal(assetFieldSet(p.Category, d.ext))
 	if err != nil {
 		return UploadedAsset{}, errSecret
 	}

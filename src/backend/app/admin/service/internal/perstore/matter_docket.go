@@ -93,10 +93,26 @@ type matterPayload struct {
 
 // readMatter 实际受理日和原有效日分开，旧修订状态与当前原单阶段不能互换。
 func readMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision) (per.Matter, error) {
-	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: d.Kind, Stage: matterStage(d)}
+	kind := d.Kind
+	if kind == "IDENTITY" || kind == "CARD" {
+		kind = "PROFILE"
+	}
+	m := per.Matter{Tenant: d.TenantID, ID: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Kind: kind, Stage: matterStage(d)}
 	if rev == nil || d.RevisionID != rev.ID || rev.CaseID != d.CaseID || d.BookID != rev.BookID {
 		return m, flow.ErrConflict
 	}
+	// 换卡原单阶段固定，跨单阶段按该修订的独立核对记录恢复。
+	if d.Kind == "CARD" {
+		if d.Stage != "CARD" || rev.FormKey != "card" || rev.SubjectKey == nil || *rev.SubjectKey != d.SubjectKey {
+			return m, flow.ErrConflict
+		}
+		return m, nil
+	}
+	return readDatedMatter(d, rev, m)
+}
+
+// readDatedMatter 仅普通业务从原修订解析期间与改动轴。
+func readDatedMatter(d *ent.HcmPerDocket, rev *ent.HcmRevision, m per.Matter) (per.Matter, error) {
 	// 原修订提供实际改动轴与接收公司，避免只看统一的异动分类。
 	var v matterPayload
 	if json.Unmarshal(rev.Payload, &v) != nil {
@@ -149,9 +165,13 @@ func matterStage(d *ent.HcmPerDocket) string {
 		if d.Kind == "ENTRY" {
 			return "ISSUED"
 		}
+		if d.Kind == "IDENTITY" && d.Stage == "SUBMIT" {
+			return "PENDING"
+		}
 		return "DRAFT"
-	// 待到岗已经批准，审批中和执行结果待核分别保留其办理限制。
-	case "ARRIVAL":
+	// 待到岗和改期各阶段都属于已批准的原入职，不重新占在办。
+	case "ARRIVAL", "ARRIVAL_PLAN", "DATE_APPROVING", "DATE_PENDING", "DATE_BLOCKED", "DATE_APPROVED",
+		"DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
 		return "APPROVED"
 	case "APPROVING":
 		return "PENDING"

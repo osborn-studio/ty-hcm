@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -43,7 +45,9 @@ func writeParts(parts map[string][]byte) ([]byte, error) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	total := 0
-	for name, body := range parts {
+	// 重发同一登记册时，文件顺序也必须稳定。
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		body := parts[name]
 		total += len(body)
 		if total > MaxExpanded {
 			return nil, ErrFormat
