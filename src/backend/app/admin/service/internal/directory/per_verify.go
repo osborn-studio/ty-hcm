@@ -180,7 +180,11 @@ func (t *approvalTicket) verifyLoad(kind string) (*VerifyWork, error) {
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
-	if !t.handlerPermit(t.me, kind, d.Stage) {
+	state := d.Stage
+	if kind == "verify" {
+		state = t.verificationStep(d)
+	}
+	if !t.handlerPermit(t.me, kind, state) {
 		return nil, ErrForbidden
 	}
 	// 资料矩阵按当前门店解析，供服务端逐项判断原件和卡的可见性。
@@ -193,6 +197,21 @@ func (t *approvalTicket) verifyLoad(kind string) (*VerifyWork, error) {
 		return nil, ErrForbidden
 	}
 	return &VerifyWork{t: t, Doc: d, Fields: f, Now: t.Now, Zone: t.team.Book.TimeZone, Actor: workActor(t.me), Account: t.Actor, Epoch: t.Actor.Epoch, Aliases: t.aliases}, nil
+}
+
+// verificationStep 审批退回的本人稿允许当前经办重核或点名补交，仍按核验职责逐项授权。
+// 只识别正式发单产生的后继草稿，代录稿另须经办重新签送后才到核验。
+func (t *approvalTicket) verificationStep(d *ent.HcmPerDocket) string {
+	if d.Stage != "RETURNED" || d.Kind != "ENTRY" || d.FillMode != "SELF" || t.body.Issued == nil {
+		return d.Stage
+	}
+	if t.row.PreviousID == nil || t.row.ApprovalState != "DRAFT" || t.me == nil || !t.matchesDocket(d) {
+		return d.Stage
+	}
+	if d.OwnerMember != int64(t.me.MembershipID) || d.OwnerBindingID != t.me.BindingID {
+		return d.Stage
+	}
+	return "VERIFY"
 }
 
 // handlerPermit 经办类动作没有流程节点，按当前账套、本店、动作和阶段核一份完整授权。

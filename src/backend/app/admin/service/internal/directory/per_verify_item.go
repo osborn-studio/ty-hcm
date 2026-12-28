@@ -33,11 +33,12 @@ func (x *VerifyWork) Rights(item string) (VerifyRights, error) {
 	t := x.t
 	r := VerifyRights{Member: int64(t.me.MembershipID), Binding: t.me.BindingID, Epoch: x.Epoch,
 		Actor: x.Actor.PersonKey, Authority: x.authority()}
-	r.Handle = t.handlerPermit(t.me, "verify", x.Doc.Stage)
-	r.Original = t.verifyFieldPermit(t.me, "identity.photo", "original", x.Doc.Stage)
-	r.Card = t.verifyFieldPermit(t.me, "bank.photo", "original", x.Doc.Stage)
+	step := t.verificationStep(x.Doc)
+	r.Handle = t.handlerPermit(t.me, "verify", step)
+	r.Original = t.verifyFieldPermit(t.me, "identity.photo", "original", step)
+	r.Card = t.verifyFieldPermit(t.me, "bank.photo", "original", step)
 	r.Meet = t.handlerPermit(t.me, "inPerson", x.Doc.Stage)
-	r.Field = t.verifyFieldPermit(t.me, item, verifyItemPurpose(item), x.Doc.Stage)
+	r.Field = t.verifyFieldPermit(t.me, item, verifyItemPurpose(item), step)
 	return r, nil
 }
 

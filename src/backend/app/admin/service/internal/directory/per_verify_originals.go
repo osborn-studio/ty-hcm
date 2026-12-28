@@ -39,13 +39,10 @@ func (a EntryOriginalAccess) Route(ctx context.Context, id, asset, edition int64
 // 同一阶段、核验职责、当前经办和当前件版都在进入仓储前先拒绝。
 func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, error) {
 	d := t.owners.docket
-	if t.me == nil || !verifyDocketStage(d.Stage) {
+	if t.me == nil || !t.verifyDocketStage(d) {
 		return per.ViewRoute{}, ErrForbidden
 	}
-	// 核验阶段只认当前经办；待到岗按改期核验或当面核对分权。
-	if d.Stage == "VERIFY" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
-		return per.ViewRoute{}, ErrForbidden
-	}
+
 	set, err := data.VerifyOriginal(d, asset, edition)
 	if err != nil || len(set.Files) != 1 || !t.entryOriginalPermit(set.Files[0].Category) {
 		return per.ViewRoute{}, ErrForbidden
@@ -54,9 +51,12 @@ func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, 
 		Binding: t.me.BindingID, Case: d.CaseID, Revision: d.RevisionID, OwnerEpoch: d.OwnerEpoch, Purpose: "VERIFY"}, nil
 }
 
-// verifyDocketStage 只在核验中和待到岗两个阶段开放，退回补录不另行放开。
-func verifyDocketStage(stage string) bool {
-	return stage == "VERIFY" || data.ArrivalRecheckStage(stage)
+// verifyDocketStage 原件只供当前经办重核或到岗查验，待本人补录时收回。
+func (t *approvalTicket) verifyDocketStage(d *ent.HcmPerDocket) bool {
+	if data.ArrivalRecheckStage(d.Stage) {
+		return true
+	}
+	return t.verificationStep(d) == "VERIFY" && int64(t.me.MembershipID) == d.OwnerMember && t.me.BindingID == d.OwnerBindingID
 }
 
 // Repo 查阅与逐件核验共用同一套实时职责和受控集合。
@@ -124,13 +124,10 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	t := rows[0]
 	d := t.owners.docket
 	if t.me == nil || d.RevisionID != r.Revision || d.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
-		int64(t.Actor.UserID) != r.User || !verifyDocketStage(d.Stage) {
+		int64(t.Actor.UserID) != r.User || !t.verifyDocketStage(d) {
 		return nil, nil, ErrForbidden
 	}
-	// 核验阶段只有当前经办可看；待到岗及改期阶段按核验职责放开重核。
-	if d.Stage == "VERIFY" && (int64(t.me.MembershipID) != d.OwnerMember || t.me.BindingID != d.OwnerBindingID) {
-		return nil, nil, ErrForbidden
-	}
+
 	return t, d, nil
 }
 
@@ -160,7 +157,7 @@ func originalPurpose(field string) string {
 func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	d := t.owners.docket
 	field := per.OriginalField(category)
-	if (d.Stage == "VERIFY" || per.IdentityCategory(category)) && t.verifyPermit(t.me, field) {
+	if (t.verificationStep(d) == "VERIFY" || per.IdentityCategory(category)) && t.verifyPermit(t.me, field) {
 		return true
 	}
 	// 单有现场查验权、单有核验权或本人填写均不得取代完整当面核对权。

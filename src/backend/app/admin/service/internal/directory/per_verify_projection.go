@@ -93,7 +93,7 @@ func (x *VerifyWork) pageAllowed(purpose string) bool {
 	}
 	switch purpose {
 	case "VERIFY":
-		return d.Stage == "VERIFY" && x.t.handlerPermit(x.t.me, "verify", d.Stage)
+		return x.t.verificationStep(d) == "VERIFY" && x.t.handlerPermit(x.t.me, "verify", "VERIFY")
 	case "PROXY":
 		return d.FillMode == "PROXY" && x.t.handlerPermit(x.t.me, "proxyFill", d.Stage)
 	}
@@ -120,7 +120,7 @@ func (x *VerifyWork) pageField(purpose, key string) bool {
 		_, ok := x.FieldRight("proxyFill", []string{key})
 		return ok
 	default:
-		return x.Fields.Matrix.Allows("verify", key, false) && x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), x.Doc.Stage)
+		return x.Fields.Matrix.Allows("verify", key, false) && x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), x.t.verificationStep(x.Doc))
 	}
 }
 

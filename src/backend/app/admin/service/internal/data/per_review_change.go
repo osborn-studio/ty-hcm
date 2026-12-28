@@ -192,6 +192,10 @@ func (q EntryReviewCommand) check(ctx context.Context, tx *ent.Tx, material *mat
 		}
 		rows = append(rows, q.row(tx, item))
 	}
+	// 审批退回的本人稿首次复核通过即回到待核验，已点名补交的仍留在补交。
+	if f.Stage == "RETURNED" && f.Mode == "SELF" && f.Content.Offer > 0 {
+		f.Stage = "VERIFY"
+	}
 	return tx.HcmPerReview.CreateBulk(rows...).Exec(ctx)
 }
 
