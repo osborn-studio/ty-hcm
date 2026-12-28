@@ -18,6 +18,8 @@ message OpeningRequest {
   string snapshot = 5;
   string group_id = 6;
   string decision = 7;
+  // 整组退回时填写，由独立核对人说明原因。
+  string return_reason = 8;
 }
 
 // 回执只返回当前状态、组号和版本凭据。

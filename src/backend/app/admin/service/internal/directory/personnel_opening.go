@@ -77,7 +77,7 @@ func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) 
 	if step == "review" {
 		return x.reviewOpening()
 	}
-	if x.in.GroupId != "" || x.in.Decision != "" {
+	if x.in.GroupId != "" || x.in.Decision != "" || x.in.ReturnReason != "" {
 		return nil, roles.ErrInvalid
 	}
 	return x.receiveOpening(step)

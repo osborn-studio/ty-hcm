@@ -111,7 +111,7 @@ func (q ProfileWorkQuery) cutoffs(ctx context.Context, tx *ent.Tx, jobs []*ent.H
 	// 不允许同一工作出现两个未关闭截止。
 	cuts := map[int64]*ent.HcmPerExitCurrent{}
 	for _, r := range rows {
-		if cuts[r.EmploymentID] != nil || r.State != "PENDING" {
+		if cuts[r.EmploymentID] != nil || r.State != "PENDING" && r.State != "CONFIRMED" {
 			return nil, roles.ErrConflict
 		}
 		cuts[r.EmploymentID] = r
@@ -141,14 +141,14 @@ func (q ProfileWorkQuery) active(jobs []*ent.HcmPerEmployment, zones map[int64]s
 	return active, nil
 }
 
-// profileUntil 取已结束期间与待确认截止的最早次日零点。
+// profileUntil 取已结束期间与批准截止的最早次日零点。
 func profileUntil(j *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone string) (*time.Time, error) {
 	day := ""
 	if j.ValidUntil != nil {
 		day = j.ValidUntil.Format(time.DateOnly)
 	}
 	if cut != nil { // 先排除跨账套的错误截止。
-		if cut.BookID != j.OriginBookID {
+		if cut.BookID != j.OriginBookID || cut.State == "CONFIRMED" && !confirmedProfileExit(j, cut) {
 			return nil, roles.ErrConflict
 		}
 		next := cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly)
@@ -161,4 +161,10 @@ func profileUntil(j *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent, zone stri
 	}
 	t, err := orgclock.Start(day, zone)
 	return &t, err
+}
+
+// confirmedProfileExit 确认后当前安排仍保留，实停凭据和工作终止日必须与最新安排一致。
+func confirmedProfileExit(job *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent) bool {
+	return cut.CutAt != nil && cut.CutKey != nil && *cut.CutKey != "" && job.ExitRef != nil && *job.ExitRef != "" &&
+		job.ValidUntil != nil && job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1))
 }

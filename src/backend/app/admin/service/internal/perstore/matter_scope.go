@@ -142,9 +142,16 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 
 // appendDocket 普通原单按办理阶段，换卡按当前修订的独立核对进度。
 func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages) error {
+	if x.next.Kind == "ENTRY" && row.Kind == "REVIEW" {
+		return checkOpeningReview(row, rev)
+	}
 	m, err := readMatter(row, rev)
 	if err != nil {
 		return err
+	}
+	// 证件或姓名更正批准时同事务采用现值并释放占用，已办单不再阻止后续补卡。
+	if row.Kind == "IDENTITY" && row.Stage == "APPROVED" && rev.FormKey == "profile" && rev.ApprovalState == "APPROVED" {
+		return nil
 	}
 	if row.Kind == "CARD" {
 		m.Stage, err = cards.stage(row, rev)
@@ -158,6 +165,18 @@ func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, 
 	}
 	x.appendRelated(m)
 	return nil
+}
+
+// checkOpeningReview 名单原单保留 REVIEW 阶段，入职按实际独立核对结果判断占用。
+func checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevision) error {
+	if rev == nil || rev.FormKey != "review" || rev.BookID != row.BookID || rev.CaseID != row.CaseID || rev.ID != row.RevisionID || rev.SubjectKey == nil || *rev.SubjectKey != row.SubjectKey {
+		return flow.ErrConflict
+	}
+	// 成功采用与核准同笔提交，已建的工作由现职校验另行核对。待核不能透露其他公司原件。
+	if rev.ApprovalState == "APPROVED" {
+		return nil
+	}
+	return EntryConflict{}
 }
 
 // jobs 工作按实际生效与失效日查重。只看当前在职会漏掉追溯期冲突。

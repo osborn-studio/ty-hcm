@@ -15,13 +15,22 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// validOpeningDecision 退回必须说明原因，批准不得夹带退回意见。
+func (x *openingSession) validOpeningDecision() bool {
+	r := x.in.ReturnReason
+	return x.in.Decision == "PASS" && r == "" || x.in.Decision == "RETURN" && strings.TrimSpace(r) != "" && utf8.RuneCountInString(r) <= 500
+}
 
 // reviewOpening 同一命令重放只回原结果，重新核对不得替换原件。
 func (x *openingSession) reviewOpening() (*api.OpeningReply, error) {
-	if len(x.in.Content) != 0 || x.in.TemplateKey != "" || x.in.Decision != "PASS" {
+	if len(x.in.Content) != 0 || x.in.TemplateKey != "" || !x.validOpeningDecision() {
 		return nil, roles.ErrInvalid
 	}
 	if err := x.openingTarget(); err != nil {
@@ -49,6 +58,10 @@ func (x *openingSession) verifyOpening() (*api.OpeningReply, error) {
 	}
 	if err = x.applyOpening(evidence); err != nil {
 		return nil, err
+	}
+	// 已记账的退回结果不能作为批准回执。
+	if evidence.Verdict == "RETURN" {
+		return x.replyOpening("RETURNED"), nil
 	}
 	return x.replyOpening("APPLIED"), nil
 }
@@ -242,10 +255,18 @@ func (x *openingSession) applyOpening(ev OpeningEvidence) error {
 	if err != nil {
 		return err
 	}
-	if decision.Action != "APPLY" {
+	if decision.Action == "RETURN" && ev.Verdict == "RETURN" {
+		return x.returnOpening(ev)
+	}
+	if decision.Action != "APPLY" || ev.Verdict != "PASS" {
 		return roles.ErrConflict
 	}
-	proof, err := x.approveOpening(ev)
+	return x.adoptOpening(ev, decision)
+}
+
+// adoptOpening 只有明确核准的完整计划可以采用。
+func (x *openingSession) adoptOpening(ev OpeningEvidence, decision perstore.OpeningDecision) error {
+	proof, err := x.signOpening(ev)
 	if err != nil {
 		return err
 	}
@@ -259,8 +280,8 @@ func (x *openingSession) applyOpening(ev OpeningEvidence) error {
 	return x.openingEffect()
 }
 
-// approveOpening 使用已有镜像核对服务，禁止直接把待核改为核准。
-func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
+// signOpening 使用已有镜像核对服务，禁止直接把待核改为核准或退回。
+func (x *openingSession) signOpening(ev OpeningEvidence) (string, error) {
 	req := x.openingRequest("PER_REVIEW")
 	req.ObjectKey = fmt.Sprintf("revision:%d", x.rev.ID)
 	c, err := x.record(req, fmt.Sprint(x.rev.ID), "COMPLETED")
@@ -276,7 +297,45 @@ func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
 		a.Originals[y.row.Line] = perstore.OpeningOriginal{Row: y.row, Store: y.post.OrgID}
 	}
 	a.Checks = map[int64]perstore.OpeningCheckRef{x.lookup.Book: {Version: x.rev.Version, Command: c.ID}}
+	if ev.Verdict == "RETURN" {
+		return a.Return(x.ctx, x.Tx, x.Actor, x.in.ReturnReason)
+	}
 	return a.Approve(x.ctx, x.Tx, x.Actor)
+}
+
+// openingPeriods 同一组可由不同人逐位签署，按原签署人的现权批量复算。
+func (x *openingSession) openingPeriods(rows []perstore.Candidate, reviews []*ent.HcmPerReview) error {
+	var candidates []*perstore.Candidate
+	for i := range rows {
+		if rows[i].Photo == "NEVER" || rows[i].Photo == "PURGED" {
+			candidates = append(candidates, &rows[i])
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	// 当前采用人不能替代原同名核对人提供历史工作权限。
+	session := *x.workSession
+	a := x.Actor
+	key := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, At: x.Now}
+	team, err := scopeproof.TeamAt(x.ctx, x.Tx.Client(), key)
+	if err != nil {
+		return err
+	}
+	session.team = team
+	n := namePeriodScope{workSession: &session, day: x.access.q.Date, jobs: map[int64]*ent.HcmPerEmployment{}, reviewers: openingReviewers(reviews)}
+	return n.periods(candidates, x.lookup.Tenant)
+}
+
+// openingReviewers 只采信本代已签署核查行的实际成员。
+func openingReviewers(rows []*ent.HcmPerReview) map[int64]uint32 {
+	out := map[int64]uint32{}
+	for _, r := range rows {
+		if r.CheckMemberID != nil && r.CandidateID != nil {
+			out[*r.CandidateID] = uint32(*r.CheckMemberID)
+		}
+	}
+	return out
 }
 
 // openingNames 从 REVIEW 原单读取候选，并按逐人结论补齐回避与证明。
@@ -289,7 +348,7 @@ func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
 	// 采用前按原派发口径重核已下结论的同名核对人。
 	repo := x.vault
 	repo.Reviewers = DispatchOpeningNameReviewers
-	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now})
+	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now, Periods: x.openingPeriods})
 	if err != nil {
 		return err
 	}

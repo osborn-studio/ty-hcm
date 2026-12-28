@@ -22,9 +22,6 @@ func (t *approvalTicket) inheritExitCut(cmd *ent.HcmCommand, old *ent.HcmPerExit
 	if err != nil || old.CutAt != nil {
 		return err
 	}
-	if old.CutoffEpoch > 1 {
-		return t.reuseIntent(cmd, old, next)
-	}
 	return t.inheritIntent(cmd, old, next)
 }
 
@@ -34,9 +31,9 @@ func (t *approvalTicket) replaceExitCut(old *ent.HcmPerExitCurrent) error {
 		SetState("REPLACED").SetClosedAt(t.Now).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
 }
 
-// inheritedCutKey 实际收权沿用原键；首代未执行另立新键，改期后的同代替代沿用原键。
+// inheritedCutKey 实际收权沿用原键；未执行则按替代修订和原截止代另立新键。
 func inheritedCutKey(revision int64, old *ent.HcmPerExitCurrent) string {
-	if old.CutAt == nil && old.CutoffEpoch <= 1 {
+	if old.CutAt == nil {
 		return fmt.Sprintf("EXIT-%d-%d-%d", old.EmploymentID, revision, old.CutoffEpoch)
 	}
 	return *old.CutKey
@@ -63,19 +60,6 @@ func (t *approvalTicket) inheritIntent(cmd *ent.HcmCommand, old, next *ent.HcmPe
 		return ErrConflict
 	}
 	return t.enqueueExitCut(cmd, next, due)
-}
-
-// reuseIntent 改期后的同代替代承接现有未发指令，不追加新的取消记录。
-func (t *approvalTicket) reuseIntent(cmd *ent.HcmCommand, old, next *ent.HcmPerExitCurrent) error {
-	due := t.execution.DueAt
-	n, err := t.Tx.HcmPerDelivery.Update().Where(l.TenantID(old.TenantID), l.BookID(old.BookID), l.Kind("EXIT_CUT"), l.RevisionID(old.RevisionID),
-		l.InstructionKey(*old.CutKey), l.TargetRef(fmt.Sprint(old.EmploymentID)), l.State("PENDING"), l.Attempt(0), l.NextAt(due),
-		l.ReceiptKeyIsNil(), l.ReceiptRefIsNil(), l.LeaseUntilIsNil(), l.PayloadDigest(exitIntentDigest(old, due))).
-		SetRevisionID(next.RevisionID).SetCommandID(cmd.ID).SetPayloadDigest(exitIntentDigest(next, due)).SetUpdatedAt(t.Now).AddVersion(1).Save(t.ctx)
-	if err == nil && n != 1 {
-		return ErrConflict
-	}
-	return err
 }
 
 // exitIntentDigest 同一代次不同修订的指令必须分别核验。

@@ -37,6 +37,7 @@ type itemKey struct {
 
 // mirrorGroup 保存排序后的完整输入和批量读取索引。
 type mirrorGroup struct {
+	verdict   mirrorVerdict                     // 本次全组统一的核对结论
 	rows      []mirrorLoaded                    // 按业务账套排序的镜像
 	source    *ent.HcmPerGroup                  // 原批的唯一受理组
 	dockets   map[int64]*ent.HcmPerDocket       // 办理主单

@@ -4806,6 +4806,8 @@ export type hcmservicev1_IntakeRequest = {
   size: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
+  // 经办逐人核实为新员工的本批登记号，预检和确认均须提交，不能用于绑定已有账号。
+  verifiedNewRegistrations: string[] | undefined;
 };
 
 // 模板与问题清单只在有对应权限时返回。
@@ -5251,6 +5253,8 @@ export type hcmservicev1_OpeningRequest = {
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
+  // 整组退回时填写，由独立核对人说明原因。
+  returnReason: string | undefined;
   snapshot: string | undefined;
   templateKey: string | undefined;
 };
@@ -5850,7 +5854,7 @@ export type hcmservicev1_EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
-// 在原工作办理转全职，沿用原试用安排与已占名额。
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
 export interface PersonnelRelation {
   CreatePersonnelRelation(
     request: hcmservicev1_PersonnelRelationRequest,
@@ -5875,6 +5879,8 @@ export function createPersonnelRelationClient(
 export type hcmservicev1_PersonnelRelationRequest = {
   effectiveOn: string | undefined;
   employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
   expectedVersion: string | undefined;
   objectId: string | undefined;
   occupy?: boolean;
