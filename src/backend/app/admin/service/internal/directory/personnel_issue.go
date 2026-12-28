@@ -14,7 +14,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// IssueProxy 代录原因只在本笔事务内校验，不进入命令摘要或日志。
+// IssueProxy 代录原因只在本笔事务内校验，原文不进入命令或日志。
 type IssueProxy struct {
 	Kind   string // 不便使用电脑、暂时无法登录、其他
 	Detail string // 其他原因的原文
@@ -83,25 +83,29 @@ func (s SelfAccess) PlanIssue(ctx context.Context, in *api.PersonnelIssueRequest
 	}
 	return personnelWork(ctx, s, personnelReadOnly, func(w *workSession) (*EntryIssuePlan, error) {
 		draft := &entrySession{workSession: w, input: in.GetDraft()}
-		return draft.planIssue(s, in)
+		return draft.planIssue(s, in, "")
 	})
 }
 
 // IssueEntry 复用同一发单写入口，正式请求不携带锁外计划，计划全部在锁内重算。
-func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal) (*api.PersonnelIssueReply, error) {
+func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueRequest, seal IssueSeal, sign func(int64, []byte) (string, error)) (*api.PersonnelIssueReply, error) {
 	// 没有真实密封实现时不得开立任何账号。
-	if seal == nil || in == nil {
+	if sign == nil || seal == nil || in == nil {
 		return nil, roles.ErrInvalid
 	}
-	if in.GetDraft() == nil {
-		if !validDirectInput(in) {
-			return nil, roles.ErrInvalid
-		}
-	} else if !validIssueInput(in) {
+	if !validDirectInput(in) && !validIssueInput(in) {
+		return nil, roles.ErrInvalid
+	}
+	// 资料服务只签本次规范选择，不允许缺钥时退回普通摘要。
+	intent, err := sign(int64(s.User.TenantID), []byte(issueDigest(in)))
+	if err != nil {
+		return nil, err
+	}
+	if intent == "" {
 		return nil, roles.ErrInvalid
 	}
 	// 写事务统一经 RegisterEntry 在锁内重算计划、核对锁键并回查原命令。
-	id, plan, err := s.registerEntryPlan(ctx, EntryRegistrationCommand{Request: in, IssueSeal: seal})
+	id, plan, err := s.registerEntryPlan(ctx, EntryRegistrationCommand{Request: in, IssueSeal: seal, intent: intent})
 	if err != nil {
 		return nil, err
 	}
@@ -147,12 +151,23 @@ func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan)
 	return out, nil
 }
 
-// issueDigest 直接发起的请求摘要只覆盖本次选择，不把登录密码或内部标识带入。
+// issueDigest 先规范本次输入，再交企业密钥签名。草稿覆盖的显式选择也属于请求意图。
 func issueDigest(in *api.PersonnelIssueRequest) string {
-	q := in.GetTerms()
-	return orgDigest("PER_ENTRY_ISSUE", in.GetRegistration(), in.GetLogin(), in.GetName(), in.GetMode(), in.GetProxyKind(), in.GetProxyDetail(),
-		q.GetCompany(), q.GetStore(), q.GetPosition(), q.GetStart(), q.GetEmployment(), q.GetProbationEnd(), q.GetNoProbation(), q.GetSupervisor(),
-		q.GetSeat(), q.GetExemptReason(), q.GetPayGroup(), q.GetAmount())
+	q, d := in.GetTerms(), in.GetDraft()
+	employment, err := issueRelation(q.GetEmployment())
+	if err != nil {
+		employment = q.GetEmployment()
+	}
+	// 无效组合仍须按原文区分，不能通过规范化与已受理请求合并。
+	proxy := IssueProxy{Kind: in.GetProxyKind(), Detail: in.GetProxyDetail()}
+	if normalized, ok := proxy.normal(in.GetMode()); ok {
+		proxy = normalized
+	}
+	// 草稿保存请求号不参与发单，业务目标和原始版本必须一致。
+	return orgDigest("PER_ENTRY_ISSUE", d.GetSourceKey(), d.GetSourceVersion(), d.GetObjectId(), d.GetRevisionId(), d.GetRevisionNo(), d.GetExpectedVersion(),
+		in.GetRegistration(), in.GetLogin(), in.GetName(), in.GetMode(), proxy, in.GetConfirmed(),
+		q.GetCompany(), q.GetStore(), q.GetPosition(), q.GetStart(), employment, q.GetProbationEnd(), q.GetNoProbation(), q.GetSupervisor(),
+		firstText(q.GetSeat(), "COUNT"), q.GetExemptReason(), q.GetPayGroup(), q.GetAmount())
 }
 
 // parseStore 只接受与授权门店完全一致的十进制文本。

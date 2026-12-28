@@ -26,8 +26,13 @@ func (s *Platform) IssuePersonnelEntry(ctx context.Context, in *api.PersonnelIss
 	if !draftBody(ctx, in) || !validIssueRequest(in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
+	// 使用与密封安排相同企业的资料密钥，缺失时关闭发单。
+	store, err := (SelfPortImpl{Materials: s.Materials}).store(int64(a.TenantID))
+	if err != nil {
+		return nil, personnelFailure(err)
+	}
 	access := directory.SelfAccess{Store: s.roles, User: a}
-	return draftResult(access.IssueEntry(ctx, in, s.issueSeal))
+	return draftResult(access.IssueEntry(ctx, in, s.issueSeal, store.Keys.EntryIntent))
 }
 
 // validIssueRequest 只接受已保存稿目标、已核登记和必要的发单选择。
