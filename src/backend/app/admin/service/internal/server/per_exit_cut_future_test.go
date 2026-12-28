@@ -38,8 +38,14 @@ func newFutureCut(t *testing.T) *futureCut {
 // scheduleTask 取当前安排和意图，并把授权预约撤销排在截止之后一天。
 func (f *futureCut) scheduleTask(t *testing.T) (*ent.HcmPerExitCurrent, *ent.HcmPerDelivery, time.Time) {
 	t.Helper()
+	return f.scheduleAfter(t, 24*time.Hour)
+}
+
+// scheduleAfter 让共享原件的预约结束晚于本次要核对的所有截止代。
+func (f *futureCut) scheduleAfter(t *testing.T, delay time.Duration) (*ent.HcmPerExitCurrent, *ent.HcmPerDelivery, time.Time) {
+	t.Helper()
 	cut, task := f.a.exitTask(t, f.a.job.ID)
-	future := task.NextAt.Add(24 * time.Hour)
+	future := task.NextAt.Add(delay)
 	q := directRequest(t, f.a.fixture, f.grant.UserID, "REVOKE")
 	q["recordId"], q["recordVersion"], q["from"] = f.grant.ID, f.grant.Version, future.Format(time.RFC3339Nano)
 	directCommit(t, f.a.fixture, q)
@@ -95,4 +101,55 @@ func testExitCutFutureReschedule(t *testing.T) {
 	approvalConfirm(t, f.a.reader, approvalAction(sent, "RECHECK_EXIT"))
 	approvalConfirm(t, f.a.checker, approvalAction(sent, "APPROVE"))
 	f.freshSession(t).call(t, perCapabilitiesPath, nil, 403)
+}
+
+// TestPERExitCutSharedDelay 原工作已停权再延期，另一工作仍有效的会话不能因旧链接再次失效。
+func TestPERExitCutSharedDelay(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: formalExitCatalog52})
+	first := x.employ0037(t, formalApplicant0037{})
+	second := x.employ0037(t, formalApplicant0037{Company: "co2", Existing: first.PersonID})
+	a := x.prepareExit52(t, x.db.Client.HcmPerEmployment.GetX(x.ctx, first.ID))
+	user, login, tokens := a.readerSession(t, second.ID)
+	a.issue52(t)
+	f := a.futureReader(t, user, login)
+	f.delayAfterCut(t, tokens)
+	f.checkSecondCut(t)
+}
+
+// delayAfterCut 跨过原截止并实际收紧来源，核实旧登录已被收回后批准新的截止。
+func (f *futureCut) delayAfterCut(t *testing.T, tokens object) {
+	t.Helper()
+	a := f.a
+	cut, task, future := f.scheduleAfter(t, 5*24*time.Hour)
+	q := entryAction(a.ready, "RESCHEDULE_EXIT")
+	next := a.last.AddDate(0, 0, 3)
+	q["exitChange"], q["reason"] = object{"lastDay": next.Format(time.DateOnly)}, "调整最后工作日"
+	sent := approvalConfirm(t, a.reader, q)
+	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
+	ensure(t, a.runCut(t, task))
+	assertCutSessionClosed(t, f.user, tokens)
+	// 第一份来源确实提前结束，共享原件仍按预约时刻撤销。
+	row := a.db.Client.HcmPerGrantBasis.Query().Where(b.AccessLinkID(f.link.ID)).OnlyX(a.ctx)
+	require.True(t, row.EndAt.Before(future))
+	require.WithinDuration(t, future, *a.db.Client.HcmDirectGrant.GetX(a.ctx, f.grant.ID).RevokedAt, time.Millisecond)
+	approvalConfirm(t, a.reader, approvalAction(sent, "RECHECK_EXIT"))
+	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
+}
+
+// checkSecondCut 另一工作重登后，第二代成功回执不应改变账号代次、访问令牌或续期凭据。
+func (f *futureCut) checkSecondCut(t *testing.T) {
+	t.Helper()
+	a := f.a
+	cut, task := a.exitTask(t, a.job.ID)
+	require.Nil(t, cut.CutAt)
+	require.True(t, a.db.Client.HcmPerAccessLink.GetX(a.ctx, f.link.ID).EndedAt.After(task.NextAt))
+	user, tokens := a.loginHTTP(t, f.login)
+	checkPERProjection(t, user.call(t, perCapabilitiesPath, nil, 200), "roster")
+	epoch := a.db.Client.HcmAccountEpoch.GetX(a.ctx, f.grant.UserID)
+	// 跨到第二代截止，确认登录与刷新均继续使用另一份工作。
+	a.choose0037(t, cut.LastDay.AddDate(0, 0, 1).Format(time.DateOnly))
+	ensure(t, a.runCut(t, task))
+	require.Equal(t, "SUCCESS", a.db.Client.HcmPerDelivery.GetX(a.ctx, task.ID).State)
+	require.Equal(t, epoch.Version, a.db.Client.HcmAccountEpoch.GetX(a.ctx, epoch.ID).Version)
+	assertInventorySession(t, &futureCut{a: a, user: user, login: f.login}, tokens, 200)
 }
