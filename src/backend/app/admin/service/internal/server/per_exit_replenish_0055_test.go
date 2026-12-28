@@ -8,17 +8,31 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // TestPER0055RestoreMissing P105 缺件先恢复工作，再由独立审批人和核对人采用新证卡。
 func TestPER0055RestoreMissing(t *testing.T) {
+	for _, mode := range []string{"revoke", "future"} {
+		t.Run(mode, func(t *testing.T) { restoreMissing55(t, mode) })
+	}
+}
+
+// restoreMissing55 撤销或延后均须先恢复主岗再补资料。
+func restoreMissing55(t *testing.T, mode string) {
+	t.Helper()
 	a, done := clearedExit55(t)
+	last := ""
+	if mode == "future" {
+		last = a.last.AddDate(0, 0, 4).Format(time.DateOnly)
+	}
 	person := a.job.PersonID
 	id, card := a.current26(t, person, "ID"), a.cardCurrent27(t, person)
 	old := []int64{*id.SecretID, *card.SecretID}
 	a.purgedProfile55(t, old)
-	sent := approvalConfirm(t, a.reader, correction53(done, ""))
+	sent := approvalConfirm(t, a.reader, correction53(done, last))
 	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	require.Nil(t, a.db.Client.HcmPerEmployment.GetX(a.ctx, a.job.ID).ExitRef)
 	a.purgedProfile55(t, old)
@@ -66,14 +80,19 @@ func (a *formalExit52) newDocument55(t *testing.T) {
 	t.Helper()
 	person := a.job.PersonID
 	basis := a.basisProfile26(t, person, "ID")
+	tc := identityCase26{field: "ID", kind: "CN_ID", value: document0037(71)}
+	// 已清除的旧件不可代替本次证件两面，只有更正说明和证明不得送审。
+	a.reader.call(t, profilePath26+"identity", identityInput26(t, tc, basis), 409)
 	raw := draftImage(t)
 	base := cardUploadBase27(cardUpload27Input{personID: fmt.Sprint(person), basis: basis["basis"].(string), requestID: rand.Text(), edition: 1, raw: raw})
 	base["purpose"], base["category"] = "ID", "ID_BOTH"
 	photo := runMaterialUpload27(t, a.reader, base, raw)
-	out, receipt := a.submitMaterial26(t, person, identityCase26{field: "ID", kind: "CN_ID", value: document0037(71)}, raw)
+	out, receipt := a.submitMaterial26(t, person, tc, raw)
 	require.Equal(t, out["caseId"], photo["caseId"])
 	a.approveMaterial26(t, out, receipt, raw)
-	require.Equal(t, out["revisionId"], fmt.Sprint(*a.current26(t, person, "ID").RevisionID))
+	current := a.current26(t, person, "ID")
+	require.Equal(t, out["revisionId"], fmt.Sprint(*current.RevisionID))
+	a.assertDocument26(t, tc, current)
 }
 
 // newCard55 首次退回后仍不能发薪，再补交并由独立核对人验照采用。
@@ -89,10 +108,28 @@ func (a *formalExit52) newCard55(t *testing.T) {
 	require.Equal(t, "RETURNED", a.checker.call(t, cardPath27+"return", back, 200)["state"])
 	require.Equal(t, c.old.ID, a.cardCurrent27(t, person).ID)
 	a.purgedProfile55(t, []int64{*c.old.SecretID})
-	// 重新提交的核对必须使用新代次。
+	a.requireNoCard55(t, person)
+	a.resubmitCard55(t, in, read)
+}
+
+// requireNoCard55 退回后发薪侧仍然没有可选用的卡。
+func (a *formalExit52) requireNoCard55(t *testing.T, person int64) {
+	t.Helper()
+	q := data.CardQuery{Tenant: a.job.TenantID, Person: person, At: time.Now().UTC()}
+	_, err := data.CurrentCard(a.ctx, a.db.Client, q)
+	require.ErrorIs(t, err, roles.ErrNotFound)
+}
+
+// resubmitCard55 重新提交的核对必须使用新代次。
+func (a *formalExit52) resubmitCard55(t *testing.T, in, read object) {
+	t.Helper()
+	person := a.job.PersonID
 	in["requestId"] = rand.Text()
 	again := a.submit27(t, in, person)
 	next := a.cardItem27(t, a.checker, read, again)
 	a.viewCard27(t, next, read)
 	require.Equal(t, "APPLIED", a.checker.call(t, cardPath27+"confirm", cardConfirm27(read, next), 200)["state"])
+	current, err := data.CurrentCard(a.ctx, a.db.Client, data.CardQuery{Tenant: a.job.TenantID, Person: person, At: time.Now().UTC()})
+	ensure(t, err)
+	require.Equal(t, a.cardCurrent27(t, person).ID, current.ProfileID)
 }

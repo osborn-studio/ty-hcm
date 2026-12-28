@@ -193,6 +193,14 @@ func (s *Platform) nameEvidence(session *directory.ProfileSession, x identityEvi
 
 // documentEvidence 改证件重查号码规则、有效期和过期另行核实说明。
 func (s *Platform) documentEvidence(session *directory.ProfileSession, x identityEvidenceInput) (IdentityChecks, error) {
+	active, err := session.ActiveProfile(x.repo.target.Person, "ID")
+	if err != nil {
+		return IdentityChecks{}, err
+	}
+	if !active && !x.repo.proofDraft.CompleteDocument(x.c.Kind) {
+		return IdentityChecks{}, roles.ErrConflict
+	}
+	// 在用证件的正常更正仍按原手续办理。
 	svc := ProfileService{Rules: profileRules{}}
 	if !svc.validDocument(x.c.Kind, x.c.Value) {
 		return IdentityChecks{}, roles.ErrInvalid

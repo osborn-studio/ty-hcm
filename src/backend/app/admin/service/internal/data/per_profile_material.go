@@ -787,3 +787,29 @@ func ProfileProofSet(doc *ent.HcmPerDocket, secret int64) (per.OriginalSet, erro
 	}
 	return per.OriginalSet{}, errSecret
 }
+
+// CompleteDocument 只认同一补件草稿的证件槽位，不能以证明附件代替身份证两面或其他证件资料页。
+func (d *MaterialDraft) CompleteDocument(kind string) bool {
+	if d == nil || d.Purpose != "ID" || d.Docket == nil {
+		return false
+	}
+	var form profileMaterialForm
+	if json.Unmarshal(d.Docket.Form, &form) != nil || form.Field != "ID" || form.Basis != d.Docket.BasisDigest {
+		return false
+	}
+	set := per.OriginalSet{Document: kind, Other: kind != "CN_ID"}
+	for _, slot := range form.Materials {
+		if !per.IdentityCategory(slot.Category) {
+			continue
+		}
+		if slot.Category != slot.Original.Category {
+			return false
+		}
+		// ID_BOTH 是经办明确登记的双面合件。
+		if slot.Category == "ID_BOTH" {
+			set.Confirmed = true
+		}
+		set.Files = append(set.Files, slot.Original)
+	}
+	return set.Valid("APPROVAL")
+}
