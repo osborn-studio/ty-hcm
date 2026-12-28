@@ -78,40 +78,27 @@ func arrivalAbsenceBlocked(rows []*ent.HcmPerArrival) bool {
 	return false
 }
 
-// arrivalStopIgnore 独立终止只忽略已失效消息、异议及其结论，未核清或核实时仍阻断。
+// arrivalStopIgnore 结论和已核清的原事实不充当报到，独立终止仍须核对实到及交接。
 func arrivalStopIgnore(rows []*ent.HcmPerArrival, row *ent.HcmPerArrival) bool {
-	// 失效结论本身不参与报到事实判定。
-	if row.Kind == "INVALID" {
+	switch row.Kind {
+	case "INVALID", "VERIFY":
 		return true
+	case "MESSAGE":
+		return arrivalMessageState(rows, row) != ""
+	case "OBJECTION", "MISMATCH":
+		return arrivalIssueState(rows, row) != ""
+	default:
+		return false
 	}
-	// 消息被亲验覆盖或已失效时可忽略。
-	if row.Kind == "MESSAGE" {
-		state := arrivalMessageState(rows, row)
-		return state == "INVALID" || state == "COVERED"
-	}
-	// 已验证失效的异议可忽略，未核清或属实仍阻断。
-	if row.Kind == "OBJECTION" || row.Kind == "MISMATCH" {
-		return arrivalIssueState(rows, row) == "INVALID"
-	}
-	return false
 }
 
-// arrivalTerminationBlocked 终止前未核清消息或已核实属实均不得绕过核实闭单。
+// arrivalTerminationBlocked 未核清的消息、对不上或本人异议不得绕过核实直接终止。
 func arrivalTerminationBlocked(rows []*ent.HcmPerArrival) bool {
 	for _, row := range rows {
+		// 预检和关单核对采用同一核实口径，报到与亲验另由关单核对。
 		switch row.Kind {
-		// 核实属实结论仍阻断，失效结论不阻断。
-		case "VERIFY":
-			return true
-		case "OBJECTION", "MISMATCH":
-			// 未核清或已确认错误的异议阻断，核清失效后放行。
-			if arrivalIssueState(rows, row) != "INVALID" {
-				return true
-			}
-		case "MESSAGE":
-			// 未核清或属实消息阻断，失效或亲验覆盖后放行。
-			state := arrivalMessageState(rows, row)
-			if state == "" || state == "VERIFY" {
+		case "MESSAGE", "OBJECTION", "MISMATCH":
+			if !arrivalStopIgnore(rows, row) {
 				return true
 			}
 		}

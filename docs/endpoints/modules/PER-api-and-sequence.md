@@ -211,7 +211,7 @@
 | `/admin/v1/enterprise-personnel-arrival/inspect` | 记录本人与证件原件现场亲验；见到本人和原件且 `match=true` 记亲验；`personSeen`、`originalSeen` 任一为 false 或 `match=false` 均按对不上处理，须写明 `reason` 并登记 `MISMATCH` 异议（缺 `reason` 返回 400） | 对得上：`kind=INSPECT`、`state=INSPECTED`；对不上：`kind=MISMATCH`、`state=MISMATCH`、`result=MISMATCH` |
 | `/admin/v1/enterprise-personnel-arrival/message` | 多条消息来源并存待核，不算实到 | `kind=MESSAGE`、`state=MESSAGE`、`reportedDay`；不生成实际到岗日、人员、雇佣、工号、号额或待办 |
 | `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
-| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留 |
+| `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留。核实属实仍挡未入职，属实异议仍挡确认到岗，独立终止须另核受阻、处置权和出勤交接 |
 | `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
 
 - 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 和 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。

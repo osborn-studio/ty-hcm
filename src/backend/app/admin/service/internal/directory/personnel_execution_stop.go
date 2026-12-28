@@ -107,7 +107,7 @@ func (t *entryExecution) stopRows() ([]*ent.HcmPerArrival, error) {
 	return rows, nil
 }
 
-// considerStops 旧修订或未核清消息都阻断独立终止，已失效或已由亲验覆盖的消息除外。
+// considerStops 旧修订或未核清的消息与异议阻断独立终止。
 func (t *entryExecution) considerStops(rows []*ent.HcmPerArrival) error {
 	d := t.registered.Docket
 	for _, r := range rows {
@@ -115,7 +115,7 @@ func (t *entryExecution) considerStops(rows []*ent.HcmPerArrival) error {
 		if r.RevisionID != d.RevisionID {
 			return ErrConflict
 		}
-		// 已失效消息及被报到亲验覆盖的消息不参与报到事实判定。
+		// 核清的消息、异议和结论不参与报到事实判定。
 		if arrivalStopIgnore(rows, r) {
 			continue
 		}
