@@ -41,6 +41,7 @@ var allowedActions = map[string]struct{}{
 	"ReadPersonnelArrival":            {},
 	// 交接事项查看、办结、更正与人工核对只登记静态方法名。
 	"ReadPersonnelFollowups":          {},
+	"ReassignPersonnelFollowup":       {},
 	"ClosePersonnelFollowup":          {},
 	"CorrectPersonnelFollowup":        {},
 	"AddPersonnelFollowupNote":        {},

@@ -11,6 +11,10 @@ service PersonnelFollowup {
   rpc ReadPersonnelFollowups(hcm.service.v1.PersonnelFollowupQuery) returns (hcm.service.v1.PersonnelFollowupReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/detail" body: "*" };
   }
+  // 有权经办按单项重新指派，原责任人及历次指派留存。
+  rpc ReassignPersonnelFollowup(hcm.service.v1.PersonnelFollowupReassign) returns (hcm.service.v1.PersonnelFollowupReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/reassign" body: "*" };
+  }
   // 责任人办结本人在无下游系统时负责的人工事项。
   rpc ClosePersonnelFollowup(hcm.service.v1.PersonnelFollowupClose) returns (hcm.service.v1.PersonnelFollowupReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/close" body: "*" };
@@ -23,7 +27,7 @@ service PersonnelFollowup {
   rpc AddPersonnelFollowupNote(hcm.service.v1.PersonnelFollowupNoteRequest) returns (hcm.service.v1.PersonnelFollowupReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/note" body: "*" };
   }
-  // 未接外部系统时将已落库的投递意图转人工核对，不发送。
+  // 已有投递尝试后将未结事项转人工核对，不发送。
   rpc ManualCheckPersonnelFollowup(hcm.service.v1.PersonnelFollowupManualCheck) returns (hcm.service.v1.PersonnelFollowupDeliveryReceipt) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-followup/manual" body: "*" };
   }

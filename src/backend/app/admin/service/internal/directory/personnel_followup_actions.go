@@ -105,7 +105,8 @@ func (v *followupWork) correctionRequest(cmd *ent.HcmCommand, in *api.PersonnelF
 	v.actor.Command = cmd.ID
 	q := data.FollowupRequest{Source: perstore.FollowupSource{TenantID: v.row.TenantID, Episode: v.row.EpisodeKey, Kind: v.row.Kind, Origin: v.row.OriginLineKey},
 		BookID: v.row.BookID, CaseID: v.row.CaseID, RevisionID: v.row.RevisionID, Company: v.row.CompanyKey, Subject: v.row.SubjectKey,
-		EmploymentID: followupID(v.row.EmploymentID), ArrivalID: followupID(v.row.ArrivalID), OwnerMember: v.row.OwnerMember,
+		EmploymentID: followupID(v.row.EmploymentID), ArrivalID: followupID(v.row.ArrivalID), OwnerMember: v.owner.Member,
+		OwnerBinding: v.owner.Binding, OwnerKey: v.owner.Key,
 		Period: span, Zone: v.t.team.Book.TimeZone, Proof: in.GetProofRef(), Target: target, Actor: v.actor, At: v.t.Now}
 	// 更正必须指向锁内现行版次和并发版本。
 	q.Change = &data.FollowupChange{Prior: v.row.ID, Edition: v.row.Edition, Version: v.row.Version,

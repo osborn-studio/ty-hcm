@@ -2145,6 +2145,17 @@ export type PersonnelFollowupReply = {
   notes: PersonnelFollowupNote[] | undefined;
 };
 
+// 经办 HR 对当前事项逐项指定新的责任人。
+export type PersonnelFollowupReassign = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  ownerMemberId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
+};
+
 // 责任人办结本人人工事项，完成后只能追加更正。
 export type PersonnelFollowupClose = {
   caseId: string | undefined;
@@ -2193,7 +2204,7 @@ export type PersonnelFollowupReceipt = {
   version: string | undefined;
 };
 
-// 未接外部系统时把投递意图转人工核对，不发送也不伪造对方。
+// 已有投递尝试后把未结事项转人工核对，不发送也不伪造对方。
 export type PersonnelFollowupManualCheck = {
   caseId: string | undefined;
   expectedVersion: string | undefined;
@@ -2202,7 +2213,7 @@ export type PersonnelFollowupManualCheck = {
   requestId: string | undefined;
 };
 
-// 登记人工核对结果；没有真实尝试或真实凭据时只登记待查事实。
+// 登记人工核对结果；未尝试不受理，终态需回执依据。
 export type PersonnelFollowupDeliveryResult = {
   caseId: string | undefined;
   expectedVersion: string | undefined;

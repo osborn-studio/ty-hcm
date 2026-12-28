@@ -1,0 +1,58 @@
+--- a/src/backend/app/admin/service/internal/directory/personnel_exit_end.go
++++ b/src/backend/app/admin/service/internal/directory/personnel_exit_end.go
+@@ -4,0 +5,2 @@
++	"crypto/sha256"
++	"encoding/json"
+@@ -5,0 +8,2 @@
++	"fmt"
++	"go-wind-admin/app/admin/service/internal/data"
+@@ -33 +37 @@
+-	return x.followItems()
++	return x.followItems(log.cmd)
+@@ -117 +121 @@
+-func (x *exitConfirmation) followItems() error {
++func (x *exitConfirmation) followItems(command int64) error {
+@@ -131 +135,6 @@
+-	return x.Tx.HcmPerFollowup.CreateBulk(rows...).Exec(x.ctx)
++	// 同一事务批量固化登记时的实际经办人和逐项责任身份。
++	saved, err := x.Tx.HcmPerFollowup.CreateBulk(rows...).Save(x.ctx)
++	if err != nil {
++		return err
++	}
++	return x.registerExitOwners(command, saved)
+@@ -139 +148,2 @@
+-	if status == "MANUAL" {
++	// HR 手工添加且未完成的事项允许责任人办结，系统来源缺结果仍为待核。
++	if status == "MANUAL" || u.Source.Kind == "CUSTOM" && status == "PENDING" {
+@@ -146,0 +157,31 @@
++
++// registerExitOwners 直接沿用离职确认已锁定的团队，禁止按成员逐行查询。
++func (x *exitConfirmation) registerExitOwners(command int64, items []*ent.HcmPerFollowup) error {
++	proofs := make([]*ent.HcmPerEvidenceCreate, 0, len(items))
++	for _, row := range items {
++		m := x.team.Members[uint32(row.OwnerMember)]
++		if m == nil || int64(m.MembershipID) != row.OwnerMember || m.BindingID <= 0 || m.Person == "" {
++			return ErrConflict
++		}
++		owner := data.FollowupOwner{Member: row.OwnerMember, Binding: m.BindingID, Key: m.Person}
++		proof, err := x.exitOwnerProof(command, row, owner)
++		if err != nil {
++			return err
++		}
++		proofs = append(proofs, proof)
++	}
++	return x.Tx.HcmPerEvidence.CreateBulk(proofs...).Exec(x.ctx)
++}
++
++// exitOwnerProof 以事项主键区分不同工作和版本，实际确认人与责任人分别留存。
++func (x *exitConfirmation) exitOwnerProof(command int64, row *ent.HcmPerFollowup, owner data.FollowupOwner) (*ent.HcmPerEvidenceCreate, error) {
++	raw, err := json.Marshal(map[string]any{"owner": owner, "item": row.ItemKey, "proof": row.ProofRef, "edition": row.Edition})
++	if err != nil {
++		return nil, err
++	}
++	key := fmt.Sprintf("exit-owner-%d", row.ID)
++	return x.Tx.HcmPerEvidence.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
++		SetCommandID(command).SetMemberID(int64(x.me.MembershipID)).SetBindingID(x.me.BindingID).SetActorKey(x.me.Person).
++		SetEventKey(key).SetEdition(row.Edition).SetFollowupID(row.ID).SetProofKind("REGISTER").SetProofKey(key).
++		SetBasis(raw).SetDigest(fmt.Sprintf("%x", sha256.Sum256(raw))), nil
++}

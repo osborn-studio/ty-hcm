@@ -49,3 +49,10 @@ func (s *Platform) RecordPersonnelFollowupDelivery(ctx context.Context, in *api.
 		return w.RecordFollowupDelivery(ctx, in)
 	})
 }
+
+// ReassignPersonnelFollowup 经办按当前事项及所见版本重新指定责任成员。
+func (s *Platform) ReassignPersonnelFollowup(ctx context.Context, in *api.PersonnelFollowupReassign) (*api.PersonnelFollowupReceipt, error) {
+	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelFollowupReceipt, error) {
+		return w.ReassignFollowup(ctx, in)
+	})
+}

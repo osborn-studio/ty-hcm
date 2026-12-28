@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowroute"
 	"go-wind-admin/app/admin/service/internal/grantbasis"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"strconv"
 )
 
@@ -21,25 +22,9 @@ func (x *workSession) approvalAliases() (map[string]string, error) {
 	return approvalAliasMap(rows)
 }
 
-// approvalAliasMap 通过稳定编号索引企业内人员。
+// approvalAliasMap 复用 perstore 的统一快照核验，不维护第二套归并链规则。
 func approvalAliasMap(rows []*ent.HcmPerPerson) (map[string]string, error) {
-	names := map[int64]string{}
-	for _, r := range rows {
-		names[r.ID] = r.PersonKey
-	}
-	// 合并链允许多级，缺少目标不可继续。
-	out := map[string]string{}
-	for _, r := range rows {
-		if r.CanonicalID == nil {
-			continue
-		}
-		key := names[*r.CanonicalID]
-		if key == "" || r.State != "MERGED" {
-			return nil, ErrConflict
-		}
-		out[r.PersonKey] = key
-	}
-	return out, nil
+	return perstore.AliasMap(rows)
 }
 
 // approvalDelegates 人事账套没有组织事项时也须按同一委托规则核验代理。

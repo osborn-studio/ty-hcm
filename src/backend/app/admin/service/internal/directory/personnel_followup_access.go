@@ -2,10 +2,13 @@
 package directory
 
 import (
+	"context"
 	"fmt"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -17,29 +20,31 @@ func followupPermit(x *workSession, t *approvalTicket, d *ent.HcmPerDocket, writ
 	if x.me == nil || x.me.Person == "" || d == nil || d.OrgID == 0 || d.TenantID != int64(x.Actor.TenantID) || d.BookID != x.Actor.BookID {
 		return false
 	}
-	// 字段矩阵仍按既有经办列核查看或修改上限。
-	if !followupMatrix(x, d, write) {
+	fields, err := perstore.LoadFieldVersions(x.ctx, x.Tx.Client(), d.TenantID, []string{d.CompanyKey})
+	if err != nil {
 		return false
 	}
-	q := followupRequest(x, t, d, write)
-	// 逐个既有动作独立核对，不拼接不同动作的授权。
+	fv, ok := fields.Resolve(d.CompanyKey, d.OrgID)
+	if !ok {
+		return false
+	}
+	return permitsFollowupAction(x, t, followupRequest(x, t, d, write), fv)
+}
+
+// permitsFollowupAction 字段矩阵和目录必须允许同一职责，不按职责重复读库。
+func permitsFollowupAction(x *workSession, t *approvalTicket, q policy.Request, fv perstore.FieldVersion) bool {
+	write := q.Fields["handover"] == "write"
+	// 逐个既有动作按各自职责列核矩阵与授权，不拼接不同动作。
 	for _, action := range followupActions(write) {
+		if !fv.Matrix.Allows(action, "handover", write) {
+			continue
+		}
 		q.Action = action
 		if policy.Allows(q, followupGrants(x, t, q, action)) {
 			return true
 		}
 	}
 	return false
-}
-
-// followupMatrix 按当前公司及门店版本核对交接字段的读写上限。
-func followupMatrix(x *workSession, d *ent.HcmPerDocket, write bool) bool {
-	fields, err := perstore.LoadFieldVersions(x.ctx, x.Tx.Client(), d.TenantID, []string{d.CompanyKey})
-	if err != nil {
-		return false
-	}
-	fv, ok := fields.Resolve(d.CompanyKey, d.OrgID)
-	return ok && fv.Matrix.Allows("handle", "handover", write)
 }
 
 // followupActions 办理只用经办动作，查看同时允许本店负责人和审批人。
@@ -107,12 +112,29 @@ func followupState(t *approvalTicket, d *ent.HcmPerDocket) string {
 	}
 }
 
-// followupOwner 只允许负责人本人办理；失权或换绑由当前会话身份核验。
-func followupOwner(x *workSession, row *ent.HcmPerFollowup) error {
-	if x.me == nil || row.OwnerMember != int64(x.me.MembershipID) {
-		return roles.ErrForbidden
+// followupDocketOwner 读取当前办理稿责任人成员、绑定及绑定上的自然人。
+func followupDocketOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (data.FollowupOwner, error) {
+	if d.OwnerMember <= 0 || d.OwnerBindingID <= 0 {
+		return data.FollowupOwner{}, roles.ErrForbidden
 	}
-	return nil
+	binding, err := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.ID(d.OwnerBindingID), hcmpersonbinding.PersonKeyNEQ("")).Only(ctx)
+	if err != nil || binding.PersonKey == "" {
+		return data.FollowupOwner{}, roles.ErrForbidden
+	}
+	return data.FollowupOwner{Member: d.OwnerMember, Binding: binding.ID, Key: binding.PersonKey}, nil
+}
+
+// followupActorMatches 当前会话须保持责任成员和绑定，自然人按核准归并根核对。
+func followupActorMatches(x *workSession, owner data.FollowupOwner, aliases map[string]string) bool {
+	return x.me != nil && x.me.Person != "" && owner.Binding > 0 &&
+		int64(x.me.MembershipID) == owner.Member && x.me.BindingID == owner.Binding && followupSamePerson(x.me.Person, owner.Key, aliases)
+}
+
+// followupSamePerson 只用有效归并根认定同一自然人，断链或成环不得放行。
+func followupSamePerson(actor, owner string, aliases map[string]string) bool {
+	actorRoot := perstore.PolicyPerson(actor, aliases)
+	ownerRoot := perstore.PolicyPerson(owner, aliases)
+	return actorRoot != "" && ownerRoot != "" && actorRoot == ownerRoot
 }
 
 // followupDay 只把持久当地日投影成页面日期。

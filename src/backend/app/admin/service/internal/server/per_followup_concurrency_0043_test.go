@@ -124,7 +124,7 @@ func moveFollowupFixture43(t *testing.T) (*closing0017, object) {
 	return c, findItem43(t, c.reader, c.row.CaseID, row.ID)
 }
 
-// moveRequest43 从真实异动工作和原经办授权还原登记请求。
+// moveRequest43 仓储夹具：从真实异动工作和原经办授权还原登记请求，不替代正式入口后的业务事实。
 func moveRequest43(t *testing.T, c *closing0017) data.FollowupRequest {
 	t.Helper()
 	db, ctx := c.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -132,6 +132,7 @@ func moveRequest43(t *testing.T, c *closing0017) data.FollowupRequest {
 	perDirect(t, c.fixture, g.UserID, "handle")
 	job := db.HcmPerEmployment.Query().Where(hcmperemployment.EmploymentNo(c.job)).OnlyX(ctx)
 	person := db.HcmPerPerson.GetX(ctx, job.PersonID)
+	binding := db.HcmPersonBinding.GetX(ctx, g.BindingID)
 	cmd := db.HcmCommand.Query().Where(hcmcommand.TenantID(1), hcmcommand.BookID(1), hcmcommand.ObjectKey(fmt.Sprintf("case:%d", c.row.CaseID))).Order(ent.Desc(hcmcommand.FieldID)).FirstX(ctx)
 	episode := "WORK." + fmt.Sprint(job.ID)
 	if job.EpisodeKey != nil {
@@ -142,7 +143,7 @@ func moveRequest43(t *testing.T, c *closing0017) data.FollowupRequest {
 	return data.FollowupRequest{Source: perstore.FollowupSource{TenantID: 1, Episode: episode, Kind: "CUSTOM", Origin: "move-origin-43"},
 		BookID: 1, CaseID: c.row.CaseID, RevisionID: c.row.ID, Company: job.EmployerKey, Subject: person.PersonKey, EmploymentID: job.ID,
 		OwnerMember: int64(g.MembershipID), Period: orgfacts.Period{From: day, Until: next}, Zone: "Asia/Shanghai", Proof: "move-proof-43",
-		At: time.Now().UTC(), Actor: data.FollowupActor{Member: int64(g.MembershipID), Binding: g.BindingID, Key: person.PersonKey, Command: cmd.ID}}
+		At: time.Now().UTC(), Actor: data.FollowupActor{Member: int64(g.MembershipID), Binding: g.BindingID, Key: binding.PersonKey, Command: cmd.ID}}
 }
 
 // followupMove43 复用本店真实入职和异动批准，只扩展交接经办目录。

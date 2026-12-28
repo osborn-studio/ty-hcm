@@ -26,9 +26,10 @@ var File_admin_service_v1_i_personnel_followup_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_followup_proto_rawDesc = "" +
 	"\n" +
-	"+admin/service/v1/i_personnel_followup.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a'hcm/service/v1/personnel_followup.proto2\xb9\b\n" +
+	"+admin/service/v1/i_personnel_followup.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a'hcm/service/v1/personnel_followup.proto2\xe9\t\n" +
 	"\x11PersonnelFollowup\x12\xa3\x01\n" +
-	"\x16ReadPersonnelFollowups\x12&.hcm.service.v1.PersonnelFollowupQuery\x1a&.hcm.service.v1.PersonnelFollowupReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-followup/detail\x12\xa4\x01\n" +
+	"\x16ReadPersonnelFollowups\x12&.hcm.service.v1.PersonnelFollowupQuery\x1a&.hcm.service.v1.PersonnelFollowupReply\"9\x82\xd3\xe4\x93\x023:\x01*\"./admin/v1/enterprise-personnel-followup/detail\x12\xad\x01\n" +
+	"\x19ReassignPersonnelFollowup\x12).hcm.service.v1.PersonnelFollowupReassign\x1a(.hcm.service.v1.PersonnelFollowupReceipt\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel-followup/reassign\x12\xa4\x01\n" +
 	"\x16ClosePersonnelFollowup\x12&.hcm.service.v1.PersonnelFollowupClose\x1a(.hcm.service.v1.PersonnelFollowupReceipt\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel-followup/close\x12\xaa\x01\n" +
 	"\x18CorrectPersonnelFollowup\x12(.hcm.service.v1.PersonnelFollowupCorrect\x1a(.hcm.service.v1.PersonnelFollowupReceipt\":\x82\xd3\xe4\x93\x024:\x01*\"//admin/v1/enterprise-personnel-followup/correct\x12\xab\x01\n" +
 	"\x18AddPersonnelFollowupNote\x12,.hcm.service.v1.PersonnelFollowupNoteRequest\x1a(.hcm.service.v1.PersonnelFollowupReceipt\"7\x82\xd3\xe4\x93\x021:\x01*\",/admin/v1/enterprise-personnel-followup/note\x12\xb9\x01\n" +
@@ -37,30 +38,33 @@ const file_admin_service_v1_i_personnel_followup_proto_rawDesc = "" +
 
 var file_admin_service_v1_i_personnel_followup_proto_goTypes = []any{
 	(*v1.PersonnelFollowupQuery)(nil),           // 0: hcm.service.v1.PersonnelFollowupQuery
-	(*v1.PersonnelFollowupClose)(nil),           // 1: hcm.service.v1.PersonnelFollowupClose
-	(*v1.PersonnelFollowupCorrect)(nil),         // 2: hcm.service.v1.PersonnelFollowupCorrect
-	(*v1.PersonnelFollowupNoteRequest)(nil),     // 3: hcm.service.v1.PersonnelFollowupNoteRequest
-	(*v1.PersonnelFollowupManualCheck)(nil),     // 4: hcm.service.v1.PersonnelFollowupManualCheck
-	(*v1.PersonnelFollowupDeliveryResult)(nil),  // 5: hcm.service.v1.PersonnelFollowupDeliveryResult
-	(*v1.PersonnelFollowupReply)(nil),           // 6: hcm.service.v1.PersonnelFollowupReply
-	(*v1.PersonnelFollowupReceipt)(nil),         // 7: hcm.service.v1.PersonnelFollowupReceipt
-	(*v1.PersonnelFollowupDeliveryReceipt)(nil), // 8: hcm.service.v1.PersonnelFollowupDeliveryReceipt
+	(*v1.PersonnelFollowupReassign)(nil),        // 1: hcm.service.v1.PersonnelFollowupReassign
+	(*v1.PersonnelFollowupClose)(nil),           // 2: hcm.service.v1.PersonnelFollowupClose
+	(*v1.PersonnelFollowupCorrect)(nil),         // 3: hcm.service.v1.PersonnelFollowupCorrect
+	(*v1.PersonnelFollowupNoteRequest)(nil),     // 4: hcm.service.v1.PersonnelFollowupNoteRequest
+	(*v1.PersonnelFollowupManualCheck)(nil),     // 5: hcm.service.v1.PersonnelFollowupManualCheck
+	(*v1.PersonnelFollowupDeliveryResult)(nil),  // 6: hcm.service.v1.PersonnelFollowupDeliveryResult
+	(*v1.PersonnelFollowupReply)(nil),           // 7: hcm.service.v1.PersonnelFollowupReply
+	(*v1.PersonnelFollowupReceipt)(nil),         // 8: hcm.service.v1.PersonnelFollowupReceipt
+	(*v1.PersonnelFollowupDeliveryReceipt)(nil), // 9: hcm.service.v1.PersonnelFollowupDeliveryReceipt
 }
 var file_admin_service_v1_i_personnel_followup_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelFollowup.ReadPersonnelFollowups:input_type -> hcm.service.v1.PersonnelFollowupQuery
-	1, // 1: admin.service.v1.PersonnelFollowup.ClosePersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupClose
-	2, // 2: admin.service.v1.PersonnelFollowup.CorrectPersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupCorrect
-	3, // 3: admin.service.v1.PersonnelFollowup.AddPersonnelFollowupNote:input_type -> hcm.service.v1.PersonnelFollowupNoteRequest
-	4, // 4: admin.service.v1.PersonnelFollowup.ManualCheckPersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupManualCheck
-	5, // 5: admin.service.v1.PersonnelFollowup.RecordPersonnelFollowupDelivery:input_type -> hcm.service.v1.PersonnelFollowupDeliveryResult
-	6, // 6: admin.service.v1.PersonnelFollowup.ReadPersonnelFollowups:output_type -> hcm.service.v1.PersonnelFollowupReply
-	7, // 7: admin.service.v1.PersonnelFollowup.ClosePersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupReceipt
-	7, // 8: admin.service.v1.PersonnelFollowup.CorrectPersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupReceipt
-	7, // 9: admin.service.v1.PersonnelFollowup.AddPersonnelFollowupNote:output_type -> hcm.service.v1.PersonnelFollowupReceipt
-	8, // 10: admin.service.v1.PersonnelFollowup.ManualCheckPersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupDeliveryReceipt
-	8, // 11: admin.service.v1.PersonnelFollowup.RecordPersonnelFollowupDelivery:output_type -> hcm.service.v1.PersonnelFollowupDeliveryReceipt
-	6, // [6:12] is the sub-list for method output_type
-	0, // [0:6] is the sub-list for method input_type
+	1, // 1: admin.service.v1.PersonnelFollowup.ReassignPersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupReassign
+	2, // 2: admin.service.v1.PersonnelFollowup.ClosePersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupClose
+	3, // 3: admin.service.v1.PersonnelFollowup.CorrectPersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupCorrect
+	4, // 4: admin.service.v1.PersonnelFollowup.AddPersonnelFollowupNote:input_type -> hcm.service.v1.PersonnelFollowupNoteRequest
+	5, // 5: admin.service.v1.PersonnelFollowup.ManualCheckPersonnelFollowup:input_type -> hcm.service.v1.PersonnelFollowupManualCheck
+	6, // 6: admin.service.v1.PersonnelFollowup.RecordPersonnelFollowupDelivery:input_type -> hcm.service.v1.PersonnelFollowupDeliveryResult
+	7, // 7: admin.service.v1.PersonnelFollowup.ReadPersonnelFollowups:output_type -> hcm.service.v1.PersonnelFollowupReply
+	8, // 8: admin.service.v1.PersonnelFollowup.ReassignPersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupReceipt
+	8, // 9: admin.service.v1.PersonnelFollowup.ClosePersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupReceipt
+	8, // 10: admin.service.v1.PersonnelFollowup.CorrectPersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupReceipt
+	8, // 11: admin.service.v1.PersonnelFollowup.AddPersonnelFollowupNote:output_type -> hcm.service.v1.PersonnelFollowupReceipt
+	9, // 12: admin.service.v1.PersonnelFollowup.ManualCheckPersonnelFollowup:output_type -> hcm.service.v1.PersonnelFollowupDeliveryReceipt
+	9, // 13: admin.service.v1.PersonnelFollowup.RecordPersonnelFollowupDelivery:output_type -> hcm.service.v1.PersonnelFollowupDeliveryReceipt
+	7, // [7:14] is the sub-list for method output_type
+	0, // [0:7] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

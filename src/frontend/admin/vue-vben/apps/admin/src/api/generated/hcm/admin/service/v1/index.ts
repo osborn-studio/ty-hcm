@@ -4094,6 +4094,10 @@ export interface PersonnelFollowup {
   ReadPersonnelFollowups(
     request: hcmservicev1_PersonnelFollowupQuery,
   ): Promise<hcmservicev1_PersonnelFollowupReply>;
+  // 有权经办按单项重新指派，原责任人及历次指派留存。
+  ReassignPersonnelFollowup(
+    request: hcmservicev1_PersonnelFollowupReassign,
+  ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
   // 责任人办结本人在无下游系统时负责的人工事项。
   ClosePersonnelFollowup(
     request: hcmservicev1_PersonnelFollowupClose,
@@ -4106,7 +4110,7 @@ export interface PersonnelFollowup {
   AddPersonnelFollowupNote(
     request: hcmservicev1_PersonnelFollowupNoteRequest,
   ): Promise<hcmservicev1_PersonnelFollowupReceipt>;
-  // 未接外部系统时将已落库的投递意图转人工核对，不发送。
+  // 已有投递尝试后将未结事项转人工核对，不发送。
   ManualCheckPersonnelFollowup(
     request: hcmservicev1_PersonnelFollowupManualCheck,
   ): Promise<hcmservicev1_PersonnelFollowupDeliveryReceipt>;
@@ -4127,6 +4131,14 @@ export function createPersonnelFollowupClient(
         service: 'PersonnelFollowup',
         method: 'ReadPersonnelFollowups',
       }) as Promise<hcmservicev1_PersonnelFollowupReply>;
+    },
+    ReassignPersonnelFollowup(request) {
+      const path = `/admin/v1/enterprise-personnel-followup/reassign`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelFollowup',
+        method: 'ReassignPersonnelFollowup',
+      }) as Promise<hcmservicev1_PersonnelFollowupReceipt>;
     },
     ClosePersonnelFollowup(request) {
       const path = `/admin/v1/enterprise-personnel-followup/close`;
@@ -4206,12 +4218,13 @@ export type hcmservicev1_PersonnelFollowupNote = {
   proof: string | undefined;
 };
 
-// 责任人办结本人人工事项，完成后只能追加更正。
-export type hcmservicev1_PersonnelFollowupClose = {
+// 经办 HR 对当前事项逐项指定新的责任人。
+export type hcmservicev1_PersonnelFollowupReassign = {
   caseId: string | undefined;
   expectedEdition: string | undefined;
   expectedVersion: string | undefined;
   followupId: string | undefined;
+  ownerMemberId: string | undefined;
   proofRef: string | undefined;
   requestId: string | undefined;
 };
@@ -4229,6 +4242,16 @@ export type hcmservicev1_PersonnelFollowupReceipt = {
   routing: string | undefined;
   status: string | undefined;
   version: string | undefined;
+};
+
+// 责任人办结本人人工事项，完成后只能追加更正。
+export type hcmservicev1_PersonnelFollowupClose = {
+  caseId: string | undefined;
+  expectedEdition: string | undefined;
+  expectedVersion: string | undefined;
+  followupId: string | undefined;
+  proofRef: string | undefined;
+  requestId: string | undefined;
 };
 
 // 已完成事项误点时只能追加下一版，不修改原记录。
@@ -4254,7 +4277,7 @@ export type hcmservicev1_PersonnelFollowupNoteRequest = {
   requestId: string | undefined;
 };
 
-// 未接外部系统时把投递意图转人工核对，不发送也不伪造对方。
+// 已有投递尝试后把未结事项转人工核对，不发送也不伪造对方。
 export type hcmservicev1_PersonnelFollowupManualCheck = {
   caseId: string | undefined;
   expectedVersion: string | undefined;
@@ -4273,7 +4296,7 @@ export type hcmservicev1_PersonnelFollowupDeliveryReceipt = {
   version: string | undefined;
 };
 
-// 登记人工核对结果；没有真实尝试或真实凭据时只登记待查事实。
+// 登记人工核对结果；未尝试不受理，终态需回执依据。
 export type hcmservicev1_PersonnelFollowupDeliveryResult = {
   caseId: string | undefined;
   expectedVersion: string | undefined;

@@ -3,6 +3,9 @@ package data
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"strconv"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -66,5 +69,26 @@ func (c FollowupClose) mark(ctx context.Context, tx *ent.Tx, f *ent.HcmPerFollow
 	if n != 1 {
 		return nil, roles.ErrConflict
 	}
-	return tx.HcmPerFollowup.Get(ctx, f.ID)
+	return c.closedEvidence(ctx, tx, f.ID)
+}
+
+// closedEvidence 取条件更新后的实际版本，关闭和证据随同一事务提交。
+func (c FollowupClose) closedEvidence(ctx context.Context, tx *ent.Tx, id int64) (*ent.HcmPerFollowup, error) {
+	updated, err := tx.HcmPerFollowup.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// 人工办结与更正后的关闭同样写入不可变证据，关联本次命令和 actor。
+	basis := map[string]any{"action": "CLOSE", "proof": c.Proof, "edition": strconv.FormatInt(updated.Edition, 10)}
+	proof := dailyProof{item: updated, actor: c.Actor, kind: "MANUAL_CHECK", key: closeProofKey(updated.ID, updated.Edition, c.Proof), basis: basis}
+	if err = proof.record(ctx, tx); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// closeProofKey 按事项、版次和受控依据生成不可撞的固定证据键。
+func closeProofKey(followup, edition int64, proof string) string {
+	raw := fmt.Sprintf("%d\x00%d\x00%s", followup, edition, proof)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(raw)))
 }
