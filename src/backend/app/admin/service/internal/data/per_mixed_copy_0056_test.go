@@ -2,6 +2,7 @@
 package data
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -80,6 +81,7 @@ func TestPER0056Preserve(t *testing.T) {
 	f.stillMixed56(t)
 	db, ctx := f.repo.Store.DB, f.ctx
 	db.HcmPerArchiveMap.Update().SetOriginalDigest(original.Digest).ExecX(ctx)
+	f.approved56(q)
 	key := f.seal(t)
 	// 删前再次检查独立副本，故障只停删。
 	copy := db.HcmPerSecret.GetX(ctx, q.Ref.ID)
@@ -111,6 +113,7 @@ func TestPER0056PreserveProductionGuard(t *testing.T) {
 	}
 	db, ctx := f.repo.Store.DB, f.ctx
 	db.HcmPerArchiveMap.Update().SetOriginalDigest(original.Digest).ExecX(ctx)
+	f.approved56(q)
 	key := f.seal(t)
 	f.finishInline(t, key, original)
 	body, err := f.repo.Store.Read(ctx, q)
@@ -126,4 +129,23 @@ func (f *trial56) productionGuard56() {
 	f.repo.Guard = purgeGuardWith(journal, false)
 	f.repo.Journal = journal
 	f.repo.Record = purgeRecordWith(journal)
+}
+
+// TestPER0056MissingApproval 只有非空凭证字符串与可读副本，未核准切换时必须保留原件。
+func TestPER0056MissingApproval(t *testing.T) {
+	f, use := splitSource56(t)
+	f.productionGuard56()
+	f.splitCopy56(t, use)
+	f.repo.Store.DB.HcmPerArchiveMap.Update().SetOriginalDigest(f.row().Digest).ExecX(f.ctx)
+	f.stillMixed56(t)
+}
+
+// approved56 仅合成用例另行核定拆件目标，生产表没有独立审批摘要及办理引用切换记录。
+func (f *trial56) approved56(q SecretRead) {
+	target := f.repo.Store.DB.HcmPerSecret.GetX(f.ctx, q.Ref.ID)
+	approved := f.row()
+	f.repo.verifySplit = func(_ context.Context, _ *ent.Tx, v splitClaim) bool {
+		return v.Mapping.ProofRef == "approved-split" && v.Source.UID == approved.UID && v.Mapping.Edition == approved.Version &&
+			v.Use.ID == f.keep && v.Use.ScopeKey == q.Scope && v.Target.UID == target.UID && v.Target.Version == target.Version && v.Target.Digest == target.Digest
+	}
 }

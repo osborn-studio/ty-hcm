@@ -15,12 +15,13 @@ import (
 
 // PurgeRepo Guard 必须先核同会话对象锁，再按统一序取业务锁，核归属、混件、副本及事件水位。
 type PurgeRepo struct {
-	WithLock func(context.Context, per.PurgeKey, func(context.Context) error) error // 封闭外置件前持有，与投递方共用。
-	Store    SecretRepo                                                             // 复用 0019 正式资料与 0020 归单副本
-	Clock    PurgeClock                                                             // 0055 逐用途结论
-	Guard    func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error)   // 缺席拒办
-	Record   func(context.Context, *ent.Tx, PurgeEvent) error                       // 同事务记撤权、意图和回执并交连续事件复制
-	Journal  PurgeJournal                                                           // 快照外连续事件副本，缺失时不清除
+	verifySplit func(context.Context, *ent.Tx, splitClaim) bool                        // 受控核准与正式引用证明，现有表不足以装配
+	WithLock    func(context.Context, per.PurgeKey, func(context.Context) error) error // 封闭外置件前持有，与投递方共用。
+	Store       SecretRepo                                                             // 复用 0019 正式资料与 0020 归单副本
+	Clock       PurgeClock                                                             // 0055 逐用途结论
+	Guard       func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error)   // 缺席拒办
+	Record      func(context.Context, *ent.Tx, PurgeEvent) error                       // 同事务记撤权、意图和回执并交连续事件复制
+	Journal     PurgeJournal                                                           // 快照外连续事件副本，缺失时不清除
 }
 
 // PurgeEvent 不含原文、文件路径、摘要或标记。撤用按每份用途和原版防重。

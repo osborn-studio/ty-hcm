@@ -75,6 +75,14 @@ func (p *purgeTxn) preserved(ctx context.Context, kept []*ent.HcmPerRetention) b
 	return p.verifyCopies(ctx, ids, maps, kept)
 }
 
+// splitClaim 核准方须从凭证独立核对原用途、目标身份和密文摘要、授权与办理引用切换。
+type splitClaim struct {
+	Source  *ent.HcmPerSecret     // 原件及其锁内身份
+	Use     *ent.HcmPerRetention  // 仍须保全的原用途
+	Mapping *ent.HcmPerArchiveMap // 拆分凭证及原版
+	Target  *ent.HcmPerSecret     // 实际目的记录
+}
+
 // verifyCopies 一次读取全部目标密文和用途，不为每个人单独发起查询。
 func (p *purgeTxn) verifyCopies(ctx context.Context, ids []int64, maps []*ent.HcmPerArchiveMap, kept []*ent.HcmPerRetention) bool {
 	copies, err := p.HcmPerSecret.Query().Where(s.TenantID(p.key.Tenant), s.IDIn(ids...), s.IDNEQ(p.key.ID), s.Item(p.key.Item), s.EraseState("OPEN"),
@@ -85,9 +93,18 @@ func (p *purgeTxn) verifyCopies(ctx context.Context, ids []int64, maps []*ent.Hc
 	// 逐件匹配同一拆分命令，禁止用其他命令的副本顶替。
 	links := retentionIndex(maps, func(v *ent.HcmPerArchiveMap) int64 { return *v.SecretID })
 	targets := make(map[string]int64, len(ids))
+	originals := map[string]*ent.HcmPerRetention{}
+	for _, v := range kept {
+		originals[fmt.Sprintf("%s.%d", p.key.Item, v.ID)] = v
+	}
 	for _, copy := range copies {
 		link := links[copy.ID]
 		if link == nil || copy.CommandID == nil || *copy.CommandID != link.CommandID || !p.soundCopy(copy) {
+			return false
+		}
+		// 映射仅有文本引用，无法替代独立核准或实际引用切换。
+		old := originals[link.FieldCode]
+		if old == nil || p.repo.verifySplit == nil || !p.repo.verifySplit(ctx, p.Tx, splitClaim{p.row, old, link, copy}) {
 			return false
 		}
 		targets[link.FieldCode] = copy.ID
