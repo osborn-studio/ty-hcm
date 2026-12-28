@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -193,11 +194,17 @@ func TestPER0038FollowupOwnerVisibility(t *testing.T) {
 // addOwnerFollowup38 为审批人增加一位独立负责人的手工事项与登记证据。
 func addOwnerFollowup38(t *testing.T, x *followupTest38) (int64, int64, string) {
 	t.Helper()
+	return addOwnerFixture38(t, x, x.a.checker)
+}
+
+// addOwnerFixture38 为指定账号增加独立负责人的手工事项与登记证据。
+func addOwnerFixture38(t *testing.T, x *followupTest38, f *fixture) (int64, int64, string) {
+	t.Helper()
 	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
-	checker := db.User.Query().Where(user.Username(fmt.Sprint(x.a.checker.login["username"]))).OnlyX(ctx)
-	member := db.Membership.Query().Where(membership.TenantID(1), membership.UserID(checker.ID), membership.IsPrimary(true)).OnlyX(ctx)
-	// 仅取审批人自己的当前有效绑定。
-	binding := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(checker.ID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	owner := db.User.Query().Where(user.Username(fmt.Sprint(f.login["username"]))).OnlyX(ctx)
+	member := db.Membership.Query().Where(membership.TenantID(1), membership.UserID(owner.ID), membership.IsPrimary(true)).OnlyX(ctx)
+	// 仅取该账号自己的当前有效绑定。
+	binding := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(owner.ID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
 	command := db.HcmPerEvidence.Query().Where(hcmperevidence.ProofKind("REGISTER")).FirstX(ctx)
 	d := x.a.docket
 	tag := rand.Text()
@@ -334,6 +341,83 @@ func (x *followupTest38) checkRebindAssignment38(t *testing.T, next *fixture, it
 	current := x.detailItemAs38(t, next, x.id)
 	closed := x.a.followupAs(t, next, followupCall38{"close", x.bodyFor38("close", current, "new-binding")}, 200)
 	require.Equal(t, "CLOSED", closed["status"])
+}
+
+// TestPER0038FollowupMergedSelfReassign 同一自然人的归并双账号不能互相改派认领他人事项。
+func TestPER0038FollowupMergedSelfReassign(t *testing.T) {
+	x := newFollowupTest38(t)
+	target, _, _ := addOwnerFixture38(t, x, x.a.officer)
+	x.a.grantFollowup38(t)
+	perDirect(t, x.a.fixture, x.a.account, "handle")
+	alias := followupIdentityFor38(t, x, x.a.reader)
+	root := followupIdentityFor38(t, x, x.a.checker)
+	// 两个有效账号经核准归并后仍是同一自然人。
+	mergeFollowupIdentities38(t, x, alias, root)
+	item := object{"id": fmt.Sprint(target), "edition": "1", "version": "1"}
+	cases := []mergedReassignCase38{{name: "旧号认领保留号", actor: x.a.reader, member: root.member},
+		{name: "保留号认领旧号", actor: x.a.checker, member: alias.member}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) { rejectMergedReassign38(t, x, item, tc) })
+	}
+}
+
+// followupIdentity38 保存测试账号的成员、当前绑定和人员档案。
+type followupIdentity38 struct {
+	member  int64
+	binding *ent.HcmPersonBinding
+	person  *ent.HcmPerPerson
+}
+
+// mergedReassignCase38 保存一个归并双账号改派方向。
+type mergedReassignCase38 struct {
+	name   string
+	actor  *fixture
+	member int64
+}
+
+// followupIdentityFor38 读取指定正式会话的当前责任身份。
+func followupIdentityFor38(t *testing.T, x *followupTest38, f *fixture) followupIdentity38 {
+	t.Helper()
+	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	u := db.User.Query().Where(user.Username(fmt.Sprint(f.login["username"]))).OnlyX(ctx)
+	m := db.Membership.Query().Where(membership.TenantID(1), membership.UserID(u.ID), membership.IsPrimary(true)).OnlyX(ctx)
+	b := db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(u.ID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
+	p, err := db.HcmPerPerson.Query().Where(hcmperperson.TenantID(1), hcmperperson.PersonKey(b.PersonKey)).Only(ctx)
+	if ent.IsNotFound(err) {
+		// 权限夹具身份缺少人员行时补齐同键 ACTIVE 档案。
+		d := x.a.docket
+		p = db.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(d.BookID).SetRevisionID(d.RevisionID).
+			SetPersonKey(b.PersonKey).SetPersonNo("FUP-" + rand.Text()).SetDisplayName("归并夹具").SetProofRef("fixture").SetState("ACTIVE").SaveX(ctx)
+	} else {
+		require.NoError(t, err)
+	}
+	return followupIdentity38{member: int64(m.ID), binding: b, person: p}
+}
+
+// mergeFollowupIdentities38 把别名档归并到保留档，不改变两个账号及成员。
+func mergeFollowupIdentities38(t *testing.T, x *followupTest38, alias, root followupIdentity38) {
+	t.Helper()
+	db, ctx := x.a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	db.HcmPerPerson.UpdateOne(root.person).SetState("ACTIVE").ClearCanonicalID().SaveX(ctx)
+	db.HcmPerPerson.UpdateOne(alias.person).SetState("MERGED").SetCanonicalID(root.person.ID).SaveX(ctx)
+}
+
+// rejectMergedReassign38 拒绝归并双账号自行改派，并核对全部写入无副作用。
+func rejectMergedReassign38(t *testing.T, x *followupTest38, item object, tc mergedReassignCase38) {
+	t.Helper()
+	beforeCmd, beforeEvent := x.commandEventCounts38(t)
+	body := x.bodyFor38("reassign", item, "merged-self")
+	body["ownerMemberId"] = fmt.Sprint(tc.member)
+	x.a.followupAs(t, tc.actor, followupCall38{"reassign", body}, 403)
+	afterCmd, afterEvent := x.commandEventCounts38(t)
+	require.Equal(t, beforeCmd, afterCmd)
+	require.Equal(t, beforeEvent, afterEvent)
+	// 原事项版本和改派证据均保持原状。
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	id := mustID38(t, fmt.Sprint(item["id"]))
+	row := x.a.db.Client.HcmPerFollowup.GetX(ctx, id)
+	require.Equal(t, int64(1), row.Version)
+	require.Zero(t, x.a.db.Client.HcmPerEvidence.Query().Where(hcmperevidence.FollowupID(id), hcmperevidence.ProofKind("MANUAL_CHECK")).CountX(ctx))
 }
 
 // rejectOld38 使用回读后的真实行版本排除过期版本导致的误拒。

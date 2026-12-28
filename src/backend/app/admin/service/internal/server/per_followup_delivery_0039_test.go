@@ -27,7 +27,7 @@ type deliveryResult39 struct {
 	result, key, ref, proof string // 结果、回执键、受控回执和依据
 }
 
-// TestPER0039FollowupManual 尚未真实尝试的外部交接不能转人工核对，投递保持待处理。
+// TestPER0039FollowupManual 尚未领取发送代的外部交接不能转人工核对，投递保持待处理。
 func TestPER0039FollowupManual(t *testing.T) {
 	a, item := workDeliveryFixture39(t, false)
 	body := followupManualBody39(a, item)
@@ -38,8 +38,8 @@ func TestPER0039FollowupManual(t *testing.T) {
 	a.checkManualPending39(t, item)
 }
 
-// TestPER0039FollowupManualAttempted 已有真实尝试后可转人工并登记待查依据。
-func TestPER0039FollowupManualAttempted(t *testing.T) {
+// TestPER0039FollowupManualClaimed 已领取发送代且租约过期后可转人工并登记待查依据。
+func TestPER0039FollowupManualClaimed(t *testing.T) {
 	a, item := workDeliveryFixture39(t, true)
 	body := followupManualBody39(a, item)
 	out := a.followupAs(t, a.reader, followupCall38{"manual", body}, 200)
@@ -67,7 +67,7 @@ func (a *registeredExecution) checkManualPending39(t *testing.T, item object) {
 		hcmperevidence.ProofKind("MANUAL_CHECK")).ExistX(ctx))
 }
 
-// TestPER0039FollowupManualResult 已真实尝试且人工取回受控回执时按既有确认规则回写本地。
+// TestPER0039FollowupManualResult 已领取发送代且人工取回受控回执时按既有确认规则回写本地。
 func TestPER0039FollowupManualResult(t *testing.T) {
 	a, item := workDeliveryFixture39(t, true)
 	manual := a.followupAs(t, a.reader, followupCall38{"manual", followupManualBody39(a, item)}, 200)
@@ -106,11 +106,11 @@ func (a *registeredExecution) checkManualSuccess39(t *testing.T, item, got objec
 }
 
 // workDeliveryFixture39 用正式入职与报到建立真实工作，再登记一条带下游意图的逐日事项。
-func workDeliveryFixture39(t *testing.T, attempted bool) (*registeredExecution, object) {
+func workDeliveryFixture39(t *testing.T, claimed bool) (*registeredExecution, object) {
 	t.Helper()
 	a, day := workSetup39(t)
 	row := registerWork39(t, a, day)
-	if attempted {
+	if claimed {
 		claimAttempt39(t, a, row)
 	}
 	return a, workItem39(t, a, row)
@@ -164,7 +164,7 @@ func workRequest39(t *testing.T, a *registeredExecution, day string) data.Follow
 	if job.EpisodeKey != nil {
 		episode = *job.EpisodeKey
 	}
-	// 登记时刻早于领取试算，便于后续领取到已过期的真实尝试。
+	// 登记时刻早于领取试算，便于后续取得已过期的本地发送代。
 	from, err := time.Parse(time.DateOnly, day)
 	require.NoError(t, err)
 	return data.FollowupRequest{Source: perstore.FollowupSource{TenantID: job.TenantID, Episode: episode, Kind: "PAY", Origin: "wage-39"},

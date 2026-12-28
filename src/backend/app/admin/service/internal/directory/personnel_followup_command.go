@@ -21,12 +21,13 @@ import (
 
 // followupWork 只在锁内有效，保留原单、办理稿和当前事项。
 type followupWork struct {
-	x     *workSession        // 本事务会话
-	t     *approvalTicket     // 已核原单、修订、执行和授权
-	d     *ent.HcmPerDocket   // 当前办理稿
-	row   *ent.HcmPerFollowup // 本事务锁住的事项
-	actor data.FollowupActor  // 当前实际办理身份
-	owner data.FollowupOwner  // 登记或合法接手后的当前责任人
+	x       *workSession        // 本事务会话
+	t       *approvalTicket     // 已核原单、修订、执行和授权
+	d       *ent.HcmPerDocket   // 当前办理稿
+	row     *ent.HcmPerFollowup // 本事务锁住的事项
+	actor   data.FollowupActor  // 当前实际办理身份
+	owner   data.FollowupOwner  // 登记或合法接手后的当前责任人
+	aliases map[string]string   // 当前事务的企业归并链
 }
 
 // followupInput 承接入口原始编号，逐项校验后再定位原单。
@@ -222,17 +223,26 @@ func (x *workSession) followupWork(v followupInput, assigning bool) (*followupWo
 	if err != nil {
 		return nil, err
 	}
+	return x.followupIdentity(t, d, row, assigning)
+}
+
+// followupIdentity 用同事务的责任证据和归并快照组装办理上下文。
+func (x *workSession) followupIdentity(t *approvalTicket, d *ent.HcmPerDocket, row *ent.HcmPerFollowup, assigning bool) (*followupWork, error) {
 	owners, err := data.FollowupOwners(x.ctx, x.Tx, d, []*ent.HcmPerFollowup{row})
+	if err != nil {
+		return nil, err
+	}
+	aliases, err := x.approvalAliases()
 	if err != nil {
 		return nil, err
 	}
 	owner := owners[row.ID]
 	// 普通操作只允许当时指派的本人，另行指派已在原单锁内核过经办权限。
-	if !assigning && !followupActorMatches(x, owner) {
+	if !assigning && !followupActorMatches(x, owner, aliases) {
 		return nil, roles.ErrForbidden
 	}
 	actor := data.FollowupActor{Member: int64(x.me.MembershipID), Binding: x.me.BindingID, Key: x.me.Person}
-	return &followupWork{x: x, t: t, d: d, row: row, actor: actor, owner: owner}, nil
+	return &followupWork{x: x, t: t, d: d, row: row, actor: actor, owner: owner, aliases: aliases}, nil
 }
 
 // followupTicket 锁内重验当前原单与门店办理资格。
@@ -268,9 +278,13 @@ func (x *workSession) readFollowups(d *ent.HcmPerDocket, all bool) (*api.Personn
 	if err != nil {
 		return nil, err
 	}
+	aliases, err := x.approvalAliases()
+	if err != nil {
+		return nil, err
+	}
 	// 先按责任人筛选，说明及投递也仅回查可见的行号。
 	if !all {
-		rows = slices.DeleteFunc(rows, func(row *ent.HcmPerFollowup) bool { return !followupActorMatches(x, owners[row.ID]) })
+		rows = slices.DeleteFunc(rows, func(row *ent.HcmPerFollowup) bool { return !followupActorMatches(x, owners[row.ID], aliases) })
 		if len(rows) == 0 {
 			return nil, ErrForbidden
 		}

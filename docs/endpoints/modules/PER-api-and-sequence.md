@@ -232,9 +232,9 @@
 | `/admin/v1/enterprise-personnel-followup/manual` | 已有尝试、无有效租约时转人工核对 | `deliveryId`、`state=MANUAL`、`version`、`attempt`、`action` |
 | `/admin/v1/enterprise-personnel-followup/result` | 登记人工核对结果 | 本地 `state`（MANUAL 或 SUCCESS）、`action`、`deliveryId` |
 
-- 查看复用既有 `handle`/`storeView`/`approvalView` 动作的 `handover` 读取，办理复用 `handle` 的 `handover` 写入；改派由有权经办指定另一名具备办理权的责任人。其他写入口同时匹配登记或最新改派的成员、绑定和自然人。换绑后须另行改派。页面版本不符返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，同更正凭据异内容被拒。
+- 查看复用既有 `handle`/`storeView`/`approvalView` 动作的 `handover` 读取，办理复用 `handle` 的 `handover` 写入；改派由有权经办指定另一名具备办理权且与指派人归并根不同的自然人。其他写入口同时匹配登记或最新改派的成员、绑定，并按归并根核对自然人。换绑后须另行改派，旧号与保留号双账号不得互相自行认领。页面版本不符返回 409 和 `PER_CONFLICT`，同请求号重放只回原回执，同更正凭据异内容被拒。
 - 已完成事项不能改回：再次办结返回 409，只能追加更正，原行除 `superseded_at` 外保持只读。同日连续更正各自指向最新前件；并发提交同一前件只成一笔。追加说明不升版本、不生成投递。
-- `manual` 对未尝试的投递返回 409 并保持待处理，已有尝试且无在途租约才允许转人工核对；`result` 对 `UNRESOLVED`/`NOT_RECEIVED` 只追加 `MANUAL_CHECK` 证据，对终态回执要求已有真实尝试和受控回执键引用，才按既有确认、交接和结清规则回写。真实 `ClaimDelivery`/`ApplyDeliveryReceipt` 仍只供后台任务使用，HTTP 入口不借用后台身份。
+- `manual` 对尚未领取发送代的投递返回 409 并保持待处理，已有发送代且无在途租约才允许转人工核对；`result` 对 `UNRESOLVED`/`NOT_RECEIVED` 只追加 `MANUAL_CHECK` 证据，对终态回执要求已有发送代和受控回执键引用，才按既有确认、交接和结清规则回写。真实 `ClaimDelivery`/`ApplyDeliveryReceipt` 仍只供后台任务使用，HTTP 入口不借用后台身份。
 - 见 `TestPER0038FollowupEntries`、`TestPER0038FollowupRace`、`TestPER0039FollowupManual`、`TestPER0039FollowupManualResult`、`TestPER0043FollowupTerminateRace` 和 `TestPER0043FollowupReissueRace`。
 - 未验外部能力：无真实对方系统，未启用外发；`correctDay`/`reviewDay` 无生产调用，归薪酬模块（B4）后续重签入口，本轮不接来源。
 

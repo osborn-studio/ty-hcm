@@ -124,10 +124,17 @@ func followupDocketOwner(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (
 	return data.FollowupOwner{Member: d.OwnerMember, Binding: binding.ID, Key: binding.PersonKey}, nil
 }
 
-// followupActorMatches 当前登录会话必须仍是该责任人的有效绑定。
-func followupActorMatches(x *workSession, owner data.FollowupOwner) bool {
+// followupActorMatches 当前会话须保持责任成员和绑定，自然人按核准归并根核对。
+func followupActorMatches(x *workSession, owner data.FollowupOwner, aliases map[string]string) bool {
 	return x.me != nil && x.me.Person != "" && owner.Binding > 0 &&
-		int64(x.me.MembershipID) == owner.Member && x.me.BindingID == owner.Binding && x.me.Person == owner.Key
+		int64(x.me.MembershipID) == owner.Member && x.me.BindingID == owner.Binding && followupSamePerson(x.me.Person, owner.Key, aliases)
+}
+
+// followupSamePerson 只用有效归并根认定同一自然人，断链或成环不得放行。
+func followupSamePerson(actor, owner string, aliases map[string]string) bool {
+	actorRoot := perstore.PolicyPerson(actor, aliases)
+	ownerRoot := perstore.PolicyPerson(owner, aliases)
+	return actorRoot != "" && ownerRoot != "" && actorRoot == ownerRoot
 }
 
 // followupDay 只把持久当地日投影成页面日期。

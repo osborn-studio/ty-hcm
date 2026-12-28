@@ -64,12 +64,17 @@ func (v *followupWork) saveAssignment(cmd *ent.HcmCommand, next data.FollowupOwn
 	return v.receipt(row)
 }
 
-// followupCandidate 仅以候选成员的当前绑定重算交接办理权。
+// followupCandidate 仅以候选成员的当前绑定重算交接办理权，并按归并根回避指派人。
 func (v *followupWork) followupCandidate(msg *api.PersonnelFollowupReassign) (data.FollowupOwner, error) {
 	candidate := *v.x
 	candidate.me = v.x.team.Members[uint32(mustRecordID(msg.GetOwnerMemberId()))]
-	// 换绑者不得利用经办身份直接认领原责任人的事项。
-	if !followupPermit(&candidate, v.t, v.d, true) || candidate.me.Person == v.x.me.Person {
+	if !followupPermit(&candidate, v.t, v.d, true) {
+		return data.FollowupOwner{}, roles.ErrForbidden
+	}
+	// 旧别名和保留根是同一自然人，不能借双账号自行认领。
+	actorRoot := perstore.PolicyPerson(v.x.me.Person, v.aliases)
+	candidateRoot := perstore.PolicyPerson(candidate.me.Person, v.aliases)
+	if actorRoot == "" || candidateRoot == "" || actorRoot == candidateRoot {
 		return data.FollowupOwner{}, roles.ErrForbidden
 	}
 	return data.FollowupOwner{Member: int64(candidate.me.MembershipID), Binding: candidate.me.BindingID, Key: candidate.me.Person}, nil
