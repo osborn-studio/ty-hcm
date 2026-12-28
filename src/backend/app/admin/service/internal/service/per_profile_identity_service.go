@@ -66,6 +66,7 @@ func (s *Platform) applyIdentity(ctx context.Context, c *identityCall) error {
 // identitySession 在锁内完成幂等回查、受理、提交和回执保存。
 func (s *Platform) identitySession(_ context.Context, session *directory.ProfileSession, c *identityCall) error {
 	repo := newIdentityRepo(s, session, c)
+	session.SetMaterials(s.store(session, repo))
 	req := identityRequest(session, c.in)
 	saved, err := session.Prior(req)
 	if err != nil || saved != nil {

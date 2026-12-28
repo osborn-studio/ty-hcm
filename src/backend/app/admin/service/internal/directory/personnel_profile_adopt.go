@@ -20,11 +20,17 @@ func (t *approvalTicket) finishProfile(c *ent.HcmCommand) error {
 	archive := ProfileArchive{Ctx: t.ctx, Tx: t.Tx}
 	switch c.ActionCode {
 	case "PER_SUBMIT":
-		return archive.Freeze(key, c.ID, p.Submitter)
+		if err := archive.Freeze(key, c.ID, p.Submitter); err != nil {
+			return err
+		}
+		return t.settleProfileNames(c.ID)
 	case "PER_RETURN", "PER_WITHDRAW":
 		// 退回和撤回只保留旧稿并开下一稿，采用和批准人冻结只在终审发生。
 		return nil
 	case "PER_APPROVE":
+		if err := t.profileNamesReady(); err != nil {
+			return err
+		}
 	default:
 		return ErrInvalid
 	}
@@ -171,13 +177,13 @@ func (t *approvalTicket) currentSubmitter(p *profilePayload, old per.ProfileGran
 // validChecks 姓名和证件分别要求核名、查重与期限证据。
 func (p *profilePayload) validChecks() bool {
 	c := p.Checks
-	if c.ProofRef <= 0 || !c.MatchClear || c.EffectiveDay == "" {
+	if c.ProofRef <= 0 || c.EffectiveDay == "" {
 		return false
 	}
 	if p.Field == "NAME" {
 		return c.Holder && c.DocumentName
 	}
-	return p.Field == "ID" && c.Verified && (c.ExpiryProof > 0 || c.validThrough(c.EffectiveDay))
+	return c.MatchClear && p.Field == "ID" && c.Verified && (c.ExpiryProof > 0 || c.validThrough(c.EffectiveDay))
 }
 
 // validThrough 证件截止日不得早于生效日。

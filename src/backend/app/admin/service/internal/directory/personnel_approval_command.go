@@ -46,6 +46,9 @@ func (w Workflow) standardApproval(ctx context.Context, id int64, q *api.Personn
 
 // approvalChange 审批操作不得借用执行版本。
 func (w Workflow) approvalChange(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if err := w.prepareProfileNames(ctx, id, q); err != nil {
+		return nil, err
+	}
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
 		rows, err := x.approvalTickets(id)

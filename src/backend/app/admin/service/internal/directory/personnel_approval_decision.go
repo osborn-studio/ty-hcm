@@ -21,6 +21,12 @@ func (t *approvalTicket) approvalDecision(q *api.PersonnelApprovalAction) (per.A
 			return per.ApprovalMove{}, err
 		}
 	}
+	// 资料更正终审前必须核清最新同名组，审批仍留在原步骤。
+	if q.Action == "APPROVE" && t.body.Profile != nil && t.body.Profile.Field == "NAME" {
+		if err := t.profileNamesReady(); err != nil {
+			return per.ApprovalMove{}, err
+		}
+	}
 	// 登记过的新单使用同一修订和副作用判定，只替换指派依据。
 	if t.pool != nil {
 		return t.poolMove(c)

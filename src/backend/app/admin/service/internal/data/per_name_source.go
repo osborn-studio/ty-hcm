@@ -34,7 +34,7 @@ type NameSource interface {
 }
 
 // nameSources 按来源原单类别登记，入职办理 ENTRY 为内置来源。
-var nameSources = map[string]NameSource{"ENTRY": entryNameSource{}}
+var nameSources = map[string]NameSource{"ENTRY": entryNameSource{}, "IDENTITY": profileNameSource{}}
 
 // nameSourceMu 保护注册表，使测试和其他模块可在初始化阶段登记来源。
 var nameSourceMu sync.RWMutex

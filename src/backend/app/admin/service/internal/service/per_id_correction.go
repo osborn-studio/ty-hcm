@@ -24,7 +24,8 @@ type IdentityChecks struct {
 // identityCorrection 姓名和证件单独核实且只提交，不能修改现值。
 func (s ProfileService) identityCorrection(w ProfileWrite) (ProfileWrite, error) {
 	checks := w.Scope.Checks
-	if checks.ProofRef <= 0 || !checks.MatchClear {
+	// 姓名同名交独立核对，证件重复仍须提交前排除。
+	if checks.ProofRef <= 0 || (w.Field == "ID" && !checks.MatchClear) {
 		return ProfileWrite{}, roles.ErrConflict
 	}
 	w.Decision = "SUBMIT"

@@ -16,11 +16,12 @@ import (
 
 // CandidateQuery 证件标记由受控资料服务提供，禁止外部传入。
 type CandidateQuery struct {
-	Tenant   int64  // 企业
-	Name     string // 已规范化姓名
-	Document string // 证件类别
-	Marker   string // 核准匹配标记
-	legacy   string // 本次由资料库复算出的同号旧标记
+	Tenant      int64  // 企业
+	Name        string // 已规范化姓名
+	Document    string // 证件类别
+	Marker      string // 核准匹配标记
+	legacy      string // 本次由资料库复算出的同号旧标记
+	ExcludeRoot int64  // 资料更正排除本人根及其归并链
 }
 
 // LockCandidates 调用方另将未核登记冲突、整组人员、授权和原件状态装入同一快照。
@@ -42,7 +43,23 @@ func LockCandidates(ctx context.Context, tx *ent.Tx, q CandidateQuery) ([]persto
 	if err != nil {
 		return nil, err
 	}
-	return candidateRows(rows, roots, hits)
+	cands, err := candidateRows(rows, roots, hits)
+	if err != nil || q.ExcludeRoot <= 0 {
+		return cands, err
+	}
+	return excludeCandidateRoot(cands, q.ExcludeRoot), nil
+}
+
+// excludeCandidateRoot 本人在职同名或同证不算候选，归并到本人的别名同样排除。
+func excludeCandidateRoot(rows []perstore.Candidate, root int64) []perstore.Candidate {
+	out := make([]perstore.Candidate, 0, len(rows))
+	for _, row := range rows {
+		if row.ID == root || row.Root == root {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // verified 已清原件仍按标记查重，只读人员号，查询中不装载密文。
