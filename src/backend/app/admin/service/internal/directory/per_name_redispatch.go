@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -21,7 +22,7 @@ var ErrNameReviewersMissing = errors.New("缺少合格的同名核对人")
 func (w Workflow) redispatchName(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERAction(ctx, id, write, func(x *workSession) error {
-		rows, err := x.approvalTickets(id)
+		rows, err := x.nameTickets(id)
 		if err != nil {
 			return err
 		}
@@ -40,6 +41,23 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
+	in := nameRefreshInput{ticket: t, at: t.Now}
+	active, err := in.active(d)
+	if err != nil {
+		return nil, err
+	}
+	// 退补必须先核实经办说明，不能借受阻重派覆盖原退补项。
+	if t.row.FormKey == "review" || len(q.NameSupplements) > 0 || q.NameDocument != nil || slices.ContainsFunc(active, needsNameProof) {
+		return t.answerSupplement(q, write, active)
+	}
+	if slices.ContainsFunc(active, func(r *ent.HcmPerReview) bool { return r.State == "PENDING" }) {
+		return t.pendingRedispatch(q, write, active)
+	}
+	return t.retryBlockedNames(q, write, d)
+}
+
+// retryBlockedNames 仅本代无人接单且已补入合格人员时恢复派发。
+func (t *approvalTicket) retryBlockedNames(q *api.PersonnelApprovalAction, write bool, d *ent.HcmPerDocket) (*api.PersonnelApprovalReceipt, error) {
 	rows, ids, err := t.blockedGroup(d)
 	if err != nil {
 		return nil, err
@@ -55,7 +73,7 @@ func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write 
 // confirmRedispatch 预览只签当前候选，失效页不能派发或推进审批。
 func (t *approvalTicket) confirmRedispatch(q *api.PersonnelApprovalAction, write bool, st nameRefreshState, ids []int64) (*api.PersonnelApprovalReceipt, error) {
 	d := t.owners.docket
-	proof := orgDigest("REDISPATCH", q.Action, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version, st.set.Digest())
+	proof := orgDigest("REDISPATCH", q.Action, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, d.ID, d.Version, d.MatchEpoch, ids, t.row.Version, st.set.Digest(), st.pools)
 	if !write {
 		out := t.receipt()
 		out.Proof = proof
@@ -80,6 +98,9 @@ func (t *approvalTicket) redispatchAllowed(q *api.PersonnelApprovalAction) bool 
 	if t.me == nil || t.owners == nil || q.RevisionNo != fmt.Sprint(t.Value.Number) ||
 		q.ExpectedVersion != fmt.Sprint(t.Value.Version) || q.Generation != t.Value.Generation {
 		return false
+	}
+	if t.row.FormKey == "review" {
+		return t.rosterSupplementAllowed()
 	}
 	if t.row.FormKey == "profile" {
 		return t.profileRedispatchAllowed()
@@ -108,18 +129,33 @@ func (t *approvalTicket) writeNameRefresh(req flow.Request, st nameRefreshState,
 	if err != nil {
 		return nil, err
 	}
-	// 只有资料更正需要在原审批稿上重建整组。
-	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now, cmd: cmd.ID}
-	if t.row.FormKey == "profile" {
-		err = in.replaceProfileNames(d, st.rows, cmd.ID)
-	} else {
-		err = in.redispatch(d, st)
+	if st.supplement != nil {
+		if err = t.storeSupplement(cmd, st.supplement); err != nil {
+			return nil, err
+		}
 	}
-	if err != nil {
+	// 仅失去部分来源时保持当前代，其余情形按最新全集重派。
+	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now, cmd: cmd.ID}
+	if err = in.applyRefresh(d, st); err != nil {
 		return nil, err
 	}
 	_, err = t.log(cmd, caseRef(d.CaseID), workLog{Revision: t.Value.Number, Receipt: "NAME_REISSUE"})
 	return t.receipt(), err
+}
+
+// applyRefresh 各来源共用原单事务，按本来用途重建待办和证件引用。
+func (in nameRefreshInput) applyRefresh(d *ent.HcmPerDocket, st nameRefreshState) error {
+	if st.pools != nil && !st.pools.Renew {
+		return in.closeLostPools(d, st.pools)
+	}
+	switch in.ticket.row.FormKey {
+	case "review":
+		return in.replaceRosterNames(d, st.rows)
+	case "profile":
+		return in.replaceProfileNames(d, st.rows, in.cmd)
+	default:
+		return in.redispatch(d, st)
+	}
 }
 
 // blockedGroup 只接受当前代全为受阻且无未结任务池的同名组。

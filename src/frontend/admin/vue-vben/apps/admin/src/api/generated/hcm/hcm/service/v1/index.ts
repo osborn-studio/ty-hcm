@@ -937,6 +937,130 @@ export type OrgDecision = {
   route: string | undefined;
 };
 
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+export type NameDocument = {
+  category: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+};
+
+// 经办补交的核实依据与退补任务逐一对应。
+export type NameSupplement = {
+  basis: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reviewId: string | undefined;
+};
+
+// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
+export type NameCandidate = {
+  candidateId: string | undefined;
+  displayName: string | undefined;
+  personNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameTask 一次待核候选及其当前结论。
+export type NameTask = {
+  candidateId: string | undefined;
+  candidates: NameCandidate[] | undefined;
+  caseId: string | undefined;
+  documentRequired: boolean | undefined;
+  generation: number | undefined;
+  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
+  originals: NameOriginalRef[] | undefined;
+  reviewId: string | undefined;
+  revisionId: string | undefined;
+  // 仅当前候选的无照片核证详情，列表不返回。
+  roster: NameRosterDetail | undefined;
+  state: string | undefined;
+  supplementBasis: string | undefined;
+  supplementReason: string | undefined;
+  verdict: string | undefined;
+  version: string | undefined;
+};
+
+// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
+export type NameOriginalRef = {
+  assetId: string | undefined;
+  // true 为本任务候选的独立副本，false 为本单本人新证。
+  candidate: boolean | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
+export type NameRosterDetail = {
+  // 候选旧档。NEVER 从未收取，PURGED 已清除。
+  candidatePhotoState: string | undefined;
+  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
+  comparison: string | undefined;
+  // 仅当前候选的实际雇佣。
+  history: NameEmployment[] | undefined;
+  // ENTRY 或 REVIEW。
+  source: string | undefined;
+  // 旧档原单修订，本次来源取任务修订。
+  sourceRevision: string | undefined;
+  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
+  subjectPhotoState: string | undefined;
+};
+
+// NameEmployment 不包含工资、账户或证件内容。
+export type NameEmployment = {
+  // 雇佣号。
+  employmentNo: string | undefined;
+  // 有效起日。
+  validFrom: string | undefined;
+  // 有效止日，空表示未登记。
+  validUntil: string | undefined;
+};
+
+// NameTaskQuery 查询本人待办或指定任务。
+export type NameTaskQuery = {
+  reviewId: string | undefined;
+  supplementCaseId: string | undefined;
+  supplementGroupId: string | undefined;
+};
+
+// NameTaskPage 仅返回当前账号有资格的待办。
+export type NameTaskPage = {
+  // 仅退补经办视图返回重派所需的当前原单版本。
+  caseId: string | undefined;
+  generation: number | undefined;
+  items: NameTask[] | undefined;
+  revisionNo: string | undefined;
+  version: string | undefined;
+};
+
+// NameDecision 提交一次当面核对结论，expected 为任务版本。
+export type NameDecision = {
+  candidateId: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  reviewId: string | undefined;
+  verdict: string | undefined;
+};
+
+// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
+export type NameOriginalQuery = {
+  assetId: string | undefined;
+  candidateId: string | undefined;
+  reviewId: string | undefined;
+};
+
+// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
+export type NameOriginal = {
+  content: string | undefined;
+  readKey: string | undefined;
+};
+
+// NameDecisionReply 回读竞争后的任务状态。
+export type NameDecisionReply = {
+  task: NameTask | undefined;
+};
+
 // 固定节点按角色、指定人员或主管解析。目标必须在同一企业。
 export type FlowTarget = {
   mode: string | undefined;
@@ -1281,6 +1405,9 @@ export type PersonnelApprovalAction = {
   executionVersion: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
+  nameDocument: NameDocument | undefined;
+  // 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+  nameSupplements: NameSupplement[] | undefined;
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
@@ -1843,105 +1970,6 @@ export type UserEditImpact = {
   allocations: AllocationImpact[] | undefined;
   guardVersion: string | undefined;
   identity: AccountImpact | undefined;
-};
-
-// 同名核对任务只暴露候选的必要识别项，不含证件或照片内容。
-export type NameCandidate = {
-  candidateId: string | undefined;
-  displayName: string | undefined;
-  personNo: string | undefined;
-  version: string | undefined;
-};
-
-// NameTask 一次待核候选及其当前结论。
-export type NameTask = {
-  candidateId: string | undefined;
-  candidates: NameCandidate[] | undefined;
-  caseId: string | undefined;
-  generation: number | undefined;
-  // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
-  originals: NameOriginalRef[] | undefined;
-  reviewId: string | undefined;
-  revisionId: string | undefined;
-  // 仅当前候选的无照片核证详情，列表不返回。
-  roster: NameRosterDetail | undefined;
-  state: string | undefined;
-  verdict: string | undefined;
-  version: string | undefined;
-};
-
-// NameOriginalRef 不包含密文编号、保存位置或其他候选的资产。
-export type NameOriginalRef = {
-  assetId: string | undefined;
-  // true 为本任务候选的独立副本，false 为本单本人新证。
-  candidate: boolean | undefined;
-  category: string | undefined;
-  edition: string | undefined;
-};
-
-// NameRosterDetail 名册原单、号码比对结果、候选实际工号经历。
-export type NameRosterDetail = {
-  // 候选旧档。NEVER 从未收取，PURGED 已清除。
-  candidatePhotoState: string | undefined;
-  // SAME、DIFFERENT 或 UNKNOWN，不返回证件号码和标记。
-  comparison: string | undefined;
-  // 仅当前候选的实际雇佣。
-  history: NameEmployment[] | undefined;
-  // ENTRY 或 REVIEW。
-  source: string | undefined;
-  // 旧档原单修订，本次来源取任务修订。
-  sourceRevision: string | undefined;
-  // 本单本人。AVAILABLE 有新证，NEVER 从未收取，PURGED 已清除。
-  subjectPhotoState: string | undefined;
-};
-
-// NameEmployment 不包含工资、账户或证件内容。
-export type NameEmployment = {
-  // 雇佣号。
-  employmentNo: string | undefined;
-  // 有效起日。
-  validFrom: string | undefined;
-  // 有效止日，空表示未登记。
-  validUntil: string | undefined;
-};
-
-// NameTaskQuery 查询本人待办或指定任务。
-export type NameTaskQuery = {
-  reviewId: string | undefined;
-};
-
-// NameTaskPage 仅返回当前账号有资格的待办。
-export type NameTaskPage = {
-  items: NameTask[] | undefined;
-};
-
-// NameDecision 提交一次当面核对结论，expected 为任务版本。
-export type NameDecision = {
-  candidateId: string | undefined;
-  expected: string | undefined;
-  generation: number | undefined;
-  reason: string | undefined;
-  requestId: string | undefined;
-  reviewId: string | undefined;
-  verdict: string | undefined;
-};
-
-// NameOriginalQuery 核看一名候选的指定原件，不开放其他资产。
-export type NameOriginalQuery = {
-  assetId: string | undefined;
-  candidateId: string | undefined;
-  reviewId: string | undefined;
-};
-
-// NameOriginal 以 JSON 传回本次核看内容，键只用于同事务留痕。
-export type NameOriginal = {
-  content: string | undefined;
-  readKey: string | undefined;
-};
-
-// NameDecisionReply 回读竞争后的任务状态。
-export type NameDecisionReply = {
-  task: NameTask | undefined;
 };
 
 // 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
@@ -2751,6 +2779,7 @@ export type ProfileIdentityRequest = {
   extension: string | undefined;
   field: string | undefined;
   kind: string | undefined;
+  nameDocument: NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
   reason: string | undefined;

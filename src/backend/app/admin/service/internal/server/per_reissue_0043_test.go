@@ -72,6 +72,7 @@ func (x *formal0037) verifyReissue43(t *testing.T, old *ent.HcmPerDocket, got ob
 	next := db.HcmPerDocket.Query().Where(d.Kind("ENTRY"), d.CaseIDNEQ(old.CaseID)).OnlyX(ctx)
 	require.Equal(t, object{"newCaseId": fmt.Sprint(next.CaseID)}, got)
 	require.Equal(t, "VERIFY", next.Stage)
+	require.Equal(t, next.RevisionID, nameSetEvidence0037(x, next).RevisionID)
 	require.Equal(t, "DRAFT", db.HcmRevision.GetX(ctx, next.RevisionID).ApprovalState)
 	require.Equal(t, old.Version, db.HcmPerDocket.GetX(ctx, old.ID).Version)
 	// 核对原入口已关闭，新入口没有借用旧单登记。

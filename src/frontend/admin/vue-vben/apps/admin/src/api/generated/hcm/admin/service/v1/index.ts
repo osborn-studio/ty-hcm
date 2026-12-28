@@ -1931,12 +1931,30 @@ export type hcmservicev1_PersonnelApprovalAction = {
   executionVersion: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
+  nameDocument: hcmservicev1_NameDocument | undefined;
+  // 仅 REDISPATCH 补交当代全部退补项，不修改原申请。
+  nameSupplements: hcmservicev1_NameSupplement[] | undefined;
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
+};
+
+// 经办补交的核实依据与退补任务逐一对应。
+export type hcmservicev1_NameSupplement = {
+  basis: string | undefined;
+  expected: string | undefined;
+  generation: number | undefined;
+  reviewId: string | undefined;
+};
+
+// 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
+export type hcmservicev1_NameDocument = {
+  category: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
 };
 
 // 仅对经过可见性核验的数据分页。
@@ -3624,11 +3642,18 @@ export function createNameReviewClient(
 // NameTaskQuery 查询本人待办或指定任务。
 export type hcmservicev1_NameTaskQuery = {
   reviewId: string | undefined;
+  supplementCaseId: string | undefined;
+  supplementGroupId: string | undefined;
 };
 
 // NameTaskPage 仅返回当前账号有资格的待办。
 export type hcmservicev1_NameTaskPage = {
+  // 仅退补经办视图返回重派所需的当前原单版本。
+  caseId: string | undefined;
+  generation: number | undefined;
   items: hcmservicev1_NameTask[] | undefined;
+  revisionNo: string | undefined;
+  version: string | undefined;
 };
 
 // NameTask 一次待核候选及其当前结论。
@@ -3636,6 +3661,7 @@ export type hcmservicev1_NameTask = {
   candidateId: string | undefined;
   candidates: hcmservicev1_NameCandidate[] | undefined;
   caseId: string | undefined;
+  documentRequired: boolean | undefined;
   generation: number | undefined;
   // 仅详情返回当前任务已获准查看的双方照片，不发放下载或核看凭据。
   originals: hcmservicev1_NameOriginalRef[] | undefined;
@@ -3644,6 +3670,8 @@ export type hcmservicev1_NameTask = {
   // 仅当前候选的无照片核证详情，列表不返回。
   roster: hcmservicev1_NameRosterDetail | undefined;
   state: string | undefined;
+  supplementBasis: string | undefined;
+  supplementReason: string | undefined;
   verdict: string | undefined;
   version: string | undefined;
 };
@@ -5185,6 +5213,7 @@ export type hcmservicev1_ProfileIdentityRequest = {
   extension: string | undefined;
   field: string | undefined;
   kind: string | undefined;
+  nameDocument: hcmservicev1_NameDocument | undefined;
   personId: string | undefined;
   proof: string | undefined;
   reason: string | undefined;
