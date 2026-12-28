@@ -54,7 +54,7 @@ func (m Meeting) consent(v EntryVerification) bool {
 
 // Meet 本人无法登录且原异议已逐项处理时，方可当场取得本人认可。
 func (v *EntryVerification) Meet(a ReviewActor, m Meeting) error {
-	if v.Mode != "PROXY" || v.Stage != "ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
+	if v.Mode != "PROXY" && !v.Reopened || v.Stage != "ARRIVAL" || v.Answer.State != "" && v.Answer.State != "ACCEPT" {
 		return roles.ErrConflict
 	}
 	if !a.Handle || !a.Card || !a.Original || !a.Meet || a.Stamp() != m.By || !m.complete(*v) {
@@ -84,7 +84,7 @@ func (v EntryVerification) arrivalAccepted() bool {
 	if v.Answer.State != "" || v.ArrivalIssue {
 		return false
 	}
-	return v.Mode == "SELF" || v.Mode == "PROXY" && (v.Confirmed() || v.Meeting.complete(v))
+	return v.Mode == "SELF" && !v.Reopened || (v.Mode == "PROXY" || v.Reopened) && (v.Confirmed() || v.Meeting.complete(v))
 }
 
 // ConfirmationLabel 送审时即使未确认也必须如实显示。

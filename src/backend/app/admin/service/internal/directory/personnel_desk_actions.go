@@ -70,7 +70,11 @@ func (x *entryExecution) inspectionActions(w Workflow, i *api.WorkItem) {
 // proxyReady 本人有异议或尚未完成确认、当面核实的代录单不开放已到岗和实际改期。
 func (t *approvalTicket) proxyReady() bool {
 	d := t.owners.docket
-	if d.FillMode != "PROXY" {
+	required, err := perstore.NeedsEntryConfirmation(t.ctx, t.Tx, d)
+	if err != nil {
+		return false
+	}
+	if !required {
 		return true
 	}
 	p, err := perstore.ProxyStatus(t.ctx, t.Tx, d)

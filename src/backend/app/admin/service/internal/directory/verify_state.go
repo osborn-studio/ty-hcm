@@ -55,6 +55,7 @@ type VerifyPerson struct {
 
 // VerifyState 只含核验前提与结论，不含工资、编制、查重内部意见和审批结论。
 type VerifyState struct {
+	Reopened         bool               // 资料未变的受控重开，来源仍为本人填写
 	Case             int64              // 原单
 	Revision         int64              // 当前修订
 	Epoch            int64              // 填写代次
@@ -99,6 +100,9 @@ func (x *VerifyWork) stateBase(form data.EntryForm) (VerifyState, error) {
 		Owner: VerifyOwner{Member: d.OwnerMember, Binding: d.OwnerBindingID, Epoch: d.OwnerEpoch, Actor: x.Actor.PersonKey}}
 	// 登录状态只作提示，无权代替 HR 的当面无法登录声明。
 	var err error
+	if s.Reopened, err = perstore.ReopenedEntry(x.t.ctx, x.t.Tx, d); err != nil {
+		return VerifyState{}, err
+	}
 	if s.DuplicateClear, err = x.duplicatesClear(); err != nil {
 		return VerifyState{}, err
 	}
@@ -211,7 +215,7 @@ type proxyBasis struct {
 
 // fillPerson 本人意见和当面证据只认当前修订最后一份有效代录依据。
 func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
-	if s.Mode == "SELF" {
+	if s.Mode == "SELF" && !s.Reopened {
 		return x.sharedPerson(ctx, s)
 	}
 	rec, err := perstore.ProxyReview(ctx, x.t.Tx, x.Doc)
@@ -221,6 +225,10 @@ func (x *VerifyWork) fillPerson(ctx context.Context, s *VerifyState) error {
 	}
 	if err != nil {
 		return err
+	}
+	if rec.Response == "UNCONFIRMED" {
+		s.Person.Response = rec.Response
+		return nil
 	}
 	row, err := x.proxyEvidence(ctx)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 
 // ProxyRecord 当前代录内容的决定，历次决定由证据表追加保留。
 type ProxyRecord struct {
+	Reopened   bool      `json:",omitempty"` // 受控重开资料，复用确认而非伪记代录
 	Subject    string    // 被代录的本人
 	Clerk      string    // 本次代录人
 	Recorded   time.Time // 实际代录时间
@@ -47,7 +48,7 @@ func (p ProxyRecord) Current(owner, fill, edition int64) bool {
 	if p.Recorded.IsZero() || p.Clerk == p.Subject || !independentPerson(p.Subject) || !independentPerson(p.Clerk) {
 		return false
 	}
-	return p.Reason == "NO_LOGIN" || p.Reason == "NO_COMPUTER" || p.Reason == "OTHER" && p.ReasonRef > 0
+	return p.Reopened && p.Reason == "" && p.ReasonRef == 0 || p.Reason == "NO_LOGIN" || p.Reason == "NO_COMPUTER" || p.Reason == "OTHER" && p.ReasonRef > 0
 }
 
 // Label 展示当前状态，核实无误仍须本人认可。

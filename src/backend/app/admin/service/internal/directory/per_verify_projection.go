@@ -51,7 +51,7 @@ func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
 	if err := p.approvalAttachments(t); err != nil {
 		return err
 	}
-	if d.FillMode != "PROXY" {
+	if !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
 		return nil
 	}
 	record, err := perstore.ProxyStatus(t.ctx, t.Tx, d)
@@ -101,7 +101,7 @@ func (x *VerifyWork) pageAllowed(purpose string) bool {
 	d := x.Doc
 	if purpose == "WITNESS" {
 		_, ok := x.WitnessRight()
-		return d.Stage == "ARRIVAL" && d.FillMode == "PROXY" && ok
+		return d.Stage == "ARRIVAL" && perstore.EntryConfirmationAllowed(x.t.ctx, x.t.Tx, d) && ok
 	}
 	// 核验和代录均须本人仍持有原单。
 	if d.OwnerMember != int64(x.Actor.MemberID) || d.OwnerBindingID != x.Actor.BindingID {
