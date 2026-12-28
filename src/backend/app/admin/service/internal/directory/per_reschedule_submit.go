@@ -63,7 +63,7 @@ func (x *workSession) submitDateChild(id int64, in *api.RescheduleSubmitRequest,
 
 // submitDateResult 已核实的实际日锁单独留证，普通拒绝不写受理。
 func (x *workSession) submitDateResult(t *approvalTicket, w *RescheduleWork, a dateAccept, preview *api.ReschedulePreviewReply) (*api.RescheduleSubmitReply, error) {
-	if preview.GetAction() == "BLOCKED" && len(w.Locks) > 0 {
+	if preview.GetAction() == "BLOCKED" && len(preview.GetBlocks()) > 0 {
 		return nil, x.rejectLockedDate(t, w)
 	}
 	// 只有判定层给出可办理结论才建子单送审。

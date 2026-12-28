@@ -219,6 +219,9 @@ func (t *approvalTicket) recheckDateParent() error {
 		d.BasisDigest != orgDigest(root.Rev.ID, t.body.Data.GetArrivalDate(), root.Doc.Version, root.Instr.ID) {
 		return ErrConflict
 	}
+	if err = t.reviewDateNumber(root); err != nil {
+		return err
+	}
 	return t.reviewDateFacts(root)
 }
 

@@ -147,6 +147,9 @@ func (x *workSession) rescheduleDependencies(t *approvalTicket, w *RescheduleWor
 	if err != nil {
 		return err
 	}
+	if err = t.dateNumber(w, day); err != nil {
+		return err
+	}
 	return x.rescheduleArrivalFacts(w)
 }
 
