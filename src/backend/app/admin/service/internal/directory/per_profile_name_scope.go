@@ -82,6 +82,7 @@ func (t *approvalTicket) profileNameLeaf(m *scopeproof.Colleague, row scopeproof
 	req := t.approvalRequest(m, "checkName", "name", "VERIFY")
 	req.Flow, req.Date, req.Objects = "review", t.profileDay(), []string{row.ObjectID}
 	req.Fields = map[string]string{"name": "read", "identity.number": "read", "identity.photo": "original"}
+	// 门店须能由该目录项的实际配置独立解析。
 	if !configObjectMatches(req, item, row) {
 		return 0, false
 	}

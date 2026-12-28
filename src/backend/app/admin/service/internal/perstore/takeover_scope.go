@@ -62,12 +62,7 @@ func (c *CandidateScope) dockets(ctx context.Context, tx *ent.Tx) ([]*ent.HcmPer
 	if err != nil {
 		return nil, err
 	}
-	c.byKey = map[string]int64{}
-	var keys []string
-	for _, v := range people {
-		keys = append(keys, v.PersonKey)
-		c.byKey[v.PersonKey] = v.ID
-	}
+	keys := c.personKeys(people)
 	if c.InProgress == nil || len(keys) != len(c.People) || slices.Contains(keys, "") {
 		return nil, flow.ErrConflict
 	}
@@ -93,7 +88,11 @@ func (c *CandidateScope) primary(ctx context.Context, tx *ent.Tx) error {
 		ids = append(ids, j.ID)
 		owners[j.ID] = j.PersonID
 	}
-	// 历史已替换的任职不再定义当前主店。
+	return c.primaryStores(ctx, tx, ids, owners)
+}
+
+// primaryStores 历史已替换的任职不再定义当前主店。
+func (c *CandidateScope) primaryStores(ctx context.Context, tx *ent.Tx, ids []int64, owners map[int64]int64) error {
 	rows, err := tx.HcmPerSegment.Query().Where(s.TenantID(c.Tenant), s.EmploymentIDIn(ids...), s.ReplacedByIsNil(), s.Kind("PRIMARY"),
 		s.ValidFromLTE(c.Day), s.Or(s.ValidUntilIsNil(), s.ValidUntilGT(c.Day))).Select(s.FieldOrgID, s.FieldEmploymentID).All(ctx)
 	if err != nil {
@@ -105,4 +104,15 @@ func (c *CandidateScope) primary(ctx context.Context, tx *ent.Tx) error {
 	slices.Sort(c.Stores)
 	c.Stores = slices.Compact(c.Stores)
 	return nil
+}
+
+// personKeys 在办登记允许未落人员号，按稳定人员键还原实际归属。
+func (c *CandidateScope) personKeys(people []*ent.HcmPerPerson) []string {
+	c.byKey = map[string]int64{}
+	var keys []string
+	for _, v := range people {
+		keys = append(keys, v.PersonKey)
+		c.byKey[v.PersonKey] = v.ID
+	}
+	return keys
 }

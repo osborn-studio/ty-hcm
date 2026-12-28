@@ -98,7 +98,12 @@ func (in nameRefreshInput) profileNameGroup(d *ent.HcmPerDocket) (nameRefreshSta
 	if err != nil {
 		return st, err
 	}
-	// 未注册来源和同证冲突都不属于可放行的空组。
+	return in.currentProfileGroup(d, st)
+}
+
+// currentProfileGroup 未注册来源和同证冲突都不属于可放行的空组。
+func (in nameRefreshInput) currentProfileGroup(d *ent.HcmPerDocket, st nameRefreshState) (nameRefreshState, error) {
+	var err error
 	if st.src == nil {
 		return st, ErrConflict
 	}
@@ -110,7 +115,7 @@ func (in nameRefreshInput) profileNameGroup(d *ent.HcmPerDocket) (nameRefreshSta
 	// 原核对人失去全部资格也要重派，不能只比较候选摘要。
 	if !st.changed {
 		dispatch := data.NameDispatch{Docket: d, Set: st.set, At: in.at}
-		ok, checkErr := CurrentNameReviewers(in.ticket.ctx, in.ticket.Tx, dispatch, rows)
+		ok, checkErr := CurrentNameReviewers(in.ticket.ctx, in.ticket.Tx, dispatch, st.rows)
 		st.changed, err = !ok, checkErr
 	}
 	return st, err

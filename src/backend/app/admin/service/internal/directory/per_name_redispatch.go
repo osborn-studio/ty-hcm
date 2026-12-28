@@ -111,6 +111,7 @@ func (t *approvalTicket) redispatchBlockedNames(d *ent.HcmPerDocket, rows []*ent
 	if t.row.FormKey == "profile" {
 		return t.reissueProfileNames(d, rows, cmd)
 	}
+	// 入职单仍以原核对来源为准，不能借用更正人的材料。
 	store := t.nameStore()
 	if store.Keys == nil {
 		return ErrConflict

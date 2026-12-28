@@ -21,6 +21,7 @@ func (b *nameQueue) loadStores() error {
 	now := b.Now.In(zone)
 	tenant := int64(b.Actor.TenantID)
 	scope := perstore.CandidateScope{Tenant: tenant, Day: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), InProgress: CandidateDockets(b.ctx, b.Tx, tenant)}
+	// 同根候选和别名都参与在办门店核验。
 	for _, group := range b.facts.Groups {
 		for _, v := range group {
 			scope.People = append(scope.People, v.ID, v.Root)
@@ -61,6 +62,7 @@ func (b *nameQueue) rebuild() error {
 		if g.approvalTicket == nil || len(g.rows) == 0 {
 			continue
 		}
+		// 扩展来源须独立还原当前组。
 		if b.facts.Docs[id] != nil {
 			b.prepareGroup(g)
 		} else if g.loadSource() == nil {
@@ -70,6 +72,11 @@ func (b *nameQueue) rebuild() error {
 		}
 		g.indexCandidates()
 	}
+	return b.externalPeople(others)
+}
+
+// externalPeople 登记来源同样按本企业原档号批量取姓名和工号。
+func (b *nameQueue) externalPeople(others []int64) error {
 	if len(others) == 0 {
 		return nil
 	}
@@ -128,7 +135,12 @@ func (b *nameQueue) groupStores(g *queueGroup) ([]int64, bool) {
 	if d.Kind == "ENTRY" {
 		return stores, g.validEntry()
 	}
-	// 资料更正按原单当前经办和在职主店核权，不借用入职录入资格。
+	return b.profileScope(g, stores)
+}
+
+// profileScope 资料更正按原单当前经办和在职主店核权，不借用入职录入资格。
+func (b *nameQueue) profileScope(g *queueGroup, stores []int64) ([]int64, bool) {
+	d := g.bind.Docket
 	person := derefID(d.PersonID)
 	if g.row.ApprovalState != "PENDING" || len(b.facts.WorkIDs[person]) == 0 {
 		return nil, false
@@ -162,6 +174,7 @@ func (g *queueGroup) indexCandidates() {
 		v.Visible = true
 		byID[v.ID] = v
 	}
+	// 等长不能代替身份相符，同一候选不能占两个核对行。
 	seen := map[int64]bool{}
 	for _, r := range g.rows {
 		id := derefID(r.CandidateID)

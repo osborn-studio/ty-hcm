@@ -85,12 +85,16 @@ func (t *approvalTicket) candidateStores(op *perstore.Takeover, rows []*ent.HcmP
 	if err = set.Load(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 接手人须有权看到全部候选范围。
-	op.Stores = set.Stores
+	return t.coverNameStores(op, set.Stores)
+}
+
+// coverNameStores 接手人须有权看到全部候选范围，资料更正另核本人现行工作。
+func (t *approvalTicket) coverNameStores(op *perstore.Takeover, stores []int64) error {
+	op.Stores = stores
 	if t.owners.docket.Kind == "IDENTITY" {
 		return t.profileNameStores(op)
 	}
-	if !t.coversCandidates(t.team.Members[op.Next.MemberID], set.Stores) {
+	if !t.coversCandidates(t.team.Members[op.Next.MemberID], stores) {
 		return ErrForbidden
 	}
 	return nil

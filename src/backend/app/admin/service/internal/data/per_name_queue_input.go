@@ -50,6 +50,7 @@ func (b *NameQueueFacts) entries(ctx context.Context, tx *ent.Tx) error {
 		if d.Kind != "ENTRY" {
 			continue
 		}
+		// 表单的比较证据必须与本修订字段逐项一致。
 		pair, err := entryCandidatePair(d)
 		if err == nil {
 			pairs[rev] = pair
@@ -73,12 +74,17 @@ func (b *NameQueueFacts) entryValues(ctx context.Context, tx *ent.Tx, pairs map[
 	if err != nil {
 		return err
 	}
+	// 密文存在不代表还在可用期，双份实际用途都要核准。
 	uses, err := b.Store.Uses.readable(ctx, tx, links)
 	if err != nil {
 		return nil
 	}
-	// 公用姓名与证件也必须各自有本修订的用途。
-	byID := mapSecrets(rows)
+	b.verifiedPairs(tx, pairs, mapSecrets(rows), uses)
+	return nil
+}
+
+// verifiedPairs 公用姓名与证件也必须各自有本修订的用途。
+func (b *NameQueueFacts) verifiedPairs(tx *ent.Tx, pairs map[int64]entryPair, byID map[int64]*ent.HcmPerSecret, uses []*ent.HcmPerRetention) {
 	for rev, p := range pairs {
 		name, id := byID[p.name.Value.ID], byID[p.id.Value.ID]
 		if !p.accepts(name) || !p.accepts(id) || p.verifyUses(tx, uses) != nil {
@@ -88,7 +94,6 @@ func (b *NameQueueFacts) entryValues(ctx context.Context, tx *ent.Tx, pairs map[
 			b.Queries[rev] = q
 		}
 	}
-	return nil
 }
 
 // accepts 与 entrySecrets 一致，仅允许本单或此人明确共享的两项引用。
@@ -115,6 +120,7 @@ func (b *NameQueueFacts) profiles(ctx context.Context, tx *ent.Tx) error {
 			people = append(people, ref.Person)
 		}
 	}
+	// 更正人必须有自己已核准的现行证件版本。
 	if len(refs) == 0 {
 		return nil
 	}
@@ -128,16 +134,7 @@ func (b *NameQueueFacts) profiles(ctx context.Context, tx *ent.Tx) error {
 
 // profileValues 当前证件版本必须唯一。标记的实际种类及归属在批量查重时再核定。
 func (b *NameQueueFacts) profileValues(ctx context.Context, tx *ent.Tx, refs map[int64]*profileNameChange, versions []*ent.HcmPerProfile) error {
-	var ids []int64
-	docs := map[int64]int64{}
-	for _, v := range versions {
-		ids = append(ids, *v.SecretID)
-		id := *v.SecretID
-		if _, seen := docs[v.PersonID]; seen {
-			id = 0
-		}
-		docs[v.PersonID] = id
-	}
+	ids, docs := queueDocumentIDs(versions)
 	for _, ref := range refs {
 		ids = append(ids, ref.Secret)
 	}
@@ -152,6 +149,21 @@ func (b *NameQueueFacts) profileValues(ctx context.Context, tx *ent.Tx, refs map
 		b.profileQuery(rev, ref, byID[ref.Secret], byID[docs[ref.Person]])
 	}
 	return nil
+}
+
+// queueDocumentIDs 同一人若同时存在多个现行版本，不择一放行。
+func queueDocumentIDs(versions []*ent.HcmPerProfile) ([]int64, map[int64]int64) {
+	var ids []int64
+	docs := map[int64]int64{}
+	for _, v := range versions {
+		ids = append(ids, *v.SecretID)
+		id := *v.SecretID
+		if _, seen := docs[v.PersonID]; seen {
+			id = 0
+		}
+		docs[v.PersonID] = id
+	}
+	return ids, docs
 }
 
 // profileQuery 姓名只能取原单本人的新值，证件只使用已采用的不可还原标记。

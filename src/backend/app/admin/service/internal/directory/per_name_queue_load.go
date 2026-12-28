@@ -47,6 +47,7 @@ func (b *nameQueue) load(pools []*ent.HcmPerTaskPool) error {
 	if err := b.loadReviews(pools); err != nil || len(b.groups) == 0 {
 		return err
 	}
+	// 当前修订先定位来源，之后再读取候选资料。
 	if err := b.loadDockets(oa); err != nil {
 		return err
 	}
@@ -74,7 +75,11 @@ func (b *nameQueue) loadReviews(pools []*ent.HcmPerTaskPool) error {
 		b.reviews[v.ID] = v
 		b.groups[v.RevisionID] = &queueGroup{}
 	}
-	// 旧组不得拼入本代。
+	return b.activeRows()
+}
+
+// activeRows 旧组不得拼入本代。
+func (b *nameQueue) activeRows() error {
 	all, err := b.nameRows().Where(r.RevisionIDIn(slices.Collect(maps.Keys(b.groups))...), r.StateNEQ("INVALID")).Order(r.ByID()).All(b.ctx)
 	if err != nil {
 		return err
@@ -150,19 +155,23 @@ func (b *nameQueue) tickets(revs []*ent.HcmRevision, roots map[int64]*ent.HcmCas
 		if root == nil || o == nil || g.bind.Docket == nil || g.bind.Docket.ID != o.docket.ID || root.CurrentNo != v.RevisionNo {
 			continue
 		}
-		t := &ticket{workSession: b.workSession, record: root, row: v}
-		g.approvalTicket = &approvalTicket{ticket: t, owners: o, aliases: aliases}
-		b.facts.Revs[v.ID] = v
-		// 其他注册来源独立还原候选及授权，不套用入职门店规则。
+		// 仅当前稿需要查询现任办理任务，历史池保持不可见。
+		b.addTicket(g, &ticket{workSession: b.workSession, record: root, row: v}, o, aliases)
 		if o.docket.Kind == "ENTRY" {
-			entries[v.ID] = t
-		}
-		if o.docket.Kind == "ENTRY" || o.docket.Kind == "IDENTITY" {
-			b.facts.Docs[v.ID] = o.docket
+			entries[v.ID] = g.ticket
 		}
 	}
 	if len(entries) == 0 {
 		return nil
 	}
 	return b.attach(slices.Collect(maps.Keys(entries)), entries)
+}
+
+// addTicket 内建来源成批查重，其他注册来源独立还原候选及授权。
+func (b *nameQueue) addTicket(g *queueGroup, t *ticket, o *caseOwners, aliases map[string]string) {
+	g.approvalTicket = &approvalTicket{ticket: t, owners: o, aliases: aliases}
+	b.facts.Revs[t.row.ID] = t.row
+	if o.docket.Kind == "ENTRY" || o.docket.Kind == "IDENTITY" {
+		b.facts.Docs[t.row.ID] = o.docket
+	}
 }

@@ -18,6 +18,7 @@ func (x *workSession) nameTaskPage(rows []*ent.HcmPerTaskPool) (*api.NameTaskPag
 	if err := b.load(rows); err != nil {
 		return nil, err
 	}
+	// 先核权再去重，避免排在前面的失效来源遮挡仍有效的来源。
 	for _, p := range rows {
 		if task := b.visibleTask(p); task != nil {
 			page.Items = append(page.Items, task)

@@ -79,6 +79,7 @@ func (x *workSession) loadCaseOwners(cases map[int64]*ent.HcmCase, includeSubjec
 		}
 		owners[row.CaseID] = &caseOwners{row, roots[row.RootCaseID], map[int64]flow.Actor{}}
 	}
+	// 同时复原办理参与者和各版发起人，转交不能删除旧经办身份。
 	if err = x.registerOwners(owners, roots); err != nil {
 		return nil, err
 	}

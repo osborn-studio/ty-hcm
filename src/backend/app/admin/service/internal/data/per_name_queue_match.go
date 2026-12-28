@@ -34,7 +34,11 @@ func (b *NameQueueFacts) match(ctx context.Context, tx *ent.Tx) error {
 	if err := m.documents(ctx, tx, b.Store.Keys.tenant, markers); err != nil {
 		return err
 	}
-	hits := m.hits(b.Queries)
+	return b.matchPeople(ctx, tx, m.hits(b.Queries))
+}
+
+// matchPeople 可信标记命中不能因姓名不一致漏掉。
+func (b *NameQueueFacts) matchPeople(ctx context.Context, tx *ent.Tx, hits map[int64]map[int64]bool) error {
 	var names []string
 	var ids []int64
 	for rev, owners := range hits {
@@ -97,20 +101,25 @@ func (m queueMatches) hits(queries map[int64]CandidateQuery) map[int64]map[int64
 		if q.Document == "" || !digestOK(q.Marker) {
 			continue
 		}
-		owners := map[int64]bool{}
-		for _, marker := range q.markers() {
-			for _, person := range m.adopted[marker] {
-				owners[person] = true
-			}
-			for _, v := range m.verified[marker] {
-				if v.Namespace == q.Document {
-					owners[v.PersonID] = true
-				}
-			}
-		}
-		out[rev] = owners
+		out[rev] = m.owners(q)
 	}
 	return out
+}
+
+// owners 历史采用版本及相同证件种类的核准标识均产生强命中。
+func (m queueMatches) owners(q CandidateQuery) map[int64]bool {
+	owners := map[int64]bool{}
+	for _, marker := range q.markers() {
+		for _, person := range m.adopted[marker] {
+			owners[person] = true
+		}
+		for _, v := range m.verified[marker] {
+			if v.Namespace == q.Document {
+				owners[v.PersonID] = true
+			}
+		}
+	}
+	return owners
 }
 
 // document 姓名更正本人对应的证件标记在有效标识中必须唯一。
@@ -137,6 +146,7 @@ func (b *NameQueueFacts) families(ctx context.Context, tx *ent.Tx, rows []*ent.H
 	if err != nil {
 		return err
 	}
+	// 根和原档案都保留，展示只取被派到的原档案。
 	b.People = roots
 	cands, err := candidateRows(rows, roots, map[int64]bool{})
 	if err != nil {
@@ -164,6 +174,7 @@ func (b *NameQueueFacts) details(ctx context.Context, tx *ent.Tx, rows []*ent.Hc
 	for _, v := range cands {
 		b.WorkIDs[v.Root] = v.Works
 	}
+	// 只核实原件状态，列表不发放原件访问凭证。
 	copies, err := loadNameCopyBatch(ctx, tx, &ent.HcmPerDocket{TenantID: q.Tenant}, rows)
 	if err != nil {
 		return err
@@ -186,6 +197,7 @@ func (b *NameQueueFacts) groupsFor(rev int64, cands []perstore.Candidate, hits m
 			group = append(group, v)
 		}
 	}
+	// 悬空的证件归属也必须阻断。
 	if len(hits) == 0 {
 		b.Groups[rev] = group
 	}
