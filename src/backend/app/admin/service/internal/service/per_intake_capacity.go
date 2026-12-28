@@ -25,11 +25,7 @@ type intakeSeatKey struct {
 // previewSeats 先读本账套核准岗位，再批量读跨账套共用的额度和已占单位。
 func (x HireIndex) previewSeats(ctx context.Context, tx *ent.Tx, j directory.IntakeJob, rows []perfile.Row) error {
 	q := j.Intake.Lookup
-	store, err := strconv.ParseInt(q.Store, 10, 64)
-	if err != nil {
-		return err
-	}
-	posts, err := tx.HcmPerPostVersion.Query().Where(post.TenantID(q.Tenant), post.BookID(q.Book), post.OrgID(store), post.EmployerKey(j.Company), post.ReplacedByIsNil()).All(ctx)
+	posts, err := intakePosts(ctx, tx, j)
 	if err != nil {
 		return err
 	}
@@ -44,11 +40,22 @@ func (x HireIndex) previewSeats(ctx context.Context, tx *ent.Tx, j directory.Int
 	if len(order.Jobs) == 0 {
 		return nil
 	}
+	// 试算只返回提示，不创建岗位占用。
 	var facts perstore.OpeningGroup
 	if err = order.OpeningCapacity(ctx, tx, &facts); err != nil {
 		return err
 	}
 	return x.flagShortage(groups, order.Jobs, facts)
+}
+
+// intakePosts 只读本次签认公司及门店尚未替换的岗位版本。
+func intakePosts(ctx context.Context, tx *ent.Tx, j directory.IntakeJob) ([]*ent.HcmPerPostVersion, error) {
+	q := j.Intake.Lookup
+	store, err := strconv.ParseInt(q.Store, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	return tx.HcmPerPostVersion.Query().Where(post.TenantID(q.Tenant), post.BookID(q.Book), post.OrgID(store), post.EmployerKey(j.Company), post.ReplacedByIsNil()).All(ctx)
 }
 
 // seatGroups 忽略无需占编、格式错误及未通过登记校验的行。

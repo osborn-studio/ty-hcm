@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"maps"
 	"slices"
 	"time"
@@ -156,11 +157,7 @@ func nameEnd(a, b string) string {
 func (n namePeriodScope) past(c *perstore.Candidate, row *ent.HcmPerSegment, v perstore.NamePeriod) {
 	company := n.jobs[v.Work].EmployerKey
 	fields, ok := n.fields.Resolve(company, row.OrgID)
-	me := n.me
-	// 名单只按冻结签署人取历史权限，其他来源沿用当前核对人。
-	if n.reviewers != nil {
-		me = n.team.Members[n.reviewers[c.ID]]
-	}
+	me := n.periodReviewer(c.ID)
 	if !ok || me == nil {
 		return
 	}
@@ -189,4 +186,12 @@ func pastNamePeriod(v perstore.NamePeriod, first, last string) perstore.NamePeri
 	}
 	v.From, v.Until = max(v.From, span.From), nameEnd(v.Until, span.Until)
 	return v
+}
+
+// periodReviewer 仅名单按候选取冻结签署人，其他来源使用本次核对人。
+func (n namePeriodScope) periodReviewer(id int64) *scopeproof.Colleague {
+	if n.reviewers != nil {
+		return n.team.Members[n.reviewers[id]]
+	}
+	return n.me
 }

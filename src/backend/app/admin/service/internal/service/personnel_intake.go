@@ -39,6 +39,7 @@ func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeReques
 	if len(in.VerifiedNewRegistrations) > 0 && step != "preview" && step != "confirm" {
 		return nil, roles.ErrInvalid
 	}
+	// 上传阶段只接收原件，逐人核实在预检和确认阶段重查。
 	switch step {
 	case "begin":
 		t, e := j.Repo.Begin(ctx, j.Intake.Upload)

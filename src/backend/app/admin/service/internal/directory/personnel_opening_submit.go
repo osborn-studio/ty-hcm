@@ -95,6 +95,7 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 		return nil, roles.ErrConflict
 	}
 	x.group = group
+	// 退回回查要区分已核明退回与普通受理失败。
 	if action == "PER_REVIEW" && group.State == "FAILED" && group.IssueCode != nil && *group.IssueCode == "RETURNED" {
 		return x.replyOpening("RETURNED"), nil
 	}

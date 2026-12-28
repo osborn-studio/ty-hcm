@@ -37,13 +37,7 @@ type openingArchiveBatch struct {
 
 // liveRosters 有无件候选时才核实双方照片和逐人名册。
 func (c OpeningNameCall) liveRosters(work openingNameWork, q CandidateQuery) (openingRosters, error) {
-	var people, jobs []int64
-	for _, r := range work.set.Rows {
-		if r.Photo != "AVAILABLE" {
-			people = append(people, r.ID, r.Root)
-			jobs = append(jobs, historyIDs(r)...)
-		}
-	}
+	people, jobs := work.rosterIDs()
 	if len(people) == 0 {
 		return nil, nil
 	}
@@ -62,6 +56,18 @@ func (c OpeningNameCall) liveRosters(work openingNameWork, q CandidateQuery) (op
 	}
 	view := nameRosterView{Docket: nameFact{c.Docket.ID, c.Docket.Version}, Sheet: sheet.ID, SheetVersion: sheet.Version, State: state}
 	return batch.rosters(work, q, view)
+}
+
+// rosterIDs 只加载缺图候选本人、归根人和实际经历。
+func (work openingNameWork) rosterIDs() ([]int64, []int64) {
+	var people, jobs []int64
+	for _, r := range work.set.Rows {
+		if r.Photo != "AVAILABLE" {
+			people = append(people, r.ID, r.Root)
+			jobs = append(jobs, historyIDs(r)...)
+		}
+	}
+	return people, jobs
 }
 
 // archiveBatch 与核看时使用相同的证件类别、有效期、工作起日及稳定顺序。
@@ -87,22 +93,28 @@ func (b openingArchiveBatch) rosters(w openingNameWork, q CandidateQuery, v name
 		if r.Photo == "AVAILABLE" {
 			continue
 		}
-		doc := w.copies.applied[r.ID]
-		if doc == nil {
-			return nil, roles.ErrConflict
-		}
-		// 逐项核对原已批准的名册来源、实际比对和授权区间。
-		in := b.project(r)
-		in.doc, in.opening = doc, w.copies.openings[doc.ID]
-		proof, err := group.sealArchive(in)
+		proof, err := b.rosterProof(w, group, r)
 		if err != nil {
 			return nil, err
 		}
+		// 仅比较已封存的核证依据，不把工作明文载入凭据。
 		proof.history = nil
 		v.CandidateState, v.Proof = r.Photo, proof
 		out[r.ID] = v
 	}
 	return out, nil
+}
+
+// rosterProof 每份证明都必须对应当前候选已批准的原单。
+func (b openingArchiveBatch) rosterProof(w openingNameWork, group NamePhotoGroup, r perstore.Candidate) (NamePhotoProof, error) {
+	doc := w.copies.applied[r.ID]
+	if doc == nil {
+		return NamePhotoProof{}, roles.ErrConflict
+	}
+	// 逐项核对原已批准的名册来源、实际比对和授权区间。
+	in := b.project(r)
+	in.doc, in.opening = doc, w.copies.openings[doc.ID]
+	return group.sealArchive(in)
 }
 
 // project 分组用的人员号不参与原核证摘要，投影回原核证列。

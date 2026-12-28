@@ -59,6 +59,7 @@ func (x *openingSession) verifyOpening() (*api.OpeningReply, error) {
 	if err = x.applyOpening(evidence); err != nil {
 		return nil, err
 	}
+	// 已记账的退回结果不能作为批准回执。
 	if evidence.Verdict == "RETURN" {
 		return x.replyOpening("RETURNED"), nil
 	}
@@ -260,6 +261,11 @@ func (x *openingSession) applyOpening(ev OpeningEvidence) error {
 	if decision.Action != "APPLY" || ev.Verdict != "PASS" {
 		return roles.ErrConflict
 	}
+	return x.adoptOpening(ev, decision)
+}
+
+// adoptOpening 只有明确核准的完整计划可以采用。
+func (x *openingSession) adoptOpening(ev OpeningEvidence, decision perstore.OpeningDecision) error {
 	proof, err := x.signOpening(ev)
 	if err != nil {
 		return err

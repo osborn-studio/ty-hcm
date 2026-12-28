@@ -88,6 +88,13 @@ func assertReturned60(t *testing.T, x *formal0037) {
 	require.Equal(t, "原号需重新核实", *rev.DecisionReason)
 	require.Equal(t, "RETURNED", db.HcmPerReview.Query().OnlyX(ctx).State)
 	require.Equal(t, "RETURNED", db.HcmPerDocket.Query().OnlyX(ctx).Stage)
+	assertReturnedLines60(t, x)
+}
+
+// assertReturnedLines60 核对两条原行均退回且没有部分生效。
+func assertReturnedLines60(t *testing.T, x *formal0037) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
 	lines := db.HcmPerImportLine.Query().AllX(ctx)
 	require.Len(t, lines, 2)
 	for _, line := range lines {

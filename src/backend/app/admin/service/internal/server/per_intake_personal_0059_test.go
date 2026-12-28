@@ -79,10 +79,7 @@ func TestPER0059SameNameReorder(t *testing.T) {
 // confirmNames59 核实由经办按原登记单独标注，不能用另一个人的登记号抵用。
 func confirmNames59(t *testing.T, x *formal0037, q object, regs []string) object {
 	t.Helper()
-	q["verifiedNewRegistrations"] = []string{regs[0], regs[0]}
-	x.reader.call(t, intakePath57+"preview", q, 400)
-	q["verifiedNewRegistrations"] = []string{rand.Text()}
-	x.reader.call(t, intakePath57+"preview", q, 400)
+	rejectNames59(t, x, q, regs)
 	// 本批已发登记才可进入经办核实。
 	q["verifiedNewRegistrations"] = regs[:1]
 	partial := x.reader.call(t, intakePath57+"preview", q, 200)
@@ -101,6 +98,15 @@ func confirmNames59(t *testing.T, x *formal0037, q object, regs []string) object
 		require.NotEmpty(t, id)
 	}
 	return first
+}
+
+// rejectNames59 重复或其他批次的核实号都不得替代当前登记。
+func rejectNames59(t *testing.T, x *formal0037, q object, regs []string) {
+	t.Helper()
+	q["verifiedNewRegistrations"] = []string{regs[0], regs[0]}
+	x.reader.call(t, intakePath57+"preview", q, 400)
+	q["verifiedNewRegistrations"] = []string{rand.Text()}
+	x.reader.call(t, intakePath57+"preview", q, 400)
 }
 
 // TestPER0059SplitNames 不同批次各一人，第二个号不能借拆表绕过同名同安排核实。

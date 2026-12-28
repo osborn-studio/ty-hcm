@@ -72,6 +72,7 @@ func (x *intakeIssuer) intakeProof(ctx context.Context) error {
 		x.proof = "intake:new:" + k
 		return nil
 	}
+	// 未逐人确认时，重新核对其他预发号是否已经受理。
 	prior, err := intakePrior(ctx, x.tx, x.job, map[int]string{x.row.Line: k})
 	if err != nil {
 		return err

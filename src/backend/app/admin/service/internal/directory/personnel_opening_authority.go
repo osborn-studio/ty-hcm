@@ -145,31 +145,41 @@ func (x *openingSession) openingAreas(extra []per.ActionArea) ([]per.ActionArea,
 
 // openingGrants 每本账套只取当前仍有效且覆盖对应门店的授权行。
 func (x *openingSession) openingGrants(areas []per.ActionArea, action string, actor openingActor) ([]openingGrant, error) {
-	days, err := x.openingBookDays(areas)
+	books, err := x.openingBooks(areas, actor)
 	if err != nil {
 		return nil, err
 	}
-	books := map[int64]*openingBookProof{}
 	grants := make([]openingGrant, 0, len(areas))
 	for _, area := range areas {
-		// 同一账套只重算一次目录和授权。
-		bp, ok := books[area.Book]
-		if !ok {
-			loaded, err := x.openingBook(area.Book, actor, days[area.Book])
-			if err != nil {
-				return nil, err
-			}
-			books[area.Book] = loaded
-			bp = loaded
-		}
 		// 每一家相关公司都要有覆盖该门店的当前授权。
-		grant, ok := x.openingMatch(bp, area, action)
+		grant, ok := x.openingMatch(books[area.Book], area, action)
 		if !ok {
 			return nil, roles.ErrForbidden
 		}
 		grants = appendUniqueGrant(grants, grant)
 	}
 	return grants, nil
+}
+
+// openingBooks 各账套按当地业务日重算目录和授权，同账套只取一次。
+func (x *openingSession) openingBooks(areas []per.ActionArea, actor openingActor) (map[int64]*openingBookProof, error) {
+	days, err := x.openingBookDays(areas)
+	if err != nil {
+		return nil, err
+	}
+	// 账套内多家公司共用同次核权结果，门店范围仍需逐个验证。
+	books := map[int64]*openingBookProof{}
+	for _, area := range areas {
+		if books[area.Book] != nil {
+			continue
+		}
+		proof, err := x.openingBook(area.Book, actor, days[area.Book])
+		if err != nil {
+			return nil, err
+		}
+		books[area.Book] = proof
+	}
+	return books, nil
 }
 
 // openingBookDays 同一事务时刻按目标账套时区确定权限起止日。
