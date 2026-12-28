@@ -79,7 +79,7 @@ func TestPER0030ClaimMerge(t *testing.T) {
 // rosterClaim0030 原号归并前登记在另一份档案下。
 func rosterClaim0030(to *ent.HcmPerPerson) func(context.Context, *ent.Tx) error {
 	claim := data.RosterClaim{TenantID: 1, Company: "co1", Subject: to.PersonKey, Number: "0007", RevisionID: to.RevisionID, Proof: "roster",
-		Period: orgfacts.Period{From: "2022-02-01", Until: "2023-01-01"}, PreparedBy: "hr1", CheckedBy: "hr2", Verified: true}
+		Period: orgfacts.Period{From: "2022-02-01", Until: "2023-01-01"}, PreparedBy: "m1", CheckedBy: "m2", Verified: true}
 	return func(ctx context.Context, tx *ent.Tx) error {
 		return reviewedOwner0030(ctx, tx, claim)
 	}
