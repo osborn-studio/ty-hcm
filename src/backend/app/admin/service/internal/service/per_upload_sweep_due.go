@@ -3,8 +3,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
+	"weak"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -55,16 +58,46 @@ func sweepJobs() data.MaterialJobs {
 	return data.MaterialJobs{Sweep: data.RegisteredSweep, WithParts: perstore.WithMaterialParts}
 }
 
-// sweepPages 按上次游标推进，返回零表示本轮已到尾部。
+// sweepScope 只在同一个库、同一家企业内续扫，游标不延长数据库连接的寿命。
+type sweepScope struct {
+	db     weak.Pointer[ent.Client] // 当前服务使用的隔离客户端。
+	tenant int64                    // 已登记清扫任务的企业。
+}
+
+// sweepOffsets 只记录未扫完的末号。重启后从头对账，已清回执不会再次升版。
+var sweepOffsets sync.Map
+
+// sweepPages 预算用尽后从末号续扫，扫尾后重新核对早期前缀下的迟到写和失败页。
 func sweepPages(ctx context.Context, repo data.UploadRepo, tenant int64) (int, error) {
-	done, after := 0, int64(0)
+	scope := sweepScope{db: weak.Make(repo.Store.DB), tenant: tenant}
+	start, _ := sweepOffsets.LoadOrStore(scope, int64(0))
+	after, done := start.(int64), 0
+	var failure error
+	// 同时触发的旧轮次不得覆盖其他轮次已经保存的进度。
+	defer func() { scope.save(start.(int64), after) }()
 	for page := 0; page < sweepDuePages; page++ {
 		next, err := repo.Sweep(ctx, tenant, after)
-		if err != nil || next == 0 {
-			return done, err
+		failure = errors.Join(failure, err)
+		// 未选到页就失败时保留原位置，不能把缺任务或锁失败视为到尾。
+		if next == 0 && err != nil {
+			break
 		}
-		done++
 		after = next
+		if next == 0 {
+			break
+		}
+		if err == nil {
+			done++
+		}
 	}
-	return done, nil
+	return done, failure
+}
+
+// save 到尾即移除游标，只有完整或失败的已选页才可以推进。
+func (s sweepScope) save(start, after int64) {
+	if after == 0 {
+		sweepOffsets.CompareAndDelete(s, start)
+		return
+	}
+	sweepOffsets.CompareAndSwap(s, start, after)
 }

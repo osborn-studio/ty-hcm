@@ -20,12 +20,19 @@ func (r UploadRepo) At(at time.Time) UploadRepo {
 	return r
 }
 
-// Sweep 按企业分页。返回零表示本轮到尾，下轮从头重扫已清对象以捕获迟到写。
+// Sweep 返回下页起点，失败时只供续扫，不能作为已清回执。无错误且游标为零才表示到尾。
 func (r UploadRepo) Sweep(ctx context.Context, tenant, after int64) (int64, error) {
 	if tenant <= 0 || after < 0 || r.Store.DB == nil || r.Store.Keys == nil || r.Store.Keys.tenant != tenant {
 		return 0, errSecret
 	}
-	return withPartArea(ctx, r.Store, tenant, func(c context.Context) (int64, error) { return r.sweep(c, tenant, after) })
+	// 仍在原删除互斥内封闭、外删和回填，进度只来自锁内实际选中的上传行。
+	var next int64
+	err := r.Store.Jobs.withParts(ctx, tenant, func(c context.Context) error {
+		var failure error
+		next, failure = r.sweep(c, tenant, after)
+		return failure
+	})
+	return next, err
 }
 
 // withPartArea 与外删使用同一互斥，取锁或回调失败时不返回业务结果。
@@ -61,17 +68,22 @@ func (j MaterialJobs) withParts(ctx context.Context, tenant int64, run func(cont
 // sweep 未确认封闭提交时不删除，回填失败仍可按原前缀查证。
 func (r UploadRepo) sweep(ctx context.Context, tenant, after int64) (int64, error) {
 	ids, err := r.closeDue(ctx, tenant, after)
-	if err != nil || len(ids) == 0 {
+	if len(ids) == 0 {
 		return 0, err
 	}
+	last := ids[len(ids)-1]
 	// 仅数据库提交已确认的封闭集合允许外删，未成功时不得标记已清。
+	if err != nil {
+		return last, errSecret
+	}
+	// 某个前缀无法删除时只滑过一条，避免同页后面的对象每轮都被该前缀挡住。
 	if perstore.SweepParts(tenant, ids) != nil {
-		return 0, errSecret
+		return ids[0], errSecret
 	}
 	if err = r.confirmSweep(ctx, tenant, ids); err != nil {
-		return 0, errSecret
+		return last, errSecret
 	}
-	return ids[len(ids)-1], nil
+	return last, nil
 }
 
 // confirmSweep 删除后重新取得同一类任务锁才能更新已封闭分块。
@@ -104,7 +116,7 @@ func (r UploadRepo) closeDue(ctx context.Context, tenant, after int64) ([]int64,
 		return nil, err
 	}
 	if sealParts(ctx, tx, tenant, ids) != nil || tx.Commit() != nil {
-		return nil, errSecret
+		return ids, errSecret
 	}
 	return ids, nil
 }
