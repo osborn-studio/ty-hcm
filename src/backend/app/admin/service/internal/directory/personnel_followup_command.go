@@ -499,14 +499,7 @@ func (v *followupWork) closeApply(cmd *ent.HcmCommand, in followupInput, proof s
 	if v.row.Edition != edition || v.row.Version != version {
 		return nil, ErrConflict
 	}
-	// 系统待核仅允许在生成该项的离职原单上补核。
-	if v.row.Status == "VERIFY" && (v.d.Kind != "EXIT" || v.d.RevisionID != v.row.RevisionID) {
-		return nil, ErrConflict
-	}
-	// 办结只复用既有判定层，不另立责任人及状态规则。
-	dec, err := perstore.DecideExitFollowup(v.facts(), perstore.FollowupEdit{SourceItem: v.row.ItemKey, Expected: followupRef(v.row),
-		Actor: workActor(v.t.me), Authorized: true, Action: "CLOSE", Proof: proof})
-	if err != nil || dec.Action != "CLOSE" {
+	if !v.mayClose(proof) {
 		return nil, ErrConflict
 	}
 	// 原版本条件更新后同事务登记命令及审计事件。
@@ -521,6 +514,17 @@ func (v *followupWork) closeApply(cmd *ent.HcmCommand, in followupInput, proof s
 		return nil, err
 	}
 	return updated, nil
+}
+
+// mayClose 系统待核仅允许在生成该项的离职原单上补核。
+func (v *followupWork) mayClose(proof string) bool {
+	if v.row.Status == "VERIFY" && (v.d.Kind != "EXIT" || v.d.RevisionID != v.row.RevisionID) {
+		return false
+	}
+	// 办结只复用既有判定层，不另立责任人及状态规则。
+	dec, err := perstore.DecideExitFollowup(v.facts(), perstore.FollowupEdit{SourceItem: v.row.ItemKey, Expected: followupRef(v.row),
+		Actor: workActor(v.t.me), Authorized: true, Action: "CLOSE", Proof: proof})
+	return err == nil && dec.Action == "CLOSE"
 }
 
 // facts 把锁内现行行交给既有判定层，不另立一套规则。

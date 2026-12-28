@@ -112,6 +112,7 @@ func TestPER0056VerifyManual(t *testing.T) {
 	if d, err := f.decide(q); err != nil || d.action != "CLOSE" {
 		t.Fatalf("负责人核结被拒 %v", err)
 	}
+	// 除待核状态外，下游、来源类别和本次依据也必须同时符合。
 	for _, edit := range []func(*exitFollowup){
 		func(v *exitFollowup) { v.downstream = true },
 		func(v *exitFollowup) { v.kind = "ADJUST" },

@@ -797,6 +797,11 @@ func (d *MaterialDraft) CompleteDocument(kind string) bool {
 	if json.Unmarshal(d.Docket.Form, &form) != nil || form.Field != "ID" || form.Basis != d.Docket.BasisDigest {
 		return false
 	}
+	return form.completeDocument(kind)
+}
+
+// completeDocument 复用审批原件对双面、合件与资料页的判定。
+func (form profileMaterialForm) completeDocument(kind string) bool {
 	set := per.OriginalSet{Document: kind, Other: kind != "CN_ID"}
 	for _, slot := range form.Materials {
 		if !per.IdentityCategory(slot.Category) {

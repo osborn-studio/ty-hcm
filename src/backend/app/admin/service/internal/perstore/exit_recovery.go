@@ -107,15 +107,20 @@ func (r *ExitRecovery) checkVersions(ctx context.Context, tx *ent.Tx, tenant int
 	if len(rows) != len(ids) {
 		return flow.ErrConflict
 	}
-	return r.availableProfiles(rows)
+	return r.filterProfiles(recoveryStates(rows))
 }
 
-// availableProfiles 保留未清的有效版，缺件后续由本人重新提供。
-func (r *ExitRecovery) availableProfiles(rows []*ent.HcmPerSecret) error {
+// recoveryStates 按密文主键索引锁内查得的清除状态。
+func recoveryStates(rows []*ent.HcmPerSecret) map[int64]*ent.HcmPerSecret {
 	states := make(map[int64]*ent.HcmPerSecret, len(rows))
 	for _, row := range rows {
 		states[row.ID] = row
 	}
+	return states
+}
+
+// filterProfiles 只有确已清除的证件和卡可进入补交路径。
+func (r *ExitRecovery) filterProfiles(states map[int64]*ent.HcmPerSecret) error {
 	active := r.Profiles[:0]
 	for _, row := range r.Profiles {
 		card := row.FieldCode == "CARD" || row.FieldCode == "BANK_CARD"

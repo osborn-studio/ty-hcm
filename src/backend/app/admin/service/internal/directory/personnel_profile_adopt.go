@@ -271,6 +271,7 @@ func (t *approvalTicket) oldMarker(p *profilePayload) (string, error) {
 	if err != nil || row.PersonID != p.Person || row.FieldCode != "ID" || row.SecretID == nil {
 		return "", ErrConflict
 	}
+	// 标记只在同企业、同人和证件用途下匹配。
 	old, err := t.Tx.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(row.TenantID), s.PersonID(p.Person), s.Item("ID")).Select(s.FieldMarker).Only(t.ctx)
 	if err != nil {
 		return "", err
