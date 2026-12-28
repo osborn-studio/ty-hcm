@@ -57,13 +57,24 @@ func sweepTenant(ctx context.Context, in tenantSweep) (int, error) {
 	if ring == nil {
 		return 0, nil
 	}
-	repo := data.UploadRepo{Store: data.SecretRepo{DB: in.db, Keys: ring, Jobs: sweepJobs()}}.At(in.at)
+	repo := data.UploadRepo{Store: data.SecretRepo{DB: in.db, Keys: ring, Jobs: sweepJobs(in.at)}}.At(in.at)
 	return sweepPages(ctx, repo, in.tenant)
 }
 
 // sweepJobs 清理作业和事务外删除互斥都由正式装配提供，缺失即拒绝。
-func sweepJobs() data.MaterialJobs {
-	return data.MaterialJobs{Sweep: data.RegisteredSweep, WithParts: perstore.WithMaterialParts}
+func sweepJobs(at time.Time) data.MaterialJobs {
+	resolve := func(ctx context.Context, tx *ent.Tx, tenant int64) (*ent.HcmExecution, error) {
+		row, err := data.RegisteredSweep(ctx, tx, tenant)
+		if err != nil {
+			return nil, err
+		}
+		// 和任务登记的最早执行时刻比较，当前轮次不能领取以后才生效的指令。
+		if at.Before(row.DueAt) {
+			return nil, roles.ErrConflict
+		}
+		return row, nil
+	}
+	return data.MaterialJobs{Sweep: resolve, WithParts: perstore.WithMaterialParts}
 }
 
 // sweepScope 只在同一个库、同一家企业内续扫，游标不延长数据库连接的寿命。

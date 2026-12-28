@@ -63,16 +63,7 @@ func (f *dueFixture56) secondSweep57() int64 {
 	db, ctx := f.db, f.ctx
 	db.Tenant.Create().SetID(2).SetCode("second57").SetName("合成二企").SetStatus("ON").ExecX(ctx)
 	db.HcmTenantGuard.Create().SetID(2).ExecX(ctx)
-	db.HcmBook.Create().SetID(3).SetTenantID(2).SetCode("b3").SetName("合成账套").SetStatus("ACTIVE").SetTimeZone("Asia/Shanghai").ExecX(ctx)
-	db.HcmCase.Create().SetID(10).SetTenantID(2).SetBookID(3).SetCompanyKey("second").SetBusinessCode("PER").SetObjectKey("sweep").SetCurrentNo(1).ExecX(ctx)
-	rev := db.HcmRevision.Create().SetTenantID(2).SetBookID(3).SetCaseID(10).SetRevisionNo(1).SetOwnerMemberID(8).
-		SetOwnerBindingID(10).SetFormKey("maintenance").SetFormVersion("v1").SetPayload([]byte("{}")).SetSubjectKey("second").
-		SetApprovalState("APPROVED").SetUpdatedAt(purgeDueLast).SetDecidedAt(purgeDueLast).SetSubmittedAt(purgeDueLast).
-		SetSubmitterBindingID(10).SetAcceptNo("second-sweep").SetFlowRuleID(2).SetSnapshot([]byte("{}")).SaveX(ctx)
-	// 由独立的合成维护指令提供第二家企业的处理资格。
-	db.HcmExecution.Create().SetTenantID(2).SetBookID(3).SetRevisionID(rev.ID).SetInitiatorBindingID(10).SetOwnerMemberID(8).
-		SetInstructionKey("sweep").SetExecutorKey("second").SetHandlerCode("PER_UPLOAD_SWEEP").SetEffectKey("SWEEP").
-		SetInputDigest(digest56("second")).SetDueAt(purgeDueLast).SetState("READY").ExecX(ctx)
+	f.extraSweepJob57(2)
 	return db.HcmPerUpload.Create().SetTenantID(2).SetBookID(3).SetMemberID(8).SetBindingID(10).SetActorKey("second").
 		SetCommandID(10).SetRootID(2).SetAttempt(1).SetTargetKey("import").SetFirstAt(purgeDueLast).SetDeadline(purgeDueAt).
 		SetExpectedDigest(digest56("second")).SetState("RECEIVING").SaveX(ctx).ID
@@ -85,4 +76,19 @@ func TestPER0057SweepTenantTurn(t *testing.T) {
 	require.Equal(t, 1, firstSweepTenant(first, 2))
 	require.Zero(t, firstSweepTenant(other, 2))
 	require.Zero(t, firstSweepTenant(first, 2))
+}
+
+// extraSweepJob57 在指定企业的独立账套中登记原单、核准修订和专用维护作业。
+func (f *dueFixture56) extraSweepJob57(tenant int64) {
+	db, ctx := f.db, f.ctx
+	db.HcmBook.Create().SetID(3).SetTenantID(tenant).SetCode("b3").SetName("合成账套").SetStatus("ACTIVE").SetTimeZone("Asia/Shanghai").ExecX(ctx)
+	db.HcmCase.Create().SetID(10).SetTenantID(tenant).SetBookID(3).SetCompanyKey("second").SetBusinessCode("PER").SetObjectKey("sweep").SetCurrentNo(1).ExecX(ctx)
+	rev := db.HcmRevision.Create().SetTenantID(tenant).SetBookID(3).SetCaseID(10).SetRevisionNo(1).SetOwnerMemberID(8).
+		SetOwnerBindingID(10).SetFormKey("maintenance").SetFormVersion("v1").SetPayload([]byte("{}")).SetSubjectKey("second").
+		SetApprovalState("APPROVED").SetUpdatedAt(purgeDueLast).SetDecidedAt(purgeDueLast).SetSubmittedAt(purgeDueLast).
+		SetSubmitterBindingID(10).SetAcceptNo("second-sweep").SetFlowRuleID(2).SetSnapshot([]byte("{}")).SaveX(ctx)
+	// 由独立的合成维护指令提供对应企业的处理资格。
+	db.HcmExecution.Create().SetTenantID(tenant).SetBookID(3).SetRevisionID(rev.ID).SetInitiatorBindingID(10).SetOwnerMemberID(8).
+		SetInstructionKey("sweep").SetExecutorKey("second").SetHandlerCode("PER_UPLOAD_SWEEP").SetEffectKey("SWEEP").
+		SetInputDigest(digest56("second")).SetDueAt(purgeDueLast).SetState("READY").ExecX(ctx)
 }
