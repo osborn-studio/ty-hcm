@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -139,10 +140,17 @@ type CardSource struct {
 	Principal string // 委托人
 }
 
+// ErrCardChecker 无独立合格来源时整笔提交回滚。
+var ErrCardChecker = errors.New("没有合格的核对人")
+
 // IssueCardPool 待核行下发前为每条来源建立独立池行，任何一行失败整笔回滚。
 func IssueCardPool(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, sources []CardSource) error {
 	if tx == nil || row == nil || row.Kind != "CARD" || row.Generation <= 0 {
 		return roles.ErrInvalid
+	}
+	// 最终按原单历任和真实别名过滤后仍必须有人可办理。
+	if len(sources) == 0 {
+		return ErrCardChecker
 	}
 	for _, s := range sources {
 		if err := issueCardSource(ctx, tx, row, s); err != nil {

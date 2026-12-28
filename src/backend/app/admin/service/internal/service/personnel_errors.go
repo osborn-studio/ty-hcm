@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/identity"
@@ -25,6 +26,8 @@ func personnelFailure(err error) error {
 // personnelStatus 按处理方式区分登录、越权、状态和依赖问题。
 func personnelStatus(err error) *kerr.Error {
 	switch {
+	case errors.Is(err, data.ErrCardChecker):
+		return kerr.Conflict("PER_CONFLICT", "没有合格的核对人，请为其他人员补齐全部在职范围和原照核对权限后重试。")
 	case errors.Is(err, directory.ErrDailyPhoneMissing):
 		return kerr.Conflict("PER_CONFLICT", "所选员工中有人未登记手机号，请取消手机号列或缩小范围。")
 	case errors.Is(err, directory.ErrDailyPhoneScope):

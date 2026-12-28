@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -196,8 +197,12 @@ type cardSealInput struct {
 
 // SubmitCard 同一事务密封整卡与原因、建立待核修订并按回避下发候选。
 func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis, in CardChange) error {
-	if r.command == nil || len(r.workIDs) == 0 || len(r.checkers) == 0 {
+	if r.command == nil || len(r.workIDs) == 0 {
 		return roles.ErrConflict
+	}
+	// 在建立修订和密封之前排除局部来源、本人和经办。
+	if !slices.ContainsFunc(r.checkers, func(g per.ProfileGrant) bool { return k.Scope.independent(g, "checkCard") }) {
+		return data.ErrCardChecker
 	}
 	// 先找正式上传的换卡草稿，旧入职原件只走兼容路径。
 	draft, photo, err := r.findDraft(ctx, tx, k)
@@ -333,7 +338,7 @@ func (r *cardProduction) seal(ctx context.Context, tx *ent.Tx, in CardChange) ([
 	return refs, err
 }
 
-// sources 与入池命令相同的一套回避规则，缺候选时仍可登记受阻。
+// sources 与入池命令相同的一套回避规则，空来源由入池命令拒绝。
 func (r *cardProduction) sources(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, o data.EntryOperator) []data.CardSource {
 	parties, err := directory.LockedCardParties(ctx, tx, o, row)
 	if err != nil {

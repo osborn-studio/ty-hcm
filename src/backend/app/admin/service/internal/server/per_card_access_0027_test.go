@@ -86,3 +86,20 @@ func (c cardCase27) revokeAfterFirst27(t *testing.T) *int {
 	f.Materials = func(int64) data.SecretRepo { return store }
 	return &checks
 }
+
+// TestPER0027NoEligible 核对来源只剩经办时必须提示，补足授权后可直接重试。
+func TestPER0027NoEligible(t *testing.T) {
+	c := newCardCase27(t)
+	x := c.x
+	perDirect(t, x.fixture, x.maker.User.UserID, "card_check")
+	revokeCardGrant27(t, x, "checker", cardGrants27{checker: c.checkGrant})
+	body := c.submitBody27(c.uploadCard27(t, 1, draftImage(t)))
+	before := x.db.Client.HcmPerReview.Query().CountX(x.ctx)
+	code, reply := postCard27(x.reader, cardPath27+"submit", body)
+	require.Equal(t, 409, code)
+	require.Contains(t, reply["message"], "没有合格的核对人")
+	require.Equal(t, before, x.db.Client.HcmPerReview.Query().CountX(x.ctx))
+	// 原件保留在草稿，授权补齐后同键可办。
+	perDirect(t, x.fixture, x.account, "card_check")
+	require.Equal(t, "PENDING", x.reader.call(t, cardPath27+"submit", body, 200)["state"])
+}
