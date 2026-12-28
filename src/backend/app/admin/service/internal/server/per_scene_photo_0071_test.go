@@ -52,7 +52,7 @@ func photoStoreCatalog63(items []object) []object {
 // startArrivalPhoto63 配置门店查看和正式到岗执行所需的完整目录。
 func startArrivalPhoto63(t *testing.T) e2eCase {
 	t.Helper()
-	x := startFormalWith0037(t, formalOptions0037{Extend: func(rows []object) []object { return photoStoreCatalog63(e2eCatalog(rows)) }})
+	x := startFormalWith0037(t, formalOptions0037{Extend: func(rows []object) []object { return dailyCatalog61(photoStoreCatalog63(e2eCatalog(rows))) }})
 	x.manager0037(t)
 	perDirect(t, x.fixture, x.account, "checkName")
 	perDirect(t, x.fixture, float64(x.maker.User.UserID), "execute")
