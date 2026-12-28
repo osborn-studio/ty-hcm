@@ -108,13 +108,18 @@ func classifyReadScope(link SecretLink, uses []*ent.HcmPerRetention, file *ent.H
 	case "ID", "CARD", "READING":
 		scope.Certificate = true
 	case "ASSET":
-		// 资料更正证明按单一工作用途独立核期，不能混作证卡。
-		if file != nil && file.Category == "PROOF" {
-			return scope, len(uses) == 1 && profileProofScope(uses[0].ScopeKey)
-		}
-		scope.Certificate = certificateAsset(file)
-		scope.Mixed = scope.Mixed || len(uses) > 1
+		return classifyAssetScope(uses, file, scope)
 	}
+	return scope, len(uses) > 0 && scope.Certificate
+}
+
+// classifyAssetScope 更正证明只允许独立工作用途，证卡仍按原有混件规则核期。
+func classifyAssetScope(uses []*ent.HcmPerRetention, file *ent.HcmPerAsset, scope per.PurgeScope) (per.PurgeScope, bool) {
+	if file != nil && file.Category == "PROOF" {
+		return scope, len(uses) == 1 && profileProofScope(uses[0].ScopeKey)
+	}
+	scope.Certificate = certificateAsset(file)
+	scope.Mixed = scope.Mixed || len(uses) > 1
 	return scope, len(uses) > 0 && scope.Certificate
 }
 
