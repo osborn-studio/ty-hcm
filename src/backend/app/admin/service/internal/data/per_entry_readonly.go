@@ -21,8 +21,17 @@ func liveEntryForm(ctx context.Context, tx *ent.Tx, k reviewDocket, at time.Time
 		return form, err
 	}
 	now := ProfileWorkQuery{Tenant: k.row.TenantID, Person: root, At: at}
+	return k.reconcileForm(ctx, tx, form, now)
+}
+
+// reconcileForm 以主库当前有效工作决定重采或重认。
+func (k reviewDocket) reconcileForm(ctx context.Context, tx *ent.Tx, form EntryForm, now ProfileWorkQuery) (EntryForm, error) {
 	uses, err := LockProfileWorks(ctx, tx, now)
-	if err != nil || len(uses) == 0 {
+	if err != nil {
+		return EntryForm{}, err
+	}
+	if len(uses) == 0 {
+		err = k.endShared(ctx, tx, &form, now.At)
 		return form, err
 	}
 	// 先收回实际在用资料的改写资格，核准现值发生变化再准备本人重认。

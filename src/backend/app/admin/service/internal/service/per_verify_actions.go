@@ -150,20 +150,14 @@ func (p *entryVerifyPort) witness(ctx context.Context, tx *ent.Tx, q *api.EntryW
 
 // witnessProofs 逐项核对本版代次与真实展示记录，证件、银行卡和手机分别取依据。
 func (p *entryVerifyPort) witnessProofs(ctx context.Context, tx *ent.Tx, scope ProxyScope, items map[string]*api.EntryWitnessItem) (map[string]int64, error) {
-	if err := p.work.WitnessIssue(); err != nil {
-		return nil, err
-	}
 	required := scope.Review.Items()
-	if len(items) != len(required) {
-		return nil, roles.ErrInvalid
+	if err := p.checkWitnessItems(scope.Review, items); err != nil {
+		return nil, err
 	}
 	out := make(map[string]int64, len(items))
 	// 每个必核项都必须提交当前代次与匹配的凭据。
 	for _, key := range required {
 		item := items[key]
-		if err := validateWitnessItem(item, key, scope.Review.generation(key)); err != nil {
-			return nil, err
-		}
 		if key == "phone" {
 			continue
 		}
@@ -214,4 +208,18 @@ func disputeCommand(parsed directory.VerifyTarget, q *api.EntryDisputeResolveReq
 		command.Kind, command.Action = "inPerson", "REOPEN"
 	}
 	return command
+}
+
+// checkWitnessItems 先核全项代次及现场异议，避免漏项时读取任何原件记录。
+func (p *entryVerifyPort) checkWitnessItems(review EntryVerification, items map[string]*api.EntryWitnessItem) error {
+	required := review.Items()
+	if len(items) != len(required) {
+		return roles.ErrInvalid
+	}
+	for _, key := range required {
+		if err := validateWitnessItem(items[key], key, review.generation(key)); err != nil {
+			return err
+		}
+	}
+	return p.work.WitnessIssue()
 }

@@ -213,9 +213,13 @@ func (v *SelfView) expected(f EntryFacts, key string, item data.FormReturn) bool
 
 // returnReasons 核验原因按原提交顺序合并，不附加审批意见或未退回项。
 func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, bool) {
+	if item.Recollect && f.Form.CanEdit(key) {
+		return "在职范围已变化，请重新填写资料并重拍证件和银行卡", true
+	}
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0
 	}
+	// 经办人实际退回继续逐条读取密封说明。
 	reasons := make([]string, 0, 1+len(item.More))
 	for _, id := range append([]int64{item.Reason}, item.More...) {
 		text, ok := per.ProfileText(f.Reasons[id], 500)
