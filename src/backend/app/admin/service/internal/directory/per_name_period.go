@@ -18,9 +18,10 @@ import (
 // namePeriodScope 只对当前一对资料取主职段，已失效的旧段不能补权。
 type namePeriodScope struct {
 	*workSession
-	day    string                          // 当前账套日
-	jobs   map[int64]*ent.HcmPerEmployment // 候选的实际雇佣
-	fields perstore.FieldVersions          // 工作所属公司字段矩阵
+	reviewers map[int64]uint32                // 仅名单采用按各候选的签署成员核查过去期间
+	day       string                          // 当前账套日
+	jobs      map[int64]*ent.HcmPerEmployment // 候选的实际雇佣
+	fields    perstore.FieldVersions          // 工作所属公司字段矩阵
 }
 
 // namePeriods 详情与落意见共用，冻结组保留原样，另附本次授权结果。
@@ -155,18 +156,23 @@ func nameEnd(a, b string) string {
 func (n namePeriodScope) past(c *perstore.Candidate, row *ent.HcmPerSegment, v perstore.NamePeriod) {
 	company := n.jobs[v.Work].EmployerKey
 	fields, ok := n.fields.Resolve(company, row.OrgID)
-	if !ok || n.me == nil {
+	me := n.me
+	// 名单只按冻结签署人取历史权限，其他来源沿用当前核对人。
+	if n.reviewers != nil {
+		me = n.team.Members[n.reviewers[c.ID]]
+	}
+	if !ok || me == nil {
 		return
 	}
 	items := personnelItems(n.team.Catalog)
-	for _, r := range n.me.Rows {
+	for _, r := range me.Rows {
 		if r.Kind != "STORE" || r.Key != fmt.Sprint(row.OrgID) || r.Group != "" && r.Group != row.PayGroup {
 			continue
 		}
 		p := pastNamePeriod(v, r.First, r.Last)
 
 		// 按交集首日复用名册原有许可，禁止跨条拼出字段授权。
-		q := policy.Request{Tenant: row.TenantID, Book: row.OriginBookID, Member: int64(n.me.MembershipID), At: n.Now, Date: p.From, Actor: n.me.Person}
+		q := policy.Request{Tenant: row.TenantID, Book: row.OriginBookID, Member: int64(me.MembershipID), At: n.Now, Date: p.From, Actor: me.Person}
 		read := personnelRead{q: q, cat: n.team.Catalog}
 		a, ok := read.rosterPermit(r, items[r.ItemID], "EXITED")
 		if p.From < p.Until && ok && rosterReader(a.Action) && a.limitFields(company, fields).allowed(q) && !slices.Contains(c.History, p) {

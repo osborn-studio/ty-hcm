@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"strconv"
 	"time"
 )
@@ -279,6 +280,41 @@ func (x *openingSession) approveOpening(ev OpeningEvidence) (string, error) {
 	return a.Approve(x.ctx, x.Tx, x.Actor)
 }
 
+// openingPeriods 同一组可由不同人逐位签署，按原签署人的现权批量复算。
+func (x *openingSession) openingPeriods(rows []perstore.Candidate, reviews []*ent.HcmPerReview) error {
+	var candidates []*perstore.Candidate
+	for i := range rows {
+		if rows[i].Photo == "NEVER" || rows[i].Photo == "PURGED" {
+			candidates = append(candidates, &rows[i])
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	// 当前采用人不能替代原同名核对人提供历史工作权限。
+	session := *x.workSession
+	a := x.Actor
+	key := scopeproof.Key{TenantID: a.TenantID, BookID: a.BookID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, At: x.Now}
+	team, err := scopeproof.TeamAt(x.ctx, x.Tx.Client(), key)
+	if err != nil {
+		return err
+	}
+	session.team = team
+	n := namePeriodScope{workSession: &session, day: x.access.q.Date, jobs: map[int64]*ent.HcmPerEmployment{}, reviewers: openingReviewers(reviews)}
+	return n.periods(candidates, x.lookup.Tenant)
+}
+
+// openingReviewers 只采信本代已签署核查行的实际成员。
+func openingReviewers(rows []*ent.HcmPerReview) map[int64]uint32 {
+	out := map[int64]uint32{}
+	for _, r := range rows {
+		if r.CheckMemberID != nil && r.CandidateID != nil {
+			out[*r.CandidateID] = uint32(*r.CheckMemberID)
+		}
+	}
+	return out
+}
+
 // openingNames 从 REVIEW 原单读取候选，并按逐人结论补齐回避与证明。
 func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
 	q := x.lookup
@@ -289,7 +325,7 @@ func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
 	// 采用前按原派发口径重核已下结论的同名核对人。
 	repo := x.vault
 	repo.Reviewers = DispatchOpeningNameReviewers
-	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now})
+	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now, Periods: x.openingPeriods})
 	if err != nil {
 		return err
 	}
