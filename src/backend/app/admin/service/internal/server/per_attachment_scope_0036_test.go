@@ -105,3 +105,43 @@ func denyAttachments36(t *testing.T, v *intake0035, reg, mat per.Original) {
 		require.NotContains(t, []string{"ENTRY_FORM", "OTHER"}, f.(object)["category"])
 	}
 }
+
+// TestPER0036AttachmentApproval 审批只看材料核验结果，核看证件后仍能批准。
+func TestPER0036AttachmentApproval(t *testing.T) {
+	v, reg, mat := materialIntake36(t)
+	verifyAllItems36(t, v)
+	verifyMaterialItem36(t, v, "registration", reg)
+	verifyMaterialItem36(t, v, "materials", mat)
+	clearOffer36(t, v)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	// 仅有审批任务时，经办和审批两个取件入口都不能返回附件。
+	t.Run("原件", func(t *testing.T) {
+		for _, file := range []per.Original{reg, mat} {
+			q := attachmentTarget36(v, file)
+			v.checker.call(t, verifyPath+"material/view", q, 403)
+			v.checker.call(t, verifyPath+"original/view", q, 403)
+		}
+	})
+	page := v.checker.call(t, verifyPath+"read", object{"caseId": sent["caseId"], "purpose": "APPROVAL"}, 200)
+	assertApprovalMaterials36(t, page)
+	showTaskFile36(t, v.checker, taskFile36(t, page, false), "original")
+	require.Equal(t, "APPROVED", approvalConfirm(t, v.checker, approvalAction(sent, "APPROVE"))["state"])
+}
+
+// assertApprovalMaterials36 不交付代次、人工说明、原件定位或核验时间等明细。
+func assertApprovalMaterials36(t *testing.T, page object) {
+	t.Helper()
+	require.Empty(t, page["values"])
+	require.Len(t, page["originals"], 1)
+	require.Equal(t, "ID_BOTH", page["originals"].([]any)[0].(object)["category"])
+	require.Len(t, page["items"], 2)
+	// 每项只展示已核验状态。
+	for i, key := range []string{"registration", "materials"} {
+		item := page["items"].([]any)[i].(object)
+		require.Equal(t, key, item["item"])
+		require.Equal(t, "PASSED", item["state"])
+		for _, hidden := range []string{"generation", "manual", "verdict", "explanation", "decidedAt"} {
+			require.Empty(t, item[hidden])
+		}
+	}
+}

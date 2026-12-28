@@ -11,15 +11,16 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
-	State    VerifyState       // 当版状态
-	Files    []per.Original    // 当前获准件
-	Values   map[string]string `json:"-"` // 已有字段值
-	Checked  map[string]int64  // 共用资料确认版
-	Disputed []string          // 有权处理的异议项
-	Reason   string            // 签署的代录事由类别
+	State               VerifyState       // 当版状态
+	Files               []per.Original    // 当前获准件
+	Values              map[string]string `json:"-"` // 已有字段值
+	Checked             map[string]int64  // 共用资料确认版
+	Disputed            []string          // 有权处理的异议项
+	Reason              string            // 签署的代录事由类别
+	VerifiedAttachments []string          // 本次审批可见的已核验附件项目
 }
 
-// ApprovalPage 按实际待办核实当前池和审批人，不带出银行卡、核验结果或未授权明文。
+// ApprovalPage 按实际待办核实当前池和审批人，仅给出证件和已核验附件状态。
 func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReviewPage, error) {
 	var page EntryReviewPage
 	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
@@ -42,10 +43,13 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 	return page, err
 }
 
-// approvalNotice 审批只给出签署时的原因类别及确认状态。
+// approvalNotice 审批只给出材料通过状态、签署时的原因类别及确认状态。
 func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
 	d := t.pool.docket
 	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
+	if err := p.approvalAttachments(t); err != nil {
+		return err
+	}
 	if d.FillMode != "PROXY" {
 		return nil
 	}
@@ -166,4 +170,27 @@ func (x *VerifyWork) pageFiles(purpose string) []per.Original {
 		}
 	}
 	return out
+}
+
+// approvalAttachments 在实际审批资格内按本店资料设置裁剪结果，不要求审批人有原件查阅权。
+func (p *EntryReviewPage) approvalAttachments(t *approvalTicket) error {
+	d := t.pool.docket
+	keys, err := data.VerifiedAttachments(t.ctx, t.Tx, d)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, []string{d.CompanyKey})
+	if err != nil {
+		return err
+	}
+	// 审批列关闭核验结果或材料项时只隐藏提示，不改变批准条件。
+	fields, ok := versions.Resolve(d.CompanyKey, d.OrgID)
+	if ok && fields.Matrix.Allows("approvalView", "verification", false) {
+		for _, key := range keys {
+			if fields.Matrix.Allows("approvalView", key, false) {
+				p.VerifiedAttachments = append(p.VerifiedAttachments, key)
+			}
+		}
+	}
+	return nil
 }

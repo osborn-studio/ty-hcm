@@ -113,7 +113,7 @@ func (s *Platform) reviewStore(w *directory.VerifyWork, purpose string) data.Sec
 	return s.Materials(w.Doc.TenantID)
 }
 
-// approvalPage 只从当前独立审批任务取得必看件，不返回经办核验和填写内容。
+// approvalPage 只从当前独立审批任务取得必看件和已核验项目，不返回核验明细和填写内容。
 func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.EntryVerificationView, error) {
 	access, err := approvalOriginals(w)
 	if err != nil {
@@ -125,6 +125,10 @@ func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.Ent
 	}
 	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode,
 		Confirmation: confirmationLabel(page.State), ProxyReason: page.Reason}
+	// 附件只显示已核验，不返回原件、代次、人员或核验依据。
+	for _, key := range page.VerifiedAttachments {
+		v.Items = append(v.Items, &api.EntryVerifyItemView{Item: key, State: "PASSED"})
+	}
 	return withOriginals(v, page), nil
 }
 

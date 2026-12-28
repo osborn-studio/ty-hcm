@@ -408,3 +408,34 @@ func (b *originalBatch) attachMaterials(doc *ent.HcmPerDocket) {
 	}
 	b.sets[doc.RevisionID] = set
 }
+
+// VerifiedAttachments 只提取本修订已通过的两类原件项目，沿用送审时的代次、经办和来源核对。
+func VerifiedAttachments(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket) ([]string, error) {
+	var keys []string
+	for _, key := range []string{"registration", "materials"} {
+		if _, ok := EntryFieldOriginal(doc, key); ok {
+			keys = append(keys, key)
+		}
+	}
+	// 普通入职单不增加核验记录查询。
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(doc.TenantID), r.BookID(doc.BookID),
+		r.RevisionID(doc.RevisionID), r.Kind("FIELD"), r.ObjectKeyIn(keys...), r.State("PASSED")).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return verifiedAttachmentKeys(doc, keys, rows), nil
+}
+
+// verifiedAttachmentKeys 旧代和前任经办结论不用于当前审批，也不从附件有无推断已核验。
+func verifiedAttachmentKeys(doc *ent.HcmPerDocket, keys []string, rows []*ent.HcmPerReview) []string {
+	var form EntryForm
+	if json.Unmarshal(doc.Form, &form.Content) != nil || form.Content.Revision != doc.RevisionID {
+		return nil
+	}
+	rows = slices.DeleteFunc(rows, func(row *ent.HcmPerReview) bool { return !CurrentEntryReviewer(doc, row) })
+	// 按登记表、其他材料的稳定顺序输出，不带出核验依据。
+	return slices.DeleteFunc(keys, func(key string) bool { return !itemRowChecked(doc, rows, key, form) })
+}

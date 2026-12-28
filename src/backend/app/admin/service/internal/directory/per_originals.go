@@ -107,11 +107,11 @@ func (a OriginalAccess) materialTicket(ctx context.Context, tx *ent.Tx, id int64
 }
 
 // ApprovalRoute 只从当前登录人的待办任务和不关闭的池行重建核看定位。
-// 页面只提交原单，任务、步骤、代次和池行都由服务端决定。
-func (a OriginalAccess) ApprovalRoute(ctx context.Context, id int64) (per.ViewRoute, error) {
+// 页面只提交单号、件号和版次，任务、步骤、代次和池行都由服务端决定。
+func (a OriginalAccess) ApprovalRoute(ctx context.Context, id, asset, edition int64) (per.ViewRoute, error) {
 	var out per.ViewRoute
 	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
-		route, err := x.approvalViewRoute(id)
+		route, err := x.approvalViewRoute(id, asset, edition)
 		out = route
 		return err
 	})
@@ -122,12 +122,27 @@ func (a OriginalAccess) ApprovalRoute(ctx context.Context, id int64) (per.ViewRo
 }
 
 // approvalViewRoute 核看只认本店入职单和当前登录人的未关闭池行。
-func (x *workSession) approvalViewRoute(id int64) (per.ViewRoute, error) {
+func (x *workSession) approvalViewRoute(id, asset, edition int64) (per.ViewRoute, error) {
 	rows, err := x.approvalTickets(id)
 	if err != nil || len(rows) != 1 {
 		return per.ViewRoute{}, ErrForbidden
 	}
-	return rows[0].approvalOriginalRoute()
+	t := rows[0]
+	route, err := t.approvalOriginalRoute()
+	if err != nil {
+		return per.ViewRoute{}, err
+	}
+	// 不属于本修订审批证件清单的原件统一拒绝，仓储仍锁内重验整套。
+	set, err := data.DocketOriginals(t.pool.docket)
+	if err != nil {
+		return per.ViewRoute{}, err
+	}
+	for _, f := range set.Files {
+		if f.ID == asset && f.Edition == edition {
+			return route, nil
+		}
+	}
+	return per.ViewRoute{}, ErrForbidden
 }
 
 // approvalOriginalRoute 原件清单与单件查看共用当前修订和开放池定位。

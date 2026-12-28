@@ -254,7 +254,7 @@ func (s *Platform) ViewApprovalOriginal(ctx context.Context, q *api.ApprovalOrig
 			return nil, err
 		}
 		// 审批原件沿用同一套当前任务定位和三段记录。
-		route, err := a.ApprovalRoute(ctx, m.Case)
+		route, err := a.ApprovalRoute(ctx, m.Case, m.Asset, m.Edition)
 		if err != nil {
 			return nil, err
 		}
@@ -274,7 +274,7 @@ func (s *Platform) AckApprovalOriginal(ctx context.Context, q *api.ApprovalOrigi
 		if err != nil {
 			return nil, err
 		}
-		route, err := a.ApprovalRoute(ctx, m.Case)
+		route, err := a.ApprovalRoute(ctx, m.Case, m.Asset, m.Edition)
 		if err != nil {
 			return nil, err
 		}
