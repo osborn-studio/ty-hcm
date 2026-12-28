@@ -164,6 +164,12 @@ func (w *RecognitionWorker) runJob(ctx context.Context, j per.PhotoRequest) erro
 	}
 	repo := data.BackgroundRecognition(store, w.Config.version(), w.Lease, w.guard)
 	_, err = w.service(repo).Run(ctx, j)
+	if err != nil {
+		// 执行期间撤钥也按密钥不齐报警，不能耗尽普通失败重试。
+		if _, current := w.materials(j); errors.Is(current, errRecognitionMaterials) {
+			return current
+		}
+	}
 	return err
 }
 

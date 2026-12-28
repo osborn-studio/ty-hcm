@@ -4,11 +4,13 @@ package server_test
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/service"
@@ -117,6 +119,30 @@ func TestPER0022BackgroundMaterialsRepoGate(t *testing.T) {
 	raw, err = g.full.Photo(g.ctx, g.lease)
 	ensure(t, err)
 	clear(raw)
+	require.Equal(t, 1, g.v.db.Client.HcmPerViewLog.Query().CountX(g.ctx))
+}
+
+// TestPER0022BackgroundMaterialsFinishGate 取图后缺钥必须在比对原值和回写之前停止。
+func TestPER0022BackgroundMaterialsFinishGate(t *testing.T) {
+	g := repoGate22(t)
+	// 完整取图后只监听比对密文读取。
+	raw, err := g.full.Photo(g.ctx, g.lease)
+	ensure(t, err)
+	clear(raw)
+	var comparisons atomic.Int32
+	g.v.db.Client.HcmPerSecret.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			comparisons.Add(1)
+			return next.Query(ctx, q)
+		})
+	}))
+	// 缺结果用途时不得进入比对，租约保持处理中。
+	_, err = g.partial.Finish(g.ctx, g.lease, per.Observation{Text: "合成姓名"})
+	require.Error(t, err)
+	require.Zero(t, comparisons.Load(), "缺识别结果用途仍读取比对密文")
+	row := g.v.db.Client.HcmPerRecognition.GetX(g.ctx, g.lease.ID)
+	require.Equal(t, "PROCESSING", row.State)
+	require.Nil(t, row.ResultSecretID)
 	require.Equal(t, 1, g.v.db.Client.HcmPerViewLog.Query().CountX(g.ctx))
 }
 
