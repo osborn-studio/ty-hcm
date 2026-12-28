@@ -239,16 +239,3 @@ func (t *approvalTicket) profileRedispatchAllowed() bool {
 	}
 	return false
 }
-
-// reissueProfileNames 全组受阻才可按本稿当前资料重新派发，禁止部分重置已核结论。
-func (t *approvalTicket) reissueProfileNames(d *ent.HcmPerDocket, rows []*ent.HcmPerReview, command int64) error {
-	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), at: t.Now}
-	active, err := in.active(d)
-	if err != nil {
-		return err
-	}
-	if len(active) != len(rows) || len(rows) == 0 || in.store.Keys == nil {
-		return ErrConflict
-	}
-	return in.replaceProfileNames(d, active, command)
-}
