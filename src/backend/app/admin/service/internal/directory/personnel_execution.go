@@ -165,7 +165,7 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 		return nil, err
 	}
 	if !t.entryOperator(q.Action) {
-		return t.terminalReplay(q, req, write)
+		return t.deniedEntry(q, req, write)
 	}
 	if write {
 		// 该原命令必须确由当前身份提交。
@@ -181,6 +181,14 @@ func (t *entryExecution) entryCommand(q *api.PersonnelApprovalAction, write bool
 		}
 	}
 	return t.changeEntry(q, req, write)
+}
+
+// deniedEntry 目标段系统错误优先于无权或终态回读，其他执行拒绝口径不变。
+func (t *entryExecution) deniedEntry(q *api.PersonnelApprovalAction, req flow.Request, write bool) (*api.PersonnelApprovalReceipt, error) {
+	if t.endErr != nil {
+		return nil, t.endErr
+	}
+	return t.terminalReplay(q, req, write)
 }
 
 // changeEntry 任一版本变更，必须重新核实。

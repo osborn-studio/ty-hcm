@@ -242,6 +242,9 @@ func (t *approvalTicket) newApproval(q *api.PersonnelApprovalAction, req flow.Re
 		return nil, ErrConflict
 	}
 	if !t.canAct(q.Action) {
+		if t.endErr != nil {
+			return nil, t.endErr
+		}
 		return nil, ErrForbidden
 	}
 	// 办理后步骤会前移，先记下本次操作的原始用途。
@@ -289,6 +292,9 @@ func (t *approvalTicket) replayed(q *api.PersonnelApprovalAction) (*api.Personne
 	}
 	if t.canAct(q.Action) {
 		return t.receipt(), nil
+	}
+	if t.endErr != nil {
+		return nil, t.endErr
 	}
 	return nil, ErrForbidden
 }

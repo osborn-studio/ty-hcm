@@ -49,6 +49,7 @@ type approvalTicket struct {
 	owners         *caseOwners             // 同根历代经办及现时办理身份。
 	receiving      *api.PersonnelDraftData // 接收确认的限定回执，原号回查也不能展示整份异动。
 	endSite        *endStoreSite           // 提前结束由服务端按目标段反查的接收门店与目录对象。
+	endErr         error                   // 提前结束目标段预检的系统错误，不得伪装成无权。
 }
 
 // approvalTickets 仅读当前修订，工作台和具体办理复用同一选账限定。
