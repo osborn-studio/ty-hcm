@@ -41,10 +41,9 @@ func (f *trial56) day55(day int, prior *ent.HcmPerFollowup) *ent.HcmPerFollowup 
 // TestPER0055HoldFacts 到期后一般读永远停止，仅原持权责任人能够从原事项核看。
 func TestPER0055HoldFacts(t *testing.T) {
 	f := overdue55(t)
-	now := time.Now()
 	id := f.repo.Store.DB.HcmPerRetention.Query().OnlyIDX(f.ctx)
 	old := f.day55(24, nil)
-	f.decision55(t, now, PurgePending)
+	f.decision55(t, time.Now(), PurgePending)
 	h := f.hold(id, old.ID)
 	f.expectHeld55(t, old.ID, true)
 	// 第一日结清，更正后新版本仍未结；第二日独立。
@@ -55,6 +54,8 @@ func TestPER0055HoldFacts(t *testing.T) {
 	open := f.hold(id, second.ID)
 	f.checkHolds55(t, old, next)
 	f.close55(t, second, open)
+	f.expectHeld55(t, next.ID, true)
+	f.expectHeld55(t, second.ID, false)
 	f.decision55(t, time.Now(), PurgePending)
 	f.close55(t, next, changed)
 	f.decision55(t, time.Now(), PurgeExpired)
@@ -76,13 +77,21 @@ func (f *trial56) close55(t *testing.T, item *ent.HcmPerFollowup, h *ent.HcmPerH
 	f.register55(tx, item)
 	actor := FollowupActor{Member: q.Member, Binding: q.Binding, Key: q.Actor, Command: cmd.ID}
 	at := time.Now().UTC()
-	_, err = CloseFollowup(f.ctx, tx, FollowupClose{Tenant: 1, Book: 2, Followup: item.ID, Actor: actor, Proof: q.Proof, Edition: item.Edition, Version: item.Version, At: at})
+	closed, err := CloseFollowup(f.ctx, tx, FollowupClose{Tenant: 1, Book: 2, Followup: item.ID, Actor: actor, Proof: q.Proof, Edition: item.Edition, Version: item.Version, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx.HcmPerHold.UpdateOneID(h.ID).SetEndedAt(at).ExecX(f.ctx)
+	assertRelease55(t, h, tx.HcmPerHold.GetX(f.ctx, h.ID), closed)
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// assertRelease55 办结和释放本项暂缓必须在同一事务生效。
+func assertRelease55(t *testing.T, h, ended *ent.HcmPerHold, closed *ent.HcmPerFollowup) {
+	t.Helper()
+	if ended.EndedAt == nil || closed.ClosedAt == nil || !ended.EndedAt.Equal(*closed.ClosedAt) || ended.Version != h.Version+1 {
+		t.Fatal("办结没有同步解除本项暂缓")
 	}
 }
 

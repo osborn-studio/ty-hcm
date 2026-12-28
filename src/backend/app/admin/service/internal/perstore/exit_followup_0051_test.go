@@ -104,6 +104,28 @@ func TestPER0051OwnerManual(t *testing.T) {
 	}
 }
 
+// TestPER0056VerifyManual 只接受无下游的离职七项，不能原样交回待核依据。
+func TestPER0056VerifyManual(t *testing.T) {
+	f, q := followup0051()
+	f.kind, f.status, f.proof, f.ref.period = "PAY", "VERIFY", "登记", "NONE"
+	q.expected, q.action, q.key, q.proof = f.ref, "CLOSE", "", "核结"
+	if d, err := f.decide(q); err != nil || d.action != "CLOSE" {
+		t.Fatalf("负责人核结被拒 %v", err)
+	}
+	// 除待核状态外，下游、来源类别和本次依据也必须同时符合。
+	for _, edit := range []func(*exitFollowup){
+		func(v *exitFollowup) { v.downstream = true },
+		func(v *exitFollowup) { v.kind = "ADJUST" },
+		func(v *exitFollowup) { v.proof = q.proof },
+	} {
+		next := f
+		edit(&next)
+		if _, err := next.decide(q); err == nil {
+			t.Fatal("下游在途、补差或旧依据不得代结")
+		}
+	}
+}
+
 // TestPER0051ProofRef 长交接证明使用交接侧已核的引用，不截为业务键。
 func TestPER0051ProofRef(t *testing.T) {
 	f, q := followup0051()
