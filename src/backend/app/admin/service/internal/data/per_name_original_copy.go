@@ -8,7 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
-	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -17,26 +17,23 @@ import (
 
 // nameCopyBatch 一次装载整组来源，避免逐候选查询数据库。
 type nameCopyBatch struct {
-	files   map[int64]per.Original
-	docs    map[int64]*ent.HcmPerDocket
-	applied map[int64]*ent.HcmPerDocket // 已核准的原名册
-	missing map[int64]string            // 逐人核实的缺件状态
-	assets  map[int64]*ent.HcmPerAsset
-	secrets map[int64]*ent.HcmPerSecret
-	uses    []*ent.HcmPerRetention
+	openings map[int64]nameOpening // 名单办成链
+	files    map[int64]per.Original
+	docs     map[int64]*ent.HcmPerDocket
+	applied  map[int64]*ent.HcmPerDocket // 已核准的原名册
+	missing  map[int64]string            // 逐人核实的缺件状态
+	assets   map[int64]*ent.HcmPerAsset
+	secrets  map[int64]*ent.HcmPerSecret
+	uses     []*ent.HcmPerRetention
 }
 
 // loadNameCopyBatch 只取候选已办成单中仍有效的证件原件。
 func loadNameCopyBatch(ctx context.Context, tx *ent.Tx, row *ent.HcmPerDocket, people []*ent.HcmPerPerson) (*nameCopyBatch, error) {
-	ids := make([]int64, 0, len(people))
-	for _, person := range people {
-		ids = append(ids, person.ID)
-	}
-	docs, err := tx.HcmPerDocket.Query().Where(d.TenantID(row.TenantID), d.KindIn("ENTRY", "REVIEW"), d.Stage("APPLIED"), d.PersonIDIn(ids...)).Order(ent.Asc(d.FieldRevisionID)).All(ctx)
+	docs, openings, err := nameArchives(ctx, tx, row.TenantID, people)
 	if err != nil {
 		return nil, err
 	}
-	b := &nameCopyBatch{files: map[int64]per.Original{}, docs: map[int64]*ent.HcmPerDocket{}, applied: map[int64]*ent.HcmPerDocket{}, missing: map[int64]string{}}
+	b := &nameCopyBatch{openings: openings, files: map[int64]per.Original{}, docs: map[int64]*ent.HcmPerDocket{}, applied: map[int64]*ent.HcmPerDocket{}, missing: map[int64]string{}}
 	b.selectFiles(docs)
 	if err = b.lockSources(ctx, tx, row.TenantID); err != nil {
 		return nil, err
