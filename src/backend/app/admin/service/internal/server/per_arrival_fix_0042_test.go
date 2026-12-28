@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -40,6 +42,24 @@ func TestPER0042ArrivalMessageSources(t *testing.T) {
 func TestPER0042ArrivalMessageBlocksClose(t *testing.T) {
 	x, a := approved0043(t)
 	day := a.before.BusinessDate.Format(time.DateOnly)
+	origin, blocked := a.pendingMessageBlocked43(t, day)
+	q := endRequest(blocked)
+	q["reason"] = "原经办绑定结束，核实消息后终止"
+	a.checker.call(t, approvalPath+"preview", q, 409)
+	// 核实消息失效后，独立终止按真实未到办理。
+	a.verifyAs42(t, a.checker, verify42Case{fmt.Sprint(origin.ID), "INVALID", "门店核实消息所述本人未到", 200})
+	a.checkVerifyFact42(t, origin)
+	blocked["version"] = fmt.Sprint(a.currentVersion42(t))
+	x.closed0043(t, a, q)
+	require.Equal(t, "ABSENT", x.stopProof0043(t, a)["state"])
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	require.Equal(t, 1, db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("MESSAGE")).CountX(ctx))
+	require.Equal(t, 1, db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("INVALID")).CountX(ctx))
+}
+
+// pendingMessageBlocked43 登记未核消息后未入职预览被拒，再以原绑定结束登记受阻并保留独立终止许可。
+func (a *registeredExecution) pendingMessageBlocked43(t *testing.T, day string) (*ent.HcmPerArrival, object) {
+	t.Helper()
 	msg := a.arrival42(t, "message", a.messageBody42(day, "79"), 200)
 	require.Equal(t, "MESSAGE", msg["state"])
 	require.Empty(t, msg["actualDay"])
@@ -48,17 +68,27 @@ func TestPER0042ArrivalMessageBlocksClose(t *testing.T) {
 	noShow := cancel0017(a.ready, "NO_SHOW")
 	noShow["reason"] = "联系本人核实未到"
 	a.officer.call(t, approvalPath+"preview", noShow, 409)
-	blocked := a.blockArrivalMessage43(t)
-	q := endRequest(blocked)
-	q["reason"] = "原经办绑定结束，核实消息后终止"
-	a.checker.call(t, approvalPath+"preview", q, 409)
-	// 核实消息失效后，独立终止按真实未到办理。
-	a.verifyAs42(t, a.checker, verify42Case{msg["arrivalId"].(string), "INVALID", "门店核实消息所述本人未到", 200})
-	blocked["version"] = fmt.Sprint(a.currentVersion42(t))
-	x.closed0043(t, a, q)
-	require.Equal(t, "ABSENT", x.stopProof0043(t, a)["state"])
-	require.Equal(t, 1, x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("MESSAGE")).CountX(x.ctx))
-	require.Equal(t, 1, x.db.Client.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("INVALID")).CountX(x.ctx))
+	return a.arrivalRow42(t, msg), a.blockArrivalMessage43(t)
+}
+
+// TestPER0042ArrivalMessageBlocksNoShowWrite 预览通过后才登记的消息仍阻断未入职写入，旧预览凭据不能绕过核实。
+func TestPER0042ArrivalMessageBlocksNoShowWrite(t *testing.T) {
+	a, q := waiting43(t, "PENDING")
+	// 消息登记前可以取得未入职的预览凭据。
+	preview := a.officer.call(t, approvalPath+"preview", q, 200)
+	day := a.before.BusinessDate.Format(time.DateOnly)
+	a.enableArrival42(t)
+	msg := a.arrival42(t, "message", a.messageBody42(day, "90"), 200)
+	require.Equal(t, "MESSAGE", msg["state"])
+	// 消息登记后用旧凭据写入未入职必须拒绝，重新预览也不放行。
+	q["proof"], q["requestId"] = preview["proof"], rand.Text()
+	a.officer.call(t, approvalPath+"change", q, 409)
+	delete(q, "proof")
+	delete(q, "requestId")
+	a.officer.call(t, approvalPath+"preview", q, 409)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	require.Zero(t, db.HcmPerArrival.Query().Where(hcmperarrival.Kind("NO_SHOW")).CountX(ctx))
+	require.Zero(t, db.HcmPerDecision.Query().Where(hcmperdecision.RevisionID(a.docket.RevisionID)).CountX(ctx))
 }
 
 // TestPER0042ArrivalReportInspectVerifiesMessage 已有正式报到加亲自查验时，该查验即核实消息，独立终止不再被消息阻断。
@@ -105,6 +135,58 @@ func TestPER0042ArrivalVerifyGuards(t *testing.T) {
 	a.verify42(t, verify42Case{id, "INVALID", "", 400})
 	a.verify42(t, verify42Case{id, "INVALID", "核实未到", 200})
 	a.verify42(t, verify42Case{id, "VERIFY", "重复核实", 409})
+}
+
+// checkVerifyFact42 失效结论是追加的一行，指向原消息并沿用同一报到键，原消息行不被改写。
+func (a *registeredExecution) checkVerifyFact42(t *testing.T, origin *ent.HcmPerArrival) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 原消息行保持登记时的引用、登记人和时刻。
+	kept := db.HcmPerArrival.GetX(ctx, origin.ID)
+	require.Equal(t, origin.ProofRef, kept.ProofRef)
+	require.Equal(t, origin.ActorKey, kept.ActorKey)
+	require.Equal(t, origin.CreatedAt, kept.CreatedAt)
+	require.Nil(t, kept.ActualDay)
+	// 失效结论是另一行，指向原消息且不早于消息登记。
+	resolved := db.HcmPerArrival.Query().Where(hcmperarrival.CaseID(a.docket.CaseID), hcmperarrival.Kind("INVALID")).OnlyX(ctx)
+	require.NotEqual(t, kept.ID, resolved.ID)
+	require.Equal(t, kept.ID, *resolved.PriorID)
+	require.Equal(t, kept.EpisodeKey, resolved.EpisodeKey)
+	require.Nil(t, resolved.ActualDay)
+	require.False(t, resolved.CreatedAt.Before(kept.CreatedAt))
+	a.checkVerifyBasis42(t, kept, resolved)
+}
+
+// checkVerifyBasis42 核实人由本行登记人与核实命令共同留痕，依据按该命令密封保存。
+func (a *registeredExecution) checkVerifyBasis42(t *testing.T, origin, resolved *ent.HcmPerArrival) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	// 核实人是登记消息以外的另一身份，事实行与核实命令各自留痕。
+	require.NotEmpty(t, resolved.ActorKey)
+	require.NotEqual(t, origin.ActorKey, resolved.ActorKey)
+	require.NotZero(t, resolved.MemberID)
+	command := db.HcmCommand.GetX(ctx, resolved.CommandID)
+	require.Equal(t, resolved.TenantID, command.TenantID)
+	basis := db.HcmPerSecret.GetX(ctx, *resolved.ReasonRef)
+	require.Equal(t, "DECISION_REASON", basis.Item)
+	require.Equal(t, resolved.CommandID, *basis.CommandID)
+	require.NotNil(t, basis.Cipher)
+	a.checkVerifyReply42(t, resolved)
+}
+
+// checkVerifyReply42 有核实权的身份回读到失效结果、核实人和时刻，原消息事实保持原样。
+func (a *registeredExecution) checkVerifyReply42(t *testing.T, resolved *ent.HcmPerArrival) {
+	t.Helper()
+	detail := a.checker.call(t, arrivalPath42+"detail", object{"caseId": fmt.Sprint(a.docket.CaseID)}, 200)
+	facts := map[string]object{}
+	for _, raw := range detail["facts"].([]any) {
+		fact := raw.(map[string]any)
+		facts[fact["kind"].(string)] = fact
+	}
+	require.Equal(t, "INVALID", facts["INVALID"]["result"])
+	require.Equal(t, resolved.ActorKey, facts["INVALID"]["actor"])
+	require.Equal(t, resolved.CreatedAt.UTC().Format(time.RFC3339Nano), facts["INVALID"]["recordedAt"])
+	require.Empty(t, facts["MESSAGE"]["actualDay"])
 }
 
 // checkMessageRows42 核对库内多条消息均无实际日、无人员号额和跟进。
