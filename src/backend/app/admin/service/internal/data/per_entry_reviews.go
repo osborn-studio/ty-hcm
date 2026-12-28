@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -44,29 +47,55 @@ func (q EntryReviews) Require(ctx context.Context, tx *ent.Tx) error {
 
 // decisions 本轮材料对应的修订只查一次，旧代和旧依据由每份原单分别核对。
 func (q EntryReviews) decisions(ctx context.Context, tx *ent.Tx, docs []*ent.HcmPerDocket) error {
-	var ids []int64
-	selected := map[int64]*ent.HcmPerDocket{}
-	for _, doc := range docs {
-		if doc.Stage != "ARRIVAL" {
-			ids = append(ids, doc.RevisionID)
-			selected[doc.RevisionID] = doc
-		}
-	}
-	if len(ids) == 0 {
+	selected := q.pending(docs)
+	if len(selected) == 0 {
 		return nil
 	}
 	// 识别读数本身不能充当已签署的人工结论。
-	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionIDIn(ids...), r.Kind("FIELD"),
-		r.DecidedAtNotNil(), r.VerdictNotNil()).All(ctx)
+	rows, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionIDIn(slices.Collect(maps.Keys(selected))...),
+		r.Kind("FIELD"), r.DecidedAtNotNil(), r.VerdictNotNil()).All(ctx)
 	if err != nil {
 		return err
 	}
-	q.apply(selected, rows)
+	// 原单记录的经办绑定必须仍未结束，换绑后的旧绑定不再承载现行结论。
+	open, err := q.openBindings(ctx, tx, selected)
+	if err != nil {
+		return err
+	}
+	q.apply(selected, rows, open)
 	return q.currentCards(ctx, tx, selected)
 }
 
+// pending 待到岗阶段已批准，接手不重开核验；其余原单按修订号选中。
+func (q EntryReviews) pending(docs []*ent.HcmPerDocket) map[int64]*ent.HcmPerDocket {
+	selected := map[int64]*ent.HcmPerDocket{}
+	for _, doc := range docs {
+		if doc.Stage != "ARRIVAL" {
+			selected[doc.RevisionID] = doc
+		}
+	}
+	return selected
+}
+
+// openBindings 原单记录的经办绑定须仍未结束；唯一索引保证它就是该账号当前唯一有效段。
+func (q EntryReviews) openBindings(ctx context.Context, tx *ent.Tx, docs map[int64]*ent.HcmPerDocket) (map[int64]bool, error) {
+	var ids []int64
+	for _, doc := range docs {
+		ids = append(ids, doc.OwnerBindingID)
+	}
+	rows, err := tx.HcmPersonBinding.Query().Where(b.IDIn(ids...), b.EndedAtIsNil()).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		open[row.ID] = true
+	}
+	return open, nil
+}
+
 // apply 资料齐套与资料核实必须同属原修订，照片或入职日换版须重新核实。
-func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPerReview) {
+func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPerReview, open map[int64]bool) {
 	byID := map[int64][]*ent.HcmPerReview{}
 	for _, row := range rows {
 		if _, ok := byID[row.RevisionID]; !ok {
@@ -80,13 +109,13 @@ func (q EntryReviews) apply(docs map[int64]*ent.HcmPerDocket, rows []*ent.HcmPer
 		// 没有逐项填写的旧单沿用原件核看，有照片核验记录时仍须核经办。
 		if !needsEntryReview(doc) {
 			if history, ok := byID[id]; ok {
-				q.Complete[id] = legacyPhotos(doc, history)
+				q.Complete[id] = open[doc.OwnerBindingID] && legacyPhotos(doc, history)
 			}
 			delete(docs, id)
 			continue
 		}
-		// 有逐项填写的原单始终核对完整项目。
-		q.Complete[id] = q.reviewedModern(doc, byID[id])
+		// 有逐项填写的原单始终核对完整项目，原单记录的经办绑定须仍是现行绑定。
+		q.Complete[id] = open[doc.OwnerBindingID] && q.reviewedModern(doc, byID[id])
 	}
 }
 
