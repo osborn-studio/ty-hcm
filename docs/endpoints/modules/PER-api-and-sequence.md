@@ -346,3 +346,6 @@
 
 - `PAUSE` 由本单当前经办且仍有门店入职权的 HR 或有用户管理写权者提交 `reason`（非空、无控制符、至多 500 字）。返回 `PAUSED` 和 `receipt`。仅停本单独用且无在职工作的专号，立即禁登、升代并撤未用激活票。原单与绑定留待核实。
 - 登录失效返回 401，参数不合法 400，无权 403，重复提交、办理版本变化或归属冲突 409。不得重放上一次写入。
+- `READ` 仅发送 action 和 caseId。回执提供当前 revisionId、version、receipt 和 message。可独立核实的用户管理员还可查看在办专号、结论与密封依据，查阅另记日志。
+- `CHECK` 由有用户管理写权且已绑定的 A 提交 reason 作为核对依据。确定结论需明确传 documentChecked、historyChecked、ownershipChecked 均为 true。归属不清或并非同一人时传 conclusion 为 UNRESOLVED，保持暂停，补证后再核。确认未误开传 RESTORE，进入 CHECKED。
+- `REVIEW` 由另一位同权管理人 B 提交与上一步相同的确定结论并分别确认上述三项，不传 reason。按自然人回避本人和历任经办，复验 A 的绑定、代次和权限。无合格第二人继续暂停。RESTORED 只恢复原入职用途，已激活者重新登录，未激活者必须另领新票。无关字段与零值按协议省略。

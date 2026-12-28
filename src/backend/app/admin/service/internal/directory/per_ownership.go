@@ -27,11 +27,14 @@ var ErrOwnershipChanged = errors.New("本单已处理、账号归属不明或办
 
 // ownershipReceipt 事件仅保存不可逆摘要和受控引用，不保存证件和说明正文。
 type ownershipReceipt struct {
-	State   string // 办理状态
-	Access  int64  // 暂停的入口
-	Version int64  // 入口版本
-	Epoch   int64  // 暂停后的代次
-	Secret  int64  // 密封说明
+	Checker    ownershipChecker // 核对时的身份
+	Basis      string           // 两方锁内快照
+	Conclusion string           // 用户管理结论
+	State      string           // 办理状态
+	Access     int64            // 暂停的入口
+	Version    int64            // 入口版本
+	Epoch      int64            // 暂停后的代次
+	Secret     int64            // 密封说明
 }
 
 // ownershipWork 不跨事务复用身份或上次回执。
@@ -124,8 +127,11 @@ func (v *ownershipWork) handle() (*api.EntryOwnershipReply, error) {
 		return nil, err
 	}
 	q, d := v.input, v.doc
-	if q.Action != "PAUSE" || !validKey(q.RequestId) || !ownershipNote(q.Reason) || q.Conclusion != "" || q.OriginalUserId != 0 || q.DocumentChecked || q.HistoryChecked || q.OwnershipChecked {
+	if !validOwnership(q) {
 		return nil, ErrInvalid
+	}
+	if q.Action == "READ" {
+		return v.read()
 	}
 	if q.Previous != fmt.Sprint(v.last) || q.RevisionId != fmt.Sprint(d.RevisionID) || q.Version != fmt.Sprint(d.Version) {
 		return nil, ErrOwnershipChanged
@@ -210,6 +216,9 @@ func (v *ownershipWork) write() (*api.EntryOwnershipReply, error) {
 
 // apply 暂停不算身份核对，原单和绑定保持原状。
 func (v *ownershipWork) apply(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, error) {
+	if v.input.Action != "PAUSE" {
+		return v.checkOrReview(cmd)
+	}
 	if v.last != 0 && v.proof.State != "RESTORED" {
 		return nil, ErrOwnershipChanged
 	}
@@ -229,8 +238,7 @@ func (v *ownershipWork) expiry(command int64) data.EntryExpiry {
 
 // finish 核对说明独立密封，事件只登记引用和版本。
 func (v *ownershipWork) finish(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, error) {
-	d := v.doc
-	u := data.SecretUse{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID, Company: d.CompanyKey, Subject: d.SubjectKey, Command: cmd.ID, Scope: fmt.Sprintf("ownership:%d", cmd.ID)}
+	u := v.use(cmd.ID)
 	raw := []byte(v.input.Reason)
 	defer clear(raw)
 	ref, err := v.profileStore.Write(v.ctx, v.Tx, data.SecretWrite{Use: u, Item: "REASON", Plain: raw})
@@ -238,9 +246,16 @@ func (v *ownershipWork) finish(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, e
 		return nil, err
 	}
 	v.proof.Secret = ref.ID
-	_, err = v.log(cmd, cmd.ObjectKey, workLog{Revision: v.row.RevisionNo, Before: d.Version, After: d.Version, Receipt: v.proof})
+	return v.publishReceipt(cmd)
+}
+
+// publishReceipt 上一笔已受理命令号即下一步的前序凭据。
+func (v *ownershipWork) publishReceipt(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, error) {
+	d := v.doc
+	_, err := v.log(cmd, cmd.ObjectKey, workLog{Revision: v.row.RevisionNo, Before: d.Version, After: d.Version, Receipt: v.proof})
 	if err != nil {
 		return nil, err
 	}
-	return &api.EntryOwnershipReply{State: v.proof.State, Receipt: fmt.Sprint(cmd.ID), RevisionId: fmt.Sprint(d.RevisionID), Version: fmt.Sprint(d.Version), Message: "已暂停，请由用户管理核实归属。"}, nil
+	v.last = cmd.ID
+	return v.reply(), nil
 }
