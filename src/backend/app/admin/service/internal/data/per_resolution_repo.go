@@ -28,6 +28,7 @@ type ResolutionFacts struct {
 	Segments         []*ent.HcmPerSegment    // 全部任职段
 	Bindings         []*ent.HcmPersonBinding // 原账号和当前账号
 	Dockets          []*ent.HcmPerDocket     // 原单，按状态复核冲突
+	PendingReviews   map[int64]bool          `json:"-"` // 换卡修订是否仍有待办核对
 	Uses             []*ent.HcmPerStaffUse   // 历次工作号和公司主号
 	Owners           []*ent.HcmPerStaffOwner // 首次认领依据
 	Profiles         []*ent.HcmPerProfile    // 已封存的版本引用
