@@ -3225,6 +3225,8 @@ export type EntryReissueReply = {
 export type PersonnelRelationRequest = {
   effectiveOn: string | undefined;
   employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
   expectedVersion: string | undefined;
   objectId: string | undefined;
   occupy?: boolean;
@@ -3233,7 +3235,7 @@ export type PersonnelRelationRequest = {
   requestId: string | undefined;
 };
 
-// 在原工作办理转全职，沿用原试用安排与已占名额。
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
 export interface PersonnelRelation {
 }
 

@@ -1,4 +1,4 @@
-// 用工类型生效日切出原免占段的后半段，原岗位、部门、份额与工资组不变。
+// 用工类型生效日切出占免变化的后半段，原岗位、部门、份额与工资组不变。
 package directory
 
 import (
@@ -34,7 +34,7 @@ func (w *relationWork) continuePosts(log *changeBatch, parts []*transferPart) er
 // nextPost 不改派出任职的责任、工作地和工号，实占使用提交前确定的段号。
 func (w *relationWork) nextPost(r *ent.HcmPerSegment) *ent.HcmPerSegmentCreate {
 	return w.Tx.HcmPerSegment.Create().SetTenantID(w.q.Tenant).SetOriginBookID(w.q.Book).SetRevisionID(w.row.ID).SetEmploymentID(w.job.ID).
-		SetSegmentNo(w.continuation(r)).SetValidFrom(w.q.Day).SetNillableValidUntil(r.ValidUntil).SetKind(r.Kind).SetOrgID(r.OrgID).
+		SetSeatExempt(w.exemptRef(r) != nil).SetNillableExemptRef(w.exemptRef(r)).SetSegmentNo(w.continuation(r)).SetValidFrom(w.q.Day).SetNillableValidUntil(r.ValidUntil).SetKind(r.Kind).SetOrgID(r.OrgID).
 		SetNillableDepartmentID(r.DepartmentID).SetNillableSupervisorID(r.SupervisorID).SetWorksiteKey(r.WorksiteKey).SetSiteZone(r.SiteZone).
 		SetPositionKey(r.PositionKey).SetShareKey(r.ShareKey).SetFte(r.Fte).SetQuotaKey(r.QuotaKey).SetOccupancyKey(r.OccupancyKey).
 		SetPayGroup(r.PayGroup).SetPayorKey(r.PayorKey).SetCurrency(r.Currency).SetProofRef(w.revisionRef())

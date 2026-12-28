@@ -34,6 +34,14 @@ func (w *relationWork) positions() error {
 	if err = w.authority(); err != nil {
 		return err
 	}
+	return w.preparePosts(facts)
+}
+
+// preparePosts 先核本次选择，再逐岗复核原有占用和受控原因。
+func (w *relationWork) preparePosts(facts []*transferPart) error {
+	if err := w.selectExemptions(facts); err != nil {
+		return err
+	}
 	return w.collectPosts(facts)
 }
 
@@ -86,6 +94,9 @@ func (w *relationWork) collectPosts(facts []*transferPart) error {
 
 // exemptReasons 无免占时不读取受控原件。
 func (w *relationWork) exemptReasons(refs []int64) error {
+	if e := w.body.RelationExempt; e != nil {
+		refs = append([]int64{e.Ref}, refs...)
+	}
 	if len(refs) == 0 {
 		return nil
 	}
@@ -108,7 +119,8 @@ func (w *relationWork) addPost(p *transferPart) error {
 	w.needs = append(w.needs, n)
 	w.posts = append(w.posts, p)
 	n.Period = w.jobRange(r).Period
-	n.Labor, n.Exempt, n.Reason = false, false, ""
+	n.Labor = w.proof.Value == "LABOR"
+	n.Reason, n.Exempt = w.exemptions[r.SegmentNo]
 	w.order.Jobs = append(w.order.Jobs, data.SeatJob{Need: n, Company: w.job.EmployerKey, OrgID: r.OrgID, Position: r.PositionKey, Share: r.ShareKey, Occupancy: r.OccupancyKey})
 	return nil
 }
@@ -127,7 +139,7 @@ func (w *relationWork) originalNeed(p *transferPart, n *per.SeatNeed) error {
 	}
 	// 变更日前已生效的任职保留其原段，另给接续段安排稳定号码。
 	n.Labor, n.Exempt, n.Reason = true, true, fmt.Sprint(*r.ExemptRef)
-	if r.ValidFrom.Before(w.q.Day) {
+	if r.ValidFrom.Before(w.q.Day) && w.exemptRef(r) == nil {
 		n.Job = w.continuation(r)
 	}
 	return nil
