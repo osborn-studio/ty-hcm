@@ -42,22 +42,32 @@ func (x *workSession) readDateResult(id int64, request string) (*api.RescheduleR
 	if err != nil || cmd.ActionCode != "PER_RESCHEDULE" || cmd.ObjectKey != caseRef(id) {
 		return nil, ErrConflict
 	}
-	// 命令下的首次办理参与指向本次改期子修订。
+	rev, err := x.dateRevision(scope, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return x.dateResult(scope, rev)
+}
+
+// dateRevision 按受理命令定位首次参与，重放不使用当前在审子单。
+func (x *workSession) dateRevision(scope data.RescheduleScope, cmd *ent.HcmCommand) (*ent.HcmRevision, error) {
 	part, err := x.Tx.HcmPerInvolvement.Query().Where(hcmperinvolvement.TenantID(scope.Tenant), hcmperinvolvement.BookID(scope.Book),
-		hcmperinvolvement.CommandID(cmd.ID), hcmperinvolvement.RoleCode("HANDLER"), hcmperinvolvement.RootCaseID(id)).Only(x.ctx)
+		hcmperinvolvement.CommandID(cmd.ID), hcmperinvolvement.RoleCode("HANDLER"), hcmperinvolvement.RootCaseID(scope.Case)).Only(x.ctx)
 	if err != nil {
 		return nil, ErrConflict
 	}
-	return x.dateResult(scope, part.RevisionID)
-}
-
-// dateResult 原指令代次只从当前原单读取，关联单保留自己的审批结果。
-func (x *workSession) dateResult(scope data.RescheduleScope, revision int64) (*api.RescheduleReadReply, error) {
+	revision := part.RevisionID
 	// 子修订只从参与记录给出的编号读取。
 	rev, err := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(scope.Tenant), hcmrevision.BookID(scope.Book), hcmrevision.ID(revision)).Only(x.ctx)
 	if err != nil {
 		return nil, ErrConflict
 	}
+	return rev, nil
+}
+
+// dateResult 关联单保留自己的审批和执行结果。
+func (x *workSession) dateResult(scope data.RescheduleScope, rev *ent.HcmRevision) (*api.RescheduleReadReply, error) {
+	revision := rev.ID
 	// 办理稿必须仍是原单下的 ENTRY_DATE 子单。
 	doc, err := x.Tx.HcmPerDocket.Query().Where(hcmperdocket.TenantID(scope.Tenant), hcmperdocket.BookID(scope.Book),
 		hcmperdocket.RevisionID(revision), hcmperdocket.Kind("ENTRY_DATE"), hcmperdocket.RootCaseID(scope.Case)).Only(x.ctx)
@@ -80,13 +90,15 @@ func (x *workSession) dateExecutionResult(out *api.RescheduleReadReply, rev *ent
 		return nil, ErrConflict
 	}
 	out.State = exec.State
-	// 原日与当前指令代次只从原单权威执行读取。
-	root, err := data.LoadReschedule(x.ctx, x.Tx, scope)
-	if err != nil {
-		return nil, err
+	// 已落实的历史结果按本次改期执行查询，已封代也可以回读。
+	if exec.State == "APPLIED" {
+		instr, err := data.ReadInstructionByAmend(x.ctx, x.Tx.Client(), data.InstructionAmendQuery{Tenant: scope.Tenant, Book: scope.Book, Amend: exec.ID})
+		if err != nil {
+			return nil, dateConflict(err)
+		}
+		out.OriginalDay = instr.EffectiveDay.Format(time.DateOnly)
+		out.Generation = fmt.Sprint(instr.Generation)
 	}
-	out.OriginalDay = root.Instr.EffectiveDay.Format(time.DateOnly)
-	out.Generation = fmt.Sprint(root.Instr.Generation)
 	// 未落实前不投影新日期，避免把批准当作生效。
 	if exec.State != "APPLIED" {
 		out.Day = ""

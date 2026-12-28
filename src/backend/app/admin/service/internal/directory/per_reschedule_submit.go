@@ -218,8 +218,14 @@ func (t *approvalTicket) submitDate(req flow.Request) (*api.PersonnelApprovalRec
 
 // dateChildResult 同一请求重放只回读关联单，不重新判定当前新日期。
 func (x *workSession) dateChildResult(w *RescheduleWork, old *ent.HcmCommand, prior error) (*api.RescheduleSubmitReply, error) {
-	if prior != nil || old == nil || w.Root.Child == nil || w.Root.ChildRev == nil {
+	if prior != nil || old == nil {
 		return nil, ErrConflict
 	}
-	return &api.RescheduleSubmitReply{CaseId: fmt.Sprint(w.Root.Child.CaseID), RevisionId: fmt.Sprint(w.Root.ChildRev.ID), State: w.Root.ChildRev.ApprovalState}, nil
+	d := w.Root.Doc
+	scope := data.RescheduleScope{Tenant: d.TenantID, Book: d.BookID, Case: d.CaseID}
+	rev, err := x.dateRevision(scope, old)
+	if err != nil {
+		return nil, err
+	}
+	return &api.RescheduleSubmitReply{CaseId: fmt.Sprint(rev.CaseID), RevisionId: fmt.Sprint(rev.ID), State: rev.ApprovalState}, nil
 }

@@ -151,7 +151,9 @@ func (t *approvalTicket) saveDateExecution(row *ent.HcmExecution, state string, 
 		return dateConflict(err)
 	}
 	t.execution = saved
-	return nil
+	// 同步结清子单办理稿，避免已生效改期参与下一笔在办冲突。
+	d := t.owners.docket
+	return t.Tx.HcmPerDocket.UpdateOneID(d.ID).Where(hcmperdocket.RevisionID(t.row.ID), hcmperdocket.Stage("APPROVED")).SetStage(state).SetUpdatedAt(t.Now).AddVersion(1).Exec(t.ctx)
 }
 
 // dateConflict 只归一业务与版本冲突，设施错误必须原样交给外层回滚。

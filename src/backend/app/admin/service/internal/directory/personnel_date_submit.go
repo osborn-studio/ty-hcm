@@ -3,6 +3,7 @@ package directory
 
 import (
 	"encoding/json"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -18,6 +19,12 @@ func (t *approvalTicket) dateDigest(version int64) (string, error) {
 	if parent.SourceSystem != p.SourceSystem || !dateSameOriginal(parent, p.entryPayload) || seat.Arrival != parent.Data.GetArrivalDate() {
 		return "", ErrConflict
 	}
+	// 连续改期只对当前未封代补差，原冻结安排仍取原批准。
+	root, err := t.dateRoot()
+	if err != nil {
+		return "", err
+	}
+	seat.Arrival = root.Instr.EffectiveDay.Format(time.DateOnly)
 	t.seat = seat
 	return orgDigest(t.Value.Owner, t.row.ID, version, t.fixed.row.ID, t.fixed.rule, p.entryPayload, p.SourceSystem, seat), nil
 }
