@@ -312,7 +312,7 @@ func withScope(base data.SecretUse, scope string) data.SecretUse {
 // revision 提交时冻结范围摘要、工作集、姓名和提交人授权。
 func (r *cardProduction) revision(k CardBasis, refs [2]data.SecretRef, operator data.EntryOperator) data.CardRevision {
 	return data.CardRevision{Tenant: k.Scope.Tenant, Book: k.Scope.Book, Command: r.command.ID, Person: r.target.Person,
-		Subject: k.Scope.Subject, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
+		Subject: k.Scope.Subject, Employment: r.employment, Company: r.company, Org: r.org, Member: operator.Actor.MembershipID,
 		Binding: operator.Binding, ActorKey: operator.Person, Card: refs[0], Reason: refs[1], Basis: r.basis,
 		ScopeBasis: k.Scope.Basis, Profile: k.Scope.Profile, Works: k.Scope.Works, Name: k.Name, Submitter: k.Scope.Submitter,
 		Photo: k.Photo, Edition: k.Edition, At: r.session.Now()}

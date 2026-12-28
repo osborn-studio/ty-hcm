@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -103,6 +104,9 @@ func (s *Platform) ListCardReviews(ctx context.Context, in *api.CardReviewQuery)
 		if err != nil {
 			return nil, roles.ErrInvalid
 		}
+		if in.GetReviewId() != "" || in.GetGeneration() != 0 {
+			return s.cardDecision(ctx, access, in, person)
+		}
 		out := &api.CardReviewListReply{}
 		target := directory.ProfileTarget{Person: person}
 		// 待核列表只按当前登录人自己的开放来源过滤。
@@ -144,12 +148,13 @@ func (s *Platform) ReturnCard(ctx context.Context, in *api.CardReturnRequest) (*
 	return rosterCall(ctx, s, in, func(access directory.SelfAccess) (*api.CardReturnReply, error) {
 		person, err := cardTarget(in.GetPersonId())
 		review, rerr := per.RecordID(in.GetReviewId())
-		if err != nil || rerr != nil || in.GetRequestId() == "" || in.GetGeneration() <= 0 {
+		_, valid := per.ProfileText(strings.TrimSpace(in.GetReason()), 500)
+		if err != nil || rerr != nil || in.GetRequestId() == "" || in.GetGeneration() <= 0 || !valid || s.Materials == nil {
 			return nil, roles.ErrInvalid
 		}
 		target, varOut := directory.ProfileTarget{Person: person}, (*api.CardReturnReply)(nil)
 		err = access.Profile(ctx, target, true, func(session *directory.ProfileSession) error {
-			return applyCardReturn(session, cardReturn{request: in, person: person, review: review, out: &varOut})
+			return applyCardReturn(session, cardReturn{store: s.Materials(int64(access.User.TenantID)), request: in, person: person, review: review, out: &varOut})
 		})
 		return varOut, err
 	})
@@ -157,6 +162,8 @@ func (s *Platform) ReturnCard(ctx context.Context, in *api.CardReturnRequest) (*
 
 // cardReturn 一次退回所需的请求、对象和回执。
 type cardReturn struct {
+	store   data.SecretRepo        // 核对意见使用的企业资料库
+	pool    *ent.HcmPerTaskPool    // 本次核对的实际授权来源
 	request *api.CardReturnRequest // 请求
 	person  int64                  // 永久档案
 	review  int64                  // 待核行
@@ -189,7 +196,11 @@ func (c cardReturn) close(session *directory.ProfileSession, row *ent.HcmPerRevi
 	}
 
 	// 关闭本代行、来源和排他，原卡与其他版本都不动。
-	if err = closeCardReturn(session, row, session.Now()); err != nil {
+	closeRow, err := c.returnProof(session, row, cmd.ID)
+	if err != nil {
+		return err
+	}
+	if err = closeCardReturn(session, row, closeRow); err != nil {
 		return err
 	}
 	*c.out = &api.CardReturnReply{State: "RETURNED", ReviewId: fmt.Sprint(row.ID)}
@@ -197,19 +208,19 @@ func (c cardReturn) close(session *directory.ProfileSession, row *ent.HcmPerRevi
 }
 
 // closeCardReturn 关闭本代待核行与全部来源，并释放本人换卡排他。
-func closeCardReturn(session *directory.ProfileSession, row *ent.HcmPerReview, at time.Time) error {
+func closeCardReturn(session *directory.ProfileSession, row *ent.HcmPerReview, closeRow data.CardClose) error {
 	ctx, tx := session.Context(), session.Tx()
-	if err := data.CloseCardReview(ctx, tx, data.CardClose{ID: row.ID, Expected: row.Version, Generation: row.Generation, At: at}); err != nil {
+	if err := data.CloseCardReview(ctx, tx, closeRow); err != nil {
 		return err
 	}
-	if err := data.CloseCardPool(ctx, tx, row, at); err != nil {
+	if err := data.CloseCardPool(ctx, tx, row, closeRow.At); err != nil {
 		return err
 	}
-	return data.ReleaseCardDocket(ctx, tx, row, at)
+	return data.ReleaseCardDocket(ctx, tx, row, closeRow.At)
 }
 
 // returnable 先核实待核与人员的对应关系，再重算核对人资格，最后比对页面依据。
-func (c cardReturn) returnable(session *directory.ProfileSession, replay bool) (*ent.HcmPerReview, error) {
+func (c *cardReturn) returnable(session *directory.ProfileSession, replay bool) (*ent.HcmPerReview, error) {
 	o := session.Operator()
 	state := "PENDING"
 	if replay {
@@ -222,7 +233,7 @@ func (c cardReturn) returnable(session *directory.ProfileSession, replay bool) (
 		return nil, roles.ErrConflict
 	}
 	// 已关池仅允许同键回读，不能再次退回。
-	if _, err = session.CurrentCardSource(c.person, row); err != nil {
+	if c.pool, err = session.CurrentCardSource(c.person, row); err != nil {
 		return nil, err
 	}
 	if row.BasisDigest != c.request.GetBasis() {

@@ -88,8 +88,8 @@ func (s *ProfileSession) cardPoolRows(row *ent.HcmPerReview) ([]*ent.HcmPerTaskP
 	o := s.Operator()
 	query := s.Tx().HcmPerTaskPool.Query().Where(p.TenantID(row.TenantID), p.BookID(row.BookID), p.ReviewID(row.ID),
 		p.Generation(row.Generation), p.MemberID(int64(o.Actor.MembershipID)), p.BindingID(o.Binding), p.ActorKey(o.Person))
-	// 同键退回重放只核已关闭的历史来源。
-	if row.State == "RETURNED" {
+	// 结案回看与同键退回重放只核已关闭的历史来源。
+	if row.State == "RETURNED" || row.State == "PASSED" {
 		query.Where(p.ClosedAtNotNil())
 	} else {
 		query.Where(p.ClosedAtIsNil())

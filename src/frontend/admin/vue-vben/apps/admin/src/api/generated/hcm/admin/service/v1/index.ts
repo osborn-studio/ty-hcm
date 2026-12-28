@@ -5021,11 +5021,16 @@ export type hcmservicev1_CardSubmitReply = {
 
 // 待核列表按人员过滤，只返回核对所需定位。
 export type hcmservicev1_CardReviewQuery = {
+  generation: number | undefined;
   personId: string | undefined;
+  // 同时指定核对行和代次时只回看这一笔结论。
+  reviewId: string | undefined;
 };
 
 // 待核列表按提交时间排列。
 export type hcmservicev1_CardReviewListReply = {
+  // 仅点查本人有权回看的已办事项时返回。
+  decision: hcmservicev1_CardReviewDecision | undefined;
   items: hcmservicev1_CardReviewItem[] | undefined;
 };
 
@@ -5041,6 +5046,14 @@ export type hcmservicev1_CardReviewItem = {
   reviewId: string | undefined;
   state: string | undefined;
   submittedAt: string | undefined;
+};
+
+// 核对结论与本代核实经过或退回原因。
+export type hcmservicev1_CardReviewDecision = {
+  generation: number | undefined;
+  reason: string | undefined;
+  reviewId: string | undefined;
+  state: string | undefined;
 };
 
 // 退回只关闭本代核对，原卡保持不变。

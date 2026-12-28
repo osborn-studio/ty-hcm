@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -137,7 +138,7 @@ func (c *cardConfirm) load(ctx context.Context) error {
 // newChecks 人工结论取请求，授权和已看结论由服务端重算。
 func (c *cardConfirm) newChecks() *cardChecks {
 	return &cardChecks{session: c.session, target: directory.ProfileTarget{Person: c.person}, store: c.store(),
-		verdict: cardVerdict{recognition: c.in.GetRecognition(), explanation: c.in.GetExplanation(),
+		verdict: cardVerdict{recognition: c.in.GetRecognition(), explanation: strings.TrimSpace(c.in.GetExplanation()),
 			otherOwner: c.in.GetOtherOwner(), ownerConfirmed: c.in.GetOwnerConfirmed()}}
 }
 
@@ -215,6 +216,10 @@ func (c *cardConfirm) confirm(ctx context.Context) error {
 	q := c.application(adoption)
 	// 核看证据由本轮实际展示记录生成，不接受客户端指定证明号。
 	c.checks.command = cmd.ID
+	if err = c.checks.sealOpinion(c.row, c.in.GetExplanation()); err != nil {
+		return err
+	}
+	q.Command.Reason = c.checks.reason
 	proof, err := c.checks.StampCard(ctx, c.tx, c.reviewKey())
 	if err != nil {
 		return err

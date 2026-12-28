@@ -25,6 +25,7 @@ type CardRevision struct {
 	Command    int64            // 本次命令
 	Person     int64            // 永久档案
 	Subject    string           // 已核本人
+	Employment int64            // 兼容原照对应的在职工作
 	Company    string           // 主职公司
 	Org        int64            // 主职门店
 	Member     uint32           // 当前经办成员
@@ -115,7 +116,7 @@ func (in CardRevision) installDocket(ctx context.Context, tx *ent.Tx, caseID, re
 	// 原单只引用本修订和本次范围摘要。
 	row, err := tx.HcmPerDocket.Create().SetTenantID(in.Tenant).SetBookID(in.Book).SetCaseID(caseID).SetRootCaseID(caseID).
 		SetRevisionID(revisionID).SetKind("CARD").SetSubjectKey(in.Subject).SetCompanyKey(in.Company).SetOrgID(in.Org).
-		SetPersonID(in.Person).SetOwnerMember(int64(in.Member)).SetOwnerBindingID(in.Binding).SetStage("CARD").
+		SetPersonID(in.Person).SetEmploymentID(in.Employment).SetOwnerMember(int64(in.Member)).SetOwnerBindingID(in.Binding).SetStage("CARD").
 		SetFillMode("NONE").SetFillEpoch(1).SetAllowedFields([]byte("[]")).SetBasisDigest(in.Basis).SetForm(form).Save(ctx)
 	if err != nil {
 		return err
@@ -176,18 +177,29 @@ func issueCardSource(ctx context.Context, tx *ent.Tx, row *ent.HcmPerReview, s C
 
 // CardClose 退回只结束指定版本和代次的待核行。
 type CardClose struct {
-	ID         int64     // 待核行
-	Expected   int64     // 回执版本
-	Generation int32     // 本次代次
-	At         time.Time // 锁内时刻
+	Pool       *ent.HcmPerTaskPool // 本次退回的真实来源
+	Command    int64               // 退回命令
+	Proof      int64               // 退回证据
+	Reason     int64               // 本代密封退回原因
+	ID         int64               // 待核行
+	Expected   int64               // 回执版本
+	Generation int32               // 本次代次
+	At         time.Time           // 锁内时刻
 }
 
 // CloseCardReview 退回只结束本代核对，原卡与其他来源均不改动。
 func CloseCardReview(ctx context.Context, tx *ent.Tx, k CardClose) error {
-	if tx == nil || k.ID <= 0 || k.Expected <= 0 || k.Generation <= 0 || k.At.IsZero() {
+	if tx == nil || k.ID <= 0 || k.Expected <= 0 || k.Generation <= 0 || k.At.IsZero() || k.Pool == nil || k.Proof <= 0 || k.Reason <= 0 || k.Command <= 0 {
 		return roles.ErrInvalid
 	}
-	n, err := tx.HcmPerReview.Update().Where(r.ID(k.ID), r.Kind("CARD"), r.State("PENDING"), r.Generation(k.Generation), r.Version(k.Expected)).
+	p := k.Pool
+	if p.ReviewID == nil || *p.ReviewID != k.ID || p.Generation != k.Generation || p.ClosedAt != nil {
+		return roles.ErrConflict
+	}
+	// 退回不代表已核看，单独记录结论、来源和核对人实际身份。
+	n, err := tx.HcmPerReview.Update().Where(r.ID(k.ID), r.TenantID(p.TenantID), r.BookID(p.BookID), r.Kind("CARD"), r.State("PENDING"), r.Generation(k.Generation), r.Version(k.Expected)).
+		SetReasonRef(k.Reason).SetProofID(k.Proof).SetSourceKey(p.SourceKey).SetVerdict("RETURNED").
+		SetCheckMemberID(p.MemberID).SetCheckBindingID(p.BindingID).SetCheckActorKey(p.ActorKey).SetNillableCheckPrincipalKey(p.PrincipalKey).SetCheckCommandID(k.Command).
 		SetState("RETURNED").SetDecidedAt(k.At).SetUpdatedAt(k.At).AddVersion(1).Save(ctx)
 	if err == nil && n != 1 {
 		return roles.ErrConflict

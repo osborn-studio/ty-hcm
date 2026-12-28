@@ -25,6 +25,7 @@ type ReviewClaim struct {
 
 // CardCommand 现值引用指向已密封的整卡及照片版本。
 type CardCommand struct {
+	Reason   *int64          // 本代核实经过，普通人工核对可为空
 	Manual   bool            `json:"-"` // 由服务重读本次识别依据，人工核实不要求额外写说明。
 	Adoption ProfileAdoption // 仅待核修订核准后采用
 	Claim    ReviewClaim     // 当前任务的实际核对人
@@ -44,6 +45,7 @@ func ConfirmCard(ctx context.Context, tx *ent.Tx, in CardCommand) error {
 	update := tx.HcmPerReview.Update().Where(r.TenantID(a.Tenant), r.BookID(k.Book), r.ID(k.ID),
 		r.Version(k.Expected), r.Generation(k.Generation), r.RevisionID(*a.Revision), r.Kind("CARD"),
 		r.State("PENDING"), r.BasisDigest(k.Basis), r.DecidedAtIsNil(), r.CheckActorKeyIsNil())
+	update.SetNillableReasonRef(in.Reason)
 	if in.Manual {
 		update.SetPhotoState("MANUAL")
 	}
