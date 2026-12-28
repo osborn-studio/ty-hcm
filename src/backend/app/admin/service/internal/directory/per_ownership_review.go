@@ -40,7 +40,7 @@ func validOwnership(q *api.EntryOwnershipRequest) bool {
 	if !q.DocumentChecked || !q.HistoryChecked || !q.OwnershipChecked {
 		return false
 	}
-	if q.Conclusion != "RESTORE" || q.OriginalUserId != 0 {
+	if !(q.Conclusion == "RESTORE" && q.OriginalUserId == 0 || q.Conclusion == "TRANSFER" && q.OriginalUserId > 0) {
 		return false
 	}
 	return q.Action == "CHECK" && ownershipNote(q.Reason) || q.Action == "REVIEW" && q.Reason == ""
@@ -78,11 +78,20 @@ func (v *ownershipWork) checkOrReview(cmd *ent.HcmCommand) (*api.EntryOwnershipR
 
 // basis 绑定历史、登记与原单各自版本都参加复算，不能只比较账号名。
 func (v *ownershipWork) basis() (string, error) {
-	history, err := v.Tx.HcmPersonBinding.Query().Where(b.UserID(v.access.UserID)).Order(ent.Asc(b.FieldID)).All(v.ctx)
+	if v.input.Conclusion == "TRANSFER" {
+		if err := v.resolveOriginal(); err != nil {
+			return "", err
+		}
+	}
+	parties, err := v.parties()
 	if err != nil {
 		return "", err
 	}
-	return orgDigest(v.doc.ID, v.doc.Version, v.doc.SubjectKey, v.doc.FillEpoch, v.row.ID, v.row.Version, v.reg.ID, v.reg.Version, v.access.ID, v.access.Version, history), nil
+	history, err := v.Tx.HcmPersonBinding.Query().Where(b.UserIDIn(v.access.UserID, int64(v.input.OriginalUserId))).Order(ent.Asc(b.FieldID)).All(v.ctx)
+	if err != nil {
+		return "", err
+	}
+	return orgDigest(v.doc.ID, v.doc.Version, v.doc.SubjectKey, v.doc.FillEpoch, v.row.ID, v.row.Version, v.reg.ID, v.reg.Version, v.access.ID, v.access.Version, history, parties, v.target.Subject, v.target.Owner), nil
 }
 
 // check 核对和暂停可以由同一管理员发起，存疑结论没有批准出口。
@@ -96,7 +105,7 @@ func (v *ownershipWork) check(cmd *ent.HcmCommand, basis string) (*api.EntryOwne
 		p.State = "UNRESOLVED"
 	}
 	p.Checker = ownershipChecker{User: v.Actor.UserID, Member: v.Actor.MembershipID, Binding: v.me.BindingID, Epoch: v.Actor.Epoch}
-	p.Basis, p.Conclusion = basis, v.input.Conclusion
+	p.Basis, p.Conclusion, p.Original = basis, v.input.Conclusion, v.input.OriginalUserId
 	return v.finish(cmd)
 }
 
@@ -119,12 +128,15 @@ func (v *ownershipWork) checkerCurrent() bool {
 // review 只核准上一份确定结论。旧页、失权和本人自审均不生效。
 func (v *ownershipWork) review(cmd *ent.HcmCommand, basis string) (*api.EntryOwnershipReply, error) {
 	p := v.proof
-	if p.State != "CHECKED" || p.Basis != basis || p.Conclusion != v.input.Conclusion || !v.checkerCurrent() {
+	if p.State != "CHECKED" || p.Basis != basis || p.Conclusion != v.input.Conclusion || p.Original != v.input.OriginalUserId || !v.checkerCurrent() {
 		return nil, ErrOwnershipChanged
 	}
 	m := v.team.Members[p.Checker.Member]
 	if m.UserID == v.Actor.UserID || perstore.PolicyPerson(m.Person, v.aliases) == perstore.PolicyPerson(v.me.Person, v.aliases) {
 		return nil, ErrForbidden
+	}
+	if p.Conclusion == "TRANSFER" {
+		return v.transfer(cmd)
 	}
 	if err := v.expiry(cmd.ID).ResumeEntry(v.ctx, v.Tx, v.doc.SubjectKey); err != nil {
 		return nil, err
@@ -135,7 +147,7 @@ func (v *ownershipWork) review(cmd *ent.HcmCommand, basis string) (*api.EntryOwn
 
 // reply 受控回执不包含人员资料，缺少另一名合格复核人时始终保持暂停。
 func (v *ownershipWork) reply() *api.EntryOwnershipReply {
-	messages := map[string]string{"": "尚未暂停。", "PAUSED": "已暂停，请由用户管理核实归属。", "UNRESOLVED": "归属不明，保持暂停，请补齐依据后重新核对。",
+	messages := map[string]string{"TRANSFERRED": "已交回原账号，请用原账号重新登录后继续填写原单。", "": "尚未暂停。", "PAUSED": "已暂停，请由用户管理核实归属。", "UNRESOLVED": "归属不明，保持暂停，请补齐依据后重新核对。",
 		"CHECKED": "已核对，须由另一位有用户管理写权的独立人员复核。如无合格人员，请补齐后再办，期间保持暂停。", "RESTORED": "已解除暂停，请重新登录我的入职。"}
 	return &api.EntryOwnershipReply{State: v.proof.State, Receipt: fmt.Sprint(v.last), RevisionId: fmt.Sprint(v.doc.RevisionID), Version: fmt.Sprint(v.doc.Version), Message: messages[v.proof.State]}
 }
@@ -146,7 +158,10 @@ func (v *ownershipWork) read() (*api.EntryOwnershipReply, error) {
 	if !v.manager() || !v.independent(v.me) || v.last == 0 || v.proof.State == "RESTORED" {
 		return out, nil
 	}
-	out.SuspendedUserId, out.Conclusion = uint32(v.access.UserID), v.proof.Conclusion
+	if v.proof.Original != 0 && v.originalSelf() {
+		return nil, ErrForbidden
+	}
+	out.SuspendedUserId, out.Conclusion, out.OriginalUserId = uint32(v.access.UserID), v.proof.Conclusion, v.proof.Original
 	q := data.SecretRead{User: int64(v.Actor.UserID), Binding: v.me.BindingID, Ref: data.SecretRef{ID: v.proof.Secret}}
 	reason, err := v.profileStore.OwnershipReason(v.ctx, v.Tx, v.use(v.last), q)
 	if err != nil {

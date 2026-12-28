@@ -349,3 +349,4 @@
 - `READ` 仅发送 action 和 caseId。回执提供当前 revisionId、version、receipt 和 message。可独立核实的用户管理员还可查看在办专号、结论与密封依据，查阅另记日志。
 - `CHECK` 由有用户管理写权且已绑定的 A 提交 reason 作为核对依据。确定结论需明确传 documentChecked、historyChecked、ownershipChecked 均为 true。归属不清或并非同一人时传 conclusion 为 UNRESOLVED，保持暂停，补证后再核。确认未误开传 RESTORE，进入 CHECKED。
 - `REVIEW` 由另一位同权管理人 B 提交与上一步相同的确定结论并分别确认上述三项，不传 reason。按自然人回避本人和历任经办，复验 A 的绑定、代次和权限。无合格第二人继续暂停。RESTORED 只恢复原入职用途，已激活者重新登录，未激活者必须另领新票。无关字段与零值按协议省略。
+- `TRANSFER` 用于确认误开。A 和 B 分别在 CHECK 与 REVIEW 中传相同的 originalUserId 及三项核实标志。B 通过 READ 核对 suspendedUserId、originalUserId 及 reason。原账号由服务端检查唯一有效绑定、主成员、代次和档案归属。复核通过原子关闭专号入口和临时绑定，原登记、在办单及已填资料交回原账号。返回 TRANSFERRED 后用原账号重新登录“我的入职”。每次写入都要使用最新回执，核对后人员、账号或单据有变须重新核对。

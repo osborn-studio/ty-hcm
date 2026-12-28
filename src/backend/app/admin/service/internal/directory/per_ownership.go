@@ -27,6 +27,7 @@ var ErrOwnershipChanged = errors.New("本单已处理、账号归属不明或办
 
 // ownershipReceipt 事件仅保存不可逆摘要和受控引用，不保存证件和说明正文。
 type ownershipReceipt struct {
+	Original   uint32           // 核对选定的账号
 	Checker    ownershipChecker // 核对时的身份
 	Basis      string           // 两方锁内快照
 	Conclusion string           // 用户管理结论
@@ -40,6 +41,7 @@ type ownershipReceipt struct {
 // ownershipWork 不跨事务复用身份或上次回执。
 type ownershipWork struct {
 	*approvalTicket
+	target data.EntryRegistration     // 本次重建的核准本人
 	input  *api.EntryOwnershipRequest // 本次请求
 	doc    *ent.HcmPerDocket          // 在办入职单
 	access *ent.HcmPerEntryAccess     // 唯一在用入口
@@ -56,7 +58,7 @@ func (w Workflow) EntryOwnership(ctx context.Context, q *api.EntryOwnershipReque
 	}
 	var out *api.EntryOwnershipReply
 	// 保护动作不要求办理人绑定，仍用 WithWork 的企业写锁并重验用户管理写权。
-	err = w.runPERAction(ctx, id, q.Action != "PAUSE" && q.Action != "READ", func(x *workSession) error {
+	err = w.ownershipTransaction(ctx, id, q, func(x *workSession) error {
 		rows, e := x.ownershipTickets(id)
 		if e != nil {
 			return e
@@ -122,6 +124,10 @@ func (v *ownershipWork) handle() (*api.EntryOwnershipReply, error) {
 	}
 	if err := v.latest(); err != nil {
 		return nil, err
+	}
+	// 已办完的结果仍可回查，不再开放本人资料。
+	if v.input.Action == "READ" && v.proof.State == "TRANSFERRED" {
+		return v.reply(), nil
 	}
 	if err := v.load(); err != nil {
 		return nil, err
@@ -252,7 +258,14 @@ func (v *ownershipWork) finish(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, e
 // publishReceipt 上一笔已受理命令号即下一步的前序凭据。
 func (v *ownershipWork) publishReceipt(cmd *ent.HcmCommand) (*api.EntryOwnershipReply, error) {
 	d := v.doc
-	_, err := v.log(cmd, cmd.ObjectKey, workLog{Revision: v.row.RevisionNo, Before: d.Version, After: d.Version, Receipt: v.proof})
+	if v.proof.State == "TRANSFERRED" {
+		row, err := v.Tx.HcmPerDocket.Get(v.ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		v.doc = row
+	}
+	_, err := v.log(cmd, cmd.ObjectKey, workLog{Revision: v.row.RevisionNo, Before: d.Version, After: v.doc.Version, Receipt: v.proof})
 	if err != nil {
 		return nil, err
 	}

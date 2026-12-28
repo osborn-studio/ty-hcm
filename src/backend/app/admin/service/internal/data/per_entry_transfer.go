@@ -13,6 +13,7 @@ import (
 
 // EntryTransfer 平台核实双方证件和历史绑定后，由持有两账号锁的办理事务提供。
 type EntryTransfer struct {
+	paused              bool              // 已经执行过保护停用，不能重复推进代次
 	Original            EntryRegistration // 含复核依据、正确本人和原账号
 	Previous            EntryExpiry       // 误开专号的唯一入口
 	RegistrationVersion int64             // 原登记版本
@@ -24,7 +25,7 @@ func TransferEntry(ctx context.Context, tx *ent.Tx, k EntryTransfer) error {
 	if !k.valid() {
 		return accountwrite.ErrInvalid
 	}
-	_, r, err := k.Previous.lock(ctx, tx)
+	r, err := k.previousEntry(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -42,6 +43,21 @@ func TransferEntry(ctx context.Context, tx *ent.Tx, k EntryTransfer) error {
 		return err
 	}
 	return k.reassign(ctx, tx, r)
+}
+
+// TransferPausedEntry 已按统一顺序锁定双方账号和原单，只允许已提交的保护停用进入此分支。
+func TransferPausedEntry(ctx context.Context, tx *ent.Tx, k EntryTransfer) error {
+	k.paused = true
+	return TransferEntry(ctx, tx, k)
+}
+
+// previousEntry 复核时在保护停用后的代次校验专号，内部一次性移交仍校验原代次。
+func (k EntryTransfer) previousEntry(ctx context.Context, tx *ent.Tx) (*ent.HcmPerEntryAccess, error) {
+	if k.paused {
+		return k.Previous.PausedEntry(ctx, tx, k.PreviousSubject)
+	}
+	_, row, err := k.Previous.lock(ctx, tx)
+	return row, err
 }
 
 // valid 误开专号不能带其他工作，不能以同账号复核代替归属核实。
@@ -67,6 +83,10 @@ func (k EntryTransfer) retire(ctx context.Context, tx *ent.Tx, r *ent.HcmPerEntr
 	err = tx.HcmPerEntryAccess.UpdateOne(r).Where(entry.Version(r.Version)).SetState("INVALID").AddVersion(1).Exec(ctx)
 	if err != nil {
 		return err
+	}
+	// 保护阶段已收回凭据和会话，最终只关闭旧关联。
+	if k.paused {
+		return nil
 	}
 	// 误开号不能凭离职或专号到期来源自动复开。
 	return k.Previous.disable(ctx, tx, uint32(r.MemberID))
