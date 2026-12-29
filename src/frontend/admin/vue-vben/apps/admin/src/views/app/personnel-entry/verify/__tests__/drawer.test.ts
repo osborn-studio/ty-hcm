@@ -165,6 +165,7 @@ it('代录未确认展示风险，预览后才送审批，审批中按详情动�
     caseId: '001',
     revisionNo: '3',
     version: '9',
+    revisionId: target.revisionId,
     proof: '预览',
   });
   api.approval.ChangePersonnelApproval.mockResolvedValue({

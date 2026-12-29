@@ -58,7 +58,7 @@ async function prepare(
   if (!view || (action === 'SUBMIT' && preflight(view).blocked)) return false;
   const target = approvalTarget(view, action);
   if (!target) return false;
-  await approval.prepare(target);
+  await approval.prepare(target, view.target?.revisionId);
   return Boolean(approval.preview.value);
 }
 

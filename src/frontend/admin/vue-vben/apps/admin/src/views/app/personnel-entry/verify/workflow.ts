@@ -34,6 +34,7 @@ function blank() {
     draft: ref<Drafts>({}), // 未受理的选择
     saving: ref(false), // 等待新版本在页面上实际展示
     busy: ref(false), // 阻止重复点击
+    returning: ref(false), // 整批退回待确认时只查详情
     pending: ref(false), // 未知结果只允许查询
     conflict: ref(false), // 版本变化需重新确认
     failure: ref(''), // 固定错误文案
@@ -96,6 +97,7 @@ function replace(state: Slot, row?: View) {
   state.draft.value = retained(state, row);
   state.view.value = row;
   state.seen.value = files;
+  state.returning.value = false;
   state.pending.value = false;
   state.conflict.value = false;
   state.failure.value = '';
@@ -150,7 +152,9 @@ function refresh(state: Slot, read: Read) {
   return async (conflict = false, expected?: string) => {
     const old = state.view.value?.target;
     if (!old?.caseId) stale();
-    const fresh = await read(old.caseId);
+    const returning = state.returning.value && !conflict;
+    const fresh = await read(old.caseId, returning ? 'DETAIL' : 'VERIFY');
+    if (returning && fresh.stage === 'SUPPLEMENT') return replace(state, fresh);
     if (!conflict && !expected && fresh.target?.version === old.version) return;
     replace(state, fresh);
     state.conflict.value =
@@ -191,6 +195,7 @@ function writer(state: Slot, verify: Verify, reload: Refresh) {
     return run(state, async () => {
       const receipt = await send(request).catch((error) => {
         if (state.view.value !== row) stale();
+        state.returning.value = Boolean(request.finish);
         return writeFailure(state, error, reload);
       });
       if (state.view.value !== row) stale();
