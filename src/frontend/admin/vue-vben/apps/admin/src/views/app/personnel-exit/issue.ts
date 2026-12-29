@@ -77,6 +77,13 @@ export function endings(employee: Employee, day: string) {
   });
 }
 
+// 完成和未完成都必须由经办明确填写。
+function incomplete(x: Handover) {
+  return (
+    !x.title?.trim() || !x.note?.trim() || !x.owner || x.completed === undefined
+  );
+}
+
 // 未完成的交接仍可送审，每项由 HR 指定责任人。
 export function issueProblem(employee: Employee, draft: Draft) {
   if (
@@ -88,16 +95,7 @@ export function issueProblem(employee: Employee, draft: Draft) {
     return 'chooseAgain';
   if (!reasons.includes(draft.reason) || !draft.explanation.trim())
     return 'required';
-  if (
-    draft.handovers.some(
-      (x) =>
-        !x.title?.trim() ||
-        !x.note?.trim() ||
-        !x.owner ||
-        x.completed === undefined,
-    )
-  )
-    return 'missingItem';
+  if (draft.handovers.some(incomplete)) return 'missingItem';
   return dateProblem(employee, draft.lastDay);
 }
 

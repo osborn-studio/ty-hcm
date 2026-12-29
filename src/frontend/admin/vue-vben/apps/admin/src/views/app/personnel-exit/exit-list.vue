@@ -75,6 +75,18 @@ async function toolbar() {
   return { allowed, choices: directoryChoices(reply.scopes) };
 }
 
+// 行、计数与快照均来自同一次读取。
+function render(
+  reply: Awaited<ReturnType<typeof api.exit.ListPersonnelExits>>,
+) {
+  snapshot = reply.snapshot ?? '';
+  counts.value = reply.counts ?? {};
+  const items = (reply.items ?? []).map(rowFor);
+  pageRows = items;
+  grid.setGridOptions({ columns: columns(items) });
+  return { items, total: Number(reply.total ?? 0) };
+}
+
 // 同页的数据、计数和授权一起切换。
 async function load(query: PaginationQuery) {
   const id = ++ticket;
@@ -89,12 +101,7 @@ async function load(query: PaginationQuery) {
     if (id !== ticket) return { items: [], total: 0 };
     canStart.value = tools.allowed;
     directory.value = tools.choices;
-    snapshot = reply.snapshot ?? '';
-    counts.value = reply.counts ?? {};
-    const items = (reply.items ?? []).map(rowFor);
-    pageRows = items;
-    grid.setGridOptions({ columns: columns(items) });
-    return { items, total: Number(reply.total ?? 0) };
+    return render(reply);
   } catch (error) {
     if (id === ticket) failed(error, paging.page);
     return { items: [], total: 0 };

@@ -171,7 +171,6 @@ async function write(submit: boolean) {
 function markSaved() {
   target.value = workflow.current();
   saved.value = copyDraft(data.value);
-  if (!busy.value || !submitting) emit('refresh');
 }
 
 // 核对结果与提交共用处理，查到建稿成功不会自动送审。
@@ -185,10 +184,9 @@ async function run(submit: boolean) {
     } else await write(submit);
     checking.value = false;
     error.value = '';
-    if (submitting) {
-      emit('refresh');
-      emit('close');
-    } else notification.success({ message: t('saved') });
+    emit('refresh');
+    if (submitting) emit('close');
+    else notification.success({ message: t('saved') });
   } catch (e) {
     failed(e);
   } finally {

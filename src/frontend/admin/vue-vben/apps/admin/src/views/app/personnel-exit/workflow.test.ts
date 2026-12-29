@@ -35,6 +35,14 @@ function calls() {
   };
 }
 
+// 要求每一次预览只携保存后的原定位。
+const expectedPreview = {
+  caseId: '111',
+  revisionNo: '2',
+  expectedVersion: row.version,
+  action: 'SUBMIT',
+};
+
 // 手动保存后再送审，不再创建或修改相同草稿。
 it('原稿不变时复用定位，按保存回执预览后送审', async () => {
   const api = calls();
@@ -45,12 +53,7 @@ it('原稿不变时复用定位，按保存回执预览后送审', async () => {
   await flow.submit();
   expect(api.issue).toHaveBeenCalledTimes(1);
   expect(api.save).not.toHaveBeenCalled();
-  expect(api.preview).toHaveBeenCalledWith({
-    caseId: '111',
-    revisionNo: '2',
-    expectedVersion: row.version,
-    action: 'SUBMIT',
-  });
+  expect(api.preview).toHaveBeenCalledWith(expectedPreview);
   expect(api.submit).toHaveBeenCalledWith({
     ...api.preview.mock.calls[0]![0],
     proof: '本次预览',

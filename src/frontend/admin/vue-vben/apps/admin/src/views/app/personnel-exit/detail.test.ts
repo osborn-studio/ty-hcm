@@ -83,14 +83,15 @@ it('并发修改时先看最新版本和正文', async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+// 在办的改期。
+const active = {
+  caseId: '0045',
+  kind: 'RESCHEDULE_EXIT',
+  active: true,
+  actions: ['WITHDRAW'],
+};
 // 只对本次在途修改提供撤回。
 it('在办关联申请锁定原单，历史行没有第二次撤回入口', () => {
-  const active = {
-    caseId: '0045',
-    kind: 'RESCHEDULE_EXIT',
-    active: true,
-    actions: ['WITHDRAW'],
-  };
   const raw = {
     ...row,
     businessDay: '2026-12-25',

@@ -47,18 +47,23 @@ function option(row: DailyRow) {
   return row.key && label ? [{ label, value: row.key }] : [];
 }
 
+// 原快照与公司日期随翻页传回。
+function requestFor(search: string, page: number) {
+  const paging = personnelPaging({ page, pageSize: 20 }, 'size');
+  return dailyRequest(
+    { search, day: query.day },
+    'ACTIVE',
+    paging,
+    query.snapshot,
+  );
+}
+
 // 首次与翻页使用同一套列表规则。
 async function load(search = '', page = 1) {
   const current = session.start();
   busy.value = true;
   try {
-    const paging = personnelPaging({ page, pageSize: 20 }, 'size');
-    const req = dailyRequest(
-      { search, day: query.day },
-      'ACTIVE',
-      paging,
-      query.snapshot,
-    );
+    const req = requestFor(search, page);
     const reply = await api.roster.ListDaily(req);
     if (!current()) return;
     const { items, total } = dailyPage(reply, query.snapshot);

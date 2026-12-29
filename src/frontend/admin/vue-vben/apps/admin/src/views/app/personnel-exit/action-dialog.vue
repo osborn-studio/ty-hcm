@@ -65,17 +65,26 @@ const [Modal, modal] = useVbenModal({
   },
 });
 
+// 原因和新日期沿用注册控件内置必填校验。
+const newDay: VbenFormSchema = {
+  fieldName: 'lastDay',
+  component: 'DatePicker',
+  rules: 'required',
+  label: t('newDay'),
+  componentProps: { valueFormat: 'YYYY-MM-DD' },
+};
+const reason: VbenFormSchema = {
+  fieldName: 'reason',
+  component: 'Textarea',
+  rules: 'required',
+  label: t('reason'),
+  componentProps: { rows: 3, maxlength: 500 },
+};
+
 // 接手和修改申请都保留原因，改期与延后另需日期。
 const schema = computed(() => {
   const list: VbenFormSchema[] = [];
-  if (date)
-    list.push({
-      fieldName: 'lastDay',
-      component: 'DatePicker',
-      rules: 'required',
-      label: t('newDay'),
-      componentProps: { valueFormat: 'YYYY-MM-DD' },
-    });
+  if (date) list.push(newDay);
   if (action === 'TAKE_OVER')
     list.push({
       fieldName: 'member',
@@ -84,14 +93,7 @@ const schema = computed(() => {
       label: t('member'),
       componentProps: { options: [...members.items] },
     });
-  if (change || action === 'TAKE_OVER')
-    list.push({
-      fieldName: 'reason',
-      component: 'Textarea',
-      rules: 'required',
-      label: t('reason'),
-      componentProps: { rows: 3, maxlength: 500 },
-    });
+  if (change || action === 'TAKE_OVER') list.push(reason);
   return list;
 });
 

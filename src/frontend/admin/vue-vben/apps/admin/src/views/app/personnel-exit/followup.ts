@@ -135,6 +135,16 @@ function update(api: Partial<Exit>, task: Task, values: Evidence, base: Base) {
     const ownerMemberId = candidate(item, values.ownerMemberId);
     return required(api.ReassignPersonnelFollowup)({ ...input, ownerMemberId });
   }
+  return correction(api, item, values, input);
+}
+
+// 根据原事项是否已有下游投递决定差异凭证。
+function correction(
+  api: Partial<Exit>,
+  item: Item,
+  values: Evidence,
+  input: Base & { expectedEdition: string },
+) {
   // 无下游的人工更正不夹带差异依据。
   const difference =
     item.routing === 'MANUAL'
@@ -143,16 +153,12 @@ function update(api: Partial<Exit>, task: Task, values: Evidence, base: Base) {
   return required(api.CorrectPersonnelFollowup)({
     ...input,
     ...difference,
-    correctionKey: base.requestId,
+    correctionKey: input.requestId,
   });
 }
 
-// 每个动作使用它自己的请求号。人工核对仍然使用事项版本。
-export async function sendFollowup(
-  api: Partial<Exit>,
-  task: Task,
-  values: Evidence & { requestId: string },
-) {
+// 只核验本次动作原事项的授权，投递和交接的版次不得混用。
+function target(task: Task, values: Evidence & { requestId: string }): Base {
   const { caseId, item, action } = task;
   if (
     !caseId ||
@@ -161,16 +167,25 @@ export async function sendFollowup(
     !followupActions(item).includes(action)
   )
     invalid();
-  const base = {
+  return {
     caseId,
     followupId: item.id,
     expectedVersion: item.version,
     requestId: values.requestId,
     proofRef: evidence(values.proofRef),
   };
-  if (action === 'MANUAL_CHECK')
+}
+
+// 每个动作使用它自己的请求号。人工核对仍然使用事项版本。
+export async function sendFollowup(
+  api: Partial<Exit>,
+  task: Task,
+  values: Evidence & { requestId: string },
+) {
+  const base = target(task, values);
+  if (task.action === 'MANUAL_CHECK')
     return required(api.ManualCheckPersonnelFollowup)(base);
-  if (action === 'MANUAL_RESULT')
+  if (task.action === 'MANUAL_RESULT')
     return required(api.RecordPersonnelFollowupDelivery)({
       ...base,
       ...delivery(values),

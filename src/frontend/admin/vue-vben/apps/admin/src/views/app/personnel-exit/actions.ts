@@ -38,22 +38,26 @@ function ordinary(row: Row, action: string, values: Values): Command {
   if (action === 'WITHDRAW_CHANGE') {
     return actionPayload({ row: row.linked ?? {}, action: 'WITHDRAW' });
   }
-  if (action === 'RECHECK_EXIT' || action === 'SUBMIT' || action === 'REVISE') {
-    const { caseId, revisionNo, version: expectedVersion } = row;
-    return {
-      caseId,
-      revisionNo,
-      expectedVersion,
-      action,
-      generation: Number(row.generation ?? 0),
-    };
-  }
+  if (['RECHECK_EXIT', 'SUBMIT', 'REVISE'].includes(action))
+    return identity(row, action);
   return actionPayload({
     row,
     action,
     reason: values.reason,
     member: values.member,
   });
+}
+
+// 只传修订定位，不携带办理登记或其他业务内容。
+function identity(row: Row, action: string) {
+  const { caseId, revisionNo, version: expectedVersion } = row;
+  return {
+    caseId,
+    revisionNo,
+    expectedVersion,
+    action,
+    generation: Number(row.generation ?? 0),
+  };
 }
 
 // 改期和更正共用日期结构，撤销和延后互斥。
@@ -74,25 +78,17 @@ function amendment(action: string, values: Values): Command {
 
 // 确认和替代只传原定位，不给调用方改写申请的机会。
 export function actionBody(row: Row, action: string, values: Values): Command {
-  const {
-    caseId,
-    revisionNo,
-    version: expectedVersion,
-    executionVersion,
-  } = row;
+  const { caseId, revisionNo, expectedVersion } = identity(row, action);
   const problem = changeProblem(row, action, values);
   if (problem || !caseId || !revisionNo || !expectedVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   if (!changes.includes(action) && !original.includes(action))
     return ordinary(row, action, values);
-  if (!executionVersion)
+  if (!row.executionVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return {
-    caseId,
-    revisionNo,
-    expectedVersion,
-    executionVersion,
-    generation: Number(row.generation ?? 0),
+    ...identity(row, action),
+    executionVersion: row.executionVersion,
     ...amendment(action, values),
   };
 }

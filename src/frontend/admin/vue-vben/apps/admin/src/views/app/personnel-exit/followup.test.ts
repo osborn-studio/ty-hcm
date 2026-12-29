@@ -15,6 +15,9 @@ const item = {
 const values = { proofRef: ' 合成说明 ', requestId: '同一次' };
 const task = { caseId: '01', item, action: 'CORRECT' };
 
+// 同一事项更正前后的两条记录。
+const prior = { ...item, superseded: true };
+const next = { ...item, id: '003', priorId: '002', note: '补充核对' };
 // 已保存的完成不能改回，更正指向原事项，回读保留前后两条。
 it('更正以原项为依据，禁止将完成项改回', async () => {
   const correct = vi.fn();
@@ -29,8 +32,7 @@ it('更正以原项为依据，禁止将完成项改回', async () => {
     proofRef: '合成说明',
   });
   expect(followupActions(item)).toEqual(['CORRECT', 'NOTE']);
-  const prior = { ...item, superseded: true };
-  const next = { ...item, id: '003', priorId: '002', note: '补充核对' };
+
   expect(entries([prior, next]).map((x) => x.state)).toEqual([
     'CLOSED',
     'CLOSED',
@@ -56,19 +58,12 @@ it('没有核对结果显示还没核对，人工已受理也不等于完成', (
 
 // 按本人交接项的版次传递补记、办结。
 it('未完成只补记说明，办结使用同一条的版次', async () => {
-  const note = vi.fn(),
-    close = vi.fn();
-  const open = { ...item, status: 'PENDING' };
-  await sendFollowup(
-    { AddPersonnelFollowupNote: note },
-    { ...task, item: open, action: 'NOTE' },
-    values,
-  );
-  await sendFollowup(
-    { ClosePersonnelFollowup: close },
-    { ...task, item: open, action: 'CLOSE' },
-    values,
-  );
+  const note = vi.fn();
+  const close = vi.fn();
+  const open = { ...task, item: { ...item, status: 'PENDING' } };
+  const api = { AddPersonnelFollowupNote: note, ClosePersonnelFollowup: close };
+  await sendFollowup(api, { ...open, action: 'NOTE' }, values);
+  await sendFollowup(api, { ...open, action: 'CLOSE' }, values);
   expect(note).toHaveBeenCalledWith({
     ...close.mock.calls[0]![0],
     noteKey: '同一次',
@@ -80,15 +75,17 @@ it('未完成只补记说明，办结使用同一条的版次', async () => {
   });
 });
 
+// 可改派的合成人选。
+const source = {
+  ...item,
+  status: 'PENDING',
+  actions: ['REASSIGN'],
+  candidates: [{ memberId: '04', name: '合成同事' }],
+};
 // 改派只允许获权候选人。
 it('改派只传获选成员，未授权或错误候选不发送', async () => {
   const reassign = vi.fn();
-  const source = {
-    ...item,
-    status: 'PENDING',
-    actions: ['REASSIGN'],
-    candidates: [{ memberId: '04', name: '合成同事' }],
-  };
+
   const call = (ownerMemberId: string) =>
     sendFollowup(
       { ReassignPersonnelFollowup: reassign },
@@ -104,27 +101,30 @@ it('改派只传获选成员，未授权或错误候选不发送', async () => {
   });
 });
 
-// 未查清只登记核对证据，有明确结果才带回执。
-it('核对与结果沿用事项版本，不对未知结果猜回执', async () => {
-  const check = vi.fn(),
-    record = vi.fn();
-  const source = {
+// 人工核查用同一事项和同一份证据。
+function manual() {
+  const check = vi.fn();
+  const record = vi.fn();
+  const sourceItem = {
     ...item,
     actions: ['MANUAL_RESULT', 'MANUAL_CHECK'],
     status: 'PENDING',
     routing: 'DELIVERY',
   };
-  const input = { ...task, item: source, action: 'MANUAL_RESULT' };
-  await sendFollowup(
-    { ManualCheckPersonnelFollowup: check },
-    { ...input, action: 'MANUAL_CHECK' },
-    values,
-  );
+  const input = { ...task, item: sourceItem, action: 'MANUAL_RESULT' };
+  const api = {
+    ManualCheckPersonnelFollowup: check,
+    RecordPersonnelFollowupDelivery: record,
+  };
+  return { check, record, input, api };
+}
+
+// 未查清只登记核对证据，有明确结果才带回执。
+it('核对与结果沿用事项版本，不对未知结果猜回执', async () => {
+  const { check, record, input, api } = manual();
+  await sendFollowup(api, { ...input, action: 'MANUAL_CHECK' }, values);
   const call = (result: string) =>
-    sendFollowup({ RecordPersonnelFollowupDelivery: record }, input, {
-      ...values,
-      result,
-    });
+    sendFollowup(api, input, { ...values, result });
   await expect(call('CLOSED')).rejects.toMatchObject({ code: 400 });
   await call('UNRESOLVED');
   expect(record).toHaveBeenCalledWith({

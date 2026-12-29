@@ -44,14 +44,15 @@ it('支援开始计为变动，结束不算，回店不算', () => {
   expect(dateProblem({ events }, '2026-12-24')).toBeUndefined();
 });
 
+// 已早于最后工作日结束的兼岗。
+const part = {
+  kind: 'PART_TIME',
+  from: '2026-11-01',
+  lastDay: '2026-12-20',
+  names: { position: '副岗' },
+};
 // 保留门店名称，跨今日历史和现岗不重复。
 it('兼岗较早止日不延长，支援截到最后工作日，补办覆盖已结束记录', () => {
-  const part = {
-    kind: 'PART_TIME',
-    from: '2026-11-01',
-    lastDay: '2026-12-20',
-    names: { position: '副岗' },
-  };
   const support = {
     kind: 'SECONDMENT',
     from: '2026-12-01',

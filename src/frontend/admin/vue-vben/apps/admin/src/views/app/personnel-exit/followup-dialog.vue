@@ -65,39 +65,44 @@ function text(fieldName: string, label = fieldName): VbenFormSchema {
   };
 }
 
+// 只有可以补记的未完成项提供双向选择。
+const completion: VbenFormSchema = {
+  component: 'RadioGroup',
+  fieldName: 'completed',
+  label: t('completed'),
+  componentProps: {
+    options: [
+      { label: t('done'), value: true },
+      { label: t('open'), value: false },
+    ],
+  },
+};
+
+// 人工结果与改派负责人使用各自候选。
+const owner: VbenFormSchema = {
+  component: 'Select',
+  fieldName: 'ownerMemberId',
+  label: t('newOwner'),
+  componentProps: { options: candidates },
+  rules: 'selectRequired',
+};
+const result: VbenFormSchema = {
+  component: 'Select',
+  fieldName: 'result',
+  label: t('result'),
+  componentProps: { options: outcomes },
+  rules: 'selectRequired',
+};
+
 // 不同办理动作只显示对应字段。
 const schema = computed(() => {
   const list: VbenFormSchema[] = [];
-  if (canNote)
-    list.push({
-      component: 'RadioGroup',
-      fieldName: 'completed',
-      label: t('completed'),
-      componentProps: {
-        options: [
-          { label: t('done'), value: true },
-          { label: t('open'), value: false },
-        ],
-      },
-    });
-  if (action === 'REASSIGN')
-    list.push({
-      component: 'Select',
-      fieldName: 'ownerMemberId',
-      label: t('newOwner'),
-      componentProps: { options: candidates },
-      rules: 'selectRequired',
-    });
+  if (canNote) list.push(completion);
+  if (action === 'REASSIGN') list.push(owner);
   if (action === 'CORRECT' && item.routing !== 'MANUAL')
     list.push(text('differenceRef', 'difference'));
   if (action === 'MANUAL_RESULT') {
-    list.push({
-      component: 'Select',
-      fieldName: 'result',
-      label: t('result'),
-      componentProps: { options: outcomes },
-      rules: 'selectRequired',
-    });
+    list.push(result);
     if (terminal(values.value.result))
       list.push(text('receiptKey'), text('receiptRef'));
   }
