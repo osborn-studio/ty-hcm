@@ -104,6 +104,7 @@ func (w Workflow) PersonnelPages(ctx context.Context, kind string, q *api.Person
 		if err != nil {
 			return err
 		}
+		out.Scopes = exitFilterScopes(rows)
 		return x.pageResult(out, q, kind, rows)
 	})
 	if err != nil {

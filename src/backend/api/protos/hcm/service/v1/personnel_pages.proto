@@ -55,6 +55,12 @@ message PersonnelPageRow {
   string execution_version = 25; // 执行版本
   string docket_version = 26; // 登记版本
   string revision_id = 27; // 实际修订编号
+  optional string business_day = 29; // 公司业务日
+  optional string purge_on = 30; // 预计清除日
+  optional string purge_hold = 31; // 暂缓原因
+  optional string handled_by = 32; // 实际确认离职人
+  optional string blocked_reason = 33; // 当前受阻原因
+  repeated ExitRelated linked = 34; // 按授权查到的在办和历史关联单
   optional PersonnelDraftRequest draft_target = 28; // 待发起原经办人的继续填写与删除定位
 }
 
@@ -62,8 +68,33 @@ message PersonnelPageRow {
 message PersonnelPageReply {
   repeated PersonnelPageRow items = 1; // 授权结果
   string total = 2; // 选中页签件数
+  repeated ExitScope scopes = 7; // 离职行内有权门店筛选
   map<string,string> counts = 3; // 所有页签件数
   string snapshot = 4; // 翻页原样传回
   int32 page = 5; // 当前页
   int32 page_size = 6; // 每页条数
+}
+
+// 改期、取消、延后、撤销及替代均有独立的审批目标。
+message ExitRelated {
+  string kind = 1; // 关联动作
+  string case_id = 2; // 关联原单号
+  string revision_id = 3; // 修订编号
+  string revision_no = 4; // 修订序号
+  string version = 5; // 审批版本
+  string generation = 6; // 审批代次
+  string state = 7; // 审批进度
+  string execution = 8; // 执行进度
+  optional string last_day = 9; // 提议日期
+  repeated string actions = 10; // 当前办理动作
+  bool active = 11; // 仍在办理
+  string execution_version = 12; // 执行版本
+}
+
+// 已授权离职单的公司门店归属，编号可原样提交列表过滤。
+message ExitScope {
+  string company = 1; // 公司键
+  string company_name = 2; // 公司名
+  string store = 3; // 门店键
+  string store_name = 4; // 门店名
 }

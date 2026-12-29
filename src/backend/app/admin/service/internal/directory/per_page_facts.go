@@ -103,6 +103,9 @@ func (x *workSession) pageLinks(ids []int64, cases map[int64]*pageTicket) error 
 		// 关联单审批中时沿用原单行。
 		p := cases[v.RootCaseID]
 		p.linked = true
+		if p.doc.Kind == "EXIT" {
+			continue
+		}
 		if v.Stage == "PENDING" || v.Stage == "BLOCKED" {
 			p.facts.Stage = v.Stage
 			if v.Stage == "PENDING" {
@@ -126,31 +129,23 @@ func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
 	// 只匹配本单依据，不混入同工作其他申请。
 	for _, v := range cuts {
 		p := jobs[v.RevisionID]
-		if p != nil && p.doc.Stage == "APPROVED" {
+		if p != nil && (p.doc.Stage == "APPROVED" || v.State == "CONFIRMED") {
+			p.cut = v
 			p.row.EffectiveOn = v.LastDay.Format(time.DateOnly)
 		}
 	}
 	return x.pageFollowups(ids, jobs)
 }
 
-// pageFollowups 只统计当代有效的自定义交接项。
+// pageFollowups 按当代有效的系统与自填交接核对清除及进度。
 func (x *workSession) pageFollowups(ids []int64, jobs map[int64]*pageTicket) error {
 	tenant := int64(x.Actor.TenantID)
-	follow, err := x.Tx.HcmPerFollowup.Query().Where(f.TenantID(tenant), f.BookID(x.Actor.BookID), f.EmploymentIDIn(ids...), f.Kind("CUSTOM"), f.SupersededAtIsNil()).All(x.ctx)
+	follow, err := x.Tx.HcmPerFollowup.Query().Where(f.TenantID(tenant), f.BookID(x.Actor.BookID), f.EmploymentIDIn(ids...), f.SupersededAtIsNil()).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 只计算没有被后件取代的交接结果。
-	closed := map[int64]int{}
-	for _, v := range follow {
-		if v.Status == "CLOSED" && v.ClosedAt != nil {
-			closed[valueOf(v.EmploymentID)]++
-		}
-	}
-	for _, p := range jobs {
-		p.exitFields(closed[valueOf(p.doc.EmploymentID)])
-	}
-	return nil
+	// 资料暂缓同时依据系统核对项和自定义交接。
+	return x.exitResults(jobs, follow)
 }
 
 // exitFields 读取原因须有同一动作的字段授权和资料矩阵。
@@ -180,7 +175,7 @@ func (p *pageTicket) pageHandover(closed int) {
 	if !p.read("handover") {
 		return
 	}
-	// 自定义事项以交接确认为准。
+	// 送审已核完的自填项不生成跟进件，两批办结数互不重叠。
 	total, done := 0, 0
 	for _, v := range t.body.Term.Items {
 		if v.Kind != "CUSTOM" {
@@ -191,7 +186,7 @@ func (p *pageTicket) pageHandover(closed int) {
 			done++
 		}
 	}
-	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, max(done, closed)), total))
+	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, done+closed), total))
 }
 
 // pageResponses 只查实际代录修订，返回结果不含证据原文。

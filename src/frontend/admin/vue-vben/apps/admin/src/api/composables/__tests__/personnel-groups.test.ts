@@ -142,3 +142,22 @@ it('旧权限错误晚到时不误清新页', async () => {
   expect(close).not.toHaveBeenCalled();
   stop();
 });
+
+// 单份本人材料拒绝由本人页复查原单，读单失权仍同步清场。
+it('本人上传被拒后先核对单据权限，其他接口仍即时清场', async () => {
+  const { clear, scope } = fixture();
+  try {
+    unary.mockRejectedValueOnce({ code: 403 });
+    await expect(
+      api.self.UploadMyEntryPhoto({ phase: 'BEGIN' }),
+    ).rejects.toMatchObject({ code: 403 });
+    expect(clear).not.toHaveBeenCalled();
+    unary.mockRejectedValueOnce({ code: 403 });
+    await expect(api.self.ReadMyEntry({ caseId: '01' })).rejects.toMatchObject({
+      code: 403,
+    });
+    expect(clear).toHaveBeenCalledOnce();
+  } finally {
+    scope.stop();
+  }
+});

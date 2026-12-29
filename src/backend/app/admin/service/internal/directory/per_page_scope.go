@@ -16,24 +16,28 @@ import (
 
 // pageTicket 仅在本次选账事务持有明细。
 type pageTicket struct {
-	moveOnly       bool                  // 仅有取消复核或锁期核查的专项资格
-	lockedMove     bool                  // 本单实际改写区间命中已核准锁
-	waitingCancel  *ent.HcmPerDecision   // 本修订当前取消提议
-	t              *approvalTicket       // 当版原单
-	doc            *ent.HcmPerDocket     // 登记依据
-	item           *api.WorkItem         // 同一审批与执行授权
-	row            *api.PersonnelPageRow // 可见列
-	duty           string                // 对应资料列
-	home           bool                  // 可见原店
-	other          bool                  // 可见接收店
-	keys           data.NameKeys         // 授权范围内的岗位
-	target         data.NameKeys         // 另一侧获权岗位
-	facts          per.DeskCase          // 实际阶段
-	access         per.DeskAccess        // 动作交集
-	returnRefs     map[int64]int64       // 本版退回原因与核验命令
-	pendingArrival bool                  // 本版仍待核实的消息或异议
-	absenceBlocked bool                  // 原单有关联到店消息、异议或到岗事实
-	linked         bool                  // 关联改动仍在办理
+	moveOnly       bool                   // 仅有取消复核或锁期核查的专项资格
+	lockedMove     bool                   // 本单实际改写区间命中已核准锁
+	waitingCancel  *ent.HcmPerDecision    // 本修订当前取消提议
+	t              *approvalTicket        // 当版原单
+	doc            *ent.HcmPerDocket      // 登记依据
+	item           *api.WorkItem          // 同一审批与执行授权
+	row            *api.PersonnelPageRow  // 可见列
+	duty           string                 // 对应资料列
+	home           bool                   // 可见原店
+	other          bool                   // 可见接收店
+	keys           data.NameKeys          // 授权范围内的岗位
+	target         data.NameKeys          // 另一侧获权岗位
+	facts          per.DeskCase           // 实际阶段
+	access         per.DeskAccess         // 动作交集
+	returnRefs     map[int64]int64        // 本版退回原因与核验命令
+	pendingArrival bool                   // 本版仍待核实的消息或异议
+	absenceBlocked bool                   // 原单有关联到店消息、异议或到岗事实
+	cut            *ent.HcmPerExitCurrent // 当前有效截止代
+	replaceExit    bool                   // 原提交人失权且经独立核实
+	exitScope      *api.ExitScope         // 仅授权离职行提供筛选归属
+	exitLinks      []*approvalTicket      // 同根关联的授权办理记录
+	linked         bool                   // 关联改动仍在办理
 }
 
 // storePages 门店侧不要求本人经办，不把工作台办理资格混为门店查询许可。
@@ -56,6 +60,7 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 	if err := x.pageVerified(rows); err != nil {
 		return nil, err
 	}
+	attachExitLinks(rows, all)
 	return x.completePages(rows, q.Waiting)
 }
 
@@ -86,7 +91,7 @@ func (x *workSession) storeApprovals(kind string, stores []int64) ([]*approvalTi
 	}
 	// 使用登记的门店与另一门店索引，不读取无关账套。
 	a := x.Actor
-	docs, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(a.TenantID)), d.BookID(a.BookID), d.Kind(kind),
+	docs, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(a.TenantID)), d.BookID(a.BookID), d.KindIn(pageKinds(kind)...),
 		d.Or(d.OrgIDIn(stores...), d.OtherOrgIDIn(stores...))).Select(d.FieldCaseID, d.FieldKind, d.FieldStage, d.FieldWriterRef).All(x.ctx)
 	if err != nil || len(docs) == 0 {
 		return nil, err

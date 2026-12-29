@@ -53,7 +53,7 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 func (p *EntryReviewPage) approvalNotice(t *approvalTicket, store data.SecretRepo) error {
 	d := t.pool.docket
 	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
-	if err := p.approvalDetails(t); err != nil {
+	if err := p.approvalDetails(t, store); err != nil {
 		return err
 	}
 	// 只从本人当前审批来源读取资料并留证。
@@ -63,10 +63,23 @@ func (p *EntryReviewPage) approvalNotice(t *approvalTicket, store data.SecretRep
 	if err := p.approvalAttachments(t); err != nil {
 		return err
 	}
-	// 本人确认状态另按当前用途检查。
-	if !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
+	return p.approvalResponse(t)
+}
+
+// approvalResponse 普通本人单查实际提交事实，重开及代录仍须单独确认。
+func (p *EntryReviewPage) approvalResponse(t *approvalTicket) error {
+	d := t.pool.docket
+	needed, err := perstore.NeedsEntryConfirmation(t.ctx, t.Tx, d)
+	if err != nil {
+		return err
+	}
+	if !needed {
+		if d.Kind == "ENTRY" && d.FillMode == "SELF" && slices.ContainsFunc(p.Page.Records, func(r *api.EntryPageRecord) bool { return r.Action == "提交资料" }) {
+			p.State.Person.Response = "SUBMITTED"
+		}
 		return nil
 	}
+	// 独立确认不得从已经失效的提交记录中继承。
 	record, err := perstore.ProxyStatus(t.ctx, t.Tx, d)
 	if err != nil {
 		return err

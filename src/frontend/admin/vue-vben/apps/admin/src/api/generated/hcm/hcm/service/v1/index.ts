@@ -2318,6 +2318,7 @@ export type DailyRosterLine = {
   employmentNo: string | undefined;
   employmentVersion?: string;
   events: DailyPost[] | undefined;
+  exitOptions?: ExitOptions;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
   multiple: boolean | undefined;
@@ -2377,6 +2378,21 @@ export type DailyRecordDraft = {
   revisionNo: string | undefined;
   toNumber: string | undefined;
   version: string | undefined;
+};
+
+// 以最后工作日为准核验变动和锁定期。
+export type ExitOptions = {
+  businessDay: string | undefined;
+  latestChange: string | undefined;
+  lockedThrough?: string;
+  owners: ExitOwner[] | undefined;
+  permanentlyLocked: boolean | undefined;
+};
+
+// 办理离职时获准选择的本账套有效负责人。
+export type ExitOwner = {
+  name: string | undefined;
+  owner: string | undefined;
 };
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -2632,24 +2648,36 @@ export type PersonnelFollowupQuery = {
 
 // 单条事项版本只回传受控编号、期间与结论，不返回人员资料原文。
 export type PersonnelFollowupItem = {
+  actions: string[] | undefined;
+  candidates: FollowupCandidate[] | undefined;
   correctionKey: string | undefined;
   day: string | undefined;
   deliveryState: string | undefined;
   edition: string | undefined;
   id: string | undefined;
   kind: string | undefined;
+  note?: string;
   ownerMemberId: string | undefined;
+  ownerName?: string;
   priorId: string | undefined;
   proofRef: string | undefined;
   routing: string | undefined;
   status: string | undefined;
   superseded: boolean | undefined;
+  title?: string;
   version: string | undefined;
+};
+
+// 候选人必须符合本单当前交接授权及回避规则。
+export type FollowupCandidate = {
+  memberId: string | undefined;
+  name: string | undefined;
 };
 
 // 纯说明只追加证据，不另起事项版本。
 export type PersonnelFollowupNote = {
   edition: string | undefined;
+  followupId: string | undefined;
   key: string | undefined;
   proof: string | undefined;
 };
@@ -2657,8 +2685,18 @@ export type PersonnelFollowupNote = {
 // 原单全部事项版本及说明，按稳定明细和版次排列。
 export type PersonnelFollowupReply = {
   caseId: string | undefined;
+  handovers: ExitChecklistItem[] | undefined;
   items: PersonnelFollowupItem[] | undefined;
   notes: PersonnelFollowupNote[] | undefined;
+};
+
+// 送审前已核完的交接项没有后续跟进号。
+export type ExitChecklistItem = {
+  completed: boolean | undefined;
+  followupId?: string;
+  note: string | undefined;
+  ownerName: string | undefined;
+  title: string | undefined;
 };
 
 // 经办 HR 对当前事项逐项指定新的责任人。
@@ -3613,6 +3651,8 @@ export type EntryVerificationView = {
   generation?: number;
   handler?: string;
   hints: { [key: string]: string } | undefined;
+  identityKind?: string;
+  identityNumber?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
@@ -3776,6 +3816,8 @@ export type PersonnelPageQuery = {
 // 只返回有权的字段，按单据类型选列。
 export type PersonnelPageRow = {
   actions: string[] | undefined;
+  blockedReason?: string;
+  businessDay?: string;
   caseId: string | undefined;
   content?: string;
   docketId: string | undefined;
@@ -3787,13 +3829,17 @@ export type PersonnelPageRow = {
   exitReason?: string;
   filledBy?: string;
   generation: string | undefined;
+  handledBy?: string;
   handover?: string;
+  linked: ExitRelated[] | undefined;
   moveType?: string;
   otherPositionName?: string;
   otherStoreName?: string;
   owner?: string;
   positionName?: string;
   progress: string | undefined;
+  purgeHold?: string;
+  purgeOn?: string;
   relationName?: string;
   revisionId: string | undefined;
   revisionNo: string | undefined;
@@ -3805,14 +3851,39 @@ export type PersonnelPageRow = {
   waiting: string | undefined;
 };
 
+// 改期、取消、延后、撤销及替代均有独立的审批目标。
+export type ExitRelated = {
+  actions: string[] | undefined;
+  active: boolean | undefined;
+  caseId: string | undefined;
+  execution: string | undefined;
+  executionVersion: string | undefined;
+  generation: string | undefined;
+  kind: string | undefined;
+  lastDay?: string;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  state: string | undefined;
+  version: string | undefined;
+};
+
 // 件数为十进制文本。
 export type PersonnelPageReply = {
   counts: { [key: string]: string } | undefined;
   items: PersonnelPageRow[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopes: ExitScope[] | undefined;
   snapshot: string | undefined;
   total: string | undefined;
+};
+
+// 已授权离职单的公司门店归属，编号可原样提交列表过滤。
+export type ExitScope = {
+  company: string | undefined;
+  companyName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
 };
 
 // 按选账、门店和办理授权读取页面，不接受客户端身份。
