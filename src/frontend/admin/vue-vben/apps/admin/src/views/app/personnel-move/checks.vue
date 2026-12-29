@@ -18,7 +18,7 @@ import { comparisonRows } from './review';
 import { problems } from './rules';
 
 const props = defineProps<{
-  detail: Comparison & { conflicts?: string[] }; // 当前版本核查
+  detail: { conflicts?: string[] } & Comparison; // 当前版本核查
   pay?: Pay; // 单独获准的前后工资
   zone?: string; // 公司时区
 }>();
@@ -44,7 +44,7 @@ const records = computed(
 <template>
   <PersonnelCompare :rows="rows" />
   <p v-if="detail.reason" class="whitespace-pre-wrap break-words">
-    {{ t('reasonTitle') }}　{{ detail.reason }}
+    {{ t('reasonTitle') }} {{ detail.reason }}
   </p>
   <Fields
     v-for="(post, i) in detail.posts"
@@ -74,9 +74,9 @@ const records = computed(
     :message="item"
   />
   <p v-if="detail.numberCheck">
-    {{ t('numberCheck') }}　{{ detail.numberCheck }}
+    {{ t('numberCheck') }} {{ detail.numberCheck }}
   </p>
-  <p v-if="detail.lockCheck">{{ t('lockCheck') }}　{{ detail.lockCheck }}</p>
+  <p v-if="detail.lockCheck">{{ t('lockCheck') }} {{ detail.lockCheck }}</p>
   <AAlert
     v-if="detail.lockCheck === '锁定期冲突'"
     type="warning"

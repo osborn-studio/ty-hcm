@@ -1,20 +1,21 @@
-// 图42至43只按所选类型组装申请，保存和送审使用同一份内容。
-import type { PersonnelGroups } from '#/api';
 import type { DailyRow } from '../personnel/roster-daily';
 import type { Post as Option } from '../personnel-entry/issue';
 import type { Kind } from './list';
 import type { Group, Post } from './rules';
 
+// 图42至43只按所选类型组装申请，保存和送审使用同一份内容。
+import type { PersonnelGroups } from '#/api';
+
 import { choices, kindsFor } from './list';
 import { amountFor, datesFor, payRule, supportConflict } from './rules';
 
 // 未返回定位时禁止代填其他编号或版本。
-export type Employee = Omit<DailyRow, 'posts'> & {
-  employmentVersion?: string; // 原工作版本
+export type Employee = {
   actionObjects?: Record<string, string>; // 本次可办范围
+  employmentVersion?: string; // 原工作版本
   posts?: Post[]; // 当前岗位
-};
-export type Position = Option & { fte?: string }; // 兼岗核准用量
+} & Omit<DailyRow, 'posts'>;
+export type Position = Option; // 仅使用已授权的候选岗位
 export interface Draft {
   restored?: boolean; // 初次读稿时重新核对候选
   employee: Employee; // 当次员工
@@ -38,14 +39,14 @@ export interface Draft {
 
 type Move = PersonnelGroups['move'];
 export interface Intent {
-  move?: Parameters<Move['CreatePersonnelMove']>[0]; // 转正、调动、晋升或调薪
+  move?: { promotion?: boolean } & Parameters<Move['CreatePersonnelMove']>[0]; // 转正、调动、晋升或调薪
   assignment?: Parameters<Move['CreatePersonnelAssignment']>[0]; // 支援或兼岗
   assignmentEnd?: Parameters<Move['CreatePersonnelAssignmentEnd']>[0]; // 提前结束
-  relation?: Parameters<Move['CreatePersonnelRelation']>[0] & {
-    payGroup?: string; // 用工变更时的工资组
+  relation?: {
     amount?: string; // 变更工资口径的新金额
+    payGroup?: string; // 用工变更时的工资组
     payPolicyKey?: string; // 计薪政策
-  };
+  } & Parameters<Move['CreatePersonnelRelation']>[0];
 }
 
 // 按雇佣和当前业务定位。
@@ -86,7 +87,7 @@ function relationIssue(d: Draft) {
 
 // 调岗和兼岗只能选择该岗允许的占用方式。
 function postIssue(d: Draft) {
-  if (!['TRANSFER', 'GRADE', 'PART_TIME'].includes(d.kind)) return;
+  if (!['GRADE', 'PART_TIME', 'TRANSFER'].includes(d.kind)) return;
   if (d.occupy === undefined) return 'required';
   if (
     !d.occupy &&
@@ -104,12 +105,11 @@ function assignmentIssue(d: Draft) {
     if (!post || !d.segmentNo) return 'choosePost';
     return datesFor(post, d.day, d.today, d.employee.fields?.lastDay);
   }
-  if (!['TRANSFER', 'GRADE', 'PART_TIME', 'SECONDMENT'].includes(d.kind))
+  if (!['GRADE', 'PART_TIME', 'SECONDMENT', 'TRANSFER'].includes(d.kind))
     return;
   if (!d.post?.department || !d.post.position || !d.company || !d.store)
     return 'choosePost';
   if (!d.targetObjectId) return 'invalid';
-  if (d.kind === 'PART_TIME' && !d.post.fte) return 'invalid';
   if (d.kind === 'SECONDMENT' && (!d.lastDay || !primary(d))) return 'required';
   if (
     ['PART_TIME', 'SECONDMENT'].includes(d.kind) &&
@@ -121,7 +121,7 @@ function assignmentIssue(d: Draft) {
 
 // 切换类型后不会将原金额带到其他命令。
 function payIssue(d: Draft) {
-  const change = ['TRANSFER', 'RELATION'].includes(d.kind);
+  const change = ['RELATION', 'TRANSFER'].includes(d.kind);
   if (change && (!d.group?.group || !d.group.unit || !d.group.currency))
     return 'chooseGroup';
   const pay = payRule(d.kind, d.employee, change ? d.group : undefined);
@@ -159,7 +159,7 @@ function primary(d: Draft) {
 
 // 仅在使用新工资组时携带相应政策。
 function payFields(d: Draft) {
-  const change = ['TRANSFER', 'RELATION'].includes(d.kind);
+  const change = ['RELATION', 'TRANSFER'].includes(d.kind);
   const policy = change ? d.group?.policyKey : undefined;
   return {
     ...amountFor(
@@ -188,7 +188,7 @@ function target(d: Draft) {
   };
 }
 
-// 支援不另占编制，兼岗须明确计量和占用。
+// 支援不另占编制，新增兼岗由服务端计量。
 function assignment(d: Draft) {
   const data = {
     ...origin(d),
@@ -203,7 +203,6 @@ function assignment(d: Draft) {
   if (d.kind === 'SECONDMENT') return { ...data, parentSegment: primary(d) };
   return {
     ...data,
-    fte: d.post?.fte,
     occupy: d.occupy,
     exemptReason: d.occupy ? undefined : d.exemptReason?.trim(),
   };
@@ -217,8 +216,10 @@ function relation(d: Draft) {
     effectiveOn: d.day,
     relation: d.relation,
     occupy,
-    payGroup: d.group?.group,
-    ...payFields(d),
+    ...(d.group?.group !== d.employee.fields?.payGroup && {
+      payGroup: d.group?.group,
+      ...payFields(d),
+    }),
     ...(!occupy && {
       exemptReason: d.exemptReason?.trim(),
       exemptSegments: d.exemptSegments,
@@ -237,8 +238,20 @@ export function build(d: Draft): Intent {
       assignmentEnd: { ...origin(d), lastDay: d.day, segmentNo: d.segmentNo },
     };
   }
+  return moveIntent(d);
+}
+
+// 晋升同样需要目标岗，由单独的标记保留业务含义。
+function moveIntent(d: Draft): Intent {
   const move = { ...origin(d), effectiveOn: d.day, ...payFields(d) };
   if (d.kind === 'GRADE' || d.kind === 'TRANSFER')
-    return { move: { ...move, kind: 'TRANSFER', target: target(d) } };
+    return {
+      move: {
+        ...move,
+        kind: 'TRANSFER',
+        ...(d.kind === 'GRADE' && { promotion: true }),
+        target: target(d),
+      },
+    };
   return { move: { ...move, kind: d.kind } };
 }

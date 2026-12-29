@@ -1,7 +1,7 @@
 // 岗位目录只接受同一公司门店与当前选项。
 import { expect, it } from 'vitest';
 
-import { directory, original, postName, eligible } from './directory';
+import { directory, eligible, original, postName } from './directory';
 
 // 门店同名时不按名称猜测范围。
 it('保留同一门店的公司和办理依据，不显示空名称', () => {

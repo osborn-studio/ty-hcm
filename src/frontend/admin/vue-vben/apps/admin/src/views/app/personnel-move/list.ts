@@ -39,7 +39,7 @@ export function kindsFor(row: {
   });
 }
 
-// 空页签也展示零件数。旧名单将卡住的单据归入审批中。
+// 七种进度独立，空页签也展示服务端返回的零件数。
 export function moveTabs(counts: Record<string, string> = {}) {
   const tabs = [
     'all',
@@ -51,9 +51,7 @@ export function moveTabs(counts: Record<string, string> = {}) {
     'applied',
     'cancelled',
   ] as const;
-  return tabs
-    .filter((name) => name !== 'blocked' || zh.blocked in counts)
-    .map((name) => ({ name, key: zh[name], count: counts[zh[name]] }));
+  return tabs.map((name) => ({ name, key: zh[name], count: counts[zh[name]] }));
 }
 
 // 入职与异动共用的日期、工号和门店格式。

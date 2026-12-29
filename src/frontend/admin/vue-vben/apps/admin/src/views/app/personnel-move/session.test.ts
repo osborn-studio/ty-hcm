@@ -67,6 +67,7 @@ it('锁期阻止确认生效及确认取消，转核查按原单动作显示', (
   expect(confirmation(row, 'APPLY', detail)).toBe(false);
   expect(confirmation(row, 'CONFIRM_CANCEL', detail)).toBe(false);
   expect(verification(row, detail)).toBe('BLOCK');
+  expect(verification({ actions: ['RECHECK'] }, detail)).toBeUndefined();
   expect(verification({ actions: ['VIEW'] }, detail)).toBeUndefined();
 });
 

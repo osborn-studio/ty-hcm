@@ -18,7 +18,7 @@ import { groupUnit } from '../personnel-entry/issue';
 import { original, postName } from './directory';
 import { conflict, currentPost } from './intent';
 import { t } from './presentation';
-import { payRule } from './rules';
+import { activePosts, payRule } from './rules';
 import Seats from './seats.vue';
 import Targets from './targets.vue';
 
@@ -55,13 +55,9 @@ const prior = computed(() => {
 // 提前结束只显示有效原记录及其含末日的期间。
 const endings = computed(() => {
   const { today, kind, employee } = d.value;
-  return (employee.posts ?? [])
+  return activePosts(employee.posts, today)
     .filter(
-      (p) =>
-        p.kind === (kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT') &&
-        p.segmentNo &&
-        (!p.from || p.from <= today) &&
-        (!p.lastDay || p.lastDay >= today),
+      (p) => p.kind === (kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT'),
     )
     .map((p) => ({
       value: p.segmentNo,
@@ -98,27 +94,29 @@ function unit(after = false) {
     <div class="grid items-stretch gap-3 lg:grid-cols-2">
       <a-card
         v-if="
-          Object.keys(before).length ||
+          Object.keys(before).length > 0 ||
           pay.visible ||
           d.kind === 'PROBATION' ||
           end?.lastDay
         "
         size="small"
       >
-        <template #title
-          >{{ t('before') }}
+        <template #title>
+          {{ t('before') }}
           <span
             v-if="prior && d.kind === 'TRANSFER'"
             class="text-muted-foreground ml-2 font-normal"
-            >{{ t('until', { day: prior }) }}</span
-          ></template
-        >
+          >
+            {{ t('until', { day: prior }) }}
+          </span>
+        </template>
         <AFormItem
           v-for="(value, key) in before"
           :key="key"
           :label="t(String(key))"
-          >{{ value }}</AFormItem
         >
+          {{ value }}
+        </AFormItem>
         <AFormItem
           v-if="
             !before.status &&
@@ -129,28 +127,30 @@ function unit(after = false) {
         >
           {{ personnelLabel('status', d.employee.fields.status) }}
         </AFormItem>
-        <AFormItem v-if="pay.visible" :label="t('salary')"
-          >{{ pay.before }} {{ unit() }}</AFormItem
-        >
+        <AFormItem v-if="pay.visible" :label="t('salary')">
+          {{ pay.before }} {{ unit() }}
+        </AFormItem>
         <AFormItem
           v-if="end?.lastDay && d.kind.startsWith('END_')"
           :label="t('originalLast')"
-          >{{ end.lastDay }}</AFormItem
         >
+          {{ end.lastDay }}
+        </AFormItem>
       </a-card>
       <!-- 变动后不回显不属于当前类型的栏目。 -->
       <a-card size="small">
-        <template #title
-          >{{ t('after') }}
+        <template #title>
+          {{ t('after') }}
           <span
             v-if="d.day && !d.kind.startsWith('END_')"
             class="text-muted-foreground ml-2 font-normal"
-            >{{ t('from', { day: d.day }) }}</span
-          ></template
-        >
-        <AFormItem v-if="d.kind === 'PROBATION'" :label="t('status')"
-          ><a-tag color="green">{{ t('regular') }}</a-tag></AFormItem
-        >
+          >
+            {{ t('from', { day: d.day }) }}
+          </span>
+        </template>
+        <AFormItem v-if="d.kind === 'PROBATION'" :label="t('status')">
+          <a-tag color="green">{{ t('regular') }}</a-tag>
+        </AFormItem>
         <Targets
           v-if="seatKinds.includes(d.kind) || d.kind === 'SECONDMENT'"
           v-model="d"
@@ -198,7 +198,7 @@ function unit(after = false) {
       v-if="hints[d.kind]"
       type="info"
       show-icon
-      :message="t(hints[d.kind]!)"
+      :message="t(hints[d.kind] ?? '')"
     />
   </AForm>
 </template>

@@ -62,7 +62,7 @@ const ready = ref(!props.row);
 const error = ref('');
 const dirty = ref(false);
 const task = operation(
-  (data: Save & { requestId: string }) => save(data, api.move),
+  (data: { requestId: string } & Save) => save(data, api.move),
   lookup,
 );
 const locked = computed(() => task.unknown.value || task.conflict.value);
@@ -146,8 +146,8 @@ async function load() {
     draft.value = original;
     dirty.value = false;
     ready.value = true;
-  } catch (e) {
-    if (valid()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (valid()) error.value = personnelMessage(error_);
   }
 }
 
@@ -209,8 +209,8 @@ async function act(submit = false) {
     if (locked.value) return await lookup();
     await persist(draft.value);
     if (valid()) await reloadSaved(submit);
-  } catch (e) {
-    if (valid()) failed(e);
+  } catch (error_) {
+    if (valid()) failed(error_);
   } finally {
     busy.value = false;
   }
@@ -252,11 +252,12 @@ onBeforeUnmount(clear);
       >
         <a-button type="link" :disabled="busy">‹ {{ t('back') }}</a-button>
       </a-popconfirm>
-      <a-button v-else type="link" :disabled="busy" @click="emit('close')"
-        >‹ {{ t('back') }}</a-button
-      >
-      <a-divider type="vertical" /><strong>{{ t('start') }}</strong
-      ><PersonnelTag value="DRAFT" />
+      <a-button v-else type="link" :disabled="busy" @click="emit('close')">
+        ‹ {{ t('back') }}
+      </a-button>
+      <a-divider type="vertical" />
+      <strong>{{ t('start') }}</strong>
+      <PersonnelTag value="DRAFT" />
     </header>
     <PersonnelState
       :state="ready ? 'ready' : error ? 'failed' : 'loading'"
@@ -274,9 +275,9 @@ onBeforeUnmount(clear);
         />
         <!-- 已保存的原单不能换工作或类型。 -->
         <a-card v-else size="small" :title="t('select')">
-          <a-space
-            ><strong>{{ name }}</strong
-            ><PersonnelTag group="move" :value="kind" /> {{ t('effectiveOn') }}
+          <a-space>
+            <strong>{{ name }}</strong>
+            <PersonnelTag group="move" :value="kind" /> {{ t('effectiveOn') }}
             <ADatePicker v-model:value="day" value-format="YYYY-MM-DD" />
           </a-space>
         </a-card>
@@ -307,9 +308,9 @@ onBeforeUnmount(clear);
         <PersonnelCompare conflict :rows="differences" />
       </div>
       <a-space v-if="draft">
-        <a-button v-if="locked" type="primary" :loading="busy" @click="act()">{{
-          t(task.unknown.value ? 'QUERY' : 'look')
-        }}</a-button>
+        <a-button v-if="locked" type="primary" :loading="busy" @click="act()">
+          {{ t(task.unknown.value ? 'QUERY' : 'look') }}
+        </a-button>
         <template v-else>
           <a-button :loading="busy" @click="act()">{{ t('save') }}</a-button>
           <a-button
@@ -318,8 +319,9 @@ onBeforeUnmount(clear);
             :disabled="!!conflict(draft)"
             :loading="busy"
             @click="act(true)"
-            >{{ t('SUBMIT') }}</a-button
           >
+            {{ t('SUBMIT') }}
+          </a-button>
           <span v-if="dirty" class="text-orange-600">{{ t('unsaved') }}</span>
         </template>
       </a-space>

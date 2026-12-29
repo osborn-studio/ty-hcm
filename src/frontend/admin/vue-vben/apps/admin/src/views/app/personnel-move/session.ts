@@ -69,5 +69,5 @@ export function confirmation(row: Row, action: string, detail?: Checks) {
 // 锁定的单据可以从核对窗口转请核查，不能自行更改生效日。
 export function verification(row: Row, detail?: Checks) {
   if (detail?.lockCheck !== '锁定期冲突') return;
-  return row.actions?.find((item) => item === 'BLOCK' || item === 'RECHECK');
+  return row.actions?.find((item) => item === 'BLOCK');
 }

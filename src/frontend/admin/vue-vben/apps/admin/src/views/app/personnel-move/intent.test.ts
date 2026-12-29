@@ -1,8 +1,9 @@
 // 九类异动按实际业务分开组装，切换类型不携带前一份输入。
+import type { Draft } from './intent';
+
 import { expect, it } from 'vitest';
 
 import { build, validate } from './intent';
-import type { Draft } from './intent';
 
 // 合成的当前工作、岗位及授权。
 const employee = {
@@ -49,7 +50,7 @@ const draft: Draft = {
   company: 'c2',
   store: '2',
   targetObjectId: 'b',
-  post: { position: 'p', department: '7', canExempt: true, fte: '0.2' },
+  post: { position: 'p', department: '7', canExempt: true },
   group: { group: 'g2', unit: 'MONTH', currency: 'CNY', policyKey: 'pr' },
   amount: '2000.50',
   occupy: true,
@@ -98,7 +99,9 @@ it('晋升换岗仍在原公司', () => {
     company: 'c',
     store: '1',
   };
+  expect(build(draft).move).not.toHaveProperty('promotion');
   expect(build(promotion).move).toMatchObject({
+    promotion: true,
     kind: 'TRANSFER',
     target: {
       company: 'c',
@@ -122,7 +125,7 @@ it('免占必须是获准劳务并说明原因', () => {
 });
 
 // 临时支援不占编制，新增兼岗可持续。
-it('支援保留派出岗，兼岗允许空止日或明确末日', () => {
+it('支援保留派出岗且不新增占用', () => {
   const lastDay = '2027-02-01';
   const assignment = build({
     ...draft,
@@ -135,12 +138,23 @@ it('支援保留派出岗，兼岗允许空止日或明确末日', () => {
     lastDay,
   });
   expect(assignment).not.toHaveProperty('occupy');
+});
+
+// 新增兼岗不传计量，保留自选末日。
+it('兼岗允许空止日或明确末日，由服务端计量', () => {
+  const lastDay = '2027-02-01';
   expect(
     build({ ...draft, kind: 'PART_TIME' }).assignment?.lastDay,
   ).toBeUndefined();
-  expect(
-    build({ ...draft, kind: 'PART_TIME', lastDay }).assignment,
-  ).toMatchObject({ lastDay, occupy: true, fte: '0.2' });
+  const part = build({ ...draft, kind: 'PART_TIME', lastDay }).assignment;
+  expect(part).toMatchObject({
+    effectiveOn: draft.day,
+    lastDay,
+    occupy: true,
+    departmentId: '7',
+    positionKey: 'p',
+  });
+  expect(part).not.toHaveProperty('fte');
 });
 
 // 两种提前结束用相同的末日意图。
@@ -186,4 +200,41 @@ it('缺少原工作版本或目标对象时拒绝发送', () => {
     }),
   ).toBe('invalid');
   expect(validate({ ...draft, targetObjectId: undefined })).toBe('invalid');
+});
+
+// 原组不变时，不写任何工资变更字段。
+it('用工类型变更保留原工资组时不复制原金额和政策', () => {
+  const group = {
+    group: 'g',
+    unit: 'HOUR',
+    currency: 'CNY',
+    policyKey: 'ignore',
+  };
+  const result = build({
+    ...draft,
+    group,
+    kind: 'RELATION',
+    relation: 'FULL_TIME',
+  }).relation;
+  expect(result).not.toHaveProperty('payGroup');
+  expect(result).not.toHaveProperty('amount');
+  expect(result).not.toHaveProperty('payPolicyKey');
+});
+
+// 换组同口径时只带新组及其政策。
+it('用工类型变更换组但单位币种不变时沿用金额', () => {
+  const group = {
+    group: 'g3',
+    unit: 'HOUR',
+    currency: 'CNY',
+    policyKey: 'new',
+  };
+  const result = build({
+    ...draft,
+    group,
+    kind: 'RELATION',
+    relation: 'FULL_TIME',
+  }).relation;
+  expect(result).toMatchObject({ payGroup: 'g3', payPolicyKey: 'new' });
+  expect(result).not.toHaveProperty('amount');
 });

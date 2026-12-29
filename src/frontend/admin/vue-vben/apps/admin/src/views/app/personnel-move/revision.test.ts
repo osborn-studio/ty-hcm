@@ -23,7 +23,8 @@ it('回填前以四项原单定位查稿，对照未获权时不取工资', asyn
   };
   const read = vi.fn().mockResolvedValue(reply);
   const pay = vi.fn();
-  expect((await readRevision(row, read, pay)).reply).toEqual(reply);
+  const result = await readRevision(row, read, pay);
+  expect(result.reply).toEqual(reply);
   expect(read).toHaveBeenCalledWith({
     caseId: '1',
     revisionId: '12',
@@ -120,5 +121,21 @@ it('只回读同一单据的最新版本，不以姓名匹配', async () => {
     page: 2,
     pageSize: 20,
     snapshot: 's',
+  });
+});
+
+// 晋升及变更用工类型的简写字段应正确恢复。
+it('晋升回填不变成调店，变更用工类型省略工资组时恢复原组', () => {
+  const { reply, move } = transferFixture();
+  const promotion = { ...move, promotion: true };
+  expect(resume({ ...reply, draft: { move: promotion } }).kind).toBe('GRADE');
+  const relation = {
+    employmentNo: 'e',
+    relation: 'FULL_TIME',
+    effectiveOn: move.effectiveOn,
+  };
+  expect(resume({ ...reply, draft: { relation } })).toMatchObject({
+    kind: 'RELATION',
+    group: { group: 'g' },
   });
 });
