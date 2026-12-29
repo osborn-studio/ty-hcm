@@ -110,6 +110,8 @@ func OpenTest(ctx context.Context, raw string) (*Database, error) {
 		base.Close()
 		return nil, err
 	}
+	// 建模式的连接不能作为第二个空闲客户端驻留，回收模式时再连接。
+	base.db.SetMaxIdleConns(0)
 	return isolated(ctx, u, base, name)
 }
 

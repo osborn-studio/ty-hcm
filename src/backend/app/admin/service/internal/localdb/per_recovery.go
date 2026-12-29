@@ -6,21 +6,24 @@ import (
 	"errors"
 )
 
-// errRecoveryBusy 表示当前库存在其他活动或未结束写入事务，不能认定写入已停。
+// errRecoveryBusy 表示当前库存在其他会话或未决事务，不能认定写入已停。
 var errRecoveryBusy = errors.New("恢复库存在活动写入会话")
 
-// CheckRecoveryIsolation 检查当前数据库除本命令外没有活动或未结束事务的客户端会话。
+// recoverySessionBlocks 仅放过可确认正在自动维护的进程，任一字段不可见时仍阻断。
+const recoverySessionBlocks = `(backend_type, state) IS DISTINCT FROM ('autovacuum worker', 'active')`
+
+// CheckRecoveryIsolation 要求恢复库没有其他客户端、复制进程或未决事务。
 func (d *Database) CheckRecoveryIsolation(ctx context.Context) error {
 	if d == nil || d.db == nil || ctx == nil {
 		return errRecoveryBusy
 	}
-	// 状态不可见、活动会话和已准备未决的事务均不足以证明停写。
+	// 只读系统目录，检查其他会话和已脱离会话的预备事务。
 	const q = `SELECT NOT EXISTS (
-		SELECT FROM pg_stat_activity
+		SELECT FROM pg_catalog.pg_stat_activity
 		WHERE datname = current_database() AND pid <> pg_backend_pid()
-		AND (backend_type IS NULL OR state IS NULL OR state <> 'idle' OR xact_start IS NOT NULL)
+		AND ` + recoverySessionBlocks + `
 	) AND NOT EXISTS (
-		SELECT FROM pg_prepared_xacts WHERE database = current_database()
+		SELECT FROM pg_catalog.pg_prepared_xacts WHERE database = current_database()
 	)`
 	var clean bool
 	if err := d.db.QueryRowContext(ctx, q).Scan(&clean); err != nil || !clean {
