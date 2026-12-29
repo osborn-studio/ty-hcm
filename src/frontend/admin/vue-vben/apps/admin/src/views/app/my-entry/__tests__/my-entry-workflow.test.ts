@@ -462,3 +462,20 @@ it('上传拒绝后回读发现本单取消，不能保留原草稿', async () =
   expect(page.values.value).toEqual({});
   expect(page.view.value).toBeUndefined();
 });
+
+// 显示“重新拍”立即允许继续交下一份，回读完成前不能提前切换行。
+it('材料归单后先回读新版本，再显示已上传供本人继续操作', async () => {
+  const form = { ...current, allowed: ['bank.photo'] };
+  const page = await open(form);
+  self.UploadMyEntryPhoto.mockResolvedValueOnce({ assetId: '01' });
+  let premature = false;
+  self.ReadMyEntry.mockImplementationOnce(async () => {
+    premature = Boolean(page.data.value.uploaded?.includes('BANK_CARD'));
+    return { ...form, version: '03' };
+  });
+  await page.upload('BANK_CARD', { ...rejectedPart, phase: 'ATTACH' });
+  expect(premature).toBe(false);
+  expect(page.view.value?.version).toBe('03');
+  expect(page.data.value.uploaded).toContain('BANK_CARD');
+  expect(page.blocked.value).toBe(false);
+});
