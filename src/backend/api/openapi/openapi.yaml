@@ -6884,6 +6884,18 @@ components:
                 state:
                     type: string
             description: 只给出账号办理提示。
+        EntryManagerOption:
+            type: object
+            properties:
+                key:
+                    type: string
+                name:
+                    type: string
+                position:
+                    type: string
+                positionName:
+                    type: string
+            description: 入职经办可见的上级任职。
         EntryMaterialBody:
             type: object
             properties:
@@ -7094,6 +7106,12 @@ components:
                     type: array
                     items:
                         type: string
+                organizationPath:
+                    type: string
+                managers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryManagerOption'
             description: 核准岗位与当日可选上级。
         EntryPostPage:
             type: object
@@ -7115,6 +7133,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryPayOption'
+                scopes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryScopeOption'
             description: 授权后分页。
         EntryPostQuery:
             type: object
@@ -7133,6 +7155,8 @@ components:
                 pageSize:
                     type: integer
                     format: uint32
+                scopesOnly:
+                    type: boolean
             description: 入职、异动共享同一门店选岗。
         EntryProxyReason:
             type: object
@@ -7242,6 +7266,18 @@ components:
                 requestId:
                     type: string
             description: 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+        EntryScopeOption:
+            type: object
+            properties:
+                company:
+                    type: string
+                companyName:
+                    type: string
+                store:
+                    type: string
+                storeName:
+                    type: string
+            description: 同一获权门店和雇主组合。
         EntryVerificationView:
             type: object
             properties:

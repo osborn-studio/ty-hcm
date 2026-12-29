@@ -3554,6 +3554,7 @@ export type EntryPostQuery = {
   employment: string | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopesOnly: boolean | undefined;
   store: string | undefined;
 };
 
@@ -3567,6 +3568,8 @@ export type EntryPostOption = {
   free?: number;
   held?: number;
   limit?: number;
+  managers: EntryManagerOption[] | undefined;
+  organizationPath: string | undefined;
   position: string | undefined;
   positionName: string | undefined;
   store: string | undefined;
@@ -3576,6 +3579,22 @@ export type EntryPostOption = {
   used?: number;
   worksite: string | undefined;
   worksiteName: string | undefined;
+};
+
+// 入职经办可见的上级任职。
+export type EntryManagerOption = {
+  key: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  positionName: string | undefined;
+};
+
+// 同一获权门店和雇主组合。
+export type EntryScopeOption = {
+  company: string | undefined;
+  companyName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
 };
 
 // 只含可选工资组合，不含金额。
@@ -3593,6 +3612,7 @@ export type EntryPostPage = {
   items: EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopes: EntryScopeOption[] | undefined;
   total: number | undefined;
 };
 

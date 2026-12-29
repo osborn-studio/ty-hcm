@@ -32,6 +32,7 @@ message EntryPostQuery {
   string employment = 4; // 用工类型
   uint32 page = 5; // 页码
   uint32 page_size = 6; // 每页数
+  bool scopes_only = 7; // 仅查获权公司门店，日期缺省为当日
 }
 
 // 核准岗位与当日可选上级。
@@ -53,6 +54,24 @@ message EntryPostOption {
   string supervisor = 15; // 唯一建议
   bool choose_supervisor = 16; // 多名须选
   repeated string candidates = 17; // 授权手选人员键
+  string organization_path = 18; // 当日上级组织至门店的中文路径
+  repeated EntryManagerOption managers = 19; // 建议和手选人员的当日岗位与姓名
+}
+
+// 入职经办可见的上级任职。
+message EntryManagerOption {
+  string key = 1; // 人员键
+  string name = 2; // 姓名
+  string position = 3; // 岗位键
+  string position_name = 4; // 岗位名
+}
+
+// 同一获权门店和雇主组合。
+message EntryScopeOption {
+  string company = 1; // 公司键
+  string company_name = 2; // 公司名
+  string store = 3; // 门店号
+  string store_name = 4; // 门店名
 }
 
 // 只含可选工资组合，不含金额。
@@ -71,6 +90,7 @@ message EntryPostPage {
   uint32 page = 3; // 当前页
   uint32 page_size = 4; // 页长
   repeated EntryPayOption groups = 5; // 门店工资组
+  repeated EntryScopeOption scopes = 6; // 仅 scopesOnly 返回
 }
 
 // 用工安排整体调整，旧页必须先重新核对。
