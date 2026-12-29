@@ -1,0 +1,260 @@
+// 工作台只补充当前可见的待办、发起和已办内容，不扩大单据或原件读取范围。
+package directory
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"time"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+// deskPages 先按标准工作流取本人动作，再批量投影人员资料，最后统一筛选和计数。
+func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk) error {
+	all, err := x.approvalTickets(0)
+	if err != nil {
+		return err
+	}
+	var rows []*pageTicket
+	for _, t := range all {
+		i := t.approvalItem()
+		if i == nil {
+			continue
+		}
+		w.legacyActions(t, i)
+		t.deskTimes(i)
+		if t.owners == nil {
+			if deskFilter(q, i, t.body.Store, i.Title) {
+				addWork(out, q.Tab, i)
+			}
+			continue
+		}
+		rows = append(rows, t.deskRow(i))
+	}
+	if err = x.addDeskRows(rows, q, out); err != nil {
+		return err
+	}
+	if err = x.oldStaffDesk(out, q); err != nil {
+		return err
+	}
+	if err = x.deskNameTasks(out, q); err != nil {
+		return err
+	}
+	sortDesk(out, q.Tab)
+	return nil
+}
+
+// deskRow 仅在当前待办中使用审批或接收资格，经办和执行分列核权。
+func (t *approvalTicket) deskRow(i *api.WorkItem) *pageTicket {
+	p := &pageTicket{t: t, item: i, doc: t.owners.docket, duty: "approvalView", home: true}
+	if i.Mine {
+		p.duty = "handle"
+	}
+	if t.pool != nil && t.pool.task != nil && t.pool.task.NodeCode == "receive" {
+		p.duty, p.other, p.home = "receive", true, false
+		i.RequiredAction = proto.String("确认接收")
+	}
+	if !i.Pending && !i.Mine && !i.Handled {
+		p.duty = ""
+		if t.owners.docket.Kind == "ENTRY" && t.arrivalPermitFor(t.me) {
+			p.duty = "arrivalView"
+		}
+	}
+	p.initRow()
+	return p
+}
+
+// addDeskRows 老任务和其他独立事项不虚构三类单据阶段。
+func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api.WorkDesk) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := x.pageFacts(rows); err != nil {
+		return err
+	}
+	if err := x.pageValues(rows); err != nil {
+		return err
+	}
+	for _, p := range rows {
+		i := p.item
+		p.deskColumns()
+		if q.StoreId != "" && !p.seesStore(q.StoreId) {
+			continue
+		}
+		if !deskFilter(q, i, q.StoreId, i.Title) {
+			continue
+		}
+		addDeskWork(out, q.Tab, i)
+	}
+	return nil
+}
+
+// deskColumns 显示进度和解释，不改变旧动作标识。
+func (p *pageTicket) deskColumns() {
+	i, r := p.item, p.row
+	i.EmployeeName, i.StaffNo = r.EmployeeName, r.StaffNo
+	i.StoreName, i.PositionName = r.StoreName, r.PositionName
+	if !p.home {
+		i.StoreName, i.PositionName = r.OtherStoreName, r.OtherPositionName
+	}
+	i.EffectiveOn, i.Content = r.EffectiveOn, r.Content
+	if progress, ok := p.facts.Progress(p.access); ok {
+		i.Progress, i.Waiting, i.Situation = proto.String(progress.Label), proto.String(progress.Waiting), proto.String(progress.Next)
+	}
+	if p.facts.NameReview && i.Mine {
+		i.Situation = proto.String("等待另一位 HR 核对同名员工")
+	}
+	if p.read("opinion") && i.Handled {
+		p.deskOpinion()
+	}
+	p.blockedReason()
+}
+
+// deskTimes 时间取本次修订提交或创建时刻，处理结果按当前绑定的实际决定。
+func (t *approvalTicket) deskTimes(i *api.WorkItem) {
+	at := t.row.CreatedAt
+	owner := t.Value.Owner
+	if t.row.SubmittedAt != nil {
+		at = *t.row.SubmittedAt
+		owner = t.Value.Submitter
+	}
+	i.SubmittedAt = proto.String(at.UTC().Format(time.RFC3339))
+	if m := t.team.Members[owner.MemberID]; m != nil && m.BindingID == owner.BindingID {
+		i.Submitter = proto.String(m.Name)
+	}
+	if i.Pending {
+		i.RequiredAction = proto.String("审批")
+	}
+	// 已办理只读取当前绑定的本人步骤。
+	for _, task := range t.tasks {
+		if i.Handled && valueOf(task.HandledBy) == int64(t.Actor.UserID) && valueOf(task.AssigneeBindingID) == t.me.BindingID && task.HandledAt != nil {
+			i.HandledAt = proto.String(task.HandledAt.UTC().Format(time.RFC3339))
+			i.Decision = proto.String(map[string]string{"APPROVED": "同意", "RETURNED": "退回"}[task.State])
+		}
+	}
+}
+
+// deskOpinion 只展示本人已办理的对应步骤意见。
+func (p *pageTicket) deskOpinion() {
+	for _, task := range p.t.tasks {
+		if task.HandledAt != nil && task.HandledAt.UTC().Format(time.RFC3339) == p.item.GetHandledAt() && valueOf(task.AssigneeBindingID) == p.t.me.BindingID {
+			p.item.Opinion = task.Reason
+		}
+	}
+}
+
+// blockedReason 卡住时间取任务或执行指令的变更时间，不用查询时间替代。
+func (p *pageTicket) blockedReason() {
+	i, t := p.item, p.t
+	if !canResolveDesk(i) {
+		return
+	}
+	step, since := "审批", t.row.UpdatedAt
+	if t.pool != nil && t.pool.task != nil {
+		since = t.pool.task.UpdatedAt
+		if t.pool.task.NodeCode == "receive" {
+			step = "接收确认"
+		}
+		i.Reason = "当前没有可处理的审批人"
+	}
+	if t.execution != nil {
+		step, since = "审批后办理", t.execution.UpdatedAt
+		i.Reason = "办理受阻，请核查当前依据"
+		if i.Issue == "PER_PERIOD_LOCK" {
+			i.Reason = "日期所在期间已锁定"
+		}
+	}
+	i.BlockedStep, i.BlockedSince = proto.String(step), proto.String(since.UTC().Format(time.RFC3339))
+	i.RequiredAction = proto.String("处理受阻单据")
+}
+
+// canResolveDesk 仅当前实有处置权的用户可见受阻页签。
+func canResolveDesk(i *api.WorkItem) bool {
+	for _, action := range i.Actions {
+		switch action {
+		case "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "RESTORE", "TERMINATE", "CHECK":
+			return true
+		}
+	}
+	return false
+}
+
+// addDeskWork 不将经办人仅能撤回的卡单计入其处置件数。
+func addDeskWork(out *api.WorkDesk, tab string, i *api.WorkItem) {
+	before := out.Blocked
+	addWork(out, tab, i)
+	if canResolveDesk(i) {
+		if before == out.Blocked {
+			out.Blocked++
+			if tab == "blocked" {
+				out.Items = append(out.Items, i)
+			}
+		}
+		return
+	}
+	if before != out.Blocked {
+		out.Blocked = before
+		if tab == "blocked" {
+			out.Items = out.Items[:len(out.Items)-1]
+		}
+	}
+}
+
+// deskFilter 处理页按实际处理时间，其他列表按提交时间。
+func deskFilter(q *api.DeskQuery, i *api.WorkItem, store, matter string) bool {
+	if q.Matter != "" && q.Matter != matter || q.StoreId != "" && q.StoreId != store {
+		return false
+	}
+	if q.Keyword != "" && q.Keyword != i.GetEmployeeName() && q.Keyword != i.GetStaffNo() {
+		return false
+	}
+	stamp := deskStamp(i, q.Tab)
+	if len(stamp) >= 10 {
+		stamp = stamp[:10]
+	}
+	return (pageFilter{from: q.From, to: q.To}).contains(stamp)
+}
+
+// deskStamp 统一筛选与排序采用的事件。
+func deskStamp(i *api.WorkItem, tab string) string {
+	if tab == "handled" {
+		return i.GetHandledAt()
+	}
+	return i.GetSubmittedAt()
+}
+
+// sortDesk 同时刻按原单号、任务号稳定分页。
+func sortDesk(out *api.WorkDesk, tab string) {
+	slices.SortFunc(out.Items, func(a, b *api.WorkItem) int {
+		return cmp.Or(cmp.Compare(deskStamp(b, tab), deskStamp(a, tab)), cmp.Compare(b.CaseId, a.CaseId), cmp.Compare(b.ResultRef, a.ResultRef))
+	})
+}
+
+// deskNameTasks 只使用已复验当代任务池、本人和代理回避的同名任务。
+func (x *workSession) deskNameTasks(out *api.WorkDesk, q *api.DeskQuery) error {
+	if x.me == nil || q.Matter != "" && q.Matter != "同名核对" {
+		return nil
+	}
+	rows, err := x.namePoolRows(0)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	tasks, err := x.nameTaskPage(rows)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks.Items {
+		i := &api.WorkItem{CaseId: task.CaseId, ResultRef: fmt.Sprint(task.ReviewId), Generation: task.Generation, Version: task.Version, Title: "同名核对", State: task.State, Business: "PER", Pending: true, Actions: []string{"REVIEW_NAME"}}
+		i.RequiredAction = proto.String("核对同名员工")
+		i.Content = proto.String("核实是否为同一人")
+		if len(task.Candidates) == 1 {
+			i.EmployeeName = proto.String(task.Candidates[0].DisplayName)
+		}
+		if deskFilter(q, i, "", i.Title) {
+			addWork(out, q.Tab, i)
+		}
+	}
+	return nil
+}

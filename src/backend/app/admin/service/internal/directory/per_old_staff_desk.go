@@ -3,6 +3,8 @@ package directory
 
 import (
 	"fmt"
+	"google.golang.org/protobuf/proto"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -30,7 +32,7 @@ func (s *oldStaffSession) queue(mine bool) ([]*ent.HcmPerDocket, error) {
 }
 
 // oldStaffDesk 使用工作台已有人员锁及当前授权，附加合格核对人的独立待办。
-func (w *workSession) oldStaffDesk(out *api.WorkDesk, tab string) error {
+func (w *workSession) oldStaffDesk(out *api.WorkDesk, q *api.DeskQuery) error {
 	if w.me == nil {
 		return nil
 	}
@@ -42,11 +44,11 @@ func (w *workSession) oldStaffDesk(out *api.WorkDesk, tab string) error {
 	if err = s.loadContext(); err != nil {
 		return err
 	}
-	return s.addTasks(out, tab, docs)
+	return s.addTasks(out, q, docs)
 }
 
 // addTasks 直接返回核对定位，原册文件和说明仍须单独核权。
-func (s *oldStaffSession) addTasks(out *api.WorkDesk, tab string, docs []*ent.HcmPerDocket) error {
+func (s *oldStaffSession) addTasks(out *api.WorkDesk, q *api.DeskQuery, docs []*ent.HcmPerDocket) error {
 	for _, doc := range docs {
 		x, err := s.decodeOldStaff(doc)
 		if err != nil {
@@ -57,7 +59,16 @@ func (s *oldStaffSession) addTasks(out *api.WorkDesk, tab string, docs []*ent.Hc
 		}
 		item := &api.WorkItem{CaseId: doc.CaseID, ResultRef: fmt.Sprint(doc.RevisionID), Version: doc.Version, Pending: true,
 			Title: "核实原工号 " + x.form.Name + " " + x.form.Number, Business: "PER", State: doc.Stage, Actions: []string{"OLD_STAFF"}}
-		addWork(out, tab, item)
+		// 仅在原有姓名、原号核准通过后才允许筛选。
+		item.EmployeeName, item.StaffNo = proto.String(x.form.Name), proto.String(x.form.Number)
+		item.RequiredAction, item.Content = proto.String("核实原工号"), proto.String("核对原册")
+		item.SubmittedAt = proto.String(doc.UpdatedAt.UTC().Format(time.RFC3339))
+		if m := s.team.Members[uint32(doc.OwnerMember)]; m != nil {
+			item.Submitter = proto.String(m.Name)
+		}
+		if deskFilter(q, item, x.form.Target, "核实原工号") {
+			addWork(out, q.Tab, item)
+		}
 	}
 	return nil
 }

@@ -74,10 +74,25 @@ func (t *approvalTicket) specialFields(q *policy.Request) bool {
 
 // personnelTitle 不把异动待办误标为入职。
 func (t *approvalTicket) personnelTitle() string {
-	if t.body.Term == nil {
-		return "人工入职"
+	if t.body.Profile != nil {
+		return "姓名证件更正"
 	}
-	return map[string]string{"RELATION": "变更用工类型", "RESOLUTION": "身份更正", "EXIT": "离职", "SECONDMENT": "跨店支援", "PART_TIME": "兼职", "END_PART": "提前结束兼职", "END_SUPPORT": "提前结束支援", "TRANSFER": "调店与雇主转移", "STATUS": "试用转正", "GRADE": "晋级", "PAY_BASIS": "调薪交接"}[t.body.Term.Axis]
+	if t.body.Pair != nil {
+		return "合并档案"
+	}
+	if t.body.History != nil {
+		return "核对在职员工名单"
+	}
+	if t.body.Term == nil {
+		return "员工入职"
+	}
+	if t.body.Term.Axis == "EXIT" {
+		return "员工离职"
+	}
+	if t.body.Term.Axis == "RESOLUTION" {
+		return "身份更正"
+	}
+	return "员工异动"
 }
 
 // sourceKind 同雇佣的三条属性轴分别防重。
