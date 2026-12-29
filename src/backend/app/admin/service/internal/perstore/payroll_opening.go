@@ -23,25 +23,26 @@ type OpeningPay struct {
 
 // openingOrigin 对每个对象重复绑定原单、工作、来源行及核对凭据，跨单拼接时必须拒绝。
 type openingOrigin struct {
-	Tenant         int64  `json:"tenantId"`       // 企业
-	Book           int64  `json:"bookId"`         // 原账套
-	Job            int64  `json:"employmentId"`   // 工作
-	Employment     string `json:"employmentNo"`   // 工作号
-	Segment        int64  `json:"segmentId"`      // 主岗
-	Number         string `json:"segmentNo"`      // 段号
-	Revision       int64  `json:"revisionId"`     // 核准修订
-	Group          int64  `json:"groupId"`        // 原组
-	GroupDigest    string `json:"groupDigest"`    // 整组摘要
-	Line           int64  `json:"lineId"`         // 原行
-	Review         int64  `json:"reviewId"`       // 核对记录
-	Check          int64  `json:"checkCommandId"` // 独立核准命令
-	Proof          string `json:"evidence"`       // 双人凭据摘要
-	From           string `json:"validFrom"`      // 启用首日
-	Until          string `json:"validUntil"`     // 采用时的开放上界
-	Enable         int64  `json:"enableId"`       // 启用政策
-	EnabledVersion int64  `json:"enableVersion"`  // 启用政策修订
-	Post           int64  `json:"postId"`         // 岗位版本行
-	OrgVersion     int64  `json:"orgVersionId"`   // 组织版本
+	Exempt         int64  `json:"exemptRef,omitempty"` // 本人免占原因引用，旧占编凭据不增加键
+	Tenant         int64  `json:"tenantId"`            // 企业
+	Book           int64  `json:"bookId"`              // 原账套
+	Job            int64  `json:"employmentId"`        // 工作
+	Employment     string `json:"employmentNo"`        // 工作号
+	Segment        int64  `json:"segmentId"`           // 主岗
+	Number         string `json:"segmentNo"`           // 段号
+	Revision       int64  `json:"revisionId"`          // 核准修订
+	Group          int64  `json:"groupId"`             // 原组
+	GroupDigest    string `json:"groupDigest"`         // 整组摘要
+	Line           int64  `json:"lineId"`              // 原行
+	Review         int64  `json:"reviewId"`            // 核对记录
+	Check          int64  `json:"checkCommandId"`      // 独立核准命令
+	Proof          string `json:"evidence"`            // 双人凭据摘要
+	From           string `json:"validFrom"`           // 启用首日
+	Until          string `json:"validUntil"`          // 采用时的开放上界
+	Enable         int64  `json:"enableId"`            // 启用政策
+	EnabledVersion int64  `json:"enableVersion"`       // 启用政策修订
+	Post           int64  `json:"postId"`              // 岗位版本行
+	OrgVersion     int64  `json:"orgVersionId"`        // 组织版本
 }
 
 // openingDuties 只投影任职、六项责任与全额成本，禁止写入原件内容和金额。
@@ -100,6 +101,10 @@ func (x OpeningPay) Stamp(row *ent.HcmPerBasisCreate, p *ent.HcmPerPolicy, kind,
 	}
 	f := openingFacts{openingOrigin: x.origin(), openingDuties: openingTerms(x.Rows, x.Duty.EntryProof), Schema: "OPENING", Version: 1, Kind: kind, Object: key,
 		Policy: p.ID, Key: p.PolicyKey, Edition: p.RevisionNo, PolicyDigest: p.Digest, Approval: p.ApprovalRef}
+	// 免占与占用共用同一岗位政策，只附加核准的原因编号。
+	if x.Rows.ExemptRef != nil {
+		f.Exempt = *x.Rows.ExemptRef
+	}
 	raw, err := json.Marshal(f)
 	if err != nil {
 		return err

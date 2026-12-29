@@ -18,15 +18,35 @@ type openingInstall struct {
 	event  int64  // 同批审计事件
 }
 
-// installOpening 只为核准计划中的新增工作建档，原在职缺项不重写。
-func (x *openingSession) installOpening(plan perstore.OpeningPlan, proof string) error {
+// prepareInstall 只为核准后的新工作密封本人说明，原行核对与转实共用同一引用。
+func (x *openingSession) prepareInstall(plan perstore.OpeningPlan, proof string) (openingInstall, error) {
 	if proof == "" || len(plan.Create) > len(x.parts) {
-		return roles.ErrConflict
+		return openingInstall{}, roles.ErrConflict
 	}
 	in, err := x.beginOpeningInstall(plan, proof)
 	if err != nil {
-		return err
+		return in, err
 	}
+	// 免占凭据在人员号确定后生成，不将明文传入编制计划。
+	origins := x.openingOrigins()
+	for i := range plan.Create {
+		row := &plan.Create[i]
+		if row.Job.Exempt {
+			y := origins[row.Origin]
+			if y == nil || row.Job.Reason != y.origin {
+				return in, roles.ErrConflict
+			}
+			if err = y.sealOpeningReason(in.person, &row.Job); err != nil {
+				return in, err
+			}
+		}
+	}
+	return in, nil
+}
+
+// installOpening 只为核准计划中的新增工作建档，原在职缺项不重写。
+func (x *openingSession) installOpening(plan perstore.OpeningPlan, in openingInstall) error {
+	var err error
 	if err = x.installOpeningRows(plan, in); err != nil {
 		return err
 	}
@@ -108,6 +128,9 @@ func (x *openingSession) installOpeningRows(plan perstore.OpeningPlan, in openin
 // installOpeningRow 在所属公司原单事务内建立工作、主岗和首版待遇。
 func (y *openingSession) installOpeningRow(row perstore.OpeningRow, in openingInstall) error {
 	rows := y.openingRows(row, in.proof, in.person, in.event)
+	if err := y.openingTerms(&rows, row); err != nil {
+		return err
+	}
 	emp, segment, err := rows.Insert(y.ctx, y.Tx)
 	if err != nil {
 		return err
@@ -153,7 +176,7 @@ func (x *openingSession) openingPerson(proof string) (*ent.HcmPerPerson, error) 
 func (x *openingSession) openingRows(row perstore.OpeningRow, proof string, person, event int64) perstore.OnboardRows {
 	p, d := x.post, x.duty
 	return perstore.OnboardRows{Tenant: x.lookup.Tenant, Book: x.lookup.Book, Revision: x.rev.ID, PersonID: person, EventID: event, OrgID: p.OrgID, Day: x.rule.Day, Company: p.EmployerKey,
-		Relation: "FULL_TIME", Proof: proof, Status: d.Status, StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d-%d", x.rev.ID, x.row.Line), Segment: row.Job.Job, Worksite: d.Worksite,
+		Relation: x.row.IssueTerms().Arrangement.Relation, Proof: proof, Status: "REGULAR", StaffNo: row.Number, EmploymentNo: fmt.Sprintf("opening-%d-%d", x.rev.ID, x.row.Line), Segment: row.Job.Job, Worksite: d.Worksite,
 		Zone: x.rule.Zone, Position: p.PositionKey, Share: "1", FTE: row.Job.FTE, Quota: row.Job.Quota, Occupancy: row.Job.Job, PayGroup: d.PayGroup, Payor: d.Payor, Currency: d.Currency}
 }
 

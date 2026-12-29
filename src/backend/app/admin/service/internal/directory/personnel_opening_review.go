@@ -247,6 +247,12 @@ func (x *openingSession) openingRow(area per.ActionArea) (perstore.OpeningRow, e
 	}
 	day := x.rule.Day.Format(time.DateOnly)
 	job := per.SeatNeed{Kind: "PRIMARY", Job: fmt.Sprintf("open-%d-%d", x.rev.ID, x.row.Line), FTE: "1", Quota: x.post.QuotaKey, Period: orgfacts.Period{From: day}}
+	// 核准前仅使用加密原行的来源，采用时改为本人密封说明的引用。
+	terms := x.row.IssueTerms()
+	job.Labor = terms.Arrangement.Relation == "LABOR"
+	if terms.Capacity == "EXEMPT" {
+		job.Exempt, job.Reason = true, x.origin
+	}
 	return perstore.OpeningRow{Origin: x.origin, Area: area, Number: v["原工号"], Person: f.Subject, Profile: profile, Pay: pay, HiredOn: v["入职日期"], TrialEnd: v["试用期结束日期"], Enabled: day, Job: job}, nil
 }
 
@@ -272,8 +278,12 @@ func (x *openingSession) adoptOpening(ev OpeningEvidence, decision perstore.Open
 		return err
 	}
 	// 只有实际落下独立核准证据才可建档。
+	in, err := x.prepareInstall(decision.Plan, proof)
+	if err != nil {
+		return err
+	}
 	err = ev.bind(x.ctx, x.Tx, decision, func(_ context.Context, _ *ent.Tx, plan perstore.OpeningPlan) error {
-		return x.installOpening(plan, proof)
+		return x.installOpening(plan, in)
 	})
 	if err != nil {
 		return err

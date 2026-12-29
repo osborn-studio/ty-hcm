@@ -230,18 +230,22 @@ func (x *openingSession) openingFacts() error {
 	return x.checkOpeningRow()
 }
 
-// checkOpeningRow 尚不能确认的行不许在新建时变成默认全职。
+// checkOpeningRow 启用只带入仍在进行的试用，历史试用日期照实保留。
 func (x *openingSession) checkOpeningRow() error {
-	v := x.row.Values
-	if fmt.Sprint(x.post.DepartmentID) != v["部门"] || v["入职日期"] > x.rule.Day.Format(time.DateOnly) || v["用工类型"] != "全职" || v["是否占用编制"] != "是" {
+	v, t := x.row.Values, x.row.IssueTerms()
+	day := x.rule.Day.Format(time.DateOnly)
+	if fmt.Sprint(x.post.DepartmentID) != v["部门"] || t.Arrangement.Start > day || !per.IsKnownRelation(t.Arrangement.Relation) || !t.ValidCapacity() || !t.ValidTrial() {
 		return roles.ErrConflict
 	}
-	status := map[string]string{"正式": "REGULAR", "试用期": "PROBATION"}[v["员工状态"]]
-	if status == "" || status != x.duty.Status {
+	// 对照启用首日的实际状态，不能套用新发入职单的默认值。
+	status := "正式"
+	if t.Arrangement.TrialUntil >= day {
+		status = "试用期"
+	}
+	if v["员工状态"] != status {
 		return roles.ErrConflict
 	}
-	_, err := per.EntryAmount(v["工资金额"])
-
+	_, err := per.EntryAmount(t.Arrangement.PayAmount)
 	return err
 }
 

@@ -113,7 +113,7 @@ func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPe
 	if owner != "" && !s.matchesOwner(c.profiles[owner], r) {
 		s.issue(r, "原工号与现档不符", "核实本公司原工号、姓名和证件归属")
 	}
-	if owner == "" && c.free[post.QuotaKey] < 1 {
+	if owner == "" && r.IssueTerms().Capacity == "COUNT" && c.free[post.QuotaKey] < 1 {
 		s.issue(r, "岗位编制不足", "请先核实并调整本岗位可用编制")
 	}
 	c.version = append(c.version, duty.Duty.ID, duty.Payroll.ID)
@@ -122,7 +122,7 @@ func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPe
 // take 按核准岗位扣减本次内存试算的可用数。
 func (c *openingChecks) take(r perfile.Row) {
 	v := r.Values
-	if c.owners[[2]string{v["公司"], v["原工号"]}] == "" {
+	if r.IssueTerms().Capacity == "COUNT" && c.owners[[2]string{v["公司"], v["原工号"]}] == "" {
 		post := c.posts[[2]string{v["公司"], v["岗位"]}]
 		c.free[post.QuotaKey]--
 	}
