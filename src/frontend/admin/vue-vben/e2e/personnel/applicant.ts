@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { button, choose, login, shot } from './browser';
 
 // 与后端正式夹具相同的虚构地区，校验位按测试顺序号产生。
-function documentNumber(sequence: string) {
+export function documentNumber(sequence: string) {
   const body = `99000020000229${sequence}`;
   const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
   const sum = weights.reduce(

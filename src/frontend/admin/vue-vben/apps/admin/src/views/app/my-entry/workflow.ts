@@ -3,7 +3,8 @@ import type { EntryData } from './shared/fields';
 // 本人单据的读取、补交、回查与幂等提交，只保留本页内存。
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
-import { computed, ref, shallowRef } from 'vue';
+import type { Ref } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 
 import { $t } from '@vben/locales';
 
@@ -22,6 +23,7 @@ import {
   readingHints,
   uploadCode,
   uploadedSlots,
+  waitingForHints,
 } from './material-view';
 import { entryFields, entryMaterials, missingEntry } from './shared/fields';
 
@@ -56,6 +58,7 @@ async function details(self: Self, caseId: string) {
 // 切换单据、授权失效和离开时一并清空敏感草稿。
 function draftState() {
   const view = shallowRef<Entry>(); // 原单
+  const hints = shallowRef<Entry['hints']>(); // 同版原件的最新识别提示
   const values = ref<Record<string, string>>({}); // 当前输入
   const truth = ref(false); // 本次声明
   const checked = ref<string[]>([]); // 已确认只读项
@@ -70,10 +73,11 @@ function draftState() {
     both: both.value,
     uploaded: uploaded.value,
     reasons: view.value?.reasons,
-    hints: readingHints(view.value),
+    hints: readingHints(hints.value),
   }));
   // 初次和成功后均使用已保存的值。
-  return { view, values, truth, checked, uploaded, both, conflict, data };
+  const form = { values, truth, checked, uploaded, both, conflict };
+  return { view, hints, data, ...form };
 }
 
 type Draft = ReturnType<typeof draftState>;
@@ -81,6 +85,7 @@ type Draft = ReturnType<typeof draftState>;
 // 重读保留的变更只合入仍开放的字段，清除旧确认。
 function replace(draft: Draft, row?: Entry, keep: Record<string, string> = {}) {
   draft.view.value = row;
+  draft.hints.value = row?.hints;
   if (row?.materials) {
     draft.uploaded.value = uploadedSlots(row.materials);
     draft.both.value = draft.uploaded.value.includes('ID_BOTH');
@@ -231,6 +236,55 @@ function unchanged(latest: Entry, old: Entry) {
     latest.version === old.version &&
     latest.stage === old.stage &&
     latest.epoch === old.epoch
+  );
+}
+
+// 后台可能晚于上传完成。只取仍属当前填写版本的提示，保留输入和声明。
+async function refreshHints(state: State, self: Self, old: Entry) {
+  if (!old.caseId || state.view.value !== old) return false;
+  try {
+    const latest = await details(self, old.caseId);
+    if (state.view.value !== old || !unchanged(latest, old)) return false;
+    if (old.revision !== latest.revision) return false;
+    if (state.blocked.value) return true;
+    state.hints.value = latest.hints;
+    return waitingForHints(latest);
+  } catch (error) {
+    if (state.view.value !== old) return false;
+    const code = personnelFailure(error);
+    if (code !== 401 && code !== 403 && code !== 404)
+      return code !== 'cancelled';
+    readError(state, error);
+    return false;
+  }
+}
+
+// 每五秒至多一轮，等待至多二十四轮。后台不可用时不阻塞提交。
+function hintTimer(state: State, self: Self, row: Entry) {
+  let remaining = 24;
+  let timer: ReturnType<typeof setTimeout>;
+  const tick = async () => {
+    if (remaining === 0) return;
+    const visible = !document.hidden && !state.blocked.value;
+    if (visible && !(await refreshHints(state, self, row))) return;
+    if (--remaining > 0) timer = setTimeout(tick, 5000);
+  };
+  timer = setTimeout(tick, 5000);
+  return () => {
+    remaining = 0;
+    clearTimeout(timer);
+  };
+}
+
+// 切换原件、提交、退出或卸载时清理，防止旧单继续查询。
+function observeHints(state: State, self: Self, active: Ref<boolean>) {
+  return watch(
+    [state.view, active],
+    ([row, on], _, cleanup) => {
+      if (on && row && waitingForHints(row))
+        cleanup(hintTimer(state, self, row));
+    },
+    { immediate: true },
   );
 }
 
@@ -518,6 +572,7 @@ export function useMyEntry() {
     ...state,
     clear,
     ...selfReview(state, self),
+    followHints: (active: Ref<boolean>) => observeHints(state, self, active),
     save: () => saveDraft(state, write),
     declare: () => declareDraft(state, write),
     load: readers(state, self, clear),

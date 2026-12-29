@@ -1,4 +1,6 @@
 // 本人只读、保存、确认、冲突与查证使用虚构单据。
+import { ref } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { useMyEntry } from '../workflow';
@@ -478,4 +480,86 @@ it('材料归单后先回读新版本，再显示已上传供本人继续操作'
   expect(page.view.value?.version).toBe('03');
   expect(page.data.value.uploaded).toContain('BANK_CARD');
   expect(page.blocked.value).toBe(false);
+});
+
+// 模拟上传完成而后台尚未写回提示的时间窗。
+const waiting = {
+  ...current,
+  materials: [
+    {
+      category: 'ID_BACK',
+      sequence: 1,
+      edition: '1',
+      assetId: '1',
+      status: 'SUBMITTED',
+    },
+  ],
+  hints: { 'identity.expiry': '不可用' },
+};
+
+// 只用本人投影，不能把过期提示误写为原值不一致。
+it('本人有效期不一致时提醒核对入职日是否过期', async () => {
+  const page = await open({
+    ...waiting,
+    hints: { 'identity.expiry': '不一致' },
+  });
+  expect(page.data.value.hints?.ID_BACK).toContain('myEntry.checkExpiry');
+});
+
+// 仅在当前页模拟一次后台回写，结束即取消定时器。
+async function reading(update: object) {
+  const page = await open(waiting);
+  page.change('name', '本人新录入');
+  page.truth.value = true;
+  self.ReadMyEntry.mockResolvedValueOnce(update);
+  vi.useFakeTimers();
+  const stop = page.followHints(ref(true));
+  try {
+    await vi.advanceTimersByTimeAsync(5000);
+    return page;
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+}
+
+it('识别完成不用刷新页面，不覆盖本人输入和已勾选声明', async () => {
+  const page = await reading({
+    ...waiting,
+    hints: { 'identity.expiry': '一致' },
+  });
+  expect(page.data.value.hints?.ID_BACK).toContain('myEntry.matches');
+  expect(page.values.value.name).toBe('本人新录入');
+  expect(page.truth.value).toBe(true);
+  expect(self.SaveMyEntry).not.toHaveBeenCalled();
+});
+
+it('新版本读数不拼入旧材料', async () => {
+  const page = await reading({
+    ...waiting,
+    version: '0003',
+    hints: { 'identity.expiry': '一致' },
+  });
+  expect(self.ReadMyEntry).toHaveBeenCalledTimes(2);
+  expect(page.data.value.hints).toBeUndefined();
+});
+
+// 页面退出后不再访问员工材料。反复不可用也不能无限查询或禁用操作。
+it('识别不可用时限次查询，离开表单立即停止', async () => {
+  const page = await open(waiting);
+  const active = ref(true);
+  vi.useFakeTimers();
+  const stop = page.followHints(active);
+  try {
+    active.value = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(self.ReadMyEntry).toHaveBeenCalledTimes(1);
+    active.value = true;
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(page.blocked.value).toBe(false);
+    expect(self.ReadMyEntry).toHaveBeenCalledTimes(25);
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
 });

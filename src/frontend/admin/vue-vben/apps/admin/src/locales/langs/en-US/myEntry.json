@@ -218,6 +218,7 @@
   "choose": "Choose a document",
   "cancelUpload": "Cancel upload",
   "matches": "Match",
+  "checkExpiry": "The ID may be expired on your start date. Please check.",
   "differs": "Mismatch",
   "unclear": "Unclear",
   "identity_expiry": "Document validity",

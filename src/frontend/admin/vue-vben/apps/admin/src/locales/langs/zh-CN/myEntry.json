@@ -218,6 +218,7 @@
   "choose": "请选择材料",
   "cancelUpload": "取消上传",
   "matches": "一致",
+  "checkExpiry": "证件在入职时可能已过期，请核对",
   "differs": "不一致",
   "unclear": "看不清",
   "identity_expiry": "证件有效期",
