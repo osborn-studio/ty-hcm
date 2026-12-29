@@ -1,14 +1,12 @@
 // 图 25、41～44。调薪经办、独立审批、执行与回读。
 import type { Page } from '@playwright/test';
 
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
-import { approve, pending, submit } from './personnel/lifecycle';
+import { approve, nextDay, pending, submit } from './personnel/lifecycle';
 
 desktop();
 
@@ -64,18 +62,6 @@ test('独立审批合成异动员', async ({ page }) => {
   ).toBeVisible();
   await approve(page, '合成异动员', '25-pay');
 });
-
-// 用隔离服务自己的公司时钟推进一天，不动浏览器或操作系统时钟。
-async function nextDay() {
-  const root = process.env.PER_RUN;
-  if (!root || !/^\/tmp\/per0018\.\w+$/.test(root))
-    throw new Error('缺少隔离环境');
-  const complete = () =>
-    readFile(join(root, 'advanced'), 'utf8').catch(() => undefined);
-  if ((await complete()) === '') return;
-  await writeFile(join(root, 'next-day'), '', { flag: 'wx' });
-  await expect.poll(complete).toBe('');
-}
 
 // 在独立账套推进至生效日，按本单执行授权办理。
 test('第二组执行确认生效', async ({ page }) => {
