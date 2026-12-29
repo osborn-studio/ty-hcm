@@ -125,3 +125,16 @@ func TestPERPage0002Return(t *testing.T) {
 	require.Equal(t, "SUPPLEMENT", got["stage"])
 	require.Equal(t, old.Payload, x.db.Client.HcmRevision.GetX(x.ctx, old.ID).Payload)
 }
+
+// TestPERPage0002Company 禁止迁移原单的登记、在办限制与密文用途。
+func TestPERPage0002Company(t *testing.T) {
+	x := startFormal0037(t)
+	v, _ := x.selfOpen0035(t, x.register0037(t))
+	q := arrangeRequest2(t, x, v)
+	q["terms"].(object)["company"] = "co2"
+	before := x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID)
+	got := x.reader.call(t, arrangePath2, q, 409)
+	require.Equal(t, "PER_ENTRY_COMPANY_CHANGE", got["reason"])
+	require.Equal(t, "换公司请取消本单后重新发起", got["message"])
+	require.Equal(t, before.Version, x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID).Version)
+}

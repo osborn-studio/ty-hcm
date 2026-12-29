@@ -4,6 +4,7 @@ package directory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -13,6 +14,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
+
+// ErrEntryCompanyChange 既有单据不迁移登记范围和密文用途。
+var ErrEntryCompanyChange = errors.New("换公司请取消本单后重新发起")
 
 // arrangementChange 仅包含本次授权事务的受理信息。
 type arrangementChange struct {
@@ -42,10 +46,7 @@ func (w Workflow) ChangeArrangement(ctx context.Context, q *api.EntryArrangement
 		out, err = c.apply(rows[0])
 		return entryEditError(err)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, err
 }
 
 // apply 同号回查必须仍持有原单办理权限。
@@ -61,7 +62,12 @@ func (c arrangementChange) apply(t *approvalTicket) (*api.EntryArrangementResult
 	if err != nil {
 		return nil, err
 	}
-	// 先识别同一次提交，后校验旧页面版本。
+	return c.accept(t, e)
+}
+
+// accept 先识别同一次提交，后校验旧页面版本。
+func (c arrangementChange) accept(t *approvalTicket, e *entrySession) (*api.EntryArrangementResult, error) {
+	d := t.owners.docket
 	req, err := c.request(t)
 	if err != nil {
 		return nil, err
@@ -90,18 +96,24 @@ func (c arrangementChange) authorized(t *approvalTicket) (*entrySession, error) 
 	if err = e.allowArrangement(); err != nil {
 		return nil, err
 	}
-	// 另一门店必须也可独立办理。
-	if terms.Store != e.store || terms.Company != e.company {
-		e, err = t.prepareEntry(c.access, terms.Store)
-		if err != nil {
-			return nil, err
-		}
-		e.company = terms.Company
-		if err = e.allowArrangement(); err != nil {
-			return nil, err
-		}
+	// 先核原单办理权限，再提示不可换公司。
+	if terms.Company != d.CompanyKey {
+		return nil, ErrEntryCompanyChange
 	}
-	return e, nil
+	if terms.Store == e.store {
+		return e, nil
+	}
+	return c.destination(t)
+}
+
+// destination 另一门店必须也可独立办理。
+func (c arrangementChange) destination(t *approvalTicket) (*entrySession, error) {
+	e, err := t.prepareEntry(c.access, c.input.Terms.Store)
+	if err != nil {
+		return nil, err
+	}
+	e.company = c.input.Terms.Company
+	return e, e.allowArrangement()
 }
 
 // allowArrangement 整份安排写入不能夹带无权字段。
@@ -135,10 +147,9 @@ func (c arrangementChange) request(t *approvalTicket) (flow.Request, error) {
 
 // change 发单与修改共用岗位、上级、试用期、工资和免占规则。
 func (c arrangementChange) change(t *approvalTicket, e *entrySession, req flow.Request) (*api.EntryArrangementResult, error) {
-	d := t.owners.docket
 	raw := &api.PersonnelIssueRequest{Terms: c.input.Terms}
 	draft := entryRecord{body: entryPayload{Data: issueDraftData(raw.Terms)}}
-	terms, err := e.issueTerms(raw, draft, d.SubjectKey)
+	terms, err := e.issueTerms(raw, draft, t.owners.docket.SubjectKey)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +166,7 @@ func (c arrangementChange) change(t *approvalTicket, e *entrySession, req flow.R
 	if err = t.refreshArrangement(next, terms.Offer); err != nil {
 		return nil, err
 	}
-	_, err = t.log(cmd, req.ObjectKey, workLog{Revision: t.row.RevisionNo, Before: d.Version, After: next.Version, Receipt: next.Stage})
+	_, err = t.log(cmd, req.ObjectKey, workLog{Revision: t.row.RevisionNo, Before: t.owners.docket.Version, After: next.Version, Receipt: next.Stage})
 	return arrangementReceipt(next), err
 }
 

@@ -4,6 +4,9 @@ package server_test
 import (
 	"crypto/rand"
 	"github.com/stretchr/testify/require"
+	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/user"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"testing"
 )
 
@@ -69,4 +72,37 @@ func TestPERPage0002Posts(t *testing.T) {
 	// 跨门店拒绝，不能透露总数。
 	q["store"] = "4999"
 	x.reader.call(t, path, q, 403)
+}
+
+// TestPERPage0002Existing 仅本店已核本人能分辨账号是否停用。
+func TestPERPage0002Existing(t *testing.T) {
+	x := startFormal0037(t)
+	db, ctx, id := x.db.Client, x.ctx, x.checkerHR.User.UserID
+	person := db.HcmPersonBinding.Query().Where(binding.UserID(int64(id)), binding.EndedAtIsNil()).OnlyX(ctx)
+	login := *db.User.GetX(ctx, id).Username
+	in := issueInput23{Key: rand.Text(), Login: login, Name: x.person.Name, Company: x.person.Company}
+	seedVerifiedSubject23(t, x, person.PersonKey, in)
+	const path = "enterprise-personnel/drafts/login"
+	q := object{"store": "4001", "login": login, "registration": in.Key}
+	require.Equal(t, object{"state": "EXISTING"}, x.reader.call(t, path, q, 200))
+	db.User.UpdateOneID(id).SetStatus(user.StatusDisabled).ExecX(ctx)
+	require.Equal(t, object{"state": "DISABLED"}, x.reader.call(t, path, q, 200))
+	// 其他门店的已核登记不能当作本门店的依据。
+	foreign := directory.NewEntryRegistrationDigests(directory.EntryRegistrationDigestInput{Tenant: 1, Book: x.book.ID, Company: in.Company, Store: "4999", Key: in.Key})
+	db.HcmPerRegistration.Update().SetScopeDigest(foreign.Scope).ExecX(ctx)
+	require.Equal(t, object{"state": "TAKEN"}, x.reader.call(t, path, q, 200))
+}
+
+// TestPERPage0002Duplicate 同一已核主体换登录名重发时，原在办单继续生效。
+func TestPERPage0002Duplicate(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	first := issueBody34(x, seedRegistration23(t, x))
+	other := "entry" + rand.Text()
+	second := issueBody34(x, seedRegistration23For(t, x, other, x.person.Name))
+	second["login"] = other
+	got := x.reader.call(t, issuePath, first, 200)
+	out := x.reader.call(t, issuePath, second, 409)
+	require.Equal(t, "PER_CONFLICT", out["reason"])
+	require.Contains(t, out["message"], got["caseId"])
 }

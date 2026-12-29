@@ -71,10 +71,22 @@ func (e *entrySession) sameLoginOwner(key string, id uint32) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// 同一企业成员必须仍与登记主体绑定。
+	// 已核登记的原始门店必须和本次获权门店一致。
+	if row.CompanyKey == nil {
+		return false, nil
+	}
+	scope := NewEntryRegistrationDigests(EntryRegistrationDigestInput{Tenant: e.Actor.TenantID, Book: e.Actor.BookID, Company: *row.CompanyKey, Store: e.store, Key: key})
+	if scope.Scope != row.ScopeDigest {
+		return false, nil
+	}
+	return e.boundLogin(id, row.SubjectKey)
+}
+
+// boundLogin 同一企业成员必须仍与登记主体绑定。
+func (e *entrySession) boundLogin(id uint32, subject string) (bool, error) {
 	member, err := e.Tx.Membership.Query().Where(membership.TenantID(e.Actor.TenantID), membership.UserID(id), membership.DeletedAtIsNil()).Exist(e.ctx)
 	if err != nil || !member {
 		return false, err
 	}
-	return e.Tx.HcmPersonBinding.Query().Where(binding.UserID(int64(id)), binding.PersonKey(row.SubjectKey), binding.BoundAtLTE(e.Now), binding.EndedAtIsNil()).Exist(e.ctx)
+	return e.Tx.HcmPersonBinding.Query().Where(binding.UserID(int64(id)), binding.PersonKey(subject), binding.BoundAtLTE(e.Now), binding.EndedAtIsNil()).Exist(e.ctx)
 }
