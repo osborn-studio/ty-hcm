@@ -245,3 +245,42 @@ it('回查确认原草稿已保存后才允许下一次更改', async () => {
   await page.save();
   expect(self.SaveMyEntry).toHaveBeenCalledTimes(2);
 });
+
+// 切换页面或清场后，即使原读取随后成功也不可重新挂载旧单据。
+it('清场后丢弃迟到的原单和草稿', async () => {
+  const page = await open();
+  let resolve: (row: object) => void = () => {};
+  self.ReadMyEntry.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  const reading = page.load();
+  await vi.waitFor(() => expect(self.ReadMyEntry).toHaveBeenCalledTimes(2));
+  page.clear();
+  resolve(current);
+  await reading;
+  expect(page.view.value).toBeUndefined();
+  expect(page.data.value.values).toEqual({});
+});
+
+// 换新版本后旧传输不能混用新目标。
+it('分块期间原单被更新，旧分块不能带着新版本继续传', async () => {
+  const form = { ...current, allowed: ['bank.photo'] };
+  const page = await open(form);
+  const part = {
+    requestId: '合成请求',
+    size: '2',
+    extension: 'png',
+    digest: '虚构摘要',
+  };
+  self.UploadMyEntryPhoto.mockResolvedValue({ uploadId: '1' });
+  await page.upload('BANK_CARD', { ...part, phase: 'BEGIN' });
+  self.ReadMyEntry.mockResolvedValue({ ...form, version: '04' });
+  await page.load();
+  await expect(
+    page.upload('BANK_CARD', { ...part, phase: 'PART' }),
+  ).rejects.toBeDefined();
+  expect(self.UploadMyEntryPhoto).toHaveBeenCalledTimes(1);
+});

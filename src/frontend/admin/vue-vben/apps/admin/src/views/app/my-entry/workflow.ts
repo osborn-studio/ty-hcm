@@ -93,22 +93,20 @@ function changes(draft: Draft) {
   );
 }
 
-// 页面状态与当前草稿一起释放。
-function entryState() {
-  const draft = draftState();
-  const busy = ref(false); // 正在读写
-  const pending = ref(false); // 只允许查询
-  const failure = ref(''); // 本人可见的错误提示
+// 读取序号和在途状态与授权一并释放。
+function operationState() {
+  const busy = ref(false); // 保存与加载防连点
+  const pending = ref(false); // 未查清时只允许查询
+  const failure = ref(''); // 可公开的错误提示
+  const serial = ref(0); // 取消迟到的读操作
   const ids = ref<string[]>([]); // 本人可打开的单据
-  const page = ref(1); // 当前列表页
-  const total = ref('0'); // 记录数按文本处理
-  const dirty = computed(() => changes(draft).mask.length > 0);
-  const blocked = computed(
-    () => busy.value || pending.value || draft.conflict.value.length > 0,
-  );
-  const can = (action: string) =>
-    Boolean(draft.view.value?.actions?.includes(action));
-  // 必填和逐项确认均不依赖识别提示。
+  const page = ref(1); // 列表当前页
+  const total = ref('0'); // 总数按文本处理
+  return { busy, pending, failure, serial, ids, page, total };
+}
+
+// 本次只读确认与真实性声明同步验证。
+function confirmations(draft: Draft) {
   const confirmKeys = computed(() =>
     Object.keys(draft.view.value?.confirm ?? {}),
   );
@@ -118,47 +116,67 @@ function entryState() {
       !missingEntry(draft.data.value).length &&
       confirmKeys.value.every((key) => draft.checked.value.includes(key)),
   );
+  return { confirmKeys, ready };
+}
+
+// 页面状态与当前草稿一起释放。
+function entryState() {
+  const draft = draftState();
+  const operations = operationState();
+  const dirty = computed(() => changes(draft).mask.length > 0);
+  const blocked = computed(
+    () =>
+      operations.busy.value ||
+      operations.pending.value ||
+      draft.conflict.value.length > 0,
+  );
+  const can = (action: string) =>
+    Boolean(draft.view.value?.actions?.includes(action));
   return {
     ...draft,
-    busy,
-    pending,
-    failure,
-    ids,
-    page,
-    total,
+    ...operations,
+    ...confirmations(draft),
     dirty,
     blocked,
     can,
-    confirmKeys,
-    ready,
   };
 }
 type State = ReturnType<typeof entryState>;
 
-// 本人入口只从授权集合选单，不从网址取得操作对象。
+// 限定可选范围，拒绝列表之外的地址。
+function selectEntry(
+  state: State,
+  list: PersonnelResult<Self['ListMyEntries']>,
+  page: number,
+  id?: string,
+) {
+  state.ids.value = (list.items ?? []).flatMap((row) =>
+    row.caseId ? [row.caseId] : [],
+  );
+  state.page.value = page;
+  state.total.value = list.total ?? '0';
+  if (id && !state.ids.value.includes(id)) denied();
+  return id ?? state.ids.value[0];
+}
+
+// 只从本人列表打开单据。清场、后一次选择都会废弃旧请求。
 function readers(state: State, self: Self, clear: () => void) {
-  let serial = 0; // 后来的选择优先
   return async (id?: string, page = state.page.value) => {
-    const stamp = ++serial;
     clear();
+    const stamp = state.serial.value;
+    const current = () => stamp === state.serial.value;
     state.busy.value = true;
     try {
       const list = await self.ListMyEntries(
         personnelPaging({ page, pageSize: 20 }),
       );
-      if (stamp !== serial) return;
-      state.ids.value = (list.items ?? []).flatMap((row) =>
-        row.caseId ? [row.caseId] : [],
-      );
-      state.page.value = page;
-      state.total.value = list.total ?? '0';
-      if (id && !state.ids.value.includes(id)) denied();
-      const key = id ?? state.ids.value[0];
-      if (key) await readSelected(state, self, key, () => stamp === serial);
+      if (!current()) return;
+      const key = selectEntry(state, list, page, id);
+      if (key) await readSelected(state, self, key, current);
     } catch (error) {
-      if (stamp === serial) readError(state, error);
+      if (current()) readError(state, error);
     } finally {
-      if (stamp === serial) state.busy.value = false;
+      if (current()) state.busy.value = false;
     }
   };
 }
@@ -185,6 +203,15 @@ function readError(state: State, error: unknown) {
   } else state.failure.value = $t('myEntry.loadError');
 }
 
+// 同一版的回读不代表办理结果已确认。
+function unchanged(latest: Entry, old: Entry) {
+  return (
+    latest.version === old.version &&
+    latest.stage === old.stage &&
+    latest.epoch === old.epoch
+  );
+}
+
 // 结果待核、版本冲突时只读最新内容，仍在办理的原操作不重发。
 function refresh(state: State, self: Self) {
   return async (reason: 'conflict' | 'lookup' | 'saved' | 'upload') => {
@@ -192,13 +219,7 @@ function refresh(state: State, self: Self) {
     if (!old?.caseId) return false;
     const latest = await details(self, old.caseId);
     if (state.view.value !== old) return false;
-    if (
-      reason === 'lookup' &&
-      latest.version === old.version &&
-      latest.stage === old.stage &&
-      latest.epoch === old.epoch
-    )
-      return false;
+    if (reason === 'lookup' && unchanged(latest, old)) return false;
     // 只在明确确认保存后舍弃草稿。
     const patch = reason === 'saved' ? {} : changes(state).values;
     replace(state, latest, patch as Record<string, string>);
@@ -239,22 +260,31 @@ async function writeError(
   }
 }
 
-// 同次提交只有一个在途命令，失败时公共方法按原内容复用请求号。
-function writer(state: State, self: Self, reload: ReturnType<typeof refresh>) {
+// 为同一投影保留原请求号，切换单据后旧资料可直接回收。
+function requestFor(self: Self) {
   const create = () =>
     personnelCommand<Command, unknown>(
       ({ method, body, requestId }) => self[method]({ ...body, requestId }),
       async () => ({ done: false }),
     );
-  let send = create();
-  let original: Entry | undefined; // 仅在已核准的同一份投影中复用请求
+  const requests = new WeakMap<Entry, ReturnType<typeof create>>();
+  return (row: Entry) => {
+    const send = requests.get(row) ?? create();
+    requests.set(row, send);
+    return send;
+  };
+}
+
+// 同次提交只有一个在途命令。
+function writer(state: State, self: Self, reload: ReturnType<typeof refresh>) {
+  const request = requestFor(self);
   return async (command: Command) => {
-    if (state.blocked.value) return false;
-    if (original !== state.view.value) send = create();
-    original = state.view.value;
+    const row = state.view.value;
+    if (!row || state.blocked.value) return false;
     state.busy.value = true;
     try {
-      await send(command);
+      await request(row)(command);
+      if (state.view.value !== row) return false;
       state.pending.value = true;
       return await reload('saved');
     } catch (error) {
@@ -266,34 +296,29 @@ function writer(state: State, self: Self, reload: ReturnType<typeof refresh>) {
   };
 }
 
-// 保存不夹带确认，声明只带本次已核对的版本。
-function edits(state: State, write: ReturnType<typeof writer>) {
-  function save() {
-    if (!state.view.value || !state.can('SAVE')) return false;
-    if (!state.dirty.value) return true;
-    return write({
-      method: 'SaveMyEntry',
-      body: { ...target(state.view.value), ...changes(state) },
-    });
-  }
-  // 只读重认允许零项改动。
-  function declare() {
-    const row = state.view.value;
-    if (
-      !row ||
-      !state.ready.value ||
-      !(state.can('SUBMIT') || state.can('SUPPLEMENT'))
-    )
-      return false;
-    const body = {
-      ...target(row),
-      ...changes(state),
-      truth: true,
-      confirm: row.confirm,
-    };
-    return write({ method: 'DeclareMyEntry', body });
-  }
-  return { save, declare };
+// 本人保存不夹带声明或只读确认。
+function saveDraft(state: State, write: ReturnType<typeof writer>) {
+  const row = state.view.value;
+  if (!row || !state.can('SAVE')) return false;
+  if (!state.dirty.value) return true;
+  return write({
+    method: 'SaveMyEntry',
+    body: { ...target(row), ...changes(state) },
+  });
+}
+
+// 只读重认允许零项改动，明确声明后才发出请求。
+function declareDraft(state: State, write: ReturnType<typeof writer>) {
+  const row = state.view.value;
+  if (!row || !state.ready.value) return false;
+  if (!state.can('SUBMIT') && !state.can('SUPPLEMENT')) return false;
+  const body = {
+    ...target(row),
+    ...changes(state),
+    truth: true,
+    confirm: row.confirm,
+  };
+  return write({ method: 'DeclareMyEntry', body });
 }
 
 // 报错必须选中有权核对的字段，确认时不携带旧原因。
@@ -326,35 +351,52 @@ function lookupResult(state: State, reload: ReturnType<typeof refresh>) {
   };
 }
 
+// 分块必须使用首块的目标，禁止将未完成传输续到其他单据。
+function uploadContext() {
+  const slots = new WeakMap<Entry, Map<string, string>>();
+  return (state: State, category: string, part: MaterialPart) => {
+    const row = state.view.value;
+    if (!row || state.blocked.value) denied();
+    const allowed = entryMaterials(state.data.value).some(
+      (item) => item.category === category && item.editable,
+    );
+    if (!allowed) denied();
+    const requests = slots.get(row) ?? new Map<string, string>();
+    if (part.phase === 'BEGIN') requests.set(category, part.requestId);
+    if (part.phase === 'PART' && requests.get(category) !== part.requestId)
+      denied();
+    slots.set(row, requests);
+    return row;
+  };
+}
+
+// 材料归单成功后回读；读失败也禁止重办。
+async function attached(
+  state: State,
+  category: string,
+  reload: ReturnType<typeof refresh>,
+) {
+  state.uploaded.value = [...new Set([...state.uploaded.value, category])];
+  state.pending.value = true;
+  await reload('upload');
+}
+
 // 材料每次归单后回读新版本，未保存的文字不丢失。
 function uploader(
   state: State,
   self: Self,
   reload: ReturnType<typeof refresh>,
 ) {
+  const context = uploadContext();
   return async (category: string, part: MaterialPart) => {
-    const row = state.view.value;
-    if (
-      !row ||
-      state.blocked.value ||
-      !entryMaterials(state.data.value).some(
-        (r) => r.category === category && r.editable,
-      )
-    )
-      denied();
+    const row = context(state, category, part);
+    const input = { ...target(row), ...part, category, sequence: 1 };
     try {
-      const receipt = await self.UploadMyEntryPhoto({
-        ...target(row),
-        ...part,
-        category,
-        sequence: 1,
-      });
-      if (part.phase === 'ATTACH' && receipt.assetId) {
-        state.uploaded.value = [
-          ...new Set([...state.uploaded.value, category]),
-        ];
-        await reload('upload');
-      }
+      const receipt = await self.UploadMyEntryPhoto(input);
+      if (state.view.value !== row)
+        throw new DOMException('已切换单据', 'AbortError');
+      if (part.phase === 'ATTACH' && receipt.assetId)
+        await attached(state, category, reload);
       return receipt;
     } catch (error) {
       if (part.phase === 'ATTACH' || personnelFailure(error) === 409)
@@ -364,25 +406,31 @@ function uploader(
   };
 }
 
+// 清除所有本地内容并阻止迟到的本人资料回填。
+function clearEntry(state: State) {
+  state.serial.value++;
+  replace(state);
+  state.ids.value = [];
+  state.uploaded.value = [];
+  state.both.value = false;
+  state.busy.value = false;
+  state.failure.value = '';
+  state.pending.value = false;
+}
+
 // 组件注册清场后再创建办理命令。
 export function useMyEntry() {
   const state = entryState();
-  const clear = () => {
-    replace(state);
-    state.ids.value = [];
-    state.uploaded.value = [];
-    state.both.value = false;
-    state.failure.value = '';
-    state.pending.value = false;
-  };
+  const clear = () => clearEntry(state);
   const { self } = usePersonnel(clear);
   const reload = refresh(state, self);
   const write = writer(state, self, reload);
   // 编排本人页面的受控读写。
   return {
     ...state,
-    ...edits(state, write),
     clear,
+    save: () => saveDraft(state, write),
+    declare: () => declareDraft(state, write),
     load: readers(state, self, clear),
     change: changeField(state),
     answer: response(state, write),
