@@ -24,7 +24,7 @@ func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
 // applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。
 func applyReviewInfo(v *api.EntryVerificationView, p directory.EntryPage) {
 	v.Arrangement, v.Names, v.Records = p.Arrangement, p.Names, p.Records
-	v.Reasons, v.Cleared = p.Reasons, p.Cleared
+	v.Reasons, v.Cleared = p.Reasons, clearedLabels(p.Cleared)
 	if p.Handler != "" {
 		v.Handler = &p.Handler
 	}
@@ -37,4 +37,13 @@ func applyReviewInfo(v *api.EntryVerificationView, p directory.EntryPage) {
 	if p.Bank != "" {
 		v.BankVerification = &p.Bank
 	}
+}
+
+// clearedLabels 不使用旧值填充已清除的资料。
+func clearedLabels(dates map[string]string) map[string]string {
+	out := map[string]string{}
+	for key, date := range dates {
+		out[key] = "已清除 " + date
+	}
+	return out
 }

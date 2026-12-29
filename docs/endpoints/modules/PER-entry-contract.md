@@ -797,3 +797,5 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 `POST /admin/v1/my-entry/read` 沿用十进制文本 caseId 和本人登录。offer.names 按入职日返回获权公司、门店、部门、岗位、地点、上级及用工类型的名称。mode 区分 SELF 和 PROXY，handler 为经办人，records 按时间升序只列本人公开的 at（RFC3339）和 action。本人不返回工资组、编制、同名核对和审批意见。已取消时仍只返回原有状态提示。非本人单据按既有规则返回 404。
 
 `POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403。
+
+经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。

@@ -119,3 +119,63 @@ func (p *EntryReviewPage) approvalDetails(t *approvalTicket) error {
 	p.Page, err = (reviewPageAccess{t, d, fields, "approvalView"}).details(t.capacityStore())
 	return err
 }
+
+// reviewInfo 见证人只看本次核对资料，不查办理记录。
+func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.EntryUnsealQuery) (EntryPage, error) {
+	var page EntryPage
+	var err error
+	if purpose != "WITNESS" {
+		action := "verify"
+		if purpose == "PROXY" {
+			action = "proxyFill"
+		}
+		page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, action}).details(store)
+		if err != nil {
+			return EntryPage{}, err
+		}
+	}
+	page.Cleared, err = q.ExcludeCleared(x.t.ctx, x.t.Tx)
+	return page, err
+}
+
+// entryDetails 沿用当前办理动作授权，仅原单经办人可查退回说明。
+func (x *VerifyWork) entryDetails(store data.SecretRepo, page EntryReviewPage) (EntryReviewPage, error) {
+	d := x.Doc
+	if d.OwnerMember != int64(x.Actor.MemberID) || d.OwnerBindingID != x.Actor.BindingID {
+		return EntryReviewPage{}, ErrForbidden
+	}
+	action := "proxyFill"
+	if x.pageAllowed("VERIFY") {
+		action = "verify"
+	} else if !x.t.handlerPermit(x.t.me, action, d.Stage) {
+		return EntryReviewPage{}, ErrForbidden
+	}
+	// 详情用途不签发原件定位或核验读数。
+	a := reviewPageAccess{x.t, d, x.Fields, action}
+	store.Session = x.Account
+	info, err := a.details(store)
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	info.Reasons, err = a.returnNotes(store)
+	page.Page = info
+	return page, err
+}
+
+// returnNotes 只加载获权项目的手工退回说明。
+func (a reviewPageAccess) returnNotes(store data.SecretRepo) (map[string]string, error) {
+	t := a.t
+	form, err := data.EntryFormForDocket(t.ctx, t.Tx, a.doc, t.Now)
+	if err != nil {
+		return nil, err
+	}
+	items := map[string]data.FormReturn{}
+	for k, item := range form.Content.Returns {
+		if a.permitted(k) {
+			items[k] = item
+		}
+	}
+	form.Content.Returns = items
+	e := data.SelfEntry{Row: a.doc, Form: form}
+	return e.ReviewReasons(t.ctx, t.Tx, store, t.me.BindingID)
+}

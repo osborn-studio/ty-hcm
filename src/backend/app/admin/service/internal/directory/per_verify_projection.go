@@ -74,6 +74,9 @@ func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.
 	if err != nil || purpose == "" {
 		return page, err
 	}
+	if purpose == "DETAIL" {
+		return x.entryDetails(store, page)
+	}
 	if !x.pageAllowed(purpose) {
 		return EntryReviewPage{}, ErrForbidden
 	}
@@ -86,24 +89,18 @@ func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store d
 	if err != nil {
 		return EntryReviewPage{}, err
 	}
-	// 逐字段授权后才按本单用途解封和留证。
-	q := x.reviewFields(form, purpose)
+	// 先按用途裁剪字段，剔除清除项后才开始解封。
 	store.Session = x.Account
+	q := x.reviewFields(form, purpose)
+	page.Page, err = x.reviewInfo(store, purpose, &q)
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
 	page.Values, err = (data.EntryUnseal{Store: store}).ReviewValues(ctx, x.t.Tx, q, x.Actor.BindingID)
 	if err != nil {
 		return EntryReviewPage{}, err
 	}
 	page.include(x, purpose, q)
-	if purpose != "WITNESS" {
-		action := "verify"
-		if purpose == "PROXY" {
-			action = "proxyFill"
-		}
-		page.Page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, action}).details(store)
-		if err != nil {
-			return EntryReviewPage{}, err
-		}
-	}
 	// 代录、见证、普通状态及独立审批不取机器提示。
 	if purpose == "VERIFY" {
 		batch := data.ReviewReadings{Docket: x.Doc, Jobs: x.readingJobs(page), Files: page.Files, Binding: x.Actor.BindingID}
@@ -225,6 +222,9 @@ func (p *EntryReviewPage) approvalAttachments(t *approvalTicket) error {
 func (x *VerifyWork) readingJobs(page EntryReviewPage) []per.PhotoRequest {
 	var jobs []per.PhotoRequest
 	for key, generation := range page.State.Generations {
+		if page.Page.Cleared[key] != "" {
+			continue
+		}
 		field, ok := verifyPhotoField(key)
 		// 有效期是核验动作下的独立读权，资料矩阵沿用证件原件列。
 		if !ok || !x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), "VERIFY") {

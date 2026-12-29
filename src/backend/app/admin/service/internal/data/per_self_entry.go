@@ -408,42 +408,75 @@ type selfReasonRead struct {
 	store SecretRepo
 }
 
-// texts 逐条解封仍有效的受控说明，缺密钥时留空。
+// texts 按原单批量核对命令和保留用途，再按编号解封。
 func (r selfReasonRead) texts(ids map[int64]int64) (map[int64]string, error) {
 	out := map[int64]string{}
+	if r.store.Keys == nil {
+		return out, nil
+	}
 	for id, command := range ids {
-		if command <= 0 || r.store.Keys == nil {
-			continue
+		if command <= 0 {
+			delete(ids, id)
 		}
-		text, err := r.text(id, command)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := r.tx.HcmPerSecret.Query().Where(s.IDIn(keysOf(ids)...), s.TenantID(r.entry.Row.TenantID), s.Item("REASON"),
+		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().All(r.ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 逐项绑定本修订核验命令，不接受其他说明。
+	if err = r.checkReasons(ids, rows); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID], err = r.reasonText(row)
 		if err != nil {
 			return nil, err
 		}
-		out[id] = text
 	}
 	return out, nil
 }
 
-// text 说明密文必须仍在保留用途内且未清除。
-func (r selfReasonRead) text(id, command int64) (string, error) {
-	row, err := r.tx.HcmPerSecret.Query().Where(s.ID(id), s.TenantID(r.entry.Row.TenantID), s.CommandID(command), s.Item("REASON"),
-		s.EraseState("OPEN"), s.EraseEpoch(0), s.PurgedAtIsNil(), s.CipherNotNil(), s.ObjectKeyIsNil()).ForShare().Only(r.ctx)
+// checkReasons 每个说明只取最近一笔未关闭的保留用途。
+func (r selfReasonRead) checkReasons(ids map[int64]int64, rows []*ent.HcmPerSecret) error {
+	uses, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretIDIn(keysOf(ids)...), u.State("OPEN"), u.ClosedAtIsNil()).Order(ent.Asc(u.FieldID)).All(r.ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
-	// 说明用途必须仍在保留期内。
-	used, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretID(id), u.State("OPEN"), u.ClosedAtIsNil()).
-		Order(ent.Desc(u.FieldID)).First(r.ctx)
-	if err != nil {
-		return "", err
+	live := map[int64]bool{}
+	for _, use := range uses {
+		live[use.SecretID] = usable(use)
 	}
-	if !usable(used) {
-		return "", roles.ErrNotFound
+	// 未关联实际核验命令的引用不解封。
+	for _, row := range rows {
+		if ids[row.ID] > 0 && (!live[row.ID] || row.CommandID == nil || *row.CommandID != ids[row.ID]) {
+			return roles.ErrNotFound
+		}
+		delete(ids, row.ID)
 	}
-	// 密文摘要在验读前先核对。
+	for _, command := range ids {
+		if command > 0 {
+			return roles.ErrNotFound
+		}
+	}
+	return nil
+}
+
+// reasonText 逐项说明按密封时的结构解包，兼容早期文本。
+func (r selfReasonRead) reasonText(row *ent.HcmPerSecret) (string, error) {
 	raw, err := r.store.Keys.verify(row)
 	if err != nil {
 		return "", errSecret
+	}
+	defer clear(raw)
+	var note struct {
+		Reason string `json:"reason"` // 退回的说明正文
+	}
+	if json.Unmarshal(raw, &note) == nil {
+		return note.Reason, nil
 	}
 	return string(raw), nil
 }
