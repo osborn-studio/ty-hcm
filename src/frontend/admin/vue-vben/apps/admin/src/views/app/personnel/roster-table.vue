@@ -20,6 +20,7 @@ import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 
 import DetailDrawer from './detail-drawer.vue';
 import ExportDrawer from './export-drawer.vue';
+import { rememberDaily } from './roster-context';
 import {
   dailyColumns,
   dailyFilters,
@@ -36,7 +37,6 @@ import {
   screenValue,
   visibleActions,
 } from './roster-daily';
-import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import {
   personnelGrid,
