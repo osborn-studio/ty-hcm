@@ -142,6 +142,8 @@ const labels = {
     EXPENSE: 'item_EXPENSE',
     DISPUTE: 'item_DISPUTE',
     SECONDMENT: 'item_SECONDMENT',
+    // 交接任务沿用 PAY，离职申请中对应 SETTLEMENT。
+    PAY: 'item_SETTLEMENT',
     SETTLEMENT: 'item_SETTLEMENT',
     ADJUST: 'item_ADJUST',
     PAID: 'item_PAID',
