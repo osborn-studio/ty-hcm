@@ -54,6 +54,7 @@ it('保留草稿直至明确选择，再使用新版定位保存', async () => {
   editor.change({ company: '甲', name: '小乔' });
   editor.change({ store: '0001' });
   entry.CreateEntryPageDraft.mockResolvedValue({
+    editable: props.directory.allowed,
     target,
     content: { name: '小乔', terms },
   });
@@ -63,6 +64,7 @@ it('保留草稿直至明确选择，再使用新版定位保存', async () => {
   entry.SaveEntryPageDraft.mockRejectedValueOnce({ code: 409 });
   const latest = { ...target, expectedVersion: '0008' };
   entry.ReadEntryPageDraft.mockResolvedValue({
+    editable: props.directory.allowed,
     target: latest,
     content: { name: '小荞', terms },
   });
@@ -76,6 +78,7 @@ it('保留草稿直至明确选择，再使用新版定位保存', async () => {
   expect(entry.SaveEntryPageDraft).toHaveBeenCalledTimes(1);
   editor.resolve(true);
   entry.SaveEntryPageDraft.mockResolvedValue({
+    editable: props.directory.allowed,
     target: latest,
     content: { name: '小桥', terms },
   });
@@ -111,6 +114,7 @@ it('无空缺仍可核对开通账号，确认后向员工发出整份安排', a
     suggested: ['0005'],
   };
   entry.ListEntryPosts.mockResolvedValue({
+    editable: allowed,
     items: [post],
     groups: [{ group: '月薪', unit: 'MONTH' }],
     total: 1,
@@ -233,6 +237,7 @@ it.each(['NONE', 'EXISTING'])(
     const registration = '0000011';
     editor.change({ ...terms, ...identity });
     entry.CreateEntryPageDraft.mockResolvedValue({
+      editable: props.directory.allowed,
       registration,
       target,
       content: { terms, ...identity },
@@ -270,13 +275,52 @@ it('只获部分填写项时不提示未获准的字段，也不静默提交', a
 it('失去工资权限后保存和冲突对照均不包含原工资', async () => {
   const editor = useIssue(props, vi.fn());
   editor.change({ ...terms, amount: '1200.20' });
-  entry.CreateEntryPageDraft.mockResolvedValue({ target, content: { terms } });
+  entry.CreateEntryPageDraft.mockResolvedValue({
+    editable: props.directory.allowed,
+    target,
+    content: { terms },
+  });
   await editor.save(true);
   const saved = entry.CreateEntryPageDraft.mock.calls[0]?.[0].content.terms;
   expect(saved.amount).toBeUndefined();
   editor.change({ amount: '1200.20' });
   entry.SaveEntryPageDraft.mockRejectedValueOnce({ code: 409 });
-  entry.ReadEntryPageDraft.mockResolvedValue({ target, content: { terms } });
+  entry.ReadEntryPageDraft.mockResolvedValue({
+    editable: props.directory.allowed,
+    target,
+    content: { terms },
+  });
   await editor.save(true);
   expect(editor.comparison.value).toEqual([]);
+});
+
+// 草稿回读覆盖原范围，不能因为有只读值就恢复编辑。
+it('门店、选岗与整稿依次采用本次返回的可填写项', async () => {
+  const stores = [
+    {
+      company: '甲',
+      value: '0001',
+      label: '甲店',
+      allowed: ['company', 'store', 'start', 'amount'],
+    },
+  ];
+  const editor = useIssue({ ...props, directory: { stores } }, vi.fn());
+  await editor.read();
+  editor.change(terms);
+  expect(editor.allowed.value).toContain('amount');
+  entry.ListEntryPosts.mockResolvedValue({
+    items: [],
+    editable: ['company', 'store', 'start', 'name'],
+  });
+  editor.change({ start: '2027-01-01' });
+  await vi.waitFor(() => expect(editor.allowed.value).toContain('name'));
+  expect(editor.allowed.value).not.toContain('amount');
+  entry.CreateEntryPageDraft.mockResolvedValue({
+    target,
+    content: { terms, name: '已读姓名' },
+    editable: ['company', 'store'],
+  });
+  await editor.save(true);
+  expect(editor.allowed.value).toEqual(['company', 'store']);
+  expect(editor.values.value.name).toBe('已读姓名');
 });

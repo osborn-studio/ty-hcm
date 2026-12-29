@@ -23,7 +23,7 @@ import {
   salaryValid,
 } from './issue';
 import { label } from './presentation';
-import { directoryChoices, managerChoices } from './scopes';
+import { directoryChoices, managerChoices, scopeFields } from './scopes';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
 interface Input {
@@ -53,6 +53,7 @@ class Editor {
   readonly issue = sendOnce(this.api.entry.IssuePersonnelEntry); // 发起
   login = ''; // 账号核对结果
   notice: Notice | undefined = undefined; // 安全提示
+  postFields: string[] | undefined = undefined; // 选岗时重新核准的范围
   posts: Post[] = []; // 有效岗位
   registration = ''; // 只使用本次核对取得的归属
   scopes: Directory = {}; // 按入职日读取的可选公司和门店
@@ -216,6 +217,7 @@ class Editor {
       if (!result.items?.length || all.length >= (result.total ?? 0)) {
         this.posts = all;
         this.groups = result.groups ?? [];
+        this.postFields = result.editable ?? [];
         return;
       }
       page++;
@@ -251,6 +253,7 @@ class Editor {
     const id = ++this.sequence;
     this.posts = [];
     this.groups = [];
+    this.postFields = undefined;
     const { company, store, start: day, employment } = this.values;
     if (!day) {
       this.scopes = {};
@@ -367,6 +370,7 @@ class Editor {
     const draft = this.target
       ? await this.update({ target: this.target, content })
       : await this.create({ content });
+    this.postFields = undefined;
     this.baseline = { draft, values: resumeDraft(draft) };
     this.values = { ...this.baseline.values };
     notification.success({ message: label('saved') });
@@ -425,8 +429,13 @@ class Editor {
 
   // 已发单据使用 EDIT_JOB 专用授权投影。
   get allowed() {
-    return this.input.edit
-      ? jobKeys(this.baseline.values)
+    if (this.input.edit) return jobKeys(this.baseline.values);
+    if (this.conflict?.draft) return this.conflict.draft.editable ?? [];
+    if (this.postFields) return this.postFields;
+    if (this.baseline.draft) return this.baseline.draft.editable ?? [];
+    const stores = this.scopes.stores ?? this.input.directory.stores;
+    return stores
+      ? scopeFields(stores, this.values)
       : (this.input.directory.allowed ?? []);
   }
 

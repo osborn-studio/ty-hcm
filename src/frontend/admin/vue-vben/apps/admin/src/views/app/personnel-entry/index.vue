@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Directory } from './issue-schema';
 import type { EntryRow, Filters } from './list';
 
 import type { PaginationQuery } from '#/api';
@@ -41,7 +40,6 @@ import {
 import EntryProxy from './proxy/index.vue';
 import { directoryChoices } from './scopes';
 
-const props = defineProps<Directory>(); // 授权候选
 // 其他任务的页面通过当前目录接入。未交付的页面不挂空弹窗。
 const pages = import.meta.glob<Component>(
   ['./*/index.vue', '../workbench/pending/*/index.vue'],
@@ -55,7 +53,14 @@ const verifyPage = import.meta.glob<Component>('./*/index.ts', {
 })['./verify/index.ts'];
 const VerifyDrawer = verifyPage ? defineAsyncComponent(verifyPage) : undefined;
 const scopes = shallowRef(directoryChoices()); // 当前账套已核准的公司和门店
-const directory = computed(() => ({ ...props, ...scopes.value }));
+// 发起仅选用本次有可填项的公司门店，筛选区仍保留全部可见范围。
+const directory = computed(() => {
+  const stores = scopes.value.stores.filter((item) => item.allowed?.length);
+  const companies = scopes.value.companies.filter((item) =>
+    stores.some((store) => store.company === item.value),
+  );
+  return { stores, companies };
+});
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
 const detail = shallowRef<EntryRow>(); // 保留发起草稿的同时查看原单
 const instance = ref(0); // 每次办理重新创建弹窗
@@ -187,7 +192,6 @@ const companionPage = computed(() =>
 function available(row: EntryRow) {
   return entryActions(row).filter((action) => {
     if (companion(action)) return !!componentFor(action);
-    if (action === 'EDIT') return !!props.allowed?.length;
     return true;
   });
 }
@@ -243,11 +247,7 @@ function completed(id?: string) {
       <template #toolbar-tools>
         <a-space>
           <a-button
-            v-if="
-              abilities.includes('entry') &&
-              scopes.companies.length > 0 &&
-              props.allowed?.length
-            "
+            v-if="abilities.includes('entry') && directory.companies.length > 0"
             type="primary"
             @click="open('issue')"
           >

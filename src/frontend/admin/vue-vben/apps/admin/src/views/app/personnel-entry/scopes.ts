@@ -17,6 +17,7 @@ export function directoryChoices(scopes: Scope[] = []) {
     if (!company || !companyName || !store || !storeName) continue;
     companies.set(company, { label: companyName, value: company });
     stores.set(JSON.stringify([company, store]), {
+      ...(row.editable ? { allowed: row.editable } : {}),
       value: store,
       label: storeName,
       company,

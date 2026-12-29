@@ -321,7 +321,7 @@ onMounted(() => {
               {{ label('recheck') }}
             </a-button>
           </template>
-          <template v-else-if="!conflict">
+          <template v-else-if="!conflict && form.allowed.value.length > 0">
             <a-button v-if="!edit" :disabled="busy" @click="flush(true)">
               {{ label('save') }}
             </a-button>

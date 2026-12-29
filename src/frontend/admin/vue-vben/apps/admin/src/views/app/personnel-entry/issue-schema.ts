@@ -107,7 +107,7 @@ export function jobFields(options: Options) {
     [
       select('company', companies ?? [], saved || locked),
       field('start', 'DatePicker', { valueFormat: 'YYYY-MM-DD' }),
-      select('store', shops, saved || !values.company || !values.start),
+      select('store', shops, saved || !values.company),
       select('position', positions, !values.store),
     ],
     options,

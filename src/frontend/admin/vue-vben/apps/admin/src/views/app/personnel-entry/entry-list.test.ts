@@ -78,6 +78,7 @@ beforeEach(() => {
       {
         company: '甲',
         companyName: '甲公司',
+        editable: ['company', 'store', 'start'],
         store: '0001',
         storeName: '甲店',
       },
@@ -88,7 +89,7 @@ beforeEach(() => {
 // 模拟已授权表单，独立验证撤权和跨页。
 function mount() {
   const host = document.createElement('div');
-  const app = createApp(EntryList, { allowed: ['company', 'store'] });
+  const app = createApp(EntryList);
   app.component('ATag', { template: '<span><slot/></span>' });
   app.component('AButton', { template: '<button><slot/></button>' });
   app.component('ASpace', { template: '<div><slot/></div>' });
@@ -158,5 +159,25 @@ it('发起后代录接收原单最新开放动作，不借用相邻员工权限'
   expect(page.host.textContent).toContain('BY_SELF');
   expect(page.host.textContent).not.toContain('EDIT_JOB');
   expect(page.host.textContent).toContain('乙');
+  page.app.unmount();
+});
+
+// 只有可见范围没有填写权时继续保留查询区。
+it('公司门店可见但没有可填项时不开放发起', async () => {
+  port.scopes.mockResolvedValue({
+    scopes: [
+      {
+        company: '甲',
+        companyName: '甲公司',
+        store: '1',
+        storeName: '甲店',
+        editable: [],
+      },
+    ],
+  });
+  const page = mount();
+  port.query.mockResolvedValueOnce({ items: [] });
+  await page.load(1);
+  expect(page.host.textContent).not.toContain('personnelEntry.issue');
   page.app.unmount();
 });
