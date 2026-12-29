@@ -122,7 +122,8 @@ async function load(latest = false) {
     if (!fieldsFor(row.actions ?? [], props.entry).includes(field.value))
       return deny();
     const target = await loadBasis(roster, row, field.value, props.today);
-    if (target.basis !== current.value?.basis) restore(target);
+    // 证明或卡照可以独立替换，工作依据不变时仍以最新归单版为准。
+    restore(target);
     current.value = target;
     reloaded.value = latest;
     error.value = latest ? 'changed' : '';

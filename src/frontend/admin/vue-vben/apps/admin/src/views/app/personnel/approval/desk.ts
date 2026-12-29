@@ -3,9 +3,13 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 type Approval = PersonnelGroups['approval'];
 type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
-export type Tab = 'handled' | 'mine' | 'pending';
+export type Tab = 'blocked' | 'handled' | 'mine' | 'pending';
 export type Ticket = {
+  blockedKind?: string; // 处置情形
+  blockedReason?: string; // 当前可见的受阻原因
+  documentKind?: string; // 处置的是整单还是本次改动
   kind?: string; // 服务端单据类型
+  nextStep?: string; // 授权范围内的后续办理说明
   openingObjects?: string[]; // 在职名单当前所有获准入口
   personId?: string; // 核卡本人定位
   revisionId?: string; // 合并核对使用当前修订定位
@@ -15,8 +19,11 @@ export type Entry = Partial<
 >;
 type Original = Partial<NonNullable<Entry['originals']>[number]>;
 export type DeskResponse = {
+  blocked?: string; // 可处置的单据数
+  canResolveBlocked?: boolean; // 是否显示受阻页签
   items?: Ticket[]; // 当前页
   openingObjects?: string[]; // 核对名单入口
+  pending?: string; // 等我办的单据数
   stores?: Record<string, string>; // 当前账套可选门店
 } & Pick<Partial<WorkDesk>, 'snapshot' | 'total' | 'zone'>;
 export interface Decision {
@@ -65,6 +72,11 @@ export function readDesk(
 
 // 接收店只保留四项业务资料和办理命令所需定位。
 function deskRow(row: Ticket): Ticket {
+  if (row.blockedStep || row.blockedKind)
+    return {
+      ...row,
+      blockedReason: row.blockedReason || row.reason || row.situation,
+    };
   if (row.requiredAction !== '确认接收') return row;
   return {
     employeeName: row.employeeName,
@@ -120,6 +132,7 @@ export function commands(tab: Tab, row: Ticket, ready: boolean) {
     mine: ['WITHDRAW'],
     pending: ['RETURN', 'APPROVE'],
     handled: [] as string[],
+    blocked: [] as string[], // 受阻面板独立处理
   }[tab];
   return allowed.filter(
     (action) =>

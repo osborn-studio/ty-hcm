@@ -8,6 +8,7 @@ import (
 	"github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // trimPage 只裁剪 JSON 应答，其他编码保持原值。
@@ -66,7 +67,7 @@ func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterRepl
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"actionObjects", "noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)
@@ -77,8 +78,24 @@ func omitPrivateEmpty(row map[string]json.RawMessage) {
 // encodePage 在原 Kratos 编码链内仅裁剪新增的无权字段。
 func encodePage(v any) (any, error) {
 	switch out := v.(type) {
+	case *api.PersonnelCompareReply:
+		if out.Draft != nil {
+			raw, err := protojson.Marshal(out)
+			return json.RawMessage(raw), err
+		}
+		return v, nil
 	case *api.DailyRosterReply:
 		return dailyJSON(out)
+	case *api.NameTaskPage, *api.NameDecisionReply, *api.NameTask:
+		return nameResponse(out.(proto.Message))
+	default:
+		return entryResponse(v)
+	}
+}
+
+// entryResponse 原核验页保留空集合与零计数。
+func entryResponse(v any) (any, error) {
+	switch out := v.(type) {
 	case *api.EntryVerificationView:
 		raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
 		if err != nil {
@@ -94,4 +111,36 @@ func encodePage(v any) (any, error) {
 		return json.RawMessage(body), err
 	}
 	return v, nil
+}
+
+// nameResponse 列表和核对结论不能暴露详情独有的双侧字段。
+func nameResponse(out proto.Message) (json.RawMessage, error) {
+	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var v map[string]any
+	if err = json.Unmarshal(raw, &v); err != nil {
+		return nil, err
+	}
+	omitNameFields(v)
+	// 仅整理固定的三种响应结构，保留候选和原件的空列表。
+	if task, ok := v["task"].(map[string]any); ok {
+		omitNameFields(task)
+	}
+	if rows, ok := v["items"].([]any); ok {
+		for _, row := range rows {
+			omitNameFields(row.(map[string]any))
+		}
+	}
+	return json.Marshal(v)
+}
+
+// omitNameFields 未授权或不可用的整项不交付。
+func omitNameFields(v map[string]any) {
+	for _, k := range []string{"subjectFields", "candidateFields"} {
+		if fields, ok := v[k].(map[string]any); ok && len(fields) == 0 {
+			delete(v, k)
+		}
+	}
 }

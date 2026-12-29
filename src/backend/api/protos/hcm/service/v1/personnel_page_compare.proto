@@ -4,6 +4,8 @@ package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 import "hcm/service/v1/personnel_records.proto";
+import "hcm/service/v1/personnel_page_draft.proto";
+import "hcm/service/v1/personnel_daily.proto";
 import "hcm/service/v1/personnel_verify.proto";
 
 // 只读审批详情，不签发动作凭据。
@@ -16,6 +18,7 @@ message PersonnelCompareQuery {
   string case_id = 1; // 单据号
   string revision_no = 2; // 修订序号
   string expected_version = 3; // 修订版本
+  string revision_id = 4; // 仅经办草稿指定修订号，审批使用原三项
 }
 
 // 接收时只有前四项，终审另外按资料权限返回详情。
@@ -24,7 +27,10 @@ message PersonnelCompareReply {
   optional string staff_no = 2; // 本次工号
   optional string date = 3; // 业务日期
   optional string position = 4; // 岗位名称
-  optional PersonnelComparison comparison = 5; // 仅终审可见的对照
+  optional PersonnelComparison comparison = 5; // 终审或原经办获权的对照
+  optional PageRevisionRequest draft = 6; // 原经办可编辑的草稿
+  optional string day = 7; // 账套当日
+  optional DailyRosterLine employee = 8; // 仅本单当前可见的原工作
 }
 
 // 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。

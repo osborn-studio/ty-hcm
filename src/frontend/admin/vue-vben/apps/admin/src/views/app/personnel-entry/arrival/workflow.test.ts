@@ -163,7 +163,8 @@ it('未入职只送有理由的核准动作', async () => {
 
 // 按原号模拟未入职回执。
 function absenceReceipt() {
-  const { requestId } = api.approval.ChangePersonnelApproval.mock.calls[0]?.[0];
+  const requestId =
+    api.approval.ChangePersonnelApproval.mock.calls[0]?.[0]?.requestId;
   api.arrival.ReadPersonnelArrival.mockResolvedValue({
     executionState: 'TERMINATED',
     releasedSeats: true,

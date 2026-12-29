@@ -978,6 +978,7 @@ export type NameCandidate = {
 
 // NameTask 一次待核候选及其当前结论。
 export type NameTask = {
+  candidateFields: { [key: string]: string } | undefined;
   candidateId: string | undefined;
   candidates: NameCandidate[] | undefined;
   caseId: string | undefined;
@@ -990,6 +991,8 @@ export type NameTask = {
   // 仅当前候选的无照片核证详情，列表不返回。
   roster: NameRosterDetail | undefined;
   state: string | undefined;
+  // 仅详情返回获准核对的本人和当前候选资料。
+  subjectFields: { [key: string]: string } | undefined;
   supplementBasis: string | undefined;
   supplementReason: string | undefined;
   verdict: string | undefined;
@@ -2298,6 +2301,7 @@ export function createPersonnelReassignmentClient(
 }
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
+  actionObjects: { [key: string]: string } | undefined;
   actions: string[] | undefined;
   // 待入职的入职单号。
   caseId: string | undefined;
@@ -2305,6 +2309,7 @@ export type DailyRosterLine = {
   currency: string | undefined;
   // 办理异动、离职所需的雇佣号。
   employmentNo: string | undefined;
+  employmentVersion?: string;
   events: DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -2339,10 +2344,12 @@ export type DailyRosterLine = {
 export type DailyPost = {
   fields: { [key: string]: string } | undefined;
   from: string | undefined;
+  fte?: string;
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
   names: { [key: string]: string } | undefined;
+  segmentNo?: string;
 };
 
 // 仅获权时给出受控查看定位。
@@ -2846,6 +2853,7 @@ export type PersonnelIssueRequest = {
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   requestId: string | undefined;
   terms: PersonnelIssueTerms | undefined;
 };
@@ -2927,6 +2935,7 @@ export type OldStaffQuery = {
 // 本人、原册和查看凭据按修订重新核验。
 export type OldStaffView = {
   expectedVersion: string | undefined;
+  issueOnly: boolean | undefined;
   readKey: string | undefined;
   revisionId: string | undefined;
 };
@@ -2952,6 +2961,7 @@ export type OldStaffReply = {
   extension: string | undefined;
   formerName: string | undefined;
   from: string | undefined;
+  issue?: OldStaffOriginal;
   name: string | undefined;
   note: string | undefined;
   number: string | undefined;
@@ -2964,6 +2974,36 @@ export type OldStaffReply = {
   storeName: string | undefined;
   until: string | undefined;
   version: string | undefined;
+};
+
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+export type OldStaffOriginal = {
+  confirmed?: boolean;
+  login?: string;
+  mode?: string;
+  name?: string;
+  proxyDetail?: string;
+  proxyKind?: string;
+  registration?: string;
+  rehireEmploymentNo?: string;
+  requestId?: string;
+  terms: OldStaffTerms | undefined;
+};
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+export type OldStaffTerms = {
+  amount?: string;
+  company?: string;
+  employment?: string;
+  exemptReason?: string;
+  noProbation?: boolean;
+  payGroup?: string;
+  position?: string;
+  probationEnd?: string;
+  seat?: string;
+  start?: string;
+  store?: string;
+  supervisor?: string;
 };
 
 // 先授权再分页。
@@ -3291,6 +3331,83 @@ export function createPersonnelRecordsClient(
   return {
   };
 }
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type PageRevisionRequest = {
+  assignment?: PersonnelAssignmentRequest;
+  assignmentEnd?: PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: PersonnelMoveRequest;
+  relation?: PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  rehireEmploymentNo: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type EntryPageDraftRequest = {
+  content: EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: EntryPageContent | undefined;
+  editable: string[] | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+  };
+}
 // 入职单办理记录只列允许展示的动作，不传审计原文。
 export type EntryPageRecord = {
   action: string | undefined;
@@ -3534,6 +3651,7 @@ export type ApprovalOriginalViewAck = {
 export type PersonnelCompareQuery = {
   caseId: string | undefined;
   expectedVersion: string | undefined;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
 };
 
@@ -3541,6 +3659,9 @@ export type PersonnelCompareQuery = {
 export type PersonnelCompareReply = {
   comparison?: PersonnelComparison;
   date?: string;
+  day?: string;
+  draft?: PageRevisionRequest;
+  employee?: DailyRosterLine;
   name?: string;
   position?: string;
   staffNo?: string;
@@ -3613,82 +3734,6 @@ export interface PersonnelPageCompare {
 export function createPersonnelPageCompareClient(
   transport: ClientTransport,
 ): PersonnelPageCompare {
-  return {
-  };
-}
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
-// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
-export interface PersonnelRelation {
-}
-
-export function createPersonnelRelationClient(
-  transport: ClientTransport,
-): PersonnelRelation {
-  return {
-  };
-}
-// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
-export type PageRevisionRequest = {
-  assignment?: PersonnelAssignmentRequest;
-  assignmentEnd?: PersonnelAssignmentEndRequest;
-  caseId: string | undefined;
-  confirm: boolean | undefined;
-  exit?: PersonnelExitIssue;
-  expectedVersion: string | undefined;
-  move?: PersonnelMoveRequest;
-  relation?: PersonnelRelationRequest;
-  requestId: string | undefined;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 暂存只收页面可填写的字段，允许只指定公司和门店。
-export type EntryPageContent = {
-  login: string | undefined;
-  mode: string | undefined;
-  name: string | undefined;
-  proxyDetail: string | undefined;
-  proxyKind: string | undefined;
-  terms: PersonnelIssueTerms | undefined;
-};
-
-// 保存为整稿替换，读取只需定位。
-export type EntryPageDraftRequest = {
-  content: EntryPageContent | undefined;
-  requestId: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 返回的定位可直接用于正式发单或删除。
-export type EntryPageDraftReply = {
-  caseId: string | undefined;
-  content: EntryPageContent | undefined;
-  editable: string[] | undefined;
-  message: string | undefined;
-  registration: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 人事页面的待发起和待提交修订。
-export interface PersonnelPageDraft {
-}
-
-export function createPersonnelPageDraftClient(
-  transport: ClientTransport,
-): PersonnelPageDraft {
   return {
   };
 }
@@ -3765,11 +3810,14 @@ export type EntryLoginQuery = {
   login: string | undefined;
   name: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type EntryLoginResult = {
+  binding?: string;
+  eligibleFrom?: string;
   registration?: string;
   state: string | undefined;
 };
@@ -3841,6 +3889,7 @@ export type EntryPostPage = {
   items: EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopeObjects: { [key: string]: string } | undefined;
   scopes: EntryScopeOption[] | undefined;
   total: number | undefined;
 };

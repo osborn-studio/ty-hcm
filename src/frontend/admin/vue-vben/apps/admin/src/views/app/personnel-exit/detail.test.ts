@@ -1,0 +1,121 @@
+// 图45关联申请、清除日期与图46原稿回读。
+import { expect, it, vi } from 'vitest';
+
+import {
+  latestDraft,
+  prepareEmployee,
+  responsibleChoices,
+  resume,
+  retention,
+  rowFor,
+} from './detail';
+import { actionsFor } from './list';
+
+const row = {
+  caseId: '004',
+  revisionId: '123',
+  revisionNo: '3',
+  version: '8',
+  effectiveOn: '2026-12-24',
+};
+const employee = {
+  employmentNo: '01',
+  employmentVersion: '11',
+  actions: ['exit'],
+  actionObjects: { exit: '甲店' },
+  exitOptions: {
+    businessDay: '2026-12-21',
+    latestChange: '2026-12-12',
+    lockedThrough: '2026-12-15',
+    owners: [{ name: '合成同事', owner: '0012' }, { owner: '003' }],
+  },
+};
+const exit = {
+  employmentNo: '01',
+  explanation: '原说明',
+  lastDay: '2026-12-24',
+  reason: 'OTHER',
+  handovers: [],
+};
+
+// 公司核定锁期与交接负责人。
+it('采用服务端最近变动、锁定日与候选，缺姓名不展示', () => {
+  const person = prepareEmployee(employee);
+  expect(person.latestChange).toBe('2026-12-12');
+  expect(person.locks?.[0]?.to).toBe('2026-12-15');
+  expect(responsibleChoices(person)).toEqual([
+    { value: '0012', label: '合成同事' },
+  ]);
+});
+
+// 原稿按员工与实际版本回填。
+it('继续填写只能用同一员工的原稿', () => {
+  expect(resume({ draft: { exit }, employee }).original?.explanation).toBe(
+    '原说明',
+  );
+  expect(() =>
+    resume({
+      draft: { exit },
+      employee: { ...employee, employmentNo: '变更' },
+    }),
+  ).toThrow();
+});
+
+// 409 重新核对当前页和版本，不自动应用。
+it('并发修改时先看最新版本和正文', async () => {
+  const read = vi.fn().mockResolvedValue({ draft: { exit }, employee });
+  const latest = await latestDraft(
+    row,
+    async () => [{ ...row, version: '9', actions: ['EDIT'] }],
+    read,
+  );
+  expect(read).toHaveBeenCalledWith({
+    caseId: '004',
+    revisionId: '123',
+    revisionNo: '3',
+    expectedVersion: '9',
+  });
+  expect(latest.row.version).toBe('9');
+  expect(latest.original.explanation).toBe('原说明');
+  await expect(latestDraft(row, async () => [], read)).rejects.toMatchObject({
+    code: 409,
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+// 在办的改期。
+const active = {
+  caseId: '0045',
+  kind: 'RESCHEDULE_EXIT',
+  active: true,
+  actions: ['WITHDRAW'],
+};
+// 只对本次在途修改提供撤回。
+it('在办关联申请锁定原单，历史行没有第二次撤回入口', () => {
+  const raw = {
+    ...row,
+    businessDay: '2026-12-25',
+    actions: ['CONFIRM_EXIT', 'FOLLOWUP'],
+    linked: [active],
+  };
+  const current = rowFor(raw);
+  expect(current.today).toBe('2026-12-25');
+  expect(current.linked?.caseId).toBe('0045');
+  expect(actionsFor(current)).toEqual(['FOLLOWUP', 'WITHDRAW_CHANGE']);
+  expect(
+    actionsFor(rowFor({ ...raw, linked: [{ ...active, active: false }] })),
+  ).toEqual(['CONFIRM_EXIT', 'FOLLOWUP']);
+});
+
+// 时间或暂缓原因只能来自后台。
+it('未结优先显示暂缓原因，不能自行估计清除时间', () => {
+  expect(retention({ purgeOn: '2027-06-24', purgeHold: '工资待核' })).toEqual({
+    key: 'reasonForHold',
+    value: '工资待核',
+  });
+  expect(retention({ purgeOn: '2027-06-24' })).toEqual({
+    key: 'purgeOn',
+    value: '2027-06-24',
+  });
+  expect(retention({})).toBeUndefined();
+});

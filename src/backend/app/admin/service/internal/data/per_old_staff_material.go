@@ -27,3 +27,17 @@ func (s SecretRepo) OldStaffReason(ctx context.Context, tx *ent.Tx, q SecretRead
 	q.Ref = reference(row)
 	return s.opinionBody(ctx, tx, delivery{request: q, row: row, scope: sumText([]byte(use.Scope))})
 }
+
+// OldStaffOffer 原核对人只能查看证明，发单安排另按原经办和本案命令核验。
+func (s SecretRepo) OldStaffOffer(ctx context.Context, tx *ent.Tx, doc *ent.HcmPerDocket, ref SecretUse) (string, error) {
+	if doc.Kind != "OLD_STAFF" || doc.OwnerMember != int64(s.Session.MembershipID) || doc.TenantID != int64(s.Session.TenantID) || doc.BookID != s.Session.BookID || ref.Scope != "old-staff/offer" {
+		return "", roles.ErrForbidden
+	}
+	row, err := tx.HcmPerSecret.Query().Where(sc.TenantID(doc.TenantID), sc.Item("OFFER"), sc.CommandID(ref.Command), sc.CaseID(doc.CaseID), sc.EraseState("OPEN"), sc.EraseEpoch(0), sc.PurgedAtIsNil(), sc.CipherNotNil()).ForShare().Only(ctx)
+	if err != nil {
+		return "", roles.ErrForbidden
+	}
+	// 读取及留痕沿用原号核实说明的受控用途。
+	q := SecretRead{Ref: reference(row), Book: doc.BookID, Scope: ref.Scope, User: int64(s.Session.UserID), Binding: doc.OwnerBindingID, Purpose: "DETAIL"}
+	return s.opinionBody(ctx, tx, delivery{request: q, row: row, scope: sumText([]byte(ref.Scope))})
+}

@@ -1,0 +1,346 @@
+<script setup lang="ts">
+// 图19、20整批办理仅在当前抽屉保存，请求回执和登记号不进入网址。
+import type { Batch, Option } from './transfer';
+
+import { computed, onMounted, ref, shallowRef } from 'vue';
+
+import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
+
+import { notification } from 'ant-design-vue';
+
+import { useVbenForm } from '#/adapter/form';
+import {
+  personnelFailure,
+  personnelGuard,
+  personnelMessage,
+  usePersonnel,
+} from '#/api';
+import { PersonnelState, PersonnelSteps } from '#/views/app/personnel/shared';
+
+import { sendOnce } from '../session';
+import CheckResult from './check-result.vue';
+import Chooser from './chooser.vue';
+import { t } from './labels';
+import { splitLines } from './selection';
+import SheetUpload from './sheet-upload.vue';
+import { createBatch, expired, intakeOptions } from './transfer';
+import { downloadReport } from './workbook';
+
+const emit = defineEmits<{ close: []; done: []; waiting: [] }>();
+const { entry } = usePersonnel(() => emit('close'));
+const guard = personnelGuard(); // 开窗以来的权限代次
+const options = shallowRef<Option[]>([]); // 已核准的门店
+const choice = shallowRef<Option>(); // 当前受理对象
+const resumes = shallowRef<Batch[]>([]); // 可继续办理的原件
+const task = shallowRef<ReturnType<typeof createBatch>>(); // 最新批次
+const state = computed(() => task.value?.state);
+const result = computed(() => state.value?.result);
+const groups = computed(() => splitLines(result.value?.lines));
+const file = shallowRef<File>(); // 只在传输中保留
+const step = ref(0); // 当前步骤
+const busy = ref(false); // 防止连点
+const conflict = ref(false); // 需重查
+const message = ref(''); // 业务错误
+const loading = ref<'empty' | 'failed' | 'loading' | 'ready'>('loading');
+const steps = computed(() =>
+  ['template', 'upload', 'check', 'confirm'].map((key) => t(key)),
+);
+const requestTemplate = sendOnce(entry.TemplateIntake);
+const [Form, form] = useVbenForm({
+  showDefaultActions: false,
+  wrapperClass: 'grid-cols-1',
+  schema: [
+    {
+      component: 'InputNumber',
+      fieldName: 'count',
+      label: t('count'),
+      rules: 'required',
+      defaultValue: 1,
+      componentProps: { min: 1, max: 10_000, precision: 0 },
+    },
+  ],
+});
+const [Drawer, drawer] = useVbenDrawer({
+  onBeforeClose: () => !busy.value,
+  onOpenChange(open) {
+    if (!open) finish(false);
+  },
+});
+const [Confirm, confirm] = useVbenModal({
+  onConfirm: submit,
+  onCancel: () => {
+    step.value = 2;
+    confirm.close();
+  },
+});
+const [Success, success] = useVbenModal({
+  footer: false,
+  onOpenChange(open) {
+    if (!open) finish(false);
+  },
+});
+
+// 关闭已办批次时刷新员工入职。
+function finish(waiting: boolean) {
+  if (waiting) emit('waiting');
+  else if (state.value?.confirmed) emit('done');
+  else emit('close');
+}
+
+// 与工作台授权同步，失败后保留已选门店和已填人数。
+async function read() {
+  loading.value = 'loading';
+  try {
+    const data = await intakeOptions(entry, 'ENTRY');
+    options.value = data.options;
+    resumes.value = data.batches.filter(
+      (b) => b.requestId && !expired(b.deadline),
+    );
+    if (options.value.length === 1) choice.value = options.value[0];
+    loading.value = options.value.length > 0 ? 'ready' : 'empty';
+  } catch (error) {
+    message.value = personnelMessage(error);
+    loading.value = 'failed';
+  }
+}
+
+// 错误信息仅使用本地安全字典。
+async function run(action: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  message.value = '';
+  try {
+    await action();
+  } catch (error) {
+    const code = personnelFailure(error);
+    conflict.value = code === 409;
+    message.value = code === 400 ? t('bad') : personnelMessage(error);
+    if (message.value) notification.error({ message: message.value });
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 预发登记只能由实际模板生成。
+async function template() {
+  const scope = choice.value;
+  if (!scope) return;
+  const { valid } = await form.validate();
+  if (!valid) return;
+  const { objectId, templateKey } = scope;
+  const { count } = await form.getValues();
+  const reply = await requestTemplate({ objectId, templateKey, count });
+  downloadReport(reply, t('file'));
+  changeFile();
+}
+
+// 更换文件只在点击重新上传后进行。
+function changeFile() {
+  step.value = 1;
+  conflict.value = false;
+  file.value = undefined;
+  message.value = '';
+}
+
+// 新文件使用独立请求，续传只使用原任务。
+async function upload(value: File) {
+  if (!choice.value) return;
+  if (file.value !== value)
+    task.value = createBatch(entry, choice.value, {}, guard);
+  file.value = value;
+  await task.value!.upload(value);
+  file.value = undefined;
+  checked();
+}
+
+// 回到未完成文件，只重查不重新创建。
+async function resume(batch: Batch) {
+  const scope = options.value.find(
+    (item) =>
+      item.objectId === batch.objectId &&
+      item.templateKey === batch.templateKey,
+  );
+  if (!scope) return;
+  choice.value = scope;
+  task.value = createBatch(entry, scope, batch, guard);
+  await refresh();
+}
+
+// 先展现新结果再允许重新确认。
+async function refresh() {
+  await task.value?.preview();
+  checked();
+}
+
+// 不可解析的文件也可以下载服务器提供的清单。
+function checked() {
+  conflict.value = false;
+  step.value = 2;
+  if (result.value?.state === 'FAILED') message.value = t('bad');
+}
+
+// 确认后结果未知只可查证。
+function submit() {
+  confirm.close();
+  step.value = 2;
+  void run(async () => {
+    await task.value?.submit();
+    if (
+      !state.value?.unknown &&
+      state.value?.confirmed &&
+      result.value?.snapshot
+    )
+      success.open();
+  });
+}
+
+// 调用原批次返回的安全清单。
+async function report() {
+  if (result.value) downloadReport(result.value, t('report'));
+}
+onMounted(() => {
+  drawer.open();
+  void read();
+});
+</script>
+<template>
+  <Drawer class="w-full max-w-[840px]" :title="t('title')">
+    <PersonnelState
+      :state="loading"
+      :message="message"
+      :empty-text="t('none')"
+      @retry="read"
+    >
+      <PersonnelSteps :current="step" :steps="steps" />
+      <section class="px-2" :inert="busy">
+        <Chooser v-model="choice" :options="options" :disabled="step !== 0" />
+        <div v-if="step === 0">
+          <div
+            v-for="batch in resumes"
+            :key="batch.requestId"
+            class="mb-3 rounded-md border p-3"
+          >
+            {{ t('file') }} · {{ t('expires', { date: batch.deadline ?? '' }) }}
+            <a-button type="link" @click="run(() => resume(batch))">
+              {{ t('resume') }}
+            </a-button>
+          </div>
+          <h3>{{ t('intro') }}</h3>
+          <p>{{ t('required') }}</p>
+          <p>{{ t('login') }}</p>
+          <Form />
+          <a-space>
+            <a-button type="primary" :disabled="!choice" @click="run(template)">
+              {{ t('template') }}
+            </a-button>
+            <a-button :disabled="!choice" @click="changeFile">
+              {{ t('other') }}
+            </a-button>
+          </a-space>
+          <p class="text-muted-foreground mt-5">{{ t('notice') }}</p>
+        </div>
+        <div v-if="step > 0">
+          <div v-if="state?.firstAt">
+            {{ t('file') }} 1 · {{ t('firstAt', { date: state.firstAt }) }}
+          </div>
+          <p class="text-muted-foreground mt-2">
+            {{
+              state?.deadline
+                ? t('expires', { date: state.deadline })
+                : t('deadlineRule')
+            }}
+          </p>
+          <template v-if="step === 1">
+            <SheetUpload @file="(value) => run(() => upload(value))" />
+            <a-button v-if="file" @click="run(() => upload(file!))">
+              {{ t('retry') }}
+            </a-button>
+            <a-button type="link" @click="step = 0">
+              {{ t('template') }}
+            </a-button>
+          </template>
+          <template v-else-if="state?.unknown">
+            <p>{{ t('pending') }}</p>
+          </template>
+          <template v-else>
+            <a-button type="link" @click="changeFile">
+              {{ t('again') }}
+            </a-button>
+            <p v-if="expired(state?.deadline)" role="alert">
+              {{ t('expired') }}
+            </p>
+            <div v-else-if="conflict">
+              {{ t('changed')
+              }}<a-button @click="run(refresh)">{{ t('read') }}</a-button>
+            </div>
+            <CheckResult
+              v-else-if="result"
+              :result="result"
+              @report="run(report)"
+              @verify="(id) => run(() => task!.verify(id))"
+            />
+          </template>
+        </div>
+        <p v-if="message" class="text-destructive" role="alert">
+          {{ message }}
+        </p>
+      </section>
+    </PersonnelState>
+    <template #footer>
+      <a-button :disabled="busy" @click="drawer.close()">
+        {{ t('cancel') }}
+      </a-button>
+      <a-button
+        v-if="state?.unknown"
+        type="primary"
+        :loading="busy"
+        @click="submit"
+      >
+        {{ t('query') }}
+      </a-button>
+      <a-button
+        v-else-if="
+          step === 2 &&
+          groups.ready.length > 0 &&
+          !conflict &&
+          !expired(state?.deadline) &&
+          result?.snapshot
+        "
+        type="primary"
+        :loading="busy"
+        @click="
+          step = 3;
+          confirm.open();
+        "
+      >
+        {{
+          groups.problems.length > 0
+            ? t('first', { n: groups.ready.length })
+            : t('confirm')
+        }}
+      </a-button>
+    </template>
+    <Confirm
+      :title="t('question', { n: groups.ready.length })"
+      :confirm-text="t('accept')"
+    >
+      <p>{{ t('explain', { n: groups.ready.length }) }}</p>
+      <p v-if="groups.problems.length > 0">
+        {{ t('skip', { n: groups.problems.length }) }}
+      </p>
+      <p v-if="state?.deadline">{{ t('expires', { date: state.deadline }) }}</p>
+    </Confirm>
+    <Success :title="t('success', { n: state?.confirmed ?? 0 })">
+      <p>{{ t('sent') }}</p>
+      <p v-if="groups.ready.some((line) => line.shortage)">
+        {{ t('shortage') }}
+      </p>
+      <a-space>
+        <a-button @click="finish(false)">{{ t('close') }}</a-button>
+        <a-button type="primary" @click="finish(true)">
+          {{ t('waiting') }}
+        </a-button>
+      </a-space>
+    </Success>
+  </Drawer>
+</template>

@@ -3,6 +3,7 @@ import type { Field, Values } from './issue';
 // 图 11、12 的发起、修改和冲突处理。抽屉关闭后销毁本次编辑状态。
 import type { Directory } from './issue-schema';
 import type { EntryRow } from './list';
+import type { Former } from './rehire/binding';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -16,6 +17,7 @@ import {
 } from '#/views/app/personnel/shared';
 
 import EntryFields from './entry-fields.vue';
+import { t } from './intake/labels';
 import { hasShortage } from './issue';
 import {
   accountFields,
@@ -24,12 +26,16 @@ import {
   payFields,
 } from './issue-schema';
 import { label } from './presentation';
+import OldStaff from './rehire/old-staff.vue';
+import FormerProfile from './rehire/profile.vue';
+import { priorIssue } from './rehire/rehire';
 import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';
 
 const props = defineProps<{
   directory: Directory; // 当前获权候选
   edit: boolean; // 修改已发单的安排
+  former?: Former; // 一次性原档
   row: EntryRow; // 列表当前行
 }>();
 const emit = defineEmits<{
@@ -37,6 +43,8 @@ const emit = defineEmits<{
   done: [caseId?: string];
   view: [caseId: string];
 }>();
+const checkingOld = ref(false); // 独立原号流程不允许直接发单
+const frozen = ref(false); // 已有原安排时暂时锁定
 const form = useIssue(props, (id) => emit('done', id));
 const {
   values,
@@ -72,7 +80,9 @@ const account = computed(() =>
 const job = computed(() => jobFields(options.value));
 const manager = computed(() => managerFields(options.value));
 const pay = computed(() => payFields(options.value));
-const title = computed(() => label(props.edit ? 'EDIT_JOB' : 'issue'));
+const title = computed(() =>
+  props.former ? t('rehire') : label(props.edit ? 'EDIT_JOB' : 'issue'),
+);
 const fields = ref<InstanceType<typeof EntryFields>[]>([]); // 实际显示的分区
 const sections = computed(() =>
   [
@@ -118,6 +128,21 @@ async function flush(save: boolean) {
   await (save ? form.save(true) : form.checkLogin());
 }
 
+// 缺档员工由同一发起表单核验后送核原号，禁止另行手填新号。
+async function original() {
+  const valid = await Promise.all(
+    fields.value.map((section) => section.validate()),
+  );
+  if (!valid.every((item) => item.valid) || !(await form.prepare())) return;
+  const pairs = Object.entries(values.value).filter(([key]) =>
+    form.allowed.value.includes(key),
+  );
+  return priorIssue(
+    Object.fromEntries(pairs),
+    form.registration.value || undefined,
+  );
+}
+
 // 正式发起先校验再提示本人安排，保存草稿不强求填全。
 async function prepare() {
   const valid = await Promise.all(
@@ -155,12 +180,32 @@ onMounted(() => {
       <div class="flex flex-col gap-3">
         <section class="bg-card flex items-center gap-3 rounded-md p-3">
           <a-button type="link" @click="drawer.close()">
-            ‹ {{ label('back') }}
+            ‹ {{ former ? t('back') : label('back') }}
           </a-button>
           <strong>{{ title }}</strong>
           <PersonnelTag :value="row.progress ?? 'DRAFT'" />
         </section>
         <PersonnelSteps :current="0" />
+        <FormerProfile v-if="former" :former="former" />
+        <div
+          v-if="
+            !former &&
+            !edit &&
+            !target &&
+            !row.draftTarget &&
+            !frozen &&
+            form.allowed.value.includes('login')
+          "
+          class="bg-card p-2"
+        >
+          <a-button
+            :disabled="busy || checking"
+            type="link"
+            @click="checkingOld = !checkingOld"
+          >
+            {{ t(checkingOld ? 'returnNew' : 'proofTitle') }}
+          </a-button>
+        </div>
         <!-- 顶部问题摘要，点击直达对应控件。 -->
         <div
           v-if="errors.length > 0"
@@ -187,7 +232,7 @@ onMounted(() => {
         <fieldset
           :disabled="busy || checking || !!conflict"
           class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
-          :inert="busy || checking || !!conflict"
+          :inert="busy || checking || !!conflict || frozen"
         >
           <a-card
             v-for="section in sections"
@@ -220,7 +265,11 @@ onMounted(() => {
               <a-button @click="flush(false)">
                 {{ label('checkLogin') }}
               </a-button>
-              {{ label(login || 'noAccount') }}
+              {{
+                ['reuse', 'restore', 'create'].includes(login)
+                  ? t(login)
+                  : label(login || 'noAccount')
+              }}
               <a-checkbox
                 v-if="login === 'existing'"
                 :checked="form.selectedAccount.value"
@@ -289,6 +338,13 @@ onMounted(() => {
             {{ label(proxy ? 'proxyHint' : 'notice') }}
           </div>
         </fieldset>
+        <OldStaff
+          v-if="checkingOld"
+          :directory="options"
+          :prepare="original"
+          @lock="frozen = $event"
+          @done="emit('done', $event)"
+        />
         <!-- 并发修改不自动覆盖。 -->
         <a-card v-if="conflict" :title="label('conflict')">
           <PersonnelCompare :rows="form.comparison.value" conflict />
@@ -323,7 +379,11 @@ onMounted(() => {
               {{ label('recheck') }}
             </a-button>
           </template>
-          <template v-else-if="!conflict && form.allowed.value.length > 0">
+          <template
+            v-else-if="
+              !checkingOld && !conflict && form.allowed.value.length > 0
+            "
+          >
             <a-button v-if="!edit" :disabled="busy" @click="flush(true)">
               {{ label('save') }}
             </a-button>
@@ -353,6 +413,7 @@ onMounted(() => {
     "
   >
     <p>{{ summary }}</p>
+    <p v-if="['reuse', 'restore', 'create'].includes(login)">{{ t(login) }}</p>
     <p>{{ label(edit ? 'changeHint' : proxy ? 'proxyHint' : 'sendHint') }}</p>
   </Confirm>
   <Discard
