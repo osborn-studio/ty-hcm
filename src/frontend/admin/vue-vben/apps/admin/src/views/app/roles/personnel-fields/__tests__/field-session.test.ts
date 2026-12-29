@@ -62,12 +62,17 @@ describe('资料设置预览和保存', () => {
     expect(session.saveMessage).toBe(key);
   });
 
-  it('预览与保存沿用请求号、版本和预览凭证', async () => {
+  it('预览只传草稿和版本，保存用原请求号、原因和预览凭证', async () => {
     const session = await fixture();
     service.PreviewFieldMatrix.mockResolvedValue({ ...current, proof: 'next' });
     service.SaveFieldMatrix.mockResolvedValue({ ...current, proof: 'saved' });
     await session.preview(scope);
     const preview = service.PreviewFieldMatrix.mock.calls[0]?.[0];
+    const requestKey = session.requestKey;
+    expect(requestKey).toBeTruthy();
+    for (const key of ['requestKey', 'reason', 'proof']) {
+      expect(preview).not.toHaveProperty(key);
+    }
     expect(preview).toMatchObject({
       scope,
       mode: 'INDEPENDENT',
@@ -81,7 +86,7 @@ describe('资料设置预览和保存', () => {
       ...preview,
       proof: 'next',
       reason: '门店核对需要',
-      requestKey: preview.requestKey,
+      requestKey,
     });
     const saved = service.SaveFieldMatrix.mock.calls[0]?.[0];
     expect(saved).not.toHaveProperty('permissions');
