@@ -4,6 +4,7 @@ package server_test
 import (
 	"encoding/base64"
 	"github.com/stretchr/testify/require"
+	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -143,4 +144,37 @@ func checkOpeningReason(t *testing.T, x *formal0037, ref int64) {
 	require.NoError(t, tx.Rollback())
 	require.NoError(t, err)
 	require.Len(t, proofs, 1)
+}
+
+// TestPERPage0004OpeningExisting 入职发单形成的现档也应能用原公司工号预检补缺。
+func TestPERPage0004OpeningExisting(t *testing.T) {
+	x := startFormal0037(t)
+	job := x.employ0037(t, formalApplicant0037{})
+	x.secondCompany0037(t)
+	p := x.person
+	link := x.db.Client.HcmPerStaffUse.Query().Where(use.EmploymentID(job.ID), use.Role("WORK")).OnlyX(x.ctx)
+	row := missingRow60()
+	row[0], row[1], row[2], row[3], row[4] = p.Name, p.Phone, "身份证", p.Identity, x.db.Client.HcmPerStaffOwner.GetX(x.ctx, link.OwnerID).StaffNo
+	row[12], row[13] = p.Bank, p.Card
+	// 同号不同证件不能作为原号主补缺。
+	row[2] = "护照"
+	wrong := openingRequest60("rule-HISTORY", supplementFile60(t, row))
+	require.Equal(t, "INVALID", x.reader.call(t, openingPath60+"preview", wrong, 200)["state"])
+	row[2] = "身份证"
+	checkOpeningExisting(t, x, row)
+}
+
+// checkOpeningExisting 验证原公司补缺可独立退回，不覆盖已采用的资料。
+func checkOpeningExisting(t *testing.T, x *formal0037, row []string) {
+	q := openingRequest60("rule-HISTORY", supplementFile60(t, row))
+	out := x.reader.call(t, openingPath60+"preview", q, 200)
+	require.Equal(t, "ELIGIBLE", out["state"])
+	q["snapshot"] = out["snapshot"]
+	sent := x.reader.call(t, openingPath60+"submit", q, 200)
+	require.Equal(t, "PENDING", sent["state"])
+	require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
+	// 原件仍须由独立经办人作出决定。
+	check := openingCheck60(sent)
+	check["decision"], check["returnReason"] = "RETURN", "补缺资料退回核对"
+	require.Equal(t, "RETURNED", x.checker.call(t, openingPath60+"review", check, 200)["state"])
 }
