@@ -19,22 +19,26 @@ func (w Workflow) ReassignmentCandidates(ctx context.Context, q *api.PersonnelRe
 	var out *api.PersonnelReassignmentReply
 	// 每次包括翻页均重查单据和当前待办，不签发命令证明。
 	err = w.runPERAction(ctx, id, false, func(x *workSession) error {
-		if reviewKind(q.Action) {
-			var e error
-			out, e = x.reviewPage(w, id, q)
-			return e
-		}
-		t, e := x.oneDateApproval(id)
-		if e != nil {
-			return e
-		}
-		out, e = t.reassignmentPage(q)
+		var e error
+		out, e = x.currentCandidates(w, id, q)
 		return e
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// currentCandidates 独立核对单按自己的原始用途核权，不能进入普通审批。
+func (x *workSession) currentCandidates(w Workflow, id int64, q *api.PersonnelReassignmentQuery) (*api.PersonnelReassignmentReply, error) {
+	if reviewKind(q.Action) {
+		return x.reviewPage(w, id, q)
+	}
+	t, err := x.oneDateApproval(id)
+	if err != nil {
+		return nil, err
+	}
+	return t.reassignmentPage(q)
 }
 
 // validCandidateQuery 不允许负数、超长页和无界快照。

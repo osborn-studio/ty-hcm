@@ -75,6 +75,7 @@ func (x *workSession) locateReview(id int64, kind string, prior int64) (*reviewS
 	if owners[id] == nil {
 		return nil, roles.ErrNotFound
 	}
+	// 原册与动态名单共用本次业务日。
 	s, err := x.reviewStaff(owners[id].docket, kind)
 	if err != nil {
 		return nil, err

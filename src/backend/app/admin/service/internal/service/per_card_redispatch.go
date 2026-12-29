@@ -240,6 +240,7 @@ func reviewCardReplacement(s *directory.ProfileSession, person int64, row *ent.H
 	if !plan.valid {
 		return directory.CardReviewPlan{}, roles.ErrConflict
 	}
+	// 已挂起组无需再关闭来源。
 	if row.State == "PENDING" {
 		stale, err := staleCardPool(s, row, plan.sources, true)
 		if err != nil {

@@ -43,6 +43,7 @@ func (w *workSession) oldStaffDesk(out *api.WorkDesk, q *api.DeskQuery) error {
 	if err != nil {
 		return err
 	}
+	// 有原册时复用本次载入的别名与原店范围。
 	if len(docs) > 0 {
 		if err = s.loadContext(); err != nil {
 			return err

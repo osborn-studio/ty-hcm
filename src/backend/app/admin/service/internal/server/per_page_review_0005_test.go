@@ -86,6 +86,7 @@ func TestPERPage0005ReviewCard(t *testing.T) {
 	require.Empty(t, agent.call(t, approvalPath+"desk", object{"tab": "blocked"}, 200)["items"])
 	revokeCardGrant27(t, x, "checker", cardGrants27{checker: c.checkGrant})
 	q := blockedReview5(t, agent, x.reader, "CARD")
+	// 新人不能直接使用前任的核看回执。
 	other := reviewAgent28(t, x, "m4", "card_check")
 	page := agent.call(t, candidatePath4, q, 200)
 	require.Equal(t, "1", page["total"])

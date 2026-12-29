@@ -142,6 +142,7 @@ func (t *approvalTicket) readApprovalResult(cmd *ent.HcmCommand, action string) 
 		}
 		return old.approvalResult(cmd, action)
 	}
+	// 当前修订直接按本步规则复核。
 	if err := t.selectRule(); err != nil {
 		return err
 	}

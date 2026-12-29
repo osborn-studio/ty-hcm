@@ -76,6 +76,7 @@ func (x *workSession) reviewSets(s *oldStaffSession, owners map[int64]*caseOwner
 		id := o.docket.RevisionID
 		byID[id], ids = o, append(ids, id)
 	}
+	// 回查已处理原号只装配原核对行。
 	condition := r.StateIn("BLOCKED", "PENDING")
 	if prior > 0 {
 		condition = r.ID(prior)
