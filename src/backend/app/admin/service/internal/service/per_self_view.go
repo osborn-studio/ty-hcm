@@ -127,6 +127,11 @@ func (v *SelfView) status(f EntryFacts) error {
 	if v.Stage == "FILL" || v.Stage == "SUPPLEMENT" {
 		return v.filling(f)
 	}
+	// 改期结束后本人仍处于待到岗，原日和当前日由安排单独给出。
+	switch v.Stage {
+	case "DATE_APPROVED", "DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
+		v.Stage = "ARRIVAL"
+	}
 	// 只在有实到事实时说明已经报到。
 	v.Message = selfMessages[v.Stage]
 	if f.ArrivalState == "REPORT" && (v.Stage == "TERMINATED" || v.Stage == "BLOCKED" || v.Stage == "DATE_BLOCKED") {
