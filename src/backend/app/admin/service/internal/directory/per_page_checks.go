@@ -164,7 +164,8 @@ func (p *pageTicket) reviewSubmission(out *api.EntryVerificationView) error {
 		}
 		out.Blockers = append(out.Blockers, "CONFLICT")
 	}
-	if !slices.Contains(out.Actions, "SUBMIT") && !t.hasPageApprover() {
+	// 缺原件时不能据此断定审批人失权，等资料齐备后按原审批池筛选。
+	if t.pool != nil && t.pool.complete && !slices.Contains(out.Actions, "SUBMIT") && !t.hasPageApprover() {
 		out.Blockers = append(out.Blockers, "APPROVER")
 	}
 	return nil
