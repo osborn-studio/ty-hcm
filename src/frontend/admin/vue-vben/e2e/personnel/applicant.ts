@@ -68,7 +68,12 @@ async function returningProfile(page: Page, change: boolean) {
   await originalField(page, 'bank.number', returningCard(false));
   await input(page, 'phone', '13900000399');
   if (change) await input(page, 'bank.number', returningCard(true));
-  await saveProfile(page);
+  // 只核对字段名，未变的开户行不能随改动一起提交。
+  const saved = await saveProfile(page);
+  const { mask, values } = saved.request().postDataJSON();
+  const expected = change ? ['bank.number', 'phone'] : ['phone'];
+  expect([...mask].sort()).toEqual(expected);
+  expect(Object.keys(values).sort()).toEqual(expected);
 }
 
 // 保存资料后才允许重拍两种材料。
@@ -77,6 +82,7 @@ async function saveProfile(page: Page) {
   await button(page, '下一步：上传照片和材料').click();
   const response = await saved;
   expect(response.status()).toBe(200);
+  return response;
 }
 
 // 用纯色图形模拟两种不同材料，不使用设备文件。

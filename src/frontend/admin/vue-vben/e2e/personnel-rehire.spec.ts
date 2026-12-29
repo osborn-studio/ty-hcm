@@ -40,17 +40,38 @@ function rows(page: Page) {
   return page.locator('tr.vxe-body--row').filter({ hasText: person });
 }
 
+// 不沿用上一次工作的卡号和卡照核验结论。只比较两项的状态，不记录回包。
+function cardReview(page: Page, expected: 'PASSED' | 'PENDING') {
+  return page.waitForResponse(
+    async (response) => {
+      if (!response.url().endsWith('/enterprise-personnel-verify/read'))
+        return false;
+      const body = await response.json();
+      const { items } = body.data ?? body;
+      return ['bank.number', 'bank.photo'].every((field) =>
+        items?.some(
+          (row: { item: string; state: string }) =>
+            row.item === field && row.state === expected,
+        ),
+      );
+    },
+    { timeout: 45_000 },
+  );
+}
+
 // 重验全部材料后送审。
 test('返聘全程 核验送审', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/entry');
+  const pending = cardReview(page, 'PENDING');
   await rows(page)
     .getByRole('button', { name: /^核\s*验$/ })
     .click();
   await expect(page.getByText('核验结果', { exact: true })).toBeVisible();
   await page.waitForLoadState('networkidle');
+  await pending;
   await shot(page, '21-verify');
-  await verifyAgain(page);
+  await Promise.all([cardReview(page, 'PASSED'), verifyAgain(page)]);
   await button(page, '核验通过，提交审批').click();
   await button(page, '确定提交').click();
   await expect(button(page, '撤回审批')).toBeVisible();
