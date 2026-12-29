@@ -41,6 +41,7 @@ import DefinitionEditor from './definition-editor.vue';
 import { messages } from './definition-messages';
 import { lifecycle } from './definitions';
 import RuleText from './rule-text.vue';
+import StewardPanel from './steward-panel.vue';
 import { canPublish } from './template';
 import TemplateEditor from './template-editor.vue';
 
@@ -304,6 +305,7 @@ onBeforeUnmount(() => {
             </p>
           </template>
         </section>
+        <StewardPanel v-if="administrator" />
         <div v-if="data && writable" class="mb-6 flex flex-wrap gap-2">
           <Button
             v-for="item in actions"
