@@ -6,21 +6,10 @@ import zh from '../../../locales/langs/zh-CN/personnelEntry.json';
 // 统一从生成返回类型获取列表行。
 type Reply = PersonnelResult<PersonnelGroups['entry']['ListPersonnelEntries']>;
 export type EntryRow = Partial<NonNullable<Reply['items']>[number]>;
-export type Filters = Parameters<
-  PersonnelGroups['entry']['ListPersonnelEntries']
->[0];
+export type Filters = Parameters<PersonnelGroups['entry']['ListPersonnelEntries']>[0];
 
 // 页签传输值为后端约定的中文名。
-const groups = [
-  'all',
-  'draft',
-  'employee',
-  'hr',
-  'approval',
-  'arrival',
-  'entered',
-  'cancelled',
-] as const;
+const groups = ['all', 'draft', 'employee', 'hr', 'approval', 'arrival', 'entered', 'cancelled'] as const;
 export function entryTabs(counts: Record<string, string> = {}) {
   return groups.map((name) => ({
     key: zh[name],
@@ -32,12 +21,7 @@ export function entryTabs(counts: Record<string, string> = {}) {
 // 仅保留非空查询值，日期控件以公司当地日期文本交付。
 export function entryFilters(values: Record<string, unknown>) {
   const out: Filters = {};
-  for (const field of [
-    'keyword',
-    'companyKey',
-    'storeId',
-    'waiting',
-  ] as const) {
+  for (const field of ['keyword', 'companyKey', 'storeId', 'waiting'] as const) {
     const value = values[field];
     if (typeof value === 'string' && value.trim()) out[field] = value.trim();
   }
@@ -50,12 +34,7 @@ export function entryFilters(values: Record<string, unknown>) {
 }
 
 // 首页不使用旧快照。切换页签时由网格回到第一页。
-export function pageRequest(
-  filters: Filters,
-  tab: string,
-  paging: Filters,
-  snapshot?: string,
-) {
+export function pageRequest(filters: Filters, tab: string, paging: Filters, snapshot?: string) {
   return {
     ...filters,
     ...paging,
@@ -80,8 +59,7 @@ const fields = [
 export function visibleFields(rows: EntryRow[]) {
   return fields.filter((field) =>
     rows.some((row) => {
-      if (field === 'position')
-        return row.storeName !== undefined || row.positionName !== undefined;
+      if (field === 'position') return row.storeName !== undefined || row.positionName !== undefined;
       if (field === 'actions') return entryActions(row).length > 0;
       return row[field] !== undefined;
     }),
@@ -94,11 +72,7 @@ export function entryActions(row: EntryRow) {
   const actions = new Set<string>();
   for (const action of row.actions ?? []) {
     // 结果未明时，仅提供只读入口。
-    if (
-      row.progress === '正在核对结果' &&
-      !['VIEW', 'QUERY', 'QUERY_DATE'].includes(action)
-    )
-      continue;
+    if (row.progress === '正在核对结果' && !['VIEW', 'QUERY', 'QUERY_DATE'].includes(action)) continue;
     const key = arrivals.has(action) ? 'ARRIVED' : action;
     if (/^[A-Z_]+$/.test(key) && Object.hasOwn(zh, key)) actions.add(key);
   }

@@ -206,5 +206,9 @@
   "continue": "Continue editing",
   "discard": "Discard changes",
   "openApplication": "View progress",
-  "dateFailed": "Date change blocked"
+  "dateFailed": "Date change blocked",
+  "FULL_TIME": "Full time",
+  "PART_TIME": "Part time",
+  "INTERN": "Internship",
+  "LABOR": "Contract worker"
 }

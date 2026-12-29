@@ -13,10 +13,7 @@ export interface Choice {
 }
 
 // 本卡文案只用本地语言资源。
-export function label(
-  key: string,
-  params: Record<string, number | string> = {},
-) {
+export function label(key: string, params: Record<string, number | string> = {}) {
   return $t('personnelEntry.' + key, params);
 }
 
@@ -65,10 +62,7 @@ export function filler(value?: string) {
 }
 
 // 查询选项由页面提供，字段值使用目录原键。
-export function queryFields(
-  companies: Choice[],
-  stores: Choice[],
-): VbenFormSchema[] {
+export function queryFields(companies: Choice[], stores: Choice[]): VbenFormSchema[] {
   const waiting = Object.entries(waitingNames).map(([value, key]) => ({
     value,
     label: label(key),
@@ -121,13 +115,7 @@ export function columns(rows: EntryRow[]) {
     owner: 100,
     actions: 204,
   };
-  const custom = new Set([
-    'position',
-    'progress',
-    'waiting',
-    'filledBy',
-    'actions',
-  ]);
+  const custom = new Set(['position', 'progress', 'waiting', 'filledBy', 'actions']);
   return visibleFields(rows).map((field) => ({
     field,
     title: label(field),

@@ -1,0 +1,355 @@
+// 图 11、12 表单控制器，所有业务内容仅在抽屉内存活。
+import type { Detail, Draft, Field, PayGroup, Post, Values } from './issue';
+import type { Directory } from './issue-schema';
+import type { EntryRow } from './list';
+
+import { computed, reactive, toRefs } from 'vue';
+
+import { notification } from 'ant-design-vue';
+
+import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '../../../api';
+import { arrangementValues } from './actions';
+import { checkTerms, issueContent, issueFailure, loginHint, salaryValid } from './issue';
+import { label } from './presentation';
+import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
+
+interface Input {
+  row: EntryRow; // 原单
+  edit: boolean; // 编辑安排
+  directory: Directory; // 授权候选
+}
+interface Snapshot {
+  values: Values; // 获权正文
+  draft?: Draft; // 草稿原定位
+  detail?: Detail; // 已发单办理版本
+}
+type Notice = { message: string; caseId?: string; refresh?: boolean };
+
+// 编辑器持有独立的命令和最新快照。
+class Editor {
+  values: Values = {}; // 当前输入
+  baseline: Snapshot = { values: {} }; // 最后成功读取
+  conflict: Snapshot | undefined = undefined; // 冲突时的最新内容
+  state: 'loading' | 'failed' | 'ready' = 'loading'; // 页面加载
+  notice: Notice | undefined = undefined; // 安全提示
+  busy = false; // 在途
+  checking = false; // 核对原回执
+  draftOnly = false; // 待核对的操作
+  login = ''; // 账号核对结果
+  errors: Field[] = []; // 错误定位
+  posts: Post[] = []; // 有效岗位
+  groups: PayGroup[] = []; // 工资组
+  sequence = 0; // 选岗请求代次
+  readonly api = usePersonnel(); // 本页请求
+  readonly create = sendOnce(this.api.entry.CreateEntryPageDraft); // 新建
+  readonly update = sendOnce(this.api.entry.SaveEntryPageDraft); // 保存
+  readonly issue = sendOnce(this.api.entry.IssuePersonnelEntry); // 发起
+  readonly arrange = sendOnce(this.api.entry.ChangeEntryArrangement); // 修改
+
+  constructor(
+    readonly input: Input,
+    readonly done: (id?: string) => void,
+  ) {}
+
+  // 选岗后只读取本次选择对应的资料。
+  get post() {
+    return this.posts.find((item) => item.position === this.values.position);
+  }
+  get target() {
+    return this.baseline.draft?.target ?? this.input.row.draftTarget;
+  }
+  get dirty() {
+    return JSON.stringify(this.values) !== JSON.stringify(this.baseline.values);
+  }
+
+  // 新单、草稿和已发起单分别读回。
+  async snapshot(): Promise<Snapshot> {
+    if (this.input.edit) {
+      const detail = await this.api.verify.ReadEntryVerification({
+        caseId: this.input.row.caseId,
+        purpose: 'DETAIL',
+      });
+      return { detail, values: arrangementValues(detail.arrangement ?? {}) };
+    }
+    if (this.target) {
+      const draft = await this.api.entry.ReadEntryPageDraft({ target: this.target });
+      return { draft, values: resumeDraft(draft) };
+    }
+    return { values: { mode: 'SELF', seat: 'COUNT' } };
+  }
+
+  // 首次打开前不显示上一张单内容。
+  async read() {
+    this.state = 'loading';
+    try {
+      this.baseline = await this.snapshot();
+      this.values = { ...this.baseline.values };
+      await this.loadPosts();
+      this.state = 'ready';
+    } catch {
+      this.state = 'failed';
+    }
+  }
+
+  // 当前选择每变化一次，失效上次授权结果。
+  async loadPosts() {
+    const id = ++this.sequence;
+    this.posts = [];
+    this.groups = [];
+    const { company, store, start: day, employment } = this.values;
+    if (!company || !store || !day) return;
+    try {
+      await this.fetchPosts(id, { company, store, day, employment });
+      if (id === this.sequence) this.suggest();
+    } catch (error) {
+      if (id === this.sequence) this.notice = { message: personnelMessage(error) };
+    }
+  }
+
+  // 有效岗位逐页拼接，最多每页一百条，切店后不再翻页。
+  async fetchPosts(id: number, query: { company: string; store: string; day: string; employment?: string }) {
+    let page = 1;
+    const all: Post[] = [];
+    while (id === this.sequence) {
+      const paging = personnelPaging({ page, pageSize: 100 });
+      const result = await this.api.entry.ListEntryPosts({ ...query, ...paging });
+      if (id !== this.sequence) return;
+      all.push(...(result.items ?? []));
+      if (!result.items?.length || all.length >= (result.total ?? 0)) {
+        this.posts = all;
+        this.groups = result.groups ?? [];
+        return;
+      }
+      page++;
+    }
+  }
+
+  // 仅唯一建议允许自动带入。
+  suggest() {
+    if (!this.values.supervisor && this.post?.supervisor && !this.post.chooseSupervisor)
+      this.values = { ...this.values, supervisor: this.post.supervisor };
+  }
+
+  // 普通编辑不改动服务器快照。
+  change(changes: Values) {
+    if (this.busy || this.checking || this.conflict) return;
+    const old = this.values;
+    this.values = updateTerms(old, changes, this.input.edit || !!this.target);
+    this.errors = [];
+    if (!this.notice?.refresh) this.notice = undefined;
+    if (['login', 'name', 'store', 'company'].some((key) => key in changes)) this.login = '';
+    if (['store', 'company', 'start', 'employment'].some((key) => key in changes)) void this.loadPosts();
+    else if ('position' in changes) this.suggest();
+  }
+
+  // 无本人归属依据的账号不能因为姓名相同就复用。
+  async checkLogin() {
+    const { login, store } = this.values;
+    if (!login?.trim() || !store) {
+      this.login = 'checkFirst';
+      return false;
+    }
+    this.busy = true;
+    try {
+      const registration = this.baseline.draft?.registration;
+      const result = await this.api.entry.CheckEntryLogin({ login: login.trim(), store, registration });
+      this.login = loginHint(result.state);
+      return ['activate', 'existing'].includes(this.login);
+    } catch (error) {
+      this.notice = { message: personnelMessage(error) };
+      return false;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // 正式发起和修改均按审批前条件核验。
+  async prepare() {
+    const group = this.groups.find((item) => item.group === this.values.payGroup);
+    const keys = checkTerms(this.values, this.post, group);
+    if (!this.input.edit) keys.push(...this.identityErrors());
+    this.errors = keys.filter((key) => this.input.directory.allowed?.includes(key));
+    if (keys.length || this.busy || this.checking || this.conflict) return false;
+    return this.input.edit || this.checkLogin();
+  }
+
+  // 账号与代录说明只在新发起时填写。
+  identityErrors() {
+    const required: Field[] = ['mode', 'name', 'login'];
+    if (this.values.mode === 'PROXY') {
+      required.push('proxyKind');
+      if (this.values.proxyKind === 'OTHER') required.push('proxyDetail');
+    }
+    return required.filter((field) => !String(this.values[field] ?? '').trim());
+  }
+
+  // 保存整稿只接受获权字段。
+  content() {
+    const keys = this.input.directory.allowed ?? [];
+    const fields = Object.entries(this.values).filter(([key]) => keys.includes(key));
+    return issueContent(Object.fromEntries(fields));
+  }
+
+  // 草稿允许其他缺项，工资一旦填写则不能悄悄舍入。
+  validDraft() {
+    if (!this.values.company || !this.values.store) {
+      this.notice = { message: label('draftScope') };
+      return false;
+    }
+    if (this.values.amount && !salaryValid(this.values.amount)) {
+      this.errors = ['amount'];
+      return false;
+    }
+    return true;
+  }
+
+  // 本次失败的填写保留，核对时锁住原动作。
+  async save(draftOnly: boolean) {
+    if (this.busy || this.conflict || this.notice?.refresh) return;
+    if (draftOnly && !this.validDraft()) return;
+    this.draftOnly = draftOnly;
+    this.busy = true;
+    this.notice = undefined;
+    try {
+      if (draftOnly) await this.saveDraft();
+      else await this.complete();
+      this.checking = false;
+    } catch (error) {
+      await this.failed(error);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // 已有草稿直接保存，不生成新单。
+  async saveDraft() {
+    const content = this.content();
+    const draft = this.target
+      ? await this.update({ target: this.target, content })
+      : await this.create({ content });
+    this.baseline = { draft, values: resumeDraft(draft) };
+    this.values = { ...this.baseline.values };
+    notification.success({ message: label('saved') });
+  }
+
+  // 发单时按整稿回传原登记，修改时不允许换公司。
+  async complete() {
+    const content = this.content();
+    if (this.input.edit) {
+      const target = this.baseline.detail?.target;
+      if (!target || content.terms?.company !== this.baseline.values.company)
+        throw { code: 409, reason: 'PER_ENTRY_COMPANY_CHANGE' };
+      await this.arrange({ target, terms: content.terms });
+      notification.success({ message: label('changed') });
+      return this.done();
+    }
+    const registration = this.baseline.draft?.registration;
+    const result = await this.issue({ ...content, registration, draft: this.target, confirmed: true });
+    notification.success({ message: label('sent') });
+    this.done(content.mode === 'PROXY' ? result.caseId : undefined);
+  }
+
+  // 只处理映射过的冲突类型，不展示服务端原文。
+  async failed(error: unknown) {
+    const code = personnelFailure(error);
+    this.checking = code === 'network' || code === 503;
+    if (code !== 409) {
+      this.notice = { message: personnelMessage(error) };
+      return;
+    }
+    const { hint, caseId } = issueFailure(error);
+    this.notice = { message: label(hint), caseId };
+    if (hint === 'taken') this.login = hint;
+    if (hint === 'conflict' && (this.target || this.input.edit)) await this.refresh();
+  }
+
+  // 读最新失败时仍不能放开旧版本提交。
+  async refresh() {
+    this.notice = { message: label('conflict'), refresh: true };
+    try {
+      this.conflict = await this.snapshot();
+      this.notice = undefined;
+    } catch (error) {
+      this.notice = { message: personnelMessage(error), refresh: true };
+    }
+  }
+
+  // 授权变化时不向对照表暴露原先可见、现已不可读的字段。
+  compare() {
+    const latest = this.conflict?.values;
+    if (!latest) return [];
+    return (this.input.directory.allowed ?? []).flatMap((raw) => {
+      const key = raw as Field;
+      if (latest[key] === this.values[key]) return [];
+      return [
+        {
+          label: label(key === 'position' ? 'post' : key),
+          before: this.display(key, latest[key]),
+          after: this.display(key, this.values[key]),
+        },
+      ];
+    });
+  }
+
+  // 对照只展示名称和业务值。
+  display(key: Field, value: Values[Field]) {
+    const { companies, stores, managers } = this.input.directory;
+    if (value === undefined) return '';
+    const names = { company: companies, store: stores, supervisor: managers };
+    if (key === 'company' || key === 'store' || key === 'supervisor')
+      return names[key]?.find((item) => item.value === value)?.label;
+    if (key === 'position') return this.posts.find((item) => item.position === value)?.positionName;
+    if (key === 'payGroup') return this.groups.find((item) => item.group === value)?.name;
+    if (key === 'noProbation' || key === 'seat') return label(value === true || value === 'COUNT' ? 'yes' : 'no');
+    if (key === 'mode') return label(value === 'PROXY' ? 'proxy' : 'selfMode');
+    if (key === 'proxyKind' || key === 'employment') return label(String(value));
+    return String(value);
+  }
+
+  // 只有用户选择之后才推进到最新版本，仍需再次确认提交。
+  resolve(keep: boolean) {
+    if (!this.conflict) return;
+    const latest = this.conflict;
+    this.values = keep ? resolveDraft(this.baseline.values, this.values, latest.values) : { ...latest.values };
+    this.baseline = latest;
+    this.conflict = undefined;
+    this.login = '';
+    void this.loadPosts();
+  }
+}
+
+// 特殊错误提供具体的下一步。
+function problem(key: Field) {
+  const messages: Partial<Record<Field, string>> = {
+    seat: 'badSeat',
+    amount: 'badAmount',
+    payGroup: 'badGroup',
+    probationEnd: 'badTrial',
+    supervisor: 'badSupervisor',
+    exemptReason: 'badReason',
+    position: 'badPost',
+  };
+  const message = messages[key];
+  return message ? label(message) : label('required', { field: label(key) });
+}
+
+// 所有回调都绑定本次抽屉，避免模板事件丢失上下文。
+export function useIssue(input: Input, done: (id?: string) => void) {
+  const editor = reactive(new Editor(input, done));
+  return {
+    ...toRefs(editor),
+    target: computed(() => editor.target),
+    post: computed(() => editor.post),
+    dirty: computed(() => editor.dirty),
+    comparison: computed(() => editor.compare()),
+    problem,
+    read: () => editor.read(),
+    prepare: () => editor.prepare(),
+    checkLogin: () => editor.checkLogin(),
+    change: (changes: Values) => editor.change(changes),
+    save: (draft: boolean) => editor.save(draft),
+    resolve: (keep: boolean) => editor.resolve(keep),
+    refresh: () => editor.refresh(),
+    recheck: () => editor.save(editor.draftOnly),
+  };
+}

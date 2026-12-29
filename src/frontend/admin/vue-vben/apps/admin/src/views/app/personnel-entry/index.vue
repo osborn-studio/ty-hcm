@@ -2,19 +2,14 @@
 // 图 10 的授权列表。业务抽屉保留查询条件，成功后回读列表。
 import type { PaginationQuery } from '#/api';
 import type { EntryRow, Filters } from './list';
-import type { Choice } from './presentation';
+import type { Directory } from './issue-schema';
 
 import { computed, ref, shallowRef } from 'vue';
 
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import {
-  personnelFailure,
-  personnelMessage,
-  personnelPaging,
-  usePersonnel,
-} from '#/api';
+import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '#/api';
 import {
   personnelGrid,
   PersonnelList,
@@ -24,19 +19,11 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
-import {
-  columns,
-  filler,
-  label,
-  queryFields,
-  waitingCell,
-} from './presentation';
+import { columns, filler, label, queryFields, waitingCell } from './presentation';
 
-const props = defineProps<{
-  companies?: Choice[]; // 当前可见公司
-  stores?: Choice[]; // 当前可见门店
-}>();
+const props = defineProps<Directory>(); // 授权候选
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
 const counts = ref<Record<string, string>>({}); // 授权件数
 const active = ref(entryTabs()[0]!.key as string); // 默认全部
@@ -60,9 +47,7 @@ const [Grid, grid] = useVbenVxeGrid({
 async function toolbar(ticket: number) {
   const result = await api.roster.PersonnelCapabilities({});
   if (ticket !== sequence) return;
-  abilities.value = (result.items ?? []).flatMap((item) =>
-    item.action ? [item.action] : [],
-  );
+  abilities.value = (result.items ?? []).flatMap((item) => (item.action ? [item.action] : []));
 }
 
 // 换账或失权后不保留上一批数据。
@@ -84,10 +69,7 @@ async function load(query: PaginationQuery) {
   failure.value = '';
   try {
     const request = pageRequest(filters, active.value, paging, snapshot);
-    const [result] = await Promise.all([
-      api.entry.ListPersonnelEntries(request),
-      toolbar(ticket),
-    ]);
+    const [result] = await Promise.all([api.entry.ListPersonnelEntries(request), toolbar(ticket)]);
     if (ticket !== sequence) return { items: [], total: 0 };
     snapshot = result.snapshot ?? '';
     counts.value = result.counts ?? {};
@@ -128,31 +110,30 @@ function switchTab(key: string) {
 function open(action: string, row: EntryRow = {}) {
   selected.value = { action, row };
 }
+// 发单完成后原列表重查；直接代录进入本人资料页。
+function completed(id?: string) {
+  selected.value = undefined;
+  void grid.reload();
+  if (id) open('ENTER', { caseId: id });
+}
 </script>
 
 <template>
   <PersonnelList :active="active" :tabs="tabs" @update:active="switchTab">
     <template #steps><PersonnelSteps /></template>
     <template #query>
-      <PersonnelQuery
-        :schema="queryFields(props.companies ?? [], props.stores ?? [])"
-        @search="search"
-      />
+      <PersonnelQuery :schema="queryFields(props.companies ?? [], props.stores ?? [])" @search="search" />
     </template>
     <Grid :table-title="label('title')">
       <template #toolbar-tools>
         <a-space>
           <a-button
-            v-if="abilities.includes('entry')"
+            v-if="abilities.includes('entry') && props.companies?.length && props.allowed?.length"
             type="primary"
             @click="open('issue')"
             >{{ label('issue') }}</a-button
           >
-          <a-button
-            v-if="abilities.includes('import')"
-            @click="open('import')"
-            >{{ label('import') }}</a-button
-          >
+          <a-button v-if="abilities.includes('import')" @click="open('import')">{{ label('import') }}</a-button>
         </a-space>
       </template>
       <template #empty>
@@ -164,13 +145,9 @@ function open(action: string, row: EntryRow = {}) {
         />
       </template>
       <!-- 按门店与岗位的实际可见性拼接。 -->
-      <template #position="{ row }">{{
-        [row.storeName, row.positionName].filter(Boolean).join(' · ')
-      }}</template>
+      <template #position="{ row }">{{ [row.storeName, row.positionName].filter(Boolean).join(' · ') }}</template>
       <template #progress="{ row }">
-        <PersonnelTag
-          :value="row.progress === '改期受阻' ? 'DATE_FAILED' : row.progress"
-        />
+        <PersonnelTag :value="row.progress === '改期受阻' ? 'DATE_FAILED' : row.progress" />
       </template>
       <template #waiting="{ row }">
         <a-tag v-if="row.waiting" :color="waitingCell(row.waiting).color">{{
@@ -182,9 +159,7 @@ function open(action: string, row: EntryRow = {}) {
         <span
           v-if="filler(row.filledBy).status"
           :class="
-            ['confirmed', 'witnessed'].includes(
-              filler(row.filledBy).status ?? '',
-            )
+            ['confirmed', 'witnessed'].includes(filler(row.filledBy).status ?? '')
               ? 'text-green-600'
               : 'text-orange-600'
           "
@@ -206,5 +181,16 @@ function open(action: string, row: EntryRow = {}) {
         </a-button>
       </template>
     </Grid>
+    <template #overlays>
+      <IssueDrawer
+        v-if="selected && ['issue', 'EDIT', 'EDIT_JOB'].includes(selected.action)"
+        :row="selected.row"
+        :directory="props"
+        :edit="selected.action === 'EDIT_JOB'"
+        @close="selected = undefined"
+        @done="completed"
+        @view="open('VIEW', { caseId: $event })"
+      />
+    </template>
   </PersonnelList>
 </template>

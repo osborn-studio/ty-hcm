@@ -206,5 +206,9 @@
   "continue": "继续填写",
   "discard": "放弃修改",
   "openApplication": "查看办理进度",
-  "dateFailed": "改期受阻"
+  "dateFailed": "改期受阻",
+  "FULL_TIME": "全职",
+  "PART_TIME": "兼职工",
+  "INTERN": "实习",
+  "LABOR": "劳务"
 }
