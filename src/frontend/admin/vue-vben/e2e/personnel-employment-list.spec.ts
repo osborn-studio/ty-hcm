@@ -37,7 +37,18 @@ test('图42 返回异动列表', async ({ page }) => {
   await openPage(page, 'personnel');
   await button(page, '合成异动员').first().click();
   await button(page, '办理异动').click();
+  await page
+    .locator('.ant-radio-wrapper:visible')
+    .getByText('调薪', { exact: true })
+    .waitFor();
+  const list = page.waitForResponse((r) => r.url().endsWith('/moves/list'), {
+    timeout: 12_000,
+  });
   await page.getByRole('button', { name: /返回员工异动/ }).click();
-  await expect(button(page, '办理异动')).toBeVisible({ timeout: 12000 });
+  const reply = await list;
+  expect(reply.status()).toBe(200);
+  await expect(page).toHaveURL(/\/personnel\/move$/);
+  await page.waitForLoadState('networkidle');
+  await expect(button(page, '办理异动')).toBeVisible({ timeout: 12_000 });
   await shot(page, '41-back');
 });

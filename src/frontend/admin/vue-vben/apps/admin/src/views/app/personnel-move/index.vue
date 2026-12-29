@@ -208,8 +208,8 @@ watch(
 );
 </script>
 <template>
-  <!-- 路由清除员工定位时需要单一根节点完成页面切换。 -->
   <div class="h-full">
+    <!-- 路由清除员工定位时需要单一根节点完成页面切换。 -->
     <PersonnelList
       v-show="!editing"
       :active="active"
