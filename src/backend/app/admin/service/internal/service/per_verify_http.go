@@ -242,12 +242,16 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 func (s *Platform) handlerReview(ctx context.Context, w directory.Workflow, caseID int64, purpose string) (*api.EntryVerificationView, error) {
 	// 其他页面从当前原单读取，每类用途在锁内单独核权。
 	var out *api.EntryVerificationView
-	err := w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
+	err := w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, tx *ent.Tx, work *directory.VerifyWork) error {
 		page, err := work.ReviewPage(ctx, purpose, s.reviewStore(work, purpose))
 		if err != nil {
 			return err
 		}
 		out, err = entryReviewView(page)
+		if err == nil && purpose == "PROXY" {
+			port := entryVerifyPort{work: work, store: s.reviewStore(work, purpose)}
+			err = port.proxyPage(ctx, tx, out)
+		}
 		return err
 	})
 	return out, err

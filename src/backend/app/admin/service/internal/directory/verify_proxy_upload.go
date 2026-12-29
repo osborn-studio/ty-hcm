@@ -93,6 +93,10 @@ func (t *approvalTicket) proxyUploadWork(category string) (*VerifyWork, error) {
 // proxyUploadField 照片槽位对应的资料字段，未知类别不授权。
 func proxyUploadField(category string) string {
 	switch category {
+	case "ENTRY_FORM":
+		return "registration"
+	case "OTHER":
+		return "materials"
 	case "BANK_CARD":
 		return "bank.photo"
 	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO":
