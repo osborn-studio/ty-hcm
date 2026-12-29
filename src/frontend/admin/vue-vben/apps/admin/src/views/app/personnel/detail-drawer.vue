@@ -6,6 +6,7 @@ import {
   computed,
   defineAsyncComponent,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   ref,
   shallowRef,
@@ -17,6 +18,7 @@ import { $t } from '@vben/locales';
 
 import { personnelFailure, usePersonnel } from '#/api';
 
+import { DetailAccess } from './detail/access';
 import DocumentState from './detail/document-state.vue';
 import Fields from './detail/fields.vue';
 import {
@@ -58,7 +60,13 @@ const merging = ref(''); // 原详情下的合拆办理
 const source = shallowRef(props.query); // 本次选中公司的定位
 const failure = ref(''); // 详情读取失败
 const changed = ref(false); // 快照不再可用
+let access: DetailAccess | undefined; // 仅当前员工有一份可见性监听
 const reader = detailReader(() => {
+  access?.stop();
+  access = undefined;
+  editing.value = undefined;
+  merging.value = '';
+  active.value = undefined;
   failure.value = '';
 }); // 切换工作时卸载原资料
 const { row } = reader;
@@ -114,20 +122,51 @@ async function read(query = source.value): Promise<DailyRow> {
   return selectedDetail(query, await roster.DetailDaily(query));
 }
 
+// 版本请求不传搜索条件、日期或任何个人资料。
+function observeAccess(query: DailyQuery, version?: string) {
+  const { key, snapshot } = query;
+  access = new DetailAccess({
+    version,
+    check: async () => {
+      const result = await roster.DetailDaily({
+        key,
+        snapshot,
+        accessOnly: true,
+      });
+      return result.accessVersion;
+    },
+    changed: () => void load(key, true),
+    failed: rejectAccess,
+  });
+}
+
+// 原行定位失效或失权后关闭抽屉，同时刷新名单。网络异常收起原内容并可重试。
+function rejectAccess(error: unknown) {
+  const code = personnelFailure(error);
+  reader.clear();
+  if (code === 403 || code === 409 || code === 404 || code === 401) {
+    close();
+    emit('refresh');
+  } else failure.value = t('failed');
+}
+
 // 切换时先卸载原始区域，迟到错误不能覆盖下一家公司。
-async function load(key?: string) {
+async function load(key?: string, renew = false) {
   if (!key) return;
   const query = selectCompany(props.query, key);
-  // 工作切换时一并卸载原办理窗口。
-  editing.value = undefined;
-  merging.value = '';
-  active.value = undefined;
   source.value = query;
   changed.value = false;
   try {
-    await reader.load(() => read(query));
+    let version: string | undefined;
+    await reader.load(async () => {
+      const result = await roster.DetailDaily(query);
+      version = result.accessVersion;
+      return selectedDetail(query, result);
+    });
+    if (source.value === query && row.value) observeAccess(query, version);
   } catch (error) {
     if (source.value !== query) return;
+    if (renew) return rejectAccess(error);
     changed.value = personnelFailure(error) === 409;
     failure.value = t(changed.value ? 'changed' : 'failed');
   }
@@ -186,6 +225,7 @@ onMounted(() => {
   drawer.open();
   void load(source.value.key);
 });
+onDeactivated(close);
 onBeforeUnmount(() => reader.clear());
 </script>
 

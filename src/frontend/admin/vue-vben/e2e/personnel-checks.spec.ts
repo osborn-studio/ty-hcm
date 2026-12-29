@@ -324,6 +324,24 @@ async function changeVisibility(page: Page, enabled: boolean) {
   await expect(page.locator('#field-change-reason')).toHaveCount(0);
 }
 
+// 轮询不得重取详情，响应也只能包含版本。只断言字段名，不输出数据。
+async function observeVersion(page: Page) {
+  const response = await page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/enterprise-personnel-daily/detail') &&
+      r.request().postDataJSON().accessOnly === true,
+  );
+  expect(Object.keys(response.request().postDataJSON()).sort()).toEqual([
+    'accessOnly',
+    'key',
+    'snapshot',
+  ]);
+  expect(response.ok()).toBe(true);
+  const data = await response.json();
+  expect(Object.keys(data)).toEqual(['accessVersion']);
+  expect(Boolean(data.accessVersion)).toBe(true);
+}
+
 // 两个账号使用独立浏览器上下文，对方不做刷新或切换动作。
 test('保存后门店正打开的详情收回工资', async ({ browser, page }) => {
   test.skip(!accessOnly, '需无在办单的收权专库');
@@ -336,7 +354,7 @@ test('保存后门店正打开的详情收回工资', async ({ browser, page }) 
     await expect(detail(other)).resolves.toBe(true);
     const amount = other.getByText('工资金额', { exact: true });
     await expect(amount).toBeVisible();
-    await changeVisibility(page, false);
+    await Promise.all([observeVersion(other), changeVisibility(page, false)]);
     await expect(amount).toHaveCount(0, { timeout: 8000 });
   } finally {
     await other.close();

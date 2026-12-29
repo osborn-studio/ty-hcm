@@ -10,6 +10,7 @@ import { takeDaily } from '../../roster-context';
 const view = vi.hoisted(() => vi.fn()); // 原件读取
 const ack = vi.hoisted(() => vi.fn()); // 展示确认
 const lookup = vi.hoisted(() => vi.fn());
+const refresh = vi.fn(); // 快照失效时重新定位名单
 const push = vi.hoisted(() => vi.fn());
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -46,9 +47,13 @@ vi.mock('../../shared', () => ({
 // 所有敏感资料均省略，服务端只允许本公司办理离职。
 function mount() {
   const query = { key: 'selected', snapshot: 's', day: '2026-12-28' };
-  const app = createApp(DetailDrawer, { query, today: query.day });
+  const app = createApp(DetailDrawer, {
+    query,
+    today: query.day,
+    onRefresh: refresh,
+  });
   const controls =
-    'a-button a-space a-tag a-dropdown a-menu a-menu-item a-tabs a-tab-pane';
+    'a-button a-space a-tag a-dropdown a-menu a-menu-item a-tabs a-tab-pane a-popconfirm';
   for (const name of controls.split(' ')) {
     app.component(name, {
       template:
@@ -146,4 +151,95 @@ it('待补入口只传名册键与资料类型', async () => {
   // 补卡复用同一原始快照。
   expect(takeDaily('card', 'selected')).toEqual(query);
   app.unmount();
+});
+
+// 只核对权限版本，普通详情的敏感资料不随计时器反复读取。
+function accessSample(version: string, salary?: string) {
+  const item = { key: 'selected', fields: { name: '示例甲' }, salary };
+  return { snapshot: 's', items: [item], accessVersion: version };
+}
+
+// 每次按新序列装入详情，组件销毁后恢复真实时钟。
+async function withAccess(run: (host: HTMLElement) => Promise<void>) {
+  vi.useFakeTimers();
+  refresh.mockClear();
+  lookup.mockReset().mockResolvedValueOnce(accessSample('v1', '6100.00'));
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const { app, host } = mount();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.textContent).toContain('6,100.00');
+    await run(host);
+  } finally {
+    app.unmount();
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
+}
+
+it('详情仅查授权版本，变更时先清空再读，旧工资不闪回', async () => {
+  await withAccess(async (host) => {
+    lookup
+      .mockResolvedValueOnce({ accessVersion: 'v1' })
+      .mockResolvedValueOnce({ accessVersion: 'v2' });
+    let resume = () => {};
+    lookup.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resume = () => resolve(accessSample('v2'));
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(lookup).toHaveBeenLastCalledWith({
+      key: 'selected',
+      snapshot: 's',
+      accessOnly: true,
+    });
+    expect(host.textContent).toContain('6,100.00');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(host.textContent).not.toContain('示例甲');
+    expect(lookup).toHaveBeenCalledTimes(4);
+    expect(refresh).not.toHaveBeenCalled();
+    resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.textContent).toContain('示例甲');
+    expect(host.textContent).not.toContain('6,100.00');
+  });
+});
+
+it('隐藏时暂停，窗口激活立即复核，失权立即清空且不重试', async () => {
+  await withAccess(async (host) => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    lookup
+      .mockResolvedValueOnce({ accessVersion: 'v1' })
+      .mockRejectedValueOnce({ code: 403 });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.textContent).not.toContain('示例甲');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+// 权限改变后原快照可能同时过期，禁止用相邻行或原工资顶替。
+it('权限变更重读时快照失效，清空原行并要求刷新名册', async () => {
+  await withAccess(async (host) => {
+    lookup
+      .mockResolvedValueOnce({ accessVersion: 'v2' })
+      .mockResolvedValueOnce({ reset: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(host.textContent).not.toContain('示例甲');
+    expect(host.textContent).not.toContain('6,100.00');
+    expect(refresh).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(lookup).toHaveBeenCalledTimes(3);
+  });
 });
