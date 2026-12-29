@@ -398,9 +398,13 @@ async function attached(
   category: string,
   reload: ReturnType<typeof refresh>,
 ) {
-  state.uploaded.value = [...new Set([category, ...state.uploaded.value])];
   state.pending.value = true;
-  await reload('upload');
+  // 新版本可用后再显示重拍，避免下一份材料交给即将卸载的旧表单。
+  const stamp = state.serial.value;
+  if (!(await reload('upload')) || state.serial.value !== stamp) return;
+  // 有完整清单时服从服务端回读，省略清单时才沿用本次成功回执。
+  if (!state.view.value?.materials)
+    state.uploaded.value = [...new Set([category, ...state.uploaded.value])];
 }
 
 // 上传被拒时只复核原单，切换单据或本人会话后丢弃迟到的结果。
