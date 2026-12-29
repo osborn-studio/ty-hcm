@@ -135,8 +135,10 @@ function exitMatter(row: Ticket) {
 // 合拆使用相同路由，支援提前结束仍回到异动列表。
 export function specificMatter(row: Ticket) {
   if (row.kind === 'RESOLUTION' && row.documentKind === 'SPLIT') return 'SPLIT';
+  if (row.kind === 'RESOLUTION' && row.documentKind === 'MERGE') return 'MERGE';
   if (row.kind === 'MOVE' && row.documentKind === 'END_SUPPORT')
     return 'END_SUPPORT';
+  if (row.kind === 'MOVE' && row.title === '员工异动') return 'MOVE';
   if (row.kind === 'SPLIT' || row.kind === 'END_SUPPORT') return row.kind;
   if (!row.kind && row.title === '撤销误合并') return 'SPLIT';
   if (!row.kind && row.title === '支援提前结束') return 'END_SUPPORT';
