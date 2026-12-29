@@ -1,6 +1,7 @@
 import type { Comparison } from '../personnel/approval/comparison';
 import type { Draft, Employee, Intent, Position } from './intent';
 import type { Row } from './list';
+import type { Pay } from './review';
 import type { Group } from './rules';
 
 // 送审前和修改时按原单读取，不用待办审批资料替代原稿。
@@ -89,8 +90,24 @@ function selection(draft: NonNullable<Revision['draft']>, original?: string) {
   };
 }
 
+// 工资只读本次原单的专用查阅结果，不修改名册资料。
+export function resume(value: Revision, pay?: Pay): Draft {
+  const draft = restoreDraft(value);
+  if (!value.comparison?.payComparison || !pay?.after || !pay.before)
+    return draft;
+  const employee = draft.employee;
+  draft.employee = {
+    ...employee,
+    salary: pay.before,
+    salaryUnit: pay.unit ?? employee.salaryUnit,
+    currency: pay.currency ?? employee.currency,
+  };
+  draft.amount = pay.after;
+  return draft;
+}
+
 // 退回后仍为原员工、原工作、原类型，末日不替换成今天。
-export function resume({
+function restoreDraft({
   employee,
   draft,
   day: today,

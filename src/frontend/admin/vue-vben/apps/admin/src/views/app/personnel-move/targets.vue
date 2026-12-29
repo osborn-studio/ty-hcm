@@ -15,7 +15,7 @@ import {
 } from '#/api';
 
 import { dailySession } from '../personnel/roster-daily';
-import { directory, eligible } from './directory';
+import { directory, eligible, selectionKey } from './directory';
 import { t } from './presentation';
 import { recover } from './revision';
 
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
   <template v-if="transfer">
     <AFormItem required :label="t('company')">
       <a-select
-        :value="d.company"
+        :value="selectionKey(d.company, scopes.companies)"
         :options="scopes.companies"
         @change="changeCompany"
       />
@@ -218,7 +218,8 @@ onBeforeUnmount(() => {
     :label="t(storeLabel)"
   >
     <a-select
-      v-model:value="d.store"
+      :value="selectionKey(d.store, stores)"
+      @change="(value: string) => (d.store = value)"
       :options="stores"
       show-search
       option-filter-prop="label"

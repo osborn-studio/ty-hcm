@@ -30,6 +30,7 @@ import {
   dailySession,
   dayQuery,
 } from '../personnel/roster-daily';
+import { selectionKey } from './directory';
 import { kindsFor } from './list';
 import { t } from './presentation';
 import { activePosts } from './rules';
@@ -204,7 +205,7 @@ onBeforeUnmount(() => {
           <a-select
             show-search
             allow-clear
-            :value="employee?.key"
+            :value="selectionKey(employee?.key, options)"
             :options="options"
             :loading="busy"
             :placeholder="t('search')"
