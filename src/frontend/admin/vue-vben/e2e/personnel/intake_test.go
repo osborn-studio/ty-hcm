@@ -64,18 +64,47 @@ func browserSuspend(t *testing.T, x *formal0037, sent object) {
 	originalUse0015(t, true)
 }
 
-// browserLock 办理受阻且随后解锁，仍需独立经办恢复。
-func browserLock(t *testing.T, e *e2eCase) {
+// approvedVisit 使用已经核准的真实修订和实际执行版本。
+func approvedVisit(t *testing.T, e *e2eCase) *registeredExecution {
 	x := e.x
 	id, err := strconv.ParseInt(e.docket, 10, 64)
 	ensure(t, err)
 	d := x.db.Client.HcmPerDocket.GetX(x.ctx, id)
 	sample := &takeoverSample{approvalEnv: x.approvalEnv, officer: x.reader, docket: d, before: x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)}
-	a := &registeredExecution{takeoverSample: sample, ready: e.approved}
+	return &registeredExecution{takeoverSample: sample, ready: e.approved}
+}
+
+// browserLock 按约到店查验后锁定，另造提前到店查验当场受阻的单据。
+func browserLock(t *testing.T, e *e2eCase) {
+	x := e.x
+	a := approvedVisit(t, e)
 	// 已到店且完成亲验后，按批准日期核实锁定。
 	report := a.report42(t, e.day, "94")
 	a.inspect42(t, report["arrivalId"].(string), 200)
 	lock := arrivalLock44(t, x, a, e.day)
 	approvalConfirm(t, x.reader, entryAction(e.approved, "BLOCK"))
+	x.db.Client.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+	browserEarly(t, x)
+}
+
+// browserEarly 次日的入职单今日报到，保留真实日期并重新开放查验。
+func browserEarly(t *testing.T, x *formal0037) {
+	day := x.today0037()
+	today, err := time.Parse(time.DateOnly, day)
+	ensure(t, err)
+	x.day = today.AddDate(0, 0, 1).Format(time.DateOnly)
+	x.person = (formalApplicant0037{Name: "合成提前员"}).applicant0037(14)
+	e := e2eIssue(t, x, e2eMode{mode: "SELF"})
+	browserActivate(t, x, e.login)
+	e.x, e.token = x, e2eLogin(t, x.fixture, e.login, os.Getenv("PER_PASSWORD"))
+	e2eFillSelf(t, &e)
+	e2eVerifyOriginals(t, &e)
+	e2eSubmitAndApprove(t, &e)
+	// 查验时当天已锁，撤销后应只能重新查验。
+	x.day = day
+	a := approvedVisit(t, &e)
+	lock := arrivalLock44(t, x, a, day)
+	report := a.report42(t, day, "95")
+	a.inspect42(t, report["arrivalId"].(string), 200)
 	x.db.Client.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
 }
