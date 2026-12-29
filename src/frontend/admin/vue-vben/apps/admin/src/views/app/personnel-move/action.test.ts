@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('#/api', async () => ({
   ...(await import('../../../api/composables/personnel-command')),
   ...(await import('../../../api/composables/personnel')),
+  ...(await import('../../../api/composables/personnel-labels')),
   usePersonnel: () => ({
     move: {
       ListPersonnelMoves: calls.list,
@@ -28,9 +29,14 @@ vi.mock('#/api', async () => ({
     },
   }),
 }));
-vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('@vben/locales', () => ({
+  $t: (key: string, params?: { kind?: string }) => params?.kind ?? key,
+}));
 vi.mock('ant-design-vue', () => ({
-  Modal: { template: '<div><slot/><slot name="footer"/></div>' },
+  Modal: {
+    props: ['title'],
+    template: '<div>{{title}}<slot/><slot name="footer"/></div>',
+  },
   Alert: { props: ['message'], template: '<p>{{message}}</p>' },
   notification: { success: vi.fn() },
 }));
@@ -59,8 +65,8 @@ beforeEach(() => {
   calls.list.mockResolvedValue({ items: [row] });
 });
 
-// 挂载真实确认窗口，等待上次请求结束才能操作。
-async function mount(action: string) {
+// 挂载真实确认窗口。
+function dialog(action: string) {
   const done = vi.fn();
   const app = createApp(Action, { action, row, onDone: done });
   const host = document.createElement('div');
@@ -70,16 +76,34 @@ async function mount(action: string) {
   // 只点击当前可见的操作。
   async function click(name: string) {
     const button = () =>
-      [...host.querySelectorAll('button[loading="false"]')].find((el) =>
-        el.textContent?.endsWith(name),
-      );
+      [
+        ...host.querySelectorAll<HTMLButtonElement>('button[loading="false"]'),
+      ].find((el) => el.textContent?.endsWith(name));
     await vi.waitFor(() => expect(button()).toBeTruthy());
     button()?.click();
   }
-  await click(action === 'SUBMIT' ? '.proceed' : '.DELETE');
-  await click('.QUERY');
-  return { app, done, click };
+  return { app, done, click, host };
 }
+
+// 等待上次请求结束才能查证。
+async function mount(action: string) {
+  const modal = dialog(action);
+  await modal.click(action === 'SUBMIT' ? '.proceed' : '.DELETE');
+  await modal.click('.QUERY');
+  return modal;
+}
+
+// 复核晋升的标题和图 41 列表使用相同的业务词条。
+it('确认生效使用对照返回的晋升名称，不按调动轴显示', async () => {
+  calls.read.mockResolvedValueOnce({
+    comparison: { kind: 'TRANSFER', moveType: '晋升' },
+  });
+  const { app, host } = dialog('APPLY');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnel.move_PROMOTE'),
+  );
+  app.unmount();
+});
 
 // 作废成功后原单已从列表消失，只有原回执能证明成功。
 it('删除结果未知按原稿三项和请求号查证，不重删', async () => {

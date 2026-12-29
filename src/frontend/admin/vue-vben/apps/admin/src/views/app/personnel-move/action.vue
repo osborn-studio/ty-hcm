@@ -8,7 +8,12 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import { Alert as AAlert, Modal as AModal, notification } from 'ant-design-vue';
 
-import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+import {
+  personnelFailure,
+  personnelLabel,
+  personnelMessage,
+  usePersonnel,
+} from '#/api';
 
 import { dailySession } from '../personnel/roster-daily';
 import {
@@ -77,13 +82,18 @@ const blocked = computed(
 );
 const detail = computed(() => data.value?.reply.comparison);
 const verifyAction = computed(() => verification(props.row, detail.value));
+// 与列表共用业务名称，晋升不能退回调动名称。
+const typeName = computed(() => {
+  const type = detail.value?.moveType ?? props.row.moveType;
+  return type ? personnelLabel('move', type) : '';
+});
 // 确认生效时明确员工和异动类别。
 const title = computed(() => {
   if (action === 'SUBMIT') return t('confirm');
   if (action !== 'APPLY') return t(action);
   return t('confirmEffect', {
     employee: props.row.employeeName ?? '',
-    kind: detail.value?.moveType ?? props.row.moveType ?? '',
+    kind: typeName.value,
   });
 });
 const hint = computed(() => t(`${action}_hint`));
@@ -216,7 +226,7 @@ onBeforeUnmount(clear);
           [
             row.employeeName,
             row.staffNo,
-            detail?.moveType ? undefined : row.moveType,
+            detail?.moveType ? undefined : typeName,
             row.effectiveOn,
           ]
             .filter(Boolean)
