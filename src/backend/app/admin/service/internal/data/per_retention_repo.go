@@ -56,6 +56,7 @@ type retentionBatch struct {
 	tenant         int64                          // 企业
 	at             time.Time                      // 判定时点
 	zones          map[int64]string               // 账套时区
+	zoneValid      map[string]bool                // 本批固定时点的时区校验结果
 	cases          map[int64]*ent.HcmCase         // 原单
 	dockets        map[int64]*ent.HcmPerDocket    // 当前办理
 	revisions      map[int64]*ent.HcmRevision     // 当前修订
@@ -226,10 +227,23 @@ func (f *retentionBatch) results(ctx context.Context, tx *ent.Tx, ids []int64) e
 	return nil
 }
 
+// validZone 同一批次只核实一次相同时区，不共享各份用途的截止时间或结论。
+func (f *retentionBatch) validZone(zone string) bool {
+	if ok, checked := f.zoneValid[zone]; checked {
+		return ok
+	}
+	if f.zoneValid == nil {
+		f.zoneValid = make(map[string]bool)
+	}
+	_, err := orgclock.Day(f.at, zone)
+	f.zoneValid[zone] = err == nil
+	return err == nil
+}
+
 // decide 未明确归属及当地时区时既不能放行，也不能授权删除。
 func (f *retentionBatch) decide(v *ent.HcmPerRetention) PurgeDecision {
 	clock := per.RetentionClock{Zone: f.zones[v.BookID]}
-	if _, err := orgclock.Day(f.at, clock.Zone); err != nil || v.SubjectKey == nil || v.CompanyKey == nil || *v.SubjectKey == "" || *v.CompanyKey == "" {
+	if !f.validZone(clock.Zone) || v.SubjectKey == nil || v.CompanyKey == nil || *v.SubjectKey == "" || *v.CompanyKey == "" {
 		return PurgePending
 	}
 	// 已核上传报告按原件截止独立计期，仍由 checked 统一拦截暂缓。

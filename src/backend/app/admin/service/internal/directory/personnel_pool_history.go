@@ -4,7 +4,6 @@ package directory
 import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
-	"maps"
 	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -193,9 +192,10 @@ func (h *poolParties) link(a, b string) {
 
 // exclusions 仅对本单生效的拟合并关系不写入其他单的关系图。
 func (h poolParties) exclusions(d *ent.HcmPerDocket, aliases map[string]string) map[string]bool {
-	h.edges = maps.Clone(h.edges)
+	// 共享整批的只读关系图，别名只追加到当前单独立的邻接表。
+	extra := poolParties{edges: make(map[string][]string, len(aliases))}
 	for old, current := range aliases {
-		h.link(old, current)
+		extra.link(old, current)
 	}
 	queue := slices.Clone(h.parties[d.RootCaseID])
 	seen := map[string]bool{}
@@ -206,6 +206,7 @@ func (h poolParties) exclusions(d *ent.HcmPerDocket, aliases map[string]string) 
 		if !seen[key] {
 			seen[key] = true
 			queue = append(queue, h.edges[key]...)
+			queue = append(queue, extra.edges[key]...)
 		}
 	}
 	return seen

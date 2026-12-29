@@ -28,7 +28,7 @@ func TestPER0069DailyHTTP(t *testing.T) {
 	perDirect(t, x.fixture, x.maker.User.UserID, "storeView")
 	seedDaily69(t, x)
 	probeFirst69(t, x)
-	measureHTTP69(t, x, usersDaily69(t, x))
+	measureHTTP69(t, x, usersDaily69(t, x, "storeView"))
 	restartDaily69(t, x)
 }
 
@@ -55,14 +55,14 @@ func probeFirst69(t *testing.T, x *formal0037) {
 	(&dailyHTTP69{srv: srv, token: x.reader.token, day: x.day}).probe(t)
 }
 
-// usersDaily69 使用审核人夹具的开户注册和直授路径，每人只授予名册经办。
-func usersDaily69(t *testing.T, x *formal0037) []*fixture {
+// usersDaily69 使用审核人夹具的开户注册和直授路径，每人只授予测量所需动作。
+func usersDaily69(t *testing.T, x *formal0037, actions ...string) []*fixture {
 	t.Helper()
 	users := []*fixture{x.reader}
 	seen := map[string]bool{x.reader.token: true}
 	// 逐一通过真实登录取得独立令牌，不能共享管理员会话。
 	for i := 1; i < 50; i++ {
-		f := reviewAgent28(t, x, fmt.Sprintf("load%d", i), "storeView")
+		f := reviewAgent28(t, x, fmt.Sprintf("load%d", i), actions...)
 		require.False(t, seen[f.token])
 		seen[f.token] = true
 		users = append(users, f)
@@ -83,6 +83,7 @@ func restartDaily69(t *testing.T, x *formal0037) {
 
 // dailyHTTP69 每个账号只使用自身上一页返回的快照和行键。
 type dailyHTTP69 struct {
+	handler  http.Handler     // 仅分配数据库端口时走进程内 HTTP。
 	srv      *httptest.Server // 回环监听。
 	token    string           // 当前用户会话。
 	day      string           // 公司业务日。
@@ -104,23 +105,42 @@ func (c *dailyHTTP69) read(ctx context.Context, detail bool) error {
 	if detail {
 		path, q["snapshot"], q["key"] = "detail", c.snapshot, c.key
 	}
+	return c.request(ctx, dailyPath61+path, q, func(resp *http.Response) error { return c.verify(resp, detail) })
+}
+
+// request 名册和人事页面使用同一认证头与响应处理。
+func (c *dailyHTTP69) request(ctx context.Context, path string, q object, verify func(*http.Response) error) error {
 	raw, err := json.Marshal(q)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", c.srv.URL+"/admin/v1/"+dailyPath61+path, bytes.NewReader(raw))
+	url := "/admin/v1/" + path
+	if c.srv != nil {
+		url = c.srv.URL + url
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
 	// 走真实请求体和认证头。
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	return c.query(req, detail)
+	return c.query(req, verify)
+}
+
+// send 进程内请求也经完整服务处理器，不额外监听端口。
+func (c *dailyHTTP69) send(req *http.Request) (*http.Response, error) {
+	if c.handler == nil {
+		return c.srv.Client().Do(req)
+	}
+	w := httptest.NewRecorder()
+	c.handler.ServeHTTP(w, req)
+	return w.Result(), nil
 }
 
 // query 每次关闭响应体，实际限流单独记数。
-func (c *dailyHTTP69) query(req *http.Request, detail bool) error {
-	resp, err := c.srv.Client().Do(req)
+func (c *dailyHTTP69) query(req *http.Request, verify func(*http.Response) error) error {
+	resp, err := c.send(req)
 	if err != nil {
 		return err
 	}
@@ -131,7 +151,7 @@ func (c *dailyHTTP69) query(req *http.Request, detail bool) error {
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("%s HTTP %d", req.URL.Path, resp.StatusCode)
 	}
-	return c.verify(resp, detail)
+	return verify(resp)
 }
 
 // dailyPage69 只取回本次断言所需的字段。

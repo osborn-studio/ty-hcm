@@ -114,7 +114,7 @@ func (x *workSession) approvalCompany(s *api.PersonnelMatchRequest) (string, str
 // entryStore 解析企业核准目录中的人工入职门店。
 func (x *workSession) entryStore(id string) string {
 	var key string
-	for _, it := range personnelItems(x.team.Catalog) {
+	for _, it := range x.personnelCatalog() {
 		if it.Action != "entry" {
 			continue
 		}
@@ -135,7 +135,7 @@ func (x *workSession) entryStore(id string) string {
 // storeObject 由目录中的门店键反查唯一对象编号，服务端不接收页面传入的接收对象。
 func (x *workSession) storeObject(store string) string {
 	var id string
-	for _, it := range personnelItems(x.team.Catalog) {
+	for _, it := range x.personnelCatalog() {
 		if it.Action != "entry" {
 			continue
 		}

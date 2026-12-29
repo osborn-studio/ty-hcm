@@ -36,6 +36,7 @@ type reader struct {
 	binding       int64                        // 当前人员关联
 	end           time.Time                    // 身份最早失效时刻
 	book          *ent.HcmBook                 // 唯一有效账套
+	zone          *time.Location               // 当前读取期间核过的账套时区
 	roleNames     map[int64]string             // 已启用角色
 	roleEnds      map[int64]*time.Time         // 平台成员角色截止
 	assignments   map[int64]*ent.HcmAssignment // 当前分配

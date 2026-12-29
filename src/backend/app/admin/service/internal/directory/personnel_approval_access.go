@@ -122,7 +122,7 @@ func salaryAllowed(q policy.Request, grants []policy.Grant) bool {
 // storeGrants 按当前店和动作提取独立授权，配置核对和单据办理均不得跨店拼接。
 func (t *approvalTicket) storeGrants(m *scopeproof.Colleague, q policy.Request, store string) []policy.Grant {
 	node := q.Node
-	items := personnelItems(t.team.Catalog)
+	items := t.personnelCatalog()
 	var grants []policy.Grant
 	for _, row := range m.Rows {
 		it, ok := items[row.ItemID]

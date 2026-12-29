@@ -102,10 +102,15 @@ func (a *formalExit52) issue52(t *testing.T) {
 // sent52 发起并送审，返回待终审的回执。
 func (a *formalExit52) sent52(t *testing.T) object {
 	t.Helper()
+	return approvalConfirm(t, a.reader, approvalAction(a.draft52(t), "SUBMIT"))
+}
+
+// draft52 只发起离职草稿，供列表读取或继续送审。
+func (a *formalExit52) draft52(t *testing.T) object {
+	t.Helper()
 	q := object{"requestId": rand.Text(), "objectId": "a", "employmentNo": a.job.EmploymentNo,
 		"expectedVersion": fmt.Sprint(a.job.Version), "lastDay": a.last.Format(time.DateOnly), "reason": "CONTRACT_END", "explanation": "合成到期说明"}
-	draft := a.reader.call(t, issuePath50, q, 200)
-	return approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
+	return a.reader.call(t, issuePath50, q, 200)
 }
 
 // approved52 独立终审批准，停权意图只能由这次批准登记。

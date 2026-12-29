@@ -8,6 +8,22 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 )
 
+// TestPERPage0004BusinessDay 同一请求查多份授权只解析一次时区，选账变更后重算。
+func TestPERPage0004BusinessDay(t *testing.T) {
+	day := time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC)
+	s := &reader{book: &ent.HcmBook{TimeZone: "Asia/Shanghai"}, k: Key{At: day.Add(-time.Hour)}}
+	scope := &ent.HcmMemberScope{DateFrom: day, DateTo: day}
+	n := testing.AllocsPerRun(10, func() {
+		if _, ok := s.businessDay(scope); !ok {
+			t.Fatal("有效业务日未生效")
+		}
+	})
+	s.book.TimeZone = "UTC"
+	if _, ok := s.businessDay(scope); ok || n != 0 {
+		t.Fatalf("账套时区未隔离复用，每份授权分配 %.0f 次", n)
+	}
+}
+
 // TestPeriod 同一 UTC 时刻不同业务时区的首末日不能混淆。
 func TestPeriod(t *testing.T) {
 	f := setup(t)
