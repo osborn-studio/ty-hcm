@@ -18,6 +18,10 @@ func employmentCatalog(rows []object) []object {
 			fields := item["profile"].(object)["fields"].(object)
 			fields["handover"] = []string{"read", "write"}
 			fields["exitReason"] = []string{"read"}
+			// 仅按日调薪对照环境额外授权，常规异动验收仍核对历史工资不可见。
+			if matrixEnabled() && os.Getenv("PER_CHECK_DAYS") == "1" {
+				fields["history.salary"] = []string{"read"}
+			}
 		}
 	}
 	if matrixEnabled() {
