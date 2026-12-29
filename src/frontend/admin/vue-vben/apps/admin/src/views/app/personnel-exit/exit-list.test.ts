@@ -36,6 +36,7 @@ vi.mock('#/adapter/vxe-table', () => ({
   },
 }));
 vi.mock('#/api', () => ({
+  personnelApi: { PersonnelCapabilities: port.caps },
   usePersonnel: (clear: () => void) => {
     port.clear(clear);
     return {
@@ -126,5 +127,27 @@ it('离职获权的公司和门店直接进入查询选项', async () => {
   await nextTick();
   expect(host.textContent).toContain('合成甲公司');
   expect(host.textContent).toContain('合成一店');
+  app.unmount();
+});
+
+// 发起入口被拒不能清除独立授权的确认离职行。
+it('没有发起资格仍可读到授权的离职确认动作', async () => {
+  port.caps.mockRejectedValueOnce({ code: 403 });
+  const row = { staffNo: '001', actions: ['CONFIRM_EXIT'] };
+  port.list.mockResolvedValueOnce({ items: [row], total: '1' });
+  const { app, host, load } = mount();
+  const result = await load({ paging: { page: 1, pageSize: 20 } });
+  expect(result.items).toMatchObject([row]);
+  expect(host.textContent).not.toContain('personnelExit.start');
+  app.unmount();
+});
+
+// 网络失败不视为没有发起权，列表自身的拒绝也不能放行。
+it.each([503, 401, 404])('发起资格查询失败 %i 时不加载行', async (code) => {
+  port.caps.mockRejectedValueOnce({ code });
+  const { app, host, load } = mount();
+  const result = await load({ paging: { page: 1, pageSize: 20 } });
+  expect(result.items).toEqual([]);
+  expect(host.textContent).not.toContain('personnelExit.start');
   app.unmount();
 });
