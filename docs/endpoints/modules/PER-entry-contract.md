@@ -606,7 +606,7 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 `PersonnelApprovalDesk` 独立返回 `canResolveBlocked=true`，授权空页也可打开。无处置资格省略标志。按原筛选条件调用 `tab=blocked`，使用 `blockedStep`、`blockedSince`、`blockedReason`、`nextStep`。我发起的也可读自己的受阻原因。原单类型 `documentKind` 沿用 kind，关联改动为 ENTRY_DATE、RESCHEDULE_EXIT、CANCEL_EXIT、CORRECT_EXIT、RESTORE_EXIT、REPLACE_EXIT。事由 `blockedKind` 区分 APPROVAL_EMPTY、RESULT_PENDING、EXECUTION_FAILED、ARRIVAL_LOCK、MOVE_LOCK、NUMBER_PENDING、NUMBER_EXHAUSTED、EXIT_OWNER_LOST、IDENTITY_LOST、BASIS_INVALID 和 NAME_RECHECK。
 
-`ReadPersonnelPageCompare` 带 `blocked=true` 及原 caseId、revisionNo、expectedVersion，重验处置授权和回避。comparison.after 按资料版列 company、store、position、relation、date、payGroup、seat，records 列操作、时间与办理人。执行列表的 VIEW_BLOCKED 仅打开详情。只有详情 actions 内的动作才可发起。SUSPEND 先暂停，刷新后再查 REASSIGN 或 EXCEPTION_RETURN，换人按原规则列全部合格人。RESTORE、TERMINATE 仍要按原执行版本复核，终止在 reason 填原因与依据。CHECK 仅回查，结果不明不得继续或终止。原离职从离职列表办理。
+`ReadPersonnelPageCompare` 带 `blocked=true` 及原 caseId、revisionNo、expectedVersion，重验处置授权和回避。comparison.after 按资料版列 company、store、position、relation、date、payGroup、seat，records 列操作、时间与办理人。执行列表的 VIEW_BLOCKED 仅打开详情。只有详情 actions 内的动作才可发起。SUSPEND 先暂停，刷新后再查 REASSIGN 或 EXCEPTION_RETURN，换人按原规则列全部合格人。RESTORE、TERMINATE 仍要按原执行版本复核，终止在 reason 填原因与依据。到岗日锁定期间不提供 RESTORE，撤锁并通过原单核实后才返回。按期到岗在查验后遇锁的，恢复只回待查验，每次都须重新查验才能确认到岗。CHECK 仅回查，结果不明不得继续或终止。原离职从离职列表办理。
 
 `PreviewPersonnelApproval` 仅传 `{"resultOnly":true,"caseId":"1","action":"SUSPEND","requestId":"sample-1"}` 查询本人同一绑定原回执。200 的 resultAction 表示已受理，state、execution 是当前状态。原请求不存在 404，无权 403，失效决定 409。查询不签发 proof、不交付资料、不产生办理命令。原 requestId 不能在确认入口与 resultOnly 同传。沿用原路由，操作总数不变。
 

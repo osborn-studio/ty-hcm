@@ -11,6 +11,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	fact "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
 // dateAttempt 同次亲验的原始指向、关联改期和实际受阻明细。
@@ -164,12 +165,69 @@ func (x *workSession) rejectLockedDate(t *approvalTicket, w *RescheduleWork) err
 func (t *entryExecution) restoreVisit() (per.EntryGate, bool) {
 	g, r := t.gate, t.registered
 	if t.current.IssueCode != "PER_PERIOD_LOCK" || t.current.AttemptNo != 0 || t.body.Issued == nil ||
-		t.closing.Cause != "PER_DEPENDENCY" || t.entryIssue() != "PER_ARRIVAL" || g.Permanent || r.Confirmation == nil ||
-		r.Confirmation.State != "INVALID" || !data.ArrivalWindow(r.Docket.Stage, "INSPECT") {
+		t.closing.Cause != "PER_DEPENDENCY" || t.entryIssue() != "PER_ARRIVAL" || g.Permanent || !data.ArrivalWindow(r.Docket.Stage, "INSPECT") {
+		return g, false
+	}
+	// 改期被锁时已登记失效。按期到岗查验后才锁定的，在本次恢复时作废原亲验。
+	if (t.stop == nil || t.stop.Inspection == nil) && !t.visitInvalidated() {
 		return g, false
 	}
 	g.Dependencies = true
 	return g, true
+}
+
+// signRecheck 同日查验后才遇锁时没有改期失效记录，必须以原单报到和亲验事实签署恢复。
+func (t *entryExecution) signRecheck() error {
+	r, s := t.registered, t.stop
+	if s == nil || t.current.IssueCode != "PER_PERIOD_LOCK" || t.current.AttemptNo != 0 || t.closing.Cause != "PER_DEPENDENCY" {
+		return nil
+	}
+	// 既有改期失效凭据仍由原路径复核，不把未核消息或异议当作已到岗。
+	if perstore.ArrivalPending(s.rows) {
+		return ErrConflict
+	}
+	if t.visitInvalidated() {
+		return nil
+	}
+	if err := s.ReadVisits(s.rows, r.Docket.RevisionID); err != nil {
+		return err
+	}
+	if !r.RecheckPair(s.Report, s.Inspection) {
+		return ErrConflict
+	}
+	t.proof = orgDigest(t.proof, s.Report, s.Inspection)
+	return nil
+}
+
+// visitInvalidated 原锁定尝试只覆盖当时的亲验，后续重验遇锁须重新作废。
+func (t *entryExecution) visitInvalidated() bool {
+	if t.stop == nil {
+		return false
+	}
+	old := t.registered.Confirmation
+	if old == nil || old.State != "INVALID" {
+		return false
+	}
+	// 事实已按办理次序读取，只有本修订最近一次亲验可以作为对照。
+	var latest int64
+	for _, row := range t.stop.rows {
+		if row.RevisionID == t.row.ID && row.Kind == "INSPECT" {
+			latest = row.ID
+		}
+	}
+	return latest == valueOf(old.InspectionID)
+}
+
+// restoreCheck 写入失效凭据与解除受阻在同一事务，不能让旧亲验直接触发入职。
+func (t *entryExecution) restoreCheck(cmd *ent.HcmCommand) error {
+	if s := t.stop; s != nil && s.Inspection != nil {
+		attempt := dateAttempt{report: s.Report.ID, visit: s.Inspection.ID}
+		root := &data.RescheduleRoot{Doc: t.registered.Docket, Exec: t.execution}
+		if err := attempt.invalidate(t.approvalTicket, root, cmd); err != nil {
+			return err
+		}
+	}
+	return t.registered.SetBlock(t.ctx, t.Tx, 0)
 }
 
 // supplementVisit 退回后受锁的经办人可补记事实，受阻不开放普通查验权或可提交签名。
