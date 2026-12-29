@@ -1,0 +1,112 @@
+// 首次激活只在当面交付期间保留凭据，使用平台原有设密协议。
+import type {PersonnelGroups,PersonnelResult} from '#/api';
+
+import {ref,shallowRef} from 'vue';
+
+import {$t} from '@vben/locales';
+
+import {personnelCommand,personnelFailure,personnelMessage,usePersonnel} from '#/api';
+import {encryptPassword} from '#/stores/password';
+import {validPassword} from '#/views/app/opm/user/list/user-fields';
+
+type Self=PersonnelGroups['self'];
+type Result=PersonnelResult<Self['ReadActivationResult']>;
+interface ActivationForm{
+ issueNo:string; // 当面领取的票号
+ token:string; // 一次性凭据
+ password:string; // 新密码
+ repeat:string; // 本地核对
+}
+
+// 只传本人设密所需内容，密码确认不进入请求。
+export function activationInput(form:ActivationForm){
+ const issueNo=form.issueNo.trim();
+ const token=form.token.trim();
+ if(!/^\d+$/.test(issueNo)||!token||!validPassword(form.password)||form.repeat!==form.password)return;
+ return {issueNo,token,password:encryptPassword(form.password)};
+}
+
+// 消费时间是完成激活的依据，不从普通账号状态猜测。
+export function activationState(result?:Result){
+ if(result?.usedAt)return 'activated';
+ return result?.issueNo?'issued':'unissued';
+}
+
+// 关闭、切换用户或失权后，一次性凭据不再显示。
+function activationModel(){
+ const ticket=shallowRef<PersonnelResult<Self['IssueActivation']>>(); // 当次发行
+ const result=shallowRef<Result>(); // 用户管理可见的激活结果
+ const failure=ref(''); // 安全错误提示
+ const busy=ref(false); // 在途锁
+ const pending=ref(false); // 结果未知
+ const serial=ref(0); // 弹窗生命周期
+ // 不保留历史凭据和原始异常。
+ function clear(){
+  serial.value++;
+  ticket.value=undefined;
+  result.value=undefined;
+  failure.value='';
+ }
+ return {ticket,result,failure,busy,pending,serial,clear};
+}
+type Model=ReturnType<typeof activationModel>;
+
+// 状态查询不重复消费凭据，已知错误允许复用原请求重试。
+async function perform(model:Model,kind:'consume'|'issue'|'read',operation:()=>Promise<void>){
+ if(model.busy.value||(model.pending.value&&kind!=='read'))return false;
+ model.clear();
+ model.busy.value=true;
+ const serial=model.serial.value;
+ try{
+  await operation();
+  return !model.failure.value&&serial===model.serial.value;
+ }catch(error){
+  const code=personnelFailure(error);
+  if(kind!=='read')model.pending.value=code==='network'||code===503;
+  model.failure.value=model.pending.value?$t(kind==='consume'?'myEntry.activationUnknown':'myEntry.issueUnknown'):personnelMessage(error);
+  return false;
+ }finally{
+  if(serial!==model.serial.value)model.clear();
+  model.busy.value=false;
+ }
+}
+
+// 登录前不带公司或用户信息，回执不明时只能由用户管理回查。
+function activationConsumer(model:Model,self:Self){
+ const send=personnelCommand(self.ConsumeActivation,async()=>({done:false}));
+ return (form:ActivationForm)=>perform(model,'consume',async()=>{
+  const input=activationInput(form);
+  if(!input){
+   model.failure.value=$t('myEntry.activationInvalid');
+   return;
+  }
+  const result=await send(input);
+  if(!result.used)model.failure.value=$t('myEntry.activationInvalid');
+ });
+}
+
+// 每次成功发放后结束这次请求，重发必须经本人再次核实。
+function activationIssuer(model:Model,self:Self){
+ const command=()=>personnelCommand(self.IssueActivation,async()=>({done:false}));
+ let send=command();
+ return (userId:number)=>perform(model,'issue',async()=>{
+  const result=await send({userId});
+  send=command();
+  if(result.token)model.ticket.value=result;
+  else model.failure.value=$t('myEntry.credentialsUnavailable');
+ });
+}
+
+// 发放和查看仅绑定当前用户抽屉，不复用上一人的凭据。
+export function useActivation(){
+ const model=activationModel();
+ const {self}=usePersonnel(model.clear);
+ const issue=activationIssuer(model,self);
+ const consume=activationConsumer(model,self);
+ // 查询只用账号，不传凭据和密码。
+ const read=(userId:number)=>perform(model,'read',async()=>{
+  model.result.value=await self.ReadActivationResult({userId});
+  model.pending.value=false;
+ });
+ return {...model,issue,consume,read};
+}
