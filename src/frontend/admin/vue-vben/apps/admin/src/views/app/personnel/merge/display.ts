@@ -1,5 +1,5 @@
 // 图 38 对照按员工详情所在档案固定左右顺序，与拟保留哪一份无关。
-import type { Job, RecordLine } from './pair';
+import type { Job, Mode, RecordLine } from './pair';
 import type { Context } from './review';
 import { $t } from '@vben/locales';
 import { screenValue } from '../roster-daily';
@@ -100,4 +100,20 @@ export function comparison(
   return keys
     .filter((key) => left[key] || right[key])
     .map((key) => ({ key, left: left[key], right: right[key] }));
+}
+
+// 续办只认当前档案的原稿，不靠旧工号或姓名重新推断。
+export function drafts(row: RecordLine, split: boolean) {
+  return (row.recordDrafts ?? []).flatMap((receipt) => {
+    const { caseId, revisionId, revisionNo, version } = receipt;
+    const { kind, fromNumber, toNumber } = receipt;
+    if (!caseId || !revisionId || !revisionNo || !version) return [];
+    if (!fromNumber || !toNumber || kind !== (split ? 'SPLIT' : 'MERGE'))
+      return [];
+    const from = row.personNo === fromNumber;
+    if (!from && row.personNo !== toNumber) return [];
+    const mode: Mode = split ? 'split' : from ? 'keepOther' : 'keepHere';
+    const other = { personNo: from ? toNumber : fromNumber };
+    return [{ mode, receipt, other }];
+  });
 }

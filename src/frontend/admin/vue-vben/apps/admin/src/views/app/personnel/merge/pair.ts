@@ -13,7 +13,18 @@ export type Pair = Partial<Omit<Inventory, 'fromArchive' | 'toArchive'>> & {
   fromArchive?: Archive; // 转出档案
   toArchive?: Archive; // 接收档案
 };
+// 详情中可继续核实的本人原稿。
+export interface PendingPair {
+  caseId?: string; // 原单
+  revisionId?: string; // 修订定位
+  revisionNo?: string; // 修订顺序
+  version?: string; // 并发依据
+  kind?: string; // 合并或撤销
+  fromNumber?: string; // 转出档
+  toNumber?: string; // 接收档
+}
 export type RecordLine = DailyRow & {
+  recordDrafts?: PendingPair[]; // 本人原申请
   personNo?: string; // 档案定位
   recordObjectId?: string; // 办理门店
   splitRevisions?: Record<string, string>; // 拆回原合并

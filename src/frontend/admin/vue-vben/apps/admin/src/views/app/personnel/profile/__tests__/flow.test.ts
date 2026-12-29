@@ -84,3 +84,35 @@ it('姓名、卡和手机号分别送审、送核和保存', async () => {
   });
   expect(api.SubmitCard).toHaveBeenCalledTimes(1);
 });
+
+// 重新打开只恢复本次业务允许的材料，不保留照片内容。
+const materials = [
+  {
+    category: 'BANK_CARD',
+    sequence: 1,
+    edition: '90071992547409933',
+    assetId: '001',
+  },
+  { category: 'PROOF', sequence: 1, edition: '1', assetId: 'other' },
+];
+
+it('补齐材料时从获权依据取现版，替换继续递增版本', async () => {
+  const api = {
+    ReadCardBasis: vi.fn(async () => ({
+      personId: '007',
+      basis: 'version',
+      materials,
+    })),
+    ReadProfileBasis: vi.fn(),
+  };
+  const target = await loadBasis(api, row, 'CARD');
+  expect(target.assets).toEqual({
+    BANK_CARD: { assetId: '001', assetEdition: '90071992547409933' },
+  });
+  const slot = {
+    field: 'CARD' as const,
+    category: 'BANK_CARD',
+    edition: target.assets.BANK_CARD?.assetEdition,
+  };
+  expect(materialInput(target, slot, part).edition).toBe('90071992547409934');
+});

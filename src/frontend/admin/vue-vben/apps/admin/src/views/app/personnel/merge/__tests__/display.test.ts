@@ -49,3 +49,31 @@ it('只按服务端许可展示合拆，不能从普通修改权推断', () => {
   });
   expect(splitTarget(here)).toBeUndefined();
 });
+
+// 待补证只从当前详情返回的原申请继续，不能拿别人的草稿。
+const original = {
+  kind: 'MERGE',
+  caseId: '07',
+  revisionNo: '02',
+  revisionId: '08',
+  version: '1',
+  fromNumber: 'P1',
+  toNumber: 'P2',
+};
+
+it('从待补证原稿恢复合并方向，过滤错人、错事项和不完整修订', async () => {
+  const { drafts } = await import('../display');
+  const recordDrafts = [
+    original,
+    { ...original, fromNumber: 'P3' },
+    { ...original, kind: 'SPLIT' },
+    { ...original, version: '' },
+  ];
+  const list = drafts({ ...here, recordDrafts }, false);
+  expect(list).toHaveLength(1);
+  expect(list[0]).toMatchObject({
+    mode: 'keepOther',
+    receipt: original,
+    other: { personNo: 'P2' },
+  });
+});

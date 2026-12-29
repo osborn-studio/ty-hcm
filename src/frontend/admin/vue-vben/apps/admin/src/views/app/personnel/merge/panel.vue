@@ -10,7 +10,7 @@ import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
-import { splitTarget, text as t } from './display';
+import { drafts, splitTarget, text as t } from './display';
 import Ownership from './ownership.vue';
 import {
   blocker,
@@ -34,6 +34,7 @@ const other = shallowRef<RecordLine | undefined>(
 const mode = ref<Mode | undefined>(props.split ? 'split' : undefined); // 保留方向
 const receipt = shallowRef<Receipt>(); // 原申请
 const context = shallowRef<Context>(); // 当前原件和清单
+const pending = computed(() => drafts(props.row, props.split)); // 可续办的待补证原单
 const reason = ref(''); // 草稿原因
 const busy = ref(false); // 点击锁
 const waiting = ref(false); // 暂待补证
@@ -129,6 +130,14 @@ function ticket(data: object) {
 function select(row?: RecordLine) {
   mode.value = undefined;
   other.value = row;
+}
+
+// 直接核对原稿，不能再发一次开单。
+function resume(draft: ReturnType<typeof drafts>[number]) {
+  receipt.value = draft.receipt;
+  other.value = draft.other;
+  mode.value = draft.mode;
+  return run(reload);
 }
 
 // 使用原合并修订或选中档案，不从工号推算方向。
@@ -238,6 +247,13 @@ onMounted(() => panel.open());
       <p v-else-if="waiting">{{ t('waitHint') }}</p>
       <template v-else>
         <!-- 只有在原方向尚未冻结前允许换档。 -->
+        <a-button
+          v-for="(draft, index) in !receipt ? pending : []"
+          :key="draft.receipt.caseId"
+          type="link"
+          @click="resume(draft)"
+          >{{ t('wait') }} {{ index + 1 }} · {{ t('continue') }}</a-button
+        >
         <Search v-if="!split && !receipt" :here="row" @select="select" />
         <template v-if="other && !split">
           <Comparison :here="row" :other="other" :context="context" />
@@ -254,7 +270,7 @@ onMounted(() => panel.open());
               {{
                 side === 'keepHere'
                   ? row.fields?.staffNo
-                  : other.fields?.staffNo
+                  : other.fields?.staffNo || (mode === 'keepHere' ? from : to)
               }}
             </a-radio>
           </div>

@@ -1,10 +1,19 @@
 // 资料办理按本次工作重新取依据，不用草稿的原值覆盖当前详情。
 import type { DailyRow } from '../roster-daily';
-import type { Field, Target } from './change';
+import type { Assets, Field, Target } from './change';
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
 type Roster = PersonnelGroups['roster'];
-type Basis = Partial<PersonnelResult<Roster['ReadCardBasis']>>;
+// 仅恢复经办人本次获权的已归单版本。
+interface Material {
+  category?: string; // 用途
+  sequence?: number; // 同类材料序号
+  assetId?: string; // 原件引用
+  edition?: string; // 当前版本
+}
+type Basis = Partial<PersonnelResult<Roster['ReadCardBasis']>> & {
+  materials?: Material[];
+};
 type Reader = {
   ReadProfileBasis: (input: {
     field: string;
@@ -12,7 +21,25 @@ type Reader = {
   }) => Promise<Basis>; // 资料依据
   ReadCardBasis: (input: { personId: string }) => Promise<Basis>; // 卡依据
 };
-export type Current = Target & { pending: boolean }; // 待核状态
+export type Current = Target & { pending: boolean; assets: Assets }; // 待核状态
+
+// 每种用途只读本表单中第一个槽位，不能从其他业务恢复。
+function attached(field: Field, materials: Material[] = []) {
+  const assets: Assets = {};
+  const slots = {
+    PHONE: [],
+    CARD: ['BANK_CARD'],
+    NAME: ['PROOF'],
+    ID: ['ID_FRONT', 'ID_BACK', 'ID_INFO', 'PROOF'],
+  };
+  const allowed: string[] = slots[field];
+  for (const { category, sequence, assetId, edition } of materials) {
+    if (!category || sequence !== 1 || !allowed.includes(category)) continue;
+    if (assetId && edition)
+      assets[category] = { assetId, assetEdition: edition };
+  }
+  return assets;
+}
 
 // 已清除和待补项均不带旧值。
 function previous(row: DailyRow, field: Field) {
@@ -41,18 +68,18 @@ export async function loadBasis(
   field: Field,
   today?: string,
 ): Promise<Current> {
-  const personId = row.personId;
+  const { personId, fields } = row;
   if (!personId) throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   const reply = await readBasis(api, personId, field);
   if (!reply.basis || reply.personId !== personId)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
+  const base = { ...previous(row, field), personId, today, name: fields?.name };
   return {
-    ...previous(row, field),
+    ...base,
     basis: reply.basis,
-    personId,
-    today,
-    name: row.fields?.name,
+
     pending: !!reply.pending,
+    assets: attached(field, reply.materials),
   };
 }
 

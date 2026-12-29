@@ -95,6 +95,16 @@ function sync(values: Draft) {
   draft.value = { ...draft.value, ...values };
 }
 
+// 版本以重读回执为准，不恢复照片和原文。
+function restore(target: Current) {
+  versions.clear();
+  assets.value = { ...target.assets };
+  for (const [category, asset] of Object.entries(target.assets)) {
+    if (asset.assetEdition)
+      versions.set(`${field.value}/${category}`, asset.assetEdition);
+  }
+}
+
 // 资料变动后原件不得自动套用。
 async function load(latest = false) {
   reloaded.value = false;
@@ -103,7 +113,7 @@ async function load(latest = false) {
     if (!fieldsFor(row.actions ?? [], props.entry).includes(field.value))
       return deny();
     const target = await loadBasis(roster, row, field.value, props.today);
-    if (target.basis !== current.value?.basis) assets.value = {};
+    if (target.basis !== current.value?.basis) restore(target);
     current.value = target;
     reloaded.value = latest;
     error.value = latest ? 'changed' : '';
