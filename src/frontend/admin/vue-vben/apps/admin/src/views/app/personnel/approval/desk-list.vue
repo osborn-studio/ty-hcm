@@ -47,7 +47,8 @@ const titleText = computed(() =>
 // 加载失败和空列表分开显示。
 const emptyText = computed(() => {
   if (active.value === 'blocked') return blockedText('empty');
-  return props.tab === 'pending' ? t('empty') : undefined;
+  if (props.tab === 'mine') return t('emptyMine');
+  return props.tab === 'pending' ? t('empty') : t('emptyHandled');
 });
 const { approval } = usePersonnel(clear);
 const router = useRouter();
