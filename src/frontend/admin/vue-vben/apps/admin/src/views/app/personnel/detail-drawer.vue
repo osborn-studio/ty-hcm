@@ -34,6 +34,7 @@ import {
 import NotePanel from './detail/note-panel.vue';
 import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
+import { mergeActions } from './merge/display';
 import { localEntry } from './profile/entry';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
@@ -47,7 +48,9 @@ const t = (key: string) => $t(`personnelDetail.${key}`); // 详情文案
 const router = useRouter();
 // 在当前详情内按需挂载，避免跳转丢失本次查询与快照。
 const ProfilePanel = defineAsyncComponent(() => import('./profile/panel.vue'));
-const editing = ref<ReturnType<typeof localEntry>>();
+const editing = ref<ReturnType<typeof localEntry>>(); // 资料更正
+const MergePanel = defineAsyncComponent(() => import('./merge/panel.vue'));
+const merging = ref(''); // 原详情下的合拆办理
 
 const source = shallowRef(props.query); // 本次选中公司的定位
 const failure = ref(''); // 详情读取失败
@@ -79,7 +82,7 @@ const edits = computed(() =>
   row.value ? profileActions(row.value, current.value) : [],
 ); // 资料动作
 const more = computed(() =>
-  ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
+  row.value ? mergeActions(row.value, current.value) : [],
 ); // 仅展示可用合并入口
 
 // 两家公司共用一组资料，单公司按线稿分开显示。
@@ -112,6 +115,9 @@ async function read(query = source.value): Promise<DailyRow> {
 async function load(key?: string) {
   if (!key) return;
   const query = selectCompany(props.query, key);
+  // 工作切换时一并卸载原办理窗口。
+  editing.value = undefined;
+  merging.value = '';
   source.value = query;
   changed.value = false;
   try {
@@ -140,6 +146,10 @@ function retry() {
 function navigate(kind: string) {
   const selected = row.value;
   if (!selected?.key) return;
+  if (more.value.includes(kind)) {
+    merging.value = kind;
+    return;
+  }
   editing.value = localEntry(kind, selected);
   if (editing.value) return;
   const target =
@@ -182,6 +192,16 @@ onBeforeUnmount(() => reader.clear());
     >
       <div v-if="row" :key="row.key" class="space-y-6 p-2">
         <!-- 只向本次获权窗口传递当前工作。 -->
+        <MergePanel
+          v-if="merging"
+          :row="row"
+          :split="merging === 'undoMerge'"
+          @close="merging = ''"
+          @refresh="
+            changed = true;
+            retry();
+          "
+        />
         <ProfilePanel
           v-if="editing"
           :entry="editing"
