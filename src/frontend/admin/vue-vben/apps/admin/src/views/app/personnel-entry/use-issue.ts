@@ -37,6 +37,8 @@ class Editor {
   checking = false; // 核对原回执
   draftOnly = false; // 待核对的操作
   login = ''; // 账号核对结果
+  registration = ''; // 只使用本次核对取得的归属
+  selectedAccount = false; // 经办人明确选用该账号
   errors: Field[] = []; // 错误定位
   posts: Post[] = []; // 有效岗位
   scopes: Directory = {}; // 按入职日读取的可选公司和门店
@@ -160,24 +162,43 @@ class Editor {
     this.values = updateTerms(old, changes, this.input.edit || !!this.target);
     this.errors = [];
     if (!this.notice?.refresh) this.notice = undefined;
-    if (['login', 'name', 'store', 'company'].some((key) => key in changes)) this.login = '';
+    if (['login', 'name', 'store', 'company'].some((key) => key in changes)) this.resetAccount();
     if (['store', 'company', 'start', 'employment'].some((key) => key in changes)) void this.loadPosts();
     else if ('position' in changes) this.suggest();
   }
 
+  // 变更本人信息或重新读取冲突稿后取消上次选择。
+  resetAccount() {
+    this.login = '';
+    this.registration = '';
+    this.selectedAccount = false;
+  }
+
+  // 两次核对的本人归属必须一致，停用与证据不足均不得复用。
+  acceptLogin(state?: string, registration = '') {
+    this.login = loginHint(state);
+    if (this.login === 'existing' && !registration) this.login = 'taken';
+    if (this.login !== 'existing' || this.registration !== registration) this.selectedAccount = false;
+    this.registration = this.login === 'existing' ? registration : '';
+    return this.login === 'activate' || this.selectedAccount;
+  }
+
   // 无本人归属依据的账号不能因为姓名相同就复用。
   async checkLogin() {
-    const { login, store } = this.values;
-    if (!login?.trim() || !store) {
+    const { login, store, company, name } = this.values;
+    if (!login?.trim() || !store || !company || !name?.trim()) {
       this.login = 'checkFirst';
       return false;
     }
     this.busy = true;
     try {
-      const registration = this.baseline.draft?.registration;
-      const result = await this.api.entry.CheckEntryLogin({ login: login.trim(), store, registration });
-      this.login = loginHint(result.state);
-      return ['activate', 'existing'].includes(this.login);
+      const result = await this.api.entry.CheckEntryLogin({
+        login: login.trim(),
+        store,
+        company,
+        name: name.trim(),
+      });
+      return this.acceptLogin(result.state, result.registration);
     } catch (error) {
       this.notice = { message: personnelMessage(error) };
       return false;
@@ -267,7 +288,7 @@ class Editor {
       notification.success({ message: label('changed') });
       return this.done();
     }
-    const registration = this.baseline.draft?.registration;
+    const registration = this.selectedAccount ? this.registration : undefined;
     const result = await this.issue({ ...content, registration, draft: this.target, confirmed: true });
     notification.success({ message: label('sent') });
     this.done(content.mode === 'PROXY' ? result.caseId : undefined);
@@ -338,7 +359,7 @@ class Editor {
     this.values = keep ? resolveDraft(this.baseline.values, this.values, latest.values) : { ...latest.values };
     this.baseline = latest;
     this.conflict = undefined;
-    this.login = '';
+    this.resetAccount();
     void this.loadPosts();
   }
 }
@@ -372,6 +393,9 @@ export function useIssue(input: Input, done: (id?: string) => void) {
     read: () => editor.read(),
     prepare: () => editor.prepare(),
     checkLogin: () => editor.checkLogin(),
+    selectAccount: (checked: boolean) => {
+      editor.selectedAccount = checked && !!editor.registration && editor.login === 'existing';
+    },
     change: (changes: Values) => editor.change(changes),
     save: (draft: boolean) => editor.save(draft),
     resolve: (keep: boolean) => editor.resolve(keep),

@@ -147,6 +147,12 @@ onMounted(() => {
             <a-space v-if="section.name === 'newCase'">
               <a-button @click="flush(false)">{{ label('checkLogin') }}</a-button>
               {{ label(login || 'noAccount') }}
+              <a-checkbox
+                v-if="login === 'existing'"
+                :checked="form.selectedAccount.value"
+                @update:checked="form.selectAccount"
+                >{{ label('useAccount', { login: values.login ?? '' }) }}</a-checkbox
+              >
             </a-space>
             <section v-if="section.name === 'job' && post" class="bg-primary/5 rounded-md border p-4">
               <strong>{{ label('automatic') }}</strong>

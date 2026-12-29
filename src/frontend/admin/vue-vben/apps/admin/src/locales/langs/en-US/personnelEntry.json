@@ -80,10 +80,10 @@
   "login": "Login name",
   "checkLogin": "Check login",
   "activate": "An account will be created on confirmation.",
-  "existing": "The existing employee account will be used.",
+  "existing": "An existing account was found. Verify ownership before selecting it.",
   "taken": "This login is taken. Choose another login and try again.",
   "disabled": "The account is disabled. Ask a user administrator to restore access.",
-  "checkFirst": "Select a store before checking the login.",
+  "checkFirst": "Enter a name and login, then select a company and store.",
   "duplicate": "An onboarding case is already open. Continue with the original case.",
   "contact": "Contact an authorized HR representative.",
   "viewOriginal": "View original case",
@@ -237,5 +237,6 @@
   "pauseConfirm": "Suspend the onboarding login for {name}?",
   "editDenied": "Check the latest assignment and access for this case.",
   "moreMembers": "Load more candidates",
-  "loadingMembers": "Loading eligible handlers"
+  "loadingMembers": "Loading eligible handlers",
+  "useAccount": "I verified ownership and will use {login}"
 }

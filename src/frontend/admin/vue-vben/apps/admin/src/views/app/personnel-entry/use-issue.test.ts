@@ -138,3 +138,33 @@ it('改用工安排读取 EDIT_JOB，使用明确的编制和免试用值', asyn
   editor.change({ company: '乙' });
   expect(editor.values.value.company).toBe('甲');
 });
+
+// 已核登记只可在明确指定且再次核对一致时随单使用。
+it('核对本人并明确选定原账号，发起只交本次获准的登记', async () => {
+  const editor = useIssue(props, vi.fn());
+  const identity = { ...terms, name: '小乔', login: 'example' };
+  editor.change(identity);
+  const registration = '90071992547409999';
+  entry.CheckEntryLogin.mockResolvedValue({ state: 'EXISTING', registration });
+  expect(await editor.checkLogin()).toBe(false);
+  expect(entry.CheckEntryLogin).toHaveBeenCalledWith(identity);
+  editor.selectAccount(true);
+  expect(await editor.checkLogin()).toBe(true);
+  await editor.save(false);
+  expect(entry.IssuePersonnelEntry).toHaveBeenCalledWith(
+    expect.objectContaining({ registration, name: '小乔', login: 'example' }),
+  );
+  editor.change({ name: '小肖' });
+  expect(editor.selectedAccount.value).toBe(false);
+  expect(await editor.checkLogin()).toBe(false);
+});
+
+// 已停用或未经证实的账号不能直接使用。
+it.each(['DISABLED', 'EXISTING'])('缺少本人登记不能复用 %s', async (state) => {
+  const editor = useIssue(props, vi.fn());
+  editor.change({ ...terms, name: '小乔', login: 'example' });
+  entry.CheckEntryLogin.mockResolvedValue({ state });
+  expect(await editor.checkLogin()).toBe(false);
+  editor.selectAccount(true);
+  expect(editor.selectedAccount.value).toBe(false);
+});

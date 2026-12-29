@@ -80,10 +80,10 @@
   "login": "登录名",
   "checkLogin": "核对本人账号",
   "activate": "确认发起时将为本人开通账号。",
-  "existing": "已核对本人账号，将使用原账号办理。",
+  "existing": "已找到本人的原账号，请核实后选用。",
   "taken": "登录名已被占用，请更换登录名后重试。",
   "disabled": "本人账号已停用，请联系用户管理员恢复登录。",
-  "checkFirst": "请先选择门店，再核对本人账号。",
+  "checkFirst": "请先填写姓名、登录名，并选择公司和门店。",
   "duplicate": "不能重复发起，请接着办原来的入职单。",
   "contact": "请联系有权限的 HR 办理。",
   "viewOriginal": "查看原来的单据",
@@ -237,5 +237,6 @@
   "pauseConfirm": "确认暂停{name}的入职账号吗？",
   "editDenied": "请先核对这张单的办理权限和最新安排。",
   "moreMembers": "加载更多接手人",
-  "loadingMembers": "正在查询接手人"
+  "loadingMembers": "正在查询接手人",
+  "useAccount": "已核实为本人，使用账号 {login} 办理"
 }
