@@ -63,7 +63,7 @@ func employmentStaff(t *testing.T, x *formal0037) {
 
 // employmentOffice 两家公司都在一店任职，二店作为临时接收门店。
 func employmentOffice(t *testing.T, x *formal0037) *formalMove7 {
-	if os.Getenv("PER_LIFECYCLE") != "1" {
+	if os.Getenv("PER_LIFECYCLE") != "1" && !branchEnabled() {
 		return openingOtherShop(t, x, "co2")
 	}
 	day, err := time.Parse(time.DateOnly, x.day)
