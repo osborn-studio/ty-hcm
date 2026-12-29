@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 图46、47离职办理。以保存后的修订为准，预览和提交失败都保留当前输入。
+import type { DailyQuery } from '../personnel/roster-daily';
 import type { Editing } from './detail';
 import type { Draft, Employee } from './issue';
 import type { Row } from './list';
@@ -22,9 +23,14 @@ import { PersonnelCompare, PersonnelTag } from '#/views/app/personnel/shared';
 
 import Assignments from './assignments.vue';
 import Checklist from './checklist.vue';
-import { latestDraft, prepareEmployee, responsibleChoices } from './detail';
+import {
+  canSubmit,
+  latestDraft,
+  prepareEmployee,
+  responsibleChoices,
+} from './detail';
 import { copyDraft, sameDraft } from './draft';
-import { employeeLabel, visibleJob } from './employee';
+import { employeeLabel, latestEmployee, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
 import { draftBody, issueProblem, reasons } from './issue';
 import { t } from './presentation';
@@ -44,6 +50,8 @@ const emit = defineEmits<{
 }>(); // 关闭与回读
 const api = usePersonnel();
 const router = useRouter();
+let originalQuery: DailyQuery | undefined; // 本次选择的原名册条件
+const reviewed = shallowRef<Employee>(); // 建稿冲突回读的最新工作
 const employee = shallowRef(props.person); // 已选工作
 const data = ref(copyDraft(props.original)); // 当前输入
 const saved = ref(copyDraft(props.original)); // 已保存稿
@@ -132,7 +140,8 @@ function sync(values: Record<string, unknown>) {
 }
 
 // 换人不保留原员工的原因和事项。
-async function select(value?: Employee) {
+async function select(value?: Employee, source?: DailyQuery) {
+  originalQuery = source;
   if (employee.value) {
     data.value = copyDraft();
     await form.resetForm();
@@ -144,6 +153,7 @@ async function select(value?: Employee) {
 // 确认前读回最新输入。补办日期按公司锁期和最近变动核实。
 async function prepare(submit: boolean) {
   if (busy.value || checking.value || conflict.value) return;
+  if (submit && !canSubmit(props.row)) return;
   const checked = await form.validate();
   if (!checked.valid || !employee.value) return;
   sync(await form.getValues());
@@ -237,10 +247,7 @@ function taskText(source: Draft) {
 
 // 原单不在当前页时禁止替换定位。
 async function latest() {
-  if (!target.value) {
-    conflict.value = false;
-    return;
-  }
+  if (!target.value) return reviewJob();
   try {
     fresh.value = await latestDraft(
       target.value,
@@ -250,6 +257,37 @@ async function latest() {
   } catch (error_) {
     error.value = personnelMessage(error_);
   }
+}
+
+// 首次保存还没有原单。保留填写内容，展示最新工作，失效则要求回名册重选。
+async function reviewJob() {
+  if (!employee.value || !originalQuery || busy.value) return;
+  busy.value = true;
+  reviewed.value = undefined;
+  try {
+    const row = await latestEmployee(
+      employee.value,
+      originalQuery,
+      api.roster.DetailDaily,
+    );
+    reviewed.value = prepareEmployee(row);
+  } catch (error_) {
+    error.value =
+      personnelFailure(error_) === 409
+        ? t('chooseAgain')
+        : personnelMessage(error_);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 采用最新工作后仍须重新确认日期和交接，不能自动提交。
+function acceptJob() {
+  if (!reviewed.value) return;
+  employee.value = reviewed.value;
+  reviewed.value = undefined;
+  conflict.value = false;
+  error.value = '';
 }
 
 // 返回时提醒尚未保存的输入。
@@ -318,6 +356,14 @@ async function close() {
         </a-button>
       </template>
     </section>
+    <section v-if="reviewed" class="bg-card space-y-2 p-4">
+      <strong>{{ employeeLabel(reviewed) }}</strong>
+      <p v-for="field in visibleJob(reviewed)" :key="field.key">
+        {{ t(field.key) }} {{ field.value }}
+      </p>
+      <Assignments :employee="reviewed" :day="data.lastDay" />
+      <a-button @click="acceptJob">{{ t('useJob') }}</a-button>
+    </section>
     <section v-if="fresh" class="bg-card p-4">
       <PersonnelCompare conflict :rows="comparison" />
       <a-button class="mt-3" @click="emit('reopen', fresh)">
@@ -332,7 +378,12 @@ async function close() {
         <a-button :disabled="busy" @click="prepare(false)">
           {{ t('saveDraft') }}
         </a-button>
-        <a-button type="primary" :loading="busy" @click="prepare(true)">
+        <a-button
+          v-if="canSubmit(row)"
+          type="primary"
+          :loading="busy"
+          @click="prepare(true)"
+        >
           {{ t('SUBMIT') }}
         </a-button>
         <span v-if="dirty" class="text-orange-600">{{ t('unsaved') }}</span>

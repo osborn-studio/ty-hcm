@@ -44,3 +44,15 @@ export function visibleJob(row: Employee) {
     },
   );
 }
+
+// 首次建稿冲突仅回读已消费的原查询，不重新借用入口，也不按同名换人。
+export async function latestEmployee(
+  employee: Employee,
+  query: DailyQuery,
+  read: Read,
+) {
+  const row = await initialEmployee(employee.key ?? '', () => query, read);
+  if (!employee.employmentNo || row.employmentNo !== employee.employmentNo)
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
+  return row;
+}
