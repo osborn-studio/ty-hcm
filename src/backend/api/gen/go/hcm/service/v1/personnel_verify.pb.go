@@ -1050,7 +1050,7 @@ func (x *EntryWitnessRequest) GetAcknowledged() map[string]int32 {
 type EntryVerifyReadRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	CaseId string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	// 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+	// 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
 	Purpose       string `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1179,7 +1179,7 @@ type EntryVerifyItemView struct {
 	Explanation string                 `protobuf:"bytes,5,opt,name=explanation,proto3" json:"explanation,omitempty"`
 	DecidedAt   string                 `protobuf:"bytes,6,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"` // RFC3339
 	Manual      bool                   `protobuf:"varint,7,opt,name=manual,proto3" json:"manual,omitempty"`                       // 人工替代识别
-	// 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+	// 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
 	RecognitionHint string `protobuf:"bytes,8,opt,name=recognition_hint,json=recognitionHint,proto3" json:"recognition_hint,omitempty"` // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -1271,22 +1271,34 @@ func (x *EntryVerifyItemView) GetRecognitionHint() string {
 	return ""
 }
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 type EntryVerificationView struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Target        *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
-	Stage         string                 `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
-	Mode          string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
-	Confirmation  string                 `protobuf:"bytes,4,opt,name=confirmation,proto3" json:"confirmation,omitempty"` // 本人未确认、本人已确认、本人说有误或已当面核对
-	Dispute       string                 `protobuf:"bytes,5,opt,name=dispute,proto3" json:"dispute,omitempty"`           // 异议处理状态
-	Items         []*EntryVerifyItemView `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
-	Originals     []*EntryOriginalRef    `protobuf:"bytes,7,rep,name=originals,proto3" json:"originals,omitempty"`                                                                         // 仅本次任务的获准原件，审批不含银行卡
-	Values        map[string]string      `protobuf:"bytes,8,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`     // 限本次有权核对的已填项，审批不返回
-	Disputed      []string               `protobuf:"bytes,9,rep,name=disputed,proto3" json:"disputed,omitempty"`                                                                           // 逐项认可所需的原报错项目
-	Checked       map[string]int64       `protobuf:"bytes,10,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 代录重核需要逐项确认的只读版本
-	ProxyReason   string                 `protobuf:"bytes,11,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`                                                 // 已签署的代录原因类别
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Target       *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Stage        string                 `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
+	Mode         string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
+	Confirmation string                 `protobuf:"bytes,4,opt,name=confirmation,proto3" json:"confirmation,omitempty"` // 本人未确认、本人已确认、本人说有误或已当面核对
+	Dispute      string                 `protobuf:"bytes,5,opt,name=dispute,proto3" json:"dispute,omitempty"`           // 异议处理状态
+	Items        []*EntryVerifyItemView `protobuf:"bytes,6,rep,name=items,proto3" json:"items,omitempty"`
+	Originals    []*EntryOriginalRef    `protobuf:"bytes,7,rep,name=originals,proto3" json:"originals,omitempty"`                                                                         // 仅本次任务的获准原件，审批不含银行卡
+	Values       map[string]string      `protobuf:"bytes,8,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`     // 限本次有权核对的已填项，审批不返回
+	Disputed     []string               `protobuf:"bytes,9,rep,name=disputed,proto3" json:"disputed,omitempty"`                                                                           // 逐项认可所需的原报错项目
+	Checked      map[string]int64       `protobuf:"bytes,10,rep,name=checked,proto3" json:"checked,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 代录重核需要逐项确认的只读版本
+	// 本修订核验经办人专用，键与核验项完全相同。
+	RecognizedValues   map[string]string  `protobuf:"bytes,12,rep,name=recognized_values,json=recognizedValues,proto3" json:"recognized_values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RecognitionMessage *string            `protobuf:"bytes,13,opt,name=recognition_message,json=recognitionMessage,proto3,oneof" json:"recognition_message,omitempty"`
+	Arrangement        map[string]string  `protobuf:"bytes,14,rep,name=arrangement,proto3" json:"arrangement,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 逐项授权后的入职安排
+	Names              map[string]string  `protobuf:"bytes,15,rep,name=names,proto3" json:"names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`             // 安排中的显示名
+	Records            []*EntryPageRecord `protobuf:"bytes,16,rep,name=records,proto3" json:"records,omitempty"`                                                                                   // 办理记录
+	Progress           *string            `protobuf:"bytes,17,opt,name=progress,proto3,oneof" json:"progress,omitempty"`                                                                           // 办理进度
+	Waiting            *string            `protobuf:"bytes,18,opt,name=waiting,proto3,oneof" json:"waiting,omitempty"`                                                                             // 等待角色
+	Handler            *string            `protobuf:"bytes,19,opt,name=handler,proto3,oneof" json:"handler,omitempty"`                                                                             // 当前经办人
+	BankVerification   *string            `protobuf:"bytes,20,opt,name=bank_verification,json=bankVerification,proto3,oneof" json:"bank_verification,omitempty"`                                   // 审批只显示核验结果
+	Reasons            map[string]string  `protobuf:"bytes,21,rep,name=reasons,proto3" json:"reasons,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // 退回说明
+	Cleared            map[string]string  `protobuf:"bytes,22,rep,name=cleared,proto3" json:"cleared,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // 已清除日期
+	ProxyReason        string             `protobuf:"bytes,11,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`                                                        // 已签署的代录原因类别
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *EntryVerificationView) Reset() {
@@ -1385,6 +1397,83 @@ func (x *EntryVerificationView) GetDisputed() []string {
 func (x *EntryVerificationView) GetChecked() map[string]int64 {
 	if x != nil {
 		return x.Checked
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetRecognizedValues() map[string]string {
+	if x != nil {
+		return x.RecognizedValues
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetRecognitionMessage() string {
+	if x != nil && x.RecognitionMessage != nil {
+		return *x.RecognitionMessage
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetArrangement() map[string]string {
+	if x != nil {
+		return x.Arrangement
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetNames() map[string]string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetRecords() []*EntryPageRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetProgress() string {
+	if x != nil && x.Progress != nil {
+		return *x.Progress
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetWaiting() string {
+	if x != nil && x.Waiting != nil {
+		return *x.Waiting
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetHandler() string {
+	if x != nil && x.Handler != nil {
+		return *x.Handler
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetBankVerification() string {
+	if x != nil && x.BankVerification != nil {
+		return *x.BankVerification
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetReasons() map[string]string {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetCleared() map[string]string {
+	if x != nil {
+		return x.Cleared
 	}
 	return nil
 }
@@ -1599,7 +1688,7 @@ var File_hcm_service_v1_personnel_verify_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
-	"%hcm/service/v1/personnel_verify.proto\x12\x0ehcm.service.v1\x1a\x1dhcm/service/v1/platform.proto\"\x86\x01\n" +
+	"%hcm/service/v1/personnel_verify.proto\x12\x0ehcm.service.v1\x1a#hcm/service/v1/personnel_page.proto\x1a\x1dhcm/service/v1/platform.proto\"\x86\x01\n" +
 	"\x11EntryVerifyTarget\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -1734,7 +1823,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
 	"decided_at\x18\x06 \x01(\tR\tdecidedAt\x12\x16\n" +
 	"\x06manual\x18\a \x01(\bR\x06manual\x12)\n" +
-	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\x84\x05\n" +
+	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\xb8\r\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -1746,14 +1835,48 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\x06values\x18\b \x03(\v21.hcm.service.v1.EntryVerificationView.ValuesEntryR\x06values\x12\x1a\n" +
 	"\bdisputed\x18\t \x03(\tR\bdisputed\x12L\n" +
 	"\achecked\x18\n" +
-	" \x03(\v22.hcm.service.v1.EntryVerificationView.CheckedEntryR\achecked\x12!\n" +
+	" \x03(\v22.hcm.service.v1.EntryVerificationView.CheckedEntryR\achecked\x12h\n" +
+	"\x11recognized_values\x18\f \x03(\v2;.hcm.service.v1.EntryVerificationView.RecognizedValuesEntryR\x10recognizedValues\x124\n" +
+	"\x13recognition_message\x18\r \x01(\tH\x00R\x12recognitionMessage\x88\x01\x01\x12X\n" +
+	"\varrangement\x18\x0e \x03(\v26.hcm.service.v1.EntryVerificationView.ArrangementEntryR\varrangement\x12F\n" +
+	"\x05names\x18\x0f \x03(\v20.hcm.service.v1.EntryVerificationView.NamesEntryR\x05names\x129\n" +
+	"\arecords\x18\x10 \x03(\v2\x1f.hcm.service.v1.EntryPageRecordR\arecords\x12\x1f\n" +
+	"\bprogress\x18\x11 \x01(\tH\x01R\bprogress\x88\x01\x01\x12\x1d\n" +
+	"\awaiting\x18\x12 \x01(\tH\x02R\awaiting\x88\x01\x01\x12\x1d\n" +
+	"\ahandler\x18\x13 \x01(\tH\x03R\ahandler\x88\x01\x01\x120\n" +
+	"\x11bank_verification\x18\x14 \x01(\tH\x04R\x10bankVerification\x88\x01\x01\x12L\n" +
+	"\areasons\x18\x15 \x03(\v22.hcm.service.v1.EntryVerificationView.ReasonsEntryR\areasons\x12L\n" +
+	"\acleared\x18\x16 \x03(\v22.hcm.service.v1.EntryVerificationView.ClearedEntryR\acleared\x12!\n" +
 	"\fproxy_reason\x18\v \x01(\tR\vproxyReason\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fCheckedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\x9d\x01\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1aC\n" +
+	"\x15RecognizedValuesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
+	"\x10ArrangementEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"NamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
+	"\fReasonsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
+	"\fClearedEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x16\n" +
+	"\x14_recognition_messageB\v\n" +
+	"\t_progressB\n" +
+	"\n" +
+	"\b_waitingB\n" +
+	"\n" +
+	"\b_handlerB\x14\n" +
+	"\x12_bank_verification\"\x9d\x01\n" +
 	"\x12EntryVerifyReceipt\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -1781,7 +1904,7 @@ func file_hcm_service_v1_personnel_verify_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_verify_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	(*EntryVerifyTarget)(nil),           // 0: hcm.service.v1.EntryVerifyTarget
 	(*EntryProxyReason)(nil),            // 1: hcm.service.v1.EntryProxyReason
@@ -1809,6 +1932,12 @@ var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	nil,                                 // 23: hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
 	nil,                                 // 24: hcm.service.v1.EntryVerificationView.ValuesEntry
 	nil,                                 // 25: hcm.service.v1.EntryVerificationView.CheckedEntry
+	nil,                                 // 26: hcm.service.v1.EntryVerificationView.RecognizedValuesEntry
+	nil,                                 // 27: hcm.service.v1.EntryVerificationView.ArrangementEntry
+	nil,                                 // 28: hcm.service.v1.EntryVerificationView.NamesEntry
+	nil,                                 // 29: hcm.service.v1.EntryVerificationView.ReasonsEntry
+	nil,                                 // 30: hcm.service.v1.EntryVerificationView.ClearedEntry
+	(*EntryPageRecord)(nil),             // 31: hcm.service.v1.EntryPageRecord
 }
 var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.EntryProxySwitchRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
@@ -1827,13 +1956,19 @@ var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	14, // 13: hcm.service.v1.EntryVerificationView.originals:type_name -> hcm.service.v1.EntryOriginalRef
 	24, // 14: hcm.service.v1.EntryVerificationView.values:type_name -> hcm.service.v1.EntryVerificationView.ValuesEntry
 	25, // 15: hcm.service.v1.EntryVerificationView.checked:type_name -> hcm.service.v1.EntryVerificationView.CheckedEntry
-	0,  // 16: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	11, // 17: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	26, // 16: hcm.service.v1.EntryVerificationView.recognized_values:type_name -> hcm.service.v1.EntryVerificationView.RecognizedValuesEntry
+	27, // 17: hcm.service.v1.EntryVerificationView.arrangement:type_name -> hcm.service.v1.EntryVerificationView.ArrangementEntry
+	28, // 18: hcm.service.v1.EntryVerificationView.names:type_name -> hcm.service.v1.EntryVerificationView.NamesEntry
+	31, // 19: hcm.service.v1.EntryVerificationView.records:type_name -> hcm.service.v1.EntryPageRecord
+	29, // 20: hcm.service.v1.EntryVerificationView.reasons:type_name -> hcm.service.v1.EntryVerificationView.ReasonsEntry
+	30, // 21: hcm.service.v1.EntryVerificationView.cleared:type_name -> hcm.service.v1.EntryVerificationView.ClearedEntry
+	0,  // 22: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	11, // 23: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_verify_proto_init() }
@@ -1841,15 +1976,17 @@ func file_hcm_service_v1_personnel_verify_proto_init() {
 	if File_hcm_service_v1_personnel_verify_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_page_proto_init()
 	file_hcm_service_v1_platform_proto_init()
 	file_hcm_service_v1_personnel_verify_proto_msgTypes[9].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_verify_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_verify_proto_rawDesc), len(file_hcm_service_v1_personnel_verify_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

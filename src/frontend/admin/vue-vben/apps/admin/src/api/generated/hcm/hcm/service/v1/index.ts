@@ -2195,12 +2195,37 @@ export type DailyRosterRequest = {
 
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
+  actions: string[] | undefined;
+  companies: { [key: string]: string } | undefined;
+  currency: string | undefined;
+  events: DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
   multiple: boolean | undefined;
+  // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+  names: { [key: string]: string } | undefined;
+  note: string | undefined;
+  noteVersion: string | undefined;
+  photos: string[] | undefined;
+  // 以下只在详情返回。
+  posts: DailyPost[] | undefined;
   progress: string | undefined;
   reentering: boolean | undefined;
+  salary: string | undefined;
+  salaryUnit: string | undefined;
   support: string[] | undefined;
+  // 获权支援店的显示名，与 support 顺序一致。
+  supportNames: string[] | undefined;
+};
+
+// 当日岗位和获权的岗位变动，不提供隐藏记录总数。
+export type DailyPost = {
+  fields: { [key: string]: string } | undefined;
+  from: string | undefined;
+  handler: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  names: { [key: string]: string } | undefined;
 };
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -2905,6 +2930,13 @@ export function createPersonnelPageDraftClient(
   return {
   };
 }
+// 入职单办理记录只列允许展示的动作，不传审计原文。
+export type EntryPageRecord = {
+  action: string | undefined;
+  at: string | undefined;
+  handler: string | undefined;
+};
+
 // 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
 export type EntryVerifyTarget = {
   caseId: string | undefined;
@@ -3028,7 +3060,7 @@ export type EntryWitnessRequest = {
 // 经办回读当前核验状态，只按原单定位。
 export type EntryVerifyReadRequest = {
   caseId: string | undefined;
-  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
   purpose: string | undefined;
 };
 
@@ -3047,25 +3079,37 @@ export type EntryVerifyItemView = {
   generation: number | undefined;
   item: string | undefined;
   manual: boolean | undefined;
-  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
   recognitionHint: string | undefined;
   state: string | undefined;
   verdict: string | undefined;
 };
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 export type EntryVerificationView = {
+  arrangement: { [key: string]: string } | undefined;
+  bankVerification?: string;
   checked: { [key: string]: string } | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  handler?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
+  names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
+  progress?: string;
   proxyReason: string | undefined;
+  reasons: { [key: string]: string } | undefined;
+  recognitionMessage?: string;
+  // 本修订核验经办人专用，键与核验项完全相同。
+  recognizedValues: { [key: string]: string } | undefined;
+  records: EntryPageRecord[] | undefined;
   stage: string | undefined;
   target: EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
+  waiting?: string;
 };
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。
@@ -3646,6 +3690,7 @@ export type MyEntryOffer = {
   currency: string | undefined;
   department: string | undefined;
   employment: string | undefined;
+  names: { [key: string]: string } | undefined;
   noProbation: boolean | undefined;
   position: string | undefined;
   previousStart: string | undefined;
@@ -3662,12 +3707,16 @@ export type MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
   caseId: string | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
+  handler?: string;
   message: string | undefined;
+  mode?: string;
   next: string | undefined;
   offer: MyEntryOffer | undefined;
   reasons: { [key: string]: string } | undefined;
+  records: EntryPageRecord[] | undefined;
   revision: string | undefined;
   staff: string | undefined;
   stage: string | undefined;

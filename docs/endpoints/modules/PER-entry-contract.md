@@ -509,7 +509,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]` |
+| <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
+| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]` |
 | <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot` |
@@ -537,7 +538,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`proxyReason` |
+| <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`proxyReason`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
@@ -585,13 +587,13 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-myentryanswer"></a>`MyEntryAnswer` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`action`、`fields string[]`、`reason` |
 | <a id="msg-myentryanswerreply"></a>`MyEntryAnswerReply` | `caseId`、`version`、`state` |
 | <a id="msg-myentrychange"></a>`MyEntryChange` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`action`、`mask string[]`、`values map<string>`、`confirm map<string>`、`truth boolean` |
-| <a id="msg-myentryoffer"></a>`MyEntryOffer` | `company`、`store`、`position`、`department`、`worksite`、`supervisor`、`employment`、`start`、`previousStart`、`probationEnd`、`noProbation boolean`、`amount`、`currency`、`unit` |
+| <a id="msg-myentryoffer"></a>`MyEntryOffer` | `company`、`store`、`position`、`department`、`worksite`、`supervisor`、`employment`、`start`、`previousStart`、`probationEnd`、`noProbation boolean`、`amount`、`currency`、`unit`、`names map<string>` |
 | <a id="msg-myentryquery"></a>`MyEntryQuery` | `caseId` |
 | <a id="msg-myentryreceipt"></a>`MyEntryReceipt` | `caseId`、`version`、`stage` |
 | <a id="msg-myentrystatus"></a>`MyEntryStatus` | `caseId`、`accessState` |
 | <a id="msg-myentryupload"></a>`MyEntryUpload` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`phase`、`category`、`edition`、`sequence int32`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-myentryuploadreply"></a>`MyEntryUploadReply` | `uploadId`、`commandId`、`received int32`、`state`、`assetId`、`assetEdition` |
-| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>` |
+| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>`、`records EntryPageRecord[]`、`handler`、`mode`、`cleared map<string>` |
 | <a id="msg-myentryviewquery"></a>`MyEntryViewQuery` | `caseId` |
 
 ### N
@@ -812,3 +814,27 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 退回或撤回后，取自动生成的新修订改稿。保存后按原审批 `approvals/preview`、`approvals/change` 提交 SUBMIT，使用新版本和新的提交请求号，从第一步开始。不能换工作、原门店或异动类型。原单的账号、参与人和权限由服务端核对。格式不符返回 400，无权 403 或不可见 404，状态变化、版本过期或同号异义返回 409，请重新核对。
 
 待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单。待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
+
+### 227752 日名册与名称
+
+`POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用上表请求、编号和错误。DailyRosterLine 新增 `names`，只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
+
+授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。
+
+#### 员工详情扩展
+
+`POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行新增 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
+
+salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，包括 regularize、promote、relation_change、pay_change、transfer、secondment、exit，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。
+
+#### 入职核验识别读数
+
+`POST /admin/v1/enterprise-personnel-verify/read` 沿用十进制文本 caseId。仅 purpose 为 VERIFY、仍在当次核验且具有原件和字段权限的当前经办 HR 可收到 recognizedValues，键与 items.item 相同。填写内容仍在 values，机器提示仍在 recognitionHint，未取得读数时 recognitionMessage 提示“请人工核对”。每次读取在同一事务批量登记 view_log，核验人或版本已失效时拒绝读取。普通状态、代录、见证和审批均不返回 recognizedValues，目的越权返回 403。
+
+#### 入职单详情扩展
+
+`POST /admin/v1/my-entry/read` 沿用十进制文本 caseId 和本人登录。offer.names 按入职日返回获权公司、门店、部门、岗位、地点、上级及用工类型的名称。mode 区分 SELF 和 PROXY，handler 为经办人，records 按时间升序只列本人公开的 at（RFC3339）和 action。本人不返回工资组、编制、同名核对和审批意见。已取消时仍只返回原有状态提示。非本人单据按既有规则返回 404。
+
+`POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403。
+
+经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。

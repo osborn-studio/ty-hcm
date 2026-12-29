@@ -35,30 +35,21 @@ func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply
 	if err != nil {
 		return nil, err
 	}
+	r.active = list.Active
 	return r.pageItems(page, list.Window(page.Page, q.Size), key)
 }
 
 // pageItems 不可把另一页的行键拿到当前条件下读详情。
 func (r *dailyRead) pageItems(page DailyPage, lines []per.DailyLine, key string) (*api.DailyRosterReply, error) {
 	out := &api.DailyRosterReply{Total: int32(page.Total), Jobs: int32(page.Jobs), Segments: int32(page.Segments), Snapshot: page.Snapshot, Reset_: page.Reset, Page: int32(page.Page), Fte: page.FTE}
-	// 页面与详情都基于按人去重之后的同一窗口。
+	// 详情按同页获权的工作键重验。
+	if key != "" {
+		return r.selectedDetail(page, lines, key, out)
+	}
 	for i, line := range lines {
-		item := dailyDisplay(page.Items[i], line.Work, page.Snapshot)
-		if key != "" && item.Key != key {
-			continue
-		}
-		if key != "" {
-			if err := r.detailFields(item, line.Work); err != nil {
-				return nil, err
-			}
-		}
-		out.Items = append(out.Items, item)
+		out.Items = append(out.Items, dailyDisplay(page.Items[i], line.Work, page.Snapshot))
 	}
-	// 详情只允许唯一获权的代表工作。
-	if key != "" && len(out.Items) != 1 {
-		return nil, roles.ErrForbidden
-	}
-	return out, nil
+	return out, r.labelPage(out.Items)
 }
 
 // dailyDisplay 显示已投影字段，不把授权源以及工作定位回传客户端。

@@ -61,8 +61,9 @@ type DetailSummary struct {
 
 // DetailPost 查询日实际在岗的一段主岗、兼岗或支援。
 type DetailPost struct {
-	Kind   string            // 段种类
-	Fields map[string]string // 获权岗位字段
+	SegmentID int64             // 仅用于服务端定位真实任职段
+	Kind      string            // 段种类
+	Fields    map[string]string // 获权岗位字段
 }
 
 // DetailRead 每次重验账套、绑定、0012 对象与逐叶权限及原单版本，先审计再交付原值。
@@ -241,7 +242,7 @@ func (b DetailBasis) posts(v *DetailView) error {
 			return err
 		}
 		if len(list.Active) > 0 {
-			v.Posts = append(v.Posts, DetailPost{Kind: row.Kind, Fields: row.Display()})
+			v.Posts = append(v.Posts, DetailPost{SegmentID: row.ID, Kind: row.Kind, Fields: row.Display()})
 		}
 	}
 	return nil

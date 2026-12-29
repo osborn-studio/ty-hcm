@@ -87,10 +87,22 @@ func (load selfFactsLoad) project(f EntryFacts, action string) (EntryFacts, erro
 func (load selfFactsLoad) detail(f EntryFacts, action string) (EntryFacts, error) {
 	e, ctx, tx := load.entry, load.ctx, load.tx
 	var err error
+	var cleared map[string]string
+	if action == "DETAIL" {
+		cleared, err = load.entry.ExcludeCleared(ctx, tx)
+		if err != nil {
+			return EntryFacts{}, err
+		}
+	}
+	// 写入和重签仍以完整原稿为准。
 	if err = load.fill(&f); err != nil {
 		return EntryFacts{}, err
 	}
 	if action == "DETAIL" {
+		if err = load.entryInfo(&f); err != nil {
+			return EntryFacts{}, err
+		}
+		f.Page.Cleared = cleared
 		err = e.LogDetail(ctx, tx, f.Values, f.Reasons)
 	}
 	return f, err

@@ -6144,6 +6144,26 @@ components:
                     type: array
                     items:
                         type: string
+        DailyPost:
+            type: object
+            properties:
+                kind:
+                    type: string
+                from:
+                    type: string
+                lastDay:
+                    type: string
+                fields:
+                    type: object
+                    additionalProperties:
+                        type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
+                handler:
+                    type: string
+            description: 当日岗位和获权的岗位变动，不提供隐藏记录总数。
         DailyRosterLine:
             type: object
             properties:
@@ -6160,6 +6180,47 @@ components:
                 reentering:
                     type: boolean
                 support:
+                    type: array
+                    items:
+                        type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+                supportNames:
+                    type: array
+                    items:
+                        type: string
+                    description: 获权支援店的显示名，与 support 顺序一致。
+                posts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyPost'
+                    description: 以下只在详情返回。
+                events:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyPost'
+                salary:
+                    type: string
+                salaryUnit:
+                    type: string
+                currency:
+                    type: string
+                photos:
+                    type: array
+                    items:
+                        type: string
+                noteVersion:
+                    type: string
+                note:
+                    type: string
+                companies:
+                    type: object
+                    additionalProperties:
+                        type: string
+                actions:
                     type: array
                     items:
                         type: string
@@ -6742,6 +6803,16 @@ components:
                 content:
                     $ref: '#/components/schemas/EntryPageContent'
             description: 保存为整稿替换，读取只需定位。
+        EntryPageRecord:
+            type: object
+            properties:
+                at:
+                    type: string
+                action:
+                    type: string
+                handler:
+                    type: string
+            description: 入职单办理记录只列允许展示的动作，不传审计原文。
         EntryPayOption:
             type: object
             properties:
@@ -6982,9 +7053,44 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                recognizedValues:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 本修订核验经办人专用，键与核验项完全相同。
+                recognitionMessage:
+                    type: string
+                arrangement:
+                    type: object
+                    additionalProperties:
+                        type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPageRecord'
+                progress:
+                    type: string
+                waiting:
+                    type: string
+                handler:
+                    type: string
+                bankVerification:
+                    type: string
+                reasons:
+                    type: object
+                    additionalProperties:
+                        type: string
+                cleared:
+                    type: object
+                    additionalProperties:
+                        type: string
                 proxyReason:
                     type: string
-            description: 当前核验状态投影，不含工资、编制、查重和内部意见。
+            description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
         EntryVerifyItemView:
             type: object
             properties:
@@ -7005,7 +7111,7 @@ components:
                     type: boolean
                 recognitionHint:
                     type: string
-                    description: 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+                    description: 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
             description: 单项核验结果，说明只向有权者解封。
         EntryVerifyReadRequest:
             type: object
@@ -7014,7 +7120,7 @@ components:
                     type: string
                 purpose:
                     type: string
-                    description: 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+                    description: 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
             description: 经办回读当前核验状态，只按原单定位。
         EntryVerifyReceipt:
             type: object
@@ -7567,6 +7673,10 @@ components:
                     type: string
                 unit:
                     type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
             description: MyEntryOffer 只含本人可读的用工安排。
         MyEntryQuery:
             type: object
@@ -7684,6 +7794,18 @@ components:
                     additionalProperties:
                         type: string
                 confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPageRecord'
+                handler:
+                    type: string
+                mode:
+                    type: string
+                cleared:
                     type: object
                     additionalProperties:
                         type: string

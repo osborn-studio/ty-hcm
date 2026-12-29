@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"slices"
 	"strings"
 
@@ -32,18 +33,19 @@ type SelfOffer struct {
 
 // SelfView 仅返回当前有效的本人投影。
 type SelfView struct {
-	reauthenticate bool              // 提交代次更新后才通知重登。
-	Target         data.FormTarget   // 防旧页覆盖
-	Stage          string            // 本人可见阶段
-	Message        string            // 办理进度
-	Next           string            // 下一步处理方
-	Actions        []string          // 本人操作
-	Staff          string            // 办成后实发工号
-	Offer          SelfOffer         // 只读安排
-	Allowed        []string          // 本步可改字段
-	Values         map[string]string // 本人已保存资料
-	Reasons        map[string]string // 补交原因
-	Confirm        map[string]int64  // 需要重认的只读版本
+	Page           directory.EntryPage // 本人获权办理记录与名称
+	reauthenticate bool                // 提交代次更新后才通知重登。
+	Target         data.FormTarget     // 防旧页覆盖
+	Stage          string              // 本人可见阶段
+	Message        string              // 办理进度
+	Next           string              // 下一步处理方
+	Actions        []string            // 本人操作
+	Staff          string              // 办成后实发工号
+	Offer          SelfOffer           // 只读安排
+	Allowed        []string            // 本步可改字段
+	Values         map[string]string   // 本人已保存资料
+	Reasons        map[string]string   // 补交原因
+	Confirm        map[string]int64    // 需要重认的只读版本
 }
 
 // Read 先读状态，取消后绝不请求详情，详情另复验会话。
@@ -80,6 +82,7 @@ func (f EntryFacts) view() (SelfView, error) {
 		return v, nil
 	}
 	// 编制、工资组及审批意见均不在此投影内。
+	v.Page = f.Page
 	a := f.Offer
 	v.Offer = SelfOffer{Company: a.Company, Store: a.Store, Position: a.Position, Department: a.Department, Worksite: a.Worksite,
 		Supervisor: a.Supervisor, Employment: a.Employment, Start: a.Start, PreviousStart: f.PreviousStart, ProbationEnd: a.ProbationEnd,

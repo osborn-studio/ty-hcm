@@ -24,6 +24,15 @@ func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) err
 	if draft, ok := v.(*api.EntryPageDraftReply); ok {
 		return encodePageDraft(w, r, draft)
 	}
+	// 页面新增的无权列不序列化。
+	codec, _ := http.CodecForRequest(r, "Accept")
+	if codec.Name() == "json" {
+		var err error
+		v, err = encodePage(v)
+		if err != nil {
+			return err
+		}
+	}
 	out, ok := v.(*api.PersonnelCapabilitiesReply)
 	// 其余请求与有专用项的应答保持原编码策略。
 	if ok && len(out.RosterEntries) == 0 {

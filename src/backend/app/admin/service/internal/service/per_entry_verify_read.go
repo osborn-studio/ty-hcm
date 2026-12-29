@@ -135,6 +135,9 @@ func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.Ent
 
 // entryReviewView 普通回读保持状态投影，明示用途才有对应字段。
 func entryReviewView(page directory.EntryReviewPage) (*api.EntryVerificationView, error) {
+	if page.DetailsOnly {
+		return entryDetailView(page), nil
+	}
 	v := verificationView(page.State)
 	v.Values, v.Disputed, v.Checked = page.Values, page.Disputed, page.Checked
 	// 展示和提交共用提示码，已核的人工结论保持原值。
@@ -146,6 +149,7 @@ func entryReviewView(page directory.EntryReviewPage) (*api.EntryVerificationView
 				return nil, err
 			}
 			item.RecognitionHint = code
+			attachReading(v, item, page.Recognized[field])
 		}
 	}
 	// 只调整疑项优先级，同级沿用原表单顺序。
@@ -168,10 +172,25 @@ func readingPriority(item *api.EntryVerifyItemView) int {
 
 // withOriginals 只给出核准槽位及在用资产版，不暴露密文、路径或用途标识。
 func withOriginals(v *api.EntryVerificationView, page directory.EntryReviewPage) *api.EntryVerificationView {
+	applyReviewInfo(v, page.Page)
 	seq := map[string]int32{}
 	for _, file := range page.Files {
 		seq[file.Category]++
 		v.Originals = append(v.Originals, &api.EntryOriginalRef{AssetId: strconv.FormatInt(file.ID, 10), Edition: strconv.FormatInt(file.Edition, 10), Category: file.Category, Sequence: seq[file.Category]})
 	}
 	return v
+}
+
+// attachReading 机器提示不代替人工结论，原文仅给核验页。
+func attachReading(v *api.EntryVerificationView, item *api.EntryVerifyItemView, text string) {
+	if item.RecognitionHint == "MANUAL" {
+		message := "请人工核对"
+		v.RecognitionMessage = &message
+	}
+	if text != "" {
+		if v.RecognizedValues == nil {
+			v.RecognizedValues = map[string]string{}
+		}
+		v.RecognizedValues[item.Item] = text
+	}
 }

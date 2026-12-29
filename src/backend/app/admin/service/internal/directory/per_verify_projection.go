@@ -11,6 +11,9 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
+	DetailsOnly         bool                               // 办理详情不投影核验项目
+	Page                EntryPage                          // 当前用途下的办理详情
+	Recognized          map[per.PhotoField]string          `json:"-"` // 仅本次已留痕的核验读数
 	Readings            map[per.PhotoField]per.PhotoResult // 限当前核验人及已授权原件的逐项提示
 	State               VerifyState                        // 当版状态
 	Files               []per.Original                     // 当前获准件
@@ -48,9 +51,13 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
 	d := t.pool.docket
 	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
+	if err := p.approvalDetails(t); err != nil {
+		return err
+	}
 	if err := p.approvalAttachments(t); err != nil {
 		return err
 	}
+	// 本人确认状态另按当前用途检查。
 	if !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
 		return nil
 	}
@@ -69,6 +76,9 @@ func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.
 	if err != nil || purpose == "" {
 		return page, err
 	}
+	if purpose == "DETAIL" {
+		return x.entryDetails(store, page)
+	}
 	if !x.pageAllowed(purpose) {
 		return EntryReviewPage{}, ErrForbidden
 	}
@@ -81,9 +91,13 @@ func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store d
 	if err != nil {
 		return EntryReviewPage{}, err
 	}
-	// 逐字段授权后才按本单用途解封和留证。
-	q := x.reviewFields(form, purpose)
+	// 先按用途裁剪字段，剔除清除项后才开始解封。
 	store.Session = x.Account
+	q := x.reviewFields(form, purpose)
+	page.Page, err = x.reviewInfo(store, purpose, &q)
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
 	page.Values, err = (data.EntryUnseal{Store: store}).ReviewValues(ctx, x.t.Tx, q, x.Actor.BindingID)
 	if err != nil {
 		return EntryReviewPage{}, err
@@ -91,7 +105,8 @@ func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store d
 	page.include(x, purpose, q)
 	// 代录、见证、普通状态及独立审批不取机器提示。
 	if purpose == "VERIFY" {
-		page.Readings, err = data.EntryPhotoResults(ctx, x.t.Tx, x.readingJobs(page))
+		batch := data.ReviewReadings{Docket: x.Doc, Jobs: x.readingJobs(page), Files: page.Files, Binding: x.Actor.BindingID}
+		page.Readings, page.Recognized, err = batch.Read(ctx, x.t.Tx, store)
 	}
 	return page, err
 }
@@ -213,6 +228,9 @@ func (p *EntryReviewPage) approvalAttachments(t *approvalTicket) error {
 func (x *VerifyWork) readingJobs(page EntryReviewPage) []per.PhotoRequest {
 	var jobs []per.PhotoRequest
 	for key, generation := range page.State.Generations {
+		if page.Page.Cleared[key] != "" {
+			continue
+		}
 		field, ok := verifyPhotoField(key)
 		// 有效期是核验动作下的独立读权，资料矩阵沿用证件原件列。
 		if !ok || !x.t.verifyFieldPermit(x.t.me, key, verifyItemPurpose(key), "VERIFY") {

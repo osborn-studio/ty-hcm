@@ -2,6 +2,8 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_page.proto";
+
 import "hcm/service/v1/platform.proto";
 
 // 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
@@ -127,7 +129,7 @@ message EntryWitnessRequest {
 // 经办回读当前核验状态，只按原单定位。
 message EntryVerifyReadRequest {
   string case_id = 1;
-  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
   string purpose = 2;
 }
 
@@ -148,11 +150,11 @@ message EntryVerifyItemView {
   string explanation = 5;
   string decided_at = 6;   // RFC3339
   bool manual = 7;         // 人工替代识别
-  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
   string recognition_hint = 8; // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 }
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 message EntryVerificationView {
   EntryVerifyTarget target = 1;
   string stage = 2;
@@ -164,6 +166,18 @@ message EntryVerificationView {
   map<string, string> values = 8; // 限本次有权核对的已填项，审批不返回
   repeated string disputed = 9; // 逐项认可所需的原报错项目
   map<string, int64> checked = 10; // 代录重核需要逐项确认的只读版本
+  // 本修订核验经办人专用，键与核验项完全相同。
+  map<string,string> recognized_values = 12;
+  optional string recognition_message = 13;
+  map<string,string> arrangement = 14; // 逐项授权后的入职安排
+  map<string,string> names = 15; // 安排中的显示名
+  repeated EntryPageRecord records = 16; // 办理记录
+  optional string progress = 17; // 办理进度
+  optional string waiting = 18; // 等待角色
+  optional string handler = 19; // 当前经办人
+  optional string bank_verification = 20; // 审批只显示核验结果
+  map<string,string> reasons = 21; // 退回说明
+  map<string,string> cleared = 22; // 已清除日期
   string proxy_reason = 11; // 已签署的代录原因类别
 }
 

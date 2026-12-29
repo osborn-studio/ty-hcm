@@ -1,0 +1,118 @@
+// 本人及核验页共享公开办理记录和核准名称，禁止传出原始事件。
+package directory
+
+import (
+	"context"
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"strings"
+	"time"
+)
+
+// EntryPage 附加投影不接受客户端自报的身份或角色。
+type EntryPage struct {
+	Names       map[string]string      // 获权安排名称
+	Records     []*api.EntryPageRecord // 白名单记录
+	Handler     string                 // 核准经办人
+	Mode        string                 // 原单填写方式
+	Arrangement map[string]string      // 经办核准的安排
+	Progress    string                 // 单据进度
+	Waiting     string                 // 下一步角色
+	Bank        string                 // 仅显示核验状态
+	Reasons     map[string]string      // 有权查看的退回原因
+	Cleared     map[string]string      // 已清除的字段和日期
+}
+
+// entryEvents 只公开办理事实，审批意见和同名核对始终不从事件提取。
+var entryEvents = map[string]string{
+	"PER_ENTRY_ISSUE": "发起入职", "PER_SELF_SAVE": "保存资料", "PER_ENTRY_SUBMIT": "提交资料", "PER_ASSET": "上传资料",
+	"PER_PROXY_START": "开始代录", "PER_PROXY_SAVE": "保存代录", "PER_PROXY_SUBMIT": "提交代录", "PER_PROXY_TO_SELF": "改为本人填写",
+	"PER_SUBMIT": "提交审批", "PER_APPROVE": "审批通过", "PER_RETURN": "审批退回", "PER_WITHDRAW": "撤回审批",
+	"PER_CANCEL": "取消办理", "PER_TAKEOVER": "接手办理", "PER_RESCHEDULE": "申请改期", "PER_DISPATCH": "办理入职",
+}
+
+// EntryRecords 在原单事务内批量查询，公开事件不含原因明文和内部审批信息。
+func EntryRecords(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, self bool) (EntryPage, error) {
+	rows, err := tx.HcmEvent.Query().Where(ev.TenantID(d.TenantID), ev.BookID(d.BookID), ev.ObjectKey(caseRef(d.CaseID))).
+		Select(ev.FieldCreatedAt, ev.FieldEventCode, ev.FieldActorKey).Order(ent.Asc(ev.FieldCreatedAt), ent.Asc(ev.FieldID)).All(ctx)
+	if err != nil {
+		return EntryPage{}, err
+	}
+	// 本人页只解析经办人，内部页另解析各次办理人。
+	ids := []int64{d.OwnerBindingID}
+	for _, row := range rows {
+		if !self {
+			ids = append(ids, eventBinding(row.ActorKey))
+		}
+	}
+	names, err := pageHandlers(ctx, tx, uint32(d.TenantID), ids)
+	if err != nil {
+		return EntryPage{}, err
+	}
+	page := EntryPage{Handler: handlerLabel(names, d.OwnerBindingID), Mode: d.FillMode}
+	page.addRecords(rows, names, self)
+	return page, nil
+}
+
+// eventBinding 只识别平台的固定办理身份格式。
+func eventBinding(actor string) int64 {
+	var user, member, binding int64
+	if n, err := fmt.Sscanf(actor, "u:%d:m:%d:b:%d", &user, &member, &binding); err != nil || n != 3 {
+		return 0
+	}
+	return binding
+}
+
+// addRecords 本人不展示其他审批人姓名、逐项核验或审批退回信息。
+func (p *EntryPage) addRecords(rows []*ent.HcmEvent, names map[int64]string, self bool) {
+	for _, row := range rows {
+		code := strings.TrimPrefix(row.EventCode, "WF_")
+		action := entryEvents[code]
+		if !self && strings.HasPrefix(code, "PER_VERIFY_") {
+			action = "核验资料"
+		}
+		// 拒绝将未列入页面的审计动作外传。
+		if action == "" || self && (code == "PER_RETURN" || code == "PER_WITHDRAW") {
+			continue
+		}
+		entry := &api.EntryPageRecord{At: row.CreatedAt.Format(time.RFC3339), Action: action}
+		if !self {
+			entry.Handler = handlerLabel(names, eventBinding(row.ActorKey))
+		}
+		p.Records = append(p.Records, entry)
+	}
+}
+
+// EntryNames 授权之后补名称，账套和日期取自本次实际登记。
+func EntryNames(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, fields map[string]string) (map[string]string, error) {
+	if d.EffectiveOn == nil {
+		return nil, roles.ErrConflict
+	}
+	batch := data.NameBatch{Tenant: uint32(d.TenantID), Book: d.BookID, Day: *d.EffectiveOn, Rows: []data.NameKeys{pageKeys(fields)}}
+	rows, err := data.LoadPersonnelNames(ctx, tx.Client(), batch)
+	if err != nil {
+		return nil, err
+	}
+	labels := pageLabels(fields, rows[0])
+	if key, ok := fields["supervisor"]; ok {
+		labels["supervisor"], err = supervisorName(ctx, tx, d.TenantID, key)
+	}
+	return labels, err
+}
+
+// supervisorName 使用已核准上级的人员键，不借用平台账号显示名。
+func supervisorName(ctx context.Context, tx *ent.Tx, tenant int64, key string) (string, error) {
+	p, err := tx.HcmPerPerson.Query().Where(person.TenantID(tenant), person.PersonKey(key)).Select(person.FieldDisplayName).Only(ctx)
+	if ent.IsNotFound(err) || err == nil && p.DisplayName == "" {
+		return data.MissingName, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return p.DisplayName, nil
+}

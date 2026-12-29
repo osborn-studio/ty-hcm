@@ -83,6 +83,7 @@ type MyEntryOffer struct {
 	Amount        string                 `protobuf:"bytes,12,opt,name=amount,proto3" json:"amount,omitempty"`
 	Currency      string                 `protobuf:"bytes,13,opt,name=currency,proto3" json:"currency,omitempty"`
 	Unit          string                 `protobuf:"bytes,14,opt,name=unit,proto3" json:"unit,omitempty"`
+	Names         map[string]string      `protobuf:"bytes,15,rep,name=names,proto3" json:"names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 本人可见名称
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -215,6 +216,13 @@ func (x *MyEntryOffer) GetUnit() string {
 	return ""
 }
 
+func (x *MyEntryOffer) GetNames() map[string]string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
 // MyEntryView 当前本人可见内容及后续动作。
 type MyEntryView struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -232,6 +240,10 @@ type MyEntryView struct {
 	Values        map[string]string      `protobuf:"bytes,12,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Reasons       map[string]string      `protobuf:"bytes,13,rep,name=reasons,proto3" json:"reasons,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Confirm       map[string]int64       `protobuf:"bytes,14,rep,name=confirm,proto3" json:"confirm,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	Records       []*EntryPageRecord     `protobuf:"bytes,15,rep,name=records,proto3" json:"records,omitempty"`                                                                           // 本人公开办理记录
+	Handler       *string                `protobuf:"bytes,16,opt,name=handler,proto3,oneof" json:"handler,omitempty"`                                                                     // 当前经办人
+	Mode          *string                `protobuf:"bytes,17,opt,name=mode,proto3,oneof" json:"mode,omitempty"`                                                                           // 填写方
+	Cleared       map[string]string      `protobuf:"bytes,18,rep,name=cleared,proto3" json:"cleared,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 已清除日期
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -360,6 +372,34 @@ func (x *MyEntryView) GetReasons() map[string]string {
 func (x *MyEntryView) GetConfirm() map[string]int64 {
 	if x != nil {
 		return x.Confirm
+	}
+	return nil
+}
+
+func (x *MyEntryView) GetRecords() []*EntryPageRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *MyEntryView) GetHandler() string {
+	if x != nil && x.Handler != nil {
+		return *x.Handler
+	}
+	return ""
+}
+
+func (x *MyEntryView) GetMode() string {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return ""
+}
+
+func (x *MyEntryView) GetCleared() map[string]string {
+	if x != nil {
+		return x.Cleared
 	}
 	return nil
 }
@@ -950,9 +990,9 @@ var File_hcm_service_v1_personnel_self_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\n" +
-	"#hcm/service/v1/personnel_self.proto\x12\x0ehcm.service.v1\"+\n" +
+	"#hcm/service/v1/personnel_self.proto\x12\x0ehcm.service.v1\x1a#hcm/service/v1/personnel_page.proto\"+\n" +
 	"\x10MyEntryViewQuery\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\x03R\x06caseId\"\xa3\x03\n" +
+	"\acase_id\x18\x01 \x01(\x03R\x06caseId\"\x9c\x04\n" +
 	"\fMyEntryOffer\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12\x14\n" +
 	"\x05store\x18\x02 \x01(\x03R\x05store\x12\x1a\n" +
@@ -974,7 +1014,12 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\fno_probation\x18\v \x01(\bR\vnoProbation\x12\x16\n" +
 	"\x06amount\x18\f \x01(\tR\x06amount\x12\x1a\n" +
 	"\bcurrency\x18\r \x01(\tR\bcurrency\x12\x12\n" +
-	"\x04unit\x18\x0e \x01(\tR\x04unit\"\xb0\x05\n" +
+	"\x04unit\x18\x0e \x01(\tR\x04unit\x12=\n" +
+	"\x05names\x18\x0f \x03(\v2'.hcm.service.v1.MyEntryOffer.NamesEntryR\x05names\x1a8\n" +
+	"\n" +
+	"NamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\a\n" +
 	"\vMyEntryView\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x18\n" +
@@ -990,7 +1035,11 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\aallowed\x18\v \x03(\tR\aallowed\x12?\n" +
 	"\x06values\x18\f \x03(\v2'.hcm.service.v1.MyEntryView.ValuesEntryR\x06values\x12B\n" +
 	"\areasons\x18\r \x03(\v2(.hcm.service.v1.MyEntryView.ReasonsEntryR\areasons\x12B\n" +
-	"\aconfirm\x18\x0e \x03(\v2(.hcm.service.v1.MyEntryView.ConfirmEntryR\aconfirm\x1a9\n" +
+	"\aconfirm\x18\x0e \x03(\v2(.hcm.service.v1.MyEntryView.ConfirmEntryR\aconfirm\x129\n" +
+	"\arecords\x18\x0f \x03(\v2\x1f.hcm.service.v1.EntryPageRecordR\arecords\x12\x1d\n" +
+	"\ahandler\x18\x10 \x01(\tH\x00R\ahandler\x88\x01\x01\x12\x17\n" +
+	"\x04mode\x18\x11 \x01(\tH\x01R\x04mode\x88\x01\x01\x12B\n" +
+	"\acleared\x18\x12 \x03(\v2(.hcm.service.v1.MyEntryView.ClearedEntryR\acleared\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
@@ -999,7 +1048,13 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fConfirmEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xd5\x03\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a:\n" +
+	"\fClearedEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\n" +
+	"\n" +
+	"\b_handlerB\a\n" +
+	"\x05_mode\"\xd5\x03\n" +
 	"\rMyEntryChange\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -1077,7 +1132,7 @@ func file_hcm_service_v1_personnel_self_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_self_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_self_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_hcm_service_v1_personnel_self_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_hcm_service_v1_personnel_self_proto_goTypes = []any{
 	(*MyEntryViewQuery)(nil),   // 0: hcm.service.v1.MyEntryViewQuery
 	(*MyEntryOffer)(nil),       // 1: hcm.service.v1.MyEntryOffer
@@ -1088,24 +1143,30 @@ var file_hcm_service_v1_personnel_self_proto_goTypes = []any{
 	(*MyEntryUploadReply)(nil), // 6: hcm.service.v1.MyEntryUploadReply
 	(*MyEntryAnswer)(nil),      // 7: hcm.service.v1.MyEntryAnswer
 	(*MyEntryAnswerReply)(nil), // 8: hcm.service.v1.MyEntryAnswerReply
-	nil,                        // 9: hcm.service.v1.MyEntryView.ValuesEntry
-	nil,                        // 10: hcm.service.v1.MyEntryView.ReasonsEntry
-	nil,                        // 11: hcm.service.v1.MyEntryView.ConfirmEntry
-	nil,                        // 12: hcm.service.v1.MyEntryChange.ValuesEntry
-	nil,                        // 13: hcm.service.v1.MyEntryChange.ConfirmEntry
+	nil,                        // 9: hcm.service.v1.MyEntryOffer.NamesEntry
+	nil,                        // 10: hcm.service.v1.MyEntryView.ValuesEntry
+	nil,                        // 11: hcm.service.v1.MyEntryView.ReasonsEntry
+	nil,                        // 12: hcm.service.v1.MyEntryView.ConfirmEntry
+	nil,                        // 13: hcm.service.v1.MyEntryView.ClearedEntry
+	nil,                        // 14: hcm.service.v1.MyEntryChange.ValuesEntry
+	nil,                        // 15: hcm.service.v1.MyEntryChange.ConfirmEntry
+	(*EntryPageRecord)(nil),    // 16: hcm.service.v1.EntryPageRecord
 }
 var file_hcm_service_v1_personnel_self_proto_depIdxs = []int32{
-	1,  // 0: hcm.service.v1.MyEntryView.offer:type_name -> hcm.service.v1.MyEntryOffer
-	9,  // 1: hcm.service.v1.MyEntryView.values:type_name -> hcm.service.v1.MyEntryView.ValuesEntry
-	10, // 2: hcm.service.v1.MyEntryView.reasons:type_name -> hcm.service.v1.MyEntryView.ReasonsEntry
-	11, // 3: hcm.service.v1.MyEntryView.confirm:type_name -> hcm.service.v1.MyEntryView.ConfirmEntry
-	12, // 4: hcm.service.v1.MyEntryChange.values:type_name -> hcm.service.v1.MyEntryChange.ValuesEntry
-	13, // 5: hcm.service.v1.MyEntryChange.confirm:type_name -> hcm.service.v1.MyEntryChange.ConfirmEntry
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	9,  // 0: hcm.service.v1.MyEntryOffer.names:type_name -> hcm.service.v1.MyEntryOffer.NamesEntry
+	1,  // 1: hcm.service.v1.MyEntryView.offer:type_name -> hcm.service.v1.MyEntryOffer
+	10, // 2: hcm.service.v1.MyEntryView.values:type_name -> hcm.service.v1.MyEntryView.ValuesEntry
+	11, // 3: hcm.service.v1.MyEntryView.reasons:type_name -> hcm.service.v1.MyEntryView.ReasonsEntry
+	12, // 4: hcm.service.v1.MyEntryView.confirm:type_name -> hcm.service.v1.MyEntryView.ConfirmEntry
+	16, // 5: hcm.service.v1.MyEntryView.records:type_name -> hcm.service.v1.EntryPageRecord
+	13, // 6: hcm.service.v1.MyEntryView.cleared:type_name -> hcm.service.v1.MyEntryView.ClearedEntry
+	14, // 7: hcm.service.v1.MyEntryChange.values:type_name -> hcm.service.v1.MyEntryChange.ValuesEntry
+	15, // 8: hcm.service.v1.MyEntryChange.confirm:type_name -> hcm.service.v1.MyEntryChange.ConfirmEntry
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_self_proto_init() }
@@ -1113,13 +1174,15 @@ func file_hcm_service_v1_personnel_self_proto_init() {
 	if File_hcm_service_v1_personnel_self_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_page_proto_init()
+	file_hcm_service_v1_personnel_self_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_self_proto_rawDesc), len(file_hcm_service_v1_personnel_self_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
