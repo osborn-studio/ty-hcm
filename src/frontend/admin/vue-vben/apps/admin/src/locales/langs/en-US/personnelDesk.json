@@ -37,6 +37,7 @@
   "detail": "View request",
   "RETURN": "Return",
   "APPROVE": "Approve",
+  "DISPATCH": "Apply changes",
   "WITHDRAW": "Withdraw",
   "confirm": "{action} this request?",
   "returnTitle": "Return to the handler",

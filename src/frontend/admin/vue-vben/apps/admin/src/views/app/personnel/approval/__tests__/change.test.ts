@@ -8,7 +8,7 @@ import {
   revisionKeys,
 } from '../comparison';
 import { commands, storeChoices } from '../desk';
-import { panelFor, returnImpact } from '../registry';
+import { panelFor, receiptFound, returnImpact } from '../registry';
 
 // 接收读取限定四项，即使混入其他字段也不展示。
 it('确认接收只看姓名工号日期岗位', () => {
@@ -93,4 +93,24 @@ it('退回影响区分首次入职和其他单据', () => {
   for (const kind of ['ENTRY_DATE', 'MOVE', 'EXIT', 'RESOLUTION']) {
     expect(returnImpact({ kind })).toBe('returnImpact');
   }
+});
+
+// 同意只是核准，不代表合拆生效。
+it('执行结果不明须核对同一修订的实际生效状态', () => {
+  const row = {
+    caseId: '3',
+    revision: 1,
+    handled: true,
+    decision: '同意',
+    execution: 'READY',
+  };
+  expect(receiptFound(row, 'DISPATCH', [row])).toBe(false);
+  expect(
+    receiptFound(row, 'DISPATCH', [{ ...row, execution: 'APPLIED' }]),
+  ).toBe(true);
+  expect(
+    receiptFound(row, 'DISPATCH', [
+      { ...row, revision: 2, execution: 'APPLIED' },
+    ]),
+  ).toBe(false);
 });

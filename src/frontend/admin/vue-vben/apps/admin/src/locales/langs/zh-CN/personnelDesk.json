@@ -37,6 +37,7 @@
   "detail": "查看单据",
   "RETURN": "退回",
   "APPROVE": "同意",
+  "DISPATCH": "确认生效",
   "WITHDRAW": "撤回",
   "confirm": "确认{action}这张单据？",
   "returnTitle": "退回给经办人",

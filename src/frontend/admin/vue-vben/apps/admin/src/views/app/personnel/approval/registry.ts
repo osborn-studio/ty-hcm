@@ -203,6 +203,8 @@ export function receiptFound(row: Ticket, action: string, items: Ticket[]) {
   return items.some((item) => {
     if (item.caseId !== row.caseId || item.revision !== row.revision)
       return false;
+    // 执行结果未知时，只认同一原单同一修订已实际生效。
+    if (action === 'DISPATCH') return item.execution === 'APPLIED';
     if (action === 'WITHDRAW') return item.mine && item.state === 'WITHDRAWN';
     return (
       item.handled &&
