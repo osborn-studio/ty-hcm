@@ -189,6 +189,11 @@ it('有锁期依据才在原单登记受阻，不产生改期成功提示', asyn
   expect(model.result.value).toBeUndefined();
 });
 
+// 审批队列等待处理的改期已经确定提交，不能当作结果未知。
+it('改期等待审批时显示审批中', () => {
+  expect(phase('PENDING', true)).toBe('approving');
+});
+
 // 两阶段同名状态的含义不同。
 it('分别解释改期和入职的生效受阻状态', () => {
   expect(phase('APPLIED', true)).toBe('effective');

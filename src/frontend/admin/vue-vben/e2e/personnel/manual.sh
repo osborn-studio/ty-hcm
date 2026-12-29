@@ -9,6 +9,8 @@ label=local.ty-hcm.per-747285
 domain="gui/$(id -u)"
 export PER_RUN="$root" PER_ORIGIN="http://127.0.0.1:$PER_WEB_PORT"
 export PGHOST=127.0.0.1 PGUSER=per_browser TMPDIR="$root/tmp"
+# 固定人工样本，不沿用调用终端的独立试走开关。
+unset PER_MOVE_MATRIX PER_BRANCH_FIXTURE PER_EXIT_DELAY
 export PER_LIFECYCLE=1 PER_INTAKE_FIXTURE=1 PER_EXIT=1
 unset PGDATABASE PGSERVICE PGOPTIONS PGPASSWORD PLAT_DSN PLAT_TEST_DSN PER_PASSWORD
 

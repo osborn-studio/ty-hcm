@@ -3,6 +3,8 @@ package directory
 
 import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flowstore"
 )
 
@@ -44,11 +46,39 @@ func (t *entryExecution) availableEntry() []string {
 // readyOptions 预约未到期没有派发入口。取消意图不得重复登记。
 func (t *entryExecution) readyOptions() []string {
 	var options []string
-	if !t.Now.Before(t.current.DueAt) {
+	if t.entryDue() {
 		options = append(options, "DISPATCH")
 	}
 	if t.current.AttemptNo == 0 && t.current.IssueCode == "" {
 		options = append(options, "CANCEL")
 	}
 	return options
+}
+
+// attachEntryDays 一次装入本批入职原单的改期安排，子单仍展示其本次申请日。
+func (x *workSession) attachEntryDays(all []*approvalTicket) error {
+	var runs []*ent.HcmExecution
+	for _, t := range all {
+		if t.execution != nil && t.owners != nil && t.owners.docket.Kind == "ENTRY" {
+			runs = append(runs, t.execution)
+		}
+	}
+	days, err := data.EntryPlanDays(x.ctx, x.Tx.Client(), runs)
+	if err != nil {
+		return err
+	}
+	// 仅供读侧展示和到岗按钮使用，执行仍须在锁内核对指令和批准依据。
+	for _, t := range all {
+		t.entryPlanDay = days[t.row.ID]
+	}
+	return nil
+}
+
+// entryDue 改期后按账套当地的新日开放到岗，未改期仍按原冻结时刻。
+func (t *entryExecution) entryDue() bool {
+	if t.entryPlanDay == "" {
+		return !t.Now.Before(t.current.DueAt)
+	}
+	today, err := t.businessToday()
+	return err == nil && today >= t.entryPlanDay
 }

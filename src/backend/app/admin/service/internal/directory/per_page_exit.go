@@ -4,8 +4,10 @@ package directory
 import (
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"slices"
 	"strings"
+	"time"
 )
 
 // pageKinds 原安排与改动在同一读快照内装配。
@@ -68,10 +70,14 @@ func (p *pageTicket) exitProgress() {
 		r.BlockedReason = textPtr(valueOf(t.execution.IssueCode))
 	}
 	// 交接采用原登记和同一资料矩阵，未确认时不虚构跟进件。
+	p.linkedProgress()
+	if p.closedExit() {
+		r.Actions = []string{"VIEW"}
+		r.Situation = p.closedExitNotice()
+	}
 	if p.followupEntry() {
 		r.Actions = append(r.Actions, "FOLLOWUP")
 	}
-	p.linkedProgress()
 	if p.replaceExit && !p.linked && !p.facts.Unknown {
 		r.Actions = append(r.Actions, "EXIT_REPLACE")
 	}
@@ -110,9 +116,52 @@ func (t *approvalTicket) exitRelated() *api.ExitRelated {
 // followupEntry 批准后可按权核原清单，实际跟进件仅在离职确认后产生。
 func (p *pageTicket) followupEntry() bool {
 	t := p.t
-	if t.pool == nil || (p.row.Tab != "已离职" && p.row.Tab != "待离职") {
+	if t.pool == nil || (p.row.Tab != "已离职" && p.row.Tab != "待离职" && !p.closedExit()) {
 		return false
 	}
 	q := followupRequest(t.workSession, t, p.doc, false)
 	return permitsFollowupAction(t.workSession, t, q, t.pool.fields)
+}
+
+// usePageCut 只补历史会更新原截止日，实际恢复在职会关闭原指针。
+func (p *pageTicket) usePageCut(c *ent.HcmPerExitCurrent) {
+	p.cut = c
+	p.row.EffectiveOn = c.LastDay.Format(time.DateOnly)
+	if p.closedExit() {
+		p.facts.Stage = "CANCELLED"
+		return
+	}
+	// 更正资格的授权日期与提交入口一致。
+	if p.currentExit() {
+		p.t.useExitDate(c)
+	}
+}
+
+// currentExit 当前确认才允许继续更正及计算清除期限。
+func (p *pageTicket) currentExit() bool {
+	return p.cut != nil && p.cut.State == "CONFIRMED" && p.cut.ClosedAt == nil
+}
+
+// closedExit 撤销或恢复在职后原确认保留历史，交接权限继续单独判断。
+func (p *pageTicket) closedExit() bool {
+	return p.cut != nil && p.cut.State == "CONFIRMED" && p.cut.ClosedAt != nil
+}
+
+// closedExitNotice 历次更正可能共享根单，只采纳关闭本修订、本代截止的生效指令。
+func (p *pageTicket) closedExitNotice() string {
+	for _, t := range p.exitLinks {
+		l := t.body.ExitLink
+		if l == nil || l.Action != "RESTORE_EXIT" || l.Original != p.doc.CaseID || l.Source.RevisionID != p.cut.RevisionID || l.Source.CutoffEpoch != p.cut.CutoffEpoch {
+			continue
+		}
+		// 申请和退回都不改变已经生效的离职结果。
+		if t.execution == nil || t.execution.State != "APPLIED" {
+			continue
+		}
+		if l.Revoke {
+			return "离职已撤销，已恢复在职"
+		}
+		return "离职日期已延后到" + l.Last + "，请到新的待离职单办理"
+	}
+	return "原离职已失效"
 }

@@ -125,21 +125,22 @@ function changeOfMind(text: string) {
   );
 }
 
-// 终止将两项分行写入同一个原因字段，不透传其他草稿。
+// 终止审批和关单要求可打印的单行原因，保留输入框里的全部文字。
+function closingText(value: string) {
+  const line = value.replaceAll(/[\r\n\t]+/gu, ' ');
+  return /\p{Cc}/u.test(line) ? '' : line.trim();
+}
+
+// 终止将两项写入同一个原因字段，不透传其他草稿。
 export function reasonFor(action: string, reason = '', evidence = '') {
-  const fact = reason.trim();
-  const basis = evidence.trim();
-  if (!fact || fact.includes('\0')) return;
   // 重新分派只提交原因，改变主意的限制用于终止。
-  if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return fact;
-  if (
-    !basis ||
-    basis.includes('\0') ||
-    changeOfMind(fact) ||
-    changeOfMind(basis)
-  )
-    return;
-  return [fact, basis].join('\n');
+  if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') {
+    return reason.includes('\0') ? undefined : reason.trim() || undefined;
+  }
+  const fact = closingText(reason);
+  const basis = closingText(evidence);
+  if (!basis || !fact || changeOfMind(fact) || changeOfMind(basis)) return;
+  return [fact, basis].join('｜');
 }
 
 // 未提供到岗记录时不展示已完成的查验勾选。

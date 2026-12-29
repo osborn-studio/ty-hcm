@@ -28,15 +28,20 @@ async function input(page: Page, field: string, value: string) {
     });
 }
 
-// 本人资料和工资卡。
-async function profile(page: Page) {
-  await button(page, '去填写').click();
-  await input(page, 'name', '合成新同事');
+// 本人填写和经办代录使用同一组虚构资料。
+export async function enterProfile(page: Page, name: string) {
+  await input(page, 'name', name);
   await input(page, 'phone', '13900000079');
   await choose(page, 'identity.kind', '居民身份证');
   await input(page, 'identity.number', documentNumber());
   await input(page, 'bank.name', '合成银行');
   await input(page, 'bank.number', '000012345757');
+}
+
+// 本人资料和工资卡。
+async function profile(page: Page) {
+  await button(page, '去填写').click();
+  await enterProfile(page, '合成新同事');
   const saved = page.waitForResponse((r) => r.url().endsWith('/my-entry/save'));
   await button(page, '下一步：上传照片和材料').click();
   const response = await saved;
@@ -44,7 +49,7 @@ async function profile(page: Page) {
 }
 
 // 用纯色图形模拟两种不同材料，不使用设备文件。
-async function syntheticImage(page: Page, slot: string) {
+export async function syntheticImage(page: Page, slot: string) {
   return page.evaluate(
     (color) => {
       const canvas = document.createElement('canvas');
@@ -59,7 +64,7 @@ async function syntheticImage(page: Page, slot: string) {
 }
 
 // 以页面回执确认归单成功，不读取或打印原件。
-async function material(page: Page, slot: string) {
+export async function material(page: Page, slot: string) {
   const data = await syntheticImage(page, slot);
   const row = page.locator(`tr[data-entry="${slot}"]`);
   await row.locator('input[type=file]').setInputFiles({

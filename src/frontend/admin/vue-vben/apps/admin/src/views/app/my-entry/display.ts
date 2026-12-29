@@ -19,7 +19,9 @@ function pay(offer: Offer) {
 }
 
 // 只按公开字段顺序选取名称，不回退为内部编号。
-export function offerRows(offer: Offer = {}) {
+export function offerRows(offer?: null | Offer) {
+  // 已办结的旧单可能没有可读安排，仍可切换至待办的新单。
+  if (!offer) return [];
   const names = offer.names ?? {};
   const rows = {
     company: names.company,

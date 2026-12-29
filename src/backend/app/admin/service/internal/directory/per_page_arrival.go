@@ -155,7 +155,7 @@ func (v *ArrivalWork) arrivalReady(out *api.PersonnelArrivalDetailReply) {
 	if t.rescheduleArrivalPermit() {
 		out.Actions = append(out.Actions, "ACTUAL_DATE")
 	}
-	if !e.Now.Before(e.current.DueAt) {
+	if e.entryDue() {
 		out.Actions = append(out.Actions, "ARRIVED")
 	}
 }

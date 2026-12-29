@@ -33,7 +33,13 @@ func TestPersonnelBrowser(t *testing.T) {
 func browserSeed(t *testing.T, stages func(*testing.T, *formal0037)) *formal0037 {
 	x := browserSetup(t)
 	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
-	stages(t, x)
+	if !matrixEnabled() {
+		stages(t, x)
+	}
+	// 分支样本另行准备，保留普通样本的原始单号。
+	if branchEnabled() {
+		branchStages(t, x)
+	}
 	browserOffices(t, x)
 	// 只在第三组环境准备模板。
 	if intakeEnabled() {
@@ -48,7 +54,7 @@ func browserSeed(t *testing.T, stages func(*testing.T, *formal0037)) *formal0037
 func browserSetup(t *testing.T) *formal0037 {
 	limit := int64(30)
 	options := formalOptions0037{Extend: browserCatalog, Limit: &limit}
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		options.Entry = previousEntryDay(t)
 	}
 	x := startFormalWith0037(t, options)
@@ -58,10 +64,13 @@ func browserSetup(t *testing.T) *formal0037 {
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentStaff(t, x)
 	}
+	if branchEnabled() {
+		employmentSupervisor(t, x)
+	}
 	x.manager0037(t)
 	perDirect(t, x.fixture, x.account, "checkName")
 	// 第三组由办结上次入职的正式流程授予执行资格，办异动和离职时由员工准备流程授予。
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		browserFormer(t, x)
 	} else if os.Getenv("PER_LIFECYCLE") != "1" {
 		perDirect(t, x.fixture, x.maker.User.UserID, "execute")
@@ -91,6 +100,9 @@ func browserLabels(t *testing.T, x *formal0037) {
 		c := &catalogs[i]
 		if c.TenantID == 1 && c.BookID == strconv.FormatInt(x.book.ID, 10) {
 			c.PayGroups = []scopecatalog.Label{{ID: "pay2", Name: "合成月薪组"}}
+			if matrixEnabled() {
+				c.PayGroups = append(c.PayGroups, scopecatalog.Label{ID: "pay3", Name: "合成兼职组"}, scopecatalog.Label{ID: "pay4", Name: "二店月薪组"})
+			}
 			c.Worksites = []scopecatalog.Label{{ID: "S1", Name: "一店"}, {ID: "S2", Name: "二店"}}
 		}
 	}
@@ -104,8 +116,8 @@ func browserLabels(t *testing.T, x *formal0037) {
 // browserCatalog 每种权限仍需分别核准。
 func browserCatalog(rows []object) []object {
 	// 复用已核准的离职和导入授权。
-	if intakeEnabled() {
-		// 常驻环境由异动样本提供离职权限，避免重复注册。
+	if intakeEnabled() || branchEnabled() {
+		// 异动组的离职动作随 employmentCatalog 登记，不能重复添加。
 		if os.Getenv("PER_LIFECYCLE") != "1" {
 			rows = formalExitCatalog52(rows)
 		}
@@ -133,11 +145,18 @@ func browserOffices(t *testing.T, x *formal0037) {
 	a.grant7(t, other, "secondment_receive", "b")
 	a.grant7(t, x.reader, "handle", "b")
 	profileRule26(t, x)
+	if matrixEnabled() {
+		matrixDirectory(t, a, other)
+	}
 }
 
 // browserAccounts 使用随机初始口令替换这次隔离库中指定的合成账号口令。
 func browserAccounts(t *testing.T, x *formal0037) {
 	for _, action := range []string{"handle", "export", "export_download", "note", "phone_edit", "card_edit"} {
+		// 延后组需要核对第三天的名册，由离职分组按完整业务期单独授权。
+		if action == "handle" && exitDelayEnabled() {
+			continue
+		}
 		perDirect(t, x.fixture, x.maker.User.UserID, action)
 	}
 	second := reviewAgent28(t, x, "second", "handle", "card_check", "verify")
@@ -148,7 +167,7 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	}
 	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
 	// 处置人与发起、审批人分离。
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		users = append(users, "reviewer_resolver")
 	}
 	// 人工环境另设独立的到岗办理人。
@@ -197,6 +216,10 @@ func browserActivate(t *testing.T, x *formal0037, login string) {
 func browserStages(t *testing.T, x *formal0037) {
 	for n, name := range []string{"合成填报员", "合成核验员", "合成审批员", "合成报到员"} {
 		e := browserIssue(t, x, name, n+10)
+		// 本人填报提前返回之前也要保存分支原单。
+		if branchEnabled() {
+			branchCase(t, n, &e)
+		}
 		if n == 0 {
 			ensure(t, os.WriteFile(filepath.Join(os.Getenv("PER_RUN"), "applicant"), []byte(e.login), 0600))
 			continue
@@ -276,6 +299,9 @@ func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	}
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentClock(t, x, root)
+	}
+	if branchEnabled() {
+		branchCommand(t, x, root)
 	}
 	target := filepath.Join(root, "activate")
 	if _, err := os.Stat(target); os.IsNotExist(err) {

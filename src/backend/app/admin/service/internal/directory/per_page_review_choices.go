@@ -130,7 +130,7 @@ func (g *reviewSet) plan(w Workflow) (*reviewPlan, error) {
 
 // namePlan 原池仍有效时拒绝再次派发，最新同名组按整组覆盖重算。
 func (p *reviewPlan) namePlan() error {
-	tickets, err := p.workSession.nameTickets(p.record.ID)
+	tickets, err := p.nameTickets(p.record.ID)
 	if err != nil {
 		return err
 	}

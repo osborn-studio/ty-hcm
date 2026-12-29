@@ -172,7 +172,10 @@ watch(() => props.scope, load, { deep: true, immediate: true });
         :message="$t('personnelFields.historyFailed')"
         @retry="load"
       >
+        <!-- 与设置区同屏时缩小内边距，短权限值和表头保持完整。 -->
         <a-table
+          size="small"
+          class="permission-history"
           :columns="columns"
           :data-source="rows"
           :pagination="{
@@ -220,3 +223,12 @@ watch(() => props.scope, load, { deep: true, immediate: true });
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 保持表头和原、新权限横排，原因等长文本可换行。 */
+.permission-history :deep(th),
+.permission-history :deep(td:nth-child(6)),
+.permission-history :deep(td:nth-child(7)) {
+  white-space: nowrap;
+}
+</style>

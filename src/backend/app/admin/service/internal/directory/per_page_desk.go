@@ -161,7 +161,7 @@ func (p *pageTicket) deskOpinion() {
 func (p *pageTicket) blockedReason() {
 	i := p.item
 	resolve := canResolveDesk(i)
-	if !resolve && !(i.Mine && p.ownerBlocked()) {
+	if !resolve && (!i.Mine || !p.ownerBlocked()) {
 		return
 	}
 	step, since := p.blockedStep()

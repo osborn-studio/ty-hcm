@@ -46,3 +46,8 @@ it('中文和英文文案键一致，材料容量按 MiB，正文不出现原文
   for (const dict of [zh.default, en.default])
     expect(dict.format).toContain('20 MiB');
 });
+
+// 返聘登录先打开已办结的旧单，接口明确返回空安排。
+it('已办结入职单的空安排不生成展示行', () => {
+  expect(offerRows(null)).toEqual([]);
+});

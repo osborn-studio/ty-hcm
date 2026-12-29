@@ -36,7 +36,7 @@ import {
 import { deskPage, deskQuery, deskTime, readDesk, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
-import { columnsFor, panels, registration } from './registry';
+import { columnsFor, panels, registration, specificMatter } from './registry';
 
 const props = defineProps<{ tab: Tab }>();
 const active = ref<Tab>(props.tab); // 当前菜单内的页签
@@ -311,8 +311,11 @@ function resume(row: Ticket, action: string) {
       </template>
       <!-- 事项、审批进度和处理意见按菜单分列。 -->
       <template #title="{ row }">
+        <a-tag v-if="specificMatter(row)" color="blue">
+          {{ t(specificMatter(row) ?? '') }}
+        </a-tag>
         <PersonnelTag
-          v-if="registration(row)"
+          v-else-if="registration(row)"
           group="matter"
           :value="registration(row)?.key"
         />
@@ -327,7 +330,8 @@ function resume(row: Ticket, action: string) {
       <template #progress="{ row }">
         <PersonnelTag
           :value="
-            registration(row)?.key === 'MOVE' && row.state === 'RETURNED'
+            registration(row)?.route === 'PersonnelMove' &&
+            row.state === 'RETURNED'
               ? 'SUBMIT'
               : row.progress
           "

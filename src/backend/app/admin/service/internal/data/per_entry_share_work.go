@@ -107,27 +107,41 @@ func (f FormContent) confirmedKeys(r *ent.HcmPerProfile, keys []string) bool {
 	return true
 }
 
-// ShareWork 只在已完成核准的新工作上从实际办理时刻授予使用权，不补开历史时段。
-func (a *IssuedProfile) ShareWork(ctx context.Context, tx *ent.Tx, w FirstWork) error {
+// existingWork 仍有其他工作时只增加共用用途，否则采用独立核准的复聘资料。
+func (a *IssuedProfile) existingWork(ctx context.Context, tx *ent.Tx, plan ProfileAdoption, employment int64) ([]*ent.HcmPerProfile, error) {
 	d := a.reader.form.row
-	if !viewID(d.PersonID, w.Person) || w.Employment <= 0 || w.Command <= 0 || w.At.IsZero() {
-		return roles.ErrConflict
+	if !viewID(d.PersonID, plan.Person) || employment <= 0 || plan.Command <= 0 || plan.At.IsZero() {
+		return nil, roles.ErrConflict
 	}
-	q := ProfileWorkQuery{Tenant: d.TenantID, Person: w.Person, At: w.At}
-	jobs, err := LockProfileWorks(ctx, tx, q)
-	if err != nil {
-		return err
-	}
-	// 原员工办第二份工作不能沿用已经离职的旧凭据。
-	if len(jobs) == 1 {
-		return a.reader.form.Content.independentValues()
-	}
-	for _, j := range jobs {
-		if j.Work == w.Employment && j.Company == d.CompanyKey && j.Book == d.BookID {
-			return q.authorizeWork(ctx, tx, j, a.reader.form.Content)
+	q := ProfileWorkQuery{Tenant: plan.Tenant, Person: plan.Person, At: plan.At}
+	// 仅本次核定的雇主及账套可以采用资料。
+	for _, j := range plan.Uses {
+		if j.Work != employment || j.Company != d.CompanyKey || j.Book != d.BookID {
+			continue
 		}
+		if len(plan.Uses) == 1 {
+			return a.rehireFields(ctx, tx, plan, q)
+		}
+		return nil, q.authorizeWork(ctx, tx, j, a.reader.form.Content)
 	}
-	return roles.ErrConflict
+	return nil, roles.ErrConflict
+}
+
+// rehireFields 旧档只用于核对前一版，不能沿用离职前的原文和授权。
+func (a *IssuedProfile) rehireFields(ctx context.Context, tx *ent.Tx, plan ProfileAdoption, q ProfileWorkQuery) ([]*ent.HcmPerProfile, error) {
+	if err := a.reader.form.Content.independentValues(); err != nil {
+		return nil, err
+	}
+	rows, err := q.currentProfiles(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	// 仅传递锁内查得的现行版，缺项按首次采用处理。
+	prior := make(map[string]*ent.HcmPerProfile, len(rows))
+	for _, r := range rows {
+		prior[r.FieldCode] = r
+	}
+	return a.installFields(ctx, tx, plan, prior)
 }
 
 // authorizeWork 各公司合法期间分开保留，所有字段在同一次生效里批量建立各自用途。

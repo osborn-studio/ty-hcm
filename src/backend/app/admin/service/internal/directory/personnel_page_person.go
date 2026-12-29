@@ -18,8 +18,15 @@ func (d pageDetail) personal() error {
 	if !d.isCurrent() {
 		return d.retentionDates()
 	}
-	if err := d.currentPhone(); err != nil {
-		return err
+	return d.currentDetails()
+}
+
+// currentIdentity 证件号和种类各自核权，共用同一份工作用途。
+func (d pageDetail) currentIdentity() error {
+	if d.readable("identity.number") {
+		if err := d.detailNumber(d.item, d.job); err != nil {
+			return err
+		}
 	}
 	// 证件种类取本人的有效核准标识。
 	if d.readable("identity.kind") && d.item.Fields["identity.missing"] == "" {
