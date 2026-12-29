@@ -219,6 +219,10 @@ onBeforeUnmount(() => reader.clear());
           v-if="row.noteVersion !== undefined"
           :row="row"
           :read="read"
+          @refresh="
+            changed = true;
+            retry();
+          "
         />
       </div>
     </PersonnelState>

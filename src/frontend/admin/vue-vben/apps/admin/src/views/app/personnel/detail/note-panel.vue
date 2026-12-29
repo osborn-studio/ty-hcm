@@ -26,10 +26,12 @@ const props = defineProps<{
   target?: Save['target']; // 服务端核准的保存定位
   read: () => Promise<DailyRow>; // 原公司最新资料
 }>();
+const emit = defineEmits<{ refresh: [] }>();
 const { roster } = usePersonnel();
 const t = (key: string) => $t('personnelDetail.' + key); // 备注词典
 const editing = ref(false); // 编辑模式
 const busy = ref(false); // 保存与回查共用锁
+const stale = ref(false); // 原名册也已变动时提示重新选择
 const conflict = ref(false); // 最新版本未读到，禁止重发旧版本
 const unknown = ref(false); // 请求是否失去响应
 const editor = noteEditor(props.row); // 草稿
@@ -62,6 +64,10 @@ async function compare() {
     conflict.value = false;
     saved.value = current.note ?? '';
   } catch (error) {
+    if (personnelFailure(error) === 409) {
+      stale.value = true;
+      return;
+    }
     const message = personnelMessage(error);
     if (message) notification.error({ message });
   } finally {
@@ -128,6 +134,9 @@ async function save(confirm = false) {
       </a-space>
     </template>
     <template v-else>
+      <p v-if="stale" role="alert" class="text-destructive mb-2">
+        {{ t('changed') }}
+      </p>
       <a-textarea
         v-model:value="editor.draft"
         :aria-label="t('note')"
@@ -139,9 +148,15 @@ async function save(confirm = false) {
           >{{ editor.length }} / 500
           {{ editor.length > 500 ? t('limit') : '' }}</span
         >
-        <a-button v-if="unknown || conflict" :loading="busy" @click="save()">{{
-          t('check')
+        <a-button v-if="stale" @click="emit('refresh')">{{
+          $t('personnel.search')
         }}</a-button>
+        <a-button
+          v-else-if="unknown || conflict"
+          :loading="busy"
+          @click="save()"
+          >{{ t('check') }}</a-button
+        >
         <a-space v-else>
           <a-button :disabled="busy" @click="cancel">{{
             t('cancel')

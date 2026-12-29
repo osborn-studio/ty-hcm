@@ -77,3 +77,17 @@ it('冲突后读取失败保留输入，再次核对只发读请求', async () =
   expect(write).toHaveBeenCalledOnce();
   app.unmount();
 });
+
+// 名册本身也冲突时不能在旧公司的定位上改写，保留输入供核对。
+it('备注冲突又遇名单变化时说明需重选员工，原文不丢', async () => {
+  const read = vi.fn().mockRejectedValueOnce({ code: 409 });
+  write.mockRejectedValueOnce({ code: 409 });
+  const { app, host } = mount(read);
+  await edit(host);
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelDetail.changed'),
+  );
+  expect(host.querySelector('textarea')?.value).toBe('我的备注');
+  expect(host.textContent).not.toContain('personnelDetail.save');
+  app.unmount();
+});
