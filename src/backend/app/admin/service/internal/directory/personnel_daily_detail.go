@@ -7,14 +7,15 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	doc "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	job "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// unregisteredTransfer 旧版跨公司调入可能整份工作从未登记共用资料用途。
-func (d pageDetail) unregisteredTransfer() (bool, error) {
+// unregisteredWork 旧版跨公司调入或重新入职可能整份工作从未登记资料用途。
+func (d pageDetail) unregisteredWork() (bool, error) {
 	j := d.job
 	// 曾经登记过的工作仍走逐项核验，不能把撤权、过期或损坏当成旧版漏登。
 	found, err := d.Tx.HcmPerRetention.Query().Where(use.TenantID(j.TenantID), use.EmploymentID(j.ID), use.ProfileIDNotNil()).Exist(d.ctx)
@@ -23,13 +24,24 @@ func (d pageDetail) unregisteredTransfer() (bool, error) {
 	}
 	// 只核实同人、同次修订、同日交割，不读取原公司的资料或用途。
 	ref := fmt.Sprintf("PER-TRANSFER-%d", j.RevisionID)
-	return d.Tx.HcmPerEmployment.Query().Where(job.TenantID(j.TenantID), job.PersonID(j.PersonID),
-		job.EmployerKeyNEQ(j.EmployerKey), job.ValidUntil(j.ValidFrom), job.ExitRef(ref)).Exist(d.ctx)
+	prior := d.Tx.HcmPerEmployment.Query().Where(job.TenantID(j.TenantID), job.PersonID(j.PersonID), job.IDNEQ(j.ID))
+	moved, err := prior.Clone().Where(job.EmployerKeyNEQ(j.EmployerKey), job.ValidUntil(j.ValidFrom), job.ExitRef(ref)).Exist(d.ctx)
+	if err != nil || moved {
+		return moved, err
+	}
+	// 重新入职须同时有已结束的原工作和已生效的本人新入职单。
+	ended, err := prior.Where(job.ValidUntilLTE(j.ValidFrom), job.ExitRefNotNil()).Exist(d.ctx)
+	if err != nil || !ended {
+		return false, err
+	}
+	return d.Tx.HcmPerDocket.Query().Where(doc.TenantID(j.TenantID), doc.BookID(j.OriginBookID), doc.CompanyKey(j.EmployerKey),
+		doc.PersonID(j.PersonID), doc.RevisionID(j.RevisionID), doc.Kind("ENTRY"), doc.Stage("APPLIED")).Exist(d.ctx)
 }
 
 // currentDetails 已确认当日在职后，逐项按选中的工作核验资料。
 func (d pageDetail) currentDetails() error {
-	gap, err := d.unregisteredTransfer()
+	// 无本工作用途时不借用原工作资料，也不把未获授权显示为缺件。
+	gap, err := d.unregisteredWork()
 	if err != nil || gap {
 		return err
 	}
@@ -38,7 +50,7 @@ func (d pageDetail) currentDetails() error {
 			return err
 		}
 	}
-	// 无本工作用途时不借用原公司资料，也不把未获授权显示为缺件。
+	// 只查本工作已获权的卡片字段。
 	if err := d.detailBank(d.item, d.job, d.row.bankFields(d.row.Work.Root, d.matrix)); err != nil {
 		return err
 	}
