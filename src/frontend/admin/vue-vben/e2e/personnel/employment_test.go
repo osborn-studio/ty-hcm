@@ -1,11 +1,14 @@
-// 图 22～48 第二组可选环境。只通过正式授权、发布、名单提交与独立核对准备在职样本。
+// 图 22～48 第二组可选环境。只通过正式授权、发布、入职提交与独立核对准备在职样本。
 package server_test
 
 import (
-	"fmt"
-	"strings"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
 // employmentCatalog 交接写权与原经办授权放在同一项目中。
@@ -26,8 +29,6 @@ func employmentSetup(t *testing.T, x *formal0037, second *fixture) {
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day, officer: second}
 	employmentGrants(t, a)
-	employmentTemplate(t, x)
-	employmentStaff(t, a)
 }
 
 // employmentGrants 经办、接收、终审和生效分别使用独立人员。
@@ -51,45 +52,60 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 	a.publishExitRule52(t, "co1")
 }
 
-// employmentStaff 两份同卡不同公司档案，异动与离职分别保留独立员工。
-func employmentStaff(t *testing.T, a *formalMove7) {
-	a.grant7(t, a.reader, "enroll_submit", "b")
-	a.grant7(t, a.checker, "enroll_check", "b")
-	scope := a.transfer7()
-	scope.userID, scope.day = a.maker.User.UserID, a.entry
-	pairGrant29(t, scope, "b")
-	for index, name := range []string{"合成归档甲", "合成归档乙", "合成异动员", "合成离职员"} {
-		row := openingNameRow60(name, fmt.Sprintf("%04d", index+21), fmt.Sprintf("%06d", index+21))
-		row[1] = fmt.Sprintf("138000000%02d", index+21)
-		// 第二份工作归属另一家雇主及其核准的门店。
-		if index == 1 {
-			row[5], row[6], row[7], row[8], row[10] = "co2", "4002", "4002", "post2", "pay3"
-		}
-		employmentEnroll(t, a.formal0037, row)
-	}
+// employmentStaff 独立走完送审、核验报到和生效，双方各自有原始入职修订。
+func employmentStaff(t *testing.T, x *formal0037) {
+	employmentSupervisor(t, x)
+	x.employ0037(t, formalApplicant0037{Name: "合成归档甲", Card: "000012345678"})
+	x.employ0037(t, formalApplicant0037{Name: "合成归档乙", Company: "co2", Card: "000012345678"})
+	x.employ0037(t, formalApplicant0037{Name: "合成异动员"})
+	x.employ0037(t, formalApplicant0037{Name: "合成离职员"})
 }
 
-// employmentEnroll 每次只处理一人。预检失败只记录定位，不回显原表。
-func employmentEnroll(t *testing.T, x *formal0037, row []string) {
-	q := openingRequest60("rule-HISTORY", openingNameContent60(t, row))
-	if row[5] == "co2" {
-		q["templateKey"] = "rule-HISTORY-co2"
+// employmentOffice 两家公司都在一店任职，二店作为临时接收门店。
+func employmentOffice(t *testing.T, x *formal0037) *formalMove7 {
+	if os.Getenv("PER_LIFECYCLE") != "1" {
+		return openingOtherShop(t, x, "co2")
 	}
-	reply := x.reader.call(t, openingPath60+"preview", q, 200)
-	if reply["state"] != "ELIGIBLE" {
-		t.Fatalf("名单预检失败 %s %v", row[0], reply["state"])
-	}
-	q["snapshot"] = reply["snapshot"]
-	sent := x.reader.call(t, openingPath60+"submit", q, 200)
-	check := openingCheck60(sent)
-	check["objectId"] = q["objectId"]
-	if x.checker.call(t, openingPath60+"review", check, 200)["state"] != "APPLIED" {
-		t.Fatal("在职样本未生效")
-	}
+	day, err := time.Parse(time.DateOnly, x.day)
+	ensure(t, err)
+	a := &formalMove7{formal0037: x, entry: day}
+	employmentStore(t, x)
+	return a
 }
 
-// employmentTemplate 给第二家雇主单独核准名单模板，首行所属公司必须与模板一致。
-func employmentTemplate(t *testing.T, x *formal0037) {
-	spec := object{"columns": openingHeader60(t), "checkVersion": 1, "signature": strings.Repeat("a", 64)}
-	x.secondPolicy0037(t, "TEMPLATE", "HISTORY", spec)
+// employmentClock 仅在独立测试进程推进公司日历，不改变系统时间。
+func employmentClock(t *testing.T, x *formal0037, root string) {
+	marker := filepath.Join(root, "next-day")
+	if _, err := os.Stat(marker); err != nil {
+		return
+	}
+	day, err := time.Parse(time.DateOnly, x.day)
+	ensure(t, err)
+	a := &formalMove7{formal0037: x, entry: day}
+	a.nextDayStart7(t)
+	ensure(t, os.Rename(marker, filepath.Join(root, "advanced")))
+}
+
+// employmentStore 乙公司在一店已用第二岗位，二店必须采用独立的第三岗位。
+func employmentStore(t *testing.T, x *formal0037) {
+	db, ctx := x.db.Client, viewer.NewSystemViewerContext(t.Context())
+	parent := db.OrgUnit.Query().Where(orgunit.Code("A")).OnlyIDX(ctx)
+	db.OrgUnit.Create().SetID(4002).SetTenantID(1).SetParentID(parent).SetCode("S2").SetName("二店").SetType("DIVISION").ExecX(ctx)
+	db.Position.Create().SetTenantID(1).SetOrgUnitID(4002).SetCode("post3").SetName("接收岗位").SetStatus("ON").ExecX(ctx)
+	// 门店在本账套有效，两个公司的现有雇佣关系保持不变。
+	day, start := entryOriginDay(t, x.book.TimeZone)
+	db.HcmOrgVersion.Create().SetTenantID(1).SetOrgID(4002).SetParentID(int64(parent)).SetKind("STORE").SetName("二店").SetCode("S2").SetStatus("ON").
+		SetApprovalID("org-S2").SetEvidence("组织版本核准").SetActorID(1).SetValidFrom(day).SetEffectiveAt(start).SetAppliedAt(start).ExecX(ctx)
+	db.HcmBookOrg.Create().SetTenantID(1).SetBookID(x.book.ID).SetOrgID(4002).SetPurpose("PRIMARY").SetBusiness("HR").SetValidFrom(start).SetEvidence("批准范围").ExecX(ctx)
+}
+
+// employmentSupervisor 甲乙公司共用一位上级，正式补录第二家公司任职及工号。
+func employmentSupervisor(t *testing.T, x *formal0037) {
+	x.secondCompany0037(t)
+	x.manager0037(t)
+	x.secondPolicy0037(t, "APPROVAL", "ENABLE", object{"employerKey": "co2", "enabledFrom": x.day})
+	current := openingRow60(openingSpec60{"0008", "co1", "post1", "6800.00", "2020-01-02"})
+	other := openingRow60(openingSpec60{"0009", "co2", "post2", "4275.00", "2022-06-15"})
+	sent := submitSupplement60(t, x, supplementFile60(t, current, other))
+	reviewSupplement60(t, x, sent)
 }

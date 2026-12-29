@@ -27,9 +27,14 @@ func TestPersonnelBrowser(t *testing.T) {
 	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT", "NOTE", "FIELD_REASON")
 	e2eService(t, x)
 	x.store = x.platform.Materials(1)
+	if os.Getenv("PER_LIFECYCLE") == "1" {
+		employmentStaff(t, x)
+	}
 	x.manager0037(t)
 	perDirect(t, x.fixture, x.account, "checkName")
-	perDirect(t, x.fixture, x.maker.User.UserID, "execute")
+	if os.Getenv("PER_LIFECYCLE") != "1" {
+		perDirect(t, x.fixture, x.maker.User.UserID, "execute")
+	}
 	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
 	browserStages(t, x)
 	browserOffices(t, x)
@@ -50,7 +55,7 @@ func browserCatalog(rows []object) []object {
 // browserOffices 两家合成雇主及门店使用各自核准的组织、岗位和名额。
 func browserOffices(t *testing.T, x *formal0037) {
 	pairOffice29(t, x)
-	a := openingOtherShop(t, x, "co2")
+	a := employmentOffice(t, x)
 	db, ctx := x.db.Client, x.ctx
 	db.HcmOrgVersion.Update().Where(org.OrgID(4051)).SetName("合成甲公司").ExecX(ctx)
 	db.HcmOrgVersion.Update().Where(org.OrgID(4052)).SetName("合成乙公司").ExecX(ctx)
@@ -174,10 +179,13 @@ func browserWait(t *testing.T, x *formal0037, root string, done <-chan error) {
 	}
 }
 
-// browserCommand 控制文件只支持停止和本次主线账号的激活，无外部管理路由。
+// browserCommand 控制文件只支持停止、推进业务日和本次主线账号的激活，无外部管理路由。
 func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	if _, err := os.Stat(filepath.Join(root, "stop")); err == nil {
 		return true
+	}
+	if os.Getenv("PER_LIFECYCLE") == "1" {
+		employmentClock(t, x, root)
 	}
 	target := filepath.Join(root, "activate")
 	if _, err := os.Stat(target); os.IsNotExist(err) {
