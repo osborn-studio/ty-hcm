@@ -56,6 +56,7 @@ func (p *openingPage) filterAreas(items map[int64]*openingItem, denied map[int64
 	if err != nil {
 		return err
 	}
+	// 先批量核实各账套当前授权，再逐人排除未覆盖的门店。
 	books, err := p.pageBooks(active)
 	if err != nil {
 		return err
