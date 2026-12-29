@@ -1,0 +1,79 @@
+/* 入职单与工作台复用主题色，卡片和办理区间距按线稿。 */
+.my-entry {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding-bottom:20px;
+}
+.my-entry > :is(header,footer),.my-entry .paper {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:12px;
+  padding:14px 20px;
+  background:hsl(var(--card));
+  border-radius:6px;
+}
+/* 所有资料保留完整文字与原始换行。 */
+.my-entry h2,.my-entry h3,.my-entry dl,.my-entry dd {
+  margin:0;
+}
+.my-entry h2 {
+  font-size:18px;
+  font-weight:600;
+}
+.my-entry h3 {
+  font-size:15px;
+  font-weight:600;
+}
+.my-entry > footer {
+  padding:4px 0;
+  background:none;
+}
+/* 待办和后续说明按表格行对齐。 */
+.my-entry .tasks {
+  width:100%;
+  text-align:left;
+}
+.my-entry .tasks :is(th,td) {
+  padding:10px 8px;
+  border-bottom:1px solid hsl(var(--border));
+}
+.my-entry .tasks th {
+  background:hsl(var(--muted));
+}
+.my-entry .tasks td:first-child {
+  width:20%;
+}
+.my-entry .tasks td:nth-child(2) {
+  width:40%;
+}
+.my-entry .tasks td:last-child {
+  white-space:nowrap;
+}
+/* 只读安排和按项确认使用相同字段顺序。 */
+.my-entry .offer {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));
+  gap:24px;
+}
+.my-entry .offer div {
+  display:grid;
+  grid-template-columns:minmax(100px,32%) 1fr;
+  gap:8px;
+}
+.my-entry .offer dt {
+  text-align:right;
+  font-weight:600;
+}
+.my-entry .offer dd {
+  overflow-wrap:anywhere;
+}
+/* 通过缺项列表跳转后保留顶部上下文。 */
+.my-entry [data-entry] {
+  scroll-margin-top:120px;
+}
+.my-entry [data-entry]:focus-within {
+  border-radius:4px;
+  outline-offset:4px;
+}

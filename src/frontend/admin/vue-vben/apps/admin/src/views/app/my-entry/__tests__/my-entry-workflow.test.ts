@@ -1,0 +1,144 @@
+// 本人只读、保存、确认、冲突与查证使用虚构单据。
+import {expect,it,vi} from 'vitest';
+
+import {useMyEntry} from '../workflow';
+
+vi.mock('@vben/locales',()=>({$t:(key:string)=>key}));
+const self=vi.hoisted(()=>({
+ ListMyEntries:vi.fn(),ReadMyEntryStatus:vi.fn(), ReadMyEntry:vi.fn(),
+ SaveMyEntry:vi.fn(), DeclareMyEntry:vi.fn(), AnswerMyEntry:vi.fn(),UploadMyEntryPhoto:vi.fn()
+}));
+// 保留公共幂等、掩码和失权清场实现。
+vi.mock('#/api',async()=>({
+ ...await import('../../../../api/composables/personnel-command'),
+ ...await import('../../../../api/composables/personnel'),
+ ...await import('../../../../stores/personnel'),
+ usePersonnel:()=>({self}),personnelPaging:()=>({page:1,pageSize:20})
+}));
+
+const current={caseId:'9007199254740997',revision:'03',version:'0002',epoch:'08',mode:'SELF',stage:'FILL',
+ actions:['SAVE','SUBMIT'],allowed:['name'],values:{name:'合成人员',phone:'000'}};
+
+// 按本人列表回读，不通过路由直接打开输入的单号。
+async function open(view:object=current){
+ vi.clearAllMocks();
+ self.ListMyEntries.mockResolvedValue({items:[{caseId:current.caseId}],total:'1'});
+ self.ReadMyEntryStatus.mockResolvedValue({caseId:current.caseId,accessState:'ACTIVE'});
+ self.ReadMyEntry.mockResolvedValue(view);
+ const page=useMyEntry();
+ await page.load();
+ return page;
+}
+
+it('不在本人列表的地址和服务端拒绝统一清空，不泄露存在与否',async()=>{
+ const page=await open();
+ await page.load('12345');
+ expect(self.ReadMyEntry).toHaveBeenCalledTimes(1);
+ expect(page.view.value).toBeUndefined();
+ const message=page.failure.value;
+ self.ReadMyEntry.mockRejectedValueOnce({code:404});
+ await page.load(current.caseId);
+ expect(page.failure.value).toBe(message);
+ expect(message).toBeTruthy();
+});
+
+// 保存过的内容以再次打开的响应为准。
+it('未保存离开先提示，保存只送开放字段，切代录只读，切回后能续填',async()=>{
+ const page=await open();
+ page.change('name','新姓名');
+ page.change('phone','999');
+ expect(page.dirty.value).toBe(true);
+ self.SaveMyEntry.mockResolvedValue({version:'03'});
+ const saved={...current,version:'03',values:{name:'新姓名',phone:'000'}};
+ self.ReadMyEntry.mockResolvedValue({...saved,mode:'PROXY',actions:[],allowed:[]});
+ await page.save();
+ expect(self.SaveMyEntry).toHaveBeenCalledWith(expect.objectContaining({mask:['name'],values:{name:'新姓名'},version:'0002'}));
+ expect(page.dirty.value).toBe(false);
+ page.change('name','不能写入');
+ expect(page.data.value.values.name).toBe('新姓名');
+ self.ReadMyEntry.mockResolvedValue(saved);
+ await page.load();
+ expect(page.data.value.values.name).toBe('新姓名');
+});
+
+it('声明及逐项确认缺一不可，按文本原样提交版本',async()=>{
+ const confirm={'bank.number':'9007199254740995',arrangement:'001'};
+ const page=await open({...current,confirm,actions:['SUPPLEMENT'],allowed:[],stage:'SUPPLEMENT'});
+ await page.declare();
+ expect(self.DeclareMyEntry).not.toHaveBeenCalled();
+ page.truth.value=true;
+ page.checked.value=['bank.number'];
+ await page.declare();
+ expect(self.DeclareMyEntry).not.toHaveBeenCalled();
+ page.checked.value.push('arrangement');
+ self.DeclareMyEntry.mockResolvedValue({version:'03'});
+ await page.declare();
+ expect(self.DeclareMyEntry).toHaveBeenCalledWith(expect.objectContaining({truth:true,confirm,epoch:'08'}));
+});
+
+// 查证前禁止转为提交动作或重复保存。
+it('保存中断保留草稿，只回查原单，版本冲突先看最新内容',async()=>{
+ const page=await open();
+ page.change('name','待核实');
+ self.SaveMyEntry.mockRejectedValueOnce(new Error('网络中断'));
+ await page.save();
+ expect(page.dirty.value).toBe(true);
+ expect(page.pending.value).toBe(true);
+ await page.save();
+ expect(self.SaveMyEntry).toHaveBeenCalledTimes(1);
+ self.ReadMyEntry.mockResolvedValue({...current,version:'04',values:{name:'另一个值'}});
+ await page.lookup();
+ expect(page.conflict.value).toEqual([{key:'name',before:'另一个值',after:'待核实'}]);
+ expect(page.data.value.values.name).toBe('待核实');
+});
+
+it('已知失败原号重试，409 不能直接重办',async()=>{
+ const page=await open();
+ page.change('name','合成乙');
+ self.SaveMyEntry.mockRejectedValueOnce({code:429}).mockRejectedValueOnce({code:409});
+ self.ReadMyEntry.mockResolvedValue({...current,version:'04',values:{name:'新值'}});
+ await page.save();
+ await page.save();
+ const calls=self.SaveMyEntry.mock.calls;
+ expect(calls[0]?.[0].requestId).toBe(calls[1]?.[0].requestId);
+ expect(page.conflict.value[0]?.before).toBe('新值');
+ await page.save();
+ expect(calls).toHaveLength(2);
+});
+
+it('代录有误须写明项目和原因，确认无误不传异议内容',async()=>{
+ const page=await open({...current,actions:['CONFIRM','DISPUTE'],allowed:[],mode:'PROXY'});
+ self.AnswerMyEntry.mockResolvedValue({version:'03'});
+ await page.answer(['phone'],' ');
+ expect(self.AnswerMyEntry).not.toHaveBeenCalled();
+ await page.answer(['phone'],'手机号不对');
+ expect(self.AnswerMyEntry).toHaveBeenCalledWith(expect.objectContaining({action:'DISPUTE',fields:['phone'],reason:'手机号不对'}));
+ await page.answer();
+ expect(self.AnswerMyEntry.mock.lastCall?.[0]).not.toHaveProperty('reason');
+ expect(self.AnswerMyEntry.mock.lastCall?.[0].action).toBe('CONFIRM');
+});
+
+// 归单后回读下一份材料使用的单据版本，未保存文字保留。
+it('两面依次上传，回读版本后继续使用相同字段草稿',async()=>{
+ const form={...current,values:{name:'测试甲','identity.kind':'CN_ID'},allowed:['name','identity.photo']};
+ const page=await open(form);
+ page.change('name','未存内容');
+ self.UploadMyEntryPhoto.mockResolvedValue({assetId:'01',assetEdition:'02'});
+ self.ReadMyEntry.mockResolvedValue({...form,version:'03'});
+ const part={phase:'ATTACH' as const,requestId:'合成请求',size:'2',extension:'jpg',digest:'合成摘要'};
+ await page.upload('ID_FRONT',part);
+ expect(page.data.value.uploaded).toContain('ID_FRONT');
+ await page.upload('ID_BACK',{...part,requestId:'第二次请求'});
+ expect(self.UploadMyEntryPhoto.mock.lastCall?.[0]).toMatchObject({category:'ID_BACK',version:'03',sequence:1});
+ expect(page.data.value.values.name).toBe('未存内容');
+});
+
+it('清场后已打开的草稿内容和声明一并撤下',async()=>{
+ const page=await open();
+ page.change('name','未存内容');
+ page.truth.value=true;
+ page.clear();
+ expect(page.view.value).toBeUndefined();
+ expect(page.data.value.values).toEqual({});
+ expect(page.truth.value).toBe(false);
+});
