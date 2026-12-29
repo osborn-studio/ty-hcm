@@ -109,9 +109,11 @@ function confirm() {
 }
 
 // 已确认他人卡只可退回。
-function owner(data: Decision, value: Decision['owner']) {
+function owner(row: ReturnType<typeof project>, value: Decision['owner']) {
+  const data = row.data;
   data.owner = value;
-  if (value === 'other') choose(data, 'return');
+  if (value === 'other')
+    choose(data, row.item.canReturn ? 'return' : undefined);
 }
 </script>
 <template>
@@ -176,7 +178,7 @@ function owner(data: Decision, value: Decision['owner']) {
               v-if="row.key === 'bank.holder'"
               :disabled="busy"
               :value="row.data.owner"
-              @update:value="owner(row.data, $event)"
+              @update:value="owner(row, $event)"
             >
               <ARadio value="self">
                 {{
@@ -208,8 +210,9 @@ function owner(data: Decision, value: Decision['owner']) {
                 {{ label('pass') }}
               </ARadio>
               <ARadio
+                v-if="row.item.canReturn"
                 value="return"
-                :disabled="busy || !eligible(row.item, {}, seen)"
+                :disabled="busy || !returnEligible(row.item, seen)"
               >
                 {{ label('return') }}
               </ARadio>

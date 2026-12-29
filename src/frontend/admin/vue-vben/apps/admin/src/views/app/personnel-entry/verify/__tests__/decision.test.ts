@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, decide, eligible, evidence, summarize } from '../decision';
 
 const face = {
+  canReturn: true,
   item: 'name',
   state: 'PENDING',
   generation: 3,
@@ -134,4 +135,11 @@ it('已通过结论不能重新通过，获准退回仍需本次照片和原因'
     pass: false,
     readKey: '正面',
   });
+});
+
+it('普通待核项缺少退补标记时仍可核验，但不可退回', () => {
+  const back = { choice: 'return' as const, note: '请重新填写' };
+  const pending = { ...face, canReturn: undefined };
+  expect(decide(pending, pass, shown)?.pass).toBe(true);
+  expect(decide(pending, back, shown)).toBeUndefined();
 });

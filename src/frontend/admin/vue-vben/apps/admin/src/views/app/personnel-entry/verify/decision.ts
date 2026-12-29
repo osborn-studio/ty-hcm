@@ -61,19 +61,26 @@ function byNote(key: string, seen: Evidence) {
   return key === 'phone' || Boolean(category && !(category in seen));
 }
 
-// 沿用项仍须按本次展示的原件核对，不能沿用旧凭据。
-export function returnEligible(row: Item, seen: Evidence) {
+// 核验与退补均须按本次展示的原件核对，不能沿用旧凭据。
+function ready(row: Item, seen: Evidence) {
   if (!row.item || !row.generation) return false;
-  if (row.state !== 'PENDING' && !(row.state === 'PASSED' && row.canReturn))
-    return false;
   return byNote(row.item, seen) || Boolean(evidence(row, seen));
+}
+
+// 待核及沿用项均只按本次单项标记开放退回。
+export function returnEligible(row: Item, seen: Evidence) {
+  return (
+    row.canReturn === true &&
+    (row.state === 'PENDING' || row.state === 'PASSED') &&
+    ready(row, seen)
+  );
 }
 
 // 持卡人有明确异人结论时只可退回。
 export function eligible(row: Item, draft: Decision, seen: Evidence) {
   if (row.state !== 'PENDING') return false;
   if (row.item === 'bank.holder' && draft.owner === 'other') return false;
-  return returnEligible(row, seen);
+  return ready(row, seen);
 }
 
 // 人工核实与机器提示彼此独立，系统不代选结论。

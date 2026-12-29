@@ -202,7 +202,8 @@ it('两项通过逐个保存，后一项等待新版照片真正展示', async (
 });
 
 it('退回需单独确认，整批一次提交，不把退回当保存', async () => {
-  const items = [item, { ...item, item: 'identity.number' }];
+  const allowed = { ...item, canReturn: true };
+  const items = [allowed, { ...allowed, item: 'identity.number' }];
   verify.ReadEntryVerification.mockResolvedValue({ ...view, items });
   const flow = await open();
   flow.draft.value.name = { choice: 'return', note: '请核对姓名' };
@@ -251,6 +252,10 @@ it('重新识别复用当前项和代次，不代替核验结论', async () => {
   expect(body).not.toHaveProperty('pass');
 });
 it('整批退回结果未知时从详情确认已转补交，不能再写入', async () => {
+  verify.ReadEntryVerification.mockResolvedValueOnce({
+    ...view,
+    items: [{ ...item, canReturn: true }],
+  });
   const flow = await open();
   flow.draft.value.name = { choice: 'return', note: '请本人重填' };
   verify.VerifyEntryItem.mockRejectedValue({ code: 503 });

@@ -74,7 +74,9 @@ it('非居民证件逐项指向信息页，电话和登记表给出人工提示'
 });
 
 it('选择真实异人卡强制退回并清空原通过说明', async () => {
-  const { root, seen, draft, app } = render([{ ...row, item: 'bank.holder' }]);
+  const { root, seen, draft, app } = render([
+    { ...row, item: 'bank.holder', canReturn: true },
+  ]);
   seen.BANK_CARD = '已展示';
   Object.assign(draft['bank.holder'], {
     choice: 'pass',
@@ -181,5 +183,15 @@ it('已通过区只给获准的沿用项提供退回，撤选清空原因', asyn
   expect(root.querySelectorAll('input')).toHaveLength(2);
   box?.dispatchEvent(new Event('change', { bubbles: true }));
   expect(draft.name).toMatchObject({ choice: undefined, note: '' });
+  app.unmount();
+});
+
+it('本人待核项只显示获准的退回选项', () => {
+  const { root, app } = render([
+    row,
+    { ...row, item: 'bank.holder', canReturn: true },
+  ]);
+  expect(root.querySelectorAll('input[value=pass]')).toHaveLength(2);
+  expect(root.querySelectorAll('input[value=return]')).toHaveLength(1);
   app.unmount();
 });
