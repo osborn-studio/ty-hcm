@@ -80,7 +80,8 @@ func (x *VerifyWork) reviewNames(state VerifyState, out *api.EntryVerificationVi
 // scopedMatch 先按办理方权限核实全部查重门店。
 func (x *VerifyWork) scopedMatch(state VerifyState, m data.EntryNameMatch, out *api.EntryVerificationView) error {
 	t, d := x.t, x.Doc
-	op := perstore.Takeover{Docket: d, At: t.Now, Aliases: t.aliases, InProgress: CandidateDockets(t.ctx, t.Tx, d.TenantID)}
+	// 读取时按当前核验人重建候选范围，避免将未加载的旧组误判为首次派发时的名单变动。
+	op := perstore.Takeover{Docket: d, Next: x.Actor, At: t.Now, Aliases: t.aliases, InProgress: CandidateDockets(t.ctx, t.Tx, d.TenantID)}
 	if _, err := t.rebuildDirectNames(&op, m); err != nil {
 		return err
 	}

@@ -238,6 +238,10 @@ func TestPEREntryE2EVerifyHTTP(t *testing.T) {
 func e2eVerifyOriginals(t *testing.T, e *e2eCase) {
 	t.Helper()
 	view := e.verification(t, "PENDING")
+	if e.namesake {
+		checkNamesakeReview(t, view)
+	}
+	// 每一项都使用上一项返回的最新版本。
 	target := view["target"].(object)
 	for _, row := range view["items"].([]any) {
 		item := row.(object)
@@ -251,6 +255,16 @@ func e2eVerifyOriginals(t *testing.T, e *e2eCase) {
 	}
 	// 每一项均应由本次核验产生人工结论，且最后回读版本须与回执一致。
 	require.Equal(t, target, e.verification(t, "PASSED")["target"])
+}
+
+// checkNamesakeReview 同名待核期间仍可核验原件，送审必须等待另一位经办核对。
+func checkNamesakeReview(t *testing.T, view object) {
+	t.Helper()
+	require.Equal(t, "WAIT", view["duplicate"])
+	require.Contains(t, view["duplicateActions"], "WAIT_HR")
+	require.Contains(t, view["blockers"], "DUPLICATE")
+	require.Contains(t, view["actions"], "VERIFY")
+	require.NotContains(t, view["actions"], "SUBMIT")
 }
 
 // verification 单独列出本次本人填写应核的十项，缺项、重复或错误结论均失败。
