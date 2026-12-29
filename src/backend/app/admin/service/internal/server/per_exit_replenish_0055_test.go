@@ -127,7 +127,12 @@ func (a *formalExit52) resubmitCard55(t *testing.T, in, read object) {
 	in["requestId"] = rand.Text()
 	again := a.submit27(t, in, person)
 	next := a.cardItem27(t, a.checker, read, again)
-	a.viewCard27(t, next, read)
+	// 已清除的旧卡没有可交付内容，仅核对本次提交的新卡和原照。
+	shot := a.viewCardBody27(t, next, read)
+	require.Equal(t, in["bank"], shot["bank"])
+	require.Equal(t, in["number"], shot["number"])
+	require.NotContains(t, shot, "oldBank")
+	require.NotContains(t, shot, "oldNumber")
 	require.Equal(t, "APPLIED", a.checker.call(t, cardPath27+"confirm", cardConfirm27(read, next), 200)["state"])
 	current, err := data.CurrentCard(a.ctx, a.db.Client, data.CardQuery{Tenant: a.job.TenantID, Person: person, At: time.Now().UTC()})
 	ensure(t, err)
