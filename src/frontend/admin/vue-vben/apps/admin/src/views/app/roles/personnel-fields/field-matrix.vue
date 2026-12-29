@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import { $t } from '@vben/locales';
 
 import { allowedCellStates } from './field-catalog';
-import { fieldLabel, matrixFields } from './field-label';
+import { fieldLabel, matrixColumns, matrixFields } from './field-label';
 
 const props = defineProps<{
   columns: FieldColumn[]; // 当前矩阵草稿或只读快照
@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   change: [duty: string, field: string, value: FieldCell];
 }>();
+const ordered = computed(() => matrixColumns(props.columns));
 const fields = computed(() => matrixFields(props.columns));
 
 // 缺单元格与明确不显示都按未开放处理。
@@ -100,7 +101,7 @@ function scopeHint(duty?: string) {
         <tr>
           <th class="w-56 px-4 py-3">{{ $t('personnelFields.field') }}</th>
           <th
-            v-for="column in columns"
+            v-for="column in ordered"
             :key="column.duty"
             class="px-3 py-3 text-center"
           >
@@ -117,7 +118,7 @@ function scopeHint(duty?: string) {
             {{ fieldLabel('fields', field) }}
           </th>
           <td
-            v-for="column in columns"
+            v-for="column in ordered"
             :key="column.duty"
             class="px-3 py-3 text-center"
             :class="{ 'bg-warning/10': differs(column, field) }"

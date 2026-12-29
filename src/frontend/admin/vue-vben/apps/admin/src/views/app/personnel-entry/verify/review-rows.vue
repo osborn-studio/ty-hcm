@@ -18,6 +18,7 @@ import {
   field,
   label,
   placeholder,
+  verificationTime,
 } from './display';
 
 const props = defineProps<{
@@ -289,7 +290,7 @@ function owner(data: Decision, value: Decision['owner']) {
           <td>{{ row.value }} {{ row.item.explanation }}</td>
           <td>{{ row.text }}</td>
           <td v-if="reviewers">{{ row.item.reviewer }}</td>
-          <td>{{ row.item.decidedAt }}</td>
+          <td>{{ verificationTime(row.item.decidedAt, view.zone) }}</td>
         </tr>
       </tbody>
     </table>

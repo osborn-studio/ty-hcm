@@ -6,11 +6,10 @@ import { computed } from 'vue';
 
 import { Alert as AAlert } from 'ant-design-vue';
 
-import { displayTime } from '#/views/app/my-entry/display';
 import { PersonnelHistory } from '#/views/app/personnel/shared';
 
 import { arrangement, preflight } from './checks';
-import { label } from './display';
+import { label, verificationTime } from './display';
 
 const props = defineProps<{
   busy: boolean; // 禁用转交
@@ -47,7 +46,7 @@ const info = computed(() => {
   const values = {
     employee: employeeName,
     writer,
-    submittedAt: displayTime(submittedAt),
+    submittedAt: verificationTime(submittedAt, props.view.zone),
     handler,
     proxyReview: mode === 'PROXY' ? confirmation : undefined,
     proxyReason,
@@ -57,7 +56,7 @@ const info = computed(() => {
 const history = computed(
   () =>
     props.view.records?.map((row) => ({
-      at: displayTime(row.at),
+      at: verificationTime(row.at, props.view.zone),
       actor: row.handler,
       action: row.action,
     })) ?? [],
