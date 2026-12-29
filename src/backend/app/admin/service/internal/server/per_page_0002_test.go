@@ -133,3 +133,14 @@ func TestPERPage0002Many(t *testing.T) {
 	require.Empty(t, row["supervisor"])
 	require.ElementsMatch(t, []any{x.supervisor, second}, row["suggested"])
 }
+
+// TestPERPage0002PostScope 名册上核算公司与雇主不一致的岗位不能用于该公司发单。
+func TestPERPage0002PostScope(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	x.db.Client.HcmPerPostVersion.UpdateOneID(x.post).SetCompanyKey("co2").ExecX(x.ctx)
+	body := object{"store": "4001", "company": "co1", "day": x.day}
+	out := x.reader.call(t, "enterprise-personnel/drafts/posts", body, 200)
+	require.Empty(t, out["items"])
+	require.Empty(t, out["total"])
+}

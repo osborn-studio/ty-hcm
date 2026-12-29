@@ -21,7 +21,7 @@ func (q Lookup) PostOptions(ctx context.Context, db *ent.Client, company string)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.currentRoster(db).Where(post.OrgID(org), post.EmployerKey(company)).All(ctx)
+	rows, err := q.currentRoster(db).Where(post.OrgID(org), post.CompanyKey(company), post.EmployerKey(company)).All(ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
