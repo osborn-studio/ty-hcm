@@ -29,6 +29,9 @@ func TestPersonnelBrowser(t *testing.T) {
 	if !matrixEnabled() {
 		browserStages(t, x)
 	}
+	if branchEnabled() {
+		branchStages(t, x)
+	}
 	browserOffices(t, x)
 	// 只在第三组环境准备模板。
 	if intakeEnabled() {
@@ -43,7 +46,7 @@ func TestPersonnelBrowser(t *testing.T) {
 func browserSetup(t *testing.T) *formal0037 {
 	limit := int64(30)
 	options := formalOptions0037{Extend: browserCatalog, Limit: &limit}
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		options.Entry = previousEntryDay(t)
 	}
 	x := startFormalWith0037(t, options)
@@ -54,10 +57,13 @@ func browserSetup(t *testing.T) *formal0037 {
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentStaff(t, x)
 	}
+	if branchEnabled() {
+		employmentSupervisor(t, x)
+	}
 	x.manager0037(t)
 	perDirect(t, x.fixture, x.account, "checkName")
 	// 第三组由办结上次入职的正式流程授予执行资格，办异动和离职时由员工准备流程授予。
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		browserFormer(t, x)
 	} else if os.Getenv("PER_LIFECYCLE") != "1" {
 		perDirect(t, x.fixture, x.maker.User.UserID, "execute")
@@ -90,7 +96,7 @@ func browserLabels(t *testing.T, x *formal0037) {
 // browserCatalog 每种权限仍需分别核准。
 func browserCatalog(rows []object) []object {
 	// 复用已核准的离职和导入授权。
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		rows = formalIntake57(formalExitCatalog52(rows))
 	}
 	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
@@ -133,7 +139,7 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	}
 	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
 	// 处置人与发起、审批人分离。
-	if intakeEnabled() {
+	if intakeEnabled() || branchEnabled() {
 		users = append(users, "reviewer_resolver")
 	}
 	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
@@ -180,6 +186,9 @@ func browserStages(t *testing.T, x *formal0037) {
 		e := e2eIssue(t, x, e2eMode{mode: "SELF"})
 		browserActivate(t, x, e.login)
 		e.x, e.token = x, e2eLogin(t, x.fixture, e.login, os.Getenv("PER_PASSWORD"))
+		if branchEnabled() {
+			branchCase(t, n, &e)
+		}
 		if n == 0 {
 			ensure(t, os.WriteFile(filepath.Join(os.Getenv("PER_RUN"), "applicant"), []byte(e.login), 0600))
 			continue
@@ -250,6 +259,9 @@ func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	}
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentClock(t, x, root)
+	}
+	if branchEnabled() {
+		branchCommand(t, x, root)
 	}
 	target := filepath.Join(root, "activate")
 	if _, err := os.Stat(target); os.IsNotExist(err) {

@@ -99,10 +99,18 @@ it.each(['EXCEPTION_RETURN', 'TERMINATE'])(
     expect(reasonFor(action, ' ', '确认记录')).toBeUndefined();
     expect(reasonFor(action, '岗位撤销', ' ')).toBeUndefined();
     expect(reasonFor(action, ' 岗位撤销 ', ' 核准记录 ')).toBe(
-      '岗位撤销\n核准记录',
+      '岗位撤销｜核准记录',
     );
   },
 );
+
+// 审批原因只接受单行可打印文字，两个输入框的内容都必须保留。
+it('独立终止的多行原因和依据按可打印文本送审', () => {
+  expect(reasonFor('TERMINATE', '实到日\r\n已锁定', '核实\t有效')).toBe(
+    '实到日 已锁定｜核实 有效',
+  );
+  expect(reasonFor('TERMINATE', '无法办理', '记录\u0001')).toBeUndefined();
+});
 
 // 换人原因和终止依据的要求不同。
 it('换人只写原因，不附带其他输入', () => {
