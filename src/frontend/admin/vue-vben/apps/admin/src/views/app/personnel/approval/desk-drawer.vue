@@ -13,7 +13,7 @@ import DecisionBar from './decision-bar.vue';
 import { deskTime } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
-import { panelFor } from './registry';
+import { panelFor, specificMatter } from './registry';
 
 const props = defineProps<{ tab: Tab; zone: string }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -23,6 +23,8 @@ const current = shallowRef<Ticket>(); // 详情核准的最新动作
 const ready = ref(false); // 必看资料是否已齐备
 const conflict = ref(false); // 并发冲突必须重读
 const locked = ref(false); // 在途或正在回查
+// 抽屉与列表使用同一事项，已办确认前也能看清是在拆回。
+const matter = computed(() => row.value && specificMatter(row.value));
 const panel = computed(() => row.value && panelFor(props.tab, row.value));
 const [Drawer, drawer] = useVbenDrawer({
   footer: false,
@@ -89,7 +91,9 @@ defineExpose({ open, close });
       <template v-else>
         <!-- 接收店只读专用面板的四项，不拼接提交人或原经办信息。 -->
         <header class="flex flex-wrap items-center gap-3">
-          <h2 class="m-0 text-lg font-semibold">{{ row.title }}</h2>
+          <h2 class="m-0 text-lg font-semibold">
+            {{ matter ? t(matter) : row.title }}
+          </h2>
           <PersonnelTag v-if="row.progress" :value="row.progress" />
           <span
             v-if="row.requiredAction !== '确认接收'"
@@ -128,6 +132,9 @@ defineExpose({ open, close });
             opinion: row.opinion,
           }"
         />
+        <p v-if="tab !== 'pending' && matter === 'SPLIT'">
+          {{ t('splitResult') }}
+        </p>
         <DecisionBar
           v-if="tab === 'mine' || tab === 'handled' || (panel && !panel.review)"
           :row="current ?? row"
