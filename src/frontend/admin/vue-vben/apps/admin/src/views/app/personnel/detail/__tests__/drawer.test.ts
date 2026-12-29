@@ -4,6 +4,7 @@ import { createApp } from 'vue';
 import { expect, it, vi } from 'vitest';
 
 import DetailDrawer from '../../detail-drawer.vue';
+import { takeDaily } from '../../roster-context';
 
 // 只替换外围路由、网络和窗口。
 const view = vi.hoisted(() => vi.fn()); // 原件读取
@@ -19,6 +20,7 @@ vi.mock('@vben/common-ui', () => ({
   ],
 }));
 vi.mock('#/api', () => ({
+  onPersonnelClear: vi.fn(), // 模拟跨页面清场注册
   usePersonnel: () => ({
     roster: { DetailDaily: lookup },
     verify: { ViewEntryMaterial: view, AckEntryMaterialView: ack },
@@ -77,6 +79,8 @@ it('无权卡证工资和备注连标题都没有，办理只传名册定位', a
     name: 'PersonnelExit',
     query: { kind: 'exit', key: 'selected' },
   });
+  // 网址不带查询条件，内存中保留选中行的原查询。
+  expect(takeDaily('exit', 'selected')).toEqual(query);
   app.unmount();
 });
 
@@ -128,7 +132,7 @@ it('待补入口只传名册键与资料类型', async () => {
   const fields = { 'bank.missing': 'true', 'identity.missing': 'true' };
   const item = { key: 'selected', fields, actions: ['requestCard'] };
   lookup.mockResolvedValueOnce({ snapshot: 's', items: [item] });
-  const { host, app } = mount();
+  const { host, app, query } = mount();
   const buttons = () =>
     [...host.querySelectorAll('button')].filter(
       (el) => el.textContent === 'personnelDetail.complete',
@@ -139,5 +143,7 @@ it('待补入口只传名册键与资料类型', async () => {
     name: 'PersonnelRoster',
     query: { key: 'selected', kind: 'card' },
   });
+  // 补卡复用同一原始快照。
+  expect(takeDaily('card', 'selected')).toEqual(query);
   app.unmount();
 });
