@@ -80,7 +80,7 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 		if p.doc.Kind != "ENTRY" {
 			continue
 		}
-		q := &data.PageRead{Doc: p.doc, Name: p.row.EmployeeName == nil && p.read("name"), Offer: p.read("position") || p.read("relation")}
+		q := &data.PageRead{Doc: p.doc, Stage: p.facts.Stage, Name: p.row.EmployeeName == nil && p.read("name"), Offer: p.read("position") || p.read("relation")}
 		p.entryQuestions(q)
 		queries = append(queries, q)
 		byCase[p.doc.CaseID] = p
