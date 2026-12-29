@@ -80,6 +80,7 @@
   "arrangement": "用工安排",
   "editJob": "修改用工安排",
   "retryRecognition": "重新识别",
+  "saveFirst": "请先保存核验结果",
   "noApprover": "没有符合条件的审批人，请先安排审批人。",
   "conflictCase": "有其他单据正在办理，请处理后再提交。",
   "capacityBlocked": "当前岗位没有可用编制，核验结果已保存。",
