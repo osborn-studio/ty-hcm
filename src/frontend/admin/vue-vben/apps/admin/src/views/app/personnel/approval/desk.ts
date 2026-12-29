@@ -214,8 +214,8 @@ export function entryFields(data: Entry) {
   return {
     employeeName: data.employeeName,
     phone: data.phone,
-    documentType: data.values?.['identity.kind'] ?? data.values?.documentType,
-    documentNo: data.values?.['identity.number'] ?? data.values?.documentNo,
+    documentType: data.identityKind,
+    documentNo: data.identityNumber,
     mode: data.mode,
     confirmation: data.confirmation,
     handler: data.handler,

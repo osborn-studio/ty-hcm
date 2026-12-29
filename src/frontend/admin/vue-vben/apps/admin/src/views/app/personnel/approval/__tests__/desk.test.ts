@@ -174,3 +174,24 @@ it('另一人先处理后只尝试一次，不能保存意见', async () => {
     requestId: 'a',
   });
 });
+
+// 图 24 审批专用读数不复用本人填写或经办核验的原始值。
+it('入职审批展示独立授权的证件类型和号码，原始填写项为空', () => {
+  const fields = entryFields({
+    identityKind: 'CN_ID',
+    identityNumber: '000012345',
+    confirmation: '本人已提交',
+    values: {},
+  });
+  expect(fields).toMatchObject({
+    documentNo: '000012345',
+    documentType: 'CN_ID',
+    confirmation: '本人已提交',
+  });
+  // 撤去审批专用字段后不从其他用途补值。
+  const hidden = entryFields({
+    values: { 'identity.number': '不显示', 'identity.kind': 'PASSPORT' },
+  });
+  expect(hidden.documentNo).toBeUndefined();
+  expect(hidden.documentType).toBeUndefined();
+});
