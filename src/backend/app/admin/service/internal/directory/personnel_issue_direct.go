@@ -10,7 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// validDirectInput 直接发起必须已有已核登记，页面不能自带核验引用或摘要。
+// validDirectInput 直接发起使用补齐后的登记号，页面不能自带核验引用或摘要。
 func validDirectInput(q *api.PersonnelIssueRequest) bool {
 	if q == nil || q.GetDraft() != nil || !validKey(q.GetRequestId()) || !q.GetConfirmed() || !validKey(q.GetRegistration()) ||
 		q.GetLogin() == "" || q.GetName() == "" {
