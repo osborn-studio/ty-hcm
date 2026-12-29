@@ -128,7 +128,7 @@ func (d pageDetail) privateFields() error {
 	if len(d.item.Actions) > 0 {
 		d.item.EmploymentNo = d.job.EmploymentNo
 	}
-	return nil
+	return d.exitOptions()
 }
 
 // readable 始终用本工作同一字段矩阵。

@@ -61,7 +61,7 @@ func (w Workflow) ReadFollowups(ctx context.Context, in *api.PersonnelFollowupQu
 		if d == nil {
 			return ErrForbidden
 		}
-		out, err = x.readFollowups(d, followupPermit(x, t, d, false))
+		out, err = x.readFollowups(t, d, followupPermit(x, t, d, false))
 		return err
 	})
 	return out, err
@@ -268,7 +268,7 @@ func (x *workSession) followupRow(d *ent.HcmPerDocket, id int64) (*ent.HcmPerFol
 }
 
 // readFollowups 按稳定明细和版次读取事项；无整单查看权时仅保留当前责任人自己的项。
-func (x *workSession) readFollowups(d *ent.HcmPerDocket, all bool) (*api.PersonnelFollowupReply, error) {
+func (x *workSession) readFollowups(t *approvalTicket, d *ent.HcmPerDocket, all bool) (*api.PersonnelFollowupReply, error) {
 	rows, err := x.Tx.HcmPerFollowup.Query().Where(follow.TenantID(d.TenantID), follow.BookID(d.BookID), follow.CaseID(d.CaseID)).
 		Order(ent.Asc(follow.FieldItemKey), ent.Asc(follow.FieldFromDay), ent.Asc(follow.FieldEdition), ent.Asc(follow.FieldID)).All(x.ctx)
 	if err != nil {
@@ -285,16 +285,21 @@ func (x *workSession) readFollowups(d *ent.HcmPerDocket, all bool) (*api.Personn
 	// 先按责任人筛选，说明及投递也仅回查可见的行号。
 	if !all {
 		rows = slices.DeleteFunc(rows, func(row *ent.HcmPerFollowup) bool { return !followupActorMatches(x, owners[row.ID], aliases) })
-		if len(rows) == 0 {
-			return nil, ErrForbidden
-		}
 	}
-	return x.followupReply(d, rows, owners)
+	page := followupPage{followupWork: followupWork{x: x, t: t, d: d, aliases: aliases}, all: all}
+	return page.reply(rows, owners)
 }
 
-// followupReply 只投影可见行，改派后的责任成员取最近的本项指派记录。
-func (x *workSession) followupReply(d *ent.HcmPerDocket, rows []*ent.HcmPerFollowup, owners map[int64]data.FollowupOwner) (*api.PersonnelFollowupReply, error) {
+// reply 只投影可见行，改派后的责任成员取最近的本项指派记录。
+func (p *followupPage) reply(rows []*ent.HcmPerFollowup, owners map[int64]data.FollowupOwner) (*api.PersonnelFollowupReply, error) {
 	// 先批量取齐投递和说明，再按稳定顺序投影给页面。
+	if !p.all && len(rows) == 0 {
+		return nil, ErrForbidden
+	}
+	x, d := p.x, p.d
+	if err := p.prepare(rows); err != nil {
+		return nil, err
+	}
 	states, err := x.followupDeliveries(d, rows)
 	if err != nil {
 		return nil, err
@@ -302,23 +307,16 @@ func (x *workSession) followupReply(d *ent.HcmPerDocket, rows []*ent.HcmPerFollo
 	out := &api.PersonnelFollowupReply{CaseId: fmt.Sprint(d.CaseID)}
 	// 每个版本保留原编号、前件及受控依据，供页面核对最新链。
 	for _, row := range rows {
-		item := followupItemReply(row, states[row.ID])
-		if owner := owners[row.ID]; owner.Member > 0 {
-			item.OwnerMemberId = fmt.Sprint(owner.Member)
-		}
+		item := p.line(row, owners[row.ID], states[row.ID])
 		out.Items = append(out.Items, item)
 	}
-	notes, err := x.followupNotes(d, rows)
-	if err != nil {
-		return nil, err
-	}
-	out.Notes = notes
-	return out, nil
+	out.Notes, err = x.followupNotes(d, rows)
+	return out, err
 }
 
 // followupDeliveries 一次取齐本原单的逐日投递状态，不在循环中查询。
-func (x *workSession) followupDeliveries(d *ent.HcmPerDocket, rows []*ent.HcmPerFollowup) (map[int64]string, error) {
-	states := map[int64]string{}
+func (x *workSession) followupDeliveries(d *ent.HcmPerDocket, rows []*ent.HcmPerFollowup) (map[int64]*ent.HcmPerDelivery, error) {
+	states := map[int64]*ent.HcmPerDelivery{}
 	if len(rows) == 0 {
 		return states, nil
 	}
@@ -328,7 +326,7 @@ func (x *workSession) followupDeliveries(d *ent.HcmPerDocket, rows []*ent.HcmPer
 		return nil, err
 	}
 	for _, row := range deliveries {
-		states[followupID(row.FollowupID)] = row.State
+		states[followupID(row.FollowupID)] = row
 	}
 	return states, nil
 }
@@ -373,7 +371,7 @@ func followupNoteReply(evs []*ent.HcmPerEvidence) []*api.PersonnelFollowupNote {
 		if ev.ProofKey != nil {
 			key = *ev.ProofKey
 		}
-		out = append(out, &api.PersonnelFollowupNote{Key: key, Proof: basis.Proof, Edition: fmt.Sprint(ev.Edition)})
+		out = append(out, &api.PersonnelFollowupNote{FollowupId: fmt.Sprint(followupID(ev.FollowupID)), Key: key, Proof: basis.Proof, Edition: fmt.Sprint(ev.Edition)})
 	}
 	return out
 }

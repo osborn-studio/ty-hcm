@@ -176,6 +176,12 @@ type PersonnelPageRow struct {
 	ExecutionVersion  string                 `protobuf:"bytes,25,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"`            // 执行版本
 	DocketVersion     string                 `protobuf:"bytes,26,opt,name=docket_version,json=docketVersion,proto3" json:"docket_version,omitempty"`                     // 登记版本
 	RevisionId        string                 `protobuf:"bytes,27,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                              // 实际修订编号
+	BusinessDay       *string                `protobuf:"bytes,29,opt,name=business_day,json=businessDay,proto3,oneof" json:"business_day,omitempty"`                     // 公司业务日
+	PurgeOn           *string                `protobuf:"bytes,30,opt,name=purge_on,json=purgeOn,proto3,oneof" json:"purge_on,omitempty"`                                 // 预计清除日
+	PurgeHold         *string                `protobuf:"bytes,31,opt,name=purge_hold,json=purgeHold,proto3,oneof" json:"purge_hold,omitempty"`                           // 暂缓原因
+	HandledBy         *string                `protobuf:"bytes,32,opt,name=handled_by,json=handledBy,proto3,oneof" json:"handled_by,omitempty"`                           // 实际确认离职人
+	BlockedReason     *string                `protobuf:"bytes,33,opt,name=blocked_reason,json=blockedReason,proto3,oneof" json:"blocked_reason,omitempty"`               // 当前受阻原因
+	Linked            []*ExitRelated         `protobuf:"bytes,34,rep,name=linked,proto3" json:"linked,omitempty"`                                                        // 按授权查到的在办和历史关联单
 	DraftTarget       *PersonnelDraftRequest `protobuf:"bytes,28,opt,name=draft_target,json=draftTarget,proto3,oneof" json:"draft_target,omitempty"`                     // 待发起原经办人的继续填写与删除定位
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -400,6 +406,48 @@ func (x *PersonnelPageRow) GetRevisionId() string {
 	return ""
 }
 
+func (x *PersonnelPageRow) GetBusinessDay() string {
+	if x != nil && x.BusinessDay != nil {
+		return *x.BusinessDay
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetPurgeOn() string {
+	if x != nil && x.PurgeOn != nil {
+		return *x.PurgeOn
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetPurgeHold() string {
+	if x != nil && x.PurgeHold != nil {
+		return *x.PurgeHold
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetHandledBy() string {
+	if x != nil && x.HandledBy != nil {
+		return *x.HandledBy
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetBlockedReason() string {
+	if x != nil && x.BlockedReason != nil {
+		return *x.BlockedReason
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetLinked() []*ExitRelated {
+	if x != nil {
+		return x.Linked
+	}
+	return nil
+}
+
 func (x *PersonnelPageRow) GetDraftTarget() *PersonnelDraftRequest {
 	if x != nil {
 		return x.DraftTarget
@@ -412,6 +460,7 @@ type PersonnelPageReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*PersonnelPageRow    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`                                                                             // 授权结果
 	Total         string                 `protobuf:"bytes,2,opt,name=total,proto3" json:"total,omitempty"`                                                                             // 选中页签件数
+	Scopes        []*ExitScope           `protobuf:"bytes,7,rep,name=scopes,proto3" json:"scopes,omitempty"`                                                                           // 离职行内有权门店筛选
 	Counts        map[string]string      `protobuf:"bytes,3,rep,name=counts,proto3" json:"counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 所有页签件数
 	Snapshot      string                 `protobuf:"bytes,4,opt,name=snapshot,proto3" json:"snapshot,omitempty"`                                                                       // 翻页原样传回
 	Page          int32                  `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`                                                                              // 当前页
@@ -464,6 +513,13 @@ func (x *PersonnelPageReply) GetTotal() string {
 	return ""
 }
 
+func (x *PersonnelPageReply) GetScopes() []*ExitScope {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
 func (x *PersonnelPageReply) GetCounts() map[string]string {
 	if x != nil {
 		return x.Counts
@@ -492,6 +548,208 @@ func (x *PersonnelPageReply) GetPageSize() int32 {
 	return 0
 }
 
+// 改期、取消、延后、撤销及替代均有独立的审批目标。
+type ExitRelated struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Kind             string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`                                                  // 关联动作
+	CaseId           string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                                // 关联原单号
+	RevisionId       string                 `protobuf:"bytes,3,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                    // 修订编号
+	RevisionNo       string                 `protobuf:"bytes,4,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`                    // 修订序号
+	Version          string                 `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`                                            // 审批版本
+	Generation       string                 `protobuf:"bytes,6,opt,name=generation,proto3" json:"generation,omitempty"`                                      // 审批代次
+	State            string                 `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`                                                // 审批进度
+	Execution        string                 `protobuf:"bytes,8,opt,name=execution,proto3" json:"execution,omitempty"`                                        // 执行进度
+	LastDay          *string                `protobuf:"bytes,9,opt,name=last_day,json=lastDay,proto3,oneof" json:"last_day,omitempty"`                       // 提议日期
+	Actions          []string               `protobuf:"bytes,10,rep,name=actions,proto3" json:"actions,omitempty"`                                           // 当前办理动作
+	Active           bool                   `protobuf:"varint,11,opt,name=active,proto3" json:"active,omitempty"`                                            // 仍在办理
+	ExecutionVersion string                 `protobuf:"bytes,12,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"` // 执行版本
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ExitRelated) Reset() {
+	*x = ExitRelated{}
+	mi := &file_hcm_service_v1_personnel_pages_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExitRelated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExitRelated) ProtoMessage() {}
+
+func (x *ExitRelated) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_pages_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExitRelated.ProtoReflect.Descriptor instead.
+func (*ExitRelated) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_pages_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ExitRelated) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetRevisionNo() string {
+	if x != nil {
+		return x.RevisionNo
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetGeneration() string {
+	if x != nil {
+		return x.Generation
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetExecution() string {
+	if x != nil {
+		return x.Execution
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetLastDay() string {
+	if x != nil && x.LastDay != nil {
+		return *x.LastDay
+	}
+	return ""
+}
+
+func (x *ExitRelated) GetActions() []string {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
+func (x *ExitRelated) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *ExitRelated) GetExecutionVersion() string {
+	if x != nil {
+		return x.ExecutionVersion
+	}
+	return ""
+}
+
+// 已授权离职单的公司门店归属，编号可原样提交列表过滤。
+type ExitScope struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Company       string                 `protobuf:"bytes,1,opt,name=company,proto3" json:"company,omitempty"`                            // 公司键
+	CompanyName   string                 `protobuf:"bytes,2,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"` // 公司名
+	Store         string                 `protobuf:"bytes,3,opt,name=store,proto3" json:"store,omitempty"`                                // 门店键
+	StoreName     string                 `protobuf:"bytes,4,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`       // 门店名
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExitScope) Reset() {
+	*x = ExitScope{}
+	mi := &file_hcm_service_v1_personnel_pages_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExitScope) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExitScope) ProtoMessage() {}
+
+func (x *ExitScope) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_pages_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExitScope.ProtoReflect.Descriptor instead.
+func (*ExitScope) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_pages_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ExitScope) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *ExitScope) GetCompanyName() string {
+	if x != nil {
+		return x.CompanyName
+	}
+	return ""
+}
+
+func (x *ExitScope) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *ExitScope) GetStoreName() string {
+	if x != nil {
+		return x.StoreName
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_pages_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
@@ -510,7 +768,7 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\tmove_type\x18\t \x01(\tR\bmoveType\x12\x12\n" +
 	"\x04from\x18\n" +
 	" \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\v \x01(\tR\x02to\"\xd4\t\n" +
+	"\x02to\x18\v \x01(\tR\x02to\"\x94\f\n" +
 	"\x10PersonnelPageRow\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
@@ -546,8 +804,16 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\x11execution_version\x18\x19 \x01(\tR\x10executionVersion\x12%\n" +
 	"\x0edocket_version\x18\x1a \x01(\tR\rdocketVersion\x12\x1f\n" +
 	"\vrevision_id\x18\x1b \x01(\tR\n" +
-	"revisionId\x12M\n" +
-	"\fdraft_target\x18\x1c \x01(\v2%.hcm.service.v1.PersonnelDraftRequestH\rR\vdraftTarget\x88\x01\x01B\x10\n" +
+	"revisionId\x12&\n" +
+	"\fbusiness_day\x18\x1d \x01(\tH\rR\vbusinessDay\x88\x01\x01\x12\x1e\n" +
+	"\bpurge_on\x18\x1e \x01(\tH\x0eR\apurgeOn\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"purge_hold\x18\x1f \x01(\tH\x0fR\tpurgeHold\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"handled_by\x18  \x01(\tH\x10R\thandledBy\x88\x01\x01\x12*\n" +
+	"\x0eblocked_reason\x18! \x01(\tH\x11R\rblockedReason\x88\x01\x01\x123\n" +
+	"\x06linked\x18\" \x03(\v2\x1b.hcm.service.v1.ExitRelatedR\x06linked\x12M\n" +
+	"\fdraft_target\x18\x1c \x01(\v2%.hcm.service.v1.PersonnelDraftRequestH\x12R\vdraftTarget\x88\x01\x01B\x10\n" +
 	"\x0e_employee_nameB\v\n" +
 	"\t_staff_noB\r\n" +
 	"\v_store_nameB\x10\n" +
@@ -564,17 +830,48 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\t_handoverB\x13\n" +
 	"\x11_other_store_nameB\x16\n" +
 	"\x14_other_position_nameB\x0f\n" +
-	"\r_draft_target\"\xb2\x02\n" +
+	"\r_business_dayB\v\n" +
+	"\t_purge_onB\r\n" +
+	"\v_purge_holdB\r\n" +
+	"\v_handled_byB\x11\n" +
+	"\x0f_blocked_reasonB\x0f\n" +
+	"\r_draft_target\"\xe5\x02\n" +
 	"\x12PersonnelPageReply\x126\n" +
 	"\x05items\x18\x01 \x03(\v2 .hcm.service.v1.PersonnelPageRowR\x05items\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\tR\x05total\x12F\n" +
+	"\x05total\x18\x02 \x01(\tR\x05total\x121\n" +
+	"\x06scopes\x18\a \x03(\v2\x19.hcm.service.v1.ExitScopeR\x06scopes\x12F\n" +
 	"\x06counts\x18\x03 \x03(\v2..hcm.service.v1.PersonnelPageReply.CountsEntryR\x06counts\x12\x1a\n" +
 	"\bsnapshot\x18\x04 \x01(\tR\bsnapshot\x12\x12\n" +
 	"\x04page\x18\x05 \x01(\x05R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x1a9\n" +
 	"\vCountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xac\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf6\x02\n" +
+	"\vExitRelated\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x17\n" +
+	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x03 \x01(\tR\n" +
+	"revisionId\x12\x1f\n" +
+	"\vrevision_no\x18\x04 \x01(\tR\n" +
+	"revisionNo\x12\x18\n" +
+	"\aversion\x18\x05 \x01(\tR\aversion\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x06 \x01(\tR\n" +
+	"generation\x12\x14\n" +
+	"\x05state\x18\a \x01(\tR\x05state\x12\x1c\n" +
+	"\texecution\x18\b \x01(\tR\texecution\x12\x1e\n" +
+	"\blast_day\x18\t \x01(\tH\x00R\alastDay\x88\x01\x01\x12\x18\n" +
+	"\aactions\x18\n" +
+	" \x03(\tR\aactions\x12\x16\n" +
+	"\x06active\x18\v \x01(\bR\x06active\x12+\n" +
+	"\x11execution_version\x18\f \x01(\tR\x10executionVersionB\v\n" +
+	"\t_last_day\"}\n" +
+	"\tExitScope\x12\x18\n" +
+	"\acompany\x18\x01 \x01(\tR\acompany\x12!\n" +
+	"\fcompany_name\x18\x02 \x01(\tR\vcompanyName\x12\x14\n" +
+	"\x05store\x18\x03 \x01(\tR\x05store\x12\x1d\n" +
+	"\n" +
+	"store_name\x18\x04 \x01(\tR\tstoreName2\xac\x02\n" +
 	"\x0ePersonnelPages\x12^\n" +
 	"\x14ListPersonnelEntries\x12\".hcm.service.v1.PersonnelPageQuery\x1a\".hcm.service.v1.PersonnelPageReply\x12\\\n" +
 	"\x12ListPersonnelMoves\x12\".hcm.service.v1.PersonnelPageQuery\x1a\".hcm.service.v1.PersonnelPageReply\x12\\\n" +
@@ -592,29 +889,33 @@ func file_hcm_service_v1_personnel_pages_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_pages_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_pages_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_hcm_service_v1_personnel_pages_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_hcm_service_v1_personnel_pages_proto_goTypes = []any{
 	(*PersonnelPageQuery)(nil),    // 0: hcm.service.v1.PersonnelPageQuery
 	(*PersonnelPageRow)(nil),      // 1: hcm.service.v1.PersonnelPageRow
 	(*PersonnelPageReply)(nil),    // 2: hcm.service.v1.PersonnelPageReply
-	nil,                           // 3: hcm.service.v1.PersonnelPageReply.CountsEntry
-	(*PersonnelDraftRequest)(nil), // 4: hcm.service.v1.PersonnelDraftRequest
+	(*ExitRelated)(nil),           // 3: hcm.service.v1.ExitRelated
+	(*ExitScope)(nil),             // 4: hcm.service.v1.ExitScope
+	nil,                           // 5: hcm.service.v1.PersonnelPageReply.CountsEntry
+	(*PersonnelDraftRequest)(nil), // 6: hcm.service.v1.PersonnelDraftRequest
 }
 var file_hcm_service_v1_personnel_pages_proto_depIdxs = []int32{
-	4, // 0: hcm.service.v1.PersonnelPageRow.draft_target:type_name -> hcm.service.v1.PersonnelDraftRequest
-	1, // 1: hcm.service.v1.PersonnelPageReply.items:type_name -> hcm.service.v1.PersonnelPageRow
-	3, // 2: hcm.service.v1.PersonnelPageReply.counts:type_name -> hcm.service.v1.PersonnelPageReply.CountsEntry
-	0, // 3: hcm.service.v1.PersonnelPages.ListPersonnelEntries:input_type -> hcm.service.v1.PersonnelPageQuery
-	0, // 4: hcm.service.v1.PersonnelPages.ListPersonnelMoves:input_type -> hcm.service.v1.PersonnelPageQuery
-	0, // 5: hcm.service.v1.PersonnelPages.ListPersonnelExits:input_type -> hcm.service.v1.PersonnelPageQuery
-	2, // 6: hcm.service.v1.PersonnelPages.ListPersonnelEntries:output_type -> hcm.service.v1.PersonnelPageReply
-	2, // 7: hcm.service.v1.PersonnelPages.ListPersonnelMoves:output_type -> hcm.service.v1.PersonnelPageReply
-	2, // 8: hcm.service.v1.PersonnelPages.ListPersonnelExits:output_type -> hcm.service.v1.PersonnelPageReply
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	3, // 0: hcm.service.v1.PersonnelPageRow.linked:type_name -> hcm.service.v1.ExitRelated
+	6, // 1: hcm.service.v1.PersonnelPageRow.draft_target:type_name -> hcm.service.v1.PersonnelDraftRequest
+	1, // 2: hcm.service.v1.PersonnelPageReply.items:type_name -> hcm.service.v1.PersonnelPageRow
+	4, // 3: hcm.service.v1.PersonnelPageReply.scopes:type_name -> hcm.service.v1.ExitScope
+	5, // 4: hcm.service.v1.PersonnelPageReply.counts:type_name -> hcm.service.v1.PersonnelPageReply.CountsEntry
+	0, // 5: hcm.service.v1.PersonnelPages.ListPersonnelEntries:input_type -> hcm.service.v1.PersonnelPageQuery
+	0, // 6: hcm.service.v1.PersonnelPages.ListPersonnelMoves:input_type -> hcm.service.v1.PersonnelPageQuery
+	0, // 7: hcm.service.v1.PersonnelPages.ListPersonnelExits:input_type -> hcm.service.v1.PersonnelPageQuery
+	2, // 8: hcm.service.v1.PersonnelPages.ListPersonnelEntries:output_type -> hcm.service.v1.PersonnelPageReply
+	2, // 9: hcm.service.v1.PersonnelPages.ListPersonnelMoves:output_type -> hcm.service.v1.PersonnelPageReply
+	2, // 10: hcm.service.v1.PersonnelPages.ListPersonnelExits:output_type -> hcm.service.v1.PersonnelPageReply
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_pages_proto_init() }
@@ -624,13 +925,14 @@ func file_hcm_service_v1_personnel_pages_proto_init() {
 	}
 	file_hcm_service_v1_personnel_proto_init()
 	file_hcm_service_v1_personnel_pages_proto_msgTypes[1].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_pages_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_pages_proto_rawDesc), len(file_hcm_service_v1_personnel_pages_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

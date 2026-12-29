@@ -81,6 +81,11 @@ type PersonnelFollowupItem struct {
 	PriorId       string                 `protobuf:"bytes,10,opt,name=prior_id,json=priorId,proto3" json:"prior_id,omitempty"`                    // 上一版事项行号
 	Superseded    bool                   `protobuf:"varint,11,opt,name=superseded,proto3" json:"superseded,omitempty"`                            // 是否已被更正的现行版替代
 	CorrectionKey string                 `protobuf:"bytes,12,opt,name=correction_key,json=correctionKey,proto3" json:"correction_key,omitempty"`  // 更正凭据号
+	Title         *string                `protobuf:"bytes,14,opt,name=title,proto3,oneof" json:"title,omitempty"`                                 // 获授权的自定义名称
+	Note          *string                `protobuf:"bytes,15,opt,name=note,proto3,oneof" json:"note,omitempty"`                                   // 原交接说明
+	OwnerName     *string                `protobuf:"bytes,16,opt,name=owner_name,json=ownerName,proto3,oneof" json:"owner_name,omitempty"`        // 最新责任人
+	Actions       []string               `protobuf:"bytes,17,rep,name=actions,proto3" json:"actions,omitempty"`                                   // 本人此刻可办
+	Candidates    []*FollowupCandidate   `protobuf:"bytes,18,rep,name=candidates,proto3" json:"candidates,omitempty"`                             // 仅有改派权限时返回
 	DeliveryState string                 `protobuf:"bytes,13,opt,name=delivery_state,json=deliveryState,proto3" json:"delivery_state,omitempty"`  // 下游投递状态，无投递时为空
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -200,6 +205,41 @@ func (x *PersonnelFollowupItem) GetCorrectionKey() string {
 	return ""
 }
 
+func (x *PersonnelFollowupItem) GetTitle() string {
+	if x != nil && x.Title != nil {
+		return *x.Title
+	}
+	return ""
+}
+
+func (x *PersonnelFollowupItem) GetNote() string {
+	if x != nil && x.Note != nil {
+		return *x.Note
+	}
+	return ""
+}
+
+func (x *PersonnelFollowupItem) GetOwnerName() string {
+	if x != nil && x.OwnerName != nil {
+		return *x.OwnerName
+	}
+	return ""
+}
+
+func (x *PersonnelFollowupItem) GetActions() []string {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
+func (x *PersonnelFollowupItem) GetCandidates() []*FollowupCandidate {
+	if x != nil {
+		return x.Candidates
+	}
+	return nil
+}
+
 func (x *PersonnelFollowupItem) GetDeliveryState() string {
 	if x != nil {
 		return x.DeliveryState
@@ -210,9 +250,10 @@ func (x *PersonnelFollowupItem) GetDeliveryState() string {
 // 纯说明只追加证据，不另起事项版本。
 type PersonnelFollowupNote struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`         // 说明凭据号
-	Proof         string                 `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`     // 受控引用
-	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"` // 关联版次
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`                                 // 说明凭据号
+	Proof         string                 `protobuf:"bytes,2,opt,name=proof,proto3" json:"proof,omitempty"`                             // 受控引用
+	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`                         // 关联版次
+	FollowupId    string                 `protobuf:"bytes,4,opt,name=followup_id,json=followupId,proto3" json:"followup_id,omitempty"` // 关联事项版本行号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +305,13 @@ func (x *PersonnelFollowupNote) GetProof() string {
 func (x *PersonnelFollowupNote) GetEdition() string {
 	if x != nil {
 		return x.Edition
+	}
+	return ""
+}
+
+func (x *PersonnelFollowupNote) GetFollowupId() string {
+	if x != nil {
+		return x.FollowupId
 	}
 	return ""
 }
@@ -1089,13 +1137,66 @@ func (x *PersonnelFollowupDeliveryReceipt) GetAction() string {
 	return ""
 }
 
+// 候选人必须符合本单当前交接授权及回避规则。
+type FollowupCandidate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MemberId      string                 `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"` // 责任成员
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                         // 责任人姓名
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FollowupCandidate) Reset() {
+	*x = FollowupCandidate{}
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FollowupCandidate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FollowupCandidate) ProtoMessage() {}
+
+func (x *FollowupCandidate) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FollowupCandidate.ProtoReflect.Descriptor instead.
+func (*FollowupCandidate) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *FollowupCandidate) GetMemberId() string {
+	if x != nil {
+		return x.MemberId
+	}
+	return ""
+}
+
+func (x *FollowupCandidate) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_followup_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_followup_proto_rawDesc = "" +
 	"\n" +
 	"'hcm/service/v1/personnel_followup.proto\x12\x0ehcm.service.v1\"1\n" +
 	"\x16PersonnelFollowupQuery\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\x81\x03\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xd8\x04\n" +
 	"\x15PersonnelFollowupItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aedition\x18\x02 \x01(\tR\aedition\x12\x18\n" +
@@ -1111,12 +1212,25 @@ const file_hcm_service_v1_personnel_followup_proto_rawDesc = "" +
 	"\n" +
 	"superseded\x18\v \x01(\bR\n" +
 	"superseded\x12%\n" +
-	"\x0ecorrection_key\x18\f \x01(\tR\rcorrectionKey\x12%\n" +
-	"\x0edelivery_state\x18\r \x01(\tR\rdeliveryState\"Y\n" +
+	"\x0ecorrection_key\x18\f \x01(\tR\rcorrectionKey\x12\x19\n" +
+	"\x05title\x18\x0e \x01(\tH\x00R\x05title\x88\x01\x01\x12\x17\n" +
+	"\x04note\x18\x0f \x01(\tH\x01R\x04note\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"owner_name\x18\x10 \x01(\tH\x02R\townerName\x88\x01\x01\x12\x18\n" +
+	"\aactions\x18\x11 \x03(\tR\aactions\x12A\n" +
+	"\n" +
+	"candidates\x18\x12 \x03(\v2!.hcm.service.v1.FollowupCandidateR\n" +
+	"candidates\x12%\n" +
+	"\x0edelivery_state\x18\r \x01(\tR\rdeliveryStateB\b\n" +
+	"\x06_titleB\a\n" +
+	"\x05_noteB\r\n" +
+	"\v_owner_name\"z\n" +
 	"\x15PersonnelFollowupNote\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05proof\x18\x02 \x01(\tR\x05proof\x12\x18\n" +
-	"\aedition\x18\x03 \x01(\tR\aedition\"\xab\x01\n" +
+	"\aedition\x18\x03 \x01(\tR\aedition\x12\x1f\n" +
+	"\vfollowup_id\x18\x04 \x01(\tR\n" +
+	"followupId\"\xab\x01\n" +
 	"\x16PersonnelFollowupReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12;\n" +
 	"\x05items\x18\x02 \x03(\v2%.hcm.service.v1.PersonnelFollowupItemR\x05items\x12;\n" +
@@ -1204,7 +1318,10 @@ const file_hcm_service_v1_personnel_followup_proto_rawDesc = "" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12\x18\n" +
 	"\aattempt\x18\x05 \x01(\tR\aattempt\x12\x16\n" +
-	"\x06action\x18\x06 \x01(\tR\x06actionB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x06action\x18\x06 \x01(\tR\x06action\"D\n" +
+	"\x11FollowupCandidate\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\tR\bmemberId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04nameB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_followup_proto_rawDescOnce sync.Once
@@ -1218,7 +1335,7 @@ func file_hcm_service_v1_personnel_followup_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_followup_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_followup_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_hcm_service_v1_personnel_followup_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_hcm_service_v1_personnel_followup_proto_goTypes = []any{
 	(*PersonnelFollowupQuery)(nil),           // 0: hcm.service.v1.PersonnelFollowupQuery
 	(*PersonnelFollowupItem)(nil),            // 1: hcm.service.v1.PersonnelFollowupItem
@@ -1232,15 +1349,17 @@ var file_hcm_service_v1_personnel_followup_proto_goTypes = []any{
 	(*PersonnelFollowupManualCheck)(nil),     // 9: hcm.service.v1.PersonnelFollowupManualCheck
 	(*PersonnelFollowupDeliveryResult)(nil),  // 10: hcm.service.v1.PersonnelFollowupDeliveryResult
 	(*PersonnelFollowupDeliveryReceipt)(nil), // 11: hcm.service.v1.PersonnelFollowupDeliveryReceipt
+	(*FollowupCandidate)(nil),                // 12: hcm.service.v1.FollowupCandidate
 }
 var file_hcm_service_v1_personnel_followup_proto_depIdxs = []int32{
-	1, // 0: hcm.service.v1.PersonnelFollowupReply.items:type_name -> hcm.service.v1.PersonnelFollowupItem
-	2, // 1: hcm.service.v1.PersonnelFollowupReply.notes:type_name -> hcm.service.v1.PersonnelFollowupNote
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	12, // 0: hcm.service.v1.PersonnelFollowupItem.candidates:type_name -> hcm.service.v1.FollowupCandidate
+	1,  // 1: hcm.service.v1.PersonnelFollowupReply.items:type_name -> hcm.service.v1.PersonnelFollowupItem
+	2,  // 2: hcm.service.v1.PersonnelFollowupReply.notes:type_name -> hcm.service.v1.PersonnelFollowupNote
+	3,  // [3:3] is the sub-list for method output_type
+	3,  // [3:3] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_followup_proto_init() }
@@ -1248,13 +1367,14 @@ func file_hcm_service_v1_personnel_followup_proto_init() {
 	if File_hcm_service_v1_personnel_followup_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_followup_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_followup_proto_rawDesc), len(file_hcm_service_v1_personnel_followup_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

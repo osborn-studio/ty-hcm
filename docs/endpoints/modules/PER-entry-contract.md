@@ -153,6 +153,12 @@
 
 ## 逐日交接与人工核对
 
+**离职查询与交接**。`ListPersonnelExits` 的 `scopes` 按本次有权查看的公司、门店去重，可用于离职筛选。行内 `businessDay` 是公司业务日，`effectiveOn` 为当前批准的最后工作日。`linked` 中的 `RESCHEDULE_EXIT`、`CANCEL_EXIT`、`RESTORE_EXIT`、`EXIT_REPLACE` 等分别给出关联单目标、审批及执行进度。`active` 为在办标志，`WITHDRAW` 用关联单版本撤回。`blockedReason` 为受阻码，`handledBy` 为实际确认人。离职后按交接资料权显示预计清除日 `purgeOn` 或暂缓原因 `purgeHold`，缺少结论显示“还没核对”。
+
+当日员工详情有 `exit` 权才提供 `exitOptions`，`latestChange` 为最近变动日，`lockedThrough` 为有限锁期的最后一日，`permanentlyLocked` 表示有无止日的锁期。`owners[].owner` 供离职发起自填交接选人。待提交草稿由 `ReadPersonnelPageCompare` 按原经办和修订核权回填。写入结果未知时按原请求号、原版本和原内容回查，不更改请求正文。
+
+已离职行 `FOLLOWUP` 进入 `ReadPersonnelFollowups`。`title、note` 按整单交接权限从自填项原文提取，`ownerName` 核对当前成员及绑定。`notes[].followupId` 关联事项，`proofRef` 是凭据引用。`items[].actions` 按本人当前资格给出 `NOTE、CLOSE、CORRECT、REASSIGN、MANUAL_CHECK、MANUAL_RESULT`。改派传 `candidates[].memberId`，两个人工投递动作用事项 `version`。
+
 从最新交接详情取得事项版本和责任人。每个动作独立验权。已完成事项只能追加更正，不能覆写前件。以下投递动作仅登记本地处理，实际对外投递仍待处理。
 
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
@@ -698,7 +704,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-dailyphoto"></a>`DailyPhoto` | `caseId`、`assetId`、`edition`、`category` |
 | <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
 | <a id="msg-dailyrecorddraft"></a>`DailyRecordDraft` | `caseId`、`revisionId`、`revisionNo`、`version`、`kind`、`fromNumber`、`toNumber` |
-| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo`、`personNo`、`recordObjectId`、`splitRevisions map<string>`、`recordDrafts DailyRecordDraft[]` |
+| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo`、`personNo`、`recordObjectId`、`splitRevisions map<string>`、`recordDrafts DailyRecordDraft[]`、`exitOptions ExitOptions` |
 | <a id="msg-dailyoptions"></a>`DailyOptions` | `options map<string>` |
 | <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
@@ -904,9 +910,9 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelfollowupcorrect"></a>`PersonnelFollowupCorrect` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`correctionKey`、`proofRef`、`differenceRef`、`requestId` |
 | <a id="msg-personnelfollowupdeliveryreceipt"></a>`PersonnelFollowupDeliveryReceipt` | `followupId`、`deliveryId`、`state`、`version`、`attempt`、`action` |
 | <a id="msg-personnelfollowupdeliveryresult"></a>`PersonnelFollowupDeliveryResult` | `caseId`、`followupId`、`expectedVersion`、`result`、`receiptKey`、`receiptRef`、`proofRef`、`requestId` |
-| <a id="msg-personnelfollowupitem"></a>`PersonnelFollowupItem` | `id`、`edition`、`version`、`kind`、`routing`、`day`、`status`、`ownerMemberId`、`proofRef`、`priorId`、`superseded boolean`、`correctionKey`、`deliveryState` |
+| <a id="msg-personnelfollowupitem"></a>`PersonnelFollowupItem` | `id`、`edition`、`version`、`kind`、`routing`、`day`、`status`、`ownerMemberId`、`proofRef`、`priorId`、`superseded boolean`、`correctionKey`、`deliveryState`、`title`、`note`、`ownerName`、`actions[]`、`candidates FollowupCandidate[]` |
 | <a id="msg-personnelfollowupmanualcheck"></a>`PersonnelFollowupManualCheck` | `caseId`、`followupId`、`expectedVersion`、`proofRef`、`requestId` |
-| <a id="msg-personnelfollowupnote"></a>`PersonnelFollowupNote` | `key`、`proof`、`edition` |
+| <a id="msg-personnelfollowupnote"></a>`PersonnelFollowupNote` | `key`、`proof`、`edition`、`followupId` |
 | <a id="msg-personnelfollowupnoterequest"></a>`PersonnelFollowupNoteRequest` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`noteKey`、`proofRef`、`requestId` |
 | <a id="msg-personnelfollowupquery"></a>`PersonnelFollowupQuery` | `caseId` |
 | <a id="msg-personnelfollowupreassign"></a>`PersonnelFollowupReassign` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`ownerMemberId`、`proofRef`、`requestId` |
@@ -939,8 +945,13 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelmovetarget"></a>`PersonnelMoveTarget` | `grade`、`company`、`objectId`、`departmentId`、`position`、`relation`、`payGroup`、`occupy boolean`、`exemptReason`、`transferType` |
 | <a id="msg-personnelnoterequest"></a>`PersonnelNoteRequest` | `target PersonnelRosterTarget`、`requestId`、`expectedVersion`、`updateMask`、`note`、`clear boolean`、`confirm boolean`、`daily DailyRosterRequest` |
 | <a id="msg-personnelpagequery"></a>`PersonnelPageQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`companyKey`、`storeId`、`waiting`、`moveType`、`from`、`to` |
-| <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts map<string>`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32` |
-| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`docketId`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`、`employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`generation`、`executionVersion`、`docketVersion`、`revisionId`、`draftTarget PersonnelDraftRequest` |
+| <a id="msg-exitscope"></a>`ExitScope` | `company`、`companyName`、`store`、`storeName` |
+| <a id="msg-exitrelated"></a>`ExitRelated` | `kind`、`caseId`、`revisionId`、`revisionNo`、`version`、`generation`、`state`、`execution`、`lastDay`、`actions[]`、`active boolean`、`executionVersion` |
+| <a id="msg-exitoptions"></a>`ExitOptions` | `businessDay`、`latestChange`、`lockedThrough`、`permanentlyLocked boolean`、`owners ExitOwner[]` |
+| <a id="msg-exitowner"></a>`ExitOwner` | `owner`、`name` |
+| <a id="msg-followupcandidate"></a>`FollowupCandidate` | `memberId`、`name` |
+| <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts map<string>`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32`、`scopes ExitScope[]` |
+| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`docketId`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`、`employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`generation`、`executionVersion`、`docketVersion`、`revisionId`、`draftTarget PersonnelDraftRequest`、`businessDay`、`purgeOn`、`purgeHold`、`handledBy`、`blockedReason`、`linked ExitRelated[]` |
 | <a id="msg-personnelpayrollquery"></a>`PersonnelPayrollQuery` | `month`、`company`、`bookId`、`payGroup`、`snapshot`、`page int32`、`size int32` |
 | <a id="msg-personnelpayrollreply"></a>`PersonnelPayrollReply` | `items PersonnelPayrollRow[]`、`issues string[]`、`people uint32`、`employments uint32`、`segments uint32`、`payable uint32`、`rows uint32`、`eligible boolean`、`snapshot` |
 | <a id="msg-personnelpayrollrow"></a>`PersonnelPayrollRow` | `personNo`、`staffNo`、`employmentNo`、`segmentNo`、`kind`、`company`、`store`、`worksite`、`orgId`、`orgVersion`、`position`、`share`、`fte`、`payGroup`、`payor`、`currency`、`first`、`last`、`monthFirst`、`monthLast`、`parentSegment`、`caseId`、`revisionId`、`approvalVersion`、`bookId`、`digest`、`nonPayable boolean` |

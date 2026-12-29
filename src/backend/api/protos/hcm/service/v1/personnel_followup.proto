@@ -21,6 +21,11 @@ message PersonnelFollowupItem {
   string prior_id = 10;       // 上一版事项行号
   bool superseded = 11;       // 是否已被更正的现行版替代
   string correction_key = 12; // 更正凭据号
+  optional string title = 14; // 获授权的自定义名称
+  optional string note = 15; // 原交接说明
+  optional string owner_name = 16; // 最新责任人
+  repeated string actions = 17; // 本人此刻可办
+  repeated FollowupCandidate candidates = 18; // 仅有改派权限时返回
   string delivery_state = 13; // 下游投递状态，无投递时为空
 }
 
@@ -29,6 +34,7 @@ message PersonnelFollowupNote {
   string key = 1;     // 说明凭据号
   string proof = 2;   // 受控引用
   string edition = 3; // 关联版次
+  string followup_id = 4; // 关联事项版本行号
 }
 
 // 原单全部事项版本及说明，按稳定明细和版次排列。
@@ -126,4 +132,10 @@ message PersonnelFollowupDeliveryReceipt {
   string version = 4;     // 投递并发版本
   string attempt = 5;     // 原发送代次
   string action = 6;      // 本地处理结论
+}
+
+// 候选人必须符合本单当前交接授权及回避规则。
+message FollowupCandidate {
+  string member_id = 1; // 责任成员
+  string name = 2; // 责任人姓名
 }
