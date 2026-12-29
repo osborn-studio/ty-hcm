@@ -1,14 +1,12 @@
 // 图45～48，正式离职单只在测试用岗位与账套中办理。
 import type { Locator, Page } from '@playwright/test';
 
-import { access, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
-import { approve, pending } from './personnel/lifecycle';
+import { approve, nextDay, pending } from './personnel/lifecycle';
 
 desktop();
 test.skip(
@@ -445,21 +443,6 @@ test('取消离职回读', async ({ page }) => {
   await expect(row).toContainText('已取消');
   await expect(row.getByRole('button', { name: '确认离职' })).toHaveCount(0);
 });
-
-// 只推进本测试账套到次日零点，离职确认仍须有权人员亲自办理。
-async function nextDay() {
-  const root = process.env.PER_RUN;
-  if (!root?.startsWith('/tmp/per0018.')) throw new Error('需要独立账套');
-  await writeFile(join(root, 'next-day'), '', { flag: 'wx' });
-  await expect
-    .poll(() =>
-      access(join(root, 'advanced')).then(
-        () => true,
-        () => false,
-      ),
-    )
-    .toBe(true);
-}
 
 // 正式确认前就应移出在职名册，作废和取消不受影响。
 test('离职次日切换', async ({ page }) => {
