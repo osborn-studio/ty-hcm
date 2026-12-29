@@ -6,7 +6,6 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import { target } from '../personnel/approval/desk';
 import { amount } from '../personnel/approval/registry';
-import { groupUnit } from '../personnel-entry/issue';
 
 type Read = PersonnelGroups['approval']['ReadPersonnelPageCompare'];
 type ReadPay = PersonnelGroups['move']['ReadPersonnelMovePay'];
@@ -29,17 +28,6 @@ export async function review(
   if (!pay.before || !pay.after)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return { reply, pay };
-}
-
-// 单位翻译后显示，不能推测口径变化后的币种。
-function money(
-  value: string | undefined,
-  currency: string | undefined,
-  unit: string | undefined,
-  t: Label,
-) {
-  const key = groupUnit({ unit });
-  return amount(value, currency, key ? t(key) : undefined);
 }
 
 // 仅展示可读的业务项目。
@@ -70,8 +58,8 @@ export function comparisonRows(
   if (detail.payComparison && pay)
     rows.push({
       label: t('salary'),
-      before: money(pay.before, pay.currency, pay.unit, t),
-      after: money(pay.after, pay.afterCurrency, pay.afterUnit, t),
+      before: amount(pay.before, pay.currency, pay.unit),
+      after: amount(pay.after, pay.afterCurrency, pay.afterUnit),
     });
   return rows;
 }

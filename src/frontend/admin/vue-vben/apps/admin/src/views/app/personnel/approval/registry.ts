@@ -4,8 +4,7 @@ import type { Entry, Tab, Ticket } from './desk';
 import type { Component } from 'vue';
 import { defineAsyncComponent } from 'vue';
 
-import { groupUnit } from '#/views/app/personnel-entry/issue';
-import { label } from '#/views/app/personnel-entry/presentation';
+import { payUnit } from '../detail/pay-unit';
 
 interface Registration {
   key: string; // 单据类型
@@ -122,6 +121,13 @@ export function registration(row: Ticket) {
   );
 }
 
+// 仅首次入职可提示释放编制，其他单据只释放本次新增的预留。
+export function returnImpact(row: Ticket) {
+  return registration(row)?.key === 'ENTRY'
+    ? 'entryReturnImpact'
+    : 'returnImpact';
+}
+
 // 历史与经办视图只使用工作台返回的本人可见列。
 export function panelFor(tab: Tab, row: Ticket) {
   if (tab === 'blocked') return blockedPanel;
@@ -167,15 +173,10 @@ export function columnsFor(tab: Tab, rows: Ticket[]) {
   ];
 }
 
-// 金额保留原文，按发单页词条翻译工资组币种及周期，缺项不推断。
+// 金额按原文显示单位，缺项不推断币种和周期。
 export function amount(value?: string, currency?: string, unit?: string) {
-  const period = groupUnit({ unit });
-  const money = currency === 'CNY' ? label('yuan') : currency;
-  const cycle = period ? label(period) : unit;
   return value
-    ? [value, [money, cycle].filter(Boolean).join('/')]
-        .filter(Boolean)
-        .join(' ')
+    ? [value, payUnit(currency, unit)].filter(Boolean).join(' ')
     : undefined;
 }
 
@@ -202,6 +203,8 @@ export function receiptFound(row: Ticket, action: string, items: Ticket[]) {
   return items.some((item) => {
     if (item.caseId !== row.caseId || item.revision !== row.revision)
       return false;
+    // 执行结果未知时，只认同一原单同一修订已实际生效。
+    if (action === 'DISPATCH') return item.execution === 'APPLIED';
     if (action === 'WITHDRAW') return item.mine && item.state === 'WITHDRAWN';
     return (
       item.handled &&
