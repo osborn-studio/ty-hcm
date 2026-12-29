@@ -4,6 +4,8 @@ import type { Entry, Tab, Ticket } from './desk';
 import type { Component } from 'vue';
 import { defineAsyncComponent } from 'vue';
 
+import { payUnit } from '../detail/pay-unit';
+
 interface Registration {
   key: string; // 单据类型
   title: string; // 旧版接口按事项名称精确过滤
@@ -167,9 +169,7 @@ export function columnsFor(tab: Tab, rows: Ticket[]) {
 // 金额按原文显示单位，缺项不推断币种和周期。
 export function amount(value?: string, currency?: string, unit?: string) {
   return value
-    ? [value, [currency, unit].filter(Boolean).join('/')]
-        .filter(Boolean)
-        .join(' ')
+    ? [value, payUnit(currency, unit)].filter(Boolean).join(' ')
     : undefined;
 }
 

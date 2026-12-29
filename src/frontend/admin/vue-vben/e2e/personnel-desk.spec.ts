@@ -29,12 +29,16 @@ async function review(page: Page) {
   await expect(button(page, '同意')).toBeEnabled({ timeout: 20_000 });
   await expect(page.getByText('用工安排和工资')).toBeVisible();
   await expect(page.getByText('工资金额', { exact: true })).toBeVisible();
+  await expect(page.getByText('6300.00 元/月', { exact: true })).toBeVisible();
   await expect(page.getByText('证件号码', { exact: true })).toBeVisible();
   await expect(page.getByText('本人已提交', { exact: true })).toBeVisible();
   await expect(page.getByText('照片和材料')).toBeVisible();
   await expect(page.getByText('银行卡号')).toHaveCount(0);
   await shot(page, '24-entry');
   await button(page, '同意').click();
+  await expect(
+    page.locator('.ant-popover:visible .ant-btn-primary'),
+  ).toBeVisible();
   await shot(page, '26-approve');
   await page.locator('.ant-popover:visible .ant-btn-primary').click();
 }

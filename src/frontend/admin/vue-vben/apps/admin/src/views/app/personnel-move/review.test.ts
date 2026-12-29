@@ -4,6 +4,15 @@ import { expect, it, vi } from 'vitest';
 import { registration } from '../personnel/approval/registry';
 import { comparisonRows, review } from './review';
 
+// 工资项目统一翻译后仍须保留英文周期和金额原文。
+vi.mock('@vben/locales', async () => {
+  const labels = await import('#/locales/langs/en-US/personnelDetail.json');
+  return {
+    $t: (key: string) =>
+      Reflect.get(labels.default, key.split('.').at(-1) ?? ''),
+  };
+});
+
 const row = {
   kind: 'MOVE',
   caseId: '0001',
