@@ -2831,6 +2831,7 @@ export type PersonnelIssueRequest = {
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   requestId: string | undefined;
   terms: PersonnelIssueTerms | undefined;
 };
@@ -2912,6 +2913,7 @@ export type OldStaffQuery = {
 // 本人、原册和查看凭据按修订重新核验。
 export type OldStaffView = {
   expectedVersion: string | undefined;
+  issueOnly: boolean | undefined;
   readKey: string | undefined;
   revisionId: string | undefined;
 };
@@ -2936,6 +2938,7 @@ export type OldStaffReply = {
   extension: string | undefined;
   formerName: string | undefined;
   from: string | undefined;
+  issue?: OldStaffOriginal;
   name: string | undefined;
   note: string | undefined;
   number: string | undefined;
@@ -2947,6 +2950,36 @@ export type OldStaffReply = {
   store: string | undefined;
   until: string | undefined;
   version: string | undefined;
+};
+
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+export type OldStaffOriginal = {
+  confirmed?: boolean;
+  login?: string;
+  mode?: string;
+  name?: string;
+  proxyDetail?: string;
+  proxyKind?: string;
+  registration?: string;
+  rehireEmploymentNo?: string;
+  requestId?: string;
+  terms: OldStaffTerms | undefined;
+};
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+export type OldStaffTerms = {
+  amount?: string;
+  company?: string;
+  employment?: string;
+  exemptReason?: string;
+  noProbation?: boolean;
+  payGroup?: string;
+  position?: string;
+  probationEnd?: string;
+  seat?: string;
+  start?: string;
+  store?: string;
+  supervisor?: string;
 };
 
 // 先授权再分页。
@@ -3639,6 +3672,7 @@ export type EntryPageContent = {
   name: string | undefined;
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
+  rehireEmploymentNo: string | undefined;
   terms: PersonnelIssueTerms | undefined;
 };
 
@@ -3742,11 +3776,14 @@ export type EntryLoginQuery = {
   login: string | undefined;
   name: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type EntryLoginResult = {
+  binding?: string;
+  eligibleFrom?: string;
   registration?: string;
   state: string | undefined;
 };

@@ -63,8 +63,12 @@ func (v EntryIssue) checkDraft(ctx context.Context, tx *ent.Tx) error {
 		return err
 	}
 	// 不能覆盖他人、异主体或已发起的单据。
+	subject := a.Subject
+	if v.DraftSubject != "" {
+		subject = v.DraftSubject
+	}
 	if d.Kind != "ENTRY" || d.Stage != "DRAFT" || d.WriterRef != nil || d.Version != v.DocketVersion || d.OwnerBindingID != v.Binding ||
-		d.OwnerMember != int64(a.Issuer) || d.SubjectKey != a.Subject || d.CompanyKey != a.Company || d.OrgID != int64(v.Store) {
+		d.OwnerMember != int64(a.Issuer) || d.SubjectKey != subject || d.CompanyKey != a.Company || d.OrgID != int64(v.Store) {
 		return roles.ErrConflict
 	}
 	return nil
@@ -76,7 +80,7 @@ func (v EntryIssue) enable(ctx context.Context, tx *ent.Tx, f fillStart) error {
 	if v.DocketVersion > 0 {
 		n, err := tx.HcmPerDocket.Update().Where(docket.TenantID(int64(a.Tenant)), docket.BookID(a.Book), docket.CaseID(a.Case),
 			docket.RevisionID(v.Revision), docket.Version(v.DocketVersion), docket.Stage("DRAFT")).AddVersion(1).AddFillEpoch(1).
-			SetEffectiveOn(f.date).SetStage("FILL").SetFillMode(v.Mode).SetWriterRef(f.writer).SetAllowedFields(f.fields).
+			SetSubjectKey(a.Subject).SetEffectiveOn(f.date).SetStage("FILL").SetFillMode(v.Mode).SetWriterRef(f.writer).SetAllowedFields(f.fields).
 			SetBasisDigest(a.BodyDigest).SetForm(f.form).SetUpdatedAt(a.At).Save(ctx)
 		if err == nil && n != 1 {
 			return roles.ErrConflict

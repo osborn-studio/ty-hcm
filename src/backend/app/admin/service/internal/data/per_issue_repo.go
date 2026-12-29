@@ -18,6 +18,7 @@ import (
 
 // EntryIssue 已核权限、在办范围及组织依据的手工发单。
 type EntryIssue struct {
+	DraftSubject  string            `json:"-"` // 仅已核返聘从暂存登记键切换到本人档案
 	Registration  EntryRegistration // 受理登记及核准账号
 	Binding       int64             // 实际经办绑定
 	Store         uint32            // 有权的门店

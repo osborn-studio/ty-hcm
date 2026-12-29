@@ -5221,6 +5221,7 @@ export type hcmservicev1_PersonnelIssueRequest = {
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   requestId: string | undefined;
   terms: hcmservicev1_PersonnelIssueTerms | undefined;
 };
@@ -5304,6 +5305,7 @@ export type hcmservicev1_OldStaffReply = {
   extension: string | undefined;
   formerName: string | undefined;
   from: string | undefined;
+  issue?: hcmservicev1_OldStaffOriginal;
   name: string | undefined;
   note: string | undefined;
   number: string | undefined;
@@ -5315,6 +5317,36 @@ export type hcmservicev1_OldStaffReply = {
   store: string | undefined;
   until: string | undefined;
   version: string | undefined;
+};
+
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+export type hcmservicev1_OldStaffOriginal = {
+  confirmed?: boolean;
+  login?: string;
+  mode?: string;
+  name?: string;
+  proxyDetail?: string;
+  proxyKind?: string;
+  registration?: string;
+  rehireEmploymentNo?: string;
+  requestId?: string;
+  terms: hcmservicev1_OldStaffTerms | undefined;
+};
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+export type hcmservicev1_OldStaffTerms = {
+  amount?: string;
+  company?: string;
+  employment?: string;
+  exemptReason?: string;
+  noProbation?: boolean;
+  payGroup?: string;
+  position?: string;
+  probationEnd?: string;
+  seat?: string;
+  start?: string;
+  store?: string;
+  supervisor?: string;
 };
 
 // 受控证明分块和归单。
@@ -5344,6 +5376,7 @@ export type hcmservicev1_OldStaffPage = {
 // 本人、原册和查看凭据按修订重新核验。
 export type hcmservicev1_OldStaffView = {
   expectedVersion: string | undefined;
+  issueOnly: boolean | undefined;
   readKey: string | undefined;
   revisionId: string | undefined;
 };
@@ -5925,6 +5958,7 @@ export type hcmservicev1_EntryPageContent = {
   name: string | undefined;
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
+  rehireEmploymentNo: string | undefined;
   terms: hcmservicev1_PersonnelIssueTerms | undefined;
 };
 
@@ -6179,11 +6213,14 @@ export type hcmservicev1_EntryLoginQuery = {
   login: string | undefined;
   name: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type hcmservicev1_EntryLoginResult = {
+  binding?: string;
+  eligibleFrom?: string;
   registration?: string;
   state: string | undefined;
 };
@@ -6829,14 +6866,6 @@ export type hcmservicev1_ReschedulePreviewReply = {
   noProbation?: boolean;
   originals: hcmservicev1_EntryOriginalRef[] | undefined;
   probationEnd?: string;
-};
-
-// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
-export type hcmservicev1_EntryOriginalRef = {
-  assetId: string | undefined;
-  category: string | undefined;
-  edition: string | undefined;
-  sequence: number | undefined;
 };
 
 // 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。

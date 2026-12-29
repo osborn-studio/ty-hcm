@@ -23,14 +23,15 @@ const (
 
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 type EntryLoginQuery struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Store         string                 `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`               // 办理门店
-	Login         string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`               // 登录名
-	Registration  string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"` // 已核本人登记号，缺省可按公司、姓名核对
-	Company       string                 `protobuf:"bytes,4,opt,name=company,proto3" json:"company,omitempty"`           // 已选公司
-	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`                 // 经办人核实的姓名
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Store              string                 `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`                                                       // 办理门店
+	Login              string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`                                                       // 登录名
+	Registration       string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`                                         // 已核本人登记号，缺省可按公司、姓名核对
+	Company            string                 `protobuf:"bytes,4,opt,name=company,proto3" json:"company,omitempty"`                                                   // 已选公司
+	Name               string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`                                                         // 经办人核实的姓名
+	RehireEmploymentNo string                 `protobuf:"bytes,6,opt,name=rehire_employment_no,json=rehireEmploymentNo,proto3" json:"rehire_employment_no,omitempty"` // 原已离职工作
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *EntryLoginQuery) Reset() {
@@ -98,11 +99,20 @@ func (x *EntryLoginQuery) GetName() string {
 	return ""
 }
 
+func (x *EntryLoginQuery) GetRehireEmploymentNo() string {
+	if x != nil {
+		return x.RehireEmploymentNo
+	}
+	return ""
+}
+
 // 只给出账号办理提示。
 type EntryLoginResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                     // NONE、EXISTING、DISABLED 或 TAKEN
-	Registration  *string                `protobuf:"bytes,2,opt,name=registration,proto3,oneof" json:"registration,omitempty"` // 仅新核对唯一命中时返回登记号
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                                         // NONE、EXISTING、DISABLED 或 TAKEN
+	Registration  *string                `protobuf:"bytes,2,opt,name=registration,proto3,oneof" json:"registration,omitempty"`                     // 仅新核对唯一命中时返回登记号
+	Binding       *string                `protobuf:"bytes,3,opt,name=binding,proto3,oneof" json:"binding,omitempty"`                               // 仅返聘核清后返回 REUSE 或 CREATE
+	EligibleFrom  *string                `protobuf:"bytes,4,opt,name=eligible_from,json=eligibleFrom,proto3,oneof" json:"eligible_from,omitempty"` // 原工作截止后的首日
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,6 +157,20 @@ func (x *EntryLoginResult) GetState() string {
 func (x *EntryLoginResult) GetRegistration() string {
 	if x != nil && x.Registration != nil {
 		return *x.Registration
+	}
+	return ""
+}
+
+func (x *EntryLoginResult) GetBinding() string {
+	if x != nil && x.Binding != nil {
+		return *x.Binding
+	}
+	return ""
+}
+
+func (x *EntryLoginResult) GetEligibleFrom() string {
+	if x != nil && x.EligibleFrom != nil {
+		return *x.EligibleFrom
 	}
 	return ""
 }
@@ -867,17 +891,23 @@ var File_hcm_service_v1_personnel_preparation_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"\n" +
-	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"\x8f\x01\n" +
+	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"\xc1\x01\n" +
 	"\x0fEntryLoginQuery\x12\x14\n" +
 	"\x05store\x18\x01 \x01(\tR\x05store\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\"\n" +
 	"\fregistration\x18\x03 \x01(\tR\fregistration\x12\x18\n" +
 	"\acompany\x18\x04 \x01(\tR\acompany\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"b\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x120\n" +
+	"\x14rehire_employment_no\x18\x06 \x01(\tR\x12rehireEmploymentNo\"\xc9\x01\n" +
 	"\x10EntryLoginResult\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12'\n" +
-	"\fregistration\x18\x02 \x01(\tH\x00R\fregistration\x88\x01\x01B\x0f\n" +
-	"\r_registration\"\xc4\x01\n" +
+	"\fregistration\x18\x02 \x01(\tH\x00R\fregistration\x88\x01\x01\x12\x1d\n" +
+	"\abinding\x18\x03 \x01(\tH\x01R\abinding\x88\x01\x01\x12(\n" +
+	"\religible_from\x18\x04 \x01(\tH\x02R\feligibleFrom\x88\x01\x01B\x0f\n" +
+	"\r_registrationB\n" +
+	"\n" +
+	"\b_bindingB\x10\n" +
+	"\x0e_eligible_from\"\xc4\x01\n" +
 	"\x0eEntryPostQuery\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12\x14\n" +
 	"\x05store\x18\x02 \x01(\tR\x05store\x12\x10\n" +

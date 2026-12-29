@@ -31,6 +31,7 @@ message PersonnelIssueRequest {
   string proxy_detail = 7;         // 其他原因说明
   PersonnelIssueTerms terms = 8;   // 待核用工安排
   string request_id = 9;           // 本次命令请求号
+  string rehire_employment_no = 11; // 返聘选中的已离职工作
   bool confirmed = 10;             // 再次确认
 }
 
@@ -113,6 +114,7 @@ message OldStaffView {
   string revision_id = 1; // 核对修订
   string expected_version = 2; // 核对版本
   string read_key = 3; // 仅确认展示时提交
+  bool issue_only = 4; // 仅经办本人回查原安排
 }
 
 // 复核须逐项确认。
@@ -146,10 +148,41 @@ message OldStaffReply {
   string read_key = 14; // 本次查阅键
   bytes content = 15; // 已核准返回的证明
   string extension = 16; // 证明格式
+  optional OldStaffOriginal issue = 17; // 经办本人按原请求续办
 }
 
 // 先授权再分页。
 message OldStaffPage {
   repeated OldStaffReply items = 1; // 待核或本人经办案
   int64 total = 2; // 可见行数
+}
+
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+message OldStaffOriginal {
+  optional string registration = 2;         // 已核登记号
+  optional string login = 3;                // 新账号登录名
+  optional string name = 4;                 // 新账号姓名
+  optional string mode = 5;                 // SELF 本人填写，PROXY 代录
+  optional string proxy_kind = 6;           // 代录原因枚举
+  optional string proxy_detail = 7;         // 其他原因说明
+  OldStaffTerms terms = 8;   // 待核用工安排
+  optional string request_id = 9;           // 本次命令请求号
+  optional string rehire_employment_no = 11; // 返聘选中的已离职工作
+  optional bool confirmed = 10;             // 再次确认
+}
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+message OldStaffTerms {
+  optional string company = 1;        // 法定雇主
+  optional string store = 2;          // 门店组织
+  optional string position = 3;       // 岗位
+  optional string start = 4;          // 入职日
+  optional string employment = 5;     // 用工类型
+  optional string probation_end = 6;  // 试用末日
+  optional bool no_probation = 7;     // 明确无试用
+  optional string supervisor = 8;     // 选定上级
+  optional string seat = 9;           // 占用或免占
+  optional string exempt_reason = 10; // 免占依据
+  optional string pay_group = 11;     // 工资组
+  optional string amount = 12;        // 工资总额，禁止数值类型传递
 }
