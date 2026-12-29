@@ -33,7 +33,7 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 		limit += nameDocumentSize(q.NameDocument)
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
-	if err != nil || len(raw) > limit || !scopecatalog.ValidDocument(raw) {
+	if err != nil || len(raw) > limit {
 		return false
 	}
 	return exactDraftBody(in, raw)
@@ -50,6 +50,9 @@ func nameDocumentSize(file *api.NameDocument) int {
 
 // exactDraftBody 比对规范消息及原始键值，禁止利用解析器忽略字段。
 func exactDraftBody(in proto.Message, raw []byte) bool {
+	if !scopecatalog.ValidDocument(raw) {
+		return false
+	}
 	standard, err := protojson.Marshal(in)
 	if err != nil {
 		return false
@@ -58,31 +61,8 @@ func exactDraftBody(in proto.Message, raw []byte) bool {
 	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(standard, &b) != nil {
 		return false
 	}
-	// 只规范填写方式的既定 false 含义，未知键和其他默认值仍逐字核对。
-	canonicalProxySwitch(in, a)
-	return canonicalExitChange(in, a) && reflect.DeepEqual(a, b) || arrivalExplicitFalse(in, raw)
-}
-
-// canonicalProxySwitch 仅回切本人的布尔值可显式 false，不移除空值、字符串或任何其他键。
-func canonicalProxySwitch(in proto.Message, raw map[string]any) {
-	q, ok := in.(*api.EntryProxySwitchRequest)
-	if ok && !q.GetProxy() && raw["proxy"] == false {
-		delete(raw, "proxy")
-	}
-}
-
-// arrivalExplicitFalse 只放行到岗亲验显式 false 布尔字段，其他入口保持原严格比对。
-func arrivalExplicitFalse(in proto.Message, raw []byte) bool {
-	// 只有亲验消息需要提交 match=false，其余入口不增加放行面。
-	if _, ok := in.(*api.PersonnelArrivalInspect); !ok {
-		return false
-	}
-	standard, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(in)
-	if err != nil {
-		return false
-	}
-	var a, b map[string]any
-	return json.Unmarshal(raw, &a) == nil && json.Unmarshal(standard, &b) == nil && reflect.DeepEqual(a, b)
+	// 可选值和消息保留存在性，业务动作仍需单独检查离职变更。
+	return draftFields(a, in.ProtoReflect().Descriptor()) && canonicalExitChange(in, a) && reflect.DeepEqual(a, b)
 }
 
 // validDraftInput 创建、更新和作废分别限制传入字段，版本均为十进制文本。
