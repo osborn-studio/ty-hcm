@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import {
   canSubmit,
   latestDraft,
+  linkProgress,
   prepareEmployee,
   responsibleChoices,
   resume,
@@ -131,4 +132,37 @@ it('已有草稿获权修改不等于可以送审', () => {
 // 当日工作不可读时不得从原稿自行补全员工资料。
 it('草稿缺少当日工作时停止回填', () => {
   expect(() => resume({ draft: { exit } })).toThrow();
+});
+
+// 同根的离职原单不等于本次在办的修改申请。
+it('区分关联原单和在办改期，分别展示审批和执行进度', () => {
+  const source = { ...active, kind: 'EXIT', caseId: '002' };
+  const current = rowFor({ ...row, linked: [source, active] });
+  expect(current.linked?.caseId).toBe('0045');
+  expect(current.history).toEqual([source, active]);
+  expect(rowFor({ ...row, linked: [source] }).changePending).toBe(false);
+  expect(linkProgress({ state: 'APPROVED', execution: 'BLOCKED' })).toEqual([
+    'APPROVED',
+    'BLOCKED',
+  ]);
+  expect(linkProgress({ state: 'PENDING' })).toEqual(['PENDING']);
+});
+
+// 退回生成新修订后，继续填写只接受该修订的离职正文。
+it('退回原稿回填末日、原因和交接内容，重新读取当日可选负责人', () => {
+  const handovers = [
+    { title: '交钥匙', note: '待归还', owner: '0012', completed: false },
+  ];
+  const draft = { exit: { ...exit, handovers } };
+  const { original, person } = resume({ draft, employee, day: '2026-12-21' });
+  expect(original).toEqual({
+    lastDay: exit.lastDay,
+    reason: exit.reason,
+    explanation: exit.explanation,
+    handovers,
+  });
+  expect(responsibleChoices(person)).toEqual([
+    { label: '合成同事', value: '0012' },
+  ]);
+  expect(original.handovers[0]).not.toBe(handovers[0]);
 });

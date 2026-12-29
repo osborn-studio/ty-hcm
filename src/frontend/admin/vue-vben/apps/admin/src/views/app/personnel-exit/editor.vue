@@ -32,9 +32,9 @@ import {
 import { copyDraft, sameDraft } from './draft';
 import { employeeLabel, latestEmployee, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
-import { draftBody, issueProblem, reasons } from './issue';
+import { dateProblem, draftBody, issueProblem, reasons } from './issue';
 import { t } from './presentation';
-import { draftWorkflow } from './workflow';
+import { draftWorkflow, queryOnly } from './workflow';
 
 const props = defineProps<{
   initial?: string; // 花名册行键
@@ -68,6 +68,7 @@ const error = ref(''); // 失败提示
 let submitting = false; // 回查原动作
 const workflow = draftWorkflow(
   {
+    read: api.approval.ReadPersonnelPageCompare,
     issue: api.exit.IssuePersonnelExit,
     save: api.exit.SavePersonnelPageRevision,
     preview: api.approval.PreviewPersonnelApproval,
@@ -99,7 +100,13 @@ const [Form, form] = useVbenForm({
       label: t('effectiveOn'),
       rules: 'required',
       defaultValue: data.value.lastDay || undefined,
-      componentProps: { valueFormat: 'YYYY-MM-DD' },
+      componentProps: {
+        valueFormat: 'YYYY-MM-DD',
+        // 只取日历所示业务日期，不按电脑时区平移。
+        disabledDate: (day: { format: (pattern: string) => string }) =>
+          !!employee.value &&
+          !!dateProblem(employee.value, day.format('YYYY-MM-DD')),
+      },
       description: t('dateTip'),
     },
     {
@@ -209,7 +216,7 @@ async function run(submit: boolean) {
 // 版本失效时先看最新内容，超时只提供原号核对。
 function failed(e: unknown) {
   const code = personnelFailure(e);
-  checking.value = workflow.sent() && (code === 'network' || code === 503);
+  checking.value = queryOnly(code, workflow.sent(), checking.value);
   conflict.value = code === 409;
   error.value = conflict.value ? t('conflict') : personnelMessage(e);
 }
@@ -329,6 +336,13 @@ async function close() {
             <dd>{{ field.value }}</dd>
           </div>
         </dl>
+        <p
+          v-if="employee?.exitOptions?.permanentlyLocked"
+          role="alert"
+          class="text-destructive"
+        >
+          {{ t('permanentLock') }}
+        </p>
         <Assignments v-if="employee" :employee="employee" :day="data.lastDay" />
       </a-card>
       <Checklist

@@ -16,6 +16,51 @@ export interface Save {
   row?: Row; // 已有原单
 }
 
+// 建单按原工作查，改稿只带原单和原修订，不附加期望版本。
+export async function saveResult(
+  input: { requestId: string } & Save,
+  read: Approval['ReadPersonnelPageCompare'],
+) {
+  const { intent, row, requestId } = input;
+  if (row) return revisionResult(row, requestId, 'SAVE', read);
+  // 同一次办理只能有一个选中的业务内容。
+  const employmentNo = Object.values(intent)[0]?.employmentNo;
+  if (!employmentNo) stale();
+  const reply = await read({ employmentNo, requestId, resultAction: 'CREATE' });
+  return reply.result;
+}
+
+// 修改与作废只接纳本次操作对应的同一稿回执，不能借名单消失认定已删除。
+export async function revisionResult(
+  row: Pick<Row, 'caseId' | 'revisionId' | 'revisionNo'>,
+  requestId: string,
+  resultAction: 'SAVE' | 'VOID',
+  read: Approval['ReadPersonnelPageCompare'],
+) {
+  const { caseId, revisionId, revisionNo } = row;
+  if (!caseId || !revisionId || !revisionNo) stale();
+  const query = { caseId, revisionId, revisionNo, requestId, resultAction };
+  const { result } = await read(query);
+  if (
+    result?.caseId === caseId &&
+    result.revisionId === revisionId &&
+    result.revisionNo === revisionNo &&
+    result.state === (resultAction === 'VOID' ? 'VOID' : 'DRAFT')
+  )
+    return result;
+}
+
+// 审批动作只查原签署结果，不带签署依据或再次申请预览。
+export async function approvalResult(
+  input: Body,
+  read: Approval['PreviewPersonnelApproval'],
+) {
+  const { action, caseId, requestId } = input;
+  if (!action || !caseId || !requestId) stale();
+  const result = await read({ action, caseId, requestId, resultOnly: true });
+  if (result.caseId === caseId && result.resultAction === action) return result;
+}
+
 // 定位缺失、原始版本或预览结果不一致，只提示重新核对。
 function stale(): never {
   throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });

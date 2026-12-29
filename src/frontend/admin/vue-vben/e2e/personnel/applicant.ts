@@ -1,0 +1,94 @@
+// 员工本人在独立浏览器上下文完成填写，全部材料仅驻留内存。
+import type { Page } from '@playwright/test';
+
+import { Buffer } from 'node:buffer';
+
+import { expect } from '@playwright/test';
+
+import { button, choose, login, shot } from './browser';
+
+// 与后端正式夹具相同的虚构地区，校验位按测试顺序号产生。
+function documentNumber() {
+  const body = '99000020000229080';
+  const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  const sum = weights.reduce(
+    (total, weight, i) => total + weight * Number(body[i]),
+    0,
+  );
+  return body + '10X98765432'[sum % 11];
+}
+
+// 即使填表失败也不回显资料。
+async function input(page: Page, field: string, value: string) {
+  await page
+    .locator(`[id="entry-${field}"]`)
+    .fill(value)
+    .catch(() => {
+      throw new Error('本人资料控件不可填写');
+    });
+}
+
+// 本人资料和工资卡。
+async function profile(page: Page) {
+  await button(page, '去填写').click();
+  await input(page, 'name', '合成新同事');
+  await input(page, 'phone', '13900000079');
+  await choose(page, 'identity.kind', '居民身份证');
+  await input(page, 'identity.number', documentNumber());
+  await input(page, 'bank.name', '合成银行');
+  await input(page, 'bank.number', '000012345757');
+  const saved = page.waitForResponse((r) => r.url().endsWith('/my-entry/save'));
+  await button(page, '下一步：上传照片和材料').click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+}
+
+// 用纯色图形模拟两种不同材料，不使用设备文件。
+async function syntheticImage(page: Page, slot: string) {
+  return page.evaluate(
+    (color) => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('不能生成测试材料');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL().split(',')[1] ?? '';
+    },
+    slot === 'ID_BOTH' ? '#446688' : '#886644',
+  );
+}
+
+// 以页面回执确认归单成功，不读取或打印原件。
+async function material(page: Page, slot: string) {
+  const data = await syntheticImage(page, slot);
+  const row = page.locator(`tr[data-entry="${slot}"]`);
+  await row.locator('input[type=file]').setInputFiles({
+    buffer: Buffer.from(data, 'base64'),
+    mimeType: 'image/png',
+    name: 'test.png',
+  });
+  await expect(row.getByText('未上传')).toHaveCount(0);
+  await expect(row.getByText('重新拍')).toBeVisible();
+}
+
+// 上传完成后逐步确认。
+async function upload(page: Page) {
+  await page.getByRole('checkbox', { name: /一份文件/ }).check();
+  await shot(page, '05');
+  await material(page, 'ID_BOTH');
+  await material(page, 'BANK_CARD');
+  await button(page, '下一步：确认并提交').click();
+  await page.getByRole('checkbox', { name: /我确认以上资料/ }).check();
+  await shot(page, '06');
+  await button(page, '提交给 HR').click();
+  await button(page, '确定提交').click();
+  await expect(page.getByText('HR 正在核对你的资料')).toBeVisible();
+  await shot(page, '08');
+}
+
+// 专号由夹具通过正式发放激活凭据的流程初始化。
+export async function fillSelf(page: Page) {
+  await login(page, 'browser_joiner');
+  await profile(page);
+  await upload(page);
+}

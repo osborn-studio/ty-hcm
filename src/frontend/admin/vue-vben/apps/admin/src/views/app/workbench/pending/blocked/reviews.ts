@@ -35,3 +35,10 @@ function reassign(kind: Kind) {
   if (kind === 'NAME') return 'REASSIGN_NAME';
   if (kind === 'CARD') return 'REASSIGN_CARD';
 }
+
+// 只对动态核对队列提示自动进入，其他核对须等待获权重派。
+export function reviewHint(row: Ticket, pool: Pool) {
+  if (pool === 'none') return 'paused';
+  const kind = reviewKind(row);
+  if (kind === 'OLD_STAFF' || kind === 'OPENING') return 'automatic';
+}

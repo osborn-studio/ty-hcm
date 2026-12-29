@@ -7520,6 +7520,8 @@ components:
                     type: string
                 identityKind:
                     type: string
+                zone:
+                    type: string
                 proxyReason:
                     type: string
                 editable:

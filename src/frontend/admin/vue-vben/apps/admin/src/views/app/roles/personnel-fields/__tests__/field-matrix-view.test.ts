@@ -88,3 +88,35 @@ it('未提供逐格编辑元数据时所有格子只读', () => {
     view.get('[data-testid="write-operator-name"]').attributes('disabled'),
   ).toBeDefined();
 });
+
+// 顺序调整不能改动原矩阵或让职责与行内权限错列。
+it('按图 51 展示五项职责，保留原列对应的权限', () => {
+  const duties = [
+    'approvalView',
+    'arrivalView',
+    'handle',
+    'selfView',
+    'storeView',
+  ];
+  const source = duties.map((duty) => ({ duty, cells: { name: 'read' } }));
+  const view = mount(MatrixView, { props: { columns: source }, global });
+  expect(view.findAll('thead div').map((cell) => cell.text())).toEqual(
+    [
+      'operator',
+      'approver',
+      'storeManager',
+      'arrivalConfirmer',
+      'employee',
+    ].map((key) => `personnelFields.duties.${key}`),
+  );
+  expect(
+    view
+      .findAll('tbody td')
+      .map((cell) => cell.get('button').attributes('data-testid')),
+  ).toEqual(
+    ['handle', 'approvalView', 'storeView', 'arrivalView', 'selfView'].map(
+      (key) => `read-${key}-name`,
+    ),
+  );
+  expect(source.map((column) => column.duty)).toEqual(duties);
+});

@@ -45,6 +45,8 @@
   "received": "Request accepted. Check the latest progress.",
   "terminated": "Stopped",
   "previewFailed": "Unable to check the request. Nothing was submitted. Try again later.",
+  "reassigned": "Reassigned. The new reviewers will check the request again.",
+  "returned": "Returned to the handler without completing the review.",
   "state": {
     "approval": "No one can approve this step",
     "checking": "Checking the result",

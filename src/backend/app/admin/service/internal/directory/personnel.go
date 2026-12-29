@@ -29,16 +29,16 @@ type personnelRead struct {
 
 // Personnel 对外只展示能力摘要。
 func (s SelfAccess) Personnel(ctx context.Context) (*api.PersonnelCapabilitiesReply, error) {
-	return readPersonnel(ctx, s, func(_ context.Context, r personnelRead) (*api.PersonnelCapabilitiesReply, error) {
-		return personnelProjection(r.q, r.cat, r.proof)
+	return readPersonnel(ctx, s, func(ctx context.Context, r personnelRead) (*api.PersonnelCapabilitiesReply, error) {
+		return r.listCapabilities(ctx)
 	})
 }
 
 // PersonnelEntry 在同一次已核选账和目录快照中追加名册入口提示。
 func (s SelfAccess) PersonnelEntry(ctx context.Context) (*api.PersonnelCapabilitiesReply, error) {
-	return readPersonnel(ctx, s, func(_ context.Context, r personnelRead) (*api.PersonnelCapabilitiesReply, error) {
+	return readPersonnel(ctx, s, func(ctx context.Context, r personnelRead) (*api.PersonnelCapabilitiesReply, error) {
 		entries := r.entryScopes()
-		out, err := personnelProjection(r.q, r.cat, r.proof)
+		out, err := r.listCapabilities(ctx)
 		// 受限组不进通用项，仅在专用项完整且通用集合为空时允许单独返回。
 		if err == roles.ErrForbidden && len(entries) > 0 {
 			out = &api.PersonnelCapabilitiesReply{}
@@ -161,6 +161,11 @@ func personnelProjection(q policy.Request, cat scopecatalog.Catalog, check scope
 
 // personnelCapability 核对能力查询没有待核件，不能虚构准备人，也不能让目录提示替代实际核准。
 func personnelCapability(q policy.Request, it scopecatalog.Item, row scopeproof.Row) bool {
+	// 异动、离职的授权条件由发起表单定义，不属于普通名册查询。
+	if axis := workAxis(it.Action); axis != "" {
+		profile, err := scopecatalog.NormalizeProfile(it.Profile)
+		return err == nil && workSubmitAllowed(workSubmit(q, axis), filePermit{item: it, row: row, profile: profile})
+	}
 	if it.Action != per.ConfigConfirm {
 		return personnelAllowed(q, it, row)
 	}

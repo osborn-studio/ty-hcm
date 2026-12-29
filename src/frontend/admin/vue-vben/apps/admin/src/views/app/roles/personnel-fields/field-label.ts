@@ -9,6 +9,13 @@ const labels = zh as Record<LabelGroup, Record<string, string>>;
 
 // 服务端职责和带点的字段路径映射到语言包的叶子键。
 const dutyKeys: Record<string, string> = {
+  HR: 'operator',
+  APPROVER: 'approver',
+  STORE_MANAGER: 'storeManager',
+  ARRIVAL: 'arrivalConfirmer',
+  ARRIVAL_CONFIRMER: 'arrivalConfirmer',
+  SELF: 'employee',
+  EMPLOYEE: 'employee',
   handle: 'operator',
   approvalView: 'approver',
   storeView: 'storeManager',
@@ -68,4 +75,22 @@ export function matrixFields(columns: { cells?: Record<string, string> }[]) {
     }
   }
   return result;
+}
+
+// 图 51 和 52 按同一顺序排列已下发的职责，未知职责保留原相对顺序。
+const order = [
+  'operator',
+  'approver',
+  'storeManager',
+  'arrivalConfirmer',
+  'employee',
+];
+function dutyRank(duty = '') {
+  const index = order.indexOf(dutyKeys[duty] ?? duty);
+  return index === -1 ? order.length : index;
+}
+
+// 只复制列的顺序，单元格继续由原职责持有。
+export function matrixColumns<T extends { duty?: string }>(columns: T[]) {
+  return [...columns].sort((a, b) => dutyRank(a.duty) - dutyRank(b.duty));
 }

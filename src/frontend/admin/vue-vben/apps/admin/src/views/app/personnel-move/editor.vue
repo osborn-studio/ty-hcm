@@ -31,7 +31,7 @@ import {
 } from '../personnel/shared';
 import Action from './action.vue';
 import Checks from './checks.vue';
-import { save } from './commands';
+import { save, saveResult } from './commands';
 import Employee from './employee.vue';
 import Fields from './fields.vue';
 import { build, conflict, validate } from './intent';
@@ -64,6 +64,7 @@ const dirty = ref(false);
 const task = operation(
   (data: { requestId: string } & Save) => save(data, api.move),
   lookup,
+  (data) => saveResult(data, api.approval.ReadPersonnelPageCompare),
 );
 const locked = computed(() => task.unknown.value || task.conflict.value);
 const invalid = computed(() => draft.value && validate(draft.value));
@@ -151,7 +152,7 @@ async function load() {
   }
 }
 
-// 原单按单号回读，无回执的新申请只查列表，不能凭姓名推断成功。
+// 版本冲突时查最新内容，不能凭姓名或列表匹配推断受理。
 async function lookup() {
   if (!row.value?.caseId) {
     const keyword = person.value?.fields?.staffNo ?? person.value?.fields?.name;
@@ -171,7 +172,9 @@ async function lookup() {
 // 保存成功用原单最新版本，后续只保存新修改。
 async function persist(value: Draft) {
   if (!dirty.value && row.value) return;
-  const receipt = await task.run({ intent: build(value), row: row.value });
+  const receipt = task.unknown.value
+    ? await task.query()
+    : await task.run({ intent: build(value), row: row.value });
   if (!receipt) return;
   row.value = submitRow(receipt, row.value);
   dirty.value = false;
@@ -206,7 +209,7 @@ async function act(submit = false) {
   const valid = session.start();
   busy.value = true;
   try {
-    if (locked.value) return await lookup();
+    if (task.conflict.value) return await lookup();
     await persist(draft.value);
     if (valid()) await reloadSaved(submit);
   } catch (error_) {
@@ -218,7 +221,8 @@ async function act(submit = false) {
 
 // 已保存但回读失败时也不能直接重建申请。
 function failed(e: unknown) {
-  if (personnelFailure(e) === 409) task.conflict.value = true;
+  if (!task.unknown.value && personnelFailure(e) === 409)
+    task.conflict.value = true;
   error.value = personnelMessage(e);
 }
 
