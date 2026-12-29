@@ -32,7 +32,11 @@ function numbers(rows: Original[], side: string) {
     <tbody class="divide-y">
       <tr v-for="(row, i) in rows" :key="row.key">
         <td>
-          {{ row.account ? t('account') : t('job') }} {{ row.account || i + 1 }}
+          <template v-if="row.label">{{ row.label }}</template>
+          <template v-else
+            >{{ row.account ? t('account') : t('job') }}
+            {{ row.account || i + 1 }}</template
+          >
           <p
             v-if="chosen[row.key] && chosen[row.key] !== row.side"
             role="alert"

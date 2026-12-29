@@ -75,6 +75,7 @@ export interface Original {
   key: string; // 本次清单内的选择键
   side: Side; // 拆回归属
   staff?: string; // 原工号
+  label?: string; // 办理记录名称
   job?: Job; // 工作记录
   account?: number; // 账号序号
 }
@@ -99,11 +100,52 @@ function originalSide(side: Side, archive?: Archive): Original[] {
   return [...records, ...accounts];
 }
 
+// 分项回执补充已结束的账号和原岗位，不把业务引用当成展示文字。
+type Item = NonNullable<Inventory['items']>[number] &
+  Job & {
+    name?: string; // 原工作或账号名称
+    original?: string; // 原档
+  };
+
+// 重复的工作和账号只核一次，任职段与已结束绑定单独核。
+function additional(pair: Pair, item: Item, index: number): Original[] {
+  const side = item.recipient === pair.toNumber ? 'TO' : 'FROM';
+  const archive = side === 'TO' ? pair.toArchive : pair.fromArchive;
+  const job = archive?.jobs?.[0];
+  if (
+    !item.reference ||
+    !['SEGMENT', 'BINDING', 'EMPLOYMENT'].includes(item.category ?? '')
+  )
+    return [];
+  if (
+    item.category === 'EMPLOYMENT' &&
+    (!item.name || archive?.jobs?.some((j) => j.reference === item.reference))
+  )
+    return [];
+  if (
+    item.category === 'BINDING' &&
+    archive?.activeBindings?.includes(item.reference)
+  )
+    return [];
+  const staff = item.staffNumber || job?.staffNumber;
+  return [
+    {
+      key: 'extra-' + index,
+      side,
+      staff,
+      label: item.name,
+      account: item.category === 'BINDING' ? index + 1 : undefined,
+      job: item.validFrom ? item : undefined,
+    },
+  ];
+}
+
 // 不改变服务端分项的原排序。
 export function originalRows(pair: Pair) {
   return [
     ...originalSide('FROM', pair.fromArchive),
     ...originalSide('TO', pair.toArchive),
+    ...(pair.items ?? []).flatMap((item, i) => additional(pair, item, i)),
   ];
 }
 

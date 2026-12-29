@@ -37,6 +37,7 @@ const current = shallowRef<Current>(); // 当前范围和原值
 const draft = ref<Draft>({}); // 只在窗口内保留
 const busy = ref(false); // 点击锁
 const error = ref(''); // 安全提示
+const reloaded = ref(false); // 冲突后是否成功获取最新版本
 const conflict = ref(false); // 冲突等待确认
 const unknown = ref(false); // 未知时只能查
 const done = ref(''); // 已送审或已保存
@@ -96,6 +97,7 @@ function sync(values: Draft) {
 
 // 资料变动后原件不得自动套用。
 async function load(latest = false) {
+  reloaded.value = false;
   try {
     const row = latest ? await props.read() : props.row;
     if (!fieldsFor(row.actions ?? [], props.entry).includes(field.value))
@@ -103,6 +105,7 @@ async function load(latest = false) {
     const target = await loadBasis(roster, row, field.value, props.today);
     if (target.basis !== current.value?.basis) assets.value = {};
     current.value = target;
+    reloaded.value = latest;
     error.value = latest ? 'changed' : '';
     if (!latest) draft.value = { kind: target.kind || 'CN_ID' };
   } catch (cause) {
@@ -359,7 +362,13 @@ onMounted(() => {
       }}</a-button>
       <template v-else-if="current && !current.pending && !done">
         <a-button
-          v-if="conflict"
+          v-if="conflict && !reloaded"
+          type="primary"
+          @click="load(true)"
+          >{{ $t('personnel.retry') }}</a-button
+        >
+        <a-button
+          v-else-if="conflict"
           type="primary"
           @click="
             conflict = false;

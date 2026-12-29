@@ -70,3 +70,19 @@ it('手机号冲突先回读，与草稿并排，用户确认前不重办', asyn
   expect(read).toHaveBeenCalledTimes(1);
   app.unmount();
 });
+
+// 旧快照已不可读时不能继续覆盖。
+it('冲突后回读失败只能重读，不能提交旧依据', async () => {
+  basis.mockResolvedValueOnce({ personId: '007', basis: 'v1' });
+  read.mockRejectedValueOnce({ code: 409 });
+  save.mockRejectedValueOnce({ code: 409 });
+  const { app, host } = mount();
+  await vi.waitFor(() => expect(host.textContent).toContain('draft'));
+  host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.changed'),
+  );
+  expect(host.textContent).not.toContain('personnelProfile.continue');
+  expect(host.textContent).toContain('personnel.retry');
+  app.unmount();
+});
