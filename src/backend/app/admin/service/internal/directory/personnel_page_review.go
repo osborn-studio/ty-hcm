@@ -80,7 +80,8 @@ func (a reviewPageAccess) arrangement(page *EntryPage, store data.SecretRepo) er
 			allowed[k] = true
 		}
 	}
-	if len(allowed) == 0 {
+	// 旧稿没有正式发单凭据，附件所需的工资读权不能单独触发安排解封。
+	if len(allowed) == 0 || a.t.body.Issued == nil {
 		return nil
 	}
 	t := a.t
