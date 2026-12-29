@@ -54,3 +54,6 @@ export type {
 
 // 办理请求、差异、日期与错误提示。
 export * from './composables/personnel-command';
+
+// 分块上传与归单。
+export * from './composables/personnel-material';
