@@ -43,6 +43,7 @@ func EntryRecords(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, self boo
 	if err != nil {
 		return EntryPage{}, err
 	}
+	// 本人页只解析经办人，内部页另解析各次办理人。
 	ids := []int64{d.OwnerBindingID}
 	for _, row := range rows {
 		if !self {
@@ -75,6 +76,7 @@ func (p *EntryPage) addRecords(rows []*ent.HcmEvent, names map[int64]string, sel
 		if !self && strings.HasPrefix(code, "PER_VERIFY_") {
 			action = "核验资料"
 		}
+		// 拒绝将未列入页面的审计动作外传。
 		if action == "" || self && (code == "PER_RETURN" || code == "PER_WITHDRAW") {
 			continue
 		}

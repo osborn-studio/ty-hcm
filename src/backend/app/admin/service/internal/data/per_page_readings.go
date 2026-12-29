@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	m "go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
+
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
-	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
+
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
@@ -28,18 +28,10 @@ func (q ReviewReadings) Read(ctx context.Context, tx *ent.Tx, store SecretRepo) 
 	if d.OwnerBindingID != q.Binding || d.OwnerMember != int64(store.Session.MembershipID) || d.BookID != store.Session.BookID || d.TenantID != int64(store.Session.TenantID) {
 		return nil, nil, errSecret
 	}
-	out := map[per.PhotoField]per.PhotoResult{}
-	var filters []predicate.HcmPerRecognition
-	for _, j := range q.Jobs {
-		out[j.Field] = per.NoReading
-		filters = append(filters, readingFilter(j))
-	}
-	rows, err := tx.HcmPerRecognition.Query().Where(m.Or(filters...)).All(ctx)
+	// 批量确认每一项的终态唯一，再按同一记录解封。
+	out, rows, err := currentReadings(ctx, tx, q.Jobs)
 	if err != nil || len(rows) == 0 {
 		return out, nil, err
-	}
-	if _, err = collectReadings(rows, out); err != nil {
-		return nil, nil, err
 	}
 	values, err := q.open(ctx, tx, store, rows)
 	return out, values, err
@@ -58,6 +50,7 @@ func (q ReviewReadings) open(ctx context.Context, tx *ent.Tx, store SecretRepo, 
 	if err != nil || len(secrets) != len(rows) {
 		return nil, errSecret
 	}
+	// 批量查验密文的保留和查阅期限。
 	var links []SecretLink
 	for _, r := range secrets {
 		links = append(links, reference(r).Freeze())
@@ -86,6 +79,7 @@ func (q ReviewReadings) decode(ctx context.Context, tx *ent.Tx, store SecretRepo
 		if use == nil {
 			return nil, errSecret
 		}
+		// 将本次用途与当前事务绑定后再解封。
 		targetGuard(tx, use)
 		text, err := readingText(store, row)
 		if err != nil {

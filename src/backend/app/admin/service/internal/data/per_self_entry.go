@@ -368,6 +368,12 @@ func (e SelfEntry) Reasons(ctx context.Context, tx *ent.Tx, store SecretRepo) (m
 	if err := e.reasonCommands(ctx, tx, ids); err != nil {
 		return nil, err
 	}
+	// 没有关联本版核验命令的引用不解封。
+	for id, command := range ids {
+		if command <= 0 {
+			delete(ids, id)
+		}
+	}
 	r := selfReasonRead{entry: e, ctx: ctx, tx: tx, store: store}
 	return r.texts(ids)
 }
@@ -411,15 +417,7 @@ type selfReasonRead struct {
 // texts 按原单批量核对命令和保留用途，再按编号解封。
 func (r selfReasonRead) texts(ids map[int64]int64) (map[int64]string, error) {
 	out := map[int64]string{}
-	if r.store.Keys == nil {
-		return out, nil
-	}
-	for id, command := range ids {
-		if command <= 0 {
-			delete(ids, id)
-		}
-	}
-	if len(ids) == 0 {
+	if r.store.Keys == nil || len(ids) == 0 {
 		return out, nil
 	}
 	rows, err := r.tx.HcmPerSecret.Query().Where(s.IDIn(keysOf(ids)...), s.TenantID(r.entry.Row.TenantID), s.Item("REASON"),
@@ -452,7 +450,7 @@ func (r selfReasonRead) checkReasons(ids map[int64]int64, rows []*ent.HcmPerSecr
 	}
 	// 未关联实际核验命令的引用不解封。
 	for _, row := range rows {
-		if ids[row.ID] > 0 && (!live[row.ID] || row.CommandID == nil || *row.CommandID != ids[row.ID]) {
+		if !live[row.ID] || row.CommandID == nil || *row.CommandID != ids[row.ID] {
 			return roles.ErrNotFound
 		}
 		delete(ids, row.ID)

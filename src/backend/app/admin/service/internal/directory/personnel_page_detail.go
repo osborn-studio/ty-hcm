@@ -76,6 +76,7 @@ func (r *dailyRead) showCompanies(item *api.DailyRosterLine, rows []per.DailyWor
 	if err != nil {
 		return err
 	}
+	// 切换只传本次快照签出的定位键。
 	item.Companies = map[string]string{}
 	for i, w := range rows {
 		item.Companies[rosterSeal("daily-line", snapshot, dailyIdentity(w))] = names[i].Company
@@ -103,6 +104,7 @@ func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) err
 	if !ok {
 		return roles.ErrForbidden
 	}
+	// 与当次名册共用查询业务日。
 	day, err := time.Parse(time.DateOnly, r.span.From)
 	if err != nil {
 		return err
@@ -111,9 +113,13 @@ func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) err
 	if err = d.workView(w); err != nil {
 		return err
 	}
-	// 按单项权限加载原值，任何失败都不返回部分详情。
+	return d.privateFields()
+}
+
+// privateFields 按单项权限加载原值，任何失败都不返回部分详情。
+func (d pageDetail) privateFields() error {
 	for _, load := range []func() error{d.salary, d.photos, d.note} {
-		if err = load(); err != nil {
+		if err := load(); err != nil {
 			return err
 		}
 	}
@@ -171,6 +177,7 @@ func (d pageDetail) present(v DetailView, rows []*ent.HcmPerSegment) error {
 			d.item.Posts = append(d.item.Posts, d.post(s, postFields(w.Fields)))
 		}
 	}
+	// 没有历史权限时不构造历史结果。
 	if d.readable("history.position") {
 		if err := d.history(rows); err != nil {
 			return err
@@ -191,6 +198,7 @@ func (d pageDetail) postNames() error {
 		return err
 	}
 	for i, p := range posts {
+		// 当前岗位取业务日，历史岗位取起始日。
 		p.Names = pageLabels(p.Fields, names[i])
 		if i >= len(d.item.Posts) && p.From != "" {
 			d.historicalOrg(p)
@@ -274,18 +282,25 @@ func (d pageDetail) historyFields(s *ent.HcmPerSegment, m per.FieldMatrix) map[s
 		if _, ok := d.active[s.SegmentNo]; !ok {
 			a.Request.Date = s.ValidFrom.Format(time.DateOnly)
 		}
+		// 每次只核一份完整授权。
 		a.Request.Action, a.Request.Group, a.Request.Objects = p.item.Action, s.PayGroup, []string{p.row.ObjectID}
 		a.Grants = []policy.Grant{p.grant(a.Request)}
 		if !a.detailReadable(a.Work.Root, m, "history.position") {
 			continue
 		}
-		a.Work.Fields = map[string]string{"store": store, "position": s.PositionKey}
-		if s.DepartmentID != nil {
-			a.Work.Fields["department"] = fmt.Sprint(*s.DepartmentID)
-		}
+		a.Work.Fields = segmentFields(s)
 		return postFields(a.columns(per.FieldAccess{Subject: a.Work.Root}, m))
 	}
 	return nil
+}
+
+// segmentFields 历史岗位使用原始段的门店与部门。
+func segmentFields(s *ent.HcmPerSegment) map[string]string {
+	fields := map[string]string{"store": fmt.Sprint(s.OrgID), "position": s.PositionKey}
+	if s.DepartmentID != nil {
+		fields["department"] = fmt.Sprint(*s.DepartmentID)
+	}
+	return fields
 }
 
 // buttons 只提示当前有效的提交授权，办理时仍按完整命令复核。
@@ -293,18 +308,30 @@ func (d pageDetail) buttons() {
 	if d.row.Request.State != "ACTIVE" || d.span.From != d.basis.Today || d.row.Work.Root == d.row.Request.Actor {
 		return
 	}
-	for _, axis := range []string{"STATUS", "TRANSFER", "SECONDMENT", "EXIT"} {
+	for _, axis := range []string{"STATUS", "GRADE", "RELATION", "PAY_BASIS", "TRANSFER", "SECONDMENT", "EXIT"} {
 		var t approvalTicket
-		t.body.Term = &perstore.TermProof{Axis: axis}
+		t.body.Term = &perstore.TermProof{Axis: axis, Service: "PER_MOVE"}
 		q := d.row.Request
-		q.Action, q.Flow, q.Node, q.State = "entry", "submit", "submit", "DRAFT"
+		q.Menu, q.Action, q.Flow, q.Node, q.State = "personnel", "entry", "submit", "submit", "DRAFT"
+		// 调用提交命令原本的字段要求。
 		t.termFields(&q)
 		for _, p := range d.filePermits(q.Action) {
 			q.Objects = []string{p.row.ObjectID}
-			if p.row.Group == "" && p.row.Key == fmt.Sprint(d.row.Org) && approvalAllowed(q, p.profile, p.row) {
+			if d.actionAllowed(q, p) {
 				d.item.Actions = append(d.item.Actions, q.Action)
 				break
 			}
 		}
 	}
+}
+
+// actionAllowed 普通操作按提交动作验权，调薪要求同一授权能读能写。
+func (d pageDetail) actionAllowed(q policy.Request, p filePermit) bool {
+	if p.row.Group != "" || p.row.Key != fmt.Sprint(d.row.Org) {
+		return false
+	}
+	if q.Action == "pay_change" {
+		return d.matrix.Allows("handle", "salary", true) && salaryWriter(q, []policy.Grant{approvalGrant(q, p.profile, p.row)})
+	}
+	return approvalAllowed(q, p.profile, p.row)
 }

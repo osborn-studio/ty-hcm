@@ -129,7 +129,7 @@ message EntryWitnessRequest {
 // 经办回读当前核验状态，只按原单定位。
 message EntryVerifyReadRequest {
   string case_id = 1;
-  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
   string purpose = 2;
 }
 
@@ -150,11 +150,11 @@ message EntryVerifyItemView {
   string explanation = 5;
   string decided_at = 6;   // RFC3339
   bool manual = 7;         // 人工替代识别
-  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
   string recognition_hint = 8; // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 }
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 message EntryVerificationView {
   EntryVerifyTarget target = 1;
   string stage = 2;

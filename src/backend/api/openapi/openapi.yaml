@@ -6725,7 +6725,7 @@ components:
                         type: string
                 proxyReason:
                     type: string
-            description: 当前核验状态投影，不含工资、编制、查重和内部意见。
+            description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
         EntryVerifyItemView:
             type: object
             properties:
@@ -6746,7 +6746,7 @@ components:
                     type: boolean
                 recognitionHint:
                     type: string
-                    description: 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+                    description: 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
             description: 单项核验结果，说明只向有权者解封。
         EntryVerifyReadRequest:
             type: object
@@ -6755,7 +6755,7 @@ components:
                     type: string
                 purpose:
                     type: string
-                    description: 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+                    description: 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
             description: 经办回读当前核验状态，只按原单定位。
         EntryVerifyReceipt:
             type: object

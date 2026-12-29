@@ -3583,7 +3583,7 @@ export type EntryWitnessRequest = {
 // 经办回读当前核验状态，只按原单定位。
 export type EntryVerifyReadRequest = {
   caseId: string | undefined;
-  // 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
   purpose: string | undefined;
 };
 
@@ -3602,13 +3602,13 @@ export type EntryVerifyItemView = {
   generation: number | undefined;
   item: string | undefined;
   manual: boolean | undefined;
-  // 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
   recognitionHint: string | undefined;
   state: string | undefined;
   verdict: string | undefined;
 };
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 export type EntryVerificationView = {
   arrangement: { [key: string]: string } | undefined;
   bankVerification?: string;

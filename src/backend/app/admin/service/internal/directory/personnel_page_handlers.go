@@ -17,6 +17,19 @@ func pageHandlers(ctx context.Context, tx *ent.Tx, tenant uint32, ids []int64) (
 	if err != nil {
 		return nil, err
 	}
+	byID, err := handlerUsers(ctx, tx, tenant, bindings)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for _, v := range bindings {
+		out[v.ID] = byID[v.UserID]
+	}
+	return out, nil
+}
+
+// handlerUsers 批量查本企业实名，不回退到登录名。
+func handlerUsers(ctx context.Context, tx *ent.Tx, tenant uint32, bindings []*ent.HcmPersonBinding) (map[int64]string, error) {
 	var users []uint32
 	for _, row := range bindings {
 		if row.UserID > 0 && row.UserID <= math.MaxUint32 {
@@ -27,17 +40,14 @@ func pageHandlers(ctx context.Context, tx *ent.Tx, tenant uint32, ids []int64) (
 	if err != nil {
 		return nil, err
 	}
+	// 只投影实名。
 	byID := map[int64]string{}
 	for _, v := range rows {
 		if v.Realname != nil {
 			byID[int64(v.ID)] = *v.Realname
 		}
 	}
-	out := map[int64]string{}
-	for _, v := range bindings {
-		out[v.ID] = byID[v.UserID]
-	}
-	return out, nil
+	return byID, nil
 }
 
 // handlerLabel 无正式姓名时不泄露办理人标识。
@@ -57,6 +67,20 @@ func (d pageDetail) historyNames(ids []int64) error {
 	if err != nil {
 		return err
 	}
+	owner, bindings := historyOwners(rows)
+	names, err := pageHandlers(d.ctx, d.Tx, d.Actor.TenantID, bindings)
+	if err != nil {
+		return err
+	}
+	// 用原段序列回填，不按提交人重新排序。
+	for i, id := range ids {
+		d.item.Events[i].Handler = handlerLabel(names, owner[id])
+	}
+	return nil
+}
+
+// historyOwners 从各修订提取实际存在的提交人绑定。
+func historyOwners(rows []*ent.HcmRevision) (map[int64]int64, []int64) {
 	var bindings []int64
 	owner := map[int64]int64{}
 	for _, v := range rows {
@@ -65,12 +89,5 @@ func (d pageDetail) historyNames(ids []int64) error {
 			bindings = append(bindings, *v.SubmitterBindingID)
 		}
 	}
-	names, err := pageHandlers(d.ctx, d.Tx, d.Actor.TenantID, bindings)
-	if err != nil {
-		return err
-	}
-	for i, id := range ids {
-		d.item.Events[i].Handler = handlerLabel(names, owner[id])
-	}
-	return nil
+	return owner, bindings
 }

@@ -11,6 +11,7 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
+	DetailsOnly         bool                               // 办理详情不投影核验项目
 	Page                EntryPage                          // 当前用途下的办理详情
 	Recognized          map[per.PhotoField]string          `json:"-"` // 仅本次已留痕的核验读数
 	Readings            map[per.PhotoField]per.PhotoResult // 限当前核验人及已授权原件的逐项提示
@@ -56,6 +57,7 @@ func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
 	if err := p.approvalAttachments(t); err != nil {
 		return err
 	}
+	// 本人确认状态另按当前用途检查。
 	if !perstore.EntryConfirmationAllowed(t.ctx, t.Tx, d) {
 		return nil
 	}

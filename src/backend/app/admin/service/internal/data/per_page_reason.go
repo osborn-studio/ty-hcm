@@ -22,7 +22,11 @@ func (e SelfEntry) ReviewReasons(ctx context.Context, tx *ent.Tx, store SecretRe
 	if err != nil {
 		return nil, err
 	}
-	// 不读取未退回的内部意见，按退回顺序拼接。
+	return e.groupReasons(texts), nil
+}
+
+// groupReasons 不读取未退回的内部意见，按退回顺序拼接。
+func (e SelfEntry) groupReasons(texts map[int64]string) map[string]string {
 	out := map[string]string{}
 	for key, item := range e.Form.Content.Returns {
 		var lines []string
@@ -35,5 +39,5 @@ func (e SelfEntry) ReviewReasons(ctx context.Context, tx *ent.Tx, store SecretRe
 			out[key] = strings.Join(lines, "\n")
 		}
 	}
-	return out, nil
+	return out
 }

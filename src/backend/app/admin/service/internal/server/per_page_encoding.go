@@ -17,6 +17,7 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 	if err = json.Unmarshal(raw, &page); err != nil {
 		return nil, err
 	}
+	// 逐行处理新增列，分页总数仍按原值传递。
 	var items []map[string]json.RawMessage
 	if err = json.Unmarshal(page["items"], &items); err != nil {
 		return nil, err
@@ -51,6 +52,7 @@ func encodePage(v any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// 保留旧版状态字段和空集合约定。
 		var obj map[string]json.RawMessage
 		if err = json.Unmarshal(raw, &obj); err != nil {
 			return nil, err

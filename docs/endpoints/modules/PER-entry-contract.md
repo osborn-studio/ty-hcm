@@ -509,7 +509,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]` |
+| <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
+| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]` |
 | <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot` |
@@ -537,7 +538,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`proxyReason` |
+| <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`proxyReason`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
@@ -585,13 +587,13 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-myentryanswer"></a>`MyEntryAnswer` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`action`、`fields string[]`、`reason` |
 | <a id="msg-myentryanswerreply"></a>`MyEntryAnswerReply` | `caseId`、`version`、`state` |
 | <a id="msg-myentrychange"></a>`MyEntryChange` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`action`、`mask string[]`、`values map<string>`、`confirm map<string>`、`truth boolean` |
-| <a id="msg-myentryoffer"></a>`MyEntryOffer` | `company`、`store`、`position`、`department`、`worksite`、`supervisor`、`employment`、`start`、`previousStart`、`probationEnd`、`noProbation boolean`、`amount`、`currency`、`unit` |
+| <a id="msg-myentryoffer"></a>`MyEntryOffer` | `company`、`store`、`position`、`department`、`worksite`、`supervisor`、`employment`、`start`、`previousStart`、`probationEnd`、`noProbation boolean`、`amount`、`currency`、`unit`、`names map<string>` |
 | <a id="msg-myentryquery"></a>`MyEntryQuery` | `caseId` |
 | <a id="msg-myentryreceipt"></a>`MyEntryReceipt` | `caseId`、`version`、`stage` |
 | <a id="msg-myentrystatus"></a>`MyEntryStatus` | `caseId`、`accessState` |
 | <a id="msg-myentryupload"></a>`MyEntryUpload` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`phase`、`category`、`edition`、`sequence int32`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-myentryuploadreply"></a>`MyEntryUploadReply` | `uploadId`、`commandId`、`received int32`、`state`、`assetId`、`assetEdition` |
-| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>` |
+| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>`、`records EntryPageRecord[]`、`handler`、`mode`、`cleared map<string>` |
 | <a id="msg-myentryviewquery"></a>`MyEntryViewQuery` | `caseId` |
 
 ### N
@@ -786,7 +788,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 `POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行新增 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
 
-salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。
+salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，包括 regularize、promote、relation_change、pay_change、transfer、secondment、exit，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。
 
 #### 入职核验识别读数
 

@@ -45,6 +45,7 @@ func TestPERPage0003EntryHR(t *testing.T) {
 	employeeSubmit36(t, x, self)
 	id := taskEntry36(t, x.reader, "mine")["caseId"]
 	page := x.reader.call(t, verifyPath+"read", object{"caseId": id, "purpose": "VERIFY"}, 200)
+	// 安排与名称都应按核验授权投影。
 	require.Contains(t, page, "arrangement")
 	offer := page["arrangement"].(object)
 	require.Equal(t, "6300.00", offer["salary"])

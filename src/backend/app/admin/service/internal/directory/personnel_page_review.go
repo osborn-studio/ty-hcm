@@ -42,6 +42,7 @@ func (a reviewPageAccess) details(store data.SecretRepo) (EntryPage, error) {
 	if err != nil {
 		return EntryPage{}, err
 	}
+	// 进度与当前工作台取同一步骤。
 	if item := t.approvalItem(); item != nil {
 		progress, err := t.storedProgress(item)
 		if err != nil {
@@ -49,16 +50,26 @@ func (a reviewPageAccess) details(store data.SecretRepo) (EntryPage, error) {
 		}
 		page.Progress, page.Waiting = progress.Label, progress.Waiting
 	}
+	if err = a.bankStatus(&page); err != nil {
+		return EntryPage{}, err
+	}
+	err = a.arrangement(&page, store)
+	return page, err
+}
+
+// bankStatus 只在核验结果可见时读核验结论。
+func (a reviewPageAccess) bankStatus(page *EntryPage) error {
+	t, d := a.t, a.doc
 	if a.action == "approvalView" && a.fields.Matrix.Allows("approvalView", "verification", false) {
 		yes, err := data.BankVerified(t.ctx, t.Tx, d)
 		if err != nil {
-			return EntryPage{}, err
+			return err
 		}
 		if yes {
 			page.Bank = "已核验"
 		}
 	}
-	return page, a.arrangement(&page, store)
+	return nil
 }
 
 // arrangement 仅在实际获权时读取，始终按原单办理绑定留证。
@@ -73,6 +84,7 @@ func (a reviewPageAccess) arrangement(page *EntryPage, store data.SecretRepo) er
 		return nil
 	}
 	t := a.t
+	// 查看证据绑定本次实际登录。
 	store.Session = t.Actor
 	v, err := (data.SelfEntry{Row: a.doc}).ReviewOffer(t.ctx, t.Tx, store, t.me.BindingID)
 	if err != nil {
@@ -93,6 +105,7 @@ func visibleTerms(v per.IssueTerms, allowed map[string]bool) map[string]string {
 			out[k] = value
 		}
 	}
+	// 地点和试用期跟随所属字段。
 	if allowed["store"] {
 		out["worksite"] = s.Location
 	}
@@ -158,7 +171,7 @@ func (x *VerifyWork) entryDetails(store data.SecretRepo, page EntryReviewPage) (
 		return EntryReviewPage{}, err
 	}
 	info.Reasons, err = a.returnNotes(store)
-	page.Page = info
+	page.Page, page.DetailsOnly = info, true
 	return page, err
 }
 

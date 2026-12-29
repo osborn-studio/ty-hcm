@@ -1050,7 +1050,7 @@ func (x *EntryWitnessRequest) GetAcknowledged() map[string]int32 {
 type EntryVerifyReadRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	CaseId string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	// 空值仅回读状态。VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+	// 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
 	Purpose       string `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1179,7 +1179,7 @@ type EntryVerifyItemView struct {
 	Explanation string                 `protobuf:"bytes,5,opt,name=explanation,proto3" json:"explanation,omitempty"`
 	DecidedAt   string                 `protobuf:"bytes,6,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"` // RFC3339
 	Manual      bool                   `protobuf:"varint,7,opt,name=manual,proto3" json:"manual,omitempty"`                       // 人工替代识别
-	// 仅获准核验时提供当前项提示，不传识别原文或作为人工结论。
+	// 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
 	RecognitionHint string `protobuf:"bytes,8,opt,name=recognition_hint,json=recognitionHint,proto3" json:"recognition_hint,omitempty"` // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -1271,7 +1271,7 @@ func (x *EntryVerifyItemView) GetRecognitionHint() string {
 	return ""
 }
 
-// 当前核验状态投影，不含工资、编制、查重和内部意见。
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 type EntryVerificationView struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Target       *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`

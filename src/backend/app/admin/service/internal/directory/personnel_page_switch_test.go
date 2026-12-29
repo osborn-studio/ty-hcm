@@ -15,6 +15,7 @@ func TestPERPage0003Switch(t *testing.T) {
 		row.Request.State = "ACTIVE"
 		r.rows[dailyIdentity(w)] = row
 	}
+	// 仅两家仍在当前筛选内。
 	line := per.DailyLine{Work: a, Multiple: true}
 	r.active = map[string]per.DailyWork{a.Segment: a, b.Segment: b}
 	if got := r.companyWorks(line); len(got) != 2 || got[1].CompanyID != b.CompanyID {

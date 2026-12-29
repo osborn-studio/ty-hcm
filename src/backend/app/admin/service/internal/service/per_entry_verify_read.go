@@ -135,6 +135,9 @@ func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.Ent
 
 // entryReviewView 普通回读保持状态投影，明示用途才有对应字段。
 func entryReviewView(page directory.EntryReviewPage) (*api.EntryVerificationView, error) {
+	if page.DetailsOnly {
+		return entryDetailView(page), nil
+	}
 	v := verificationView(page.State)
 	v.Values, v.Disputed, v.Checked = page.Values, page.Disputed, page.Checked
 	// 展示和提交共用提示码，已核的人工结论保持原值。

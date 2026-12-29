@@ -53,13 +53,17 @@ func LoadPersonnelNames(ctx context.Context, db *ent.Client, q NameBatch) ([]Nam
 	if err != nil {
 		return nil, err
 	}
-	groups, sites := catalogLabels(c.PayGroups), catalogLabels(c.Worksites)
+	return q.resolve(units, jobs, catalogLabels(c.PayGroups), catalogLabels(c.Worksites)), nil
+}
+
+// resolve 将同一批核准来源映射回原始行序。
+func (q NameBatch) resolve(units, jobs, groups, sites personnelLabels) []NameKeys {
 	out := make([]NameKeys, len(q.Rows))
 	// 仅做内存映射，不读取人员资料。
 	for i, r := range q.Rows {
 		out[i] = NameKeys{units.name(r.Company), units.name(r.Store), units.name(r.Department), jobs.name(r.Position), groups.name(r.PayGroup), sites.name(r.Worksite), relationLabels.name(strings.ToUpper(r.Relation))}
 	}
-	return out, nil
+	return out
 }
 
 // personnelLabels 按规范十进制编号或业务编码检索。

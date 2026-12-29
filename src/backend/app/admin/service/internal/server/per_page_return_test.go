@@ -18,6 +18,7 @@ func TestPERPage0003Return(t *testing.T) {
 	delete(req, "verified")
 	req["explanation"] = "请补正手机"
 	e.x.reader.call(t, verifyPath+"item/verify", req, 200)
+	// 两种身份都只能看到退给本人的说明。
 	mine := f.call(t, selfRead0037Path, object{"caseId": e.caseID}, 200)
 	require.Equal(t, "请补正手机", mine["reasons"].(object)["phone"])
 	page := e.x.reader.call(t, verifyPath+"read", object{"caseId": e.caseID, "purpose": "DETAIL"}, 200)

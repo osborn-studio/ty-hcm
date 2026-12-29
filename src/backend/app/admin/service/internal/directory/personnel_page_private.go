@@ -31,6 +31,7 @@ func (d pageDetail) salary() error {
 	if err != nil {
 		return err
 	}
+	// 金额通过受控资料读取并留证。
 	q := data.PageSalary{DailyDocumentRead: data.DailyDocumentRead{Job: d.job, Binding: d.binding, Scope: orgDigest(d.item.Key, "salary", row.ID)}, Pay: row}
 	d.item.Salary, err = d.vault.DailySalary(d.ctx, d.Tx, q)
 	d.item.SalaryUnit, d.item.Currency = row.UnitKey, row.Currency
@@ -49,6 +50,7 @@ func (d pageDetail) photos() error {
 	if len(categories) == 0 {
 		return nil
 	}
+	// 只给仍在用途内的照片入口。
 	ids, err := d.photoSecrets()
 	if err != nil || len(ids) == 0 {
 		return err
@@ -78,20 +80,26 @@ func (d pageDetail) note() error {
 	if err != nil {
 		return err
 	}
+	return d.selectNote(rows)
+}
+
+// selectNote 业务日使用当前工作所属账套的时间。
+func (d pageDetail) selectNote(rows []*ent.HcmPerNote) error {
 	var versions []perstore.WorkNoteVersion
 	for _, v := range rows {
 		day := v.CreatedAt.In(d.access.q.At.Location()).Format(time.DateOnly)
 		versions = append(versions, perstore.WorkNoteVersion{Employment: d.job.ID, Edition: v.Edition, On: day, Cleared: v.Cleared, Unavailable: true})
 	}
+	// 按实际业务日定位版本，空版不解封。
 	chosen, err := perstore.NoteAt(versions, d.job.ID, d.span.From)
 	if err != nil {
 		return err
 	}
 	d.item.NoteVersion = fmt.Sprint(chosen.Edition)
-	if chosen.Edition == 0 || chosen.Cleared {
-		return nil
+	if chosen.Edition > 0 && !chosen.Cleared {
+		return d.noteText(chosen.Edition)
 	}
-	return d.noteText(chosen.Edition)
+	return nil
 }
 
 // noteText 原文沿用名册的资料仓储和审计。
