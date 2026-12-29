@@ -41,7 +41,7 @@ func (p *pageRevision) newPageTicket() (*approvalTicket, error) {
 	case *api.PageRevisionRequest_AssignmentEnd:
 		return p.endTicketFor(q.AssignmentEnd)
 	case *api.PageRevisionRequest_Exit:
-		return p.workSession.exitDraft(q.Exit)
+		return p.exitDraft(q.Exit)
 	}
 	return nil, ErrInvalid
 }
