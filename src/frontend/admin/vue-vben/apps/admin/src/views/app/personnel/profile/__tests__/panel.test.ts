@@ -1,5 +1,6 @@
 // 真实办理弹窗挂载，验证保存失败和冲突时的草稿。
 import { createApp } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import ProfilePanel from '../panel.vue';

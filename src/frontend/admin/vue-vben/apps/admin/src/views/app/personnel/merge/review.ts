@@ -1,6 +1,8 @@
 // 原单受控读取与两阶段送审，明文原件不进入办理记录。
 import type { PersonnelResult } from '#/api';
+
 import type { Job, Pair, Proof, Roster } from './pair';
+
 import { decide, needsProof, withTemporary } from './pair';
 
 type Read = Pick<

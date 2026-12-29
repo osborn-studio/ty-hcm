@@ -1,9 +1,13 @@
 <script setup lang="ts">
 // 一份原件不可用时，两边都须分别核实名册和原工作。
 import type { Choice, Context } from './review';
+
 import { computed } from 'vue';
+
 import { $t } from '@vben/locales';
+
 import { Radio as ARadio } from 'ant-design-vue';
+
 import { text as t } from './display';
 import { needsProof } from './pair';
 import { selection } from './review';

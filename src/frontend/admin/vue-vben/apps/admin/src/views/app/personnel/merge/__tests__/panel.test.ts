@@ -1,5 +1,6 @@
 // 图 39 挂载真实撤销窗口，不采集原证件。
 import { createApp } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import Panel from '../panel.vue';

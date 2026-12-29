@@ -1,16 +1,21 @@
 <script setup lang="ts">
 // 详情内办理，关闭即释放草稿和上传引用。
 import type { MaterialPart } from '#/api';
+
 import type { DailyRow } from '../roster-daily';
 import type { Assets, Draft, Entry, Field } from './change';
 import type { Current } from './flow';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
+
 import { useVbenModal } from '@vben/common-ui';
 import { $t } from '@vben/locales';
+
 import { notification } from 'ant-design-vue';
+
 import { useVbenForm } from '#/adapter/form';
 import { personnelCommand, personnelFailure, usePersonnel } from '#/api';
+
 import { PersonnelCompare, PersonnelState, PersonnelUpload } from '../shared';
 import {
   cardDigits,

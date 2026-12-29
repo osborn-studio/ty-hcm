@@ -1,7 +1,9 @@
 // 图 38 对照按员工详情所在档案固定左右顺序，与拟保留哪一份无关。
 import type { Job, Mode, RecordLine } from './pair';
 import type { Context } from './review';
+
 import { $t } from '@vben/locales';
+
 import { screenValue } from '../roster-daily';
 import { workPeriod } from './review';
 

@@ -1,5 +1,6 @@
 // 对照表不得把技术定位当作姓名或工号。
 import { expect, it, vi } from 'vitest';
+
 import { comparison, mergeActions, splitTarget } from '../display';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));

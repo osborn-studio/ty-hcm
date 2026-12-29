@@ -1,5 +1,6 @@
 // 从名册当前工作进入资料或合拆窗口，只消费一次原始查询。
-import type { DailyQuery, DailyResult } from '../roster-daily';
+import type { DailyQuery } from '../roster-daily';
+
 import { selectedDetail } from '../detail/model';
 import { takeDaily } from '../roster-context';
 
@@ -7,7 +8,7 @@ import { takeDaily } from '../roster-context';
 export async function readEntry(
   kind: string,
   key: string,
-  read: (query: DailyQuery) => Promise<DailyResult>,
+  read: (query: DailyQuery) => Promise<Parameters<typeof selectedDetail>[1]>,
 ) {
   const query = takeDaily(kind, key);
   if (!query) throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });

@@ -1,5 +1,6 @@
 // 图 38、39 开单后按原修订核对，以服务端预览凭据提交。
 import { expect, it, vi } from 'vitest';
+
 import { proof } from '../pair';
 import { inspect, review, selection, workPeriod } from '../review';
 

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // 图 39 两个归属列，单条记录只能退回原档。
 import type { Original, Pair } from './pair';
+
 import { $t } from '@vben/locales';
+
 import { Radio as ARadio } from 'ant-design-vue';
+
 import { text as t } from './display';
 import { workPeriod } from './review';
 

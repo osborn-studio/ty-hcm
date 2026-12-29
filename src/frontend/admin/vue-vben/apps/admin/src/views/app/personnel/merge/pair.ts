@@ -1,5 +1,6 @@
 // 以受控清单中的方向和原归属为准，展示工号与永久档案定位分开。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
+
 import type { DailyRow } from '../roster-daily';
 
 export type Roster = PersonnelGroups['roster'];
@@ -9,7 +10,10 @@ export type Job = Partial<NonNullable<History['jobs']>[number]> & {
   reference?: string;
 }; // 原工作
 type Archive = Partial<Omit<History, 'jobs'>> & { jobs?: Job[] }; // 单份档案
-export type Pair = Partial<Omit<Inventory, 'fromArchive' | 'toArchive'>> & {
+export type Pair = Partial<
+  Omit<Inventory, 'fromArchive' | 'items' | 'toArchive'>
+> & {
+  items?: Item[]; // 服务端逐条原归属
   fromArchive?: Archive; // 转出档案
   toArchive?: Archive; // 接收档案
 };

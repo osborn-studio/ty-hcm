@@ -1,5 +1,6 @@
 // 抽屉在原快照内打开获权经办窗口，避免跳转丢掉当前名单。
 import { expect, it, vi } from 'vitest';
+
 import { localEntry } from '../entry';
 
 vi.mock('#/api', () => ({ onPersonnelClear: vi.fn() }));

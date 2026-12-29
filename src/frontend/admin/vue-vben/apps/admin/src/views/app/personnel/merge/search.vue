@@ -2,8 +2,11 @@
 // 使用当前名册查找另一份档案，选择时按同一快照回读。
 import type { DailyQuery, DailyRow } from '../roster-daily';
 import type { RecordLine } from './pair';
+
 import { ref, shallowRef } from 'vue';
+
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
+
 import { selectedDetail } from '../detail/model';
 import { dailyPage, dailyRequest } from '../roster-daily';
 import { PersonnelState } from '../shared';

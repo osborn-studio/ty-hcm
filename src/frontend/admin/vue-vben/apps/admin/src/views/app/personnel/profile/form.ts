@@ -1,5 +1,6 @@
 // 资料更正只挂载当前申请需要的控件。
 import type { VbenFormSchema } from '#/adapter/form';
+
 import type { Field, Target } from './change';
 
 import { $t } from '@vben/locales';

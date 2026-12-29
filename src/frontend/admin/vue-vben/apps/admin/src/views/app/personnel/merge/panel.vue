@@ -2,12 +2,17 @@
 // 图 38、39 的办理窗口。先建草稿核对两档，最终确认才送审。
 import type { Mode, RecordLine } from './pair';
 import type { Choice, Context, Receipt } from './review';
+
 import { computed, onMounted, ref, shallowRef } from 'vue';
+
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
 import { $t } from '@vben/locales';
+
 import { Radio as ARadio, notification } from 'ant-design-vue';
+
 import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
+
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
 import {

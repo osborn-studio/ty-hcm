@@ -1,7 +1,8 @@
 // 资料办理按本次工作重新取依据，不用草稿的原值覆盖当前详情。
+import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
+
 import type { DailyRow } from '../roster-daily';
 import type { Assets, Field, Target } from './change';
-import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
 type Roster = PersonnelGroups['roster'];
 // 仅恢复经办人本次获权的已归单版本。

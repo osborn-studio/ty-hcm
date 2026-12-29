@@ -2,7 +2,9 @@
 // 两份档案并列并双侧标黄，核实人不能误把保留方向当作资料变更。
 import type { RecordLine } from './pair';
 import type { Context } from './review';
+
 import { computed } from 'vue';
+
 import { PersonnelTag } from '../shared';
 import { comparison, text as t } from './display';
 

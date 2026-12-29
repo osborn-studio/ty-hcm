@@ -29,7 +29,7 @@ it('依据当前人员和字段读取，待补卡不沿用旧值', async () => {
 // 材料开始阶段。
 const part = {
   phase: 'BEGIN' as const,
-  requestId: 'file',
+  requestId: crypto.randomUUID(),
   size: '4',
   digest: 'digest',
   extension: 'png',
