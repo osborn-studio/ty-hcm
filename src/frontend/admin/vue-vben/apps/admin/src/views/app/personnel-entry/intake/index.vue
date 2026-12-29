@@ -40,6 +40,7 @@ const state = computed(() => task.value?.state);
 const result = computed(() => state.value?.result);
 const groups = computed(() => splitLines(result.value?.lines));
 const file = shallowRef<File>(); // 只在传输中保留
+const rejected = ref(false); // 文件无法受理，需更换后再上传
 const step = ref(0); // 当前步骤
 const busy = ref(false); // 防止连点
 const conflict = ref(false); // 需重查
@@ -129,6 +130,11 @@ async function run(action: () => Promise<void>) {
     await action();
   } catch (error) {
     const code = personnelFailure(error);
+    // 文件格式或大小无法通过检查时释放原件，网络中断仍允许续传。
+    if (file.value && (code === 400 || code === 413)) {
+      changeFile();
+      rejected.value = true;
+    }
     conflict.value = code === 409;
     message.value = code === 400 ? t('bad') : personnelMessage(error);
     if (message.value) notification.error({ message: message.value });
@@ -153,6 +159,8 @@ async function template() {
 // 更换文件只在点击重新上传后进行。
 function changeFile() {
   step.value = 1;
+  rejected.value = false;
+  task.value = undefined;
   conflict.value = false;
   file.value = undefined;
   message.value = '';
@@ -269,7 +277,10 @@ onMounted(() => {
             }}
           </p>
           <template v-if="step === 1">
-            <SheetUpload @file="(value) => run(() => upload(value))" />
+            <a-button v-if="rejected" @click="changeFile">
+              {{ t('again') }}
+            </a-button>
+            <SheetUpload v-else @file="(value) => run(() => upload(value))" />
             <a-button v-if="file" @click="run(() => upload(file!))">
               {{ t('retry') }}
             </a-button>
