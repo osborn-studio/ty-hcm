@@ -84,11 +84,11 @@ it('未知结果必须核实本人办理的同一单据和修订', () => {
 // 以本卡语言包渲染服务端的计薪周期，不改写金额精度。
 vi.mock('@vben/locales', async () => {
   const { default: labels } = await import(
-    '../../../../../locales/langs/zh-CN/personnelEntry.json'
+    '../../../../../locales/langs/zh-CN/personnelDetail.json'
   );
   return {
     $t: (key: string) =>
-      labels[key.replace('personnelEntry.', '') as keyof typeof labels],
+      labels[key.replace('personnelDetail.', '') as keyof typeof labels],
   };
 });
 it('审批入职以业务文字显示元、月、天和小时', () => {

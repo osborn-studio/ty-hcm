@@ -73,10 +73,7 @@ func (z *recordCheck) labelItems(out *api.RecordPairInventory) {
 		jobs[job.Reference] = job
 	}
 	// 岗位起止与工作起止分别保存，不能混用。
-	segments := map[string]*ent.HcmPerSegment{}
-	for _, r := range z.facts.Segments {
-		segments[fmt.Sprint(r.ID)] = r
-	}
+	segments := z.inventorySegments()
 	for _, item := range out.Items {
 		item.Name = compareText(archive.Name)
 		switch item.Category {
@@ -86,6 +83,15 @@ func (z *recordCheck) labelItems(out *api.RecordPairInventory) {
 			labelSegment(item, segments[item.Reference], jobs)
 		}
 	}
+}
+
+// inventorySegments 以原岗位段编号匹配归属，避免把同一工作的多个岗位混为一项。
+func (z *recordCheck) inventorySegments() map[string]*ent.HcmPerSegment {
+	segments := map[string]*ent.HcmPerSegment{}
+	for _, r := range z.facts.Segments {
+		segments[fmt.Sprint(r.ID)] = r
+	}
+	return segments
 }
 
 // labelJob 清单和档案页工作截止均为首个失效日。

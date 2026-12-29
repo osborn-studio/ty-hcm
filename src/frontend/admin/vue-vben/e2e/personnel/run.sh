@@ -68,8 +68,16 @@ available() {
 # 仅此编译使用临时映射，仓库后端没有新增文件。
 compile() {
   local path=app/admin/service/internal/server
-  printf '{"Replace":{"%s/%s/browser_0018_test.go":"%s/fixture_test.go"}}' \
-    "$backend" "$path" "$folder" >"$root/overlay.json"
+  # 分组夹具按文件名隔离，默认环境只启用公共样本。
+  node - "$backend/$path" "$folder" >"$root/overlay.json" <<'JS'
+const fs = require('node:fs');
+const [target, source] = process.argv.slice(2);
+const Replace = {};
+for (const name of fs.readdirSync(source).filter((file) => file.endsWith('_test.go'))) {
+  Replace[`${target}/browser_0018_${name}`] = `${source}/${name}`;
+}
+process.stdout.write(JSON.stringify({ Replace }));
+JS
   (cd "$backend" && nice -n 15 go test -mod=readonly -p 3 -vet=off \
     -overlay="$root/overlay.json" -c -o "$root/server" "./$path")
 }
@@ -90,7 +98,7 @@ serve() {
   nice -n 15 "$root/server" -test.run '^TestPersonnelBrowser$' -test.v \
     3>"$root/vite" >"$root/api.log" 2>&1 &
   api_pid=$!
-  for ((i=0;i<180;i++)); do
+  for ((i=0;i<360;i++)); do
     if read -r -t 1 VITE_AES_KEY <&4; then
       exec 4>&-
       rm "$root/vite"
@@ -98,6 +106,7 @@ serve() {
     fi
     kill -0 "$api_pid" 2>/dev/null || break
   done
+  grep -Eo '名单预检失败 [^ ]+ [A-Z]+|期望 [0-9]+ 实际 [0-9]+ 错误码 [A-Z_]+' "$root/api.log" | tail -2 >&2 || true
   grep -Eo '[a-zA-Z0-9_]+\.go:[0-9]+' "$root/api.log" | tail -12 >&2
   echo '隔离后端未就绪' >&2
   return 1

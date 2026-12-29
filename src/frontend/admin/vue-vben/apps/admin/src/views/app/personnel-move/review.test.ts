@@ -5,21 +5,28 @@ import { registration } from '../personnel/approval/registry';
 import { t } from './presentation';
 import { comparisonRows, review } from './review';
 
-// 对照的列名和周期来自异动页，人民币名称复用入职工资词条。
+// 对照表的列名来自异动页。币种和周期共用详情工资词条。
+const language = vi.hoisted(() => ({ english: false }));
 vi.mock('@vben/locales', async () => {
-  const { default: entry } = await import(
-    '../../../locales/langs/zh-CN/personnelEntry.json'
+  const { default: english } = await import(
+    '../../../locales/langs/en-US/personnelDetail.json'
+  );
+  const { default: detail } = await import(
+    '../../../locales/langs/zh-CN/personnelDetail.json'
   );
   const { default: move } = await import(
     '../../../locales/langs/zh-CN/personnelMove.json'
   );
   const labels: Record<string, Record<string, string>> = {
-    personnelEntry: entry,
+    personnelDetail: detail,
+    english,
     personnelMove: move,
   };
   return {
     $t: (key: string) => {
       const [page, name] = key.split('.');
+      if (language.english && page === 'personnelDetail')
+        return labels.english?.[name ?? ''] ?? key;
       return labels[page ?? '']?.[name ?? ''] ?? key;
     },
   };
@@ -97,4 +104,27 @@ it('工资对照不完整时不允许批准', async () => {
   await expect(
     review(row, read, vi.fn().mockResolvedValue({ before: '1' })),
   ).rejects.toThrow();
+});
+
+// 保留英文单位与原始金额的完整对照。
+it('英文计薪单位和原始金额一起显示', async () => {
+  const { comparison, pay } = salaryFixture();
+  const data = await review(
+    row,
+    vi.fn().mockResolvedValue({ comparison }),
+    pay,
+  );
+  language.english = true;
+  try {
+    expect(comparisonRows(comparison, data.pay, (k) => k)).toEqual([
+      { label: 'company', before: '甲', after: '乙' },
+      {
+        label: 'salary',
+        before: '018.50 CNY/hour',
+        after: '3600.00 USD/month',
+      },
+    ]);
+  } finally {
+    language.english = false;
+  }
 });

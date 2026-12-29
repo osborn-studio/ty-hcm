@@ -13,6 +13,7 @@ import {
   personnelFailure,
   personnelGuard,
   personnelMessage,
+  personnelPaging,
   usePersonnel,
 } from '#/api';
 import { PersonnelState, PersonnelSteps } from '#/views/app/personnel/shared';
@@ -20,6 +21,7 @@ import { PersonnelState, PersonnelSteps } from '#/views/app/personnel/shared';
 import { sendOnce } from '../session';
 import CheckResult from './check-result.vue';
 import Chooser from './chooser.vue';
+import { batchTime } from './clock';
 import { t } from './labels';
 import { splitLines } from './selection';
 import SheetUpload from './sheet-upload.vue';
@@ -27,8 +29,9 @@ import { createBatch, expired, intakeOptions } from './transfer';
 import { downloadReport } from './workbook';
 
 const emit = defineEmits<{ close: []; done: []; waiting: [] }>();
-const { entry } = usePersonnel(() => emit('close'));
+const { approval, entry } = usePersonnel(() => emit('close'));
 const guard = personnelGuard(); // 开窗以来的权限代次
+const zone = ref<string>(); // 受理账套的时区
 const options = shallowRef<Option[]>([]); // 已核准的门店
 const choice = shallowRef<Option>(); // 当前受理对象
 const resumes = shallowRef<Batch[]>([]); // 可继续办理的原件
@@ -37,6 +40,7 @@ const state = computed(() => task.value?.state);
 const result = computed(() => state.value?.result);
 const groups = computed(() => splitLines(result.value?.lines));
 const file = shallowRef<File>(); // 只在传输中保留
+const rejected = ref(false); // 文件无法受理，需更换后再上传
 const step = ref(0); // 当前步骤
 const busy = ref(false); // 防止连点
 const conflict = ref(false); // 需重查
@@ -87,11 +91,24 @@ function finish(waiting: boolean) {
   else emit('close');
 }
 
+// 模板不带时区。工作台不可用时保留上传入口并明确标注统一时标。
+async function readZone() {
+  const query = { tab: 'mine', ...personnelPaging({ page: 1, pageSize: 1 }) };
+  const desk = await approval
+    .PersonnelApprovalDesk(query)
+    .catch(() => undefined);
+  zone.value = desk?.zone;
+}
+
 // 与工作台授权同步，失败后保留已选门店和已填人数。
 async function read() {
   loading.value = 'loading';
   try {
-    const data = await intakeOptions(entry, 'ENTRY');
+    const [data] = await Promise.all([
+      intakeOptions(entry, 'ENTRY'),
+      readZone(),
+    ]);
+    guard();
     options.value = data.options;
     resumes.value = data.batches.filter(
       (b) => b.requestId && !expired(b.deadline),
@@ -113,6 +130,11 @@ async function run(action: () => Promise<void>) {
     await action();
   } catch (error) {
     const code = personnelFailure(error);
+    // 文件格式或大小无法通过检查时释放原件，网络中断仍允许续传。
+    if (file.value && (code === 400 || code === 413)) {
+      changeFile();
+      rejected.value = true;
+    }
     conflict.value = code === 409;
     message.value = code === 400 ? t('bad') : personnelMessage(error);
     if (message.value) notification.error({ message: message.value });
@@ -137,6 +159,8 @@ async function template() {
 // 更换文件只在点击重新上传后进行。
 function changeFile() {
   step.value = 1;
+  rejected.value = false;
+  task.value = undefined;
   conflict.value = false;
   file.value = undefined;
   message.value = '';
@@ -220,7 +244,8 @@ onMounted(() => {
             :key="batch.requestId"
             class="mb-3 rounded-md border p-3"
           >
-            {{ t('file') }} · {{ t('expires', { date: batch.deadline ?? '' }) }}
+            {{ t('file') }} ·
+            {{ t('expires', { date: batchTime(batch.deadline, zone) }) }}
             <a-button type="link" @click="run(() => resume(batch))">
               {{ t('resume') }}
             </a-button>
@@ -241,17 +266,21 @@ onMounted(() => {
         </div>
         <div v-if="step > 0">
           <div v-if="state?.firstAt">
-            {{ t('file') }} 1 · {{ t('firstAt', { date: state.firstAt }) }}
+            {{ t('file') }} 1 ·
+            {{ t('firstAt', { date: batchTime(state.firstAt, zone) }) }}
           </div>
           <p class="text-muted-foreground mt-2">
             {{
               state?.deadline
-                ? t('expires', { date: state.deadline })
+                ? t('expires', { date: batchTime(state.deadline, zone) })
                 : t('deadlineRule')
             }}
           </p>
           <template v-if="step === 1">
-            <SheetUpload @file="(value) => run(() => upload(value))" />
+            <a-button v-if="rejected" @click="changeFile">
+              {{ t('again') }}
+            </a-button>
+            <SheetUpload v-else @file="(value) => run(() => upload(value))" />
             <a-button v-if="file" @click="run(() => upload(file!))">
               {{ t('retry') }}
             </a-button>
@@ -328,7 +357,9 @@ onMounted(() => {
       <p v-if="groups.problems.length > 0">
         {{ t('skip', { n: groups.problems.length }) }}
       </p>
-      <p v-if="state?.deadline">{{ t('expires', { date: state.deadline }) }}</p>
+      <p v-if="state?.deadline">
+        {{ t('expires', { date: batchTime(state.deadline, zone) }) }}
+      </p>
     </Confirm>
     <Success :title="t('success', { n: state?.confirmed ?? 0 })">
       <p>{{ t('sent') }}</p>
