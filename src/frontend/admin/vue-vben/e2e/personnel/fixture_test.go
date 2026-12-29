@@ -25,7 +25,11 @@ func TestPersonnelBrowser(t *testing.T) {
 	if root == "" || !strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:"+os.Getenv("PGPORT")+"/plat_test?sslmode=disable") {
 		t.Fatal("缺少专用测试库")
 	}
-	x := browserSeed(t, browserStages)
+	stages := browserStages
+	if os.Getenv("PER_OCR_E2E") == "1" {
+		stages = recognitionStages
+	}
+	x := browserSeed(t, stages)
 	browserServe(t, x, root)
 }
 
@@ -303,6 +307,7 @@ func browserServe(t *testing.T, x *formal0037, root string) {
 
 // browserWait 在测试结束时关闭监听并释放夹具。
 func browserWait(t *testing.T, x *formal0037, root string, done <-chan error) {
+	recognize := recognitionRounds(t, x, root)
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -310,6 +315,7 @@ func browserWait(t *testing.T, x *formal0037, root string, done <-chan error) {
 		case e := <-done:
 			t.Fatal(e)
 		case <-ticker.C:
+			recognize()
 			if browserCommand(t, x, root) {
 				return
 			}
