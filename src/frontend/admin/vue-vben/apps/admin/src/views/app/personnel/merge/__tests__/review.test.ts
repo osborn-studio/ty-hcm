@@ -143,3 +143,19 @@ it('预览及送审原样回传核对清单和原始顺序', async () => {
     expect(body.items).toStrictEqual(snapshot);
   }
 });
+
+// 两类办理都使用完整的审批动作类型，实际预览和确认不得传只读标志。
+it.each(['MERGE', 'SPLIT'])('%s 核实和提交均省略只读标志', async (kind) => {
+  const data = { ...context, pair: { ...pair, kind } };
+  const selected = kind === 'MERGE' ? 'RECORD_ONLY' : '';
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({ proof: 'fresh' })
+    .mockResolvedValueOnce({ state: 'PENDING' });
+  await review(call, data, { ...choice, selected }, 'once');
+  expect(call).toHaveBeenCalledTimes(2);
+  for (const [input] of call.mock.calls) {
+    expect(input.action).toHaveProperty('resultOnly', undefined);
+    expect(JSON.stringify(input.action)).not.toContain('resultOnly');
+  }
+});

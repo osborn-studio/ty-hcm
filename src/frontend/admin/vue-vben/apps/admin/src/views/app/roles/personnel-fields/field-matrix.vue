@@ -74,6 +74,11 @@ function differs(column: FieldColumn, field: string) {
 // 每类职责只显示 PRD 规定的适用范围。
 function scopeHint(duty?: string) {
   const scopes: Record<string, string> = {
+    approvalView: 'approverScope',
+    handle: 'operatorScope',
+    selfView: 'employeeScope',
+    storeView: 'storeScope',
+    arrivalView: 'arrivalScope',
     APPROVER: 'approverScope',
     HR: 'operatorScope',
     SELF: 'employeeScope',

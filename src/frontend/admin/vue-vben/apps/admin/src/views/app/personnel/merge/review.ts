@@ -84,6 +84,7 @@ function action(receipt: Receipt, requestId?: string, proof?: string): Action {
     generation,
     requestId,
     proof,
+    resultOnly: undefined,
     reason: undefined,
     executionVersion: undefined,
     exitChange: undefined,

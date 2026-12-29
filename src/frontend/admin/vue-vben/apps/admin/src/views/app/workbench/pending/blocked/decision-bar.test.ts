@@ -20,6 +20,20 @@ vi.mock('#/api', async () => ({
   usePersonnel: () => ({ approval: api }),
 }));
 
+// 保留公用原因弹窗的公开接口。
+vi.mock('../../../personnel/shared', () => ({
+  PersonnelReason: {
+    props: ['save'],
+    data: () => ({ visible: false }),
+    methods: {
+      open(this: { visible: boolean }) {
+        this.visible = true;
+      },
+    },
+    template: `<button class="reason" v-if="visible" @click="save('交独立人员复核')">确认核对</button>`,
+  },
+}));
+
 // 合成受阻单据。
 const base = {
   caseId: '009', // 单据号
@@ -53,11 +67,17 @@ function controls(app: ReturnType<typeof createApp>) {
 }
 
 // 独立核权建单时只给一项动作。
-function mount(actions: string[], execution = 'BLOCKED') {
+function mount(actions: string[], execution = 'BLOCKED', review = false) {
   const conflict = vi.fn();
-  const ticket = { ...base, execution, actions };
+  const ticket = {
+    ...base,
+    execution,
+    actions,
+    kind: review ? 'NAME' : 'MOVE',
+  };
   const app = createApp(DecisionBar, {
     ticket,
+    pool: review ? 'some' : undefined,
     disabled: false,
     onConflict: conflict,
   });
@@ -128,5 +148,23 @@ it('终止核对原因和依据，明确失败时保留草稿', async () => {
 it('详情返回空授权时只有关闭按钮', () => {
   const { host, app } = mount([]);
   expect(host.textContent).toBe('personnelBlocked.close');
+  app.unmount();
+});
+
+// 单独核对的同名重派必须经过原因弹窗，不走提交审批。
+it('请人核对同名需要确认原因，提交只使用核对动作', async () => {
+  const { host, app } = mount(['REASSIGN_NAME'], 'BLOCKED', true);
+  expect(host.textContent).toContain('action.REASSIGN_NAME');
+  await click(host);
+  expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+  api.ChangePersonnelApproval.mockResolvedValue({ state: 'PENDING' });
+  await click(host, '.reason');
+  await vi.waitFor(() =>
+    expect(api.ChangePersonnelApproval).toHaveBeenCalledOnce(),
+  );
+  expect(api.ChangePersonnelApproval.mock.calls[0]?.[0]).toMatchObject({
+    reason: '交独立人员复核',
+    action: 'REASSIGN_NAME',
+  });
   app.unmount();
 });

@@ -77,7 +77,11 @@ function deskRow(row: Ticket): Ticket {
   // 仅经办人看到自己的获权受阻原因，接收确认仍用四列投影。
   if (row.requiredAction !== '确认接收' && row.mine && row.blockedReason)
     return { ...row, waiting: row.blockedReason, situation: row.nextStep };
-  if (row.requiredAction !== '确认接收') return row;
+  return row.requiredAction === '确认接收' ? receivingRow(row) : row;
+}
+
+// 接收确认不得补回经办人、意见或门店信息。
+function receivingRow(row: Ticket): Ticket {
   return {
     employeeName: row.employeeName,
     staffNo: row.staffNo,

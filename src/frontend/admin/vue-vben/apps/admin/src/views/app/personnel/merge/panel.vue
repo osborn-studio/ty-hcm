@@ -11,7 +11,7 @@ import { $t } from '@vben/locales';
 import { Radio as ARadio, notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
-import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
+import { personnelFailure, usePersonnel } from '#/api';
 
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
@@ -51,6 +51,7 @@ const reason = ref(''); // 草稿原因
 const busy = ref(false); // 点击锁
 const waiting = ref(false); // 暂待补证
 const unknown = ref(false); // 结果待查
+let submissionId = ''; // 只在本次窗口内用于送审回查
 const error = ref(''); // 错误提示
 const submitted = ref(''); // 送审进度
 const choices = ref<Record<string, string>>({}); // 各记录原归属
@@ -195,7 +196,7 @@ async function send() {
   const item = context.value;
   if (!item) return;
   const { selected, from, to, documentKind } = choice.value;
-  const id = ticket({
+  submissionId = ticket({
     basis: item.pair.basis,
     selected,
     from,
@@ -206,26 +207,27 @@ async function send() {
     roster.ReviewPersonnelRecordPair,
     item,
     choice.value,
-    id,
+    submissionId,
   );
   submitted.value = reply.state || 'PENDING';
   clear();
 }
 
-// 仅查我发起的原单，不能根据同名员工的一条申请推断办理成功。
+// 仅按本人送审的原单、原动作和原请求号读取结果，不再发送核验材料。
 async function check() {
-  const result = await approval.PersonnelApprovalDesk({
-    tab: 'mine',
-    ...personnelPaging(),
+  const caseId = receipt.value?.caseId;
+  if (!caseId || !submissionId) return;
+  const result = await approval.PreviewPersonnelApproval({
+    action: 'SUBMIT',
+    caseId,
+    requestId: submissionId,
+    resultOnly: true,
   });
-  const item = result.items?.find(
-    (row) => receipt.value?.caseId && row.caseId === receipt.value.caseId,
-  );
-  if (item?.state && item.state !== 'DRAFT') {
-    submitted.value = item.state;
-    unknown.value = false;
-    clear();
-  }
+  if (result.caseId !== caseId || result.resultAction !== 'SUBMIT') return;
+  if (!result.state) return;
+  submitted.value = result.state;
+  unknown.value = false;
+  clear();
 }
 
 // 预览与提交的网络中断分别处理。
@@ -248,7 +250,7 @@ async function run(action: () => Promise<void>) {
       !isPreview(error_) &&
       (action === send || (action === open && !receipt.value)) &&
       (code === 'network' || code === 503);
-    if (code === 409 && receipt.value) clear();
+    if (unknown.value || (code === 409 && receipt.value)) clear();
     error.value = pairIssue(code, error_, !!receipt.value);
     if (error.value === 'transfer')
       notification.error({ message: $t('personnelProfile.transfer') });
@@ -269,7 +271,9 @@ onMounted(() => panel.open());
       <p v-if="submitted" role="status">
         <PersonnelTag :value="submitted" /> {{ t('submitted') }}
       </p>
-      <p v-else-if="unknown" role="status">{{ t('unknown') }}</p>
+      <p v-else-if="unknown" role="status">
+        {{ t(receipt ? 'unknown' : 'draftUnknown') }}
+      </p>
       <p v-else-if="waiting">{{ t('waitHint') }}</p>
       <template v-else>
         <!-- 只有在原方向尚未冻结前允许换档。 -->
@@ -381,19 +385,21 @@ onMounted(() => panel.open());
       <a-button :disabled="busy" @click="panel.close()">
         {{
           $t(
-            submitted || waiting ? 'personnelDetail.close' : 'personnel.cancel',
+            submitted || waiting || unknown
+              ? 'personnelDetail.close'
+              : 'personnel.cancel',
           )
         }}
       </a-button>
       <a-button
-        v-if="unknown"
+        v-if="unknown && receipt"
         type="primary"
         :loading="busy"
         @click="run(check)"
       >
         {{ $t('personnelProfile.check') }}
       </a-button>
-      <template v-else-if="!submitted">
+      <template v-else-if="!submitted && !unknown">
         <a-button
           v-if="!receipt"
           type="primary"
