@@ -20,6 +20,8 @@ import { $t } from '@vben/locales';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
 
+import { blockedText } from '../../workbench/pending/blocked/labels';
+import { duration, tabsFor } from '../../workbench/pending/blocked/list';
 import {
   personnelGrid,
   PersonnelList,
@@ -27,8 +29,6 @@ import {
   PersonnelState,
   PersonnelTag,
 } from '../shared';
-import { blockedText } from '../../workbench/pending/blocked/labels';
-import { duration, tabsFor } from '../../workbench/pending/blocked/list';
 import { deskPage, deskQuery, deskTime, readDesk, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
@@ -40,13 +40,11 @@ const tabs = ref<{ key: string; label: string }[]>([]); // 待办获权统计
 const titleText = computed(() =>
   active.value === 'blocked' ? blockedText('blocked') : t(props.tab),
 );
-const emptyText = computed(() =>
-  active.value === 'blocked'
-    ? blockedText('empty')
-    : props.tab === 'pending'
-      ? t('empty')
-      : undefined,
-);
+// 加载失败和空列表分开显示。
+const emptyText = computed(() => {
+  if (active.value === 'blocked') return blockedText('empty');
+  return props.tab === 'pending' ? t('empty') : undefined;
+});
 const { approval } = usePersonnel(clear);
 const router = useRouter();
 const page = deskPage(); // 当前查询
@@ -140,7 +138,7 @@ function column(field: string) {
 function updateTabs(data: DeskResponse) {
   const choices = tabsFor(props.tab, data);
   if (
-    !choices.length &&
+    choices.length === 0 &&
     active.value === 'blocked' &&
     data.canResolveBlocked === undefined
   )
@@ -152,7 +150,7 @@ function updateTabs(data: DeskResponse) {
     key,
     label: `${blockedText(key)} ${count}`,
   }));
-  if (!choices.length && active.value === 'blocked') switchTab('pending');
+  if (choices.length === 0 && active.value === 'blocked') switchTab('pending');
 }
 
 // 换页签沿用查询条件，快照和列重新取。
@@ -283,12 +281,12 @@ function resume(row: Ticket, action: string) {
         />
         <span v-else>{{ row.title }}</span>
       </template>
-      <template #blockedSince="{ row }">{{
-        elapsed(row.blockedSince)
-      }}</template>
-      <template #blockedReason="{ row }"
-        ><span class="text-destructive">{{ row.blockedReason }}</span></template
-      >
+      <template #blockedSince="{ row }">
+        {{ elapsed(row.blockedSince) }}
+      </template>
+      <template #blockedReason="{ row }">
+        <span class="text-destructive">{{ row.blockedReason }}</span>
+      </template>
       <template #progress="{ row }">
         <PersonnelTag
           :value="

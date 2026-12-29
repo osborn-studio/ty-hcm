@@ -21,7 +21,7 @@ function approvalOptions(actions: string[], pool?: Pool): Action[] {
 
 // 只按目前可办的阶段显示按钮，不能把回查转换为再次执行。
 export function allowed(row: Ticket, pool?: Pool): Action[] {
-  const { actions = [], execution, kind, state } = row;
+  const { actions = [], execution, state } = row;
   if (row.pending || row.mine || disposition(row) === 'checking') return [];
   if (actions.includes('REDISPATCH')) return ['REDISPATCH'];
   if (state === 'PENDING' || state === 'BLOCKED')
@@ -29,21 +29,43 @@ export function allowed(row: Ticket, pool?: Pool): Action[] {
   if (execution !== 'BLOCKED' || state !== 'APPROVED') return [];
   const result: Action[] = [];
   // 原离职由原单处理，不能用异常终止代替取消。
-  if (kind !== 'EXIT' && actions.includes('TERMINATE'))
+  if (documentType(row) !== 'EXIT' && actions.includes('TERMINATE'))
     result.push('TERMINATE');
   if (actions.includes('RESTORE')) result.push('RESTORE');
   return result;
 }
 
+// 专项处置原因按工作台返回值翻译。
+const issues: Record<string, string> = {
+  APPROVAL_EMPTY: 'approval', // 原步骤无人
+  RESULT_PENDING: 'checking', // 结果未知
+  ARRIVAL_LOCK: 'arrivalLock', // 到岗日受阻
+  MOVE_LOCK: 'moveLock', // 异动日期受阻
+  NUMBER_PENDING: 'numberPending', // 可用新号仍待核
+  NUMBER_EXHAUSTED: 'exhausted', // 发号确已用尽
+  EXIT_OWNER_LOST: 'exitOwner', // 原提交人失权
+  IDENTITY_LOST: 'identityLost', // 原审批依据失效
+  BASIS_INVALID: 'basisInvalid', // 批准内容已不可执行
+  NAME_RECHECK: 'nameCheck', // 接手或出现同名
+  NAME_PHOTO_MISSING: 'missingPhoto', // 缺证件原件
+};
+
+// 已落地的改期以最新处置对象为准。
+export function documentType(row: Ticket) {
+  return row.documentKind || row.kind || '';
+}
+
 // 细分实际受阻事由，审批未完成和获批后失败分别处理。
 export function disposition(row: Ticket) {
-  const { actions = [], execution, issue, kind } = row;
+  const { actions = [], execution, issue, blockedKind = '' } = row;
+  const kind = documentType(row);
   if (execution === 'CHECKING' || actions.includes('CHECK')) return 'checking';
+  if (Object.hasOwn(issues, blockedKind)) return issues[blockedKind];
   if (actions.includes('REDISPATCH')) return 'nameCheck';
   if (row.state === 'PENDING' || row.state === 'BLOCKED') return 'approval';
   if (issue === 'PER_NUMBER_EXHAUSTED') return 'exhausted';
   if (issue === 'PER_PERIOD_LOCK' && kind === 'MOVE') return 'moveLock';
-  if (kind === 'ENTRY_DATE' && row.blockedKind !== 'ENTRY') return 'dateChange';
+  if (kind === 'ENTRY_DATE') return 'dateChange';
   if (issue === 'PER_PERIOD_LOCK' && kind === 'ENTRY') return 'arrivalLock';
   if (
     kind === 'EXIT' &&
@@ -55,7 +77,7 @@ export function disposition(row: Ticket) {
 
 // 原离职的改期、取消和替代从离职清单办理。
 export function instructions(row: Ticket) {
-  return row.kind === 'EXIT' &&
+  return documentType(row) === 'EXIT' &&
     row.state === 'APPROVED' &&
     disposition(row) !== 'checking'
     ? 'exitOptions'
@@ -69,6 +91,8 @@ const linked: Record<string, string> = {
   RESCHEDULE_EXIT: 'exitOriginal', // 延后工作日
   EXIT_CANCEL: 'exitOriginal', // 取消离职
   CANCEL_EXIT: 'exitOriginal', // 取消离职
+  REPLACE_EXIT: 'replacement', // 替代离职
+  CORRECT_EXIT: 'correction', // 离职更正
   EXIT_REPLACE: 'replacement', // 原提交人失权后的替代申请
   EXIT_CORRECT: 'correction', // 已确认后更正
   RESTORE_EXIT: 'restoration', // 恢复在职
@@ -80,8 +104,8 @@ const linked: Record<string, string> = {
 // 两种终止分别说明原单会怎样、如何再办。
 export function consequence(row: Ticket, action: Action) {
   if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return action;
-  const kind = row.blockedKind === 'ENTRY' ? 'ENTRY' : (row.kind ?? '');
-  if (Object.hasOwn(linked, kind)) return linked[kind]!;
+  const kind = documentType(row);
+  if (Object.hasOwn(linked, kind)) return linked[kind];
   if (action === 'EXCEPTION_RETURN')
     return kind === 'ENTRY' ? 'entryReturned' : 'draft';
   if (kind === 'EXIT') return 'exitOptions';
@@ -93,7 +117,7 @@ export function consequence(row: Ticket, action: Action) {
 // 不能把改变主意写成查实无法办理的客观事实。
 function changeOfMind(text: string) {
   const plain = text.replaceAll(/[\p{P}\s]/gu, '').toLowerCase();
-  return /不想(再|继续)?办|不办了|改(变)?主意|不愿(再|继续)?办|changedmymind|dontwantto/.test(
+  return /不想(?:再|继续)?办|不办了|改变?主意|不愿(?:再|继续)?办|changedmymind|dontwantto/.test(
     plain,
   );
 }

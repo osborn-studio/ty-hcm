@@ -122,8 +122,39 @@ it('实到日被锁终止保留出勤，已生效的改期按整张入职单说�
   ).toBe('arrivalEnded');
   expect(
     consequence(
-      { ...execution, kind: 'ENTRY_DATE', blockedKind: 'ENTRY' },
+      { ...execution, kind: 'ENTRY_DATE', documentKind: 'ENTRY' },
       'TERMINATE',
     ),
   ).toBe('entryEnded');
+});
+
+// 后端明确返回细分状态时不从普通执行状态推断。
+it.each([
+  ['RESULT_PENDING', 'checking'],
+  ['NUMBER_PENDING', 'numberPending'],
+  ['NUMBER_EXHAUSTED', 'exhausted'],
+  ['MOVE_LOCK', 'moveLock'],
+  ['ARRIVAL_LOCK', 'arrivalLock'],
+  ['EXIT_OWNER_LOST', 'exitOwner'],
+  ['IDENTITY_LOST', 'identityLost'],
+  ['BASIS_INVALID', 'basisInvalid'],
+  ['NAME_RECHECK', 'nameCheck'],
+  ['NAME_PHOTO_MISSING', 'missingPhoto'],
+])('按工作台事由 %s 指引处理', (blockedKind, expected) => {
+  expect(disposition({ ...execution, blockedKind })).toBe(expected);
+});
+
+// 改动是否已落实由服务端按最新修订标明。
+it('更正、替代和改期按处置对象解释结果', () => {
+  const exit = { ...execution, kind: 'EXIT' };
+  expect(
+    consequence({ ...exit, documentKind: 'CORRECT_EXIT' }, 'TERMINATE'),
+  ).toBe('correction');
+  expect(
+    consequence({ ...exit, documentKind: 'REPLACE_EXIT' }, 'EXCEPTION_RETURN'),
+  ).toBe('replacement');
+  expect(allowed({ ...exit, documentKind: 'RESCHEDULE_EXIT' })).toContain(
+    'TERMINATE',
+  );
+  expect(allowed({ ...execution, blockedKind: 'RESULT_PENDING' })).toEqual([]);
 });
