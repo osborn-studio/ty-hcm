@@ -15,6 +15,7 @@ import {
 import {
   actionOn,
   checkDetail,
+  checkRelation,
   detail,
   draft,
   execute,
@@ -154,3 +155,12 @@ function receive(name: string, scenario: string) {
 test('已办事项筛选-支援提前结束', async ({ page }) => {
   await filterHandled(page, '支援提前结束', 'END_SUPPORT');
 });
+
+// 在新会话分别查变更生效日和前一日，避免命中上一页快照。
+for (const previous of [false, true]) {
+  test(`扩展用工按日核对-${previous ? '生效前' : '生效日'}`, async ({
+    page,
+  }) => {
+    await checkRelation(page, previous);
+  });
+}
