@@ -2,7 +2,14 @@
 // 从花名册抽屉内查看员工，每次打开或切换均按原快照重新核对。
 import type { DailyQuery, DailyRow } from './roster-daily';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  defineAsyncComponent,
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenDrawer } from '@vben/common-ui';
@@ -27,6 +34,7 @@ import {
 import NotePanel from './detail/note-panel.vue';
 import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
+import { localEntry } from './profile/entry';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
 
@@ -37,6 +45,10 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; refresh: [] }>();
 const t = (key: string) => $t(`personnelDetail.${key}`); // 详情文案
 const router = useRouter();
+// 在当前详情内按需挂载，避免跳转丢失本次查询与快照。
+const ProfilePanel = defineAsyncComponent(() => import('./profile/panel.vue'));
+const editing = ref<ReturnType<typeof localEntry>>();
+
 const source = shallowRef(props.query); // 本次选中公司的定位
 const failure = ref(''); // 详情读取失败
 const changed = ref(false); // 快照不再可用
@@ -128,6 +140,8 @@ function retry() {
 function navigate(kind: string) {
   const selected = row.value;
   if (!selected?.key) return;
+  editing.value = localEntry(kind, selected);
+  if (editing.value) return;
   const target =
     kind === 'move' || kind === 'regularize' || kind === 'exit'
       ? rosterTarget(kind, selected.key)
@@ -167,6 +181,19 @@ onBeforeUnmount(() => reader.clear());
       @retry="retry"
     >
       <div v-if="row" :key="row.key" class="space-y-6 p-2">
+        <!-- 只向本次获权窗口传递当前工作。 -->
+        <ProfilePanel
+          v-if="editing"
+          :entry="editing"
+          :row="row"
+          :today="today"
+          :read="read"
+          @close="editing = undefined"
+          @refresh="
+            changed = true;
+            retry();
+          "
+        />
         <header class="flex items-center gap-3">
           <div
             v-if="row.fields?.name"
@@ -240,6 +267,19 @@ onBeforeUnmount(() => reader.clear());
         <section v-if="!multiple && hasPay">
           <div class="heading">
             <h3>{{ t('pay') }}</h3>
+            <a-popconfirm
+              v-if="
+                row.actions?.includes('pay_change') && row.salary && current
+              "
+              :title="$t('personnelProfile.salaryHint')"
+              :ok-text="$t('personnelProfile.raise')"
+              :cancel-text="t('close')"
+              @confirm="navigate('move')"
+            >
+              <a-button type="link">{{
+                $t('personnelProfile.salary')
+              }}</a-button>
+            </a-popconfirm>
             <a-button
               v-if="edits.includes('card')"
               type="link"
