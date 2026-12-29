@@ -120,5 +120,14 @@
   "confirmEffect": "确认{employee}的{kind}生效吗？",
   "effectHint": "确认后，花名册将按原定生效日期更新。",
   "mismatch": "内容已更新，请先核对最新资料。",
-  "pendingResult": "结果尚未查清，请只查询原办理结果。"
+  "pendingResult": "结果尚未查清，请只查询原办理结果。",
+  "worksite": "工作地点",
+  "grade": "职级",
+  "locked": "日期已锁定，不能改动原日期或部分生效，请转请核查。",
+  "lockCheck": "日期锁定检查",
+  "numberCheck": "工号检查",
+  "headcount": "编制",
+  "reasonTitle": "变动原因",
+  "conflicts": "冲突单据",
+  "reviewAgain": "需要重新核对"
 }
