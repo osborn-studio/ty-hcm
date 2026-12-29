@@ -7591,6 +7591,7 @@ export type hcmservicev1_EntryVerificationView = {
 
 // 单项核验结果，说明只向有权者解封。
 export type hcmservicev1_EntryVerifyItemView = {
+  canReturn?: boolean;
   decidedAt: string | undefined;
   explanation: string | undefined;
   generation: number | undefined;

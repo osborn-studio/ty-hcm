@@ -316,10 +316,19 @@ func (q EntryReviewCommand) currentItems(current []*ent.HcmPerReview) error {
 	return nil
 }
 
+// CanReturnItem 本人仅能重交可编辑的原字段，共用资料和只读项均不开放。
+func (f EntryForm) CanReturnItem(item string) bool {
+	key := per.EntryCorrectionField(item)
+	if f.shared && sharedField(key) {
+		return false
+	}
+	return f.Mode == "SELF" && entryField(key) && !f.Content.Returns[key].ReadOnly
+}
+
 // reopen 持卡人及有效期只能重新交照片或原件，不能把派生字段交给本人修改。
 func (q EntryReviewCommand) reopen(f *EntryForm, item EntryItemDecision) bool {
 	key := per.EntryCorrectionField(item.Key)
-	if !entryField(key) || !slices.Contains(q.Permitted, key) {
+	if !f.CanReturnItem(item.Key) || !slices.Contains(q.Permitted, key) {
 		return false
 	}
 	// 补件原因和退回时版次成对保存。
