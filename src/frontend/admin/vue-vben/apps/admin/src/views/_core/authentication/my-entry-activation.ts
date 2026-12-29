@@ -50,6 +50,7 @@ function activationModel() {
   const failure = ref(''); // 安全错误提示
   const busy = ref(false); // 在途锁
   const pending = ref(false); // 结果未知
+  const prior = ref<string>(); // 回查时识别是否仍为原票
   const serial = ref(0); // 弹窗生命周期
   // 不保留历史凭据和原始异常。
   function clear() {
@@ -58,9 +59,18 @@ function activationModel() {
     result.value = undefined;
     failure.value = '';
   }
-  return { ticket, result, failure, busy, pending, serial, clear };
+  return { ticket, result, failure, busy, prior, pending, serial, clear };
 }
 type Model = ReturnType<typeof activationModel>;
+
+// 已知问题只显示可公开文案，结果未知必须先查询。
+function activationError(model: Model, kind: string, error: unknown) {
+  const code = personnelFailure(error);
+  if (kind !== 'read') model.pending.value = code === 'network' || code === 503;
+  const key =
+    kind === 'consume' ? 'myEntry.activationUnknown' : 'myEntry.issueUnknown';
+  model.failure.value = model.pending.value ? $t(key) : personnelMessage(error);
+}
 
 // 状态查询不重复消费凭据，已知错误允许复用原请求重试。
 async function perform(
@@ -77,16 +87,7 @@ async function perform(
     await operation();
     return !model.failure.value && serial === model.serial.value;
   } catch (error) {
-    const code = personnelFailure(error);
-    if (kind !== 'read')
-      model.pending.value = code === 'network' || code === 503;
-    model.failure.value = model.pending.value
-      ? $t(
-          kind === 'consume'
-            ? 'myEntry.activationUnknown'
-            : 'myEntry.issueUnknown',
-        )
-      : personnelMessage(error);
+    activationError(model, kind, error);
     return false;
   } finally {
     if (serial !== model.serial.value) model.clear();
@@ -96,10 +97,14 @@ async function perform(
 
 // 登录前不带公司或用户信息，回执不明时只能由用户管理回查。
 function activationConsumer(model: Model, self: Self) {
-  const send = personnelCommand(self.ConsumeActivation, async () => ({
-    done: false,
-  }));
-  return (form: ActivationForm) =>
+  const create = () =>
+    personnelCommand(self.ConsumeActivation, async () => ({ done: false }));
+  let send = create();
+  // 完成或主动关闭后丢弃凭据和请求正文。
+  const reset = () => {
+    send = create();
+  };
+  const consume = (form: ActivationForm) =>
     perform(model, 'consume', async () => {
       const input = activationInput(form);
       if (!input) {
@@ -109,6 +114,7 @@ function activationConsumer(model: Model, self: Self) {
       const result = await send(input);
       if (!result.used) model.failure.value = $t('myEntry.activationInvalid');
     });
+  return { consume, reset };
 }
 
 // 每次成功发放后结束这次请求，重发必须经本人再次核实。
@@ -116,26 +122,41 @@ function activationIssuer(model: Model, self: Self) {
   const command = () =>
     personnelCommand(self.IssueActivation, async () => ({ done: false }));
   let send = command();
-  return (userId: number) =>
+  const issue = (userId: number) =>
     perform(model, 'issue', async () => {
       const result = await send({ userId });
       send = command();
+      model.prior.value = result.issueNo;
       if (result.token) model.ticket.value = result;
       else model.failure.value = $t('myEntry.credentialsUnavailable');
     });
+  // 结果不明时只查原账号，查询到旧票仍需继续查证。
+  const read = (userId: number) =>
+    perform(model, 'read', async () => {
+      const row = await self.ReadActivationResult({ userId });
+      model.result.value = row;
+      if (
+        model.pending.value &&
+        (!row.issueNo || row.issueNo === model.prior.value)
+      ) {
+        model.failure.value = $t('myEntry.issueUnknown');
+        return;
+      }
+      model.pending.value = false;
+      model.prior.value = row.issueNo;
+      send = command();
+    });
+  return { issue, read };
 }
 
 // 发放和查看仅绑定当前用户抽屉，不复用上一人的凭据。
 export function useActivation() {
   const model = activationModel();
   const { self } = usePersonnel(model.clear);
-  const issue = activationIssuer(model, self);
-  const consume = activationConsumer(model, self);
-  // 查询只用账号，不传凭据和密码。
-  const read = (userId: number) =>
-    perform(model, 'read', async () => {
-      model.result.value = await self.ReadActivationResult({ userId });
-      model.pending.value = false;
-    });
-  return { ...model, issue, consume, read };
+  const { consume, reset } = activationConsumer(model, self);
+  const clear = () => {
+    model.clear();
+    reset();
+  };
+  return { ...model, ...activationIssuer(model, self), consume, clear };
 }

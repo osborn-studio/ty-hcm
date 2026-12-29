@@ -61,3 +61,26 @@ it('本人激活响应未知时不自动设密第二次', async () => {
   expect(self.ConsumeActivation).toHaveBeenCalledTimes(1);
   expect(activation.pending.value).toBe(true);
 });
+
+// 查询旧票时不解锁未知请求；确认已换票后才可另行办理。
+it('发放结果不明时只查，返回新票后可以重新当面发放', async () => {
+  const activation = useActivation();
+  self.ReadActivationResult.mockResolvedValue({
+    issueNo: '1',
+    status: 'PENDING',
+  });
+  await activation.read(9);
+  self.IssueActivation.mockRejectedValueOnce({ code: 503 });
+  await activation.issue(9);
+  await activation.read(9);
+  expect(activation.pending.value).toBe(true);
+  self.ReadActivationResult.mockResolvedValue({
+    issueNo: '2',
+    status: 'PENDING',
+  });
+  await activation.read(9);
+  expect(activation.pending.value).toBe(false);
+  self.IssueActivation.mockResolvedValue({ issueNo: '3', token: '虚构新票' });
+  await activation.issue(9);
+  expect(activation.ticket.value?.token).toBe('虚构新票');
+});

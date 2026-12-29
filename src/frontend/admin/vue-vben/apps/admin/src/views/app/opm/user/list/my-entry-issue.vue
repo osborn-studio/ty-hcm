@@ -33,14 +33,6 @@ onScopeDispose(close);
 
 <template>
   <div class="mb-4 flex flex-wrap gap-2">
-    <a-popconfirm
-      :title="$t('myEntry.issueHelp')"
-      :ok-text="$t('myEntry.issueConfirm')"
-      :cancel-text="$t('myEntry.cancel')"
-      @confirm="show(true)"
-    >
-      <a-button :disabled="busy || pending">{{ $t('myEntry.issue') }}</a-button>
-    </a-popconfirm>
     <a-button :disabled="busy" @click="show(false)">{{
       $t('myEntry.queryActivation')
     }}</a-button>
@@ -76,7 +68,22 @@ onScopeDispose(close);
       <p v-else-if="result.expiresAt">
         {{ $t('myEntry.expires') }} · {{ result.expiresAt }}
       </p>
+      <!-- 待激活账号才可现场发放，重发前说明旧票会失效。 -->
+      <a-popconfirm
+        v-if="result.status === 'PENDING' && !result.usedAt && !pending"
+        :title="$t('myEntry.issueHelp')"
+        :ok-text="$t('myEntry.issueConfirm')"
+        :cancel-text="$t('myEntry.cancel')"
+        @confirm="show(true)"
+      >
+        <a-button type="primary" :disabled="busy" class="mr-2">{{
+          $t('myEntry.issue')
+        }}</a-button>
+      </a-popconfirm>
     </template>
+    <a-button v-if="pending" :disabled="busy" @click="show(false)">{{
+      $t('myEntry.query')
+    }}</a-button>
     <a-button :disabled="busy" @click="close">{{
       $t('myEntry.close')
     }}</a-button>
