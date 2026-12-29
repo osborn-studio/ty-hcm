@@ -20,6 +20,21 @@ async function blocked(page: Page) {
   ).toBeVisible();
 }
 
+// 与图29相同的桌面宽度下，时长和经办人不能被右侧操作列盖住。
+test('图29 桌面受阻列表同屏显示经办人和操作', async ({ page }) => {
+  await blocked(page);
+  await expect(button(page, '处理').first()).toBeVisible();
+  const body = page
+    .locator('.vxe-table--main-wrapper .vxe-table--body-wrapper:visible')
+    .first();
+  await expect(body).toBeVisible();
+  await shot(page, '29-columns');
+  const overlap = await body.evaluate(
+    (node) => node.scrollWidth - node.clientWidth,
+  );
+  expect(overlap).toBeLessThanOrEqual(1);
+});
+
 // 按员工所在行处理，不能误选另一张卡住的单。
 async function processTicket(page: Page, name: string) {
   await page.getByPlaceholder('请输入姓名或工号').fill(name);
