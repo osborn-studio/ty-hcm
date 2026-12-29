@@ -3,6 +3,8 @@ import type { FieldColumn, FieldPreview } from './field-matrix';
 // 资料权限编辑会话只保留当前公司的矩阵草稿、预览依据和修改原因。
 import type { PersonnelGroups } from '#/api';
 
+import { personnelFailure, personnelMessage } from '#/api';
+
 // 生成请求类型由统一人事入口推导，页面不复制接口定义。
 type FieldsApi = PersonnelGroups['fields'];
 type FieldScope = { companyKey: string; orgId?: number };
@@ -30,6 +32,7 @@ export class FieldSession {
   previewData?: FieldPreview; // 差异、影响范围和保存凭证
   reason = ''; // 修改原因，失败时保留
   requestKey = ''; // 同一次预览保存的请求号
+  saveMessage = ''; // 只保留统一人事入口的本地化提示
   source?: FieldPreview; // 最近一次读取的服务端设置
 
   // 注入真实分组，测试只替换传输方法。
@@ -74,8 +77,10 @@ export class FieldSession {
 
   // 409 先读最新设置，其他失败只提供回查且不换请求号。
   private async saveFailed(error: unknown, scope: FieldScope, ticket: number) {
-    if ((error as { code?: number })?.code !== 409) {
-      this.issue = 'unknown';
+    const code = personnelFailure(error);
+    this.saveMessage = personnelMessage(error);
+    if (code !== 409) {
+      this.issue = code === 'network' || code === 503 ? 'unknown' : 'rejected';
       return;
     }
     try {
@@ -87,7 +92,8 @@ export class FieldSession {
       this.requestKey = crypto.randomUUID();
       this.issue = 'conflict';
     } catch {
-      if (ticket === this.sequence) this.issue = 'unknown';
+      // 已收到冲突，回读失败不改变本次保存被拒的事实。
+      if (ticket === this.sequence) this.issue = 'conflict';
     }
   }
 

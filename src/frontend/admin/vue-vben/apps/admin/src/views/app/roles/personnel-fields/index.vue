@@ -261,6 +261,12 @@ onBeforeUnmount(() => {
             show-icon
             :message="$t('personnelFields.unknown')"
           />
+          <a-alert
+            v-else-if="session.issue === 'rejected' && session.saveMessage"
+            type="error"
+            show-icon
+            :message="session.saveMessage"
+          />
           <section class="bg-card rounded-md p-4">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
