@@ -224,7 +224,7 @@ func (a ProfileAdoption) requireSameRoot(ctx context.Context, tx *ent.Tx, hits m
 		delete(hits, id)
 	}
 	if len(hits) != 0 {
-		return roles.ErrConflict
+		return ErrDifferentDocumentOwner
 	}
 	return nil
 }

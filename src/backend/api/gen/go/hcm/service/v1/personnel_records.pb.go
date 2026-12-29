@@ -362,6 +362,7 @@ type RecordPairJob struct {
 	ValidUntil    string                 `protobuf:"bytes,4,opt,name=valid_until,json=validUntil,proto3" json:"valid_until,omitempty"`
 	Stores        []string               `protobuf:"bytes,5,rep,name=stores,proto3" json:"stores,omitempty"`
 	Active        bool                   `protobuf:"varint,6,opt,name=active,proto3" json:"active,omitempty"`
+	Reference     string                 `protobuf:"bytes,7,opt,name=reference,proto3" json:"reference,omitempty"` // 原工作与影响项关联
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -438,12 +439,24 @@ func (x *RecordPairJob) GetActive() bool {
 	return false
 }
 
+func (x *RecordPairJob) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
 // 拆回时每项只能归回已批准的原档。
 type RecordPairItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Category      string                 `protobuf:"bytes,1,opt,name=category,proto3" json:"category,omitempty"`
 	Reference     string                 `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"`
 	Recipient     string                 `protobuf:"bytes,3,opt,name=recipient,proto3" json:"recipient,omitempty"`
+	Original      *string                `protobuf:"bytes,4,opt,name=original,proto3,oneof" json:"original,omitempty"`                          // 原属档案号
+	Name          *string                `protobuf:"bytes,5,opt,name=name,proto3,oneof" json:"name,omitempty"`                                  // 对应档案姓名
+	StaffNumber   *string                `protobuf:"bytes,6,opt,name=staff_number,json=staffNumber,proto3,oneof" json:"staff_number,omitempty"` // 工作或任职的原工号
+	ValidFrom     *string                `protobuf:"bytes,7,opt,name=valid_from,json=validFrom,proto3,oneof" json:"valid_from,omitempty"`       // 首日
+	ValidUntil    *string                `protobuf:"bytes,8,opt,name=valid_until,json=validUntil,proto3,oneof" json:"valid_until,omitempty"`    // 首个失效日
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -495,6 +508,41 @@ func (x *RecordPairItem) GetReference() string {
 func (x *RecordPairItem) GetRecipient() string {
 	if x != nil {
 		return x.Recipient
+	}
+	return ""
+}
+
+func (x *RecordPairItem) GetOriginal() string {
+	if x != nil && x.Original != nil {
+		return *x.Original
+	}
+	return ""
+}
+
+func (x *RecordPairItem) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *RecordPairItem) GetStaffNumber() string {
+	if x != nil && x.StaffNumber != nil {
+		return *x.StaffNumber
+	}
+	return ""
+}
+
+func (x *RecordPairItem) GetValidFrom() string {
+	if x != nil && x.ValidFrom != nil {
+		return *x.ValidFrom
+	}
+	return ""
+}
+
+func (x *RecordPairItem) GetValidUntil() string {
+	if x != nil && x.ValidUntil != nil {
+		return *x.ValidUntil
 	}
 	return ""
 }
@@ -869,7 +917,7 @@ const file_hcm_service_v1_personnel_records_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x121\n" +
 	"\x04jobs\x18\x02 \x03(\v2\x1d.hcm.service.v1.RecordPairJobR\x04jobs\x12'\n" +
 	"\x0factive_bindings\x18\x03 \x03(\tR\x0eactiveBindings\x12'\n" +
-	"\x0fending_bindings\x18\x04 \x03(\tR\x0eendingBindings\"\xbc\x01\n" +
+	"\x0fending_bindings\x18\x04 \x03(\tR\x0eendingBindings\"\xda\x01\n" +
 	"\rRecordPairJob\x12!\n" +
 	"\fstaff_number\x18\x01 \x01(\tR\vstaffNumber\x12\x18\n" +
 	"\acompany\x18\x02 \x01(\tR\acompany\x12\x1d\n" +
@@ -878,11 +926,24 @@ const file_hcm_service_v1_personnel_records_proto_rawDesc = "" +
 	"\vvalid_until\x18\x04 \x01(\tR\n" +
 	"validUntil\x12\x16\n" +
 	"\x06stores\x18\x05 \x03(\tR\x06stores\x12\x16\n" +
-	"\x06active\x18\x06 \x01(\bR\x06active\"h\n" +
+	"\x06active\x18\x06 \x01(\bR\x06active\x12\x1c\n" +
+	"\treference\x18\a \x01(\tR\treference\"\xda\x02\n" +
 	"\x0eRecordPairItem\x12\x1a\n" +
 	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x1c\n" +
 	"\treference\x18\x02 \x01(\tR\treference\x12\x1c\n" +
-	"\trecipient\x18\x03 \x01(\tR\trecipient\"P\n" +
+	"\trecipient\x18\x03 \x01(\tR\trecipient\x12\x1f\n" +
+	"\boriginal\x18\x04 \x01(\tH\x00R\boriginal\x88\x01\x01\x12\x17\n" +
+	"\x04name\x18\x05 \x01(\tH\x01R\x04name\x88\x01\x01\x12&\n" +
+	"\fstaff_number\x18\x06 \x01(\tH\x02R\vstaffNumber\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"valid_from\x18\a \x01(\tH\x03R\tvalidFrom\x88\x01\x01\x12$\n" +
+	"\vvalid_until\x18\b \x01(\tH\x04R\n" +
+	"validUntil\x88\x01\x01B\v\n" +
+	"\t_originalB\a\n" +
+	"\x05_nameB\x0f\n" +
+	"\r_staff_numberB\r\n" +
+	"\v_valid_fromB\x0e\n" +
+	"\f_valid_until\"P\n" +
 	"\x11RecordPairCompany\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12!\n" +
 	"\fstaff_number\x18\x02 \x01(\tR\vstaffNumber\"\xd9\x01\n" +
@@ -979,6 +1040,7 @@ func file_hcm_service_v1_personnel_records_proto_init() {
 		return
 	}
 	file_hcm_service_v1_personnel_proto_init()
+	file_hcm_service_v1_personnel_records_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -85,7 +85,7 @@ func (z *recordCheck) inventory() *api.RecordPairInventory {
 	k := &z.check
 	out := &api.RecordPairInventory{Kind: k.Kind, FromNumber: z.r.From, ToNumber: z.r.To, FromUse: k.From.Use, ToUse: k.To.Use}
 	for _, row := range z.r.Impact {
-		out.Items = append(out.Items, &api.RecordPairItem{Category: row.Kind, Reference: row.Key, Recipient: row.New})
+		out.Items = append(out.Items, &api.RecordPairItem{Category: row.Kind, Reference: row.Key, Recipient: row.New, Original: compareText(row.Old)})
 	}
 	for _, o := range z.facts.Owners {
 		if z.plan.CompanyOwners[o.CompanyKey] == o.ID {

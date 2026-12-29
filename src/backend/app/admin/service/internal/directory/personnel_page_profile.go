@@ -4,6 +4,7 @@ package directory
 import (
 	"errors"
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -39,18 +40,19 @@ func (d pageDetail) loadProfileActions() error {
 	if person.PersonKey == d.me.Person {
 		return nil
 	}
-	return d.personActions(p, id, person.PersonKey)
+	return d.personActions(p, person)
 }
 
 // personActions 只给至少有一项办理权的调用者返回人员编号。
-func (d pageDetail) personActions(p *ProfileSession, id int64, subject string) error {
+func (d pageDetail) personActions(p *ProfileSession, person *ent.HcmPerPerson) error {
+	id, subject := person.ID, person.PersonKey
 	var err error
 	before := len(d.item.Actions)
 	if d.isCurrent() {
 		err = d.editActions(p, id, subject)
 	}
 	if err == nil && len(d.filePermits("resolve")) > 0 {
-		err = d.recordActions(id)
+		err = d.recordActions(person)
 	}
 	if len(d.item.Actions) > before {
 		d.item.PersonId = fmt.Sprint(id)
