@@ -9,8 +9,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperaccesslink"
-	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	gb "go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
+	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 )
 
 // clearAccess 独立依据仍有效的行只结束本次雇佣来源。
