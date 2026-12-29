@@ -152,13 +152,15 @@ table {
   margin-top: 14px;
   text-align: left;
 }
+
 td,
 th {
   padding: 10px 8px;
   border-bottom: 1px solid hsl(var(--border));
 }
+
 th {
-  background: hsl(var(--muted));
   white-space: nowrap;
+  background: hsl(var(--muted));
 }
 </style>

@@ -1,4 +1,6 @@
 // 图35启用名单按人办理，不在页面另判资料权限或推断同一人。
+import type { Person } from './opening';
+
 import { computed } from 'vue';
 import { expect, it, vi } from 'vitest';
 
@@ -139,7 +141,7 @@ it('经办退回页独立翻页版本，跨公司工号前零不丢，重交换�
 });
 // 验证两家公司整组退回时的信息边界。
 function checkReturned() {
-  const person = {
+  const person: Person = {
     returnReason: '补正',
     rows: [
       { fields: { companyName: '甲', staffNo: '001', 'bank.number': '00001' } },

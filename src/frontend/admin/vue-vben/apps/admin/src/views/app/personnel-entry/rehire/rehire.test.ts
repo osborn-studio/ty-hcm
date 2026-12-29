@@ -75,7 +75,7 @@ const source = {
 };
 const file = {
   extension: 'jpg',
-  requestId: '上传',
+  requestId: crypto.randomUUID(),
   size: '3',
   digest: '摘要',
 };
