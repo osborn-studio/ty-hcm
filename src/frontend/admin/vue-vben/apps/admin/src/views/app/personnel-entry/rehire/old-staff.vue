@@ -1,0 +1,258 @@
+<script setup lang="ts">
+// 缺档原号证明使用共用材料上传，核准前不能从本面板发单。
+import type { Directory } from '../issue-schema';
+import type { Old } from './rehire';
+import type { VbenFormSchema } from '#/adapter/form';
+
+import { computed, ref, shallowRef } from 'vue';
+import { notification } from 'ant-design-vue';
+
+import {
+  personnelFailure,
+  personnelMessage,
+  personnelPaging,
+  usePersonnel,
+} from '#/api';
+import { PersonnelUpload } from '#/views/app/personnel/shared';
+
+import EntryFields from '../entry-fields.vue';
+import { t } from '../intake/labels';
+import { proofTransfer } from './rehire';
+import { approvedIssue, formerPeriod } from './resume';
+
+const props = defineProps<{
+  directory: Directory;
+  prepare: () => Promise<Old['issue']>;
+}>();
+const emit = defineEmits<{ done: [id?: string]; lock: [value: boolean] }>();
+const { entry } = usePersonnel();
+const data = ref<Record<string, string>>({}); // 原任职信息
+const issue = shallowRef<Old['issue']>(); // 经核对的本次安排
+const previous = ref<string>(); // 退补来源
+const fields = ref<InstanceType<typeof EntryFields>>();
+const send = shallowRef<ReturnType<typeof proofTransfer>>(); // 唯一证明
+const rows = shallowRef<Old[]>(); // 本人经办页
+const page = ref(1); // 页码
+const total = ref(0); // 核对单总数
+const busy = ref(false);
+const message = ref('');
+const submitted = new Map<string, Old['issue']>(); // 当前页已交的安排
+const dates = { valueFormat: 'YYYY-MM-DD' }; // 公司业务日
+const schema = computed<VbenFormSchema[]>(() => {
+  const company = issue.value?.terms?.company;
+  const options = props.directory.stores?.filter(
+    (item) => item.company === company,
+  );
+  return [
+    {
+      fieldName: 'formerName',
+      component: 'Input',
+      label: t('formerName'),
+      rules: 'required',
+    },
+    {
+      fieldName: 'number',
+      component: 'Input',
+      label: t('number'),
+      rules: 'required',
+    },
+    {
+      fieldName: 'store',
+      component: 'Select',
+      label: t('oldStore'),
+      rules: 'selectRequired',
+      componentProps: { options },
+    },
+    {
+      fieldName: 'from',
+      component: 'DatePicker',
+      label: t('from'),
+      rules: 'required',
+      componentProps: dates,
+    },
+    {
+      fieldName: 'lastDay',
+      component: 'DatePicker',
+      label: t('lastDay'),
+      rules: 'required',
+      componentProps: dates,
+    },
+    {
+      fieldName: 'note',
+      component: 'Textarea',
+      label: t('note'),
+      rules: 'required',
+      componentProps: { maxlength: 500 },
+    },
+  ];
+});
+
+// 切换前清除已绑定的证明和表单，不跨员工复制。
+function reset() {
+  previous.value = undefined;
+  issue.value = undefined;
+  data.value = {};
+  send.value = undefined;
+  message.value = '';
+  emit('lock', false);
+}
+
+// 先用同一套发起校验，退补必须沿用原登记。
+async function start(row?: Old) {
+  const current = row ? row.issue : await props.prepare();
+  if (!current) return;
+  reset();
+  rows.value = undefined;
+  previous.value = row?.revisionId;
+  issue.value = current;
+  emit('lock', true);
+}
+
+// 表单校验后锁定姓名、经历和工号。
+async function attach() {
+  if (!issue.value || !(await fields.value?.validate())?.valid) return;
+  const { store, formerName, number, note, from, lastDay } = data.value;
+  const period = formerPeriod(from!, lastDay!, issue.value.terms?.start ?? '');
+  if (!period) {
+    message.value = t('oldDates');
+    return;
+  }
+  message.value = '';
+  send.value = proofTransfer(entry, issue.value, {
+    ...period,
+    store,
+    formerName,
+    number,
+    note,
+    previousId: previous.value,
+  });
+}
+
+// 无敏感资料的安全提示。
+function failed(error: unknown) {
+  message.value =
+    personnelFailure(error) === 409 ? t('oldChanged') : personnelMessage(error);
+}
+
+// 只查当前经办的核对进度。
+async function progress(next: number) {
+  if (busy.value) return;
+  busy.value = true;
+  message.value = '';
+  try {
+    const result = await entry.ListOldStaff({
+      ...personnelPaging({ page: next, pageSize: 20 }),
+      mine: true,
+    });
+    page.value = next;
+    total.value = Number(result.total ?? 0);
+    rows.value = (result.items ?? []).map((item: Old) => ({
+      ...item,
+      issue: item.issue ?? submitted.get(item.revisionId ?? ''),
+    }));
+  } catch (error) {
+    failed(error);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 原件成功归单才进入待核对。
+function uploaded(value: unknown) {
+  const row = value as Old;
+  if (row.state !== 'PENDING' || !row.revisionId) {
+    message.value = t('oldChanged');
+    return;
+  }
+  submitted.set(row.revisionId, issue.value);
+  notification.success({ message: t('sentOld') });
+  reset();
+  void progress(1);
+}
+
+// 以原申请和请求号发单，系统仍会核验本人、原公司和号码。
+async function complete(row: Old) {
+  const body = approvedIssue(row);
+  if (!body || busy.value) return;
+  busy.value = true;
+  try {
+    const result = await entry.IssuePersonnelEntry(body);
+    notification.success({ message: t('posted') });
+    emit('done', body.mode === 'PROXY' ? result.caseId : undefined);
+  } catch (error) {
+    failed(error);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <a-card :title="t('proofTitle')">
+    <p>{{ t('proofHint') }}</p>
+    <p v-if="message" class="text-destructive" role="alert">{{ message }}</p>
+    <template v-if="issue">
+      <div :inert="!!send">
+        <EntryFields
+          ref="fields"
+          :schema="schema"
+          :values="data"
+          @change="(values) => Object.assign(data, values)"
+        />
+      </div>
+      <PersonnelUpload
+        v-if="send"
+        :send="send"
+        :label="t('proof')"
+        @uploaded="uploaded"
+      />
+      <a-space>
+        <a-button @click="reset">{{ t('cancel') }}</a-button>
+        <a-button v-if="!send" type="primary" @click="attach">{{
+          t('attach')
+        }}</a-button>
+      </a-space>
+    </template>
+    <template v-else>
+      <a-space>
+        <a-button @click="start()">{{ t('prepareProof') }}</a-button>
+        <a-button :loading="busy" @click="progress(1)">{{
+          t('progress')
+        }}</a-button>
+      </a-space>
+      <p v-if="rows?.length === 0">{{ t('listEmpty') }}</p>
+      <div
+        v-for="item in rows"
+        :key="item.revisionId"
+        class="flex items-center gap-4 border-b py-3"
+      >
+        <strong>{{ item.name }}</strong
+        >{{ item.formerName }} {{ item.number }}
+        <a-tag v-if="item.state === 'PENDING'">{{ t('pendingOld') }}</a-tag>
+        <template v-if="item.state === 'PASS'">
+          <a-tag color="green">{{ t('passed') }}</a-tag>
+          <a-popconfirm
+            v-if="approvedIssue(item)"
+            :title="t('sendOld')"
+            @confirm="complete(item)"
+          >
+            <a-button :loading="busy">{{ t('resumeOld') }}</a-button>
+          </a-popconfirm>
+        </template>
+        <template v-if="item.state === 'RETURNED'">
+          <a-tag color="orange">{{ t('returned') }}</a-tag>
+          <a-button v-if="item.issue" @click="start(item)">{{
+            t('supplement')
+          }}</a-button>
+        </template>
+      </div>
+      <a-space v-if="total > 20">
+        <a-button :disabled="page === 1" @click="progress(page - 1)">{{
+          t('prev')
+        }}</a-button>
+        <a-button :disabled="page * 20 >= total" @click="progress(page + 1)">{{
+          t('next')
+        }}</a-button>
+      </a-space>
+    </template>
+  </a-card>
+</template>
