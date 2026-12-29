@@ -168,3 +168,12 @@ func checkRetainedFields2(t *testing.T, x *formal0037, v *intake0035) {
 		require.NotEqual(t, "INVALID", r.State)
 	}
 }
+
+// TestPERPage0002Frozen 已批准、到岗后即使经办人带最新办理版本也不能修改。
+func TestPERPage0002Frozen(t *testing.T) {
+	x := startFormal0037(t)
+	v, ap := x.approve0037(t, x.register0037(t))
+	x.reader.call(t, arrangePath2, arrangeRequest2(t, x, v), 409)
+	x.arrive0037(t, v, ap)
+	x.reader.call(t, arrangePath2, arrangeRequest2(t, x, v), 409)
+}

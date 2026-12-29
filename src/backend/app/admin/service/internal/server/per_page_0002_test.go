@@ -119,3 +119,17 @@ func TestPERPage0002SuggestedIssue(t *testing.T) {
 	got := x.reader.call(t, issuePath, q, 200)
 	require.NotEmpty(t, got["registration"])
 }
+
+// TestPERPage0002Many 多位当日有效上级只返回候选，不替经办人选择。
+func TestPERPage0002Many(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	second := openSecondManager34(t, x)
+	x.db.Client.HcmPerPostVersion.Update().SetReportsTo("post1").ExecX(x.ctx)
+	body := object{"store": "4001", "company": "co1", "day": x.day}
+	out := x.reader.call(t, "enterprise-personnel/drafts/posts", body, 200)
+	row := out["items"].([]any)[0].(object)
+	require.True(t, row["chooseSupervisor"].(bool))
+	require.Empty(t, row["supervisor"])
+	require.ElementsMatch(t, []any{x.supervisor, second}, row["suggested"])
+}
