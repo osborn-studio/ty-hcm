@@ -1,7 +1,7 @@
 // 图47更新交接、追加更正、改派和人工核对。
 import { expect, it, vi } from 'vitest';
 
-import { entries, followupActions, sendFollowup } from './followup';
+import { checklist, entries, followupActions, sendFollowup } from './followup';
 
 const item = {
   id: '002',
@@ -139,4 +139,44 @@ it('核对与结果沿用事项版本，不对未知结果猜回执', async () =
     proofRef: '合成说明',
     result: 'UNRESOLVED',
   });
+});
+
+// 已批准的清单在确认前也须可读，不能据此生成可办理跟进件。
+const approved = {
+  title: '合成清单',
+  ownerName: '原负责人',
+  note: '原说明',
+  completed: false,
+};
+it('待离职原清单显示未完与已核完，不显示跟进动作', () => {
+  const handovers = [approved, { ...approved, completed: true }];
+  const rows = checklist({ handovers });
+  expect(entries(rows).map((x) => x.state)).toEqual(['PENDING', 'CLOSED']);
+  expect(entries(rows)[0]).toMatchObject({
+    title: approved.title,
+    owner: approved.ownerName,
+  });
+  expect(followupActions({ ...rows[0], actions: ['NOTE'] })).toEqual([]);
+});
+
+// 跟进件同一编号只出现一次，不借原清单回显失权的负责人姓名。
+it('按跟进号衔接当前状态与候选，保留更正前件和不需跟进的已办项', () => {
+  const handovers = [
+    { ...approved, followupId: source.id },
+    { ...approved, completed: true },
+  ];
+  const rows = checklist({
+    handovers,
+    items: [{ ...prior, id: '01' }, source],
+  });
+  expect(rows).toHaveLength(3);
+  expect(rows[0]?.superseded).toBe(true);
+  expect(rows[1]).toMatchObject({
+    ...source,
+    title: approved.title,
+    note: approved.note,
+  });
+  expect(rows[1]?.ownerName).toBeUndefined();
+  expect(followupActions(rows[1] ?? {})).toEqual(['REASSIGN']);
+  expect(entries(rows)[2]?.state).toBe('CLOSED');
 });
