@@ -11,6 +11,7 @@ import PersonnelHistory from '../personnel-history.vue';
 import PersonnelState from '../personnel-state.vue';
 import PersonnelSteps from '../personnel-steps.vue';
 
+// 词条直接从本项目中文包读取。
 vi.mock('@vben/locales', () => ({
   $t: (key: string) => Reflect.get(zh, key.slice(10)),
 }));
@@ -73,6 +74,7 @@ it('办理记录按给定顺序呈现，意见是普通文本', () => {
       },
     ],
   });
+  // 逐字检查动作、办理人和意见顺序。
   expect(history.textContent?.replaceAll(/\s/g, '')).toBe(
     '办理记录12-2215:00同意甲<i>核实</i>',
   );

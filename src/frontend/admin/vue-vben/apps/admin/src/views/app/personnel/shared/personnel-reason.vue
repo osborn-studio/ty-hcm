@@ -21,6 +21,7 @@ const [Form, form] = useVbenForm({
   showDefaultActions: false,
   layout: 'vertical',
   wrapperClass: 'grid-cols-1',
+  // 原因框使用内置必填规则。
   schema: [
     {
       component: 'Textarea',
@@ -64,6 +65,7 @@ async function confirm() {
   try {
     const reason = await readReason();
     if (ticket !== epoch || !reason) return;
+    // 校验期间若失权则不再提交。
     await props.save(reason);
     if (ticket === epoch) close();
   } catch (error) {

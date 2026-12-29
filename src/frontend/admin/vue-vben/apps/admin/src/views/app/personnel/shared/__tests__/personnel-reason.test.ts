@@ -17,6 +17,7 @@ const modal = vi.hoisted(() => ({
   close: vi.fn(),
   setState: vi.fn(),
 }));
+// 捕获实际配置以触发框架确认动作。
 const config = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../adapter/form', () => ({
   useVbenForm: (props: object) => {
@@ -30,6 +31,7 @@ vi.mock('@vben/common-ui', () => ({
     return [{ template: '<div><slot /></div>' }, modal];
   },
 }));
+// 保留真实清场行为。
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({ notification: { error: vi.fn() } }));
 vi.mock('../../../../../api', async () => ({
@@ -48,6 +50,7 @@ function mount() {
     consequence: '请员工重新填写',
     save,
   });
+  // 通过弹窗暴露的方法打开。
   const host = document.createElement('div');
   const dialog = app.mount(host) as unknown as { open: () => void };
   dialog.open();
@@ -72,6 +75,7 @@ it('弹窗只在保存成功或失权时清空并关闭', async () => {
     .mockResolvedValue({ reason: '核实' });
   await confirm();
   expect(save).not.toHaveBeenCalled();
+  // 并发确认只有一次保存，拒绝时仍保留弹窗。
   await Promise.all([confirm(), confirm()]);
   expect(save).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledWith('核实');

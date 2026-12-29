@@ -8,6 +8,7 @@ import { $t } from '@vben/locales';
 
 import { notification } from 'ant-design-vue';
 
+// 上传只走注册表单和业务层。
 import { useVbenForm } from '../../../../adapter/form';
 import {
   materialUpload,
@@ -45,7 +46,7 @@ async function resume() {
     clear();
     emit('uploaded', receipt);
   } catch (error) {
-    if (task !== current.value) return;
+    if (task !== current.value) return; // 已取消的上传不影响新文件
     busy.value = false;
     const code =
       error instanceof Error ? Reflect.get(error, 'code') : undefined;
@@ -75,6 +76,7 @@ const [Form] = useVbenForm({
       component: 'Upload',
       fieldName: 'material',
       label: props.label,
+      // 不让控件持有原文件或另发网络请求。
       componentProps: {
         accept: props.imagesOnly ? '.png,.jpg,.jpeg' : '.png,.jpg,.jpeg,.pdf',
         beforeUpload,

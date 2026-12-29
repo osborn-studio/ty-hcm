@@ -210,6 +210,7 @@ export function personnelTone(group: PersonnelLabelGroup, value: string) {
   )
     return 'orange';
   if (/_(?:ARRIVAL|MOVE|SUPPORT|PROMOTE)$/.test(key)) return 'purple';
+  // 已办成和正式在职统一使用绿色。
   if (
     /_(?:APPLIED|ENTERED|COMPLETED|REGULAR|CLOSED)$/.test(key) ||
     key === 'move_PROBATION'

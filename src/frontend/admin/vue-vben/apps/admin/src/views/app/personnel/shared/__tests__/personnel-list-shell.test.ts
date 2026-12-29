@@ -16,6 +16,7 @@ const form = vi.hoisted(() => ({
   resetForm: vi.fn(),
   getValues: vi.fn().mockResolvedValue({}),
 }));
+// 捕获页面提交给注册表单的选项。
 const options = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../adapter/form', () => ({
   useVbenForm: (props: object) => {
@@ -48,6 +49,7 @@ function listApp(change: () => void) {
             { key: 'A', label: '在职' },
             { key: 'B', label: '待入职' },
           ],
+          // 页签变更事件与实际列表绑定一致。
           active: 'A',
           'onUpdate:active': change,
         },
@@ -77,6 +79,7 @@ it('默认20条，使用代理分页，最大100条', async () => {
   const grid = personnelGrid([], load);
   expect(grid.pagerConfig.pageSize).toBe(20);
   expect(Math.max(...grid.pagerConfig.pageSizes)).toBe(100);
+  // 从第三页发起查询，验证分页转换。
   await grid.proxyConfig.ajax.query({ page: { currentPage: 3, pageSize: 50 } });
   expect(load).toHaveBeenCalledWith(
     expect.objectContaining({ paging: { page: 3, pageSize: 50 } }),

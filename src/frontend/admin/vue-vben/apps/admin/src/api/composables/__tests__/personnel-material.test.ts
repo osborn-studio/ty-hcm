@@ -26,6 +26,7 @@ it('从中断处分块续传并归单', async () => {
   await expect(task.resume()).resolves.toEqual({ assetId: '0007' });
   const sent = send.mock.calls.map(([row]) => row);
   checkSequence(sent);
+  // 第二块摘要与内容原样重发。
   expect(sent[2]).toEqual(sent[3]);
   expect(sent[3].ordinal).toBe(2);
   expect(sent[3].partDigest).toMatch(/^[0-9a-f]{64}$/);
@@ -62,6 +63,7 @@ it('拒绝超限、伪造和不支持的格式，全部在首次请求前', asyn
     new File(['%PDF-1.4'], '文件.exe'),
     new File(['%PDF-1.4'], '文件.pdf', { type: 'image/png' }),
   ];
+  // 每个失败请求都应在浏览器本地结束。
   for (const file of files)
     await expect(materialUpload(file, send).resume()).rejects.toMatchObject({
       code: file === files[0] ? 413 : 400,

@@ -23,6 +23,7 @@ async function paint(
   const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0) ?? 0);
   const bitmap = await createImageBitmap(new Blob([bytes]));
   try {
+    // 异步解码期间若已关闭，不再绘制。
     if (!current()) return;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('PER_UNAVAILABLE');
@@ -41,6 +42,7 @@ function cleanup(clear: () => void) {
   };
   onPersonnelClear(clear);
   if (getCurrentInstance()) onDeactivated(clear);
+  // 同时覆盖切换浏览器标签和离开当前文档。
   window.addEventListener('pagehide', clear);
   document.addEventListener('visibilitychange', hide);
   onScopeDispose(() => {
@@ -91,6 +93,7 @@ class Viewer {
     try {
       await this.display(canvas, current);
     } catch (error) {
+      // 迟到的错误不影响当前原件。
       if (!current()) return;
       this.clear();
       throw error;

@@ -19,6 +19,7 @@ function setup() {
   const canvas = Object.assign(document.createElement('canvas'), {
     getContext: () => ({ drawImage }),
   });
+  // 解码结果可追踪何时释放。
   vi.stubGlobal(
     'createImageBitmap',
     vi.fn().mockResolvedValue({ width: 60, height: 30, close }),
@@ -39,6 +40,7 @@ it('关闭、切换标签和撤权都清空画布，重新查看必须重新读'
   expect(drawImage.mock.invocationCallOrder[0]).toBeLessThan(order);
   expect(shown).toHaveBeenCalledWith('凭据');
   expect(close).toHaveBeenCalledOnce();
+  // 依次模拟关闭、切走和授权收回。
   viewer.clear();
   expect(canvas.width).toBe(0);
   await viewer.open(canvas);

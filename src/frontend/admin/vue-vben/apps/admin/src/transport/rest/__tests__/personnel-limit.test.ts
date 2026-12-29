@@ -12,6 +12,7 @@ it('限流保留等待时间，普通请求沿用原契约', async () => {
       response: { status: 429, data, headers: { 'retry-after': '17' } },
     });
   };
+  // 同一错误在不同业务接口的可见字段不同。
   await expect(
     client.request('/admin/v1/my-entry/read', { adapter }),
   ).rejects.toEqual({ ...data, retryAfter: '17' });

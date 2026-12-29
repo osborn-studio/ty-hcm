@@ -31,6 +31,7 @@ it('保留获准的第三版分组和业务页，不补出未授权项', async (
   const actual = await loadGrantedRoutes(async () => ({ items }));
   expect(actual).toEqual(items);
   expect(hasRosterRoutes(actual)).toBe(true);
+  // 单独的旧入口和缺少名册的分组都不能开放名单。
   expect(children).toHaveLength(4);
   expect(hasRosterRoutes(children.slice(0, 1))).toBe(false);
   expect(

@@ -128,6 +128,7 @@ export function personnelMessage(error: unknown) {
   const code = personnelFailure(error);
   if (code === 'cancelled') return '';
   if (code === 403 || code === 404) return $t('personnel.denied');
+  // 服务端提供秒数时明确提示等待时间。
   if (code === 429) {
     const seconds = Number(
       error && typeof error === 'object' && Reflect.get(error, 'retryAfter'),
