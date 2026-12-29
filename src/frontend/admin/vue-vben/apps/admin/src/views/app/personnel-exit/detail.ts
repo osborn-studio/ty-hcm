@@ -30,6 +30,7 @@ export function rowFor(source: RawRow): Row {
   const linked = history?.find((x) => x.active);
   const actions = [...(row.actions ?? [])];
   if (linked?.actions?.includes('WITHDRAW')) actions.push('WITHDRAW_CHANGE');
+  if (linked?.actions?.includes('RECHECK_EXIT')) actions.push('RECHECK_EXIT');
   return { ...row, actions, today, linked, history, changePending: !!linked };
 }
 
@@ -90,4 +91,9 @@ export async function latestDraft(
   if (!fresh?.actions?.includes('EDIT')) stale();
   const detail = await read(revisionTarget(fresh));
   return { row: fresh, ...resume(detail) };
+}
+
+// 新办由选人时的离职授权发起，已有原稿单独核对送审动作。
+export function canSubmit(row?: Row) {
+  return !row || !!row.actions?.includes('SUBMIT');
 }

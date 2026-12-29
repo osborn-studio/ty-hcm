@@ -87,12 +87,13 @@ function amendment(action: string, values: Values): Command {
 
 // 确认和替代只传原定位，不给调用方改写申请的机会。
 export function actionBody(row: Row, action: string, values: Values): Command {
-  const { caseId, revisionNo, expectedVersion } = identity(row, action);
+  const subject = action === 'RECHECK_EXIT' ? (row.linked ?? row) : row;
+  const { caseId, revisionNo, expectedVersion } = identity(subject, action);
   const problem = changeProblem(row, action, values);
   if (problem || !caseId || !revisionNo || !expectedVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   if (!changes.includes(action) && !original.has(action))
-    return ordinary(row, action, values);
+    return ordinary(subject, action, values);
   if (!row.executionVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return {
