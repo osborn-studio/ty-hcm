@@ -94,3 +94,39 @@ it('审批、改期和结果待核分别显示，缺少办理依据不展示入�
     'rehire',
   );
 });
+
+// 分组菜单只装载新版，不把旧版月度名单带进来。
+it('新版名册必须挂在员工关系分组下', async () => {
+  const { isDailyMenu } = await import('../roster-access');
+  const row = { path: '/app/personnel' };
+  expect(isDailyMenu([{ path: '/app/relations', children: [row] }])).toBe(true);
+  expect(isDailyMenu([row])).toBe(false);
+});
+
+// 先发后到的接口不能恢复已撤下的字段。
+it('切换页签、撤权和关闭时丢弃在途响应', async () => {
+  const { dailySession } = await import('../roster-daily');
+  const session = dailySession();
+  const old = session.start();
+  const fresh = session.start();
+  expect(old()).toBe(false);
+  expect(fresh()).toBe(true);
+  session.clear();
+  expect(fresh()).toBe(false);
+});
+
+// 并发代理即使最后收到旧页也只能得到最新结果。
+it('旧翻页晚到不会把新结果清空或恢复之前的员工', async () => {
+  const { latestList } = await import('../roster-daily');
+  const load = latestList<string>();
+  let finish!: (value: string) => void;
+  const old = load(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  expect(await load(async () => '新公司')).toBe('新公司');
+  finish('旧公司');
+  expect(await old).toBe('新公司');
+});

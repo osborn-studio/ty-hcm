@@ -79,3 +79,8 @@ function matches(row: Route) {
     ? row.component === `${rosterPath}/index`
     : row.component === `${rosterPath}/detail/index`;
 }
+
+// 新版分组菜单进入日名册，旧版入口继续遵守原详情路由约定。
+export function isDailyMenu(routes: readonly Route[]) {
+  return grouped(collect(routes));
+}

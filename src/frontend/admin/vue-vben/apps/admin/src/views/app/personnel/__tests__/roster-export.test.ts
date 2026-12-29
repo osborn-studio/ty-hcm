@@ -89,3 +89,52 @@ it('范围收窄或文件被替换时阻止领取', () => {
   ).toThrow();
   expect(() => exportTicket(previous, {})).toThrow();
 });
+
+// 下载请求使用新查验的四个凭据；范围收窄、失权和过期不能启动下载。
+it('每次领取前回查，失权或过期不下发文件', async () => {
+  const { readExport } = await import('../roster-export');
+  const row = {
+    state: 'COMPLETED',
+    batchId: '001',
+    requestId: 'r',
+    version: '03',
+    digest: 'd',
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  const progress = vi
+    .fn()
+    .mockResolvedValueOnce({ ...row, state: 'EXPIRED' })
+    .mockResolvedValueOnce({ ...row, digest: 'changed' })
+    .mockResolvedValue(row);
+  const download = vi.fn().mockResolvedValue({ content: 'YQ==' });
+  await expect(
+    readExport(row, false, { progress, download }),
+  ).rejects.toThrow();
+  await expect(readExport(row, true, { progress, download })).rejects.toThrow();
+  await expect(readExport(row, true, { progress, download })).rejects.toThrow();
+  expect(download).not.toHaveBeenCalled();
+  await expect(readExport(row, true, { progress, download })).resolves.toEqual({
+    content: 'YQ==',
+  });
+  expect(progress).toHaveBeenCalledWith({ requestId: 'r' });
+  expect(download).toHaveBeenCalledWith({
+    requestId: 'r',
+    batchId: '001',
+    version: '03',
+    digest: 'd',
+  });
+});
+
+// 导出请求不能混入姓名以外的额外人员信息，快照与选列必需完整。
+it('选列为空、部分授权或缺少快照均不能生成', async () => {
+  const { exportInput } = await import('../roster-export');
+  const request = { snapshot: 's', tab: 'ACTIVE', size: 20, page: 2 };
+  expect(() => exportInput(request, [], ['name'], [])).toThrow();
+  expect(() => exportInput(request, ['phone'], ['name'], [])).toThrow();
+  expect(() => exportInput(request, ['name'], ['name'], ['name'])).toThrow();
+  expect(() => exportInput({}, ['name'], ['name'], [])).toThrow();
+  expect(exportInput(request, ['name'], ['name'], [])).toEqual({
+    ...request,
+    fields: ['name'],
+  });
+});

@@ -83,3 +83,39 @@ export function exportTicket(previous: ExportReply, fresh: ExportReply) {
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   return { requestId, batchId, version, digest };
 }
+
+// 生成前按白名单与当前可用列再核对一次，部分授权不能写空列。
+export function exportInput(
+  query: DailyQuery,
+  fields: string[],
+  allowed: string[],
+  partial: string[],
+) {
+  const options = exportFields(allowed);
+  if (
+    !query.snapshot ||
+    !fields.length ||
+    fields.some((key) => !options.includes(key) || partial.includes(key))
+  )
+    throw Object.assign(new Error('PER_INVALID'), { code: 400 });
+  return { ...query, fields: [...fields] };
+}
+
+// 领取与导出分别授权，每次点击都向后端核对版本与当前范围。
+export async function readExport(
+  row: ExportReply,
+  allowed: boolean,
+  api: {
+    progress: (query: { requestId: string }) => Promise<ExportReply>; // 领取前回查
+    download: (
+      query: ReturnType<typeof exportTicket>,
+    ) => Promise<{ content?: string }>; // 受控原文件
+  },
+) {
+  if (!row.requestId || exportState(row, allowed, Date.now()) !== 'ready')
+    throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
+  const fresh = await api.progress({ requestId: row.requestId });
+  if (exportState(fresh, allowed, Date.now()) !== 'ready')
+    throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
+  return api.download(exportTicket(row, fresh));
+}

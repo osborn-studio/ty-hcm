@@ -162,3 +162,32 @@ export function visibleActions(row: DailyRow, tab: string) {
       action === 'view' ? Boolean(row.fields?.caseId) : Boolean(row.key),
   );
 }
+
+// 用查询代次隔离不同页签和登录，关闭时令所有回调失效。
+export function dailySession() {
+  let generation = 0;
+  return {
+    // 只允许最新一次读取写回。
+    start() {
+      const sent = ++generation;
+      return () => sent === generation;
+    },
+    // 清除在途读取依据。
+    clear() {
+      generation++;
+    },
+  };
+}
+
+// Vxe 每次代理返回都会更新视图，让迟到的旧请求跟随最新查询。
+export function latestList<T>() {
+  let latest: Promise<T>;
+  return (read: () => Promise<T>) => {
+    const pending = read();
+    const result: Promise<T> = pending.then((value) =>
+      latest === result ? value : latest,
+    );
+    latest = result;
+    return result;
+  };
+}
