@@ -73,3 +73,12 @@ it('结果未明只能查询，恢复受阻仍以原单为准', () => {
     }),
   ).toEqual(['VIEW']);
 });
+
+// 改派卡住的审批由工作台处理，交接中的同名动作不能出现在原单上。
+it('审批卡住只展示工作台入口，不把交接操作误当作原单动作', () => {
+  const row = {
+    actions: ['REASSIGN', 'CONTINUE', 'NOTE', 'CLOSE', 'TERMINATE'],
+  };
+  expect(actionsFor(row)).toEqual([]);
+  expect(fieldsFor([row])).toEqual(['situation']);
+});
