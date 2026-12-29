@@ -12,11 +12,18 @@ import (
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
+	"google.golang.org/protobuf/proto"
+	"time"
 )
 
 // TemplateIntake 从双签模板预发本册登记号。
 func (s *Platform) TemplateIntake(ctx context.Context, in *api.IntakeRequest) (*api.IntakeReply, error) {
-	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.IntakeReply, error) { return a.HireTemplate(ctx, in) })
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.IntakeReply, error) {
+		if in.OptionsOnly {
+			return a.IntakeOptions(ctx)
+		}
+		return a.HireTemplate(ctx, in)
+	})
 }
 
 // intakeCall 锁内重新取得原收件来源和模板。
@@ -43,7 +50,7 @@ func intakeStep(ctx context.Context, j directory.IntakeJob, in *api.IntakeReques
 	switch step {
 	case "begin":
 		t, e := j.Repo.Begin(ctx, j.Intake.Upload)
-		return &api.IntakeReply{State: t.State}, e
+		return &api.IntakeReply{State: t.State, FirstAt: proto.String(t.First.UTC().Format(time.RFC3339Nano)), Deadline: proto.String(t.Deadline.UTC().Format(time.RFC3339Nano))}, e
 	case "part":
 		return intakePart(ctx, j, in)
 	case "confirm":
@@ -127,6 +134,7 @@ func (x HireIndex) intakeMatches(rows []perfile.Row, verified []string) error {
 func intakeEstimate(j directory.IntakeJob, verified []string) HireWorkbook {
 	// 核实后的试算重读同一原件，不重复登记首传报告或延长其期限。
 	book := intakeBook(j, verified)
+	book.display = true
 	inspect := book.Inspect
 	book.Inspect = func(ctx context.Context, tx *ent.Tx, rows []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) {
 		index, permits, err := inspect(ctx, tx, rows)
@@ -148,13 +156,21 @@ func intakePreview(ctx context.Context, j directory.IntakeJob, verified []string
 		}
 		return nil, err
 	}
-	out := &api.IntakeReply{State: "CHECKED", Snapshot: p.Snapshot()}
-	for _, n := range p.Notices() {
-		out.Lines = append(out.Lines, &api.IntakeLine{Row: int32(n.Row), Key: n.Key, State: n.State, NeedSupervisor: n.NeedSupervisor, Shortage: n.Shortage})
-	}
+	out := &api.IntakeReply{State: "CHECKED", Snapshot: p.Snapshot(), FirstAt: proto.String(p.first.UTC().Format(time.RFC3339Nano)), Deadline: proto.String(p.deadline.UTC().Format(time.RFC3339Nano))}
+	out.Lines = p.intakeLines()
 	// 无下载权只可读预检去向。
 	if j.DownloadIssues(ctx) == nil {
 		out.Content = p.Report()
+		out.Issues = p.pageIssues()
 	}
 	return out, nil
+}
+
+// pageIssues 只有允许读取问题报告时才投影同版行列。
+func (p HirePreview) pageIssues() []*api.IntakeIssue {
+	var out []*api.IntakeIssue
+	for _, i := range p.plan.Problems() {
+		out = append(out, &api.IntakeIssue{Row: int32(i.Row), Column: int32(i.Column), Problem: i.Problem, Fix: i.Fix})
+	}
+	return out
 }

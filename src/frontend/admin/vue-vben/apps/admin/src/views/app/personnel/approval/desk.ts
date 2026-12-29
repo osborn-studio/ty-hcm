@@ -6,7 +6,7 @@ type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
 export type Tab = 'handled' | 'mine' | 'pending';
 export type Ticket = {
   kind?: string; // 服务端单据类型
-  objectId?: string; // 在职名单当前可用范围
+  openingObjects?: string[]; // 在职名单当前所有获准入口
   personId?: string; // 核卡本人定位
   revisionId?: string; // 合并核对使用当前修订定位
 } & Partial<NonNullable<WorkDesk['items']>[number]>;
@@ -14,7 +14,7 @@ export type Entry = Partial<
   PersonnelResult<PersonnelGroups['verify']['ReadEntryVerification']>
 >;
 type Original = Partial<NonNullable<Entry['originals']>[number]>;
-type DeskResponse = {
+export type DeskResponse = {
   items?: Ticket[]; // 当前页
   openingObjects?: string[]; // 核对名单入口
   stores?: Record<string, string>; // 当前账套可选门店
@@ -55,29 +55,63 @@ export function deskQuery(
   };
 }
 
-// 组件销毁或失权，立即作废晚到的列表。
-export function deskPage() {
-  let epoch = 0;
+// 只调用人事工作台，保留服务端已经按业务隔离的完整页。
+export function readDesk(
+  api: Pick<Approval, 'PersonnelApprovalDesk'>,
+  query: Parameters<Approval['PersonnelApprovalDesk']>[0],
+) {
+  return api.PersonnelApprovalDesk(query);
+}
+
+// 接收店只保留四项业务资料和办理命令所需定位。
+function deskRow(row: Ticket): Ticket {
+  if (row.requiredAction !== '确认接收') return row;
   return {
-    snapshot: undefined as string | undefined, // 当页快照
-    clear() {
-      epoch++;
-      this.snapshot = undefined;
-    },
-    // 只接受本次人事服务返回的单据。
-    async read(
-      load: () => Promise<DeskResponse>,
-      accept?: (page: DeskResponse) => void,
-    ) {
-      const turn = ++epoch;
-      const page = await load();
-      if (turn !== epoch) return { items: [], total: 0 };
-      this.snapshot = page.snapshot;
-      accept?.(page);
-      const items = page.items?.filter((row) => row.business === 'PER') ?? [];
-      return { items, total: Number(page.total ?? 0) };
-    },
+    employeeName: row.employeeName,
+    staffNo: row.staffNo,
+    effectiveOn: row.effectiveOn,
+    positionName: row.positionName,
+    kind: row.kind,
+    title: row.title,
+    requiredAction: row.requiredAction,
+    caseId: row.caseId,
+    version: row.version,
+    revision: row.revision,
+    generation: row.generation,
+    actions: row.actions,
+    step: row.step,
   };
+}
+
+// 组件销毁或失权，立即作废晚到的列表。
+class DeskPage {
+  private epoch = 0; // 受理顺序
+  snapshot?: string; // 当前页面所属快照
+
+  // 失权后停止接受旧响应。
+  clear() {
+    this.epoch++;
+    this.snapshot = undefined;
+  }
+
+  // 计数和可见列用同一份回读。
+  async read(
+    load: () => Promise<DeskResponse>,
+    accept?: (data: DeskResponse) => void,
+  ) {
+    const turn = ++this.epoch;
+    const data = await load();
+    if (turn !== this.epoch) return { items: [], total: 0 };
+    this.snapshot = data.snapshot;
+    const items = (data.items ?? []).map((row) => deskRow(row));
+    accept?.({ ...data, items });
+    return { items, total: Number(data.total ?? 0) };
+  }
+}
+
+// 三个菜单独立保存本页快照。
+export function deskPage() {
+  return new DeskPage();
 }
 
 // 只按当前菜单展示服务端允许的动作，不以登录角色推算。
@@ -126,28 +160,36 @@ function isIdentity(file: Original) {
   );
 }
 
-// 按实际定位逐份回执，不能用打开动作代替成功记录。
+// 只有资料页、合照，或身份证正反面两份齐全才能通过。
+function complete(files: Original[]) {
+  const kinds = new Set(files.map((item) => item.category));
+  return (
+    kinds.has('ID_INFO') ||
+    kinds.has('ID_BOTH') ||
+    (kinds.has('ID_FRONT') && kinds.has('ID_BACK'))
+  );
+}
+
+// 按实际定位逐件回执。
 export function entryPhotos(
   originals: Original[],
   ack: PersonnelGroups['verify']['AckApprovalOriginal'],
 ) {
   const identities = originals.filter((file) => isIdentity(file));
   const confirmed = new Set<Original>();
-  const files = identities
-    .filter((file) => file.assetId && file.edition)
-    .map((file) => {
-      const ref = { assetId: file.assetId, edition: file.edition };
-      // 公用画布成功绘制才调用。
-      async function shown(readKey: string) {
-        await ack({ ...ref, readKey });
-        confirmed.add(file);
-      }
-      return { ref, category: file.category, shown };
-    });
-  return {
-    files,
-    ready: () => identities.length > 0 && confirmed.size === identities.length,
-  };
+  const available = identities.filter((file) => file.assetId && file.edition);
+  const files = available.map((file) => {
+    const ref = { assetId: file.assetId, edition: file.edition };
+    // 只登记服务端接受的回执。
+    async function shown(readKey: string) {
+      await ack({ ...ref, readKey });
+      confirmed.add(file);
+    }
+    return { ref, category: file.category, shown };
+  });
+  const ready = () =>
+    complete(identities) && confirmed.size === identities.length;
+  return { files, ready };
 }
 
 // 仅摘取审批用途的字段，银行卡只显示已核验结论。

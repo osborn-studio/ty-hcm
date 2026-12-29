@@ -74,6 +74,9 @@ func (t *approvalTicket) specialFields(q *policy.Request) bool {
 
 // personnelTitle 不把异动待办误标为入职。
 func (t *approvalTicket) personnelTitle() string {
+	if t.sourceKind() == "ENTRY_DATE" {
+		return "入职改期"
+	}
 	if t.body.Profile != nil {
 		return "姓名证件更正"
 	}
@@ -83,7 +86,11 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.History != nil {
 		return "核对在职员工名单"
 	}
-	// 常规单据以业务类型展示。
+	return t.standardTitle()
+}
+
+// standardTitle 常规单据以业务类型展示。
+func (t *approvalTicket) standardTitle() string {
 	if t.body.Term == nil {
 		return "员工入职"
 	}

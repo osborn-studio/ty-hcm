@@ -11,7 +11,7 @@ import { PersonnelPhoto, PersonnelState } from '../shared';
 import Fields from './fields.vue';
 import { t } from './labels';
 import ReviewActions from './review-actions.vue';
-import { cardChecks, reviewTarget } from './reviews';
+import { cardChecks, cardResult, reviewTarget } from './reviews';
 
 const props = defineProps<{ row: Ticket }>();
 const emit = defineEmits<ResultEvents>();
@@ -82,11 +82,7 @@ function submit({ action, reason, requestId }: Review) {
 // 回查必须指定申请和代次。
 async function lookup(input: Review) {
   const { decision } = await roster.ListCardReviews(target);
-  const states =
-    input.action === 'RETURN'
-      ? ['RETURNED']
-      : ['CONFIRMED', 'APPLIED', 'APPROVED'];
-  return Boolean(decision?.state && states.includes(decision.state));
+  return cardResult(decision, target, input.action);
 }
 </script>
 

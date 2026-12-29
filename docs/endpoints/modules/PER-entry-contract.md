@@ -93,7 +93,7 @@
 
 ## 代录、异议与审批核验
 
-核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回照传 `target.caseId`、`target.revisionId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
@@ -125,6 +125,12 @@
 <a id="flow-6"></a>
 
 ## 到岗、改期与重开
+
+列表和工作台允许提前查验（MISMATCH），具备按实改期资格可用 ACTUAL_DATE，原日确认 ARRIVED 仍须到期。同名未核允许继续核验、退回，不能送审。未核实消息或异议按权显示 VERIFY_DATE。改期待办标题为“入职改期”。
+
+到岗 detail 的 businessDay、zone 用本单账套业务日和时区。actions 还可含 REPORT、INSPECT、MESSAGE、NOTICES、RECHECK_EXPIRY、CHANGE_PLAN、NO_SHOW。takeoverRequired 提示原经办失权。facts[].actorName 为办理人，priorId 指向原事实，pending 按原事实核实情况返回，requestId 只给原办理人。亲验当次受阻回执的 issue 为 PER_PERIOD_LOCK。关窗后以 caseId、resultOnly=true、本人原 requestId 只查 NO_SHOW 或 DISPATCH 的 executionState，前者另给 confirmedBy 和实际退占标志 releasedSeats，不返回查验资料。
+
+改期 preview 与 submit 可同传 probationEnd 调整已有试用末日，未传沿用。预览回 noProbation 和 probationEnd，CHECK_EXPIRY 按复核权限回 originals，用 verify/material/view 和 shown 留痕。read 省略 requestId 仅找本人的最近一笔，回 requestId、改期 state 和原单 entryState。
 
 先读原单详情取得 version。消息、报到和亲验分别记录。改期先预览，需要重核时按新日期看原件，提交后走独立审批。回读改期结果后另查原单的执行代次和实际生效状态。锁期内保留实到事实，不把实际日改成计划日。
 
@@ -449,6 +455,8 @@ TestPER0012ScopeAndRevoke、TestPER0013P64History。
 
 ### 新员工导入与名单启用
 
+`intake/template` 传 `optionsOnly=true` 只查当前门店和本人期限内的上传批次。options 的 ENTRY 用于新人导入，HISTORY 用于名单启用，HISTORY_CHECK 只给核对人获权门店，按 objectId 调名单列表。batches 以原 objectId、requestId 再预检，按 lines 的最新去向核实，不能把上传状态当成发单结果。begin 和 preview 返回 firstAt、deadline，期限从首传起算。预检行按整行权限给登记、姓名、门店、岗位和入职日，issues 与下载问题清单同权同源，不回工资原文。
+
 TestPER0057FormalIntake、TestPER0058FormalRetransmit、TestPER0059SameNameReorder、TestPER0060ReturnGroup。
 
 | 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
@@ -762,9 +770,12 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-intakeline"></a>`IntakeLine` | `row int32`、`key`、`state`、`caseId`、`shortage boolean`、`needSupervisor boolean` |
-| <a id="msg-intakereply"></a>`IntakeReply` | `state`、`content bytes`、`snapshot`、`received int32`、`lines IntakeLine[]` |
-| <a id="msg-intakerequest"></a>`IntakeRequest` | `objectId`、`requestId`、`templateKey`、`count int32`、`size`、`digest`、`ordinal int32`、`content bytes`、`snapshot`、`keys string[]`、`verifiedNewRegistrations string[]` |
+| <a id="msg-intakeissue"></a>`IntakeIssue` | `row int32`、`column int32`、`problem`、`fix` |
+| <a id="msg-intakeoption"></a>`IntakeOption` | `objectId`、`store`、`storeName`、`kind`、`company`、`templateKey` |
+| <a id="msg-intakebatch"></a>`IntakeBatch` | `objectId`、`requestId`、`templateKey`、`state`、`firstAt`、`deadline` |
+| <a id="msg-intakeline"></a>`IntakeLine` | `row int32`、`key`、`state`、`caseId`、`shortage boolean`、`needSupervisor boolean`、`name`、`storeName`、`positionName`、`start`、`registration` |
+| <a id="msg-intakereply"></a>`IntakeReply` | `state`、`content bytes`、`snapshot`、`received int32`、`lines IntakeLine[]`、`firstAt`、`deadline`、`issues IntakeIssue[]`、`options IntakeOption[]`、`batches IntakeBatch[]` |
+| <a id="msg-intakerequest"></a>`IntakeRequest` | `objectId`、`requestId`、`templateKey`、`count int32`、`size`、`digest`、`ordinal int32`、`content bytes`、`snapshot`、`keys string[]`、`verifiedNewRegistrations string[]`、`optionsOnly boolean` |
 
 ### L
 
@@ -840,14 +851,14 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-pagerevisionrequest"></a>`PageRevisionRequest` | `caseId`、`revisionId`、`revisionNo`、`expectedVersion`、`requestId`、`confirm boolean`、`move PersonnelMoveRequest`、`exit PersonnelExitIssue`、`assignment PersonnelAssignmentRequest`、`assignmentEnd PersonnelAssignmentEndRequest`、`relation PersonnelRelationRequest` |
 | <a id="msg-personnelapprovalaction"></a>`PersonnelApprovalAction` | `action`、`caseId`、`revisionNo`、`expectedVersion`、`generation int32`、`reason`、`requestId`、`proof`、`executionVersion`、`takeoverMemberId uint32`、`nameSupplements NameSupplement[]`、`nameDocument NameDocument`、`exitChange PersonnelExitChange` |
 | <a id="msg-personnelapprovalreceipt"></a>`PersonnelApprovalReceipt` | `caseId`、`revisionId`、`revisionNo`、`version`、`generation int32`、`state`、`proof`、`acceptNo`、`execution`、`segmentNo`、`data PersonnelDraftData`、`executionVersion`、`issue`、`termAxis`、`employmentNo`、`termValue`、`handoffId`、`effectiveOn`、`transferFrom PersonnelAssignmentView`、`transferTo PersonnelAssignmentView`、`handoverOnly boolean`、`receivingEmploymentNo`、`assignmentLast`、`exitItems PersonnelExitItem[]`、`resolutionItems PersonnelResolutionItem[]` |
-| <a id="msg-personnelarrivaldetailreply"></a>`PersonnelArrivalDetailReply` | `caseId`、`state`、`actualDay`、`checkState`、`facts PersonnelArrivalFact[]`、`executionState`、`issue`、`lockBasis`、`blockDigest`、`version` |
-| <a id="msg-personnelarrivaldetailrequest"></a>`PersonnelArrivalDetailRequest` | `caseId` |
-| <a id="msg-personnelarrivalfact"></a>`PersonnelArrivalFact` | `id`、`kind`、`edition`、`actualDay`、`inspected boolean`、`reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference` |
+| <a id="msg-personnelarrivaldetailreply"></a>`PersonnelArrivalDetailReply` | `caseId`、`state`、`actualDay`、`checkState`、`facts PersonnelArrivalFact[]`、`executionState`、`issue`、`lockBasis`、`blockDigest`、`version`、`businessDay`、`zone`、`actions string[]`、`takeoverRequired boolean`、`confirmedBy`、`releasedSeats boolean` |
+| <a id="msg-personnelarrivaldetailrequest"></a>`PersonnelArrivalDetailRequest` | `caseId`、`resultOnly boolean`、`requestId` |
+| <a id="msg-personnelarrivalfact"></a>`PersonnelArrivalFact` | `id`、`kind`、`edition`、`actualDay`、`inspected boolean`、`reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`、`priorId`、`pending boolean`、`requestId`、`actorName` |
 | <a id="msg-personnelarrivalinspect"></a>`PersonnelArrivalInspect` | `caseId`、`arrivalId`、`expectedVersion`、`personSeen boolean`、`originalSeen boolean`、`match boolean`、`requestId`、`reason` |
 | <a id="msg-personnelarrivalmessage"></a>`PersonnelArrivalMessage` | `caseId`、`expectedVersion`、`sourceRef`、`reportedDay`、`requestId` |
 | <a id="msg-personnelarrivalnoticelist"></a>`PersonnelArrivalNoticeList` | `caseId`、`changedAt string[]` |
 | <a id="msg-personnelarrivalobjection"></a>`PersonnelArrivalObjection` | `caseId`、`expectedVersion`、`kind`、`reason`、`requestId` |
-| <a id="msg-personnelarrivalreceipt"></a>`PersonnelArrivalReceipt` | `arrivalId`、`edition`、`kind`、`state`、`actualDay`、`reportedDay`、`result` |
+| <a id="msg-personnelarrivalreceipt"></a>`PersonnelArrivalReceipt` | `arrivalId`、`edition`、`kind`、`state`、`actualDay`、`reportedDay`、`result`、`issue` |
 | <a id="msg-personnelarrivalreport"></a>`PersonnelArrivalReport` | `caseId`、`expectedVersion`、`actualDay`、`sourceRef`、`requestId` |
 | <a id="msg-personnelarrivalverify"></a>`PersonnelArrivalVerify` | `caseId`、`arrivalId`、`expectedVersion`、`result`、`reason`、`requestId` |
 | <a id="msg-personnelassignmentendpreview"></a>`PersonnelAssignmentEndPreview` | `employmentNo`、`segmentNo`、`kind`、`originalLast`、`lastDay`、`releases PersonnelAssignmentEndRelease[]` |
@@ -965,12 +976,12 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-recordsideproof"></a>`RecordSideProof` | `verified boolean`、`register boolean`、`history boolean`、`linkProof boolean`、`changed boolean`、`changeProof boolean`、`correct boolean` |
 | <a id="msg-rescheduleexpiryreply"></a>`RescheduleExpiryReply` | `caseId`、`day`、`conclusion` |
 | <a id="msg-rescheduleexpiryrequest"></a>`RescheduleExpiryRequest` | `caseId`、`revisionId`、`day`、`conclusion`、`reason`、`requestId` |
-| <a id="msg-reschedulepreviewreply"></a>`ReschedulePreviewReply` | `action`、`blocks string[]`、`missing string[]`、`extraFrom`、`extraUntil` |
-| <a id="msg-reschedulepreviewrequest"></a>`ReschedulePreviewRequest` | `caseId`、`revisionId`、`day`、`requestId` |
-| <a id="msg-reschedulereadreply"></a>`RescheduleReadReply` | `state`、`caseId`、`day`、`originalDay`、`generation`、`blocks string[]` |
+| <a id="msg-reschedulepreviewreply"></a>`ReschedulePreviewReply` | `action`、`blocks string[]`、`missing string[]`、`extraFrom`、`extraUntil`、`probationEnd`、`noProbation boolean`、`originals EntryOriginalRef[]` |
+| <a id="msg-reschedulepreviewrequest"></a>`ReschedulePreviewRequest` | `caseId`、`revisionId`、`day`、`requestId`、`probationEnd` |
+| <a id="msg-reschedulereadreply"></a>`RescheduleReadReply` | `state`、`caseId`、`day`、`originalDay`、`generation`、`blocks string[]`、`requestId`、`entryState` |
 | <a id="msg-reschedulereadrequest"></a>`RescheduleReadRequest` | `caseId`、`requestId` |
 | <a id="msg-reschedulesubmitreply"></a>`RescheduleSubmitReply` | `caseId`、`revisionId`、`state` |
-| <a id="msg-reschedulesubmitrequest"></a>`RescheduleSubmitRequest` | `caseId`、`revisionId`、`day`、`reason`、`requestId` |
+| <a id="msg-reschedulesubmitrequest"></a>`RescheduleSubmitRequest` | `caseId`、`revisionId`、`day`、`reason`、`requestId`、`probationEnd` |
 | <a id="msg-rulechange"></a>`RuleChange` | `requestKey`、`guard`、`rule FixedRule`、`reason` |
 
 ### S

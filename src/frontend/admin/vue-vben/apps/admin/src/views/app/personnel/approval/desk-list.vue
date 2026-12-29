@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Tab, Ticket } from './desk';
+import type { DeskResponse, Tab, Ticket } from './desk';
 
 import type { VbenFormSchema } from '#/adapter/form';
 // 三个菜单共用查询和列表，原组织审批保留在原工作台。
@@ -26,7 +26,7 @@ import {
   PersonnelState,
   PersonnelTag,
 } from '../shared';
-import { deskPage, deskQuery, deskTime, storeChoices } from './desk';
+import { deskPage, deskQuery, deskTime, readDesk, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
 import { columnsFor, panels, registration } from './registry';
@@ -88,22 +88,22 @@ const schema: VbenFormSchema[] = [
   },
 ];
 
+// 线稿列宽。
+const widths: Record<string, number> = {
+  content: 185,
+  submittedAt: 154,
+  handledAt: 154,
+  opinion: 175,
+  waiting: 180,
+  requiredAction: 140,
+  actions: 110,
+};
+
 // 文字列允许展开，较窄窗口保留操作列。
 function column(field: string) {
   const title =
     props.tab === 'mine' && field === 'submittedAt' ? 'createdAt' : field;
-  const minWidth =
-    (
-      {
-        content: 185,
-        submittedAt: 154,
-        handledAt: 154,
-        opinion: 175,
-        waiting: 180,
-        requiredAction: 140,
-        actions: 110,
-      } as Record<string, number>
-    )[field] ?? 100;
+  const minWidth = widths[field] ?? 100;
   return {
     field,
     title: t(title),
@@ -114,38 +114,35 @@ function column(field: string) {
   };
 }
 
-// 任何时候重新打开菜单均由当前账号读取。
+// 筛选选项、表格和总数均取同一页。
+function accept(data: DeskResponse) {
+  error.value = '';
+  zone.value = data.zone ?? '';
+  total.value = Number(data.total ?? 0);
+  stores.value = storeChoices(data.stores);
+  const { openingObjects } = data;
+  opening.value =
+    openingObjects?.length && props.tab === 'pending'
+      ? { openingObjects, kind: 'OPENING', title: t('OPENING') }
+      : undefined;
+  grid.setGridOptions({
+    columns: columnsFor(props.tab, data.items ?? []).map((field) =>
+      column(field),
+    ),
+  });
+}
+
+// 每次打开菜单以当前人事权限读取。
 async function load({ paging }: PaginationQuery) {
-  const { page: current, pageSize } = personnelPaging(paging);
-  const query = deskQuery(
-    props.tab,
-    filters.value,
-    { page: current, pageSize: pageSize ?? 20 },
-    page.snapshot,
-  );
+  const { page: current, pageSize = 20 } = personnelPaging(paging);
+  const size = { page: current, pageSize };
+  const query = deskQuery(props.tab, filters.value, size, page.snapshot);
   try {
-    return await page.read(
-      () => approval.PersonnelApprovalDesk(query),
-      (data) => {
-        error.value = '';
-        zone.value = data.zone ?? '';
-        total.value = Number(data.total ?? 0);
-        stores.value = storeChoices(data.stores);
-        const objectId = data.openingObjects?.[0];
-        opening.value =
-          objectId && props.tab === 'pending'
-            ? { objectId, kind: 'OPENING', title: t('OPENING') }
-            : undefined;
-        grid.setGridOptions({
-          columns: columnsFor(props.tab, data.items ?? []).map((field) =>
-            column(field),
-          ),
-        });
-      },
-    );
+    return await page.read(() => readDesk(approval, query), accept);
   } catch (error_) {
     error.value = personnelMessage(error_);
     total.value = 0;
+    opening.value = undefined;
     return { items: [], total: 0 };
   }
 }

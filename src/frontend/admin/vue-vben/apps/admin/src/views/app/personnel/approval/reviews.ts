@@ -3,13 +3,17 @@ import type { Ticket } from './desk';
 // 同名、换卡、原工号和整组名单采用各自的办理协议。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
-export type NameTask = Partial<
-  PersonnelResult<PersonnelGroups['approval']['GetNameTask']>
->;
+export type NameTask = {
+  candidateFields?: Record<string, string>; // 已有档案获准核对的列
+  subjectFields?: Record<string, string>; // 本次申请人获准核对的列
+} & Partial<PersonnelResult<PersonnelGroups['approval']['GetNameTask']>>;
 export type Card = NonNullable<
   PersonnelResult<PersonnelGroups['roster']['ListCardReviews']>['items']
 >[number];
-export type Old = PersonnelResult<PersonnelGroups['entry']['ViewOldStaff']>;
+export type Old = {
+  companyName?: string;
+  storeName?: string;
+} & PersonnelResult<PersonnelGroups['entry']['ViewOldStaff']>;
 export type Batch = NonNullable<
   PersonnelResult<PersonnelGroups['roster']['ListOpening']>['items']
 >[number];
@@ -79,37 +83,31 @@ export function oldDecision(
     decision,
   };
   if (decision === 'RETURN') return target;
-  if (
-    !readKey ||
-    !checks.company ||
-    !checks.history ||
-    !checks.number ||
-    !checks.person
-  )
-    invalid();
+  if (!readKey || !Object.values(checks).every(Boolean)) invalid();
   return { ...target, ...checks, readKey };
 }
 
 // 只在获准核对在职名单时呈现卡号和银行名称。
+const openingLabels: Record<string, string> = {
+  name: 'employeeName',
+  staffNo: 'staffNo',
+  'identity.number': 'documentNo',
+  companyName: 'company',
+  storeName: 'store',
+  positionName: 'position',
+  'bank.name': 'bank',
+  'bank.number': 'bankNumber',
+  relation: 'relation',
+  date: 'date',
+  status: 'status',
+  balance: 'seat',
+  exemptReason: 'exemptReason',
+};
+// 明确区分组织名称和内部定位。
 export function openingFields(values: Record<string, string> = {}) {
-  const keys: Record<string, string> = {
-    name: 'employeeName',
-    staffNo: 'staffNo',
-    'identity.number': 'documentNo',
-    companyName: 'company',
-    storeName: 'store',
-    positionName: 'position',
-    'bank.name': 'bank',
-    'bank.number': 'bankNumber',
-    relation: 'relation',
-    date: 'date',
-    status: 'status',
-    balance: 'seat',
-    exemptReason: 'exemptReason',
-  };
   return Object.fromEntries(
     Object.entries(values).flatMap(([key, value]) =>
-      keys[key] ? [[keys[key], value]] : [],
+      openingLabels[key] ? [[openingLabels[key], value]] : [],
     ),
   );
 }
@@ -127,4 +125,55 @@ export function openingDecision(
   if (decision === 'PASS') return input;
   if (!note?.trim()) invalid();
   return { ...input, returnReason: note.trim() };
+}
+
+// 回查使用申请、代次和实际核卡结论，不能仅凭待办消失放行。
+export function cardResult(
+  decision:
+    | { generation?: number; reviewId?: string; state?: string }
+    | undefined,
+  target: { generation?: number; reviewId?: string },
+  action: string,
+) {
+  if (
+    !decision ||
+    decision.reviewId !== target.reviewId ||
+    decision.generation !== target.generation
+  )
+    return false;
+  return decision.state === (action === 'RETURN' ? 'RETURNED' : 'PASSED');
+}
+
+// 同名核对和在职名单分别使用独立的字段集合。
+const nameLabels: Record<string, string> = {
+  name: 'employeeName',
+  staffNo: 'staffNo',
+  phone: 'phone',
+  'identity.number': 'documentNo',
+  storeName: 'store',
+  positionName: 'position',
+  status: 'status',
+  date: 'date',
+};
+
+// 只有明确返回的本侧字段可进入核对列。
+export function nameFields(values: Record<string, string> = {}) {
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) =>
+      nameLabels[key] ? [[nameLabels[key], value]] : [],
+    ),
+  );
+}
+
+// 原工号、姓名和起止日期原样展示。公司和门店没有显示名时不回填编码。
+export function oldFields(data: Partial<Old>) {
+  return {
+    employeeName: data.name,
+    formerName: data.formerName,
+    staffNo: data.number,
+    company: data.companyName,
+    store: data.storeName,
+    first: data.from,
+    last: data.until,
+  };
 }

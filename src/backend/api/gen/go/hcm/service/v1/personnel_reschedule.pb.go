@@ -25,10 +25,11 @@ const (
 // 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
 type ReschedulePreviewRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 原入职单
-	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 原单已批修订
-	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                 // 拟改的新业务日
-	RequestId     string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`    // 本次点击的请求号
+	ProbationEnd  *string                `protobuf:"bytes,5,opt,name=probation_end,json=probationEnd,proto3,oneof" json:"probation_end,omitempty"` // 随本次改期一并调整的试用末日
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                         // 原入职单
+	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`             // 原单已批修订
+	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                             // 拟改的新业务日
+	RequestId     string                 `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                // 本次点击的请求号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -63,6 +64,13 @@ func (*ReschedulePreviewRequest) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *ReschedulePreviewRequest) GetProbationEnd() string {
+	if x != nil && x.ProbationEnd != nil {
+		return *x.ProbationEnd
+	}
+	return ""
+}
+
 func (x *ReschedulePreviewRequest) GetCaseId() string {
 	if x != nil {
 		return x.CaseId
@@ -94,11 +102,14 @@ func (x *ReschedulePreviewRequest) GetRequestId() string {
 // 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
 type ReschedulePreviewReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`                           // 应走步骤，计划或实际、等待锁或编制
-	Blocks        []string               `protobuf:"bytes,2,rep,name=blocks,proto3" json:"blocks,omitempty"`                           // 每段锁的原因和交集
-	Missing       []string               `protobuf:"bytes,3,rep,name=missing,proto3" json:"missing,omitempty"`                         // 新增日缺额明细
-	ExtraFrom     string                 `protobuf:"bytes,4,opt,name=extra_from,json=extraFrom,proto3" json:"extra_from,omitempty"`    // 需另占首日
-	ExtraUntil    string                 `protobuf:"bytes,5,opt,name=extra_until,json=extraUntil,proto3" json:"extra_until,omitempty"` // 需另占末日，不含当天
+	Originals     []*EntryOriginalRef    `protobuf:"bytes,8,rep,name=originals,proto3" json:"originals,omitempty"`                                 // 仅本次有效期复核所需原件
+	ProbationEnd  *string                `protobuf:"bytes,6,opt,name=probation_end,json=probationEnd,proto3,oneof" json:"probation_end,omitempty"` // 预览采用的试用末日
+	NoProbation   *bool                  `protobuf:"varint,7,opt,name=no_probation,json=noProbation,proto3,oneof" json:"no_probation,omitempty"`   // 原批准明确无试用
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`                                       // 应走步骤，计划或实际、等待锁或编制
+	Blocks        []string               `protobuf:"bytes,2,rep,name=blocks,proto3" json:"blocks,omitempty"`                                       // 每段锁的原因和交集
+	Missing       []string               `protobuf:"bytes,3,rep,name=missing,proto3" json:"missing,omitempty"`                                     // 新增日缺额明细
+	ExtraFrom     string                 `protobuf:"bytes,4,opt,name=extra_from,json=extraFrom,proto3" json:"extra_from,omitempty"`                // 需另占首日
+	ExtraUntil    string                 `protobuf:"bytes,5,opt,name=extra_until,json=extraUntil,proto3" json:"extra_until,omitempty"`             // 需另占末日，不含当天
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -131,6 +142,27 @@ func (x *ReschedulePreviewReply) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ReschedulePreviewReply.ProtoReflect.Descriptor instead.
 func (*ReschedulePreviewReply) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ReschedulePreviewReply) GetOriginals() []*EntryOriginalRef {
+	if x != nil {
+		return x.Originals
+	}
+	return nil
+}
+
+func (x *ReschedulePreviewReply) GetProbationEnd() string {
+	if x != nil && x.ProbationEnd != nil {
+		return *x.ProbationEnd
+	}
+	return ""
+}
+
+func (x *ReschedulePreviewReply) GetNoProbation() bool {
+	if x != nil && x.NoProbation != nil {
+		return *x.NoProbation
+	}
+	return false
 }
 
 func (x *ReschedulePreviewReply) GetAction() string {
@@ -171,11 +203,12 @@ func (x *ReschedulePreviewReply) GetExtraUntil() string {
 // 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
 type RescheduleSubmitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`             // 原入职单
-	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 原单已批修订
-	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                 // 拟改的新业务日
-	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`                           // 改期原因
-	RequestId     string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`    // 本次提交的请求号
+	ProbationEnd  *string                `protobuf:"bytes,6,opt,name=probation_end,json=probationEnd,proto3,oneof" json:"probation_end,omitempty"` // 随本次改期一并调整的试用末日
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                         // 原入职单
+	RevisionId    string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`             // 原单已批修订
+	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                             // 拟改的新业务日
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`                                       // 改期原因
+	RequestId     string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                // 本次提交的请求号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -208,6 +241,13 @@ func (x *RescheduleSubmitRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RescheduleSubmitRequest.ProtoReflect.Descriptor instead.
 func (*RescheduleSubmitRequest) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *RescheduleSubmitRequest) GetProbationEnd() string {
+	if x != nil && x.ProbationEnd != nil {
+		return *x.ProbationEnd
+	}
+	return ""
 }
 
 func (x *RescheduleSubmitRequest) GetCaseId() string {
@@ -362,6 +402,8 @@ func (x *RescheduleReadRequest) GetRequestId() string {
 // 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
 type RescheduleReadReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,7,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`       // 本次改期受理号
+	EntryState    string                 `protobuf:"bytes,8,opt,name=entry_state,json=entryState,proto3" json:"entry_state,omitempty"`    // 原单执行结果，与改期结果分开
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                                // 当前改期状态
 	CaseId        string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                // 关联单号
 	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                    // 已落实的新日
@@ -400,6 +442,20 @@ func (x *RescheduleReadReply) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RescheduleReadReply.ProtoReflect.Descriptor instead.
 func (*RescheduleReadReply) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_reschedule_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RescheduleReadReply) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RescheduleReadReply) GetEntryState() string {
+	if x != nil {
+		return x.EntryState
+	}
+	return ""
 }
 
 func (x *RescheduleReadReply) GetState() string {
@@ -595,30 +651,39 @@ var File_hcm_service_v1_personnel_reschedule_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_reschedule_proto_rawDesc = "" +
 	"\n" +
-	")hcm/service/v1/personnel_reschedule.proto\x12\x0ehcm.service.v1\"\x85\x01\n" +
-	"\x18ReschedulePreviewRequest\x12\x17\n" +
+	")hcm/service/v1/personnel_reschedule.proto\x12\x0ehcm.service.v1\x1a%hcm/service/v1/personnel_verify.proto\"\xc1\x01\n" +
+	"\x18ReschedulePreviewRequest\x12(\n" +
+	"\rprobation_end\x18\x05 \x01(\tH\x00R\fprobationEnd\x88\x01\x01\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
 	"revisionId\x12\x10\n" +
 	"\x03day\x18\x03 \x01(\tR\x03day\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x04 \x01(\tR\trequestId\"\xa2\x01\n" +
-	"\x16ReschedulePreviewReply\x12\x16\n" +
+	"request_id\x18\x04 \x01(\tR\trequestIdB\x10\n" +
+	"\x0e_probation_end\"\xd7\x02\n" +
+	"\x16ReschedulePreviewReply\x12>\n" +
+	"\toriginals\x18\b \x03(\v2 .hcm.service.v1.EntryOriginalRefR\toriginals\x12(\n" +
+	"\rprobation_end\x18\x06 \x01(\tH\x00R\fprobationEnd\x88\x01\x01\x12&\n" +
+	"\fno_probation\x18\a \x01(\bH\x01R\vnoProbation\x88\x01\x01\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x16\n" +
 	"\x06blocks\x18\x02 \x03(\tR\x06blocks\x12\x18\n" +
 	"\amissing\x18\x03 \x03(\tR\amissing\x12\x1d\n" +
 	"\n" +
 	"extra_from\x18\x04 \x01(\tR\textraFrom\x12\x1f\n" +
 	"\vextra_until\x18\x05 \x01(\tR\n" +
-	"extraUntil\"\x9c\x01\n" +
-	"\x17RescheduleSubmitRequest\x12\x17\n" +
+	"extraUntilB\x10\n" +
+	"\x0e_probation_endB\x0f\n" +
+	"\r_no_probation\"\xd8\x01\n" +
+	"\x17RescheduleSubmitRequest\x12(\n" +
+	"\rprobation_end\x18\x06 \x01(\tH\x00R\fprobationEnd\x88\x01\x01\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
 	"revisionId\x12\x10\n" +
 	"\x03day\x18\x03 \x01(\tR\x03day\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x05 \x01(\tR\trequestId\"g\n" +
+	"request_id\x18\x05 \x01(\tR\trequestIdB\x10\n" +
+	"\x0e_probation_end\"g\n" +
 	"\x15RescheduleSubmitReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -627,8 +692,12 @@ const file_hcm_service_v1_personnel_reschedule_proto_rawDesc = "" +
 	"\x15RescheduleReadRequest\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x02 \x01(\tR\trequestId\"\xb1\x01\n" +
-	"\x13RescheduleReadReply\x12\x14\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\"\xf1\x01\n" +
+	"\x13RescheduleReadReply\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\a \x01(\tR\trequestId\x12\x1f\n" +
+	"\ventry_state\x18\b \x01(\tR\n" +
+	"entryState\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x10\n" +
 	"\x03day\x18\x03 \x01(\tR\x03day\x12!\n" +
@@ -677,13 +746,15 @@ var file_hcm_service_v1_personnel_reschedule_proto_goTypes = []any{
 	(*RescheduleReadReply)(nil),      // 5: hcm.service.v1.RescheduleReadReply
 	(*RescheduleExpiryRequest)(nil),  // 6: hcm.service.v1.RescheduleExpiryRequest
 	(*RescheduleExpiryReply)(nil),    // 7: hcm.service.v1.RescheduleExpiryReply
+	(*EntryOriginalRef)(nil),         // 8: hcm.service.v1.EntryOriginalRef
 }
 var file_hcm_service_v1_personnel_reschedule_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	8, // 0: hcm.service.v1.ReschedulePreviewReply.originals:type_name -> hcm.service.v1.EntryOriginalRef
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_reschedule_proto_init() }
@@ -691,6 +762,10 @@ func file_hcm_service_v1_personnel_reschedule_proto_init() {
 	if File_hcm_service_v1_personnel_reschedule_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_verify_proto_init()
+	file_hcm_service_v1_personnel_reschedule_proto_msgTypes[0].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_reschedule_proto_msgTypes[1].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_reschedule_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
