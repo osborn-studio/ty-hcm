@@ -28,10 +28,20 @@ type DailyDocumentRead struct {
 
 // DailyDocument 复核使用期限并在同笔详情事务中记录查阅，未留痕不能交付。
 func (r SecretRepo) DailyDocument(ctx context.Context, tx *ent.Tx, q DailyDocumentRead) ([]byte, error) {
+	return r.dailyValue(ctx, tx, q, "ID")
+}
+
+// DailyPhone 手机沿用原件的用途核对与同事务查阅记录。
+func (r SecretRepo) DailyPhone(ctx context.Context, tx *ent.Tx, q DailyDocumentRead) ([]byte, error) {
+	return r.dailyValue(ctx, tx, q, "PHONE")
+}
+
+// dailyValue 只读取已授权字段对应的本工作现值。
+func (r SecretRepo) dailyValue(ctx context.Context, tx *ent.Tx, q DailyDocumentRead, field string) ([]byte, error) {
 	if r.Keys == nil || q.Job == nil || int64(r.Session.TenantID) != q.Job.TenantID || r.Session.UserID == 0 || q.Binding <= 0 || !digestCode.MatchString(q.Scope) {
 		return nil, roles.ErrForbidden
 	}
-	d, use, err := r.dailyProfile(ctx, tx, q.Job, "ID")
+	d, use, err := r.dailyProfile(ctx, tx, q.Job, field)
 	if err != nil || d.row == nil {
 		return nil, err
 	}
@@ -61,4 +71,28 @@ func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerE
 		return delivery{}, nil, roles.ErrForbidden
 	}
 	return delivery{request: q, row: row}, use, nil
+}
+
+// DailyKind 启用录入可能没有单独标识行，只在该工作获准的原件上核实已登记的类型。
+func (r SecretRepo) DailyKind(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment) (string, error) {
+	d, _, err := r.dailyProfile(ctx, tx, j, "ID")
+	if err != nil || d.row == nil || d.row.Marker == nil {
+		return "", err
+	}
+	raw, err := r.Keys.verify(d.row)
+	defer clear(raw)
+	if err != nil {
+		return "", err
+	}
+	// 与录入和正式入职两种登记口径逐项核对，只返回类型。
+	for _, kind := range []string{"CN_ID", "ID", "PASSPORT", "OTHER"} {
+		marker, e := r.Keys.DocumentMarker(kind, raw)
+		if e != nil {
+			return "", e
+		}
+		if marker == *d.row.Marker {
+			return kind, nil
+		}
+	}
+	return "", nil
 }

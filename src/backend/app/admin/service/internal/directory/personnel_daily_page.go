@@ -17,6 +17,7 @@ func (s SelfAccess) Daily(ctx context.Context, in *api.DailyRosterRequest, vault
 		if err != nil {
 			return nil, err
 		}
+		r.input = in
 		return r.pageFor(q, in.Key)
 	})
 }

@@ -6364,6 +6364,18 @@ components:
                     additionalProperties:
                         type: string
             description: 仅包含可选编号与对应中文名称。
+        DailyPhoto:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+            description: 只给原单和件版，不含文件地址。
         DailyPost:
             type: object
             properties:
@@ -6447,6 +6459,21 @@ components:
                 caseId:
                     type: string
                     description: 待入职的入职单号。
+                noteTarget:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 获准写备注才返回，可原样交给保存接口。
+                personId:
+                    type: string
+                    description: 获准办理资料业务的人员编号。
+                photoTargets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyPhoto'
+                    description: 已核用途的受控照片，按原日行和件版重验。
+                employmentNo:
+                    type: string
+                    description: 办理异动、离职所需的雇佣号。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -6932,6 +6959,10 @@ components:
                     type: string
                 readKey:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
         EntryMaterialViewRequest:
             type: object
@@ -6942,6 +6973,10 @@ components:
                     type: string
                 edition:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
         EntryOriginalRef:
             type: object
@@ -10262,6 +10297,10 @@ components:
                     type: boolean
                 confirm:
                     type: boolean
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 与旧 target 互斥。
             description: 明确字段掩码，清空可选备注必须单独确认。
         PersonnelPageQuery:
             type: object

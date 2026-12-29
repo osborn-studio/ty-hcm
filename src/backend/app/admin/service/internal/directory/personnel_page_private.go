@@ -6,11 +6,8 @@ import (
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
 	n "go-wind-admin/app/admin/service/internal/data/ent/hcmpernote"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperpay"
-	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
-	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -36,39 +33,6 @@ func (d pageDetail) salary() error {
 	d.item.Salary, err = d.vault.DailySalary(d.ctx, d.Tx, q)
 	d.item.SalaryUnit, d.item.Currency = row.UnitKey, row.Currency
 	return err
-}
-
-// photos 仅列本工作仍可用的证卡原件类别，读取时必须再次查验。
-func (d pageDetail) photos() error {
-	var categories []string
-	if d.readable("identity.photo") {
-		categories = append(categories, "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO")
-	}
-	if d.row.Request.Action == "handle" && d.readable("bank.photo") {
-		categories = append(categories, "BANK_CARD")
-	}
-	if len(categories) == 0 {
-		return nil
-	}
-	// 只给仍在用途内的照片入口。
-	ids, err := d.photoSecrets()
-	if err != nil || len(ids) == 0 {
-		return err
-	}
-	d.item.Photos, err = d.Tx.HcmPerAsset.Query().Where(a.TenantID(d.job.TenantID), a.SecretIDIn(ids...), a.CategoryIn(categories...), a.SupersededAtIsNil(), a.FirstAtLT(d.day.AddDate(0, 0, 1))).
-		Order(ent.Asc(a.FieldCategory)).Select(a.FieldCategory).Strings(d.ctx)
-	return err
-}
-
-// photoSecrets 不以人员相同替代同一份工作的用途。
-func (d pageDetail) photoSecrets() ([]int64, error) {
-	var uses []int64
-	err := d.Tx.HcmPerRetention.Query().Where(u.TenantID(d.job.TenantID), u.BookID(d.job.OriginBookID), u.CompanyKey(d.job.EmployerKey), u.EmploymentID(d.job.ID), u.State("OPEN"), u.ClosedAtIsNil(),
-		u.FromAtLTE(d.Now), u.Or(u.UseUntilIsNil(), u.UseUntilGT(d.Now)), u.Or(u.DueAtIsNil(), u.DueAtGT(d.Now))).Select(u.FieldSecretID).Scan(d.ctx, &uses)
-	if err != nil || len(uses) == 0 {
-		return nil, err
-	}
-	return d.Tx.HcmPerSecret.Query().Where(s.TenantID(d.job.TenantID), s.IDIn(uses...), s.PurgedAtIsNil(), s.EraseState("OPEN")).IDs(d.ctx)
 }
 
 // note 按工作和业务日选择备注版，清空不回退。

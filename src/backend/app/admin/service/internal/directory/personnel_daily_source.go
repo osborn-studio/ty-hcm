@@ -19,6 +19,9 @@ import (
 
 // dailyRead 每次办理均重新绑定账号、选账、企业资料及字段版本。
 type dailyRead struct {
+	self  SelfAccess              // 当前认证与资料会话
+	input *api.DailyRosterRequest // 详情原定位
+
 	active         map[string]per.DailyWork         // 当前过滤后在职段
 	*rosterSession                                  // 本次共享读或受理事务
 	vault          data.SecretRepo                  // 当前企业的资料使用保护
@@ -53,7 +56,7 @@ func (x *rosterSession) readDay(s SelfAccess, q per.DailyQuery, vault data.Secre
 	// 详情查阅留痕绑定本次重验后的账号与自然人。
 	x.binding = binding
 	vault.Session = x.Actor
-	r := &dailyRead{rosterSession: x, vault: vault, rows: map[string]DailyAssignment{}, jobs: map[string]*ent.HcmPerEmployment{}, pending: map[int64]*ent.HcmPerDocket{}}
+	r := &dailyRead{self: s, rosterSession: x, vault: vault, rows: map[string]DailyAssignment{}, jobs: map[string]*ent.HcmPerEmployment{}, pending: map[int64]*ent.HcmPerDocket{}}
 	// 进度与已建档分开，不能用在职资格取待入职资料。
 	r.basis = RosterBasis{Today: x.access.q.Date, Principal: x.exportObject(binding), observation: q.Day}
 	return r, r.populateDaily(q)

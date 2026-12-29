@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_daily_query.proto";
 import "hcm/service/v1/name_review.proto";
 import "hcm/service/v1/platform.proto";
 import "hcm/service/v1/workflow.proto";
@@ -331,6 +332,8 @@ message PersonnelNoteRequest {
   optional string note = 5;
   bool clear = 6;
   bool confirm = 7;
+  // 与旧 target 互斥。
+  DailyRosterRequest daily = 8;
 }
 
 // 异动只接受核准来源。雇佣、正式批准和版本值不从前端输入。
