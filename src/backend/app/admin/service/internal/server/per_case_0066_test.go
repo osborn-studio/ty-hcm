@@ -20,6 +20,7 @@ func actions66() map[string]map[string]string {
 	out := baseActions66()
 	// 选账后的人事准备操作。
 	out["PersonnelPreparation"] = map[string]string{
+		"drafts/posts": "ListEntryPosts",
 		"drafts/login": "CheckEntryLogin",
 	}
 	maps.Copy(out, addedActions66())

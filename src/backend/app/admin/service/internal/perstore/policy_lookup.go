@@ -65,12 +65,8 @@ func (q Lookup) uniquePolicy(ctx context.Context, db *ent.Client, r PolicyRead) 
 
 // readPolicyVersion 旧版只核原依据，正式核准件同时核对原始双人身份。
 func readPolicyVersion(ctx context.Context, db *ent.Client, row *ent.HcmPerPolicy) (policyVersion, error) {
-	v := policyVersion{scope: policyScope{row.TenantID, row.Kind, row.PolicyKey}, ref: policyRef{row.ID, row.RevisionNo},
-		state: row.State, period: orgfacts.Period{From: row.ValidFrom.Format(time.DateOnly)},
-		spec: string(row.Spec), digest: row.Digest, approvalRef: row.ApprovalRef}
-	if row.ValidUntil != nil {
-		v.period.Until = row.ValidUntil.Format(time.DateOnly)
-	}
+	v := storedVersion(row)
+	// 旧版原件仍按原读取路径处理。
 	if row.State == "LEGACY" {
 		return v, nil
 	}
@@ -149,4 +145,15 @@ func sameApprovalRule(got, want flow.Rule) bool {
 	return got.TenantID == want.TenantID && got.BookID == want.BookID && got.CompanyKey == want.CompanyKey &&
 		got.BusinessCode == want.BusinessCode && got.FormKey == want.FormKey && slices.Equal(got.Scope, want.Scope) &&
 		slices.Equal(got.Nodes, want.Nodes) && got.Start.Equal(want.Start) && got.End.Equal(want.End)
+}
+
+// storedVersion 单份与批量核验使用同一持久化依据。
+func storedVersion(row *ent.HcmPerPolicy) policyVersion {
+	v := policyVersion{scope: policyScope{row.TenantID, row.Kind, row.PolicyKey}, ref: policyRef{row.ID, row.RevisionNo},
+		state: row.State, period: orgfacts.Period{From: row.ValidFrom.Format(time.DateOnly)},
+		spec: string(row.Spec), digest: row.Digest, approvalRef: row.ApprovalRef}
+	if row.ValidUntil != nil {
+		v.period.Until = row.ValidUntil.Format(time.DateOnly)
+	}
+	return v
 }

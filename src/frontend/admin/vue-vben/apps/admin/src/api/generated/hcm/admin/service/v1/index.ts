@@ -5268,6 +5268,9 @@ export type hcmservicev1_OpeningReply = {
 
 // 页面动作均走统一的身份、授权和人事安全日志。
 export interface PersonnelPreparation {
+  ListEntryPosts(
+    request: hcmservicev1_EntryPostQuery,
+  ): Promise<hcmservicev1_EntryPostPage>;
   CheckEntryLogin(
     request: hcmservicev1_EntryLoginQuery,
   ): Promise<hcmservicev1_EntryLoginResult>;
@@ -5277,6 +5280,14 @@ export function createPersonnelPreparationClient(
   transport: ClientTransport,
 ): PersonnelPreparation {
   return {
+    ListEntryPosts(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/posts`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPreparation',
+        method: 'ListEntryPosts',
+      }) as Promise<hcmservicev1_EntryPostPage>;
+    },
     CheckEntryLogin(request) {
       const path = `/admin/v1/enterprise-personnel/drafts/login`;
       const body = JSON.stringify(request);
@@ -5287,6 +5298,55 @@ export function createPersonnelPreparationClient(
     },
   };
 }
+// 入职、异动共享同一门店选岗。
+export type hcmservicev1_EntryPostQuery = {
+  company: string | undefined;
+  day: string | undefined;
+  employment: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  store: string | undefined;
+};
+
+// 授权后分页。
+export type hcmservicev1_EntryPostPage = {
+  groups: hcmservicev1_EntryPayOption[] | undefined;
+  items: hcmservicev1_EntryPostOption[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  total: number | undefined;
+};
+
+// 核准岗位与当日可选上级。
+export type hcmservicev1_EntryPostOption = {
+  canExempt?: boolean;
+  candidates: string[] | undefined;
+  chooseSupervisor: boolean | undefined;
+  department: string | undefined;
+  departmentName: string | undefined;
+  free?: number;
+  held?: number;
+  limit?: number;
+  position: string | undefined;
+  positionName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
+  suggested: string[] | undefined;
+  supervisor: string | undefined;
+  used?: number;
+  worksite: string | undefined;
+  worksiteName: string | undefined;
+};
+
+// 只含可选工资组合，不含金额。
+export type hcmservicev1_EntryPayOption = {
+  currency: string | undefined;
+  group: string | undefined;
+  name: string | undefined;
+  policyKey: string | undefined;
+  unit: string | undefined;
+};
+
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type hcmservicev1_EntryLoginQuery = {
   login: string | undefined;

@@ -2368,6 +2368,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/posts:
+        post:
+            tags:
+                - PersonnelPreparation
+            operationId: PersonnelPreparation_ListEntryPosts
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryPostQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryPostPage'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/drafts/preview:
         post:
             tags:
@@ -6516,6 +6540,105 @@ components:
                 ownershipChecked:
                     type: boolean
             description: 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+        EntryPayOption:
+            type: object
+            properties:
+                group:
+                    type: string
+                name:
+                    type: string
+                currency:
+                    type: string
+                unit:
+                    type: string
+                policyKey:
+                    type: string
+            description: 只含可选工资组合，不含金额。
+        EntryPostOption:
+            type: object
+            properties:
+                position:
+                    type: string
+                positionName:
+                    type: string
+                department:
+                    type: string
+                departmentName:
+                    type: string
+                worksite:
+                    type: string
+                worksiteName:
+                    type: string
+                store:
+                    type: string
+                storeName:
+                    type: string
+                limit:
+                    type: integer
+                    format: int32
+                used:
+                    type: integer
+                    format: int32
+                held:
+                    type: integer
+                    format: int32
+                free:
+                    type: integer
+                    format: int32
+                canExempt:
+                    type: boolean
+                suggested:
+                    type: array
+                    items:
+                        type: string
+                supervisor:
+                    type: string
+                chooseSupervisor:
+                    type: boolean
+                candidates:
+                    type: array
+                    items:
+                        type: string
+            description: 核准岗位与当日可选上级。
+        EntryPostPage:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPostOption'
+                total:
+                    type: integer
+                    format: uint32
+                page:
+                    type: integer
+                    format: uint32
+                pageSize:
+                    type: integer
+                    format: uint32
+                groups:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPayOption'
+            description: 授权后分页。
+        EntryPostQuery:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                day:
+                    type: string
+                employment:
+                    type: string
+                page:
+                    type: integer
+                    format: uint32
+                pageSize:
+                    type: integer
+                    format: uint32
+            description: 入职、异动共享同一门店选岗。
         EntryProxyReason:
             type: object
             properties:

@@ -48,3 +48,25 @@ func TestPERPage0002Login(t *testing.T) {
 	q["login"] = managerLogin23(t, x)
 	require.Equal(t, object{"state": "TAKEN"}, x.reader.call(t, path, q, 200))
 }
+
+// TestPERPage0002Posts 按权限、门店和日期批量返回岗位与可选项。
+func TestPERPage0002Posts(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	const path = "enterprise-personnel/drafts/posts"
+	q := object{"store": "4001", "company": "co1", "day": x.day, "employment": "LABOR", "page": 1}
+	out := x.reader.call(t, path, q, 200)
+	require.EqualValues(t, 1, out["total"])
+	items := out["items"].([]any)
+	require.Len(t, items, 1)
+	p := items[0].(object)
+	require.Equal(t, "post1", p["position"])
+	require.EqualValues(t, 4, p["limit"])
+	require.True(t, p["canExempt"].(bool))
+	require.NotEmpty(t, p["positionName"])
+	require.NotEmpty(t, out["groups"])
+	require.Empty(t, p["suggested"])
+	// 跨门店拒绝，不能透露总数。
+	q["store"] = "4999"
+	x.reader.call(t, path, q, 403)
+}

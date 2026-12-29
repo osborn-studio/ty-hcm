@@ -783,3 +783,4 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | 动作与路径 | 请求 | 返回和提示 |
 | --- | --- | --- |
 | CheckEntryLogin · `drafts/login` | `store, login, registration?`，需该门店入职办理权，每个服务实例每账号每分钟 30 次 | 唯一字段 `state`。NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套经办本人已核登记、成员和绑定吻合才区分已有和停用。缺少核实依据按占用提示。 |
+| ListEntryPosts · `drafts/posts` | `company, store, day, employment?, page, pageSize`，默认第 1 页 20 条，最多 100 | `page, pageSize, total, items, groups`。岗位含 position、store、department、worksite 与对应 Name、limit/used/held/free、canExempt、手选 candidates 与上级岗位 suggested 人员键。唯一时 supervisor 带出，多位时 chooseSupervisor 为真。groups 含 group、name、unit、currency、policyKey。无权字段省略，余额仅供参考，提交时重算。 |

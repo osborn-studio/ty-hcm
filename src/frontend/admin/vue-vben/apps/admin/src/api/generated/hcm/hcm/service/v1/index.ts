@@ -2842,6 +2842,55 @@ export type EntryLoginResult = {
   state: string | undefined;
 };
 
+// 入职、异动共享同一门店选岗。
+export type EntryPostQuery = {
+  company: string | undefined;
+  day: string | undefined;
+  employment: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  store: string | undefined;
+};
+
+// 核准岗位与当日可选上级。
+export type EntryPostOption = {
+  canExempt?: boolean;
+  candidates: string[] | undefined;
+  chooseSupervisor: boolean | undefined;
+  department: string | undefined;
+  departmentName: string | undefined;
+  free?: number;
+  held?: number;
+  limit?: number;
+  position: string | undefined;
+  positionName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
+  suggested: string[] | undefined;
+  supervisor: string | undefined;
+  used?: number;
+  worksite: string | undefined;
+  worksiteName: string | undefined;
+};
+
+// 只含可选工资组合，不含金额。
+export type EntryPayOption = {
+  currency: string | undefined;
+  group: string | undefined;
+  name: string | undefined;
+  policyKey: string | undefined;
+  unit: string | undefined;
+};
+
+// 授权后分页。
+export type EntryPostPage = {
+  groups: EntryPayOption[] | undefined;
+  items: EntryPostOption[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  total: number | undefined;
+};
+
 // 选账后经办人使用的入职准备与修订操作。
 export interface PersonnelPreparation {
 }

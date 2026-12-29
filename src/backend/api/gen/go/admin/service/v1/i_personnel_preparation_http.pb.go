@@ -21,14 +21,39 @@ var _ = binding.EncodeURL
 const _ = http.SupportPackageIsVersion1
 
 const OperationPersonnelPreparationCheckEntryLogin = "/admin.service.v1.PersonnelPreparation/CheckEntryLogin"
+const OperationPersonnelPreparationListEntryPosts = "/admin.service.v1.PersonnelPreparation/ListEntryPosts"
 
 type PersonnelPreparationHTTPServer interface {
 	CheckEntryLogin(context.Context, *v1.EntryLoginQuery) (*v1.EntryLoginResult, error)
+	ListEntryPosts(context.Context, *v1.EntryPostQuery) (*v1.EntryPostPage, error)
 }
 
 func RegisterPersonnelPreparationHTTPServer(s *http.Server, srv PersonnelPreparationHTTPServer) {
 	r := s.Route("/")
+	r.POST("/admin/v1/enterprise-personnel/drafts/posts", _PersonnelPreparation_ListEntryPosts0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/drafts/login", _PersonnelPreparation_CheckEntryLogin0_HTTP_Handler(srv))
+}
+
+func _PersonnelPreparation_ListEntryPosts0_HTTP_Handler(srv PersonnelPreparationHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.EntryPostQuery
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelPreparationListEntryPosts)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListEntryPosts(ctx, req.(*v1.EntryPostQuery))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.EntryPostPage)
+		return ctx.Result(200, reply)
+	}
 }
 
 func _PersonnelPreparation_CheckEntryLogin0_HTTP_Handler(srv PersonnelPreparationHTTPServer) func(ctx http.Context) error {
@@ -55,6 +80,7 @@ func _PersonnelPreparation_CheckEntryLogin0_HTTP_Handler(srv PersonnelPreparatio
 
 type PersonnelPreparationHTTPClient interface {
 	CheckEntryLogin(ctx context.Context, req *v1.EntryLoginQuery, opts ...http.CallOption) (rsp *v1.EntryLoginResult, err error)
+	ListEntryPosts(ctx context.Context, req *v1.EntryPostQuery, opts ...http.CallOption) (rsp *v1.EntryPostPage, err error)
 }
 
 type PersonnelPreparationHTTPClientImpl struct {
@@ -70,6 +96,19 @@ func (c *PersonnelPreparationHTTPClientImpl) CheckEntryLogin(ctx context.Context
 	pattern := "/admin/v1/enterprise-personnel/drafts/login"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelPreparationCheckEntryLogin))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelPreparationHTTPClientImpl) ListEntryPosts(ctx context.Context, in *v1.EntryPostQuery, opts ...http.CallOption) (*v1.EntryPostPage, error) {
+	var out v1.EntryPostPage
+	pattern := "/admin/v1/enterprise-personnel/drafts/posts"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelPreparationListEntryPosts))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

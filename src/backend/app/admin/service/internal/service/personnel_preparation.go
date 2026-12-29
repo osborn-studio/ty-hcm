@@ -55,3 +55,10 @@ func (s *Platform) CheckEntryLogin(ctx context.Context, q *api.EntryLoginQuery) 
 		return a.CheckEntryLogin(ctx, q)
 	})
 }
+
+// ListEntryPosts 供入职和异动选择当前可用的岗位资料。
+func (s *Platform) ListEntryPosts(ctx context.Context, q *api.EntryPostQuery) (*api.EntryPostPage, error) {
+	return rosterCall(ctx, s, q, func(a directory.SelfAccess) (*api.EntryPostPage, error) {
+		return a.EntryPosts(ctx, q)
+	})
+}

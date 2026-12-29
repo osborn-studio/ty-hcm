@@ -44,6 +44,7 @@ var allowedActions = map[string]struct{}{
 	"ChangeProfileIdentity": {},
 	"ReadProfileCurrent":    {},
 	// 入职准备仅记录固定动作。
+	"ListEntryPosts":      {},
 	"CheckEntryLogin":     {},
 	"IssuePersonnelEntry": {},
 	"ReissueEntry":        {},

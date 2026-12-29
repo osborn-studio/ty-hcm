@@ -14,6 +14,7 @@ import (
 
 // seatLedger 现行占用包括已释放但仍有历史实占的行。
 type seatLedger struct {
+	held     []per.SeatPart // 仍在审批预留的切片
 	parts    []per.SeatPart // 有效切片
 	repeated []per.SeatPart // 本修订已登记切片
 }
@@ -122,6 +123,10 @@ func (q SeatOrder) collectParts(rows []*ent.HcmPerSeat, carry map[int64]int64) (
 		// 本修订的原片参与计算但不能再写一份。
 		if r.RevisionID == q.Document.RevisionID {
 			l.repeated = append(l.repeated, part)
+		}
+		// 保留预占子集供单日余额展示。
+		if r.State == "HELD" {
+			l.held = append(l.held, part)
 		}
 		l.parts = append(l.parts, part)
 	}
