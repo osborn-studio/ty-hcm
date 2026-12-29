@@ -120,7 +120,7 @@ export function inspectable(row: EntryRow, detail: Arrival) {
   return (
     detail.executionState === 'READY' &&
     row.progress?.startsWith('待到岗') === true &&
-    row.actions?.some((key) =>
+    (detail.actions ?? row.actions)?.some((key) =>
       ['ACTUAL_DATE', 'MISMATCH', 'ARRIVED'].includes(key),
     ) === true
   );
@@ -133,7 +133,8 @@ export function choices(
   detail: Arrival,
   visit: Visit,
 ) {
-  const allowed = (key: string) => !!row.actions?.includes(key);
+  const allowed = (key: string) =>
+    !!(detail.actions ?? row.actions)?.includes(key);
   const inspect = view.stage === 'ARRIVAL' && inspectable(row, detail);
   const actual = inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED'));
   const plan = view.arrangement?.date || row.effectiveOn;
