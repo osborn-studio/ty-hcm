@@ -195,9 +195,9 @@ async function verifyResult(page: Page, row: Change, day: string) {
     await expect(
       drawer.locator('tr').filter({ hasText: '主岗' }),
     ).toContainText('合成店员');
-  // 日名册使用服务端“兼职”显示名，必须独立匹配用工类型，不能误命中工资组。
+  // 日名册使用服务端“兼职工”显示名，必须独立匹配用工类型，不能误命中工资组。
   if (row.person === '用工')
-    await expect(drawer.getByText('兼职', { exact: true })).toBeVisible();
+    await expect(drawer.getByText('兼职工', { exact: true })).toBeVisible();
   if (row.person === '调店') await expect(drawer).toContainText('二店月薪组');
   if (row.person === '跨司') {
     await expect(drawer).toContainText('合成乙公司');
@@ -274,7 +274,7 @@ export async function checkRelation(page: Page, previous: boolean) {
   const employee = button(page, '合成用工员');
   await employee.waitFor();
   if (previous) await previousDay(page);
-  const type = previous ? '全职' : '兼职';
+  const type = previous ? '全职' : '兼职工';
   const group = previous ? '合成月薪组' : '合成兼职组';
   const row = page.locator('tr[rowid]').filter({ has: employee }).first();
   await expect(row.getByText(type, { exact: true })).toBeVisible();
