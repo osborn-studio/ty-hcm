@@ -5,6 +5,12 @@ import type { Row } from './list';
 
 type Post = Partial<NonNullable<DailyRow['posts']>[number]>;
 export type Employee = Omit<DailyRow, 'posts' | 'events'> & {
+  exitOptions?: {
+    businessDay?: string; // 公司当天
+    latestChange?: string; // 最近变动
+    lockedThrough?: string; // 已锁至
+    owners?: { name?: string; owner?: string }[]; // 可选负责人
+  };
   employmentVersion?: string; // 原工作版本
   actionObjects?: Record<string, string>; // 详情授权的发起依据
   latestChange?: string; // 最近变动生效日期

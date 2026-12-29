@@ -25,6 +25,8 @@ import {
 import { latestList } from '../personnel/roster-daily';
 import { entryFilters, pageRequest } from '../personnel-entry/list';
 import { directoryChoices } from '../personnel-entry/scopes';
+import { rowFor } from './detail';
+import Situation from './situation.vue';
 import { actionsFor, exitTabs } from './list';
 import { columns, schema, t } from './presentation';
 
@@ -43,6 +45,7 @@ const tabs = computed(() =>
 );
 let filters: Filters = {}; // 已提交的查询
 let snapshot = ''; // 当前列表快照
+let pageRows: Row[] = [];
 let ticket = 0; // 读取顺序
 const latest = latestList<{ items: Row[]; total: number }>();
 const [Grid, grid] = useVbenVxeGrid({
@@ -52,6 +55,7 @@ const [Grid, grid] = useVbenVxeGrid({
 // 换账、撤权、登出清掉目录、表格及办理内容。
 function clear() {
   ticket++;
+  pageRows = [];
   filters = {};
   directory.value = directoryChoices();
   counts.value = {};
@@ -87,7 +91,8 @@ async function load(query: PaginationQuery) {
     directory.value = tools.choices;
     snapshot = reply.snapshot ?? '';
     counts.value = reply.counts ?? {};
-    const items = reply.items ?? [];
+    const items = (reply.items ?? []).map(rowFor);
+    pageRows = items;
     grid.setGridOptions({ columns: columns(items) });
     return { items, total: Number(reply.total ?? 0) };
   } catch (error) {
@@ -99,6 +104,7 @@ async function load(query: PaginationQuery) {
 // 过期快照自动回首页，其他错误保留查询供重试。
 function failed(error: unknown, page: number) {
   snapshot = '';
+  pageRows = [];
   counts.value = {};
   canStart.value = false;
   grid.setGridOptions({ columns: [] });
@@ -121,7 +127,13 @@ function switchTab(key: string) {
 }
 
 // 办理成功后由原列表重新核对快照。
-defineExpose({ reload: () => grid.reload() });
+async function reload() {
+  snapshot = '';
+  pageRows = [];
+  await grid.query();
+  return pageRows;
+}
+defineExpose({ reload });
 </script>
 <template>
   <PersonnelList :active="active" :tabs="tabs" @update:active="switchTab">
@@ -147,7 +159,7 @@ defineExpose({ reload: () => grid.reload() });
       <template #exitReason="{ row }">{{
         row.exitReason && personnelLabel('exitReason', row.exitReason)
       }}</template>
-      <template #situation="{ row }">{{ row.situation }}</template>
+      <template #situation="{ row }"><Situation :row="row" /></template>
       <!-- 操作按当前授权提供，禁止将未识别值作为文案。 -->
       <template #actions="{ row }">
         <a-button

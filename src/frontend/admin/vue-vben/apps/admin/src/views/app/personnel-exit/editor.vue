@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 图46、47离职办理。以保存后的修订为准，预览和提交失败都保留当前输入。
-import type { Choice } from '../personnel-entry/presentation';
+import type { Editing } from './detail';
 import type { Draft, Employee } from './issue';
 import type { Row } from './list';
 
@@ -18,10 +18,11 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
-import { PersonnelTag } from '#/views/app/personnel/shared';
+import { PersonnelTag, PersonnelCompare } from '#/views/app/personnel/shared';
 
 import Assignments from './assignments.vue';
 import Checklist from './checklist.vue';
+import { latestDraft, prepareEmployee, responsibleChoices } from './detail';
 import { copyDraft, sameDraft } from './draft';
 import { employeeLabel, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
@@ -34,13 +35,12 @@ const props = defineProps<{
   row?: Row; // 获权原单
   original?: Draft; // 已存内容
   person?: Employee; // 同一工作
-  owners?: Choice[]; // 交接候选
+  reload: () => Promise<Row[]>; // 回读原单
 }>();
 const emit = defineEmits<{
   close: [];
   refresh: [];
-  latest: [row?: Row];
-  employee: [employee?: Employee];
+  reopen: [value: Editing];
 }>(); // 关闭与回读
 const api = usePersonnel();
 const router = useRouter();
@@ -137,8 +137,7 @@ async function select(value?: Employee) {
     data.value = copyDraft();
     await form.resetForm();
   }
-  employee.value = value;
-  emit('employee', value);
+  employee.value = value && prepareEmployee(value);
   await form.setFieldValue('employee', value?.employmentNo);
 }
 
@@ -172,7 +171,7 @@ async function write(submit: boolean) {
 function markSaved() {
   target.value = workflow.current();
   saved.value = copyDraft(data.value);
-  emit('refresh');
+  if (!busy.value || !submitting) emit('refresh');
 }
 
 // 核对结果与提交共用处理，查到建稿成功不会自动送审。
@@ -186,8 +185,10 @@ async function run(submit: boolean) {
     } else await write(submit);
     checking.value = false;
     error.value = '';
-    if (submitting) emit('close');
-    else notification.success({ message: t('saved') });
+    if (submitting) {
+      emit('refresh');
+      emit('close');
+    } else notification.success({ message: t('saved') });
   } catch (e) {
     failed(e);
   } finally {
@@ -202,6 +203,54 @@ function failed(e: unknown) {
   checking.value = workflow.sent() && (code === 'network' || code === 503);
   conflict.value = code === 409;
   error.value = conflict.value ? t('conflict') : personnelMessage(e);
+}
+
+// 并发修改需先按原查询核对本页最新稿，原输入保持不变。
+const fresh = shallowRef<Editing>();
+const comparison = computed(() => {
+  if (!fresh.value) return [];
+  const before = fresh.value.original;
+  const after = data.value;
+  return [
+    { label: t('effectiveOn'), before: before.lastDay, after: after.lastDay },
+    {
+      label: t('exitReason'),
+      before: personnelLabel('exitReason', before.reason),
+      after: personnelLabel('exitReason', after.reason),
+    },
+    {
+      label: t('explanation'),
+      before: before.explanation,
+      after: after.explanation,
+    },
+    { label: t('tasks'), before: taskText(before), after: taskText(after) },
+  ];
+});
+
+// 只对照可核对的交接名和填写情况。
+function taskText(source: Draft) {
+  return source.handovers
+    .map((item) =>
+      [item.title, t(item.completed ? 'done' : 'open'), item.note].join(' · '),
+    )
+    .join('\n');
+}
+
+// 原单不在当前页时禁止替换定位。
+async function latest() {
+  if (!target.value) {
+    conflict.value = false;
+    return;
+  }
+  try {
+    fresh.value = await latestDraft(
+      target.value,
+      props.reload,
+      api.approval.ReadPersonnelPageCompare,
+    );
+  } catch (e) {
+    error.value = personnelMessage(e);
+  }
 }
 
 // 返回时提醒尚未保存的输入。
@@ -246,7 +295,7 @@ async function close() {
       </a-card>
       <Checklist
         v-model="data.handovers"
-        :owners="owners ?? []"
+        :owners="responsibleChoices(employee)"
         :saved="saved"
       />
     </div>
@@ -259,9 +308,7 @@ async function close() {
       {{ error }}
       <template v-if="conflict">
         <p>{{ t('submitFailed') }}</p>
-        <a-button type="link" @click="emit('latest', target)">{{
-          t('latest')
-        }}</a-button>
+        <a-button type="link" @click="latest">{{ t('latest') }}</a-button>
         <a-button
           v-if="router.hasRoute('PersonnelMove')"
           type="link"
@@ -269,6 +316,12 @@ async function close() {
           >{{ t('goMove') }}</a-button
         >
       </template>
+    </section>
+    <section v-if="fresh" class="bg-card p-4">
+      <PersonnelCompare conflict :rows="comparison" />
+      <a-button class="mt-3" @click="emit('reopen', fresh)">{{
+        t('useLatest')
+      }}</a-button>
     </section>
     <a-space v-if="!conflict">
       <a-button v-if="checking" :loading="busy" @click="run(false)">{{

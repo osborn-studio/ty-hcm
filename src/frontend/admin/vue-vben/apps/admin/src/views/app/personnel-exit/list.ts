@@ -5,9 +5,24 @@ import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 
 type List = PersonnelGroups['exit']['ListPersonnelExits'];
 export type Filters = Parameters<List>[0];
-export type Row = Partial<
-  NonNullable<PersonnelResult<List>['items']>[number]
-> & {
+type BaseRow = Partial<NonNullable<PersonnelResult<List>['items']>[number]>;
+export type Link = Omit<BaseRow, 'linked'> & {
+  active?: boolean; // 仍在办理
+  execution?: string; // 执行进度
+  state?: string; // 审批状态
+  kind?: string; // 关联业务
+  lastDay?: string; // 拟截止日
+};
+export type RawRow = Omit<BaseRow, 'linked'> & {
+  linked?: Link[]; // 历次变动
+  businessDay?: string; // 公司日期
+  purgeOn?: string; // 预计清除
+  purgeHold?: string; // 暂缓原因
+  handledBy?: string; // 实际处置人
+  blockedReason?: string; // 已核阻碍
+};
+export type Row = Omit<RawRow, 'linked'> & {
+  history?: Link[]; // 原单和关联申请
   today?: string; // 公司办理当天
   linked?: Row; // 关联申请的办理定位
   changePending?: boolean; // 已发起改动未办完
@@ -73,6 +88,7 @@ export const widths = {
   handover: 90,
   situation: 218,
   owner: 92,
+  handledBy: 100,
   actions: 208,
 };
 
@@ -80,9 +96,12 @@ export const widths = {
 export function fieldsFor(rows: Row[]) {
   return (Object.keys(widths) as (keyof typeof widths)[]).filter((field) =>
     rows.some((row) =>
-      field === 'actions'
-        ? actionsFor(row).length > 0
-        : row[field] !== undefined,
+      field === 'situation' &&
+      (row.purgeOn || row.purgeHold || row.blockedReason || row.history?.length)
+        ? true
+        : field === 'actions'
+          ? actionsFor(row).length > 0
+          : row[field] !== undefined,
     ),
   );
 }

@@ -161,5 +161,6 @@
   "currentCase": "Current arrangement",
   "fixed": "The original arrangement applies until the change takes effect.",
   "blockedHint": "Processing is blocked. Review stalled cases in My tasks.",
-  "accessTip": "From the next day, the employee is off the active roster and access to this job ends. Headcount is released on confirmation."
+  "accessTip": "From the next day, the employee is off the active roster and access to this job ends. Headcount is released on confirmation.",
+  "useLatest": "Continue with the latest draft"
 }
