@@ -40,7 +40,6 @@ const state = computed(() => task.value?.state);
 const result = computed(() => state.value?.result);
 const groups = computed(() => splitLines(result.value?.lines));
 const file = shallowRef<File>(); // 只在传输中保留
-const rejected = ref(false); // 文件无法受理，需更换后再上传
 const step = ref(0); // 当前步骤
 const busy = ref(false); // 防止连点
 const conflict = ref(false); // 需重查
@@ -77,8 +76,9 @@ const [Confirm, confirm] = useVbenModal({
     confirm.close();
   },
 });
+const [Invalid, invalid] = useVbenModal(); // 文件不合格只允许另选原件
+const rejected = ref(''); // 本次未受理原因
 const [Success, success] = useVbenModal({
-  footer: false,
   onOpenChange(open) {
     if (!open) finish(false);
   },
@@ -122,6 +122,21 @@ async function read() {
 }
 
 // 错误信息仅使用本地安全字典。
+function reportError(error: unknown) {
+  const code = personnelFailure(error);
+  // 文件格式或大小无法通过检查时释放原件，网络中断仍允许续传。
+  if (file.value && (code === 400 || code === 413)) {
+    changeFile();
+    rejected.value = code === 400 ? t('correctFile') : personnelMessage(error);
+    invalid.open();
+    return;
+  }
+  conflict.value = code === 409;
+  message.value = code === 400 ? t('bad') : personnelMessage(error);
+  if (message.value) notification.error({ message: message.value });
+}
+
+// 串行执行同一批次的操作。
 async function run(action: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
@@ -129,15 +144,7 @@ async function run(action: () => Promise<void>) {
   try {
     await action();
   } catch (error) {
-    const code = personnelFailure(error);
-    // 文件格式或大小无法通过检查时释放原件，网络中断仍允许续传。
-    if (file.value && (code === 400 || code === 413)) {
-      changeFile();
-      rejected.value = true;
-    }
-    conflict.value = code === 409;
-    message.value = code === 400 ? t('bad') : personnelMessage(error);
-    if (message.value) notification.error({ message: message.value });
+    reportError(error);
   } finally {
     busy.value = false;
   }
@@ -159,7 +166,6 @@ async function template() {
 // 更换文件只在点击重新上传后进行。
 function changeFile() {
   step.value = 1;
-  rejected.value = false;
   task.value = undefined;
   conflict.value = false;
   file.value = undefined;
@@ -236,7 +242,7 @@ onMounted(() => {
       @retry="read"
     >
       <PersonnelSteps :current="step" :steps="steps" />
-      <section class="px-2" :inert="busy">
+      <section class="px-2 leading-6" :inert="busy">
         <Chooser v-model="choice" :options="options" :disabled="step !== 0" />
         <div v-if="step === 0">
           <div
@@ -250,10 +256,10 @@ onMounted(() => {
               {{ t('resume') }}
             </a-button>
           </div>
-          <h3>{{ t('intro') }}</h3>
+          <h3 class="mb-2 font-semibold">{{ t('intro') }}</h3>
           <p>{{ t('required') }}</p>
           <p>{{ t('login') }}</p>
-          <Form />
+          <Form class="mt-3" />
           <a-space>
             <a-button type="primary" :disabled="!choice" @click="run(template)">
               {{ t('template') }}
@@ -265,9 +271,16 @@ onMounted(() => {
           <p class="text-muted-foreground mt-5">{{ t('notice') }}</p>
         </div>
         <div v-if="step > 0">
-          <div v-if="state?.firstAt">
-            {{ t('file') }} 1 ·
+          <div v-if="state?.firstAt" class="flex items-center gap-2">
+            {{ t('file') }} ·
             {{ t('firstAt', { date: batchTime(state.firstAt, zone) }) }}
+            <a-button
+              v-if="step === 2 && !state.unknown"
+              type="link"
+              @click="changeFile"
+            >
+              {{ t('again') }}
+            </a-button>
           </div>
           <p class="text-muted-foreground mt-2">
             {{
@@ -277,10 +290,7 @@ onMounted(() => {
             }}
           </p>
           <template v-if="step === 1">
-            <a-button v-if="rejected" @click="changeFile">
-              {{ t('again') }}
-            </a-button>
-            <SheetUpload v-else @file="(value) => run(() => upload(value))" />
+            <SheetUpload @file="(value) => run(() => upload(value))" />
             <a-button v-if="file" @click="run(() => upload(file!))">
               {{ t('retry') }}
             </a-button>
@@ -292,7 +302,7 @@ onMounted(() => {
             <p>{{ t('pending') }}</p>
           </template>
           <template v-else>
-            <a-button type="link" @click="changeFile">
+            <a-button v-if="!state?.firstAt" type="link" @click="changeFile">
               {{ t('again') }}
             </a-button>
             <p v-if="expired(state?.deadline)" role="alert">
@@ -361,17 +371,34 @@ onMounted(() => {
         {{ t('expires', { date: batchTime(state.deadline, zone) }) }}
       </p>
     </Confirm>
+    <Invalid :title="t('rejected')">
+      <p class="leading-6">{{ rejected }}</p>
+      <p class="mt-2">{{ t('notImported') }}</p>
+      <template #footer>
+        <a-button
+          @click="
+            step = 0;
+            invalid.close();
+          "
+        >
+          {{ t('template') }}
+        </a-button>
+        <a-button type="primary" @click="invalid.close()">
+          {{ t('again') }}
+        </a-button>
+      </template>
+    </Invalid>
     <Success :title="t('success', { n: state?.confirmed ?? 0 })">
       <p>{{ t('sent') }}</p>
       <p v-if="groups.ready.some((line) => line.shortage)">
         {{ t('shortage') }}
       </p>
-      <a-space>
+      <template #footer>
         <a-button @click="finish(false)">{{ t('close') }}</a-button>
         <a-button type="primary" @click="finish(true)">
           {{ t('waiting') }}
         </a-button>
-      </a-space>
+      </template>
     </Success>
   </Drawer>
 </template>
