@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	"go-wind-admin/app/admin/service/internal/policy"
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -150,18 +151,26 @@ func (v *exitReview) exitPermit(action string) bool {
 	if action != "CONFIRM_EXIT" {
 		return v.authorizedExit(workActor(v.me), action)
 	}
+	q, ok := v.confirmExitGrant()
+	if ok {
+		v.projectExitReason(q)
+	}
+	return ok
+}
+
+// confirmExitGrant 确认动作和列表复用同一份授权，原因字段独立核对。
+func (v *entryExecution) confirmExitGrant() (policy.Request, bool) {
 	// 接手重送后，旧经办即使仍持专项确认权也不得再办理本单。
 	if v.formerHandler(workActor(v.me)) {
-		return false
+		return policy.Request{}, false
 	}
 	q := v.approvalRequest(v.me, "execute", "execute", "READY")
 	q.Action = "confirm_exit"
 	q.Actor, q.Maker = v.partyRoot(v.me.Person), v.partyRoot(v.owners.docket.SubjectKey)
 	if q.Actor == q.Maker || !v.storePermit(v.me, q, v.body.Store) || !v.exitSidePermit(v.me, q) {
-		return false
+		return policy.Request{}, false
 	}
-	v.projectExitReason(q)
-	return true
+	return q, true
 }
 
 // replayConfirmation 从原批准执行和确认代回查，不依赖已换代的新安排。

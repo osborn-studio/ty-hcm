@@ -2680,6 +2680,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/entries/list:
+        post:
+            tags:
+                - PersonnelPages
+            operationId: PersonnelPages_ListPersonnelEntries
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelPageQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelPageReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/exits/create:
         post:
             tags:
@@ -2722,6 +2746,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/exits/list:
+        post:
+            tags:
+                - PersonnelPages
+            operationId: PersonnelPages_ListPersonnelExits
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelPageQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelPageReply'
                 default:
                     description: Default error response
                     content:
@@ -3061,6 +3109,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/PersonnelApprovalReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/moves/list:
+        post:
+            tags:
+                - PersonnelPages
+            operationId: PersonnelPages_ListPersonnelMoves
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelPageQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelPageReply'
                 default:
                     description: Default error response
                     content:
@@ -3947,6 +4019,26 @@ paths:
                     type: integer
                     format: int32
                 - name: snapshot
+                  in: query
+                  schema:
+                    type: string
+                - name: keyword
+                  in: query
+                  schema:
+                    type: string
+                - name: matter
+                  in: query
+                  schema:
+                    type: string
+                - name: storeId
+                  in: query
+                  schema:
+                    type: string
+                - name: from
+                  in: query
+                  schema:
+                    type: string
+                - name: to
                   in: query
                   schema:
                     type: string
@@ -6321,6 +6413,16 @@ components:
                     type: integer
                     format: int32
                 snapshot:
+                    type: string
+                keyword:
+                    type: string
+                matter:
+                    type: string
+                storeId:
+                    type: string
+                from:
+                    type: string
+                to:
                     type: string
             description: 仅对经过可见性核验的数据分页。
         DirectChange:
@@ -9900,6 +10002,118 @@ components:
                 confirm:
                     type: boolean
             description: 明确字段掩码，清空可选备注必须单独确认。
+        PersonnelPageQuery:
+            type: object
+            properties:
+                tab:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+                snapshot:
+                    type: string
+                keyword:
+                    type: string
+                companyKey:
+                    type: string
+                storeId:
+                    type: string
+                waiting:
+                    type: string
+                moveType:
+                    type: string
+                from:
+                    type: string
+                to:
+                    type: string
+            description: 不支持姓名模糊检索。日期为闭区间，名单变化后从第一页重新查询。
+        PersonnelPageReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelPageRow'
+                total:
+                    type: string
+                counts:
+                    type: object
+                    additionalProperties:
+                        type: string
+                snapshot:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+            description: 件数为十进制文本。
+        PersonnelPageRow:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                docketId:
+                    type: string
+                tab:
+                    type: string
+                progress:
+                    type: string
+                waiting:
+                    type: string
+                situation:
+                    type: string
+                effectiveOn:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                employeeName:
+                    type: string
+                staffNo:
+                    type: string
+                storeName:
+                    type: string
+                positionName:
+                    type: string
+                relationName:
+                    type: string
+                filledBy:
+                    type: string
+                owner:
+                    type: string
+                moveType:
+                    type: string
+                content:
+                    type: string
+                exitReason:
+                    type: string
+                handover:
+                    type: string
+                otherStoreName:
+                    type: string
+                otherPositionName:
+                    type: string
+                generation:
+                    type: string
+                executionVersion:
+                    type: string
+                docketVersion:
+                    type: string
+                revisionId:
+                    type: string
+                draftTarget:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+            description: 只返回有权的字段，按单据类型选列。
         PersonnelPayrollQuery:
             type: object
             properties:
@@ -11541,6 +11755,38 @@ components:
                     type: boolean
                 handled:
                     type: boolean
+                employeeName:
+                    type: string
+                staffNo:
+                    type: string
+                storeName:
+                    type: string
+                positionName:
+                    type: string
+                content:
+                    type: string
+                submitter:
+                    type: string
+                submittedAt:
+                    type: string
+                requiredAction:
+                    type: string
+                progress:
+                    type: string
+                waiting:
+                    type: string
+                handledAt:
+                    type: string
+                decision:
+                    type: string
+                opinion:
+                    type: string
+                blockedStep:
+                    type: string
+                blockedSince:
+                    type: string
+                situation:
+                    type: string
             description: 同一条原单最多一条当前记录，历史单独回读。
         WorkPreview:
             type: object
@@ -11699,6 +11945,8 @@ tags:
       description: 当前待办的变动对照。
     - name: PersonnelPageDraft
       description: 人事页面的待发起和待提交修订。
+    - name: PersonnelPages
+      description: 按选账、门店和办理授权读取页面，不接受客户端身份。
     - name: PersonnelPreparation
       description: 页面动作均走统一的身份、授权和人事安全日志。
     - name: PersonnelProfile

@@ -78,6 +78,7 @@ func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
 func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
+		admin.RegisterPersonnelPagesHTTPServer(s, svc)
 		admin.RegisterPersonnelMoveHTTPServer(s, svc)
 		// 变动对照仅在人员服务已启用时注册。
 		admin.RegisterPersonnelPageCompareHTTPServer(s, svc)

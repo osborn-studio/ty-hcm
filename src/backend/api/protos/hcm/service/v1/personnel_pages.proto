@@ -1,0 +1,69 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+
+// 按选账、门店和办理授权读取页面，不接受客户端身份。
+service PersonnelPages {
+  rpc ListPersonnelEntries(PersonnelPageQuery) returns (PersonnelPageReply);
+  rpc ListPersonnelMoves(PersonnelPageQuery) returns (PersonnelPageReply);
+  rpc ListPersonnelExits(PersonnelPageQuery) returns (PersonnelPageReply);
+}
+
+// 不支持姓名模糊检索。日期为闭区间，名单变化后从第一页重新查询。
+message PersonnelPageQuery {
+  string tab = 1; // 页签名称，默认全部
+  int32 page = 2; // 从一开始
+  int32 page_size = 3; // 默认二十，最多一百
+  string snapshot = 4; // 名单版本
+  string keyword = 5; // 完整姓名或工号
+  string company_key = 6; // 公司键
+  string store_id = 7; // 门店编号
+  string waiting = 8; // 当前等候角色
+  string move_type = 9; // 异动类型
+  string from = 10; // 起日
+  string to = 11; // 止日
+}
+
+// 只返回有权的字段，按单据类型选列。
+message PersonnelPageRow {
+  string case_id = 1; // 原单编号
+  string revision_no = 2; // 当前修订号
+  string version = 3; // 办理版本
+  string docket_id = 4; // 登记编号
+  string tab = 5; // 对应页签
+  string progress = 6; // 当前办理进度
+  string waiting = 7; // 当前等候人
+  string situation = 8; // 当前情况
+  string effective_on = 9; // 入职、生效或最后工作日
+  repeated string actions = 10; // 允许进入的操作
+  optional string employee_name = 11; // 按资料权限
+  optional string staff_no = 12; // 工号，保留前导零
+  optional string store_name = 13; // 可见门店
+  optional string position_name = 14; // 可见岗位
+  optional string relation_name = 15; // 用工类型
+  optional string filled_by = 16; // 填写人及本人确认
+  optional string owner = 17; // 经办人
+  optional string move_type = 18; // 异动分类
+  optional string content = 19; // 授权范围内的变化
+  optional string exit_reason = 20; // 离职原因分类
+  optional string handover = 21; // 完成交接数与事项数
+  optional string other_store_name = 22; // 获权的另一门店
+  optional string other_position_name = 23; // 获权的另一岗位
+  string generation = 24; // 待办代次
+  string execution_version = 25; // 执行版本
+  string docket_version = 26; // 登记版本
+  string revision_id = 27; // 实际修订编号
+  optional PersonnelDraftRequest draft_target = 28; // 待发起原经办人的继续填写与删除定位
+}
+
+// 件数为十进制文本。
+message PersonnelPageReply {
+  repeated PersonnelPageRow items = 1; // 授权结果
+  string total = 2; // 选中页签件数
+  map<string,string> counts = 3; // 所有页签件数
+  string snapshot = 4; // 翻页原样传回
+  int32 page = 5; // 当前页
+  int32 page_size = 6; // 每页条数
+}

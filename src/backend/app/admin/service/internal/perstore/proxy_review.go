@@ -41,7 +41,15 @@ func lastProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis
 	if err != nil {
 		return proxyBasis{}, err
 	}
-	// 按写入时序列化格式复算，隔离数据库的 JSON 排版差异。
+	v, err := readProxyBasis(row, d)
+	if err != nil {
+		return proxyBasis{}, err
+	}
+	return v.continued(ctx, tx, d)
+}
+
+// readProxyBasis 按写入时序列化格式复算，隔离数据库的 JSON 排版差异。
+func readProxyBasis(row *ent.HcmPerEvidence, d *ent.HcmPerDocket) (proxyBasis, error) {
 	var v proxyBasis
 	if json.Unmarshal(row.Basis, &v) != nil || v.Edition != row.Edition || v.Edition <= 0 || v.Record.Subject != d.SubjectKey {
 		return proxyBasis{}, flow.ErrConflict
@@ -50,7 +58,7 @@ func lastProxy(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket) (proxyBasis
 	if err != nil || digest(raw) != row.Digest {
 		return proxyBasis{}, flow.ErrConflict
 	}
-	return v.continued(ctx, tx, d)
+	return v, nil
 }
 
 // ProxyStatus 供获权的待办和办理步骤取本次确认，缺证据与资料版变化都须重核。

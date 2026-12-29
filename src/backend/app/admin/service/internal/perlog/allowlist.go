@@ -7,6 +7,9 @@ package perlog
 var allowedActions = map[string]struct{}{
 	// 审批详情不记录单据和变动内容。
 	"ReadPersonnelPageCompare": {},
+	"ListPersonnelEntries":     {},
+	"ListPersonnelMoves":       {},
+	"ListPersonnelExits":       {},
 	// 误开专号的办理入口。
 	"HandleEntryOwnership": {},
 	// 固定动作覆盖导入、导出、审批、清理及未细分的人事后台任务。

@@ -9,6 +9,11 @@ import (
 
 // personnelEntryV1 仅接受完整规范路径与唯一版本声明。
 func personnelEntryV1(ctx context.Context) bool {
+	return personnelVersion(ctx, "1")
+}
+
+// personnelVersion 缺省、重复或非规范路径均不升级。
+func personnelVersion(ctx context.Context, version string) bool {
 	r, ok := khttp.RequestFromServerContext(ctx)
 	if !ok || r.Method != http.MethodGet || r.URL.RawQuery != "" {
 		return false
@@ -17,7 +22,7 @@ func personnelEntryV1(ctx context.Context) bool {
 	switch r.URL.EscapedPath() {
 	case "/admin/v1/routes", "/admin/v1/enterprise-personnel/capabilities":
 		values := r.Header.Values("X-Hcm-Personnel-Entry")
-		return len(values) == 1 && values[0] == "1"
+		return len(values) == 1 && values[0] == version
 	}
 	return false
 }

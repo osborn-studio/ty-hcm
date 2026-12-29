@@ -10,24 +10,19 @@ import (
 // PersonnelApprovalDesk 先按有效资格投影，再计数、分页和核对快照。
 func (w Workflow) PersonnelApprovalDesk(ctx context.Context, q *api.DeskQuery) (*api.WorkDesk, error) {
 	out := &api.WorkDesk{}
+	if q == nil || !(pageFilter{q.Keyword, q.StoreId, q.From, q.To}).valid() || len(q.Matter) > 120 {
+		return nil, ErrInvalid
+	}
 	err := w.run(ctx, false, false, func(x *workSession) error {
-		all, err := x.approvalTickets(0)
-		if err != nil {
-			return err
-		}
 		out.BookId, out.Zone = fmt.Sprint(x.Actor.BookID), x.team.Book.TimeZone
-		for _, t := range all {
-			if item := t.approvalItem(); item != nil {
-				w.legacyActions(t, item)
-				addWork(out, q.Tab, item)
-			}
-		}
-		// 将独立核对案纳入本页快照及计数。
-		if err = x.oldStaffDesk(out, q.Tab); err != nil {
+		if err := x.deskPages(w, q, out); err != nil {
 			return err
 		}
-		// 同一页签收到旧响应必须重新定位。
-		out.Snapshot = orgDigest("entry", x.Actor.UserID, x.Actor.BookID, x.Guard, q.Tab, out)
+		// 版本包括筛选条件、授权后的计数和实际结果，不带原始姓名。
+		out.Snapshot = orgDigest("entry", x.Actor.UserID, x.Actor.BookID, x.Guard, q.Tab, q.Keyword, q.Matter, q.StoreId, q.From, q.To, out)
+		if (q.Page > 1 || q.Snapshot != "") && q.Snapshot != out.Snapshot {
+			return ErrPageChanged
+		}
 		return workPage(out, q)
 	})
 	return out, err
@@ -100,14 +95,7 @@ func (t *approvalTicket) decorateApproval(out *api.WorkItem) {
 		t.executionOptions(out)
 	}
 	for _, r := range t.tasks {
-		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || valueOf(r.AssigneeBindingID) != t.me.BindingID {
-			continue
-		}
-		// 同一成员重新绑定不继承已办资格。
-		if r.State == "APPROVED" && t.permit(t.me, r.NodeCode, r.NodeCode, "PENDING") {
-			out.Handled = true
-		}
-		if r.State == "RETURNED" && t.permit(t.me, "return", r.NodeCode, "PENDING") {
+		if t.maySeeDecision(r) {
 			out.Handled = true
 		}
 	}
