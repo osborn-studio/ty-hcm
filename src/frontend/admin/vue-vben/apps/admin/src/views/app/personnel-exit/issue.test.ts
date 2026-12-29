@@ -112,3 +112,36 @@ it('禁止缺授权、缺版本或错用工作版本', () => {
     expectedVersion: '04',
   });
 });
+
+// 服务端提供的无止日锁期不能被其他有效日期覆盖。
+it('采用当日详情中的最近变动和锁期，永久锁定时任何末日都无效', () => {
+  const options = { latestChange: '2026-12-12', lockedThrough: '2026-12-16' };
+  const work = { ...employee, exitOptions: options };
+  expect(dateProblem(work, '2026-12-11')).toBe('beforeChange');
+  expect(dateProblem(work, '2026-12-16')).toBe('locked');
+  expect(dateProblem(work, '2026-12-17')).toBeUndefined();
+  const exitOptions = { ...options, permanentlyLocked: true };
+  expect(issueProblem({ ...employee, exitOptions }, draft)).toBe(
+    'permanentLock',
+  );
+});
+
+// 旧稿或重新校验后候选可能变化。
+it('只能保存当前列表中具有姓名的交接人', () => {
+  const transfer = {
+    title: '钥匙',
+    note: '待交',
+    completed: false,
+    owner: '001',
+  };
+  const data = { ...draft, handovers: [transfer] };
+  const owners = [{ name: '合成同事', owner: '001' }];
+  expect(
+    issueProblem({ ...employee, exitOptions: { owners } }, data),
+  ).toBeUndefined();
+  expect(issueProblem({ ...employee, exitOptions: {} }, data)).toBe(
+    'missingItem',
+  );
+  const exitOptions = { owners: [{ owner: '001' }] };
+  expect(issueProblem({ ...employee, exitOptions }, data)).toBe('missingItem');
+});

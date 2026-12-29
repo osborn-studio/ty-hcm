@@ -32,7 +32,7 @@ import {
 import { copyDraft, sameDraft } from './draft';
 import { employeeLabel, latestEmployee, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
-import { draftBody, issueProblem, reasons } from './issue';
+import { dateProblem, draftBody, issueProblem, reasons } from './issue';
 import { t } from './presentation';
 import { draftWorkflow } from './workflow';
 
@@ -99,7 +99,13 @@ const [Form, form] = useVbenForm({
       label: t('effectiveOn'),
       rules: 'required',
       defaultValue: data.value.lastDay || undefined,
-      componentProps: { valueFormat: 'YYYY-MM-DD' },
+      componentProps: {
+        valueFormat: 'YYYY-MM-DD',
+        // 只取日历所示业务日期，不按电脑时区平移。
+        disabledDate: (day: { format: (pattern: string) => string }) =>
+          !!employee.value &&
+          !!dateProblem(employee.value, day.format('YYYY-MM-DD')),
+      },
       description: t('dateTip'),
     },
     {
@@ -329,6 +335,13 @@ async function close() {
             <dd>{{ field.value }}</dd>
           </div>
         </dl>
+        <p
+          v-if="employee?.exitOptions?.permanentlyLocked"
+          role="alert"
+          class="text-destructive"
+        >
+          {{ t('permanentLock') }}
+        </p>
         <Assignments v-if="employee" :employee="employee" :day="data.lastDay" />
       </a-card>
       <Checklist
