@@ -118,6 +118,10 @@ func (f *rosterFacts) dayValues(w *per.DailyWork, j *ent.HcmPerEmployment, day s
 				return roles.ErrConflict
 			}
 			w.Fields["status"] = v.ValueKey
+			// 计划上界不改变试用状态。
+			if v.PlannedUntil != nil {
+				w.Fields["probationEnd"] = v.PlannedUntil.AddDate(0, 0, -1).Format(time.DateOnly)
+			}
 		}
 	}
 	return rosterDependency(w.Fields["status"] != "")

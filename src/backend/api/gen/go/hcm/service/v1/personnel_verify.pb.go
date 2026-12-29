@@ -525,10 +525,12 @@ func (x *EntryProxyUploadReply) GetAssetEdition() int64 {
 
 // 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
 type EntryMaterialViewRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	AssetId       string                 `protobuf:"bytes,2,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
-	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	CaseId  string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	AssetId string                 `protobuf:"bytes,2,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Edition string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`
+	// 日名册原件查阅按原行及当前职责重新定位。
+	Daily         *DailyRosterRequest `protobuf:"bytes,4,opt,name=daily,proto3" json:"daily,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -582,6 +584,13 @@ func (x *EntryMaterialViewRequest) GetEdition() string {
 		return x.Edition
 	}
 	return ""
+}
+
+func (x *EntryMaterialViewRequest) GetDaily() *DailyRosterRequest {
+	if x != nil {
+		return x.Daily
+	}
+	return nil
 }
 
 // 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
@@ -655,11 +664,13 @@ func (x *EntryMaterialBody) GetReadKey() string {
 
 // 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
 type EntryMaterialViewAck struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	AssetId       string                 `protobuf:"bytes,2,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
-	Edition       string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`
-	ReadKey       string                 `protobuf:"bytes,4,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	CaseId  string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	AssetId string                 `protobuf:"bytes,2,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	Edition string                 `protobuf:"bytes,3,opt,name=edition,proto3" json:"edition,omitempty"`
+	ReadKey string                 `protobuf:"bytes,4,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`
+	// 日名册原件查阅按原行及当前职责重新定位。
+	Daily         *DailyRosterRequest `protobuf:"bytes,5,opt,name=daily,proto3" json:"daily,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -720,6 +731,13 @@ func (x *EntryMaterialViewAck) GetReadKey() string {
 		return x.ReadKey
 	}
 	return ""
+}
+
+func (x *EntryMaterialViewAck) GetDaily() *DailyRosterRequest {
+	if x != nil {
+		return x.Daily
+	}
+	return nil
 }
 
 // 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
@@ -1704,7 +1722,7 @@ var File_hcm_service_v1_personnel_verify_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
-	"%hcm/service/v1/personnel_verify.proto\x12\x0ehcm.service.v1\x1a#hcm/service/v1/personnel_page.proto\x1a\x1dhcm/service/v1/platform.proto\"\x86\x01\n" +
+	"%hcm/service/v1/personnel_verify.proto\x12\x0ehcm.service.v1\x1a*hcm/service/v1/personnel_daily_query.proto\x1a#hcm/service/v1/personnel_page.proto\x1a\x1dhcm/service/v1/platform.proto\"\x86\x01\n" +
 	"\x11EntryVerifyTarget\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
@@ -1760,22 +1778,24 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\breceived\x18\x03 \x01(\x05R\breceived\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x19\n" +
 	"\basset_id\x18\x05 \x01(\x03R\aassetId\x12#\n" +
-	"\rasset_edition\x18\x06 \x01(\x03R\fassetEdition\"h\n" +
+	"\rasset_edition\x18\x06 \x01(\x03R\fassetEdition\"\xa2\x01\n" +
 	"\x18EntryMaterialViewRequest\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x19\n" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x18\n" +
-	"\aedition\x18\x03 \x01(\tR\aedition\"\x85\x01\n" +
+	"\aedition\x18\x03 \x01(\tR\aedition\x128\n" +
+	"\x05daily\x18\x04 \x01(\v2\".hcm.service.v1.DailyRosterRequestR\x05daily\"\x85\x01\n" +
 	"\x11EntryMaterialBody\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x02 \x01(\tR\tmediaType\x12\x1c\n" +
 	"\textension\x18\x03 \x01(\tR\textension\x12\x19\n" +
-	"\bread_key\x18\x04 \x01(\tR\areadKey\"\x7f\n" +
+	"\bread_key\x18\x04 \x01(\tR\areadKey\"\xb9\x01\n" +
 	"\x14EntryMaterialViewAck\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x19\n" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x18\n" +
 	"\aedition\x18\x03 \x01(\tR\aedition\x12\x19\n" +
-	"\bread_key\x18\x04 \x01(\tR\areadKey\"\x88\x03\n" +
+	"\bread_key\x18\x04 \x01(\tR\areadKey\x128\n" +
+	"\x05daily\x18\x05 \x01(\v2\".hcm.service.v1.DailyRosterRequestR\x05daily\"\x88\x03\n" +
 	"\x16EntryItemVerifyRequest\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x1d\n" +
 	"\n" +
@@ -1957,7 +1977,8 @@ var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	nil,                                 // 28: hcm.service.v1.EntryVerificationView.NamesEntry
 	nil,                                 // 29: hcm.service.v1.EntryVerificationView.ReasonsEntry
 	nil,                                 // 30: hcm.service.v1.EntryVerificationView.ClearedEntry
-	(*EntryPageRecord)(nil),             // 31: hcm.service.v1.EntryPageRecord
+	(*DailyRosterRequest)(nil),          // 31: hcm.service.v1.DailyRosterRequest
+	(*EntryPageRecord)(nil),             // 32: hcm.service.v1.EntryPageRecord
 }
 var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.EntryProxySwitchRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
@@ -1966,29 +1987,31 @@ var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	20, // 3: hcm.service.v1.EntryProxySaveRequest.values:type_name -> hcm.service.v1.EntryProxySaveRequest.ValuesEntry
 	21, // 4: hcm.service.v1.EntryProxySaveRequest.checked:type_name -> hcm.service.v1.EntryProxySaveRequest.CheckedEntry
 	0,  // 5: hcm.service.v1.EntryProxyUploadRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	0,  // 6: hcm.service.v1.EntryItemVerifyRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	0,  // 7: hcm.service.v1.EntryDisputeResolveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	0,  // 8: hcm.service.v1.EntryWitnessRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	22, // 9: hcm.service.v1.EntryWitnessRequest.items:type_name -> hcm.service.v1.EntryWitnessRequest.ItemsEntry
-	23, // 10: hcm.service.v1.EntryWitnessRequest.acknowledged:type_name -> hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
-	0,  // 11: hcm.service.v1.EntryVerificationView.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	15, // 12: hcm.service.v1.EntryVerificationView.items:type_name -> hcm.service.v1.EntryVerifyItemView
-	14, // 13: hcm.service.v1.EntryVerificationView.originals:type_name -> hcm.service.v1.EntryOriginalRef
-	24, // 14: hcm.service.v1.EntryVerificationView.values:type_name -> hcm.service.v1.EntryVerificationView.ValuesEntry
-	25, // 15: hcm.service.v1.EntryVerificationView.checked:type_name -> hcm.service.v1.EntryVerificationView.CheckedEntry
-	26, // 16: hcm.service.v1.EntryVerificationView.recognized_values:type_name -> hcm.service.v1.EntryVerificationView.RecognizedValuesEntry
-	27, // 17: hcm.service.v1.EntryVerificationView.arrangement:type_name -> hcm.service.v1.EntryVerificationView.ArrangementEntry
-	28, // 18: hcm.service.v1.EntryVerificationView.names:type_name -> hcm.service.v1.EntryVerificationView.NamesEntry
-	31, // 19: hcm.service.v1.EntryVerificationView.records:type_name -> hcm.service.v1.EntryPageRecord
-	29, // 20: hcm.service.v1.EntryVerificationView.reasons:type_name -> hcm.service.v1.EntryVerificationView.ReasonsEntry
-	30, // 21: hcm.service.v1.EntryVerificationView.cleared:type_name -> hcm.service.v1.EntryVerificationView.ClearedEntry
-	0,  // 22: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	11, // 23: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	31, // 6: hcm.service.v1.EntryMaterialViewRequest.daily:type_name -> hcm.service.v1.DailyRosterRequest
+	31, // 7: hcm.service.v1.EntryMaterialViewAck.daily:type_name -> hcm.service.v1.DailyRosterRequest
+	0,  // 8: hcm.service.v1.EntryItemVerifyRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	0,  // 9: hcm.service.v1.EntryDisputeResolveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	0,  // 10: hcm.service.v1.EntryWitnessRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	22, // 11: hcm.service.v1.EntryWitnessRequest.items:type_name -> hcm.service.v1.EntryWitnessRequest.ItemsEntry
+	23, // 12: hcm.service.v1.EntryWitnessRequest.acknowledged:type_name -> hcm.service.v1.EntryWitnessRequest.AcknowledgedEntry
+	0,  // 13: hcm.service.v1.EntryVerificationView.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	15, // 14: hcm.service.v1.EntryVerificationView.items:type_name -> hcm.service.v1.EntryVerifyItemView
+	14, // 15: hcm.service.v1.EntryVerificationView.originals:type_name -> hcm.service.v1.EntryOriginalRef
+	24, // 16: hcm.service.v1.EntryVerificationView.values:type_name -> hcm.service.v1.EntryVerificationView.ValuesEntry
+	25, // 17: hcm.service.v1.EntryVerificationView.checked:type_name -> hcm.service.v1.EntryVerificationView.CheckedEntry
+	26, // 18: hcm.service.v1.EntryVerificationView.recognized_values:type_name -> hcm.service.v1.EntryVerificationView.RecognizedValuesEntry
+	27, // 19: hcm.service.v1.EntryVerificationView.arrangement:type_name -> hcm.service.v1.EntryVerificationView.ArrangementEntry
+	28, // 20: hcm.service.v1.EntryVerificationView.names:type_name -> hcm.service.v1.EntryVerificationView.NamesEntry
+	32, // 21: hcm.service.v1.EntryVerificationView.records:type_name -> hcm.service.v1.EntryPageRecord
+	29, // 22: hcm.service.v1.EntryVerificationView.reasons:type_name -> hcm.service.v1.EntryVerificationView.ReasonsEntry
+	30, // 23: hcm.service.v1.EntryVerificationView.cleared:type_name -> hcm.service.v1.EntryVerificationView.ClearedEntry
+	0,  // 24: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	11, // 25: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
+	26, // [26:26] is the sub-list for method output_type
+	26, // [26:26] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_verify_proto_init() }
@@ -1996,6 +2019,7 @@ func file_hcm_service_v1_personnel_verify_proto_init() {
 	if File_hcm_service_v1_personnel_verify_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_daily_query_proto_init()
 	file_hcm_service_v1_personnel_page_proto_init()
 	file_hcm_service_v1_platform_proto_init()
 	file_hcm_service_v1_personnel_verify_proto_msgTypes[9].OneofWrappers = []any{}
