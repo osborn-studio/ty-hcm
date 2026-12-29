@@ -11,7 +11,6 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
-	"time"
 )
 
 // pageFacts 同原单的办理快照和修订事实相互隔离。
@@ -72,7 +71,7 @@ func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
 
 // pageReviews 只取当代同名原件，已核不同人不再阻挡。
 func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error {
-	rows, err := x.Tx.HcmPerReview.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.RevisionIDIn(ids...), r.KindIn("NAME", "FIELD"), r.StateNEQ("INVALID")).Modify(x.joinCandidateStores).HcmPerReviewQuery.All(x.ctx)
+	rows, err := x.Tx.HcmPerReview.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.RevisionIDIn(ids...), r.KindIn("NAME", "FIELD"), r.StateNEQ("INVALID")).Modify(x.joinCandidateStores).All(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -130,8 +129,7 @@ func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
 	for _, v := range cuts {
 		p := jobs[v.RevisionID]
 		if p != nil && (p.doc.Stage == "APPROVED" || v.State == "CONFIRMED") {
-			p.cut = v
-			p.row.EffectiveOn = v.LastDay.Format(time.DateOnly)
+			p.usePageCut(v)
 		}
 	}
 	return x.pageFollowups(ids, jobs)
