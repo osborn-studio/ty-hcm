@@ -1,14 +1,14 @@
 <script setup lang="ts">
-// 新版花名册保留列表和滚动位置，办理、详情和导出独立打开。
-import type { VbenFormSchema } from '#/adapter/form';
-import type { PaginationQuery } from '#/api';
-
 import type {
   DailyForm,
   DailyQuery,
   DailyResult,
   DailyRow,
 } from './roster-daily';
+
+// 新版花名册保留列表和滚动位置，办理、详情和导出独立打开。
+import type { VbenFormSchema } from '#/adapter/form';
+import type { PaginationQuery } from '#/api';
 
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -46,7 +46,7 @@ import {
 } from './shared';
 
 // 业务文案与字段值分开，技术枚举永不直接上屏。
-const t = (key: string) => $t('personnelRoster.' + key);
+const t = (key: string) => $t(`personnelRoster.${key}`);
 const tab = ref('ACTIVE'); // 已选页签
 const tabs = dailyTabs.map((key) => ({ key, label: t(key) })); // 页签名称
 const filters = shallowRef<DailyForm>({}); // 上一次提交的查询条件
@@ -62,7 +62,7 @@ const router = useRouter();
 const session = dailySession();
 const expiry = rosterExpiry(clear); // 授权截止提醒
 const { roster } = usePersonnel(clear);
-const options = ref<Record<string, { value: string; label: string }[]>>({}); // 后端提供的获权筛选项
+const options = ref<Record<string, { label: string; value: string }[]>>({}); // 后端提供的获权筛选项
 const allowed = ref<string[]>([]); // 本次允许导出的字段
 // 旧分页请求不得覆盖最新名单。
 const latest = latestList<{ items: DailyRow[]; total: number }>();
@@ -156,7 +156,7 @@ function columns(rows: DailyRow[]) {
     title: t(field === 'date' && tab.value === 'PENDING' ? 'expected' : field),
     minWidth: width(field),
     slots: {
-      default: ['name', 'status', 'progress', 'actions'].includes(field)
+      default: ['actions', 'name', 'progress', 'status'].includes(field)
         ? field
         : 'text',
     },
@@ -226,7 +226,7 @@ function rejectPage(error: unknown) {
   failure.value =
     personnelFailure(error) === 409
       ? t('changed')
-      : t('failed') + ' ' + t('failedHelp');
+      : `${t('failed')} ${t('failedHelp')}`;
   total.value = 0;
   query.value = {};
   actions.value = [];
@@ -247,16 +247,19 @@ function open(row: DailyRow, action: string) {
     :tabs="tabs"
     @update:active="search(filters, $event)"
   >
-    <template #query
-      ><PersonnelQuery ref="form" :schema="schema" @search="search"
-    /></template>
+    <template #query>
+      <PersonnelQuery ref="form" :schema="schema" @search="search" />
+    </template>
     <Grid :table-title="t('title')">
       <template #table-title>
         <div class="pl-1 text-base">
           {{ t('title') }}
-          <span v-if="query.snapshot" class="text-muted-foreground ml-2 text-sm"
-            >{{ t(tab) }} {{ $t('personnelRoster.people', { total }) }}</span
+          <span
+            v-if="query.snapshot"
+            class="text-muted-foreground ml-2 text-sm"
           >
+            {{ t(tab) }} {{ $t('personnelRoster.people', { total }) }}
+          </span>
         </div>
       </template>
       <!-- 只能由后台动作打开办理入口。 -->
@@ -266,35 +269,40 @@ function open(row: DailyRow, action: string) {
             v-if="actions.includes('entry')"
             type="primary"
             @click="router.push(rosterTarget('entry'))"
-            >{{ t('entry') }}</a-button
           >
+            {{ t('entry') }}
+          </a-button>
           <a-button
             v-if="actions.includes('enroll_submit')"
             @click="router.push(rosterTarget('enroll'))"
-            >{{ t('enroll') }}</a-button
           >
-          <a-button v-if="canExport" @click="exporter?.open()">{{
-            t('export')
-          }}</a-button>
+            {{ t('enroll') }}
+          </a-button>
+          <a-button v-if="canExport" @click="exporter?.open()">
+            {{ t('export') }}
+          </a-button>
         </a-space>
       </template>
-      <template #text="{ row, column }">{{
-        screenValue(row, column.field, $t('personnel.unset'))
-      }}</template>
+      <template #text="{ row, column }">
+        {{ screenValue(row, column.field, $t('personnel.unset')) }}
+      </template>
       <template #name="{ row }">
         <a-button
           v-if="visibleActions(row, tab).includes('detail')"
           class="px-0"
           type="link"
           @click="open(row, 'detail')"
-          >{{ row.fields?.name }}</a-button
         >
+          {{ row.fields?.name }}
+        </a-button>
         <template v-else>{{ row.fields?.name }}</template>
-        <a-tag v-for="(store, i) in row.supportNames" :key="i" color="purple">{{
-          $t('personnelRoster.support', {
-            store: store || $t('personnel.unset'),
-          })
-        }}</a-tag>
+        <a-tag v-for="(store, i) in row.supportNames" :key="i" color="purple">
+          {{
+            $t('personnelRoster.support', {
+              store: store || $t('personnel.unset'),
+            })
+          }}
+        </a-tag>
         <a-tag v-if="row.multiple" color="cyan">{{ t('multiple') }}</a-tag>
         <a-tag v-if="row.reentering" color="blue">{{ t('reentering') }}</a-tag>
       </template>
@@ -303,8 +311,9 @@ function open(row: DailyRow, action: string) {
         <a-tag
           v-if="['LEAVING', '待离职'].includes(row.fields?.status)"
           color="red"
-          >{{ $t('personnel.progress_LEAVING') }}</a-tag
         >
+          {{ $t('personnel.progress_LEAVING') }}
+        </a-tag>
         <PersonnelTag
           v-else
           group="status"
@@ -315,8 +324,9 @@ function open(row: DailyRow, action: string) {
         <a-tag
           v-if="['STAFF_CHECK', 'RESCHEDULE_BLOCKED'].includes(row.progress)"
           color="red"
-          >{{ t(progressKey(row.progress)) }}</a-tag
         >
+          {{ t(progressKey(row.progress)) }}
+        </a-tag>
         <PersonnelTag v-else :value="progressKey(row.progress)" />
       </template>
       <template #actions="{ row }">
@@ -326,20 +336,21 @@ function open(row: DailyRow, action: string) {
           class="px-1"
           type="link"
           @click="open(row, action)"
-          >{{ t(action) }}</a-button
         >
+          {{ t(action) }}
+        </a-button>
       </template>
       <!-- 空白与错误有各自的恢复操作。 -->
       <template #empty>
         <PersonnelState
           :state="failure ? 'failed' : 'empty'"
           :message="failure"
-          :empty-text="t('empty') + ' ' + t('emptyHelp')"
+          :empty-text="`${t('empty')} ${t('emptyHelp')}`"
           @retry="search(filters)"
         />
-        <a-button v-if="!failure" @click="reset">{{
-          $t('personnel.reset')
-        }}</a-button>
+        <a-button v-if="!failure" @click="reset">
+          {{ $t('personnel.reset') }}
+        </a-button>
       </template>
     </Grid>
     <template #overlays>

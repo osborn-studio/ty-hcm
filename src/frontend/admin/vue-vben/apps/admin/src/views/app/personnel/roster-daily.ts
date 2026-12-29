@@ -113,10 +113,10 @@ export function screenValue(row: DailyRow, field: string, unset: string) {
     [
       'company',
       'department',
-      'store',
+      'payGroup',
       'position',
       'relation',
-      'payGroup',
+      'store',
     ].includes(field)
   )
     return row.names?.[field] || unset;
@@ -237,8 +237,8 @@ export function rosterExpiry(clear: () => void) {
     stop();
     const ends = rows
       .map((item) => Date.parse(item.until ?? ''))
-      .filter(Number.isFinite);
-    if (ends.length) wait(Math.min(...ends));
+      .filter((end) => Number.isFinite(end));
+    if (ends.length > 0) wait(Math.min(...ends));
   }
   return { arm, stop };
 }

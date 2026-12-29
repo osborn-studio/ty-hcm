@@ -5,12 +5,12 @@ import type { documentStatus } from './model';
 import { $t } from '@vben/locales';
 
 defineProps<{
-  state: NonNullable<ReturnType<typeof documentStatus>>; // 仅当前授权的状态
   bank?: boolean; // 工资卡与证件分开处理
   complete: boolean; // 可提交对应资料申请
+  state: NonNullable<ReturnType<typeof documentStatus>>; // 仅当前授权的状态
 }>();
 defineEmits<{ open: [] }>();
-const t = (key: string) => $t('personnelDetail.' + key); // 状态文案
+const t = (key: string) => $t(`personnelDetail.${key}`); // 状态文案
 </script>
 
 <template>
@@ -19,12 +19,12 @@ const t = (key: string) => $t('personnelDetail.' + key); // 状态文案
       {{ t(bank ? 'bankNumber' : 'identityNumber') }}
     </dt>
     <dd class="m-0 px-3 py-2">
-      <template v-if="state.label === 'clearDate'">{{
-        $t('personnelDetail.clearDate', { day: state.day })
-      }}</template>
-      <template v-else-if="state.label === 'cleared'"
-        >{{ t('cleared') }} · {{ state.day }}</template
-      >
+      <template v-if="state.label === 'clearDate'">
+        {{ $t('personnelDetail.clearDate', { day: state.day }) }}
+      </template>
+      <template v-else-if="state.label === 'cleared'">
+        {{ t('cleared') }} · {{ state.day }}
+      </template>
       <template v-else>
         {{ t(state.label) }}
         <a-button
@@ -32,8 +32,9 @@ const t = (key: string) => $t('personnelDetail.' + key); // 状态文案
           type="link"
           size="small"
           @click="$emit('open')"
-          >{{ t('complete') }}</a-button
         >
+          {{ t('complete') }}
+        </a-button>
       </template>
     </dd>
   </div>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { DailyRow } from '../roster-daily';
+
 // 备注编辑独立于资料区，失败保留输入，清空和冲突需另行确认。
 import type { PersonnelGroups } from '#/api';
-
-import type { DailyRow } from '../roster-daily';
 
 import { computed, ref, shallowRef } from 'vue';
 
@@ -22,13 +22,13 @@ import { noteEditor, noteResult } from './note';
 
 type Save = Parameters<PersonnelGroups['roster']['SavePersonnelNote']>[0];
 const props = defineProps<{
-  row: DailyRow; // 本公司当前版本
   daily?: Save['daily']; // 服务端核准的保存定位
   read: () => Promise<DailyRow>; // 原公司最新资料
+  row: DailyRow; // 本公司当前版本
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { roster } = usePersonnel();
-const t = (key: string) => $t('personnelDetail.' + key); // 备注词典
+const t = (key: string) => $t(`personnelDetail.${key}`); // 备注词典
 const editing = ref(false); // 编辑模式
 const busy = ref(false); // 保存与回查共用锁
 const stale = ref(false); // 原名册也已变动时提示重新选择
@@ -120,9 +120,9 @@ async function save(confirm = false) {
   <section>
     <div class="mb-3 flex items-center justify-between">
       <h3 class="text-base font-semibold">{{ t('note') }}</h3>
-      <a-button v-if="!editing && daily" type="link" @click="editing = true">{{
-        t('edit')
-      }}</a-button>
+      <a-button v-if="!editing && daily" type="link" @click="editing = true">
+        {{ t('edit') }}
+      </a-button>
     </div>
     <p
       v-if="!editing"
@@ -139,9 +139,9 @@ async function save(confirm = false) {
       />
       <a-space class="mt-3">
         <a-button @click="cancel">{{ t('latest') }}</a-button>
-        <a-button type="primary" @click="editor.keepDraft()">{{
-          t('keep')
-        }}</a-button>
+        <a-button type="primary" @click="editor.keepDraft()">
+          {{ t('keep') }}
+        </a-button>
       </a-space>
     </template>
     <template v-else>
@@ -155,23 +155,24 @@ async function save(confirm = false) {
         :disabled="busy || unknown || conflict"
       />
       <div class="mt-2 flex items-center justify-between">
-        <span :class="{ 'text-destructive': editor.length > 500 }"
-          >{{ editor.length }} / 500
-          {{ editor.length > 500 ? t('limit') : '' }}</span
-        >
-        <a-button v-if="stale" @click="emit('refresh')">{{
-          $t('personnel.search')
-        }}</a-button>
+        <span :class="{ 'text-destructive': editor.length > 500 }">
+          {{ editor.length }} / 500
+          {{ editor.length > 500 ? t('limit') : '' }}
+        </span>
+        <a-button v-if="stale" @click="emit('refresh')">
+          {{ $t('personnel.search') }}
+        </a-button>
         <a-button
           v-else-if="unknown || conflict"
           :loading="busy"
           @click="save()"
-          >{{ t('check') }}</a-button
         >
+          {{ t('check') }}
+        </a-button>
         <a-space v-else>
-          <a-button :disabled="busy" @click="cancel">{{
-            t('cancel')
-          }}</a-button>
+          <a-button :disabled="busy" @click="cancel">
+            {{ t('cancel') }}
+          </a-button>
           <a-popconfirm
             v-if="!editor.draft"
             :title="t('clear')"
@@ -181,13 +182,9 @@ async function save(confirm = false) {
           >
             <a-button danger :disabled="disabled">{{ t('save') }}</a-button>
           </a-popconfirm>
-          <a-button
-            v-else
-            type="primary"
-            :disabled="disabled"
-            @click="save()"
-            >{{ t('save') }}</a-button
-          >
+          <a-button v-else type="primary" :disabled="disabled" @click="save()">
+            {{ t('save') }}
+          </a-button>
         </a-space>
       </div>
     </template>

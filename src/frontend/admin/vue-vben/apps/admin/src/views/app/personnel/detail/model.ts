@@ -21,7 +21,7 @@ const labels: Record<string, string> = {
 export function salaryText(amount: string) {
   const [integer = '', fraction] = amount.split('.');
   const grouped = integer.replaceAll(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return fraction === undefined ? grouped : grouped + '.' + fraction;
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
 // 明文与名称不同来源，只接收服务端允许的内容。
@@ -125,7 +125,7 @@ export function selectCompany(query: DailyQuery, key: string) {
 // 名单变动时禁止将相邻工作误作当前员工。
 export function selectedDetail(
   query: DailyQuery,
-  data: { snapshot?: string; reset?: boolean; items?: DailyRow[] },
+  data: { items?: DailyRow[]; reset?: boolean; snapshot?: string },
 ) {
   const row = data.items?.[0];
   if (
@@ -191,11 +191,11 @@ export function profileActions(row: DailyRow, today: boolean) {
 // 卡证日期按账套业务日原样显示，不在前端推算保留时长。
 export function documentStatus(row: DailyRow, group: 'bank' | 'identity') {
   const fields = row.fields ?? {};
-  const cleared = fields[group + '.clearedOn'];
+  const cleared = fields[`${group}.clearedOn`];
   if (cleared) return { label: 'cleared', day: cleared };
-  if (fields[group + '.missing'] === 'true')
+  if (fields[`${group}.missing`] === 'true')
     return { label: group === 'bank' ? 'missingCard' : 'missingId' };
-  const due = fields[group + '.dueOn'];
+  const due = fields[`${group}.dueOn`];
   if (due) return { label: 'clearDate', day: due };
 }
 
@@ -206,15 +206,23 @@ function unavailable(row: DailyRow, group?: string) {
   return Boolean(state && state.label !== 'clearDate');
 }
 
+// 证件和工资卡的原件类型。
+const photoKinds = new Set([
+  'BANK_CARD',
+  'ID_BACK',
+  'ID_BOTH',
+  'ID_FRONT',
+  'ID_INFO',
+]);
+
 // 仅允许详情返回的原件，读取和展示回执沿用相同名册条件与资产版本。
 export function photoRequests(row: DailyRow, query: DailyQuery) {
   const daily = query as NonNullable<DailyRow['noteTarget']>;
-  const allowed = ['ID_FRONT', 'ID_BACK', 'ID_BOTH', 'ID_INFO', 'BANK_CARD'];
   return (row.photoTargets ?? []).flatMap(
     ({ category, caseId, assetId, edition }) => {
       if (
         !category ||
-        !allowed.includes(category) ||
+        !photoKinds.has(category) ||
         !caseId ||
         !assetId ||
         !edition

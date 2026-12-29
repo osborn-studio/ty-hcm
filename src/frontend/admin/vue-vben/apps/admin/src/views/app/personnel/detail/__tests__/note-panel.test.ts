@@ -12,10 +12,10 @@ vi.mock('#/api', async () => ({
   ...(await import('../../../../../api/composables/personnel')),
   usePersonnel: () => ({ roster: { SavePersonnelNote: write } }),
 }));
-vi.mock('../../shared', async () => ({
-  PersonnelCompare: (await import('../../shared/personnel-compare.vue'))
-    .default,
-}));
+vi.mock('../../shared', async () => {
+  const compare = await import('../../shared/personnel-compare.vue');
+  return { PersonnelCompare: compare.default };
+});
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({
   notification: { error: notice, success: notice },
@@ -44,7 +44,7 @@ function mount(read: () => Promise<{ note: string; noteVersion: string }>) {
 // 操作精确到所选按钮，不依赖顺序。
 function click(host: HTMLElement, label: string) {
   const button = [...host.querySelectorAll('button')].find(
-    (item) => item.textContent === 'personnelDetail.' + label,
+    (item) => item.textContent === `personnelDetail.${label}`,
   );
   if (!button) throw new Error('未找到备注操作');
   button.click();

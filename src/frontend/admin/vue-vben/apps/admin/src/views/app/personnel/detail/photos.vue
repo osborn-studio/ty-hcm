@@ -12,7 +12,7 @@ const props = defineProps<{
   photos: ReturnType<typeof photoRequests>; // 原件授权和对应的名册定位
 }>();
 const { verify } = usePersonnel();
-const t = (key: string) => $t('personnelDetail.' + key); // 照片标题
+const t = (key: string) => $t(`personnelDetail.${key}`); // 照片标题
 
 // 同类原件共用标题，不预读照片内容。
 function group(bank: boolean) {
@@ -25,7 +25,7 @@ function group(bank: boolean) {
 <template>
   <template v-for="bank in [true, false]" :key="String(bank)">
     <div
-      v-if="group(bank).length"
+      v-if="group(bank).length > 0"
       class="border-border grid grid-cols-[36%_1fr] border-b border-r"
     >
       <dt class="bg-muted text-muted-foreground px-3 py-2">
