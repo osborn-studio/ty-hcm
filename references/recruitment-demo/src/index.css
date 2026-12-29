@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* 业务部门工作台：保证桌面端可读性，不再使用演示稿式 7–9px 小字。 */
+.business-portal [class*="text-[7px]"] { font-size: 11px !important; }
+.business-portal [class*="text-[8px]"] { font-size: 11px !important; }
+.business-portal [class*="text-[9px]"] { font-size: 12px !important; }
+.business-portal [class*="text-[10px]"] { font-size: 12px !important; }
+.business-portal [class*="text-[11px]"] { font-size: 13px !important; }
+.business-portal button,
+.business-portal input,
+.business-portal select,
+.business-portal textarea { line-height: 1.45; }
+@media (max-width: 1180px) {
+  .business-portal { padding: 14px !important; }
+}
+
+/* AI 面试记录页：直接在组件中使用标准网页字号，不再通过全局强制放大，避免按钮与表格拥挤。 */
+.interview-records-readable { font-size: 14px; line-height: 1.55; }
+.interview-records-readable table { font-size: 14px !important; }
+.interview-records-readable thead { font-size: 13px !important; }
+.interview-records-readable button,
+.interview-records-readable input,
+.interview-records-readable select,
+.interview-records-readable textarea { line-height: 1.45; }
+@media (max-width: 1180px) {
+  .interview-records-readable { font-size: 12px; }
+}
+
+/* AI 面试工作区统一使用浅色界面。 */
+.interview-theme-light { background: transparent; }
+
+/* Interview room fixed day theme: keep video surfaces focused while controls use light workspace surfaces. */
+.interview-room-light {
+  color-scheme: light;
+}
+.interview-room-light .bg-\[\#171b21\] {
+  background-color: #ffffff !important;
+}
+.interview-room-light .bg-\[\#11161d\] {
+  background-color: #ffffff !important;
+}
+.interview-room-light .bg-white\/5,
+.interview-room-light .bg-white\/7 {
+  background-color: #f8fafc !important;
+}
+.interview-room-light .bg-white\/10 {
+  background-color: #e2e8f0 !important;
+}
+.interview-room-light .bg-black\/10 {
+  background-color: #f1f5f9 !important;
+}
+.interview-room-light .border-white\/10 {
+  border-color: #e2e8f0 !important;
+}
+.interview-room-light .border-white\/5 {
+  border-color: #f1f5f9 !important;
+}
+.interview-room-light .room-panel-title {
+  color: #0f172a !important;
+}
+.interview-room-light .text-slate-200 { color: #334155 !important; }
+.interview-room-light .text-slate-300 { color: #475569 !important; }
+.interview-room-light .text-slate-400 { color: #64748b !important; }
+.interview-room-light .text-violet-100 { color: #5b21b6 !important; }
+.interview-room-light .text-violet-200 { color: #6d28d9 !important; }
+.interview-room-light .text-violet-300 { color: #7c3aed !important; }
+.interview-room-light .text-indigo-100 { color: #3730a3 !important; }
+.interview-room-light .text-emerald-100 { color: #065f46 !important; }
+.interview-room-light .text-emerald-200 { color: #047857 !important; }
+.interview-room-light .text-emerald-300 { color: #059669 !important; }
+.interview-room-light .text-amber-100 { color: #92400e !important; }
+.interview-room-light .text-amber-200 { color: #b45309 !important; }
+.interview-room-light .text-blue-200 { color: #1d4ed8 !important; }
+.interview-room-light .text-blue-300 { color: #2563eb !important; }
+.interview-room-light textarea,
+.interview-room-light input,
+.interview-room-light select {
+  color: #0f172a;
+}
+.interview-room-light select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+.interview-room-light .text-blue-100 { color: #1e40af !important; }
+.interview-room-light .text-indigo-200 { color: #4338ca !important; }
+.interview-room-light .text-indigo-300 { color: #4f46e5 !important; }
+.interview-room-light .text-rose-200 { color: #be123c !important; }
+.interview-room-light .text-rose-300 { color: #e11d48 !important; }
+
+/* 2026-08-20 UI system refresh: restrained blue SaaS palette + distinct AI semantics. */
+:root {
+  --saas-brand: #1677ff;
+  --saas-brand-strong: #0958d9;
+  --saas-brand-soft: #e6f4ff;
+  --saas-ai: #6d5dfc;
+  --saas-ai-soft: #f2f0ff;
+  --saas-bg: #f6f8fb;
+  --saas-text: #172b4d;
+  --saas-muted: #6b778c;
+  --saas-line: #e6eaf0;
+  --saas-success: #16a34a;
+  --saas-warning: #d97706;
+  --saas-danger: #dc2626;
+}
+
+.saas-app-shell { background: var(--saas-bg) !important; color: var(--saas-text); }
+.saas-app-shell button,
+.saas-app-shell select,
+.saas-app-shell input,
+.saas-app-shell textarea { transition: border-color .16s ease, background-color .16s ease, color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.saas-app-shell button:active:not(:disabled) { transform: translateY(1px); }
+.saas-app-shell :is(button,input,select,textarea):focus-visible { outline: 2px solid rgba(22,119,255,.28); outline-offset: 2px; }
+
+.ai-control-ribbon {
+  display: grid;
+  grid-template-columns: minmax(300px,1.35fr) minmax(240px,.75fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--saas-line);
+  border-radius: 18px;
+  background: linear-gradient(135deg,#fbfcff 0%,#fff 58%);
+}
+.ai-control-ribbon.is-auto {
+  border-color: #ddd8ff;
+  background: linear-gradient(135deg,#f6f3ff 0%,#fff 58%,#f0f7ff 100%);
+  box-shadow: 0 10px 28px rgba(109,93,252,.08);
+}
+.ai-control-main { display:flex; min-width:0; align-items:center; gap:12px; }
+.ai-control-icon { display:flex; height:38px; width:38px; flex:0 0 auto; align-items:center; justify-content:center; border-radius:12px; background:#eef4ff; color:var(--saas-brand); }
+.is-auto .ai-control-icon { background:#e9e5ff; color:var(--saas-ai); }
+.ai-control-state { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 8px; background:#f1f5f9; font-size:10px; font-weight:800; color:#64748b; }
+.ai-control-state.is-running { background:#ece9ff; color:#6554d9; }
+.ai-pulse-dot { height:6px; width:6px; border-radius:999px; background:#94a3b8; }
+.is-running .ai-pulse-dot { background:#7c3aed; box-shadow:0 0 0 4px rgba(124,58,237,.10); }
+.ai-flow-chip { border:1px solid #e7eaf0; border-radius:8px; background:rgba(255,255,255,.78); padding:4px 7px; color:#475569; }
+.ai-control-metrics { display:grid; grid-template-columns:repeat(3,minmax(68px,1fr)); gap:8px; }
+.ai-control-metrics > div { border:1px solid #e7eaf0; border-radius:12px; background:rgba(255,255,255,.82); padding:9px 10px; text-align:center; }
+.ai-control-metrics span { display:block; font-size:10px; font-weight:700; color:#94a3b8; }
+.ai-control-metrics b { display:block; margin-top:3px; font-size:16px; color:#0f172a; }
+.ai-control-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+.ai-primary-action,.ai-secondary-action { display:inline-flex; height:36px; align-items:center; justify-content:center; gap:6px; border-radius:10px; padding:0 12px; font-size:12px; font-weight:800; white-space:nowrap; }
+.ai-primary-action { border:1px solid #6d5dfc; background:#6d5dfc; color:white; box-shadow:0 5px 14px rgba(109,93,252,.18); }
+.ai-primary-action:hover { background:#5b4de6; }
+.ai-secondary-action { border:1px solid #dfe3e8; background:white; color:#334155; }
+.ai-secondary-action:hover { border-color:#b8c7ff; color:#4f46e5; background:#f8f7ff; }
+.ai-safe-note { display:inline-flex; align-items:center; gap:5px; color:#64748b; font-size:11px; font-weight:800; white-space:nowrap; }
+
+.ai-workspace-panel { position:relative; isolation:isolate; }
+.ai-workspace-panel::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; border-radius:999px; background:linear-gradient(#6d5dfc,#1677ff); }
+.ai-workflow-line { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.ai-workflow-line span { display:inline-flex; align-items:center; min-height:26px; border:1px solid #e2e8f0; border-radius:9px; background:#fff; padding:0 8px; font-size:10px; font-weight:800; color:#475569; }
+
+.interview-records-readable table tbody tr:hover td { background-color: rgba(239,246,255,.28); }
+.interview-records-readable table th { letter-spacing:.01em; }
+.interview-records-readable details[open] > summary { color:var(--saas-brand); }
+
+@media (max-width: 1100px) {
+  .ai-control-ribbon { grid-template-columns:1fr; }
+  .ai-control-actions { justify-content:flex-start; }
+  .ai-control-metrics { max-width:360px; }
+}
