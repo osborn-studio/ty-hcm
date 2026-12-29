@@ -50,6 +50,7 @@ func (s *Platform) pageRoot(ctx context.Context, a identity.Actor) (*api.Route, 
 	if err = fieldSettingsRoute(ctx, access, a, root); err != nil {
 		return nil, err
 	}
+	groupFieldMenu(root)
 	menus, err := access.PageMenus(ctx)
 	if err != nil && !errors.Is(err, roles.ErrForbidden) {
 		return nil, personnelFailure(err)
@@ -93,4 +94,25 @@ func entryOnlyMenu(mine *api.Route, entries int, err error) (*api.Routes, error)
 	}
 	root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: mine.Path, Children: []*api.Route{mine}, Meta: &api.RouteMeta{Title: mine.Meta.Title}}
 	return &api.Routes{Items: []*api.Route{root}}, nil
+}
+
+// groupFieldMenu 仅有负责人资格时父级只作分组，不增加角色数据的入口。
+func groupFieldMenu(root *api.Route) {
+	n := len(root.Children)
+	if n == 0 || root.Children[n-1].Name != "PersonnelFieldSettings" {
+		return
+	}
+	fields := root.Children[n-1]
+	group := &api.Route{Name: "RoleManagement", Path: "/app/roles", Redirect: fields.Path, Meta: &api.RouteMeta{Title: "角色管理"}, Children: []*api.Route{fields}}
+	// 原角色页保留路径、组件和首页优先级。
+	for i, row := range root.Children[:n-1] {
+		if row.Name == "RoleManagement" {
+			row.Name = "RoleManagementList"
+			group.Redirect = row.Path
+			group.Children = []*api.Route{row, fields}
+			root.Children[i], root.Children = group, root.Children[:n-1]
+			return
+		}
+	}
+	root.Children[n-1] = group
 }

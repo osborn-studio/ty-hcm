@@ -9,6 +9,7 @@ import (
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
 	"time"
 )
@@ -66,7 +67,7 @@ func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error
 			p.facts.NameReview = true
 		}
 	}
-	return nil
+	return x.pageResponses(revs)
 }
 
 // pageLinks 在途子单保留原申请一行，避免重复改期和取消。
@@ -164,4 +165,22 @@ func (p *pageTicket) pageHandover(closed int) {
 		}
 	}
 	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, max(done, closed)), total))
+}
+
+// pageResponses 只查实际代录修订，返回结果不含证据原文。
+func (x *workSession) pageResponses(revs map[int64]*pageTicket) error {
+	var docs []*ent.HcmPerDocket
+	for _, p := range revs {
+		if p.doc.Kind == "ENTRY" && p.facts.ByHR {
+			docs = append(docs, p.doc)
+		}
+	}
+	result, err := perstore.PageProxyResponses(x.ctx, x.Tx, docs)
+	if err != nil {
+		return err
+	}
+	for id, response := range result {
+		revs[id].facts.Response = response
+	}
+	return nil
 }
