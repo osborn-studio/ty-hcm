@@ -68,8 +68,8 @@ export function filterRoster(routes: RouteRecordStringComponent[]) {
 function belongs(value: unknown) {
   return (
     typeof value === 'string' &&
-    !/^\/app\/personnel\/(entry|move|exit)(\/index)?$/.test(value) &&
-    (value === rosterPath || value.startsWith(rosterPath + '/'))
+    !/^\/app\/personnel\/(?:entry|move|exit)(?:\/index)?$/.test(value) &&
+    (value === rosterPath || value.startsWith(`${rosterPath}/`))
   );
 }
 

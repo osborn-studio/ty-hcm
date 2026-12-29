@@ -1,11 +1,12 @@
 // 只替换传输，校验生成客户端的实际传参及失效回收。
 import { effectScope, reactive } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import {
   clearPersonnel,
-  onPersonnelClear,
   observePersonnel,
+  onPersonnelClear,
 } from '../../../stores/personnel';
 import { createApiClient } from '../../generated/hcm/admin/service/v1';
 import { createPersonnelGroups, personnelPaging } from '../personnel-groups';
@@ -26,6 +27,7 @@ it('日名册、录入在职员工、权限矩阵按生成字段往返', async (
     ...personnelPaging({}, 'size'),
     search: row.staffNo,
   });
+  // 同时核对传输体和响应中保留的编号。
   expect(result.items).toEqual([row]);
   expect(JSON.parse(unary.mock.calls.at(-1)?.[2])).toEqual({
     page: 1,
@@ -56,6 +58,7 @@ it('办理、工作台和本人接口按业务提供', () => {
       api.self.ReadMyEntry,
       api.verify.ViewEntryMaterial,
       api.arrival.ReportPersonnelArrival,
+      // 异动、离职与审批使用不同分组。
       api.move.ListPersonnelMoves,
       api.exit.ListPersonnelExits,
       api.approval.PersonnelApprovalDesk,
@@ -71,6 +74,7 @@ it('拒绝无界查询', () => {
     page: 2,
     pageSize: 100,
   });
+  // 不允许非正数、小数页码和超大页长。
   for (const paging of [
     { page: 0 },
     { pageSize: 101 },
@@ -100,6 +104,7 @@ function fixture() {
     accessRoutes: [{}],
     accessCodes: ['code'],
   });
+  // 把清理函数绑定到模拟页面。
   const clear = vi.fn();
   const scope = effectScope();
   scope.run(() => {
@@ -117,10 +122,23 @@ it('失权、退出和菜单变化同步清理，注销监听后不再触发', a
     api.fields.ReadFieldMatrix({ companyKey: 'A' }),
   ).rejects.toMatchObject({ code: 403 });
   expect(clear).toHaveBeenCalledOnce();
+  // 撤下菜单和退出也应触发同步清理。
   access.accessRoutes = [];
   access.accessToken = '';
   expect(clear).toHaveBeenCalledTimes(3);
   scope.stop();
   clearPersonnel();
   expect(clear).toHaveBeenCalledTimes(3);
+});
+
+// 迟到的失败不能误清理新账套的页面。
+it('旧权限错误晚到时不误清新页', async () => {
+  unary.mockRejectedValueOnce({ code: 403 });
+  const old = api.roster.ListDaily({ day: '2026-12-23', page: 1, size: 20 });
+  clearPersonnel();
+  const close = vi.fn();
+  const stop = onPersonnelClear(close);
+  await expect(old).rejects.toMatchObject({ name: 'AbortError' });
+  expect(close).not.toHaveBeenCalled();
+  stop();
 });

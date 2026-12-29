@@ -9,12 +9,6 @@ import { useVbenForm } from '../../../../adapter/form';
 const props = defineProps<{ schema: VbenFormSchema[] }>(); // 使用已注册的表单字段
 const emit = defineEmits<{ search: [values: Record<string, unknown>] }>(); // 对外只发送查询值
 
-// 保留页面提供的日期和其他默认值。
-async function reset() {
-  await api.resetForm();
-  emit('search', await api.getValues());
-}
-
 const [Form, api] = useVbenForm({
   schema: props.schema,
   commonConfig: {
@@ -33,6 +27,11 @@ const [Form, api] = useVbenForm({
   resetButtonOptions: { content: $t('personnel.reset') },
   submitButtonOptions: { content: $t('personnel.search') },
 });
+// 保留页面提供的日期和其他默认值。
+async function reset() {
+  await api.resetForm();
+  emit('search', await api.getValues());
+}
 defineExpose({ api });
 </script>
 

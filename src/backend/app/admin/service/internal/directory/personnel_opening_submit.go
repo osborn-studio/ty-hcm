@@ -107,14 +107,17 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 
 // submittedReply 人组选行的命令使用文件版本，回执必须还原当时的人组版本。
 func (x *openingSession) submittedReply(rev int64) (*api.OpeningReply, error) {
-	if x.in.FirstRow > 0 {
-		r, e := x.Tx.HcmRevision.Get(x.ctx, rev)
-		if e != nil {
-			return nil, e
-		}
-		if json.Unmarshal(r.Payload, &x.frozen) != nil {
-			return nil, roles.ErrConflict
-		}
+	r, err := x.Tx.HcmRevision.Get(x.ctx, rev)
+	if err != nil {
+		return nil, err
+	}
+	if json.Unmarshal(r.Payload, &x.frozen) != nil {
+		return nil, roles.ErrConflict
+	}
+	// 原受理门店已由入口核权，跨店单须逐店重核后才可返回旧回执。
+	f := x.frozen
+	if len(f.Stores) > 0 && !f.covered(x.access.openingStores("enroll_submit"), f.Stores[0]) {
+		return nil, roles.ErrForbidden
 	}
 	return x.replyOpening("PENDING"), nil
 }
@@ -138,7 +141,7 @@ func (x *openingSession) createOpeningFlow(key string) (int64, error) {
 		return 0, err
 	}
 	// 规则只固定独立资格，核对者由实际办理时逐店查权。
-	scope, err := json.Marshal([]string{x.store})
+	scope, err := json.Marshal([]string{fmt.Sprint(x.post.OrgID)})
 	if err != nil {
 		return 0, err
 	}

@@ -70,24 +70,24 @@ func (x *workSession) approvalTickets(id int64) ([]*approvalTicket, error) {
 		byID[r.ID] = r
 		ids = append(ids, r.ID)
 	}
-	return x.approvalRows(ids, byID)
+	return x.approvalBatch(ids, byID, nil, id == 0)
 }
 
 // approvalRows 审批只允许明确的人事表单和版本。
 func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
-	return x.approvalBatch(ids, byID, nil)
+	return x.approvalBatch(ids, byID, nil, false)
 }
 
 // approvalBatch 列表混有未发起稿时，两类修订共用本次按账套核实的经办链。
-func (x *workSession) approvalBatch(ids []int64, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners) ([]*approvalTicket, error) {
+func (x *workSession) approvalBatch(ids []int64, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners, page bool) ([]*approvalTicket, error) {
 	if x.me == nil {
 		return nil, ErrForbidden
 	}
-	rows, err := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(int64(x.Actor.TenantID)), hcmrevision.BookID(x.Actor.BookID),
-		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile"), hcmrevision.FormVersion("1"), hcmrevision.CaseIDIn(ids...)).Order(ent.Desc(hcmrevision.FieldID)).All(x.ctx)
+	rows, err := x.approvalQuery(ids, byID, page).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 非门店入口未预取经办链时再按原单装配。
 	if owners == nil {
 		owners, err = x.caseOwners(byID)
 		if err != nil {
@@ -95,6 +95,16 @@ func (x *workSession) approvalBatch(ids []int64, byID map[int64]*ent.HcmCase, ow
 		}
 	}
 	return x.currentApprovals(rows, byID, owners)
+}
+
+// approvalQuery 单笔办理继续使用完整原件，列表只回传可用字段和当版记录。
+func (x *workSession) approvalQuery(ids []int64, byID map[int64]*ent.HcmCase, page bool) *ent.HcmRevisionQuery {
+	q := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(int64(x.Actor.TenantID)), hcmrevision.BookID(x.Actor.BookID),
+		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile"), hcmrevision.FormVersion("1")).Order(ent.Desc(hcmrevision.FieldID))
+	if !page {
+		return q.Where(hcmrevision.CaseIDIn(ids...))
+	}
+	return q.Where(pageVersions(ids, byID)).Select(pageApprovalColumns()...).HcmRevisionQuery
 }
 
 // currentApprovals 历史修订不参与当前指派。

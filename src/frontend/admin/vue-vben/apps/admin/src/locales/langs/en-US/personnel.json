@@ -151,5 +151,7 @@
   "failed": "Unable to load. Try again. This does not mean there are no records.",
   "empty": "No matching employees",
   "loading": "Loading",
-  "retry": "Retry"
+  "retry": "Retry",
+  "reason": "Reason",
+  "reasonRequired": "Enter a reason."
 }

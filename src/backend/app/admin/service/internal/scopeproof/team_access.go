@@ -48,14 +48,16 @@ func (x *teamReader) business() error {
 // directs 直授可产生办理资格，不能自动构造正式指派。
 func (x *teamReader) directs() error {
 	k := x.k
-	rows, err := x.db.HcmDirectGrant.Query().Where(grantbasis.Allowed(grantbasis.Direct, k.At), hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.BookID(k.BookID),
+	q := x.db.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.BookID(k.BookID),
 		hcmdirectgrant.ValidFromLTE(k.At), hcmdirectgrant.ValidUntilGT(k.At), hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(k.At))).
-		Order(ent.Asc(hcmdirectgrant.FieldID)).All(x.ctx)
+		Order(ent.Asc(hcmdirectgrant.FieldID))
+	rows, err := grantbasis.DirectRows(x.ctx, q, k.At)
 	if err != nil {
 		return err
 	}
 	for _, v := range rows {
 		s := x.readers[v.MembershipID]
+		// 以绑定、成员和账号同时匹配团队身份。
 		if s != nil && s.binding == v.BindingID && int64(s.k.UserID) == v.UserID {
 			s.direct = append(s.direct, v)
 		}

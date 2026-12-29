@@ -2,7 +2,9 @@
 package server_test
 
 import (
+	"context"
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +19,8 @@ func TestPERPage0004Batches(t *testing.T) {
 	x.register0037(t)
 	x.reader.call(t, pageDraftPath+"create", pageDraftInput(), 200)
 	var owners, jobs atomic.Int32
+	x.db.Client.HcmOrgVersion.Intercept(pageReadColumns(t))
+	x.db.Client.HcmRevision.Intercept(pageReadColumns(t))
 	x.db.Client.HcmPerInvolvement.Intercept(countNameQueries28(&owners))
 	x.db.Client.HcmPerSegment.Intercept(countNameQueries28(&jobs))
 	page := x.reader.call(t, pageEntries1, object{}, 200)
@@ -137,4 +141,25 @@ func TestPERPage0001Disabled(t *testing.T) {
 	a.call(t, changePath, stop, 200)
 	_, code := entryGet(t, a.checker, "routes", "3")
 	require.Equal(t, 401, code)
+}
+
+// pageReadColumns 列表无须组织审批证据或修订表单版本文本。
+func pageReadColumns(t *testing.T) ent.Interceptor {
+	return ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			v, err := next.Query(ctx, q)
+			// 只检查已返回的字段，不改变实体或查询结果。
+			switch rows := v.(type) {
+			case []*ent.HcmOrgVersion:
+				if len(rows) > 0 && rows[0].Evidence != "" {
+					t.Error("列表读取组织审批证据")
+				}
+			case []*ent.HcmRevision:
+				if len(rows) > 0 && rows[0].FormVersion != "" {
+					t.Error("列表回传已由数据库校验的表单版本")
+				}
+			}
+			return v, err
+		})
+	})
 }

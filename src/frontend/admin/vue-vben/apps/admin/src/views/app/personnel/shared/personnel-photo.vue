@@ -13,10 +13,10 @@ import { onPersonnelClear, personnelMessage } from '../../../../api';
 import { photoViewer } from './photo-viewer';
 
 const props = defineProps<
-  PhotoSource & {
-    label: string; // 资料名
+  {
     inline?: boolean; // 核验页内嵌查看
-  }
+    label: string; // 资料名
+  } & PhotoSource
 >();
 const preview = ref<HTMLCanvasElement>(); // 原件画布
 const viewer = photoViewer(
@@ -79,9 +79,9 @@ defineExpose({ close });
       <a-button v-if="visible" type="link" @click="expanded = !expanded">
         {{ $t(expanded ? 'personnel.reduce' : 'personnel.enlarge') }}
       </a-button>
-      <a-button v-else type="link" @click="load">{{
-        $t('personnel.view')
-      }}</a-button>
+      <a-button v-else type="link" @click="load">
+        {{ $t('personnel.view') }}
+      </a-button>
     </figcaption>
   </figure>
   <!-- 详情仅显示当前获准的照片名称。 -->
@@ -93,9 +93,9 @@ defineExpose({ close });
         :aria-label="label"
         class="max-h-[75vh] w-full object-contain"
       ></canvas>
-      <a-button v-if="!visible" type="link" @click="load">{{
-        $t('personnel.view')
-      }}</a-button>
+      <a-button v-if="!visible" type="link" @click="load">
+        {{ $t('personnel.view') }}
+      </a-button>
     </Modal>
   </template>
 </template>

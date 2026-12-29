@@ -3,10 +3,29 @@ import type { VxeGridProps } from '../../../../adapter/vxe-table';
 
 import { PaginationQuery } from '../../../../transport/rest/pagination';
 
+type Loader<T> = (
+  query: PaginationQuery,
+) => Promise<{ items: T[]; total: number }>;
+interface PageEvent {
+  page: { currentPage: number; pageSize: number }; // Vxe 页码和页长
+}
+
+// 按服务端分页查询，禁止省略条数。
+function proxy<T>(load: Loader<T>) {
+  return {
+    query: ({ page }: PageEvent) =>
+      load(
+        new PaginationQuery({
+          paging: { page: page.currentPage, pageSize: page.pageSize },
+        }),
+      ),
+  };
+}
+
 // 页面通过 table-title、toolbar-tools 插槽提供标题和获权操作。
 export function personnelGrid<T>(
   columns: VxeGridProps<T>['columns'],
-  load: (query: PaginationQuery) => Promise<{ items: T[]; total: number }>,
+  load: Loader<T>,
 ) {
   return {
     columns,
@@ -15,20 +34,6 @@ export function personnelGrid<T>(
     rowConfig: { isHover: true },
     toolbarConfig: { refresh: true, zoom: true, custom: true },
     pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
-    proxyConfig: {
-      ajax: {
-        // 按服务端分页查询，禁止省略条数。
-        query: ({
-          page,
-        }: {
-          page: { currentPage: number; pageSize: number };
-        }) =>
-          load(
-            new PaginationQuery({
-              paging: { page: page.currentPage, pageSize: page.pageSize },
-            }),
-          ),
-      },
-    },
+    proxyConfig: { ajax: proxy(load) },
   };
 }
