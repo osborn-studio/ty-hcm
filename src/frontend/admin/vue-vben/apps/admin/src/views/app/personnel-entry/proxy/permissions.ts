@@ -35,8 +35,8 @@ export function proxyHints(hints: Record<string, string> = {}) {
   const names = new Map([
     ['一致', 'SAME'],
     ['不一致', 'DIFFERENCE'],
-    ['看不清', 'BLURRED'],
     ['不可用', 'MANUAL'],
+    ['看不清', 'BLURRED'],
   ]);
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(hints)) {

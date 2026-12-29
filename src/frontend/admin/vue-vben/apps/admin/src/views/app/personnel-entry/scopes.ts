@@ -1,7 +1,8 @@
-// 入职办理目录只接受服务端给出的公司门店对与上级任职。
-import type { PersonnelGroups, PersonnelResult } from '#/api';
 import type { Post, Values } from './issue';
 import type { Choice } from './presentation';
+
+// 入职办理目录只接受服务端给出的公司门店对与上级任职。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 type Reply = PersonnelResult<PersonnelGroups['entry']['ListEntryPosts']>;
 type Scope = Partial<NonNullable<Reply['scopes']>[number]>;
@@ -31,7 +32,7 @@ export function managerChoices(items: Manager[] = []): Choice[] {
     return [
       {
         value: key,
-        label: positionName ? name + '（' + positionName + '）' : name,
+        label: positionName ? `${name}（${positionName}）` : name,
       },
     ];
   });

@@ -110,11 +110,10 @@ it('没有空缺仍可发单，显示不能送审提示', () => {
 
 // 保存整稿只保留契约字段，隐去无关的代录说明。
 it('草稿只填公司和门店可存，姓名和金额原样保留，不传界面状态', () => {
-  expect(
-    JSON.parse(JSON.stringify(issueContent({ company: '甲', store: '0009' }))),
-  ).toEqual({
-    terms: { company: '甲', store: '0009' },
-  });
+  const draft = JSON.stringify(issueContent({ company: '甲', store: '0009' }));
+  expect(draft).toBe(
+    JSON.stringify({ terms: { company: '甲', store: '0009' } }),
+  );
   const full = issueContent({
     ...data,
     name: '小乔',

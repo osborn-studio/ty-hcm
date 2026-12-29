@@ -1,7 +1,8 @@
-// 图 11 发起页的分区定义，候选和可填写范围从外部传入。
-import type { VbenFormSchema } from '#/adapter/form';
 import type { Field, PayGroup, Post, Values } from './issue';
 import type { Choice } from './presentation';
+
+// 图 11 发起页的分区定义，候选和可填写范围从外部传入。
+import type { VbenFormSchema } from '#/adapter/form';
 
 import { personnelLabel } from '#/api';
 
@@ -34,7 +35,7 @@ function field(
   return {
     fieldName,
     component,
-    componentProps: { id: 'entry-' + fieldName, ...props },
+    componentProps: { id: `entry-${fieldName}`, ...props },
     label: label(fieldName === 'position' ? 'post' : fieldName),
     rules: required
       ? component === 'Select'

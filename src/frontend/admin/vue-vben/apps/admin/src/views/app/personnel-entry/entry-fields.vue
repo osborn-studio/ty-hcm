@@ -27,7 +27,7 @@ function sync(values: Record<string, unknown>) {
       Object.hasOwn(values, fieldName) &&
       !Object.is(props.values[fieldName], values[fieldName]),
   );
-  if (changes.length)
+  if (changes.length > 0)
     emit(
       'change',
       Object.fromEntries(
@@ -60,7 +60,8 @@ watch(
         (!Object.hasOwn(last, key) || last[key] !== value),
     );
     last = Object.fromEntries(entries);
-    if (changed.length) void form.setValues(Object.fromEntries(changed), false);
+    if (changed.length > 0)
+      void form.setValues(Object.fromEntries(changed), false);
   },
   { immediate: true, flush: 'post' },
 );

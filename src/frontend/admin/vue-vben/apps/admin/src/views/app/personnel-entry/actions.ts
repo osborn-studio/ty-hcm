@@ -1,14 +1,15 @@
-// 图 10、12 的办理参数，预览成功后才能确认提交。
-import type { PersonnelGroups } from '#/api';
 import type { Detail, Values } from './issue';
 import type { EntryRow } from './list';
+
+// 图 10、12 的办理参数，预览成功后才能确认提交。
+import type { PersonnelGroups } from '#/api';
 
 type Approval = Parameters<
   PersonnelGroups['approval']['PreviewPersonnelApproval']
 >[0];
-type Selection = Omit<EntryRow, 'draftTarget'> & {
+type Selection = {
   draftTarget?: Partial<NonNullable<EntryRow['draftTarget']>>;
-};
+} & Omit<EntryRow, 'draftTarget'>;
 export interface Operation {
   row: EntryRow; // 本次选中行
   action: string; // 行操作
@@ -118,7 +119,7 @@ export function arrangementValues(data: Record<string, string>): Values {
 // 仅暂停存疑专号，归属核实与复核由用户管理办理。
 export function pauseLogin(
   row: EntryRow,
-  latest: { revisionId?: string; version?: string; receipt?: string },
+  latest: { receipt?: string; revisionId?: string; version?: string },
   reason: string,
 ) {
   const { revisionId, version, receipt } = latest;

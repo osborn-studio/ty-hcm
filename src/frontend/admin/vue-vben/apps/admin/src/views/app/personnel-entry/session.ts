@@ -5,13 +5,15 @@ import { personnelCommand } from '#/api';
 
 // 依约定用原号原文读取同一次受理，不随表单变化生成另一份命令。
 export function sendOnce<T extends object, R>(
-  send: (data: T & { requestId: string }) => Promise<R>,
+  send: (data: { requestId: string } & T) => Promise<R>,
 ) {
-  let original: T & { requestId: string };
+  let original: { requestId: string } & T;
   return personnelCommand<T, R>(
     async (data) => {
       // 只在组件存活期间持有，不写浏览器存储、日志或路由。
-      original = JSON.parse(JSON.stringify(data));
+      // 按实际传输格式取快照，剔除 Vue 代理和未传的 undefined 字段。
+      const body = JSON.stringify(data);
+      original = JSON.parse(body);
       return send(original);
     },
     async () => ({ done: true as const, value: await send(original) }),
@@ -20,7 +22,7 @@ export function sendOnce<T extends object, R>(
 
 // 原稿或新返回的授权正文展开给表单，不保留请求和定位字段。
 export function resumeDraft(draft: {
-  content?: Omit<Values, 'company'> & { terms?: Values };
+  content?: { terms?: Values } & Omit<Values, 'company'>;
 }): Values {
   const { terms, ...employee } = draft.content ?? {};
   return { ...employee, ...terms };

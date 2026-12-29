@@ -5,10 +5,16 @@ import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
 // 将请求号替换为测试可核对的固定值，保留原回查分支。
 vi.mock('#/api', () => ({
-  personnelCommand: (write: Function, read: Function) => {
+  personnelCommand: (
+    write: (input: object) => Promise<unknown>,
+    read: (id: string) => Promise<{ value: unknown }>,
+  ) => {
     let waiting = false;
     return async (payload: object) => {
-      if (waiting) return (await read('原号')).value;
+      if (waiting) {
+        const result = await read('原号');
+        return result.value;
+      }
       try {
         return await write({ ...payload, requestId: '原号' });
       } catch (error) {

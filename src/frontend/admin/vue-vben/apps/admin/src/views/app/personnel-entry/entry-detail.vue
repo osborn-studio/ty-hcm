@@ -3,7 +3,7 @@
 import type { Detail } from './issue';
 import type { EntryRow } from './list';
 
-import { computed, onMounted, shallowRef, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@vben/common-ui';
 
@@ -69,7 +69,7 @@ const rows = computed(() => {
     ['exemptReason', terms.exemptReason],
   );
   if (terms.salary)
-    fields.push(['amount', terms.salary + ' ' + unitText(terms)]);
+    fields.push(['amount', `${terms.salary} ${unitText(terms)}`]);
   if (terms.seat || terms.balance)
     fields.push([
       'seat',
@@ -112,7 +112,7 @@ onMounted(() => {
         <PersonnelTag :value="result.progress || row.progress" />
         <span>{{ row.situation }}</span>
       </div>
-      <section v-if="rows.length" class="mb-6">
+      <section v-if="rows.length > 0" class="mb-6">
         <h3 class="mb-3 font-semibold">{{ label('terms') }}</h3>
         <dl class="grid gap-3 md:grid-cols-2">
           <div v-for="item in rows" :key="item.name">
@@ -121,11 +121,11 @@ onMounted(() => {
           </div>
         </dl>
       </section>
-      <section v-if="notes.length" class="mb-6">
+      <section v-if="notes.length > 0" class="mb-6">
         <h3 class="mb-3 font-semibold">{{ label('returnNotes') }}</h3>
         <p v-for="note in notes" :key="note">{{ note }}</p>
       </section>
-      <PersonnelHistory v-if="records.length" :rows="records" />
+      <PersonnelHistory v-if="records.length > 0" :rows="records" />
     </PersonnelState>
   </Drawer>
 </template>

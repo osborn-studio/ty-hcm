@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { Detail } from '../issue';
+import type { EntryRow } from '../list';
+
 // 图 17 的 HR 代录和当面核对。表单、材料、比对沿用本人填写页。
 import type { MaterialPart } from '#/api';
 import type { EntryData } from '#/views/app/my-entry/shared';
-import type { Detail } from '../issue';
-import type { EntryRow } from '../list';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
@@ -13,10 +14,10 @@ import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 import {
+  entryLabel,
   EntryMaterials,
   EntryProfile,
   EntryRecognition,
-  entryLabel,
   entryValue,
   missingEntry,
 } from '#/views/app/my-entry/shared';
@@ -27,15 +28,15 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import { unitText } from '../issue-schema';
+import { label } from '../presentation';
+import { sendOnce } from '../session';
 import {
   materialCategory,
   materialSlot,
   proxyAllowed,
   proxyHints,
 } from './permissions';
-import { unitText } from '../issue-schema';
-import { label } from '../presentation';
-import { sendOnce } from '../session';
 import {
   materialSources,
   mergeProxy,
@@ -46,22 +47,22 @@ import {
 } from './proxy';
 
 const props = defineProps<{
-  row: EntryRow; // 原单
   action: string; // 代录或核对
+  row: EntryRow; // 原单
 }>();
 const emit = defineEmits<{
+  arrange: [];
   close: [];
   done: [];
-  verify: [];
-  arrange: [];
   self: [];
+  verify: [];
 }>();
 const api = usePersonnel().verify;
 const save = sendOnce(api.SaveEntryProxy);
 const witness = sendOnce(api.WitnessEntryProxy);
 const meeting = props.action === 'WITNESS'; // 当面核对只读
 const detail = shallowRef<Detail>(); // 获权正文
-const state = ref<'loading' | 'ready' | 'failed'>('loading');
+const state = ref<'failed' | 'loading' | 'ready'>('loading');
 const data = ref<EntryData>({ values: {}, allowed: [] }); // 仅存活于本次页面
 const errors = ref<string[]>([]); // 定位错误项
 const proof = ref<Record<string, string>>({}); // 本次展示依据
@@ -225,7 +226,8 @@ async function read(keep = false) {
 
 // 受控上传沿用共享分块请求号，失败由上传控件保留断点。
 async function send(category: string, part: MaterialPart) {
-  if (!detail.value || checking.value || conflict.value) throw { code: 409 };
+  if (!detail.value || checking.value || conflict.value)
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   const file = materialCategory(category, detail.value.categories);
   const body = uploadRequest(detail.value, file, part);
   try {
@@ -272,7 +274,7 @@ function prepare() {
   errors.value = meeting ? [] : missingEntry(data.value);
   const missing = items.value.some((item) => !checked.value.includes(item));
   if (
-    errors.value.length ||
+    errors.value.length > 0 ||
     missing ||
     (meeting && !explanation.value.trim())
   ) {
@@ -372,14 +374,14 @@ onMounted(() => {
     <PersonnelState :state="state" :message="message" @retry="read(true)">
       <div class="flex flex-col gap-3">
         <section class="bg-card flex items-center gap-3 rounded-md p-3">
-          <a-button type="link" @click="drawer.close()"
-            >‹ {{ label('back') }}</a-button
-          >
+          <a-button type="link" @click="drawer.close()">
+            ‹ {{ label('back') }}
+          </a-button>
           <strong>{{ title }}</strong>
           <PersonnelTag :value="detail?.progress || row.progress" />
-          <a-tag v-if="detail?.confirmation" color="orange">{{
-            detail.confirmation
-          }}</a-tag>
+          <a-tag v-if="detail?.confirmation" color="orange">
+            {{ detail.confirmation }}
+          </a-tag>
         </section>
         <PersonnelSteps :current="meeting ? 4 : 1" />
         <p class="m-0 rounded-md bg-amber-50 p-3 text-amber-950">
@@ -396,18 +398,16 @@ onMounted(() => {
         <a-card v-if="hasNote" :title="label('proxyNote')" :bordered="false">
           <div class="grid gap-5 md:grid-cols-3">
             <div v-if="row.employeeName || detail?.values?.name">
-              {{ label('proxyEmployee') }}　{{
-                row.employeeName || detail?.values?.name
-              }}
+              {{ label('proxyEmployee') }}
+              {{ row.employeeName || detail?.values?.name }}
             </div>
-            <div v-if="names">{{ label('proxyPosition') }}　{{ names }}</div>
+            <div v-if="names">{{ label('proxyPosition') }} {{ names }}</div>
             <div v-if="detail?.arrangement?.date || row.effectiveOn">
-              {{ label('proxyDate') }}　{{
-                detail?.arrangement?.date || row.effectiveOn
-              }}
+              {{ label('proxyDate') }}
+              {{ detail?.arrangement?.date || row.effectiveOn }}
             </div>
             <div v-if="detail?.handler">
-              {{ label('proxyHandler') }}　{{ detail.handler }}
+              {{ label('proxyHandler') }} {{ detail.handler }}
             </div>
             <div
               v-if="
@@ -417,21 +417,22 @@ onMounted(() => {
                 )
               "
             >
-              {{ label('proxyKind') }}　{{ label(detail.proxyReason) }}
+              {{ label('proxyKind') }} {{ label(detail.proxyReason) }}
             </div>
             <div v-if="detail?.proxyDetail">
-              {{ label('proxyDetail') }}　{{ detail.proxyDetail }}
+              {{ label('proxyDetail') }} {{ detail.proxyDetail }}
             </div>
             <div v-if="detail?.arrangement?.salary">
-              {{ label('amount') }}　{{ detail.arrangement.salary
+              {{ label('amount') }} {{ detail.arrangement.salary
               }}{{ unitText(detail.arrangement) }}
               <a-button
                 v-if="!meeting && row.actions?.includes('EDIT_JOB')"
                 type="link"
                 :disabled="busy || checking"
                 @click="leave('arrange')"
-                >{{ label('updatePay') }}</a-button
               >
+                {{ label('updatePay') }}
+              </a-button>
             </div>
           </div>
         </a-card>
@@ -464,7 +465,7 @@ onMounted(() => {
             </template>
           </template>
           <a-card
-            v-if="items.length || meeting || detail?.dispute === 'CHECK'"
+            v-if="items.length > 0 || meeting || detail?.dispute === 'CHECK'"
             :bordered="false"
           >
             <p v-if="meeting">{{ label('openPhotos') }}</p>
@@ -498,12 +499,12 @@ onMounted(() => {
         <a-card v-if="conflict" :title="label('showComparison')">
           <PersonnelCompare :rows="comparison" conflict />
           <a-space class="mt-3">
-            <a-button @click="resolve(false)">{{
-              label('useLatest')
-            }}</a-button>
-            <a-button v-if="!meeting" @click="resolve(true)">{{
-              label('keepMine')
-            }}</a-button>
+            <a-button @click="resolve(false)">
+              {{ label('useLatest') }}
+            </a-button>
+            <a-button v-if="!meeting" @click="resolve(true)">
+              {{ label('keepMine') }}
+            </a-button>
           </a-space>
         </a-card>
         <a-space v-else class="bg-card sticky bottom-0 p-3">
@@ -512,24 +513,27 @@ onMounted(() => {
             type="primary"
             :loading="busy"
             @click="submit(finishing)"
-            >{{ label('recheck') }}</a-button
           >
+            {{ label('recheck') }}
+          </a-button>
           <template v-else>
-            <a-button v-if="canSave" :disabled="busy" @click="submit(false)">{{
-              label('save')
-            }}</a-button>
+            <a-button v-if="canSave" :disabled="busy" @click="submit(false)">
+              {{ label('save') }}
+            </a-button>
             <a-button
               v-if="!meeting && row.actions?.includes('BY_SELF')"
               :disabled="busy"
               @click="leave('self')"
-              >{{ label('BY_SELF') }}</a-button
             >
+              {{ label('BY_SELF') }}
+            </a-button>
             <a-button
               v-if="canFinish"
               type="primary"
               :loading="busy"
               @click="prepare"
-              >{{
+            >
+              {{
                 label(
                   meeting
                     ? 'WITNESS'
@@ -537,8 +541,8 @@ onMounted(() => {
                       ? 'proxyEdit'
                       : 'proxyFinish',
                 )
-              }}</a-button
-            >
+              }}
+            </a-button>
           </template>
         </a-space>
       </div>
@@ -549,7 +553,7 @@ onMounted(() => {
     :confirm-text="label('discard')"
     :cancel-text="label('continue')"
   />
-  <Confirm :title="title">{{
-    label(meeting ? 'witnessConfirm' : 'proxyHint')
-  }}</Confirm>
+  <Confirm :title="title">
+    {{ label(meeting ? 'witnessConfirm' : 'proxyHint') }}
+  </Confirm>
 </template>

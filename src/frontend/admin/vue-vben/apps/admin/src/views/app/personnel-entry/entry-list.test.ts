@@ -115,7 +115,8 @@ it('获权显示发起，清场后迟到的结果不重新显示', async () => {
   expect(port.scopes).toHaveBeenCalledWith({ scopesOnly: true });
   const second = page.load(2);
   port.clear.mock.calls[0]?.[0]();
-  expect((await second).items).toEqual([]);
+  const late = await second;
+  expect(late.items).toEqual([]);
   expect(port.query).toHaveBeenLastCalledWith({
     snapshot: '一',
     page: 2,

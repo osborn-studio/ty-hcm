@@ -130,10 +130,10 @@ export function loginHint(state?: string) {
 
 // 只从后端固定的获权冲突文案取原单定位，不展示原异常。
 export function issueFailure(error: unknown): {
-  hint: string;
   caseId?: string;
+  hint: string;
 } {
-  const { reason, message } = error as { reason?: string; message?: string };
+  const { reason, message } = error as { message?: string; reason?: string };
   if (reason === 'PER_LOGIN_CONFLICT') return { hint: 'taken' };
   if (reason === 'PER_ENTRY_COMPANY_CHANGE') return { hint: 'companyLocked' };
   if (reason === 'PER_CONFLICT') {

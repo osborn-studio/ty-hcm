@@ -1,5 +1,6 @@
 // 表单框架的值变动回调带防抖，立即保存必须读取控件本身的最新输入。
 import { createApp, nextTick } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import EntryFields from './entry-fields.vue';

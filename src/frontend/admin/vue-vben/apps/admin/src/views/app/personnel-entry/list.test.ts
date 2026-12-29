@@ -1,12 +1,12 @@
-// 入职清单只展示接口提供的计数、字段和办理入口。
-import { returnNotes } from './list';
 import { expect, it } from 'vitest';
 
+// 入职清单只展示接口提供的计数、字段和办理入口。
 import {
   entryActions,
   entryFilters,
   entryTabs,
   pageRequest,
+  returnNotes,
   visibleFields,
 } from './list';
 

@@ -1,14 +1,15 @@
+import type { Detail } from '../issue';
+
 // 代录提交、分块上传、受控查看和当面核对都绑定当前原单。
 import type { MaterialPart, PersonnelGroups } from '#/api';
 import type { EntryData } from '#/views/app/my-entry/shared';
 import type { PhotoSource } from '#/views/app/personnel/shared/photo-viewer';
-import type { Detail } from '../issue';
 
 import { materialSlot } from './permissions';
 
 type Original = NonNullable<Detail['originals']>[number];
 type Item = Partial<NonNullable<Detail['items']>[number]>;
-type Page = Omit<Partial<Detail>, 'items'> & { items?: Item[] };
+type Page = { items?: Item[] } & Omit<Partial<Detail>, 'items'>;
 type Viewer = {
   read: PersonnelGroups['verify']['ViewEntryMaterial']; // 本次受控读取
   shown: PersonnelGroups['verify']['AckEntryMaterialView']; // 完整展示后的确认
@@ -16,14 +17,14 @@ type Viewer = {
 type Proofs = Record<string, string>;
 
 // 照片、只读核对信息不属于资料修改项。
-const textFields = [
-  'name',
-  'phone',
-  'identity.kind',
-  'identity.number',
+const textFields = new Set([
   'bank.name',
   'bank.number',
-];
+  'identity.kind',
+  'identity.number',
+  'name',
+  'phone',
+]);
 
 // 提交只带本次开放并有变化的字段。照片走独立的材料接口。
 export function proxyChange(
@@ -34,7 +35,7 @@ export function proxyChange(
 ) {
   const values: Record<string, string> = {};
   for (const field of data.allowed) {
-    if (!textFields.includes(field)) continue;
+    if (!textFields.has(field)) continue;
     const next = data.values[field];
     if (next !== undefined && next !== detail.values?.[field])
       values[field] = next;

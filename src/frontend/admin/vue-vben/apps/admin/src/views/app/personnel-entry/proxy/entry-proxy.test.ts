@@ -1,5 +1,6 @@
 // 图 17 通过代录页面检查获权展示与保存，不触及浏览器存储。
 import { createApp } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import EntryProxy from './index.vue';

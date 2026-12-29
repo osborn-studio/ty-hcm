@@ -1,7 +1,10 @@
+import type { EntryRow } from './list';
+
 // 按目标入职单的修订、版本和审批代次读取接手人。
 import type { PersonnelGroups } from '#/api';
-import type { EntryRow } from './list';
+
 import { reactive } from 'vue';
+
 import { personnelPaging } from '#/api';
 
 type List = PersonnelGroups['approval']['ListReassignmentCandidates'];

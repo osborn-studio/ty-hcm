@@ -1,6 +1,7 @@
+import type { EntryRow } from './list';
+
 // 图 10 的查询区和单元格，接口中文状态按同一字典翻译。
 import type { VbenFormSchema } from '#/adapter/form';
-import type { EntryRow } from './list';
 
 import { $t } from '@vben/locales';
 
@@ -18,7 +19,7 @@ export function label(
   key: string,
   params: Record<string, number | string> = {},
 ) {
-  return $t('personnelEntry.' + key, params);
+  return $t(`personnelEntry.${key}`, params);
 }
 
 // 服务器筛选值和展示简称分开使用。
@@ -87,8 +88,8 @@ export function queryFields(
       label: label('keyword'),
       componentProps: { allowClear: true },
     },
-    ...(companies.length ? [selector('companyKey', companies)] : []),
-    ...(stores.length ? [selector('storeId', stores)] : []),
+    ...(companies.length > 0 ? [selector('companyKey', companies)] : []),
+    ...(stores.length > 0 ? [selector('storeId', stores)] : []),
     selector('waiting', waiting),
     {
       fieldName: 'dates',
@@ -133,11 +134,11 @@ const widths = {
   actions: 204,
 };
 const custom = new Set([
+  'actions',
+  'filledBy',
   'position',
   'progress',
   'waiting',
-  'filledBy',
-  'actions',
 ]);
 function column(field: keyof typeof widths) {
   return {

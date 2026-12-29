@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import type { Directory } from './issue-schema';
+import type { EntryRow, Filters } from './list';
+
+import type { PaginationQuery } from '#/api';
+
 // 图 10 的授权列表。业务抽屉保留查询条件，成功后回读列表。
 import type { Component } from 'vue';
-import type { PaginationQuery } from '#/api';
-import type { EntryRow, Filters } from './list';
-import type { Directory } from './issue-schema';
-
 import { computed, defineAsyncComponent, ref, shallowRef } from 'vue';
 
 import { notification } from 'ant-design-vue';
@@ -28,7 +29,6 @@ import {
 import { companion, verificationAction } from './companion';
 import EntryAction from './entry-action.vue';
 import EntryDetail from './entry-detail.vue';
-import EntryProxy from './proxy/index.vue';
 import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
 import {
@@ -38,7 +38,7 @@ import {
   queryFields,
   waitingCell,
 } from './presentation';
-
+import EntryProxy from './proxy/index.vue';
 import { directoryChoices } from './scopes';
 
 const props = defineProps<Directory>(); // 授权候选
@@ -176,8 +176,8 @@ function componentFor(action: string) {
   const name = companion(action);
   if (name === 'verify') return VerifyDrawer;
   const page =
-    pages['./' + name + '/index.vue'] ??
-    pages['../workbench/pending/' + name + '/index.vue'];
+    pages[`./${name}/index.vue`] ??
+    pages[`../workbench/pending/${name}/index.vue`];
   return page ? defineAsyncComponent(page) : undefined;
 }
 const companionPage = computed(() =>
@@ -245,18 +245,20 @@ function completed(id?: string) {
           <a-button
             v-if="
               abilities.includes('entry') &&
-              scopes.companies.length &&
+              scopes.companies.length > 0 &&
               props.allowed?.length
             "
             type="primary"
             @click="open('issue')"
-            >{{ label('issue') }}</a-button
           >
+            {{ label('issue') }}
+          </a-button>
           <a-button
             v-if="abilities.includes('import') && componentFor('import')"
             @click="open('import')"
-            >{{ label('import') }}</a-button
           >
+            {{ label('import') }}
+          </a-button>
         </a-space>
       </template>
       <template #empty>
@@ -268,19 +270,19 @@ function completed(id?: string) {
         />
       </template>
       <!-- 按门店与岗位的实际可见性拼接。 -->
-      <template #position="{ row }">{{
-        [row.storeName, row.positionName].filter(Boolean).join(' · ')
-      }}</template>
+      <template #position="{ row }">
+        {{ [row.storeName, row.positionName].filter(Boolean).join(' · ') }}
+      </template>
       <template #progress="{ row }">
-        <a-tag v-if="row.progress === '改期受阻'" color="red">{{
-          label('dateFailed')
-        }}</a-tag>
+        <a-tag v-if="row.progress === '改期受阻'" color="red">
+          {{ label('dateFailed') }}
+        </a-tag>
         <PersonnelTag v-else :value="row.progress" />
       </template>
       <template #waiting="{ row }">
-        <a-tag v-if="row.waiting" :color="waitingCell(row.waiting).color">{{
-          waitingCell(row.waiting).text
-        }}</a-tag>
+        <a-tag v-if="row.waiting" :color="waitingCell(row.waiting).color">
+          {{ waitingCell(row.waiting).text }}
+        </a-tag>
       </template>
       <template #filledBy="{ row }">
         <div>{{ filler(row.filledBy).name }}</div>

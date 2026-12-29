@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { Field, Values } from './issue';
 // 图 11、12 的发起、修改和冲突处理。抽屉关闭后销毁本次编辑状态。
 import type { Directory } from './issue-schema';
 import type { EntryRow } from './list';
-import type { Field, Values } from './issue';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -28,9 +28,9 @@ import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';
 
 const props = defineProps<{
-  row: EntryRow; // 列表当前行
   directory: Directory; // 当前获权候选
   edit: boolean; // 修改已发单的安排
+  row: EntryRow; // 列表当前行
 }>();
 const emit = defineEmits<{
   close: [];
@@ -107,7 +107,7 @@ const [Drawer, drawer] = useVbenDrawer({
 
 // 校验失败按分区定位。
 function locate(key: Field) {
-  const el = document.querySelector<HTMLElement>('#entry-' + key);
+  const el = document.querySelector<HTMLElement>(`#entry-${key}`);
   el?.scrollIntoView({ block: 'center' });
   el?.focus();
 }
@@ -115,8 +115,7 @@ function locate(key: Field) {
 // 手动保存与账号核对都在防抖计时结束前同步全部输入。
 async function flush(save: boolean) {
   await Promise.all(fields.value.map((section) => section.flush()));
-  if (save) await form.save(true);
-  else await form.checkLogin();
+  await (save ? form.save(true) : form.checkLogin());
 }
 
 // 正式发起先校验再提示本人安排，保存草稿不强求填全。
@@ -155,16 +154,16 @@ onMounted(() => {
     <PersonnelState :state="state" @retry="form.read">
       <div class="flex flex-col gap-3">
         <section class="bg-card flex items-center gap-3 rounded-md p-3">
-          <a-button type="link" @click="drawer.close()"
-            >‹ {{ label('back') }}</a-button
-          >
+          <a-button type="link" @click="drawer.close()">
+            ‹ {{ label('back') }}
+          </a-button>
           <strong>{{ title }}</strong
           ><PersonnelTag :value="row.progress ?? 'DRAFT'" />
         </section>
         <PersonnelSteps :current="0" />
         <!-- 顶部问题摘要，点击直达对应控件。 -->
         <div
-          v-if="errors.length"
+          v-if="errors.length > 0"
           role="alert"
           class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
         >
@@ -178,7 +177,7 @@ onMounted(() => {
           >
             {{ label(field === 'position' ? 'post' : field) }}
           </a-button>
-          <div v-for="field in errors" :key="'hint' + field">
+          <div v-for="field in errors" :key="`hint${field}`">
             {{ form.problem(field) }}
           </div>
         </div>
@@ -217,18 +216,17 @@ onMounted(() => {
                 form.allowed.value.includes('name')
               "
             >
-              <a-button @click="flush(false)">{{
-                label('checkLogin')
-              }}</a-button>
+              <a-button @click="flush(false)">
+                {{ label('checkLogin') }}
+              </a-button>
               {{ label(login || 'noAccount') }}
               <a-checkbox
                 v-if="login === 'existing'"
                 :checked="form.selectedAccount.value"
                 @update:checked="form.selectAccount"
-                >{{
-                  label('useAccount', { login: values.login ?? '' })
-                }}</a-checkbox
               >
+                {{ label('useAccount', { login: values.login ?? '' }) }}
+              </a-checkbox>
             </a-space>
             <section
               v-if="section.name === 'job' && post"
@@ -237,25 +235,25 @@ onMounted(() => {
               <strong>{{ label('automatic') }}</strong>
               <div class="my-4 grid gap-4 md:grid-cols-3">
                 <div v-if="post.organizationPath">
-                  {{ label('organization') }}　{{ post.organizationPath }}
+                  {{ label('organization') }} {{ post.organizationPath }}
                 </div>
                 <div v-if="post.departmentName">
-                  {{ label('department') }}　{{ post.departmentName }}
+                  {{ label('department') }} {{ post.departmentName }}
                 </div>
                 <div v-if="post.worksiteName">
-                  {{ label('worksite') }}　{{ post.worksiteName }}
+                  {{ label('worksite') }} {{ post.worksiteName }}
                 </div>
               </div>
               <EntryFields
                 ref="fields"
-                v-if="manager.length"
+                v-if="manager.length > 0"
                 :schema="manager"
                 :values="values"
                 @change="change"
               />
               <!-- 编制只作提示，审批时由系统复核。 -->
               <div v-if="post.free !== undefined">
-                {{ label('balance') }}　
+                {{ label('balance') }}
                 <strong
                   :class="post.free > 0 ? 'text-green-700' : 'text-red-600'"
                   >{{ label('free', { free: post.free }) }}</strong
@@ -293,12 +291,12 @@ onMounted(() => {
         <a-card v-if="conflict" :title="label('conflict')">
           <PersonnelCompare :rows="form.comparison.value" conflict />
           <a-space class="mt-3">
-            <a-button @click="form.resolve(false)">{{
-              label('useLatest')
-            }}</a-button>
-            <a-button type="primary" @click="form.resolve(true)">{{
-              label('keepMine')
-            }}</a-button>
+            <a-button @click="form.resolve(false)">
+              {{ label('useLatest') }}
+            </a-button>
+            <a-button type="primary" @click="form.resolve(true)">
+              {{ label('keepMine') }}
+            </a-button>
           </a-space>
         </a-card>
         <div v-if="notice" role="alert" class="text-destructive">
@@ -307,34 +305,34 @@ onMounted(() => {
             v-if="notice.caseId"
             type="link"
             @click="emit('view', notice.caseId)"
-            >{{ label('viewOriginal') }}</a-button
           >
-          <a-button v-if="notice.refresh" type="link" @click="form.refresh">{{
-            label('refresh')
-          }}</a-button>
+            {{ label('viewOriginal') }}
+          </a-button>
+          <a-button v-if="notice.refresh" type="link" @click="form.refresh">
+            {{ label('refresh') }}
+          </a-button>
         </div>
         <div
           class="bg-card sticky bottom-0 flex items-center gap-3 rounded-md p-3"
         >
           <template v-if="checking">
             {{ label('checkResult')
-            }}<a-button :loading="busy" @click="form.recheck">{{
-              label('recheck')
-            }}</a-button>
+            }}<a-button :loading="busy" @click="form.recheck">
+              {{ label('recheck') }}
+            </a-button>
           </template>
           <template v-else-if="!conflict">
-            <a-button v-if="!edit" :disabled="busy" @click="flush(true)">{{
-              label('save')
-            }}</a-button>
+            <a-button v-if="!edit" :disabled="busy" @click="flush(true)">
+              {{ label('save') }}
+            </a-button>
             <a-button
               type="primary"
               :loading="busy"
               :disabled="!!notice?.refresh"
               @click="prepare"
-              >{{
-                label(edit ? 'apply' : proxy ? 'sendProxy' : 'send')
-              }}</a-button
             >
+              {{ label(edit ? 'apply' : proxy ? 'sendProxy' : 'send') }}
+            </a-button>
             <span v-if="dirty" class="text-orange-600">{{
               label('dirty')
             }}</span>

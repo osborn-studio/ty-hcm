@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest';
 
 import {
   materialSources,
-  proxyDirty,
   proxyChange,
+  proxyDirty,
   uploadRequest,
   witnessRequest,
 } from './proxy';
@@ -83,7 +83,8 @@ it('只把完整展示并成功回执的材料计入核对', async () => {
     { target, originals: [original] },
     { read, shown },
     keys,
-  ).ID_BOTH!;
+  ).ID_BOTH;
+  if (!source) throw new Error('缺少展示入口');
   await source.read();
   expect(keys).toEqual({});
   await expect(source.shown('查看')).rejects.toThrow();
@@ -243,8 +244,8 @@ it('代录比对逐项翻译，未识别的内部提示不显示', async () => {
 
 // 原件类别归到共用材料的展示栏，不改变实际取件依据。
 it('登记表在共用登记表栏显示，按原件定位加载', () => {
-  const read = vi.fn(),
-    shown = vi.fn();
+  const read = vi.fn();
+  const shown = vi.fn();
   const slots = materialSources(
     { target, originals: [{ ...original, category: 'ENTRY_FORM' }] },
     { read, shown },

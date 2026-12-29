@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { Values } from './issue';
 // 单据操作统一完成后重读。改账号归属与更换经办分开处理。
 import type { EntryRow } from './list';
-import type { Values } from './issue';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -22,12 +22,12 @@ import {
 import EntryFields from './entry-fields.vue';
 import { proxyFields } from './issue-schema';
 import { label } from './presentation';
-import { takeover } from './takeover';
 import { sendOnce } from './session';
+import { takeover } from './takeover';
 
 const props = defineProps<{
-  row: EntryRow; // 原单当前版本
   action: string; // 接口允许的动作
+  row: EntryRow; // 原单当前版本
 }>();
 const emit = defineEmits<{ close: []; done: [caseId?: string]; refresh: [] }>();
 const api = usePersonnel();
@@ -37,7 +37,7 @@ const { data: members, next } = takeover(
 );
 const cause = ref<InstanceType<typeof PersonnelReason>>();
 const fields = ref<InstanceType<typeof EntryFields>>();
-const form = ref<Values & { reason?: string; member?: number }>({});
+const form = ref<{ member?: number; reason?: string } & Values>({});
 const busy = ref(false); // 锁定提交
 const conflict = ref(false); // 旧版不可再提交
 const checking = ref(false); // 只核对原结果
@@ -118,20 +118,31 @@ function approve(reason?: string) {
 async function execute(reason?: string) {
   const { action, row } = props;
   if (checking.value && replay) return replay();
-  if (action === 'PAUSE') replay = await preparePause(reason ?? '');
-  else if (action === 'DELETE') replay = () => remove(deletePayload(row, true));
-  else if (action === 'REFILL') replay = () => reopen(refillPayload(row));
-  else if (action === 'BY_HR' || action === 'BY_SELF') {
-    const { target } = await api.verify.ReadEntryVerification({
-      caseId: row.caseId,
-    });
-    const body = switchPayload(target, action === 'BY_HR', form.value);
-    replay = () => change(body);
-  } else {
-    return approve(reason);
-  }
+  const prepare = commands[action];
+  if (!prepare) return approve(reason);
+  replay = await prepare(reason ?? '');
   return replay();
 }
+
+// 切换填写人之前只取最新目标。
+async function switchFiller() {
+  const { target } = await api.verify.ReadEntryVerification({
+    caseId: props.row.caseId,
+  });
+  const body = switchPayload(target, props.action === 'BY_HR', form.value);
+  return () => change(body);
+}
+
+// 按动作准备请求，核对原受理时不重复准备。
+type Command = () => Promise<unknown>;
+const commands: Record<string, (reason: string) => Command | Promise<Command>> =
+  {
+    PAUSE: preparePause,
+    DELETE: () => () => remove(deletePayload(props.row, true)),
+    REFILL: () => () => reopen(refillPayload(props.row)),
+    BY_HR: switchFiller,
+    BY_SELF: switchFiller,
+  };
 
 // 核对回执后再通知列表。
 function accepted(result: unknown) {
@@ -139,7 +150,7 @@ function accepted(result: unknown) {
     props.action === 'CANCEL' &&
     (result as { state?: string })?.state !== 'CANCELLED'
   )
-    throw { code: 409 };
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   checking.value = false;
   notification.success({
     message: label(props.action === 'CANCEL' ? 'cancelledResult' : 'success'),
@@ -167,7 +178,8 @@ async function perform(reason?: string) {
 
 // 取消原因由共用弹窗校验，失败时保留原稿。
 async function cancel(reason: string) {
-  if (conflict.value) throw { code: 409 };
+  if (conflict.value)
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   try {
     await perform(reason);
   } catch (error) {
@@ -181,8 +193,9 @@ async function cancel(reason: string) {
 // 其他动作确认失败后停留在当前对话框。
 async function confirm() {
   if (conflict.value) return emit('close');
-  if (props.action === 'TAKE_OVER' && !members.items.length) return;
-  if (fields.value && !(await fields.value.validate()).valid) return;
+  if (props.action === 'TAKE_OVER' && members.items.length === 0) return;
+  const validation = await fields.value?.validate();
+  if (validation && !validation.valid) return;
   try {
     await perform(form.value.reason);
   } catch (error) {
@@ -259,7 +272,7 @@ onMounted(() => {
     </p>
     <div :inert="checking || busy || conflict">
       <EntryFields
-        v-if="schema.length"
+        v-if="schema.length > 0"
         ref="fields"
         :schema="schema"
         :values="form"
@@ -275,7 +288,9 @@ onMounted(() => {
         >
           {{ label('moreMembers') }}
         </button>
-        <p v-else-if="!members.items.length">{{ label('noCandidates') }}</p>
+        <p v-else-if="members.items.length === 0">
+          {{ label('noCandidates') }}
+        </p>
       </template>
     </div>
   </Modal>

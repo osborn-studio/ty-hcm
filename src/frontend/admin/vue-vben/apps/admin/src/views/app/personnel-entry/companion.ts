@@ -31,6 +31,6 @@ export function verificationAction(
   caseId: string,
 ) {
   if (!caseId || row.caseId !== caseId) return;
-  if (!['TAKEOVER', 'EDIT_JOB', 'EDIT_PROXY'].includes(action)) return;
+  if (!['EDIT_JOB', 'EDIT_PROXY', 'TAKEOVER'].includes(action)) return;
   return { action: action === 'TAKEOVER' ? 'TAKE_OVER' : action, row };
 }

@@ -89,14 +89,14 @@ export function visibleFields(rows: EntryRow[]) {
 }
 
 // 同一个查验页涵盖到岗、对不上、按实改期和未入职。
-const arrivals = new Set(['ARRIVED', 'MISMATCH', 'NO_SHOW', 'ACTUAL_DATE']);
+const arrivals = new Set(['ACTUAL_DATE', 'ARRIVED', 'MISMATCH', 'NO_SHOW']);
 export function entryActions(row: EntryRow) {
   const actions = new Set<string>();
   for (const action of row.actions ?? []) {
     // 结果未明时，仅提供只读入口。
     if (
       row.progress === '正在核对结果' &&
-      !['VIEW', 'QUERY', 'QUERY_DATE'].includes(action)
+      !['QUERY', 'QUERY_DATE', 'VIEW'].includes(action)
     )
       continue;
     const key = arrivals.has(action) ? 'ARRIVED' : action;
