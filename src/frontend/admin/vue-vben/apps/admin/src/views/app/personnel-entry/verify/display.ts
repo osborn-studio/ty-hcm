@@ -45,18 +45,20 @@ function manual(key: string, view: Partial<View>) {
   return entryLabel(key === 'identity.expiry' ? 'ID_BACK' : 'ID_FRONT');
 }
 
+const readable = new Set([
+  'BLURRED',
+  'DIFFERENCE',
+  'EXPIRED',
+  'MATCH',
+  'UNNAMED',
+]);
+
 // 识别不能用时只指向正确的原件，不沿用旧读数。
 export function comparison(row: Item, view: Partial<View>) {
   const key = row.item ?? '';
   const code = row.recognitionHint ?? '';
   const skip = ['materials', 'phone', 'registration'].includes(key);
-  const read = [
-    'BLURRED',
-    'DIFFERENCE',
-    'EXPIRED',
-    'MATCH',
-    'UNNAMED',
-  ].includes(code);
+  const read = readable.has(code);
   const caption =
     code === 'MATCH' && key === 'identity.expiry' ? 'valid' : code;
   const hint = read || code === 'PENDING' ? caption : 'MANUAL';

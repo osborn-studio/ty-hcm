@@ -73,6 +73,12 @@ function balance(terms: Names) {
     return [label('exempt'), terms.exemptReason].filter(Boolean).join(' · ');
 }
 
+// 金额按原始文本展示，保留精度和单位。
+function amount(terms: Names) {
+  if (!terms.salary) return;
+  return [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' ');
+}
+
 // 工资、币种和单位沿用原文，姓名和门店按字典名称显示。
 export function arrangement(view: Partial<View>) {
   const names = view.names ?? {};
@@ -85,9 +91,7 @@ export function arrangement(view: Partial<View>) {
     date: terms.date,
     probationEnd: terms.probationEnd,
     payGroup: names.payGroup,
-    salary:
-      terms.salary &&
-      [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' '),
+    salary: amount(terms),
     supervisor: names.supervisor,
     balance: balance(terms),
     worksite: names.worksite,
