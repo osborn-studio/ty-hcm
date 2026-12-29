@@ -149,3 +149,103 @@ it('到期提醒由公司当天决定，历史查看不出现提醒', async () =
   expect(detailActions(row, true)).toEqual([]);
   expect(row.fields.status).toBe('PROBATION');
 });
+
+// 合成全部资料动作。
+const actionable = {
+  actions: [
+    'note',
+    'changePhone',
+    'requestName',
+    'requestIdentity',
+    'requestCard',
+    'MERGE',
+    'SPLIT',
+  ],
+};
+
+// 资料修改和档案合并只能按当前返回的动作逐项展示。
+it('允许修改资料或合并时只生成对应入口', async () => {
+  const { profileActions } = await import('../model');
+  const row = actionable;
+  expect(profileActions(row, true)).toEqual([
+    'note',
+    'phone',
+    'identity',
+    'card',
+    'merge',
+    'undoMerge',
+  ]);
+  expect(profileActions(row, false)).toEqual([]);
+  expect(
+    profileActions({ ...row, fields: { status: 'EXITED' } }, true),
+  ).toEqual([]);
+  expect(profileActions({ actions: ['requestName'] }, true)).toEqual([
+    'identity',
+  ]);
+});
+
+// 两种卡证分别被清除或待补。
+const fields = {
+  'identity.clearedOn': '2026-12-01',
+  'bank.missing': 'true',
+  'identity.number': '0001',
+  'bank.number': '0002',
+};
+
+// 已清除和待补不重显旧卡号，允许展示预计清除日的资料保留原值。
+it('卡证状态分开处理，按返回的业务日提示清除时间', async () => {
+  const { documentStatus } = await import('../model');
+  expect(documentStatus({ fields }, 'identity')).toEqual({
+    label: 'cleared',
+    day: '2026-12-01',
+  });
+  expect(documentStatus({ fields }, 'bank')).toEqual({ label: 'missingCard' });
+  expect(
+    documentStatus({ fields: { 'identity.dueOn': '2026-12-31' } }, 'identity'),
+  ).toEqual({ label: 'clearDate', day: '2026-12-31' });
+  expect(detailGroups({ fields }, '').basic).toEqual([]);
+  expect(detailGroups({ fields }, '').pay).toEqual([]);
+  expect(
+    detailGroups({ fields: { 'identity.kind': 'PASSPORT' } }, '').basic,
+  ).toContainEqual({ label: 'identityType', value: 'PASSPORT' });
+});
+
+// 合成获权原件的定位。
+const target = {
+  category: 'ID_FRONT',
+  assetId: '0001',
+  caseId: '0002',
+  edition: '09',
+};
+const row = { photoTargets: [target] };
+
+// 照片只沿用详情签发的位置，不能从姓名、证件或编号猜测。
+it('原件读取和展示回执绑定所选公司、快照和版本', async () => {
+  const { photoRequests } = await import('../model');
+  expect(photoRequests(row, query)).toEqual([
+    {
+      category: 'ID_FRONT',
+      input: {
+        daily: query,
+        assetId: '0001',
+        caseId: '0002',
+        edition: '09',
+      },
+    },
+  ]);
+});
+
+// 撤销原件入口。
+it('已清除或定位不全时不提供原件入口', async () => {
+  const { photoRequests } = await import('../model');
+  expect(
+    photoRequests(
+      { ...row, fields: { 'identity.clearedOn': '2026-12-01' } },
+      query,
+    ),
+  ).toEqual([]);
+  expect(
+    photoRequests({ photoTargets: [{ ...target, edition: '' }] }, query),
+  ).toEqual([]);
+  expect(photoRequests({}, query)).toEqual([]);
+});

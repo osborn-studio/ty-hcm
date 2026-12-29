@@ -76,5 +76,8 @@
   "changed": "The roster has changed. Select the employee again.",
   "failed": "Could not load employee details. Try again.",
   "readonly": "Read only",
+  "complete": "Complete details",
+  "passport": "Passport",
+  "otherDocument": "Other ID",
   "idCard": "Resident ID card"
 }

@@ -12,10 +12,10 @@ vi.mock('#/api', async () => ({
   ...(await import('../../../../../api/composables/personnel')),
   usePersonnel: () => ({ roster: { SavePersonnelNote: write } }),
 }));
-vi.mock('../../shared', async () => ({
-  PersonnelCompare: (await import('../../shared/personnel-compare.vue'))
-    .default,
-}));
+vi.mock('../../shared', async () => {
+  const compare = await import('../../shared/personnel-compare.vue');
+  return { PersonnelCompare: compare.default };
+});
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({
   notification: { error: notice, success: notice },
@@ -24,11 +24,13 @@ vi.mock('ant-design-vue', () => ({
 // 只替换平台控件，保留真实输入、请求和冲突对照。
 function mount(read: () => Promise<{ note: string; noteVersion: string }>) {
   const row = { note: '旧备注', noteVersion: '1' };
-  const target = { key: 'note', query: undefined };
-  const app = createApp(NotePanel, { row, target, read });
+  const daily = { key: 'note', snapshot: 's' };
+  const app = createApp(NotePanel, { row, daily, read });
   app.component('a-button', { template: '<button><slot/></button>' });
   app.component('a-space', { template: '<div><slot/></div>' });
-  app.component('a-popconfirm', { template: '<div><slot/></div>' });
+  app.component('a-popconfirm', {
+    template: '<div @click="$emit(\'confirm\')"><slot/></div>',
+  });
   app.component('a-textarea', {
     props: ['value'],
     template:
@@ -42,19 +44,19 @@ function mount(read: () => Promise<{ note: string; noteVersion: string }>) {
 // 操作精确到所选按钮，不依赖顺序。
 function click(host: HTMLElement, label: string) {
   const button = [...host.querySelectorAll('button')].find(
-    (item) => item.textContent === 'personnelDetail.' + label,
+    (item) => item.textContent === `personnelDetail.${label}`,
   );
   if (!button) throw new Error('未找到备注操作');
   button.click();
 }
 
 // 按实际编辑事件准备本次输入。
-async function edit(host: HTMLElement) {
+async function edit(host: HTMLElement, value = '我的备注') {
   click(host, 'edit');
   await nextTick();
   const field = host.querySelector('textarea');
   if (!field) throw new Error('未打开备注编辑');
-  field.value = '我的备注';
+  field.value = value;
   field.dispatchEvent(new Event('input'));
   await nextTick();
   click(host, 'save');
@@ -89,5 +91,40 @@ it('备注冲突又遇名单变化时说明需重选员工，原文不丢', asyn
   );
   expect(host.querySelector('textarea')?.value).toBe('我的备注');
   expect(host.textContent).not.toContain('personnelDetail.save');
+  app.unmount();
+});
+
+// 使用后端签发的日名册定位，普通修改不携带清空指令。
+it('备注只传日名册定位与本次修改', async () => {
+  write.mockClear().mockResolvedValueOnce({ version: '2' });
+  const { app, host } = mount(vi.fn());
+  await edit(host);
+  await vi.waitFor(() =>
+    expect(write).toHaveBeenCalledWith({
+      requestId: expect.any(String),
+      daily: { key: 'note', snapshot: 's' },
+      updateMask: 'note',
+      expectedVersion: '1',
+      note: '我的备注',
+    }),
+  );
+  app.unmount();
+});
+
+// 清空确认只传清空指令，不把空串当作修改后内容。
+it('清空确认后不传备注正文', async () => {
+  write.mockClear().mockResolvedValueOnce({ version: '2' });
+  const { app, host } = mount(vi.fn());
+  await edit(host, '');
+  await vi.waitFor(() =>
+    expect(write).toHaveBeenCalledWith({
+      requestId: expect.any(String),
+      daily: { key: 'note', snapshot: 's' },
+      updateMask: 'note',
+      expectedVersion: '1',
+      clear: true,
+      confirm: true,
+    }),
+  );
   app.unmount();
 });

@@ -26,7 +26,14 @@ type fieldPlan struct {
 
 // ReadFieldMatrix 只给当前有效负责人，未首配仅返回初始化建议。
 func (w Workflow) ReadFieldMatrix(ctx context.Context, q *api.FieldScope) (*api.FieldPreview, error) {
-	return fieldWork(ctx, w, fieldTarget{company: q.GetCompanyKey()}, func(s *fieldSession) (*api.FieldPreview, error) {
+	target := fieldTarget{company: q.GetCompanyKey(), catalog: q.GetCatalogOnly()}
+	return fieldWork(ctx, w, target, func(s *fieldSession) (*api.FieldPreview, error) {
+		if target.catalog {
+			if q.OrgId != nil {
+				return nil, ErrInvalid
+			}
+			return &api.FieldPreview{Companies: s.companies}, nil
+		}
 		p, err := s.plan(q)
 		if err != nil {
 			return nil, err
@@ -82,7 +89,7 @@ func (s *fieldSession) plan(scope *api.FieldScope) (*fieldPlan, error) {
 
 // scope 缺门店代表公司，显式零与越界组织不能当作公司。
 func (s *fieldSession) scope(q *api.FieldScope) error {
-	if q == nil || q.OrgId != nil && *q.OrgId == 0 {
+	if q == nil || q.CatalogOnly || q.OrgId != nil && *q.OrgId == 0 {
 		return ErrInvalid
 	}
 	if q.OrgId != nil && !slices.Contains(s.stores, *q.OrgId) {
@@ -99,6 +106,10 @@ func fieldView(v perstore.FieldVersion, org uint32) *api.FieldPreview {
 	}
 	for _, col := range slices.Sorted(maps.Keys(v.Matrix)) {
 		out.Data = append(out.Data, &api.FieldColumn{Duty: col, Cells: v.Matrix[col]})
+		for _, key := range slices.Sorted(maps.Keys(v.Matrix[col])) {
+			allowed, why := per.FieldOptions(col, key)
+			out.Permissions = append(out.Permissions, &api.FieldPermission{Duty: col, Field: key, Allowed: allowed, Editable: len(allowed) > 1, Reason: why})
+		}
 	}
 	return out
 }

@@ -18,16 +18,8 @@ func (d pageDetail) personal() error {
 	if !d.isCurrent() {
 		return d.retentionDates()
 	}
-	if d.readable("phone") {
-		q := data.DailyDocumentRead{Job: d.job, Binding: d.binding, Scope: orgDigest(d.item.Key, "phone")}
-		raw, err := d.vault.DailyPhone(d.ctx, d.Tx, q)
-		defer clear(raw)
-		if err != nil {
-			return err
-		}
-		if len(raw) > 0 {
-			d.item.Fields["phone"] = string(raw)
-		}
+	if err := d.currentPhone(); err != nil {
+		return err
 	}
 	// 证件种类取本人的有效核准标识。
 	if d.readable("identity.kind") && d.item.Fields["identity.missing"] == "" {
@@ -52,6 +44,7 @@ func (d pageDetail) retentionDates() error {
 	if len(fields) == 0 || d.row.Request.State != "EXIT" {
 		return nil
 	}
+	// 历史用途只给当前工作的期限，不能从同一人在别处的工作推断。
 	uses, err := d.Tx.HcmPerRetention.Query().Where(u.TenantID(d.job.TenantID), u.BookID(d.job.OriginBookID), u.EmploymentID(d.job.ID), u.CompanyKey(d.job.EmployerKey), u.ProfileIDNotNil()).Order(ent.Desc(u.FieldFromAt)).All(d.ctx)
 	if err != nil {
 		return err
@@ -73,7 +66,12 @@ func (d pageDetail) retainedFields(uses []*ent.HcmPerRetention, fields map[strin
 	for _, row := range rows {
 		index[row.ID] = row
 	}
-	// 以业务时区回显实际清除日期和期限。
+	d.projectRetention(uses, fields, index)
+	return nil
+}
+
+// projectRetention 按业务时区回显实际清除日期和期限。
+func (d pageDetail) projectRetention(uses []*ent.HcmPerRetention, fields map[string]string, index map[int64]*ent.HcmPerSecret) {
 	for _, v := range uses {
 		row := index[v.SecretID]
 		if row == nil || fields[row.Item] == "" {
@@ -82,7 +80,6 @@ func (d pageDetail) retainedFields(uses []*ent.HcmPerRetention, fields map[strin
 		d.setDates(fields[row.Item], v.DueAt, row.PurgedAt)
 		delete(fields, row.Item)
 	}
-	return nil
 }
 
 // setDates 清除时间和计划日期分别显示。
@@ -92,4 +89,20 @@ func (d pageDetail) setDates(prefix string, due, purged *time.Time) {
 			d.item.Fields[prefix+k] = t.In(d.access.q.At.Location()).Format(time.DateOnly)
 		}
 	}
+}
+
+// currentPhone 号码授权独立于证件，读取完成立即清理原始字节。
+func (d pageDetail) currentPhone() error {
+	if d.readable("phone") {
+		q := data.DailyDocumentRead{Job: d.job, Binding: d.binding, Scope: orgDigest(d.item.Key, "phone")}
+		raw, err := d.vault.DailyPhone(d.ctx, d.Tx, q)
+		defer clear(raw)
+		if err != nil {
+			return err
+		}
+		if len(raw) > 0 {
+			d.item.Fields["phone"] = string(raw)
+		}
+	}
+	return nil
 }

@@ -13,6 +13,7 @@ func (q DailyQuery) DailyFilters(rows []DailyWork) map[string]map[string]bool {
 		if state == "" || !q.accepts(state) {
 			continue
 		}
+		// 待入职尚未确定的正式资料不能用于过滤。
 		fields := w.forTab(state).Fields
 		for k, set := range out {
 			if v, ok := fields[k]; !ok {

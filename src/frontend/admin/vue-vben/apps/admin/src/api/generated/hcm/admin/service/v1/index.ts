@@ -2309,6 +2309,7 @@ export type hcmservicev1_PersonnelExportRecord = {
   requestId: string | undefined;
   rows: number | undefined;
   state: string | undefined;
+  tab: string | undefined;
   version: string | undefined;
 };
 
@@ -4314,6 +4315,7 @@ export type hcmservicev1_DailyRosterReply = {
   items: hcmservicev1_DailyRosterLine[] | undefined;
   jobs: number | undefined;
   page: number | undefined;
+  partialExportFields: string[] | undefined;
   reset: boolean | undefined;
   segments: number | undefined;
   snapshot: string | undefined;
@@ -4508,15 +4510,52 @@ export function createPersonnelStewardsClient(
 }
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type hcmservicev1_StewardQuery = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
 };
 
 // 实际有效的负责人，不提供员工资料。
 export type hcmservicev1_StewardList = {
+  candidates: hcmservicev1_StewardMember[] | undefined;
   commandId: string | undefined;
+  companies: hcmservicev1_FieldCompany[] | undefined;
+  current: hcmservicev1_StewardMember[] | undefined;
+  history: hcmservicev1_StewardRecord[] | undefined;
   memberIds: number[] | undefined;
   needsBackup: boolean | undefined;
   version: string | undefined;
+};
+
+// 负责人展示信息不包含账号、自然人键和手机号。
+export type hcmservicev1_StewardMember = {
+  memberId: number | undefined;
+  name: string | undefined;
+  store: string | undefined;
+};
+
+// 只读整组变更，列出本次实际增撤。
+export type hcmservicev1_StewardRecord = {
+  actorId: number | undefined;
+  actorName: string | undefined;
+  added: hcmservicev1_StewardMember[] | undefined;
+  changedAt: string | undefined;
+  companyKey: string | undefined;
+  companyName: string | undefined;
+  reason: string | undefined;
+  removed: hcmservicev1_StewardMember[] | undefined;
+};
+
+// 仅返回可操作范围，不提供企业组织树。
+export type hcmservicev1_FieldCompany = {
+  companyKey: string | undefined;
+  name: string | undefined;
+  stores: hcmservicev1_FieldStore[] | undefined;
+};
+
+// 门店或单独核算的总部。
+export type hcmservicev1_FieldStore = {
+  name: string | undefined;
+  orgId: number | undefined;
 };
 
 // 负责人整组指定和撤销。
@@ -4596,6 +4635,7 @@ export function createPersonnelFieldsClient(
 }
 // 缺门店号表示公司。
 export type hcmservicev1_FieldScope = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
   orgId?: number;
 };
@@ -4605,6 +4645,7 @@ export type hcmservicev1_FieldPreview = {
   affected: number[] | undefined;
   blocked: number | undefined;
   commandId: string | undefined;
+  companies: hcmservicev1_FieldCompany[] | undefined;
   companyVersion: string | undefined;
   data: hcmservicev1_FieldColumn[] | undefined;
   differences: hcmservicev1_FieldDifference[] | undefined;
@@ -4612,6 +4653,7 @@ export type hcmservicev1_FieldPreview = {
   inProgress: number | undefined;
   mandatoryViolation: boolean | undefined;
   mode: string | undefined;
+  permissions: hcmservicev1_FieldPermission[] | undefined;
   proof: string | undefined;
   storeVersion: string | undefined;
   unchanged: number[] | undefined;
@@ -4629,6 +4671,15 @@ export type hcmservicev1_FieldDifference = {
   before: string | undefined;
   duty: string | undefined;
   field: string | undefined;
+};
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+export type hcmservicev1_FieldPermission = {
+  allowed: string[] | undefined;
+  duty: string | undefined;
+  editable: boolean | undefined;
+  field: string | undefined;
+  reason: string | undefined;
 };
 
 // 整份替换或恢复沿用。确认时回传预览依据。
@@ -4673,6 +4724,7 @@ export type hcmservicev1_FieldRecord = {
   companyVersion: string | undefined;
   differences: hcmservicev1_FieldDifference[] | undefined;
   memberId: number | undefined;
+  memberName: string | undefined;
   mode: string | undefined;
   reason: string | undefined;
   storeVersion: string | undefined;

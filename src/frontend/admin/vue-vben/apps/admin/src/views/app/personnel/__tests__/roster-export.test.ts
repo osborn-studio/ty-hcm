@@ -35,28 +35,32 @@ const firstPage = {
     },
   ],
 };
-const lastPage = {
-  total: 2,
-  snapshot: 's',
+
+// 同一页两人有姓名，名单其余门店未全量授权。
+const mixedPage = {
+  ...firstPage,
+  total: 200,
   items: [
-    { fields: { company: '2', staffNo: '0008' }, names: { company: '乙' } },
+    ...firstPage.items,
+    {
+      fields: { company: '2', staffNo: '0008', name: '示例乙' },
+      names: { company: '乙' },
+    },
   ],
+  partialExportFields: ['name', 'phone'],
 };
 
-// 每页沿用原快照，部分门店缺少已选列则拒绝生成。
-it('预览跨页核对全部人员，只展示公司和工号', async () => {
-  const page = vi
-    .fn()
-    .mockResolvedValueOnce(firstPage)
-    .mockResolvedValueOnce(lastPage);
-  const result = await exportPreview({ snapshot: 's', size: 1, page: 2 }, page);
-  expect(page.mock.calls.map(([q]) => q.page)).toEqual([1, 2]);
-  expect(page).toHaveBeenLastCalledWith({ snapshot: 's', page: 2, size: 1 });
+// 第一页的值不代表其他门店也有权，部分授权由后端单独提供。
+it('预览只请求同一快照的首页，部分授权以全范围核对结果为准', async () => {
+  const page = vi.fn().mockResolvedValue(mixedPage);
+  const result = await exportPreview({ snapshot: 's', size: 2, page: 2 }, page);
+  expect(page).toHaveBeenCalledOnce();
+  expect(page).toHaveBeenCalledWith({ snapshot: 's', page: 1, size: 2 });
   expect(result.rows).toEqual([
     { company: '甲', staffNo: '0007' },
     { company: '乙', staffNo: '0008' },
   ]);
-  expect(result.partial).toContain('name');
+  expect(result.partial).toEqual(['name', 'phone']);
 });
 
 // 合成的签发回执。
@@ -74,7 +78,7 @@ it('签发、授权及有效期全部满足才能下载', () => {
   const now = Date.parse('2026-12-28T00:00:00Z');
   expect(exportState(completed, true, now)).toBe('ready');
   expect(exportState(completed, false, now)).toBe('denied');
-  expect(exportState(completed, true, now + 86400000)).toBe('expired');
+  expect(exportState(completed, true, now + 86_400_000)).toBe('expired');
   expect(exportState({ ...completed, state: 'EXPIRED' }, true, now)).toBe(
     'expired',
   );
@@ -164,4 +168,33 @@ it('导出记录按公司时区显示，跨日时使用正确日期', async () =
   );
   expect(exportTime(undefined, 'Asia/Shanghai')).toBe('—');
   expect(exportTime('invalid', 'Asia/Shanghai')).toBe('—');
+});
+
+// 万人名单最多向后台读取一次，不在浏览器遍历其他页。
+it('大名单从原快照第一页取五个示例，预览不包含姓名', async () => {
+  const query = { page: 4, size: 20, snapshot: 's' };
+  const items = Array.from({ length: 20 }, (_, i) => ({
+    fields: { staffNo: `00${i}`, name: '示例' },
+  }));
+  const page = vi
+    .fn()
+    .mockResolvedValue({ snapshot: 's', total: 10_000, items });
+  const result = await exportPreview(query, page);
+  expect(page).toHaveBeenCalledTimes(1);
+  expect(page).toHaveBeenCalledWith({ ...query, page: 1 });
+  expect(result.rows).toEqual(
+    Array.from({ length: 5 }, (_, i) => ({
+      staffNo: `00${i}`,
+      company: undefined,
+    })),
+  );
+});
+
+// 仅一页也须检查返回的快照，不能把旧预览与新条件混用。
+it('导出预览名单变化提示重新查询', async () => {
+  const read = vi.fn().mockResolvedValue({ ...firstPage, snapshot: 'other' });
+  await expect(
+    exportPreview({ page: 1, size: 20, snapshot: 's' }, read),
+  ).rejects.toMatchObject({ code: 409 });
+  expect(read).toHaveBeenCalledOnce();
 });

@@ -28,16 +28,16 @@ import {
 } from './roster-export';
 import { PersonnelState } from './shared';
 
-type RecordRow = ExportReply & { tab?: string; createdAt?: string }; // 历史记录的名单类型
+type RecordRow = { createdAt?: string; tab?: string } & ExportReply; // 历史记录的名单类型
 const props = defineProps<{
-  query: DailyQuery; // 已提交的名册条件
-  conditions: string; // 获权筛选项名称
   allowed: string[]; // 可导出列
-  total: number; // 名单人数
+  conditions: string; // 获权筛选项名称
   download: boolean; // 独立下载资格
+  query: DailyQuery; // 已提交的名册条件
+  total: number; // 名单人数
 }>();
 const emit = defineEmits<{ refresh: [] }>();
-const t = (key: string) => $t('personnelRoster.' + key); // 本卡词典
+const t = (key: string) => $t(`personnelRoster.${key}`); // 本卡词典
 const selected = ref<string[]>([]); // 用户选择
 const fields = computed(() => exportFields(props.allowed)); // 按线稿排序
 const historyFailed = ref(false); // 历史读取失败可独立重试
@@ -133,15 +133,12 @@ function clear() {
 onBeforeUnmount(() => toggle(false));
 defineExpose({ clear, open: () => drawer.open() });
 
-// 逐页复查期间关闭抽屉就停止读后续页。
+// 只取首页样例，关闭后忽略迟到结果。
 async function prepare() {
   const id = ++generation;
   previewFailure.value = '';
   try {
-    const result = await exportPreview(props.query, async (query) => {
-      if (id !== generation) throw new DOMException('取消预览', 'AbortError');
-      return roster.ListDaily(query);
-    });
+    const result = await exportPreview(props.query, roster.ListDaily);
     if (id === generation) preview.value = result;
   } catch (error) {
     if (id !== generation) return;
@@ -159,7 +156,7 @@ function refresh() {
 
 // 选列校验与服务端受理使用同一份条件。
 function validate() {
-  if (unknown.value || selected.value.length) return true;
+  if (unknown.value || selected.value.length > 0) return true;
   Modal.error({
     title: t('noColumn'),
     content: t('noColumnHelp'),
@@ -300,7 +297,7 @@ async function downloadFile(row: RecordRow) {
 
 // 即时释放临时文件地址，不缓存下载内容。
 function downloadBytes(content: string) {
-  const bytes = Uint8Array.from(atob(content), (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0) ?? 0);
   const link = document.createElement('a');
   link.download = t('file');
   link.href = URL.createObjectURL(new Blob([bytes]));
@@ -332,9 +329,9 @@ function downloadBytes(content: string) {
       <section>
         <div class="flex items-baseline justify-between">
           <h3>{{ t('select') }}</h3>
-          <a-button type="link" @click="selected = [...fields]">{{
-            t('selectAll')
-          }}</a-button>
+          <a-button type="link" @click="selected = [...fields]">
+            {{ t('selectAll') }}
+          </a-button>
         </div>
         <div class="grid grid-cols-2 gap-y-4 sm:grid-cols-4">
           <label
@@ -412,9 +409,9 @@ function downloadBytes(content: string) {
                 </td>
                 <td>{{ row.rows ?? '—' }}</td>
                 <td>
-                  <a-tag :color="tones[state(row)]">{{
-                    t(state(row) === 'failed' ? 'failure' : state(row))
-                  }}</a-tag>
+                  <a-tag :color="tones[state(row)]">
+                    {{ t(state(row) === 'failed' ? 'failure' : state(row)) }}
+                  </a-tag>
                 </td>
                 <td>
                   {{
@@ -430,28 +427,31 @@ function downloadBytes(content: string) {
                     class="px-0"
                     :disabled="busy"
                     @click="downloadFile(row)"
-                    >{{ t('download') }}</a-button
                   >
+                    {{ t('download') }}
+                  </a-button>
                   <a-button
                     v-else-if="state(row) === 'generating'"
                     type="link"
                     class="px-0"
                     :disabled="busy"
                     @click="check(row)"
-                    >{{ t('check') }}</a-button
                   >
+                    {{ t('check') }}
+                  </a-button>
                   <a-button
                     v-else
                     type="link"
                     class="px-0"
                     :disabled="busy || unknown || !preview || blocked"
                     @click="again(row)"
-                    >{{
+                  >
+                    {{
                       state(row) === 'failed'
                         ? $t('personnel.retry')
                         : t('again')
-                    }}</a-button
-                  >
+                    }}
+                  </a-button>
                 </td>
               </tr>
             </tbody>
@@ -468,8 +468,9 @@ function downloadBytes(content: string) {
           :loading="busy"
           :disabled="!unknown && (!preview || blocked)"
           @click="submit"
-          >{{ unknown ? t('check') : t('export') }}</a-button
         >
+          {{ unknown ? t('check') : t('export') }}
+        </a-button>
       </a-space>
     </template>
   </Drawer>
@@ -482,22 +483,26 @@ h3 {
   font-size: 16px;
   font-weight: 600;
 }
+
 .summary {
   border-top: 1px solid hsl(var(--border));
   border-left: 1px solid hsl(var(--border));
 }
+
 dt,
 dd {
   padding: 9px 12px;
   margin: 0;
+  overflow-wrap: anywhere;
   border-right: 1px solid hsl(var(--border));
   border-bottom: 1px solid hsl(var(--border));
-  overflow-wrap: anywhere;
 }
+
 dt,
 th {
   background: hsl(var(--muted));
 }
+
 th,
 td {
   padding: 8px;

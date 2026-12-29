@@ -28,6 +28,7 @@ func (d pageDetail) recordActions(id int64) error {
 		ids = append(ids, row.ID)
 		action = "SPLIT"
 	}
+	// 合并后的历史工作必须一并核对，不能只查当前主岗。
 	jobs, err := d.Tx.HcmPerEmployment.Query().Where(j.TenantID(d.job.TenantID), j.PersonIDIn(ids...)).All(d.ctx)
 	if err != nil {
 		return err
@@ -68,6 +69,7 @@ func (d pageDetail) recordAllowed(t *approvalTicket) bool {
 	if t.pairAuthority(d.me, q) == "" {
 		return false
 	}
+	// 有处置权还须逐店核资料权限。
 	for _, w := range t.body.Pair.Scope {
 		org, err := per.RecordID(w.Store)
 		v, ok := d.versions.Resolve(w.Company, org)

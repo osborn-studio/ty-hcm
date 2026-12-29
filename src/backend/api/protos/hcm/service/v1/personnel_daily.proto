@@ -71,6 +71,7 @@ message DailyRosterReply {
   map<string, DailyOptions> filters = 10;
   // 所有命中行共同获准的导出列。
   repeated string export_fields = 11;
+  repeated string partial_export_fields = 12; // 整个筛选结果中只有部分行可导出的列
 }
 
 // 仅包含可选编号与对应中文名称。
