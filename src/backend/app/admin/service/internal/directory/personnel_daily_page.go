@@ -58,7 +58,7 @@ func (r *dailyRead) pageItems(page DailyPage, lines []per.DailyLine, key string)
 	if key != "" && len(out.Items) != 1 {
 		return nil, roles.ErrForbidden
 	}
-	return out, nil
+	return out, r.labelPage(out.Items)
 }
 
 // dailyDisplay 显示已投影字段，不把授权源以及工作定位回传客户端。

@@ -775,3 +775,9 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
 | <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |
+
+### 227752 日名册与名称
+
+`POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用上表请求、编号和错误。DailyRosterLine 新增 `names`，只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
+
+授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。

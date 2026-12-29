@@ -44,7 +44,7 @@ func (r *dailyRead) exportDay(action string, q per.DailyQuery, fields []string) 
 		marks = append(marks, orgDigest("daily-store", store))
 	}
 	slices.Sort(marks)
-	p := ExportProjection{Quota: r.exportQuota(), Basis: r.basis, Coverage: marks}
+	p := ExportProjection{label: r.labelExport, Quota: r.exportQuota(), Basis: r.basis, Coverage: marks}
 	if slices.Contains(fields, "phone") {
 		p.phones, err = r.contactSources()
 	}

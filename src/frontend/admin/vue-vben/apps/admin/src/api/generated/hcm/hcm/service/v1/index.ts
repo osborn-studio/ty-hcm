@@ -2198,9 +2198,13 @@ export type DailyRosterLine = {
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
   multiple: boolean | undefined;
+  // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+  names: { [key: string]: string } | undefined;
   progress: string | undefined;
   reentering: boolean | undefined;
   support: string[] | undefined;
+  // 获权支援店的显示名，与 support 顺序一致。
+  supportNames: string[] | undefined;
 };
 
 // 导出后仅凭原受理号继续进度和下载。

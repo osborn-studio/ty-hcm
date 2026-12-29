@@ -21,10 +21,11 @@ type DailyExport struct {
 
 // ExportProjection 由当前登录身份和完整授权重新获取。
 type ExportProjection struct {
-	phones   *dailyPhones         // 仅本事务使用的获权定位，清单只留摘要
-	Quota    perstore.ExportQuota // 外部预览使用锁内校验的自然人和账套
-	Basis    RosterBasis          // 只提供当前获权的工作及字段
-	Coverage []string             // 服务器给出的稳定对象范围标记，不能取自请求
+	label    func([]per.DailyLine) error // 按原编号筛选后才替换成名称
+	phones   *dailyPhones                // 仅本事务使用的获权定位，清单只留摘要
+	Quota    perstore.ExportQuota        // 外部预览使用锁内校验的自然人和账套
+	Basis    RosterBasis                 // 只提供当前获权的工作及字段
+	Coverage []string                    // 服务器给出的稳定对象范围标记，不能取自请求
 }
 
 // ExportRecheck 由 0012 为每个动作整批复核生成资格；下载还须独立下载权。
@@ -91,7 +92,7 @@ func (r DailyExport) project(action string, check ExportRecheck) (ExportProjecti
 	if (action == "CREATE" || action == "PREVIEW") && r.Query.Snapshot != token {
 		return ExportProjection{}, per.DailyList{}, roles.ErrConflict
 	}
-	return grant, list, nil
+	return grant, list, grant.labelLines(list)
 }
 
 // Preview 只展示当前查到且获准的公司和工号，绝不返回完整人员行。
@@ -187,6 +188,10 @@ func (f *FrozenRoster) original(now time.Time, action string, check ExportRechec
 	// 按人选代表行之前先取原工作交集，避免增权后新工作挤掉已受理的工作。
 	list, _, err := f.originalBasis(current.Basis).currentList(f.request.Query)
 	if err != nil {
+		return nil, err
+	}
+	// 按下载日重验原业务日的显示值。
+	if err = current.labelLines(list); err != nil {
 		return nil, err
 	}
 	return f.resolve(list, current.phones)

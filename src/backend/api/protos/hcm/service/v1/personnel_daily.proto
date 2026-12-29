@@ -35,6 +35,10 @@ message DailyRosterLine {
   bool multiple = 4;
   bool reentering = 5;
   repeated string support = 6;
+  // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+  map<string, string> names = 7;
+  // 获权支援店的显示名，与 support 顺序一致。
+  repeated string support_names = 8;
 }
 
 // 导出后仅凭原受理号继续进度和下载。

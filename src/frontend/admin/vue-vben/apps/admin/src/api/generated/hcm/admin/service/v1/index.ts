@@ -4199,9 +4199,13 @@ export type hcmservicev1_DailyRosterLine = {
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
   multiple: boolean | undefined;
+  // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+  names: { [key: string]: string } | undefined;
   progress: string | undefined;
   reentering: boolean | undefined;
   support: string[] | undefined;
+  // 获权支援店的显示名，与 support 顺序一致。
+  supportNames: string[] | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。

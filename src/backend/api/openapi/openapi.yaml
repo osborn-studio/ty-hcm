@@ -5971,6 +5971,16 @@ components:
                     type: array
                     items:
                         type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅有权字段有显示名称，筛选仍使用 fields 的编号。
+                supportNames:
+                    type: array
+                    items:
+                        type: string
+                    description: 获权支援店的显示名，与 support 顺序一致。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
