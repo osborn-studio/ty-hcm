@@ -21,16 +21,6 @@ if [[ "$PGPORT" == "$PLAT_DIRECTORY_PORT" || "$PGPORT" == "$PER_WEB_PORT" || "$P
   echo '验收端口不可重复' >&2
   exit 2
 fi
-root=$(mktemp -d /tmp/per0018.XXXXXXXX)
-export PER_RUN="$root" PER_ORIGIN=http://127.0.0.1:$PER_WEB_PORT
-export PER_PASSWORD=$(openssl rand -hex 20)
-export PGHOST=127.0.0.1 PGUSER=per_browser
-export PGPASSWORD=$(openssl rand -hex 20)
-export PLAT_TEST_DSN="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/plat_test?sslmode=disable"
-export TMPDIR="$root/tmp"
-mkdir "$TMPDIR" "$root/shots"
-echo "本次临时目录 $root"
-
 # 只跟踪本脚本启动的进程和专用数据目录。
 cleanup() {
   set +e
@@ -54,8 +44,6 @@ cleanup() {
   rm -rf "$root/db" "$TMPDIR" "$root/server" "$root/results" "$root/"*.log \
     "$root"/{activate,active,advanced,applicant,next-day,overlay.json,stop,vite}
 }
-trap cleanup EXIT
-trap 'exit 130' INT TERM HUP
 
 # 并行测速时不启动新的编译和测试。
 available() {
@@ -78,6 +66,10 @@ for (const name of fs.readdirSync(source).filter((file) => file.endsWith('_test.
 }
 process.stdout.write(JSON.stringify({ Replace }));
 JS
+  # 人工环境在同一份映射上补充持久化和时钟，仅在显式调用时生效。
+  if [[ ${1:-} == manual ]]; then
+    node "$folder/manual/overlay.mjs" "$backend" "$root"
+  fi
   (cd "$backend" && nice -n 15 go test -mod=readonly -p 3 -vet=off \
     -overlay="$root/overlay.json" -c -o "$root/server" "./$path")
 }
@@ -86,9 +78,14 @@ JS
 database() {
   initdb -D "$root/db" --encoding=UTF8 --locale=C -U "$PGUSER" \
     --auth=scram-sha-256 --pwfile=<(printf '%s\n' "$PGPASSWORD") >/dev/null
+  startPostgres
+  createdb plat_test
+}
+
+# 首次初始化和原库重启使用相同的监听限制。
+startPostgres() {
   pg_ctl -D "$root/db" -l "$root/db.log" -w start \
     -o "-h $PGHOST -k $root -p $PGPORT" >/dev/null
-  createdb plat_test
 }
 
 # 只接收当前进程产生的随机密钥，启动失败时只显示测试位置。
@@ -153,4 +150,18 @@ main() {
     check_pages --grep "${pattern:-.*}" || echo '有验收项未通过'
   done
 }
-main "$@"
+# 人工常驻脚本只复用函数，不创建或清理一次性测试目录。
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  root=$(mktemp -d /tmp/per0018.XXXXXXXX)
+  export PER_RUN="$root" PER_ORIGIN=http://127.0.0.1:$PER_WEB_PORT
+  export PER_PASSWORD=$(openssl rand -hex 20)
+  export PGHOST=127.0.0.1 PGUSER=per_browser
+  export PGPASSWORD=$(openssl rand -hex 20)
+  export PLAT_TEST_DSN="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/plat_test?sslmode=disable"
+  export TMPDIR="$root/tmp"
+  mkdir "$TMPDIR" "$root/shots"
+  echo "本次临时目录 $root"
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM HUP
+  main "$@"
+fi
