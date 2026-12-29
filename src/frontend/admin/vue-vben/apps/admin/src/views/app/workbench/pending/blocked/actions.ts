@@ -129,9 +129,16 @@ function changeOfMind(text: string) {
 export function reasonFor(action: string, reason = '', evidence = '') {
   const fact = reason.trim();
   const basis = evidence.trim();
-  if (!fact || changeOfMind(fact)) return;
+  if (!fact || fact.includes('\0')) return;
+  // 重新分派只提交原因，改变主意的限制用于终止。
   if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return fact;
-  if (!basis || changeOfMind(basis)) return;
+  if (
+    !basis ||
+    basis.includes('\0') ||
+    changeOfMind(fact) ||
+    changeOfMind(basis)
+  )
+    return;
   return [fact, basis].join('\n');
 }
 

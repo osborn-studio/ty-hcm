@@ -157,7 +157,12 @@ it('请人核对同名需要确认原因，提交只使用核对动作', async (
   expect(host.textContent).toContain('action.REASSIGN_NAME');
   await click(host);
   expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
-  api.ChangePersonnelApproval.mockResolvedValue({ state: 'PENDING' });
+  // 核对重派完成后原单仍须核对。
+  api.ChangePersonnelApproval.mockResolvedValue({
+    caseId: base.caseId,
+    resultAction: 'REASSIGN_NAME',
+    state: 'REASSIGNED',
+  });
   await click(host, '.reason');
   await vi.waitFor(() =>
     expect(api.ChangePersonnelApproval).toHaveBeenCalledOnce(),

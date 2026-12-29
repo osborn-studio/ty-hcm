@@ -121,7 +121,8 @@ function request(row: Ticket, input: Decision, pool?: Pool) {
   if (!allowed(row, pool).includes(action)) invalid(403);
   const reason = reasonFor(action, input.reason, input.evidence);
   const needsReason = action !== 'RESTORE' && action !== 'SUSPEND';
-  if (needsReason && (!reason || reason.length > 500)) invalid(400);
+  // 与服务端按字符计数一致，扩展汉字不按两个字符计算。
+  if (needsReason && (!reason || [...reason].length > 500)) invalid(400);
   const execution = action === 'RESTORE' || action === 'TERMINATE';
   if (execution && !row.executionVersion) invalid(409);
   return {
@@ -133,6 +134,15 @@ function request(row: Ticket, input: Decision, pool?: Pool) {
   };
 }
 
+// 重派与无人退回的回执还须核实最终结果，不能用普通审批状态替代。
+function matchesReceipt(row: Ticket, action: string, value: Receipt) {
+  if (value.caseId !== row.caseId || value.resultAction !== action)
+    return false;
+  if (!reviewKind(row)) return true;
+  const state = action.startsWith('RETURN_') ? 'RETURNED' : 'REASSIGNED';
+  return value.state === state;
+}
+
 // 查询必须匹配原单和动作，不把单据从列表消失当作成功。
 async function lookup(
   api: Pick<Api, 'PreviewPersonnelApproval'>,
@@ -142,7 +152,7 @@ async function lookup(
 ) {
   const query = { caseId: row.caseId, action, requestId, resultOnly: true };
   const value: Receipt = await api.PreviewPersonnelApproval(query);
-  return value.caseId === row.caseId && value.resultAction === action
+  return matchesReceipt(row, action, value)
     ? { done: true as const, value }
     : { done: false as const };
 }
@@ -177,7 +187,12 @@ export function resolution(api: ApprovalApi, row: Ticket, pool?: Pool) {
       const proof = await preview(api, body);
       if (proof instanceof PreviewFailure) return proof;
       action = input.action;
-      return api.ChangePersonnelApproval({ ...body, proof, requestId });
+      const command = { ...body, proof, requestId };
+      const receipt = await api.ChangePersonnelApproval(command);
+      // 已写出但核对结果未明时，让公用命令保存原号，仅开放回查。
+      if (reviewKind(row) && !matchesReceipt(row, action, receipt))
+        invalid(503);
+      return receipt;
     },
     (id) => lookup(api, row, action, id),
   );
