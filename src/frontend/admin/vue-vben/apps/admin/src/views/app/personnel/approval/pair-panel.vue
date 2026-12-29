@@ -39,9 +39,8 @@ async function readPair(caseId: string | undefined, revisionId: string) {
   const data = await roster.InspectPersonnelRecordPair(query);
   const { fromUse, toUse } = data;
   const show = fromUse === 'AVAILABLE' || toUse === 'AVAILABLE';
-  const view = show
-    ? await roster.ReadPersonnelRecordIdentity(query)
-    : undefined;
+  const read = roster.ReadPersonnelRecordIdentity;
+  const view = show ? await read(query) : undefined;
   identity.value = view ?? {};
   return {
     basis: data.basis,

@@ -6,7 +6,7 @@ type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
 export type Tab = 'handled' | 'mine' | 'pending';
 export type Ticket = {
   kind?: string; // 服务端单据类型
-  objectId?: string; // 在职名单当前可用范围
+  openingObjects?: string[]; // 在职名单当前所有获准入口
   personId?: string; // 核卡本人定位
   revisionId?: string; // 合并核对使用当前修订定位
 } & Partial<NonNullable<WorkDesk['items']>[number]>;
@@ -177,17 +177,16 @@ export function entryPhotos(
 ) {
   const identities = originals.filter((file) => isIdentity(file));
   const confirmed = new Set<Original>();
-  const files = identities
-    .filter((file) => file.assetId && file.edition)
-    .map((file) => {
-      const ref = { assetId: file.assetId, edition: file.edition };
-      // 只登记服务端接受的回执。
-      async function shown(readKey: string) {
-        await ack({ ...ref, readKey });
-        confirmed.add(file);
-      }
-      return { ref, category: file.category, shown };
-    });
+  const available = identities.filter((file) => file.assetId && file.edition);
+  const files = available.map((file) => {
+    const ref = { assetId: file.assetId, edition: file.edition };
+    // 只登记服务端接受的回执。
+    async function shown(readKey: string) {
+      await ack({ ...ref, readKey });
+      confirmed.add(file);
+    }
+    return { ref, category: file.category, shown };
+  });
   const ready = () =>
     complete(identities) && confirmed.size === identities.length;
   return { files, ready };

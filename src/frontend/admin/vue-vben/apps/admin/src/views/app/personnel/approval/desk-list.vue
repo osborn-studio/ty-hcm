@@ -120,10 +120,10 @@ function accept(data: DeskResponse) {
   zone.value = data.zone ?? '';
   total.value = Number(data.total ?? 0);
   stores.value = storeChoices(data.stores);
-  const objectId = data.openingObjects?.[0];
+  const { openingObjects } = data;
   opening.value =
-    objectId && props.tab === 'pending'
-      ? { objectId, kind: 'OPENING', title: t('OPENING') }
+    openingObjects?.length && props.tab === 'pending'
+      ? { openingObjects, kind: 'OPENING', title: t('OPENING') }
       : undefined;
   grid.setGridOptions({
     columns: columnsFor(props.tab, data.items ?? []).map((field) =>
