@@ -52,7 +52,11 @@ let pageRows: Row[] = [];
 let ticket = 0; // 读取顺序
 const latest = latestList<{ items: Row[]; total: number }>();
 const [Grid, grid] = useVbenVxeGrid({
-  gridOptions: personnelGrid<Row>([], (q) => latest(() => load(q))),
+  gridOptions: {
+    ...personnelGrid<Row>([], (q) => latest(() => load(q))),
+    // 关联审批要与原截止分行展示，表格级单行省略会覆盖各列设置。
+    showOverflow: false,
+  },
 });
 
 // 换账、撤权、登出清掉目录、表格及办理内容。
