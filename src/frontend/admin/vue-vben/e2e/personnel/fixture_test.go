@@ -41,6 +41,9 @@ func TestPersonnelBrowser(t *testing.T) {
 func browserCatalog(rows []object) []object {
 	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
+	if os.Getenv("PER_LIFECYCLE") == "1" {
+		return employmentCatalog(rows)
+	}
 	return pairCatalog29(moveCatalog7(rows))
 }
 
@@ -68,6 +71,9 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	second := reviewAgent28(t, x, "second", "handle", "card_check", "verify")
 	reviewAgent28(t, x, "store", "storeView", "execute", "entry")
 	reviewAgent28(t, x, "plain")
+	if os.Getenv("PER_LIFECYCLE") == "1" {
+		employmentSetup(t, x, second)
+	}
 	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
 	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
 	ensure(t, err)
