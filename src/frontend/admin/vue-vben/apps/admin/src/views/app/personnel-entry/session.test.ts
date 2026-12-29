@@ -21,7 +21,10 @@ vi.mock('../../../api', () => ({
 
 // 明确收到回执以前只能核对原命令。
 it('响应丢失后原号原内容核对，即使表单变化也不发第二份', async () => {
-  const send = vi.fn().mockRejectedValueOnce(new Error('断开')).mockResolvedValueOnce({ state: 'FILL' });
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('断开'))
+    .mockResolvedValueOnce({ state: 'FILL' });
   const operation = sendOnce(send);
   const body = { terms: { amount: '100.01' } };
   await expect(operation(body)).rejects.toThrow('断开');
@@ -41,7 +44,11 @@ it('并发编辑先看最新稿，保留本人改过的值，未改字段采用�
   const conflict = resolveDraft(old, mine, latest);
   expect(mine).toEqual({ ...old, amount: '4900' });
   expect(conflict).toEqual({ ...latest, amount: '4900' });
-  expect(resumeDraft({ content: { name: '小乔', terms: { store: '0005', amount: '4900' } } })).toEqual({
+  expect(
+    resumeDraft({
+      content: { name: '小乔', terms: { store: '0005', amount: '4900' } },
+    }),
+  ).toEqual({
     name: '小乔',
     store: '0005',
     amount: '4900',
@@ -77,7 +84,11 @@ it('劳务转全职清除免占理由，离开代录清除原因', () => {
     proxyKind: 'OTHER',
     proxyDetail: '说明',
   };
-  const next = updateTerms(values, { employment: 'FULL_TIME', mode: 'SELF' }, false);
+  const next = updateTerms(
+    values,
+    { employment: 'FULL_TIME', mode: 'SELF' },
+    false,
+  );
   expect(next.seat).toBe('COUNT');
   expect(next.exemptReason).toBeUndefined();
   expect(next.proxyKind).toBeUndefined();

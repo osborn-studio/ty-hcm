@@ -3,8 +3,12 @@ import type { PersonnelGroups } from '#/api';
 import type { Detail, Values } from './issue';
 import type { EntryRow } from './list';
 
-type Approval = Parameters<PersonnelGroups['approval']['PreviewPersonnelApproval']>[0];
-type Selection = Omit<EntryRow, 'draftTarget'> & { draftTarget?: Partial<NonNullable<EntryRow['draftTarget']>> };
+type Approval = Parameters<
+  PersonnelGroups['approval']['PreviewPersonnelApproval']
+>[0];
+type Selection = Omit<EntryRow, 'draftTarget'> & {
+  draftTarget?: Partial<NonNullable<EntryRow['draftTarget']>>;
+};
 export interface Operation {
   row: EntryRow; // 本次选中行
   action: string; // 行操作
@@ -22,11 +26,17 @@ function invalid(code = 400): never {
 }
 
 // 采用修订版本。办理登记与指令版本不参加撤回。
-export function actionPayload({ row, action, reason, member }: Operation): Approval {
+export function actionPayload({
+  row,
+  action,
+  reason,
+  member,
+}: Operation): Approval {
   const { caseId, revisionNo, version: expectedVersion } = row;
   if (!caseId || !revisionNo || !expectedVersion) invalid();
   const key = { caseId, revisionNo, expectedVersion };
-  if (action === 'WITHDRAW') return { ...key, action, generation: Number(row.generation ?? 0) };
+  if (action === 'WITHDRAW')
+    return { ...key, action, generation: Number(row.generation ?? 0) };
   // 接手执行者与接手目标分别验权。
   const text = reason?.trim();
   if (!text || text.length > 500) invalid();
@@ -36,7 +46,11 @@ export function actionPayload({ row, action, reason, member }: Operation): Appro
 }
 
 // 未确认、预览失效或回执异常时不显示已取消。
-export async function approveAction(input: Operation, confirmed: boolean, steps: Steps) {
+export async function approveAction(
+  input: Operation,
+  confirmed: boolean,
+  steps: Steps,
+) {
   if (!confirmed) invalid();
   const body = actionPayload(input);
   const { proof } = await steps.preview(body);
@@ -59,18 +73,28 @@ export function refillPayload(row: EntryRow) {
 }
 
 // 切换时按请求意图发送，改回本人时不带上一次的原因。
-export function switchPayload(target: Detail['target'], proxy: boolean, values: Values) {
+export function switchPayload(
+  target: Detail['target'],
+  proxy: boolean,
+  values: Values,
+) {
   if (!target) invalid();
   if (!proxy) return { target, proxy };
   const kind = values.proxyKind;
   const detail = values.proxyDetail?.trim();
-  if (!kind || !['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(kind) || (kind === 'OTHER' && !detail)) invalid();
+  if (
+    !kind ||
+    !['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(kind) ||
+    (kind === 'OTHER' && !detail)
+  )
+    invalid();
   return { target, proxy, reason: { kind, detail } };
 }
 
 // 修改安排重新选岗，未提供不擅自填充。
 export function arrangementValues(data: Record<string, string>): Values {
-  const { company, store, position, supervisor, payGroup, exemptReason, probationEnd } = data;
+  const { company, store, position, supervisor } = data;
+  const { payGroup, exemptReason, probationEnd } = data;
   const employment = data.relation === 'FULL' ? 'FULL_TIME' : data.relation;
   return {
     company,
@@ -85,7 +109,9 @@ export function arrangementValues(data: Record<string, string>): Values {
     start: data.date,
     amount: data.salary,
     noProbation:
-      data.noProbation === undefined ? employment === 'FULL_TIME' && !probationEnd : data.noProbation === 'true',
+      data.noProbation === undefined
+        ? employment === 'FULL_TIME' && !probationEnd
+        : data.noProbation === 'true',
   };
 }
 
@@ -96,7 +122,14 @@ export function pauseLogin(
   reason: string,
 ) {
   const { revisionId, version, receipt } = latest;
-  if (!row.caseId || !revisionId || !version || !reason.trim() || reason.trim().length > 500) invalid();
+  if (
+    !row.caseId ||
+    !revisionId ||
+    !version ||
+    !reason.trim() ||
+    reason.trim().length > 500
+  )
+    invalid();
   return {
     action: 'PAUSE',
     caseId: row.caseId,
@@ -109,7 +142,9 @@ export function pauseLogin(
 
 // 仅在服务端明确提供 EDIT_JOB 完整安排时开放相应表单项。
 export function jobKeys(values: Values) {
-  const fields = (Object.keys(values) as (keyof Values)[]).filter((key) => values[key] !== undefined);
+  const fields = (Object.keys(values) as (keyof Values)[]).filter(
+    (key) => values[key] !== undefined,
+  );
   if (values.start) fields.push('probationEnd', 'noProbation');
   if (values.seat) fields.push('exemptReason');
   return [...new Set(fields)];

@@ -36,7 +36,11 @@ function field(
     component,
     componentProps: { id: 'entry-' + fieldName, ...props },
     label: label(fieldName === 'position' ? 'post' : fieldName),
-    rules: required ? (component === 'Select' ? 'selectRequired' : 'required') : undefined,
+    rules: required
+      ? component === 'Select'
+        ? 'selectRequired'
+        : 'required'
+      : undefined,
   };
 }
 
@@ -53,10 +57,18 @@ function select(fieldName: Field, options: Choice[], disabled = false) {
 
 // 发起和中途转代录使用同一套原因。
 export function proxyFields(values: Values) {
-  const reasons = ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].map((value) => ({ value, label: label(value) }));
+  const reasons = ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].map((value) => ({
+    value,
+    label: label(value),
+  }));
   return [
     select('proxyKind', reasons),
-    field('proxyDetail', 'Input', { maxlength: 500 }, values.proxyKind === 'OTHER'),
+    field(
+      'proxyDetail',
+      'Input',
+      { maxlength: 500 },
+      values.proxyKind === 'OTHER',
+    ),
   ];
 }
 
@@ -76,7 +88,8 @@ export function accountFields(options: Options) {
     field('name', 'Input'),
     field('login', 'Input'),
   ];
-  if (options.values.mode === 'PROXY') fields.push(...proxyFields(options.values));
+  if (options.values.mode === 'PROXY')
+    fields.push(...proxyFields(options.values));
   return allowed(fields, options);
 }
 
@@ -84,7 +97,9 @@ export function accountFields(options: Options) {
 export function jobFields(options: Options) {
   const { values, companies, stores, posts, saved, locked } = options;
   const positions = posts.flatMap((item) =>
-    item.position && item.positionName ? [{ label: item.positionName, value: item.position }] : [],
+    item.position && item.positionName
+      ? [{ label: item.positionName, value: item.position }]
+      : [],
   );
   const shops = stores?.filter((item) => item.company === values.company) ?? [];
   return allowed(
@@ -101,15 +116,22 @@ export function jobFields(options: Options) {
 // 保留上级建议顺序和手选范围。
 export function managerFields(options: Options) {
   const permitted = supervisors(options.post);
-  const choices = options.managers?.filter((item) => permitted.includes(item.value)) ?? [];
+  const choices =
+    options.managers?.filter((item) => permitted.includes(item.value)) ?? [];
   return allowed([select('supervisor', choices, !options.post)], options);
 }
 
 // 只有资格明确时才增加免占选项。
 function seats(options: Options) {
   const choices = [{ value: 'COUNT', label: label('yes') }];
-  if (canExempt(options.values, options.post)) choices.push({ value: 'EXEMPT', label: label('no') });
-  const rows = [{ ...field('seat', 'RadioGroup', { options: choices }), description: label('seatHint') }];
+  if (canExempt(options.values, options.post))
+    choices.push({ value: 'EXEMPT', label: label('no') });
+  const rows = [
+    {
+      ...field('seat', 'RadioGroup', { options: choices }),
+      description: label('seatHint'),
+    },
+  ];
   return rows;
 }
 
@@ -117,7 +139,8 @@ function seats(options: Options) {
 export function unitText(group?: PayGroup) {
   const unit = groupUnit(group);
   if (!unit) return '';
-  const currency = group?.currency === 'CNY' ? label('yuan') : (group?.currency ?? '');
+  const currency =
+    group?.currency === 'CNY' ? label('yuan') : (group?.currency ?? '');
   return label('amountUnit', { currency, period: label(unit) });
 }
 
@@ -146,11 +169,18 @@ function workFields(options: Options) {
 export function payFields(options: Options) {
   const { values, groups } = options;
   const fields = workFields(options);
-  const choices = groups.flatMap((g) => (g.group && g.name ? [{ value: g.group, label: g.name }] : []));
-  if (values.employment === 'FULL_TIME') fields.push(field('noProbation', 'Checkbox', {}, false));
-  if (values.seat === 'EXEMPT') fields.push(field('exemptReason', 'Textarea', { maxlength: 500 }));
+  const choices = groups.flatMap((g) =>
+    g.group && g.name ? [{ value: g.group, label: g.name }] : [],
+  );
+  if (values.employment === 'FULL_TIME')
+    fields.push(field('noProbation', 'Checkbox', {}, false));
+  if (values.seat === 'EXEMPT')
+    fields.push(field('exemptReason', 'Textarea', { maxlength: 500 }));
   // 输入框保留小数原文。
   const unit = unitText(groups.find((item) => item.group === values.payGroup));
-  fields.push(select('payGroup', choices), field('amount', 'Input', { inputmode: 'decimal', addonAfter: unit }));
+  fields.push(
+    select('payGroup', choices),
+    field('amount', 'Input', { inputmode: 'decimal', addonAfter: unit }),
+  );
   return allowed(fields, options);
 }

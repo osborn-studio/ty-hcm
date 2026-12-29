@@ -20,19 +20,37 @@ import {
   entryValue,
   missingEntry,
 } from '#/views/app/my-entry/shared';
-import { PersonnelCompare, PersonnelState, PersonnelSteps, PersonnelTag } from '#/views/app/personnel/shared';
+import {
+  PersonnelCompare,
+  PersonnelState,
+  PersonnelSteps,
+  PersonnelTag,
+} from '#/views/app/personnel/shared';
 
 import { unitText } from '../issue-schema';
 import { label } from '../presentation';
 import { sendOnce } from '../session';
-import { materialSources, mergeProxy, proxyChange, proxyDirty, uploadRequest, witnessRequest } from './proxy';
+import {
+  materialSources,
+  mergeProxy,
+  proxyChange,
+  proxyDirty,
+  uploadRequest,
+  witnessRequest,
+} from './proxy';
 
 const props = defineProps<{
   row: EntryRow; // 原单
   action: string; // 代录或核对
   allowed?: string[]; // 本次可写资料
 }>();
-const emit = defineEmits<{ close: []; done: []; verify: []; arrange: []; self: [] }>();
+const emit = defineEmits<{
+  close: [];
+  done: [];
+  verify: [];
+  arrange: [];
+  self: [];
+}>();
 const api = usePersonnel().verify;
 const save = sendOnce(api.SaveEntryProxy);
 const witness = sendOnce(api.WitnessEntryProxy);
@@ -50,7 +68,9 @@ const conflict = ref(false); // 必须核对最新稿
 const message = ref(''); // 安全提示
 let retry: (() => Promise<unknown>) | undefined; // 只核对原结果
 let finishing = false; // 完成签送
-const dirty = computed(() => !!detail.value && proxyDirty(detail.value, data.value)); // 未保存的输入
+const dirty = computed(
+  () => !!detail.value && proxyDirty(detail.value, data.value),
+); // 未保存的输入
 const [Discard, discard] = useVbenModal({ onConfirm: () => emit('close') });
 const [Drawer, drawer] = useVbenDrawer({
   onBeforeClose() {
@@ -71,11 +91,15 @@ const [Confirm, confirm] = useVbenModal({
 const title = label(meeting ? 'WITNESS' : 'proxy');
 const items = computed(() =>
   meeting
-    ? (detail.value?.items?.flatMap((row) => (row.item ? [row.item] : [])) ?? [])
+    ? (detail.value?.items?.flatMap((row) => (row.item ? [row.item] : [])) ??
+      [])
     : Object.keys(detail.value?.checked ?? {}),
 );
 const names = computed(() =>
-  [detail.value?.names?.store ?? props.row.storeName, detail.value?.names?.position ?? props.row.positionName]
+  [
+    detail.value?.names?.store ?? props.row.storeName,
+    detail.value?.names?.position ?? props.row.positionName,
+  ]
     .filter(Boolean)
     .join(' · '),
 );
@@ -96,7 +120,13 @@ const comparison = computed(() =>
     const before = detail.value?.values?.[key];
     const after = data.value.values[key];
     if (before === after) return [];
-    return [{ label: itemLabel(key), before: entryValue(key, before), after: entryValue(key, after) }];
+    return [
+      {
+        label: itemLabel(key),
+        before: entryValue(key, before),
+        after: entryValue(key, after),
+      },
+    ];
   }),
 );
 
@@ -114,21 +144,43 @@ function recognition(page: Detail) {
     if (
       item &&
       hint &&
-      ['MATCH', 'SAME', 'DIFFERENCE', 'BLURRED', 'UNNAMED', 'EXPIRED', 'MANUAL', 'PENDING'].includes(hint)
+      [
+        'MATCH',
+        'SAME',
+        'DIFFERENCE',
+        'BLURRED',
+        'UNNAMED',
+        'EXPIRED',
+        'MANUAL',
+        'PENDING',
+      ].includes(hint)
     )
       hints[item] = label(hint);
   }
   return hints;
 }
 
+// 归单重读保留仍然允许填写的未保存输入。
+function editableValues(page: Detail, allowed: string[], keep: boolean) {
+  const current = page.values ?? {};
+  const values = keep
+    ? mergeProxy(
+        detail.value?.values ?? {},
+        data.value.values,
+        current,
+        allowed,
+      )
+    : { ...current };
+  return values;
+}
+
 // 读取后不把已收回权限的卡片、展示凭据和旧勾选带入下一版本。
 function apply(page: Detail, keep: boolean) {
   const allowed = meeting ? [] : (props.allowed ?? []);
-  const current = page.values ?? {};
-  const values = keep
-    ? mergeProxy(detail.value?.values ?? {}, data.value.values, current, allowed)
-    : { ...current };
-  const uploaded = page.originals?.flatMap((item) => (item.category ? [item.category] : [])) ?? [];
+  const values = editableValues(page, allowed, keep);
+  const uploaded =
+    page.originals?.flatMap((item) => (item.category ? [item.category] : [])) ??
+    [];
   data.value = {
     allowed,
     values,
@@ -190,9 +242,9 @@ function edit(key: string, value: string) {
 
 // 定位到与识别项目对应的资料。
 function locate(key: string) {
-  const element = [...document.querySelectorAll<HTMLElement>('[data-entry]')].find(
-    (el) => el.dataset.entry === key,
-  );
+  const element = [
+    ...document.querySelectorAll<HTMLElement>('[data-entry]'),
+  ].find((el) => el.dataset.entry === key);
   element?.scrollIntoView({ block: 'center' });
   element?.querySelector('input')?.focus();
 }
@@ -208,7 +260,11 @@ function toggle(key: string) {
 function prepare() {
   errors.value = meeting ? [] : missingEntry(data.value);
   const missing = items.value.some((item) => !checked.value.includes(item));
-  if (errors.value.length || missing || (meeting && !explanation.value.trim())) {
+  if (
+    errors.value.length ||
+    missing ||
+    (meeting && !explanation.value.trim())
+  ) {
     message.value = label(meeting ? 'witnessError' : 'proxyMissing');
     if (errors.value[0]) locate(errors.value[0]);
     return;
@@ -233,7 +289,12 @@ function resolve(keep: boolean) {
 // 每次操作只构造一份冻结的原始请求。
 function operation(page: Detail, finish: boolean) {
   if (meeting) {
-    const body = witnessRequest(page, proof.value, checked.value, explanation.value);
+    const body = witnessRequest(
+      page,
+      proof.value,
+      checked.value,
+      explanation.value,
+    );
     return () => witness(body);
   }
   const body = proxyChange(page, data.value, finish, explanation.value);
@@ -263,7 +324,9 @@ async function submit(finish: boolean) {
 
 // 只有保存成功才清理本地草稿。
 async function success() {
-  notification.success({ message: label(meeting ? 'witnessDone' : finishing ? 'proxyDone' : 'saved') });
+  notification.success({
+    message: label(meeting ? 'witnessDone' : finishing ? 'proxyDone' : 'saved'),
+  });
   if (meeting) return emit('done');
   if (finishing) return emit('verify');
   await read();
@@ -278,7 +341,8 @@ async function failed(error: unknown) {
     message.value = label('checkResult');
     return;
   }
-  message.value = meeting && code === 400 ? label('witnessError') : personnelMessage(error);
+  message.value =
+    meeting && code === 400 ? label('witnessError') : personnelMessage(error);
 }
 
 onMounted(() => {
@@ -288,38 +352,64 @@ onMounted(() => {
 </script>
 
 <template>
-  <Drawer :title="title" class="w-full max-w-[1320px]" content-class="bg-background p-4" :footer="false">
+  <Drawer
+    :title="title"
+    class="w-full max-w-[1320px]"
+    content-class="bg-background p-4"
+    :footer="false"
+  >
     <PersonnelState :state="state" :message="message" @retry="read(true)">
       <div class="flex flex-col gap-3">
         <section class="bg-card flex items-center gap-3 rounded-md p-3">
-          <a-button type="link" @click="drawer.close()">‹ {{ label('back') }}</a-button>
+          <a-button type="link" @click="drawer.close()"
+            >‹ {{ label('back') }}</a-button
+          >
           <strong>{{ title }}</strong>
           <PersonnelTag :value="detail?.progress || row.progress" />
-          <a-tag v-if="detail?.confirmation" color="orange">{{ detail.confirmation }}</a-tag>
+          <a-tag v-if="detail?.confirmation" color="orange">{{
+            detail.confirmation
+          }}</a-tag>
         </section>
         <PersonnelSteps :current="meeting ? 4 : 1" />
         <p class="m-0 rounded-md bg-amber-50 p-3 text-amber-950">
-          {{ label(meeting ? 'witnessHint' : action === 'EDIT_PROXY' ? 'proxyWarning' : 'proxyNotice') }}
+          {{
+            label(
+              meeting
+                ? 'witnessHint'
+                : action === 'EDIT_PROXY'
+                  ? 'proxyWarning'
+                  : 'proxyNotice',
+            )
+          }}
         </p>
         <a-card :title="label('proxyNote')" :bordered="false">
           <div class="grid gap-5 md:grid-cols-3">
             <div v-if="row.employeeName || detail?.values?.name">
-              {{ label('proxyEmployee') }}　{{ row.employeeName || detail?.values?.name }}
+              {{ label('proxyEmployee') }}　{{
+                row.employeeName || detail?.values?.name
+              }}
             </div>
             <div v-if="names">{{ label('proxyPosition') }}　{{ names }}</div>
             <div v-if="detail?.arrangement?.date || row.effectiveOn">
-              {{ label('proxyDate') }}　{{ detail?.arrangement?.date || row.effectiveOn }}
+              {{ label('proxyDate') }}　{{
+                detail?.arrangement?.date || row.effectiveOn
+              }}
             </div>
-            <div v-if="detail?.handler">{{ label('proxyHandler') }}　{{ detail.handler }}</div>
+            <div v-if="detail?.handler">
+              {{ label('proxyHandler') }}　{{ detail.handler }}
+            </div>
             <div v-if="detail?.proxyReason">
               {{ label('proxyKind') }}　{{
-                ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(detail.proxyReason)
+                ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(
+                  detail.proxyReason,
+                )
                   ? label(detail.proxyReason)
                   : detail.proxyReason
               }}
             </div>
             <div v-if="detail?.arrangement?.salary">
-              {{ label('amount') }}　{{ detail.arrangement.salary }}{{ unitText(detail.arrangement) }}
+              {{ label('amount') }}　{{ detail.arrangement.salary
+              }}{{ unitText(detail.arrangement) }}
               <a-button
                 v-if="!meeting && row.actions?.includes('EDIT_JOB')"
                 type="link"
@@ -332,7 +422,12 @@ onMounted(() => {
         </a-card>
         <!-- 开放的字段和材料按当前代次重新计算。 -->
         <div class="flex flex-col gap-3" :inert="busy || checking || conflict">
-          <EntryProfile :data="data" :errors="errors" :summary="meeting" @change="edit" />
+          <EntryProfile
+            :data="data"
+            :errors="errors"
+            :summary="meeting"
+            @change="edit"
+          />
           <EntryMaterials
             :data="data"
             :summary="meeting"
@@ -343,7 +438,10 @@ onMounted(() => {
             @both="data.both = $event"
           />
           <EntryRecognition v-if="!meeting" :data="data" @edit="locate" />
-          <a-card v-if="items.length || meeting || detail?.dispute === 'CHECK'" :bordered="false">
+          <a-card
+            v-if="items.length || meeting || detail?.dispute === 'CHECK'"
+            :bordered="false"
+          >
             <p v-if="meeting">{{ label('openPhotos') }}</p>
             <div class="mb-4 flex flex-wrap gap-3">
               <a-button
@@ -353,29 +451,48 @@ onMounted(() => {
                 :type="checked.includes(key) ? 'primary' : 'default'"
                 @click="toggle(key)"
               >
-                {{ itemLabel(key) }} · {{ label(checked.includes(key) ? 'checked' : 'confirmChecked') }}
+                {{ itemLabel(key) }} ·
+                {{
+                  label(checked.includes(key) ? 'checked' : 'confirmChecked')
+                }}
               </a-button>
             </div>
             <label v-if="meeting || detail?.dispute === 'CHECK'">
               {{ label(meeting ? 'loginReason' : 'correctionReason') }}
-              <a-textarea v-model:value="explanation" :maxlength="500" :rows="2" />
+              <a-textarea
+                v-model:value="explanation"
+                :maxlength="500"
+                :rows="2"
+              />
             </label>
           </a-card>
         </div>
-        <div v-if="message" role="alert" class="text-destructive">{{ message }}</div>
+        <div v-if="message" role="alert" class="text-destructive">
+          {{ message }}
+        </div>
         <a-card v-if="conflict" :title="label('showComparison')">
           <PersonnelCompare :rows="comparison" conflict />
           <a-space class="mt-3">
-            <a-button @click="resolve(false)">{{ label('useLatest') }}</a-button>
-            <a-button v-if="!meeting" @click="resolve(true)">{{ label('keepMine') }}</a-button>
+            <a-button @click="resolve(false)">{{
+              label('useLatest')
+            }}</a-button>
+            <a-button v-if="!meeting" @click="resolve(true)">{{
+              label('keepMine')
+            }}</a-button>
           </a-space>
         </a-card>
         <a-space v-else class="bg-card sticky bottom-0 p-3">
-          <a-button v-if="checking" type="primary" :loading="busy" @click="submit(finishing)">{{
-            label('recheck')
-          }}</a-button>
+          <a-button
+            v-if="checking"
+            type="primary"
+            :loading="busy"
+            @click="submit(finishing)"
+            >{{ label('recheck') }}</a-button
+          >
           <template v-else>
-            <a-button v-if="!meeting" :disabled="busy" @click="submit(false)">{{ label('save') }}</a-button>
+            <a-button v-if="!meeting" :disabled="busy" @click="submit(false)">{{
+              label('save')
+            }}</a-button>
             <a-button
               v-if="!meeting && row.actions?.includes('BY_SELF')"
               :disabled="busy"
@@ -383,13 +500,25 @@ onMounted(() => {
               >{{ label('BY_SELF') }}</a-button
             >
             <a-button type="primary" :loading="busy" @click="prepare">{{
-              label(meeting ? 'WITNESS' : action === 'EDIT_PROXY' ? 'proxyEdit' : 'proxyFinish')
+              label(
+                meeting
+                  ? 'WITNESS'
+                  : action === 'EDIT_PROXY'
+                    ? 'proxyEdit'
+                    : 'proxyFinish',
+              )
             }}</a-button>
           </template>
         </a-space>
       </div>
     </PersonnelState>
   </Drawer>
-  <Discard :title="label('unsaved')" :confirm-text="label('discard')" :cancel-text="label('continue')" />
-  <Confirm :title="title">{{ label(meeting ? 'witnessConfirm' : 'proxyHint') }}</Confirm>
+  <Discard
+    :title="label('unsaved')"
+    :confirm-text="label('discard')"
+    :cancel-text="label('continue')"
+  />
+  <Confirm :title="title">{{
+    label(meeting ? 'witnessConfirm' : 'proxyHint')
+  }}</Confirm>
 </template>

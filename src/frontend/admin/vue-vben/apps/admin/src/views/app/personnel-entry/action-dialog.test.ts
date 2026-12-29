@@ -13,17 +13,25 @@ const methods = vi.hoisted(() => ({
   modal: vi.fn(),
   reason: vi.fn(),
 }));
-vi.mock('ant-design-vue', () => ({ notification: { success: methods.message, error: methods.message } }));
+vi.mock('ant-design-vue', () => ({
+  notification: { success: methods.message, error: methods.message },
+}));
 vi.mock('./presentation', () => ({ label: (key: string) => key }));
 vi.mock('./issue-schema', () => ({ proxyFields: () => [] }));
 vi.mock('./entry-fields.vue', () => ({
-  default: { props: ['schema'], template: '<div>{{ schema[0].componentProps.options }}</div>' },
+  default: {
+    props: ['schema'],
+    template: '<div>{{ schema[0].componentProps.options }}</div>',
+  },
 }));
 // 捕获原页面交给共用弹窗的回调。
 vi.mock('@vben/common-ui', () => ({
   useVbenModal: (options: object) => {
     methods.modal(options);
-    return [{ template: '<div><slot /></div>' }, { open: vi.fn(), close: vi.fn() }];
+    return [
+      { template: '<div><slot /></div>' },
+      { open: vi.fn(), close: vi.fn() },
+    ];
   },
 }));
 vi.mock('#/views/app/personnel/shared', () => ({
@@ -55,8 +63,9 @@ const mocks = vi.hoisted(() => ({
     },
   }),
   personnelPaging: (paging: object) => paging,
-  personnelCommand: (send: (request: object) => Promise<unknown>) => (request: object) =>
-    send({ ...request, requestId: '同号' }),
+  personnelCommand:
+    (send: (request: object) => Promise<unknown>) => (request: object) =>
+      send({ ...request, requestId: '同号' }),
   personnelFailure: (error: { code: number }) => error.code,
   personnelMessage: () => '失败',
 }));
@@ -70,14 +79,18 @@ function mount(action = 'CANCEL') {
   const app = createApp(EntryAction, { action, row, onDone: done });
   const host = document.createElement('div');
   app.mount(host);
-  const save = methods.reason.mock.calls[0]?.[0] as (reason: string) => Promise<void>;
+  const save = methods.reason.mock.calls[0]?.[0] as (
+    reason: string,
+  ) => Promise<void>;
   return { app, host, done, save };
 }
 
 // 切换到只核对弹窗，不再预览或编辑原因。
 it('取消先说明不可恢复，回执不明后核对相同的签署内容', async () => {
   methods.preview.mockResolvedValue({ proof: '签署' });
-  methods.commit.mockRejectedValueOnce({ code: 503 }).mockResolvedValue({ state: 'CANCELLED' });
+  methods.commit
+    .mockRejectedValueOnce({ code: 503 })
+    .mockResolvedValue({ state: 'CANCELLED' });
   const page = mount();
   expect(page.host.textContent).toContain('cancelHint');
   expect(methods.commit).not.toHaveBeenCalled();
@@ -100,7 +113,10 @@ it('接手候选使用本单版本和代次，续页沿用快照', async () => {
       total: '101',
       snapshot: '快照',
     })
-    .mockResolvedValueOnce({ items: [{ name: '顾乙', memberId: 20 }], total: '101' });
+    .mockResolvedValueOnce({
+      items: [{ name: '顾乙', memberId: 20 }],
+      total: '101',
+    });
   const page = mount('TAKE_OVER');
   await vi.waitFor(() => expect(page.host.textContent).toContain('北店'));
   expect(methods.candidates).toHaveBeenCalledWith({
@@ -114,7 +130,9 @@ it('接手候选使用本单版本和代次，续页沿用快照', async () => {
   });
   page.host.querySelector('button')?.click();
   await vi.waitFor(() => expect(page.host.textContent).toContain('顾乙'));
-  expect(methods.candidates).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, snapshot: '快照' }));
+  expect(methods.candidates).toHaveBeenLastCalledWith(
+    expect.objectContaining({ page: 2, snapshot: '快照' }),
+  );
   expect(page.host.textContent).toContain('顾甲');
   page.app.unmount();
 });
@@ -124,7 +142,11 @@ it.each([false, true])('候选为空或版本过期时停留提示 %s', async (s
   if (stale) methods.candidates.mockRejectedValueOnce({ code: 409 });
   else methods.candidates.mockResolvedValueOnce({ items: [] });
   const page = mount('TAKE_OVER');
-  await vi.waitFor(() => expect(page.host.textContent).toContain(stale ? 'conflict' : 'noCandidates'));
+  await vi.waitFor(() =>
+    expect(page.host.textContent).toContain(
+      stale ? 'conflict' : 'noCandidates',
+    ),
+  );
   expect(page.host.textContent).not.toContain('顾甲');
   page.app.unmount();
 });

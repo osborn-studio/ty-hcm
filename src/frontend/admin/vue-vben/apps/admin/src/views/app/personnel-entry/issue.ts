@@ -11,11 +11,14 @@ type Content = NonNullable<Draft['content']>;
 type Terms = NonNullable<Content['terms']>;
 export type Values = Partial<Omit<Content, 'terms'> & Terms>;
 export type Field = keyof Values;
-export type Detail = PersonnelResult<PersonnelGroups['verify']['ReadEntryVerification']>;
+export type Detail = PersonnelResult<
+  PersonnelGroups['verify']['ReadEntryVerification']
+>;
 
 // 内容只含契约字段，没有选择的项不传。
 function employmentTerms(data: Values): Terms {
-  const { company, store, position, start, employment, supervisor, payGroup, seat } = data;
+  const { company, store, position, start } = data;
+  const { employment, supervisor, payGroup, seat } = data;
   return {
     company,
     store,
@@ -65,28 +68,42 @@ export function supervisors(post?: Post) {
 
 // 工资组必须提供计薪单位，未识别的单位不直接展示。
 export function groupUnit(group?: PayGroup) {
-  const units: Record<string, string> = { MONTH: 'month', HOUR: 'hour', DAY: 'day' };
+  const units: Record<string, string> = {
+    MONTH: 'month',
+    HOUR: 'hour',
+    DAY: 'day',
+  };
   return units[group?.unit ?? ''];
 }
 
 // 不使用浮点数，最多九位整数和两位小数。
 export function salaryValid(raw?: string) {
   const value = raw?.trim() ?? '';
-  return /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(value) && /[1-9]/.test(value);
+  return (
+    /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(value) && /[1-9]/.test(value)
+  );
 }
 
 // 日期控件统一输出 YYYY-MM-DD，按日历顺序比较。
 function trialInvalid(data: Values) {
-  if (data.probationEnd && (data.noProbation || data.probationEnd < (data.start ?? ''))) return true;
-  return data.employment === 'FULL_TIME' && !data.noProbation && !data.probationEnd;
+  if (
+    data.probationEnd &&
+    (data.noProbation || data.probationEnd < (data.start ?? ''))
+  )
+    return true;
+  return (
+    data.employment === 'FULL_TIME' && !data.noProbation && !data.probationEnd
+  );
 }
 
 // 与内置必填校验配合，生成顶部跳转列表。
 export function checkTerms(data: Values, post?: Post, group?: PayGroup) {
   const required: Field[] = ['company', 'start', 'store', 'employment', 'seat'];
   const errors = required.filter((field) => !data[field]);
-  if (!post?.position || data.position !== post.position) errors.push('position');
-  if (!supervisors(post).includes(data.supervisor ?? '')) errors.push('supervisor');
+  if (!post?.position || data.position !== post.position)
+    errors.push('position');
+  if (!supervisors(post).includes(data.supervisor ?? ''))
+    errors.push('supervisor');
   if (trialInvalid(data)) errors.push('probationEnd');
   // 资格、原因分别提示。
   if (data.seat === 'EXEMPT') {
@@ -94,7 +111,8 @@ export function checkTerms(data: Values, post?: Post, group?: PayGroup) {
     if (!data.exemptReason?.trim()) errors.push('exemptReason');
   }
   // 不允许空单位或失效的组。
-  if (!groupUnit(group) || data.payGroup !== group?.group) errors.push('payGroup');
+  if (!groupUnit(group) || data.payGroup !== group?.group)
+    errors.push('payGroup');
   if (!salaryValid(data.amount)) errors.push('amount');
   return errors;
 }
@@ -111,13 +129,18 @@ export function loginHint(state?: string) {
 }
 
 // 只从后端固定的获权冲突文案取原单定位，不展示原异常。
-export function issueFailure(error: unknown): { hint: string; caseId?: string } {
+export function issueFailure(error: unknown): {
+  hint: string;
+  caseId?: string;
+} {
   const { reason, message } = error as { reason?: string; message?: string };
   if (reason === 'PER_LOGIN_CONFLICT') return { hint: 'taken' };
   if (reason === 'PER_ENTRY_COMPANY_CHANGE') return { hint: 'companyLocked' };
   if (reason === 'PER_CONFLICT') {
     if (message === '请联系有权限的 HR 办理') return { hint: 'contact' };
-    const id = /^该员工在本公司已有在办入职单 (\d+)，请先核对原单。$/.exec(message ?? '')?.[1];
+    const id = /^该员工在本公司已有在办入职单 (\d+)，请先核对原单。$/.exec(
+      message ?? '',
+    )?.[1];
     if (id) return { hint: 'duplicate', caseId: id };
   }
   return { hint: 'conflict' };

@@ -1,15 +1,38 @@
 // 图 17 只提交本次获权输入，原件必须确实查看再登记。
 import { expect, it, vi } from 'vitest';
 
-import { materialSources, proxyDirty, proxyChange, uploadRequest, witnessRequest } from './proxy';
+import {
+  materialSources,
+  proxyDirty,
+  proxyChange,
+  uploadRequest,
+  witnessRequest,
+} from './proxy';
 
-const target = { caseId: '0002', revisionId: '8888888888888888888', version: '5', fillEpoch: '2' };
-const original = { category: 'ID_BOTH', sequence: 1, edition: '90071992547409999', assetId: '0007' };
+const target = {
+  caseId: '0002',
+  revisionId: '8888888888888888888',
+  version: '5',
+  fillEpoch: '2',
+};
+const original = {
+  category: 'ID_BOTH',
+  sequence: 1,
+  edition: '90071992547409999',
+  assetId: '0007',
+};
 
 // 只读确认与本人填写内容独立提交，不将卡号等串到说明或回执。
 it('代录保存只发送改过且可改的值，提交时附已确认依据', () => {
-  const detail = { target, values: { name: '小乔', phone: '0001' }, checked: { arrangement: '007' } };
-  const data = { allowed: ['name', 'phone'], values: { name: '小乔', phone: '0002', 'bank.number': '0003' } };
+  const detail = {
+    target,
+    values: { name: '小乔', phone: '0001' },
+    checked: { arrangement: '007' },
+  };
+  const data = {
+    allowed: ['name', 'phone'],
+    values: { name: '小乔', phone: '0002', 'bank.number': '0003' },
+  };
   expect(proxyChange(detail, data, false)).toEqual({
     target,
     submit: false,
@@ -37,7 +60,9 @@ it('重传绑定原槽位，分块不重置请求号和照片版本', () => {
     content: 'AA==',
     digest: '摘要',
   };
-  expect(uploadRequest({ target, originals: [original] }, 'ID_BOTH', part)).toEqual({
+  expect(
+    uploadRequest({ target, originals: [original] }, 'ID_BOTH', part),
+  ).toEqual({
     ...part,
     target,
     category: 'ID_BOTH',
@@ -49,9 +74,16 @@ it('重传绑定原槽位，分块不重置请求号和照片版本', () => {
 // 下载后尚未展示不能产生核对凭据。
 it('只把完整展示并成功回执的材料计入核对', async () => {
   const read = vi.fn().mockResolvedValue({ readKey: '查看' });
-  const shown = vi.fn().mockRejectedValueOnce(new Error('失败')).mockResolvedValueOnce({});
+  const shown = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('失败'))
+    .mockResolvedValueOnce({});
   const keys = {};
-  const source = materialSources({ target, originals: [original] }, { read, shown }, keys).ID_BOTH!;
+  const source = materialSources(
+    { target, originals: [original] },
+    { read, shown },
+    keys,
+  ).ID_BOTH!;
   await source.read();
   expect(keys).toEqual({});
   await expect(source.shown('查看')).rejects.toThrow();
@@ -68,14 +100,26 @@ it('只把完整展示并成功回执的材料计入核对', async () => {
 
 // 本人认可过的异议必须逐项签送，电话不能附照片凭据。
 it('当面核对要求登录原因、逐项确认、正确代次和不同证件的展示凭据', () => {
-  const items = ['phone', 'identity.number', 'bank.number'].map((item) => ({ item, generation: 2 }));
+  const items = ['phone', 'identity.number', 'bank.number'].map((item) => ({
+    item,
+    generation: 2,
+  }));
   const detail = { target, items, dispute: 'ACCEPT', disputed: ['phone'] };
   const keys = { ID_BOTH: '证件', BANK_CARD: '卡' };
   const fields = items.map((item) => item.item);
   expect(() => witnessRequest(detail, keys, fields, ' ')).toThrow();
-  expect(() => witnessRequest(detail, keys, ['phone'], '现场无法登录')).toThrow();
+  expect(() =>
+    witnessRequest(detail, keys, ['phone'], '现场无法登录'),
+  ).toThrow();
   expect(() => witnessRequest(detail, {}, fields, '现场无法登录')).toThrow();
-  expect(() => witnessRequest({ ...detail, dispute: 'CHECK' }, keys, fields, '现场无法登录')).toThrow();
+  expect(() =>
+    witnessRequest(
+      { ...detail, dispute: 'CHECK' },
+      keys,
+      fields,
+      '现场无法登录',
+    ),
+  ).toThrow();
   expect(witnessRequest(detail, keys, fields, '现场无法登录')).toEqual({
     target,
     loginReason: '现场无法登录',
@@ -94,17 +138,27 @@ it('最新返回已收回银行卡权限时丢弃旧卡号，保留本次修改�
   const originalValues = { name: '小乔', phone: '0001', 'bank.number': '0003' };
   const mine = { ...originalValues, name: '小桥', 'bank.number': '0004' };
   const latest = { name: '小荞', phone: '0002' };
-  expect(mergeProxy(originalValues, mine, latest, ['name', 'phone'])).toEqual({ name: '小桥', phone: '0002' });
+  expect(mergeProxy(originalValues, mine, latest, ['name', 'phone'])).toEqual({
+    name: '小桥',
+    phone: '0002',
+  });
 });
 
 // 原件按类别明确区分，持卡人与证件有效期不能复用证件正面的回执。
 it('身份证分两张时有效期使用国徽面，照片不齐不允许登记见证', () => {
-  const items = ['identity.photo', 'identity.expiry', 'bank.holder'].map((item) => ({ item, generation: 1 }));
+  const items = ['identity.photo', 'identity.expiry', 'bank.holder'].map(
+    (item) => ({ item, generation: 1 }),
+  );
   const detail = { target, items };
   const fields = items.map((item) => item.item);
   const missing = { ID_FRONT: '人像面', BANK_CARD: '银行卡' };
   expect(() => witnessRequest(detail, missing, fields, '无法登录')).toThrow();
-  const result = witnessRequest(detail, { ...missing, ID_BACK: '国徽面' }, fields, '无法登录');
+  const result = witnessRequest(
+    detail,
+    { ...missing, ID_BACK: '国徽面' },
+    fields,
+    '无法登录',
+  );
   expect(result.items['identity.expiry']?.readKey).toBe('国徽面');
   expect(result.items['identity.photo']?.readKey).toBe('人像面');
   expect(result.items['bank.holder']?.readKey).toBe('银行卡');
@@ -122,7 +176,9 @@ it('本轮原件不包含的历史展示凭据不能继续使用', () => {
     ],
   };
   const old = { ID_BOTH: '其他轮次' };
-  expect(() => witnessRequest(detail, old, ['identity.number'], '无法登录')).toThrow();
+  expect(() =>
+    witnessRequest(detail, old, ['identity.number'], '无法登录'),
+  ).toThrow();
 });
 
 // 去改工资、改回本人和关闭前都按本次可改内容判断。

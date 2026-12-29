@@ -40,7 +40,12 @@ it('登录名被占用提示更换，姓名、薪资和门店仍在', async () =
   entry.CheckEntryLogin.mockResolvedValue({ state: 'TAKEN' });
   await editor.checkLogin();
   expect(editor.login.value).toBe('taken');
-  expect(editor.values.value).toMatchObject({ ...terms, name: '小乔', login: 'example', amount: '135.60' });
+  expect(editor.values.value).toMatchObject({
+    ...terms,
+    name: '小乔',
+    login: 'example',
+    amount: '135.60',
+  });
 });
 
 // 空项不阻拦保存，冲突先展示差异，不重投。
@@ -48,22 +53,38 @@ it('保留草稿直至明确选择，再使用新版定位保存', async () => {
   const editor = useIssue(props, vi.fn());
   editor.change({ company: '甲', name: '小乔' });
   editor.change({ store: '0001' });
-  entry.CreateEntryPageDraft.mockResolvedValue({ target, content: { name: '小乔', terms } });
+  entry.CreateEntryPageDraft.mockResolvedValue({
+    target,
+    content: { name: '小乔', terms },
+  });
   await editor.save(true);
   expect(entry.CreateEntryPageDraft).toHaveBeenCalledTimes(1);
   editor.change({ name: '小桥' });
   entry.SaveEntryPageDraft.mockRejectedValueOnce({ code: 409 });
   const latest = { ...target, expectedVersion: '0008' };
-  entry.ReadEntryPageDraft.mockResolvedValue({ target: latest, content: { name: '小荞', terms } });
+  entry.ReadEntryPageDraft.mockResolvedValue({
+    target: latest,
+    content: { name: '小荞', terms },
+  });
   await editor.save(true);
   expect(editor.values.value.name).toBe('小桥');
-  expect(editor.comparison.value).toContainEqual({ label: 'name', before: '小荞', after: '小桥' });
+  expect(editor.comparison.value).toContainEqual({
+    label: 'name',
+    before: '小荞',
+    after: '小桥',
+  });
   expect(entry.SaveEntryPageDraft).toHaveBeenCalledTimes(1);
   editor.resolve(true);
-  entry.SaveEntryPageDraft.mockResolvedValue({ target: latest, content: { name: '小桥', terms } });
+  entry.SaveEntryPageDraft.mockResolvedValue({
+    target: latest,
+    content: { name: '小桥', terms },
+  });
   await editor.save(true);
   expect(entry.SaveEntryPageDraft).toHaveBeenLastCalledWith(
-    expect.objectContaining({ target: latest, content: expect.objectContaining({ name: '小桥' }) }),
+    expect.objectContaining({
+      target: latest,
+      content: expect.objectContaining({ name: '小桥' }),
+    }),
   );
 });
 
@@ -83,22 +104,48 @@ it('无空缺仍可核对开通账号，确认后向员工发出整份安排', a
   const editor = useIssue({ ...props, directory: { allowed } }, done);
   await editor.read();
   editor.change({ company: '甲', name: '小乔', login: 'example' });
-  const post = { position: 'A', free: 0, supervisor: '0005', suggested: ['0005'] };
-  entry.ListEntryPosts.mockResolvedValue({ items: [post], groups: [{ group: '月薪', unit: 'MONTH' }], total: 1 });
-  editor.change({ store: '0001', start: '2027-01-03', employment: 'FULL_TIME' });
+  const post = {
+    position: 'A',
+    free: 0,
+    supervisor: '0005',
+    suggested: ['0005'],
+  };
+  entry.ListEntryPosts.mockResolvedValue({
+    items: [post],
+    groups: [{ group: '月薪', unit: 'MONTH' }],
+    total: 1,
+  });
+  editor.change({
+    store: '0001',
+    start: '2027-01-03',
+    employment: 'FULL_TIME',
+  });
   await vi.waitFor(() => expect(editor.posts.value).toHaveLength(1));
-  editor.change({ position: 'A', payGroup: '月薪', amount: '100.20', noProbation: true });
+  editor.change({
+    position: 'A',
+    payGroup: '月薪',
+    amount: '100.20',
+    noProbation: true,
+  });
   entry.CheckEntryLogin.mockResolvedValue({ state: 'NONE' });
   expect(await editor.prepare()).toBe(true);
   expect(entry.IssuePersonnelEntry).not.toHaveBeenCalled();
-  entry.IssuePersonnelEntry.mockResolvedValue({ caseId: '0006', state: 'FILL' });
+  entry.IssuePersonnelEntry.mockResolvedValue({
+    caseId: '0006',
+    state: 'FILL',
+  });
   await editor.save(false);
   expect(entry.IssuePersonnelEntry).toHaveBeenCalledWith(
     expect.objectContaining({
       mode: 'SELF',
       name: '小乔',
       confirmed: true,
-      terms: expect.objectContaining({ supervisor: '0005', amount: '100.20', noProbation: true, seat: 'COUNT' }),
+      terms: expect.objectContaining({
+        supervisor: '0005',
+        amount: '100.20',
+        noProbation: true,
+        seat: 'COUNT',
+      }),
     }),
   );
   expect(done).toHaveBeenCalledTimes(1);
@@ -133,8 +180,16 @@ it('改用工安排读取 EDIT_JOB，使用明确的编制和免试用值', asyn
     },
   });
   await editor.read();
-  expect(verify.ReadEntryVerification).toHaveBeenCalledWith({ ...row, purpose: 'EDIT_JOB' });
-  expect(editor.values.value).toMatchObject({ seat: 'EXEMPT', noProbation: false, company: '甲', store: '0001' });
+  expect(verify.ReadEntryVerification).toHaveBeenCalledWith({
+    ...row,
+    purpose: 'EDIT_JOB',
+  });
+  expect(editor.values.value).toMatchObject({
+    seat: 'EXEMPT',
+    noProbation: false,
+    company: '甲',
+    store: '0001',
+  });
   editor.change({ company: '乙' });
   expect(editor.values.value.company).toBe('甲');
 });

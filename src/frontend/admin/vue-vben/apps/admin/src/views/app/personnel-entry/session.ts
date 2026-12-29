@@ -4,7 +4,9 @@ import type { Field, Values } from './issue';
 import { personnelCommand } from '../../../api';
 
 // 依约定用原号原文读取同一次受理，不随表单变化生成另一份命令。
-export function sendOnce<T extends object, R>(send: (data: T & { requestId: string }) => Promise<R>) {
+export function sendOnce<T extends object, R>(
+  send: (data: T & { requestId: string }) => Promise<R>,
+) {
   let original: T & { requestId: string };
   return personnelCommand<T, R>(
     async (data) => {
@@ -17,7 +19,9 @@ export function sendOnce<T extends object, R>(send: (data: T & { requestId: stri
 }
 
 // 原稿或新返回的授权正文展开给表单，不保留请求和定位字段。
-export function resumeDraft(draft: { content?: Omit<Values, 'company'> & { terms?: Values } }): Values {
+export function resumeDraft(draft: {
+  content?: Omit<Values, 'company'> & { terms?: Values };
+}): Values {
   const { terms, ...employee } = draft.content ?? {};
   return { ...employee, ...terms };
 }
@@ -27,7 +31,8 @@ export function resolveDraft(old: Values, mine: Values, latest: Values) {
   const merged = { ...latest };
   const keys = Object.keys({ ...old, ...mine }) as Field[];
   for (const key of keys) {
-    if (!Object.is(mine[key], old[key])) Object.assign(merged, { [key]: mine[key] });
+    if (!Object.is(mine[key], old[key]))
+      Object.assign(merged, { [key]: mine[key] });
   }
   return merged;
 }
@@ -44,8 +49,13 @@ function resetPost(next: Values) {
 export function updateTerms(old: Values, changes: Values, locked: boolean) {
   const next = { ...old, ...changes };
   if (locked) next.company = old.company;
-  if (old.company !== next.company && !Object.hasOwn(changes, 'store')) delete next.store;
-  if ((old.store && old.store !== next.store) || (old.start && old.start !== next.start)) resetPost(next);
+  if (old.company !== next.company && !Object.hasOwn(changes, 'store'))
+    delete next.store;
+  if (
+    (old.store && old.store !== next.store) ||
+    (old.start && old.start !== next.start)
+  )
+    resetPost(next);
   if (old.position !== next.position) delete next.supervisor;
   // 切换用工类型时按新类型重查资格。
   if (old.employment !== next.employment) next.seat = 'COUNT';

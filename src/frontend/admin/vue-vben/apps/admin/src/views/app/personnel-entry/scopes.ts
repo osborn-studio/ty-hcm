@@ -15,7 +15,11 @@ export function directoryChoices(scopes: Scope[] = []) {
     const { company, companyName, store, storeName } = row;
     if (!company || !companyName || !store || !storeName) continue;
     companies.set(company, { label: companyName, value: company });
-    stores.set(JSON.stringify([company, store]), { value: store, label: storeName, company });
+    stores.set(JSON.stringify([company, store]), {
+      value: store,
+      label: storeName,
+      company,
+    });
   }
   return { companies: [...companies.values()], stores: [...stores.values()] };
 }
@@ -24,6 +28,11 @@ export function directoryChoices(scopes: Scope[] = []) {
 export function managerChoices(items: Manager[] = []): Choice[] {
   return items.flatMap(({ key, name, positionName }) => {
     if (!key || !name) return [];
-    return [{ value: key, label: positionName ? name + '（' + positionName + '）' : name }];
+    return [
+      {
+        value: key,
+        label: positionName ? name + '（' + positionName + '）' : name,
+      },
+    ];
   });
 }

@@ -10,9 +10,8 @@ interface Member {
   label: string; // 姓名与门店
 }
 
-// 续页只读同一快照，候选不跨入职单保留。
-export function takeover(row: EntryRow, list: List) {
-  const data = reactive({ items: [] as Member[], more: false, loading: false });
+// 接手与预览使用同一原单定位。
+function locationFor(row: EntryRow) {
   const { caseId, revisionNo, version: expectedVersion } = row;
   const base = {
     action: 'TAKEOVER',
@@ -21,6 +20,13 @@ export function takeover(row: EntryRow, list: List) {
     expectedVersion,
     generation: Number(row.generation ?? 0),
   };
+  return base;
+}
+
+// 续页只读同一快照，候选不跨入职单保留。
+export function takeover(row: EntryRow, list: List) {
+  const data = reactive({ items: [] as Member[], more: false, loading: false });
+  const base = locationFor(row);
   let page = 1;
   let snapshot: string | undefined;
   // 只保存有成员号且有姓名的获权对象。
@@ -30,7 +36,10 @@ export function takeover(row: EntryRow, list: List) {
     snapshot = result.snapshot;
     for (const { memberId, name, storeName } of result.items ?? []) {
       if (memberId && name)
-        data.items.push({ value: memberId, label: [name, storeName].filter(Boolean).join(' · ') });
+        data.items.push({
+          value: memberId,
+          label: [name, storeName].filter(Boolean).join(' · '),
+        });
     }
     data.more = !!snapshot && page * 100 < Number(result.total);
     page++;

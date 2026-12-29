@@ -28,7 +28,11 @@ vi.mock('#/adapter/vxe-table', () => ({
     port.grid(options);
     return [
       { template: '<div><slot name="toolbar-tools" /></div>' },
-      { setGridOptions: port.columns, reload: port.reload, grid: { remove: port.remove } },
+      {
+        setGridOptions: port.columns,
+        reload: port.reload,
+        grid: { remove: port.remove },
+      },
     ];
   },
 }));
@@ -47,7 +51,10 @@ vi.mock('#/api', () => ({
 // 分页由 Vxe 代理传入，不使用全局缓存。
 vi.mock('#/views/app/personnel/shared', () => ({
   personnelGrid: (_columns: unknown, load: unknown) => ({ load }),
-  PersonnelList: { template: '<section><slot name="query"/><slot/><slot name="overlays"/></section>' },
+  PersonnelList: {
+    template:
+      '<section><slot name="query"/><slot/><slot name="overlays"/></section>',
+  },
   PersonnelQuery: { template: '<div />' },
   PersonnelState: { template: '<div />' },
   PersonnelTag: { template: '<div />' },
@@ -58,7 +65,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   port.caps.mockResolvedValue({ items: [{ action: 'entry' }] });
   port.scopes.mockResolvedValue({
-    scopes: [{ company: '甲', companyName: '甲公司', store: '0001', storeName: '甲店' }],
+    scopes: [
+      {
+        company: '甲',
+        companyName: '甲公司',
+        store: '0001',
+        storeName: '甲店',
+      },
+    ],
   });
 });
 
@@ -71,7 +85,11 @@ function mount() {
   app.component('ASpace', { template: '<div><slot/></div>' });
   app.mount(host);
   const load = port.grid.mock.calls[0]?.[0].gridOptions.load;
-  return { app, host, load: (page: number) => load({ paging: { page, pageSize: 20 } }) };
+  return {
+    app,
+    host,
+    load: (page: number) => load({ paging: { page, pageSize: 20 } }),
+  };
 }
 
 // 范围切换阻止迟到响应重新展示操作。
@@ -89,7 +107,11 @@ it('获权显示发起，清场后迟到的结果不重新显示', async () => {
   const second = page.load(2);
   port.clear.mock.calls[0]?.[0]();
   expect((await second).items).toEqual([]);
-  expect(port.query).toHaveBeenLastCalledWith({ snapshot: '一', page: 2, pageSize: 20 });
+  expect(port.query).toHaveBeenLastCalledWith({
+    snapshot: '一',
+    page: 2,
+    pageSize: 20,
+  });
   expect(port.remove).toHaveBeenCalledOnce();
   expect(page.host.textContent).not.toContain('personnelEntry.issue');
   page.app.unmount();
@@ -98,7 +120,9 @@ it('获权显示发起，清场后迟到的结果不重新显示', async () => {
 // 无权动作不得在请求失败后一并保留。
 it('查询失败不允许继续使用上一批发起入口', async () => {
   const page = mount();
-  port.query.mockResolvedValueOnce({ items: [], total: '0' }).mockRejectedValueOnce({ code: 503 });
+  port.query
+    .mockResolvedValueOnce({ items: [], total: '0' })
+    .mockRejectedValueOnce({ code: 503 });
   await page.load(1);
   await page.load(1);
   await nextTick();

@@ -10,7 +10,12 @@ import { computed, defineAsyncComponent, ref, shallowRef } from 'vue';
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '#/api';
+import {
+  personnelFailure,
+  personnelMessage,
+  personnelPaging,
+  usePersonnel,
+} from '#/api';
 import {
   personnelGrid,
   PersonnelList,
@@ -26,15 +31,24 @@ import EntryDetail from './entry-detail.vue';
 import EntryProxy from './proxy/index.vue';
 import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
-import { columns, filler, label, queryFields, waitingCell } from './presentation';
+import {
+  columns,
+  filler,
+  label,
+  queryFields,
+  waitingCell,
+} from './presentation';
 
 import { directoryChoices } from './scopes';
 
 const props = defineProps<Directory>(); // 授权候选
 // 其他任务的页面通过当前目录接入。未交付的页面不挂空弹窗。
-const pages = import.meta.glob<Component>(['./*/index.vue', '../workbench/pending/*/index.vue'], {
-  import: 'default',
-});
+const pages = import.meta.glob<Component>(
+  ['./*/index.vue', '../workbench/pending/*/index.vue'],
+  {
+    import: 'default',
+  },
+);
 const scopes = shallowRef(directoryChoices()); // 当前账套已核准的公司和门店
 const directory = computed(() => ({ ...props, ...scopes.value }));
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
@@ -61,8 +75,11 @@ const [Grid, grid] = useVbenVxeGrid({
 // 只有服务端授权的全局动作才可见。
 async function toolbar(ticket: number) {
   const result = await api.roster.PersonnelCapabilities({});
-  const actions = (result.items ?? []).flatMap((item) => (item.action ? [item.action] : []));
-  if (ticket !== sequence || !actions.includes('entry')) return { actions, choices: directoryChoices() };
+  const actions = (result.items ?? []).flatMap((item) =>
+    item.action ? [item.action] : [],
+  );
+  if (ticket !== sequence || !actions.includes('entry'))
+    return { actions, choices: directoryChoices() };
   const reply = await api.entry.ListEntryPosts({ scopesOnly: true });
   return { actions, choices: directoryChoices(reply.scopes) };
 }
@@ -81,6 +98,17 @@ function clear() {
   void grid.grid.remove?.();
 }
 
+// 根据最新一页数据重建有效列。
+function renderPage(
+  result: Awaited<ReturnType<typeof api.entry.ListPersonnelEntries>>,
+) {
+  snapshot = result.snapshot ?? '';
+  counts.value = result.counts ?? {};
+  const items = result.items ?? [];
+  grid.setGridOptions({ columns: columns(items) });
+  return { items, total: Number(result.total ?? 0) };
+}
+
 // 由 VxeGrid 分页代理统一调用。
 async function load(query: PaginationQuery) {
   const ticket = ++sequence;
@@ -88,16 +116,15 @@ async function load(query: PaginationQuery) {
   failure.value = '';
   try {
     const request = pageRequest(filters, active.value, paging, snapshot);
-    const [result, tools] = await Promise.all([api.entry.ListPersonnelEntries(request), toolbar(ticket)]);
+    const [result, tools] = await Promise.all([
+      api.entry.ListPersonnelEntries(request),
+      toolbar(ticket),
+    ]);
     if (ticket !== sequence) return { items: [], total: 0 };
     // 表格和工具栏同时成功后才切换到这一批授权。
     abilities.value = tools.actions;
     scopes.value = tools.choices;
-    snapshot = result.snapshot ?? '';
-    counts.value = result.counts ?? {};
-    const items = result.items ?? [];
-    grid.setGridOptions({ columns: columns(items) });
-    return { items, total: Number(result.total ?? 0) };
+    return renderPage(result);
   } catch (error) {
     if (ticket === sequence) handleFailure(error, paging.page);
     return { items: [], total: 0 };
@@ -133,10 +160,14 @@ function switchTab(key: string) {
 // 其他卡提供组件，核验与查验分别读取自己的授权投影。
 function componentFor(action: string) {
   const name = companion(action);
-  const page = pages['./' + name + '/index.vue'] ?? pages['../workbench/pending/' + name + '/index.vue'];
+  const page =
+    pages['./' + name + '/index.vue'] ??
+    pages['../workbench/pending/' + name + '/index.vue'];
   return page ? defineAsyncComponent(page) : undefined;
 }
-const companionPage = computed(() => componentFor(selected.value?.action ?? ''));
+const companionPage = computed(() =>
+  componentFor(selected.value?.action ?? ''),
+);
 // 仅显示服务端允许且存在对应入口的操作。
 function available(row: EntryRow) {
   return entryActions(row).filter((action) => {
@@ -182,14 +213,20 @@ function completed(id?: string) {
       <template #toolbar-tools>
         <a-space>
           <a-button
-            v-if="abilities.includes('entry') && scopes.companies.length && props.allowed?.length"
+            v-if="
+              abilities.includes('entry') &&
+              scopes.companies.length &&
+              props.allowed?.length
+            "
             type="primary"
             @click="open('issue')"
             >{{ label('issue') }}</a-button
           >
-          <a-button v-if="abilities.includes('import') && componentFor('import')" @click="open('import')">{{
-            label('import')
-          }}</a-button>
+          <a-button
+            v-if="abilities.includes('import') && componentFor('import')"
+            @click="open('import')"
+            >{{ label('import') }}</a-button
+          >
         </a-space>
       </template>
       <template #empty>
@@ -201,9 +238,13 @@ function completed(id?: string) {
         />
       </template>
       <!-- 按门店与岗位的实际可见性拼接。 -->
-      <template #position="{ row }">{{ [row.storeName, row.positionName].filter(Boolean).join(' · ') }}</template>
+      <template #position="{ row }">{{
+        [row.storeName, row.positionName].filter(Boolean).join(' · ')
+      }}</template>
       <template #progress="{ row }">
-        <a-tag v-if="row.progress === '改期受阻'" color="red">{{ label('dateFailed') }}</a-tag>
+        <a-tag v-if="row.progress === '改期受阻'" color="red">{{
+          label('dateFailed')
+        }}</a-tag>
         <PersonnelTag v-else :value="row.progress" />
       </template>
       <template #waiting="{ row }">
@@ -216,7 +257,9 @@ function completed(id?: string) {
         <span
           v-if="filler(row.filledBy).status"
           :class="
-            ['confirmed', 'witnessed'].includes(filler(row.filledBy).status ?? '')
+            ['confirmed', 'witnessed'].includes(
+              filler(row.filledBy).status ?? '',
+            )
               ? 'text-green-600'
               : 'text-orange-600'
           "
@@ -240,7 +283,9 @@ function completed(id?: string) {
     </Grid>
     <template #overlays>
       <IssueDrawer
-        v-if="selected && ['issue', 'EDIT', 'EDIT_JOB'].includes(selected.action)"
+        v-if="
+          selected && ['issue', 'EDIT', 'EDIT_JOB'].includes(selected.action)
+        "
         :row="selected.row"
         :directory="directory"
         :edit="selected.action === 'EDIT_JOB'"
@@ -249,7 +294,10 @@ function completed(id?: string) {
         @view="open('VIEW', { caseId: $event })"
       />
       <EntryProxy
-        v-else-if="selected && ['ENTER', 'EDIT_PROXY', 'WITNESS'].includes(selected.action)"
+        v-else-if="
+          selected &&
+          ['ENTER', 'EDIT_PROXY', 'WITNESS'].includes(selected.action)
+        "
         :key="instance"
         v-bind="selected"
         @done="completed()"
@@ -261,9 +309,16 @@ function completed(id?: string) {
       <EntryAction
         v-else-if="
           selected &&
-          ['CANCEL', 'PAUSE', 'TAKE_OVER', 'WITHDRAW', 'DELETE', 'BY_HR', 'BY_SELF', 'REFILL'].includes(
-            selected.action,
-          )
+          [
+            'CANCEL',
+            'PAUSE',
+            'TAKE_OVER',
+            'WITHDRAW',
+            'DELETE',
+            'BY_HR',
+            'BY_SELF',
+            'REFILL',
+          ].includes(selected.action)
         "
         :key="instance"
         v-bind="selected"

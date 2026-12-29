@@ -2,7 +2,13 @@
 import { returnNotes } from './list';
 import { expect, it } from 'vitest';
 
-import { entryActions, entryFilters, entryTabs, pageRequest, visibleFields } from './list';
+import {
+  entryActions,
+  entryFilters,
+  entryTabs,
+  pageRequest,
+  visibleFields,
+} from './list';
 
 // 全部与七个分组的计数不从当前页汇总。
 it('审批退回和代录都计入后端给出的等 HR 核验数', () => {
@@ -39,12 +45,16 @@ it('查询保留门店前导零和公司当地日期，翻页携带原快照', (
     from: '2026-12-29',
     to: '2027-01-02',
   });
-  expect(pageRequest(filters, '全部', { page: 1, pageSize: 20 }, '旧')).toStrictEqual({
+  expect(
+    pageRequest(filters, '全部', { page: 1, pageSize: 20 }, '旧'),
+  ).toStrictEqual({
     ...filters,
     page: 1,
     pageSize: 20,
   });
-  expect(pageRequest(filters, '待到岗', { page: 2, pageSize: 20 }, '原')).toMatchObject({
+  expect(
+    pageRequest(filters, '待到岗', { page: 2, pageSize: 20 }, '原'),
+  ).toMatchObject({
     tab: '待到岗',
     snapshot: '原',
   });
@@ -52,19 +62,25 @@ it('查询保留门店前导零和公司当地日期，翻页携带原快照', (
 
 // 无权字段不保留空标题，返回空值和不返回是两回事。
 it('只显示获权列并合并门店与岗位', () => {
-  expect(visibleFields([{ storeName: '甲店', progress: '待发起', actions: ['EDIT'] }])).toEqual([
-    'position',
-    'progress',
-    'actions',
-  ]);
+  expect(
+    visibleFields([
+      { storeName: '甲店', progress: '待发起', actions: ['EDIT'] },
+    ]),
+  ).toEqual(['position', 'progress', 'actions']);
   expect(visibleFields([])).toEqual([]);
 });
 
 // 接手跨进度展示，不能按状态猜测权限。
-it.each(['待发起', '待填写', '待补交', '待核验', '审批退回', '待到岗'])('%s 按原操作展示接手', (progress) => {
-  expect(entryActions({ progress, actions: ['VIEW', 'TAKE_OVER'] })).toEqual(['VIEW', 'TAKE_OVER']);
-  expect(entryActions({ progress })).toEqual([]);
-});
+it.each(['待发起', '待填写', '待补交', '待核验', '审批退回', '待到岗'])(
+  '%s 按原操作展示接手',
+  (progress) => {
+    expect(entryActions({ progress, actions: ['VIEW', 'TAKE_OVER'] })).toEqual([
+      'VIEW',
+      'TAKE_OVER',
+    ]);
+    expect(entryActions({ progress })).toEqual([]);
+  },
+);
 
 // 查验和计划改期各有独立入口，受阻单不得推断为未到岗。
 it('合并查验入口，保留申请改期和日期受阻处理', () => {
@@ -99,8 +115,11 @@ it('未知操作不会显示，代录纠错与重开按接口开放', () => {
 // 原因只取可见文字，不显示字段键或空标题。
 it('入职详情逐行保留退回原因并去重，缺省不展示', () => {
   expect(returnNotes()).toEqual([]);
-  expect(returnNotes({ 'bank.number': '照片不清晰\n请重填', name: '请重填', 'identity.kind': '' })).toEqual([
-    '照片不清晰',
-    '请重填',
-  ]);
+  expect(
+    returnNotes({
+      'bank.number': '照片不清晰\n请重填',
+      name: '请重填',
+      'identity.kind': '',
+    }),
+  ).toEqual(['照片不清晰', '请重填']);
 });

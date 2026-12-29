@@ -8,7 +8,11 @@ import { computed, onMounted, shallowRef, ref } from 'vue';
 import { useVbenDrawer } from '@vben/common-ui';
 
 import { personnelMessage, usePersonnel } from '#/api';
-import { PersonnelHistory, PersonnelState, PersonnelTag } from '#/views/app/personnel/shared';
+import {
+  PersonnelHistory,
+  PersonnelState,
+  PersonnelTag,
+} from '#/views/app/personnel/shared';
 
 import { unitText } from './issue-schema';
 import { returnNotes } from './list';
@@ -34,27 +38,56 @@ const records = computed(
       action: record.action,
     })) ?? [],
 );
-// 只对获权且设有名称的项生成标题。
-const rows = computed(() => {
-  const names = result.value.names ?? {};
-  const terms = result.value.arrangement ?? {};
-  const named = ['company', 'store', 'position', 'department', 'worksite', 'supervisor', 'relation', 'payGroup'];
+// 只读取办理时获准展示的名称。
+function arrangementNames(names: Record<string, string>) {
+  const named = [
+    'company',
+    'store',
+    'position',
+    'department',
+    'worksite',
+    'supervisor',
+    'relation',
+    'payGroup',
+  ];
   const fields = named.map((key) => [
     key === 'position' ? 'post' : key === 'relation' ? 'employment' : key,
     names[key],
   ]);
-  fields.push(['start', terms.date], ['probationEnd', terms.probationEnd], ['exemptReason', terms.exemptReason]);
-  if (terms.salary) fields.push(['amount', terms.salary + ' ' + unitText(terms)]);
+
+  return fields;
+}
+
+// 只对获权且设有名称的项生成标题。
+const rows = computed(() => {
+  const names = result.value.names ?? {};
+  const terms = result.value.arrangement ?? {};
+  const fields = arrangementNames(names);
+  fields.push(
+    ['start', terms.date],
+    ['probationEnd', terms.probationEnd],
+    ['exemptReason', terms.exemptReason],
+  );
+  if (terms.salary)
+    fields.push(['amount', terms.salary + ' ' + unitText(terms)]);
   if (terms.seat || terms.balance)
-    fields.push(['seat', label((terms.seat ?? terms.balance) === 'COUNT' ? 'yes' : 'no')]);
-  return fields.flatMap(([key, value]) => (key && value ? [{ name: label(key), value }] : []));
+    fields.push([
+      'seat',
+      label((terms.seat ?? terms.balance) === 'COUNT' ? 'yes' : 'no'),
+    ]);
+  return fields.flatMap(([key, value]) =>
+    key && value ? [{ name: label(key), value }] : [],
+  );
 });
 
 // 原单状态变化后仍须重新按权读取。
 async function read() {
   state.value = 'loading';
   try {
-    result.value = await api.verify.ReadEntryVerification({ caseId: props.row.caseId, purpose: 'DETAIL' });
+    result.value = await api.verify.ReadEntryVerification({
+      caseId: props.row.caseId,
+      purpose: 'DETAIL',
+    });
     state.value = 'ready';
   } catch (error) {
     failure.value = personnelMessage(error);
@@ -68,7 +101,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <Drawer :title="label('caseDetail')" class="w-full max-w-[780px]" :footer="false">
+  <Drawer
+    :title="label('caseDetail')"
+    class="w-full max-w-[780px]"
+    :footer="false"
+  >
     <PersonnelState :state="state" :message="failure" @retry="read">
       <div class="mb-5 flex items-center gap-3">
         <strong>{{ row.employeeName }}</strong>

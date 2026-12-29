@@ -7,9 +7,20 @@ import { computed, reactive, toRefs } from 'vue';
 
 import { notification } from 'ant-design-vue';
 
-import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '../../../api';
+import {
+  personnelFailure,
+  personnelMessage,
+  personnelPaging,
+  usePersonnel,
+} from '../../../api';
 import { arrangementValues, jobKeys } from './actions';
-import { checkTerms, issueContent, issueFailure, loginHint, salaryValid } from './issue';
+import {
+  checkTerms,
+  issueContent,
+  issueFailure,
+  loginHint,
+  salaryValid,
+} from './issue';
 import { directoryChoices, managerChoices } from './scopes';
 import { label } from './presentation';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
@@ -61,7 +72,9 @@ class Editor {
   }
   // 已发单据使用 EDIT_JOB 专用授权投影。
   get allowed() {
-    return this.input.edit ? jobKeys(this.baseline.values) : (this.input.directory.allowed ?? []);
+    return this.input.edit
+      ? jobKeys(this.baseline.values)
+      : (this.input.directory.allowed ?? []);
   }
   get target() {
     return this.baseline.draft?.target ?? this.input.row.draftTarget;
@@ -80,7 +93,9 @@ class Editor {
       return { detail, values: arrangementValues(detail.arrangement ?? {}) };
     }
     if (this.target) {
-      const draft = await this.api.entry.ReadEntryPageDraft({ target: this.target });
+      const draft = await this.api.entry.ReadEntryPageDraft({
+        target: this.target,
+      });
       return { draft, values: resumeDraft(draft) };
     }
     return { values: { mode: 'SELF', seat: 'COUNT' } };
@@ -117,27 +132,38 @@ class Editor {
       await this.fetchPosts(id, { company, store, day, employment });
       if (id === this.sequence) this.suggest();
     } catch (error) {
-      if (id === this.sequence) this.notice = { message: personnelMessage(error) };
+      if (id === this.sequence)
+        this.notice = { message: personnelMessage(error) };
     }
   }
 
   // 入职日调整只查询本日获批的门店，不用客户端日期推算。
   async loadDirectory(id: number, day: string) {
     try {
-      const reply = await this.api.entry.ListEntryPosts({ day, scopesOnly: true });
+      const reply = await this.api.entry.ListEntryPosts({
+        day,
+        scopesOnly: true,
+      });
       if (id === this.sequence) this.scopes = directoryChoices(reply.scopes);
     } catch (error) {
-      if (id === this.sequence) this.notice = { message: personnelMessage(error) };
+      if (id === this.sequence)
+        this.notice = { message: personnelMessage(error) };
     }
   }
 
   // 有效岗位逐页拼接，最多每页一百条，切店后不再翻页。
-  async fetchPosts(id: number, query: { company: string; store: string; day: string; employment?: string }) {
+  async fetchPosts(
+    id: number,
+    query: { company: string; store: string; day: string; employment?: string },
+  ) {
     let page = 1;
     const all: Post[] = [];
     while (id === this.sequence) {
       const paging = personnelPaging({ page, pageSize: 100 });
-      const result = await this.api.entry.ListEntryPosts({ ...query, ...paging });
+      const result = await this.api.entry.ListEntryPosts({
+        ...query,
+        ...paging,
+      });
       if (id !== this.sequence) return;
       all.push(...(result.items ?? []));
       if (!result.items?.length || all.length >= (result.total ?? 0)) {
@@ -151,7 +177,11 @@ class Editor {
 
   // 仅唯一建议允许自动带入。
   suggest() {
-    if (!this.values.supervisor && this.post?.supervisor && !this.post.chooseSupervisor)
+    if (
+      !this.values.supervisor &&
+      this.post?.supervisor &&
+      !this.post.chooseSupervisor
+    )
       this.values = { ...this.values, supervisor: this.post.supervisor };
   }
 
@@ -162,8 +192,12 @@ class Editor {
     this.values = updateTerms(old, changes, this.input.edit || !!this.target);
     this.errors = [];
     if (!this.notice?.refresh) this.notice = undefined;
-    if (['login', 'name', 'store', 'company'].some((key) => key in changes)) this.resetAccount();
-    if (['store', 'company', 'start', 'employment'].some((key) => key in changes)) void this.loadPosts();
+    if (['login', 'name', 'store', 'company'].some((key) => key in changes))
+      this.resetAccount();
+    if (
+      ['store', 'company', 'start', 'employment'].some((key) => key in changes)
+    )
+      void this.loadPosts();
     else if ('position' in changes) this.suggest();
   }
 
@@ -174,11 +208,18 @@ class Editor {
     this.selectedAccount = false;
   }
 
+  // 必须由经办人亲自选用已核实的原账号。
+  selectAccount(checked: boolean) {
+    this.selectedAccount =
+      checked && !!this.registration && this.login === 'existing';
+  }
+
   // 两次核对的本人归属必须一致，停用与证据不足均不得复用。
   acceptLogin(state?: string, registration = '') {
     this.login = loginHint(state);
     if (this.login === 'existing' && !registration) this.login = 'taken';
-    if (this.login !== 'existing' || this.registration !== registration) this.selectedAccount = false;
+    if (this.login !== 'existing' || this.registration !== registration)
+      this.selectedAccount = false;
     this.registration = this.login === 'existing' ? registration : '';
     return this.login === 'activate' || this.selectedAccount;
   }
@@ -209,11 +250,14 @@ class Editor {
 
   // 正式发起和修改均按审批前条件核验。
   async prepare() {
-    const group = this.groups.find((item) => item.group === this.values.payGroup);
+    const group = this.groups.find(
+      (item) => item.group === this.values.payGroup,
+    );
     const keys = checkTerms(this.values, this.post, group);
     if (!this.input.edit) keys.push(...this.identityErrors());
     this.errors = keys.filter((key) => this.allowed.includes(key));
-    if (keys.length || this.busy || this.checking || this.conflict) return false;
+    if (keys.length || this.busy || this.checking || this.conflict)
+      return false;
     return this.input.edit || this.checkLogin();
   }
 
@@ -230,7 +274,9 @@ class Editor {
   // 保存整稿只接受获权字段。
   content() {
     const keys = this.allowed;
-    const fields = Object.entries(this.values).filter(([key]) => keys.includes(key));
+    const fields = Object.entries(this.values).filter(([key]) =>
+      keys.includes(key),
+    );
     return issueContent(Object.fromEntries(fields));
   }
 
@@ -249,7 +295,8 @@ class Editor {
 
   // 本次失败的填写保留，核对时锁住原动作。
   async save(draftOnly: boolean, replay = false) {
-    if (this.checking !== replay || (replay && this.draftOnly !== draftOnly)) return;
+    if (this.checking !== replay || (replay && this.draftOnly !== draftOnly))
+      return;
     if (this.busy || this.conflict || this.notice?.refresh) return;
     if (draftOnly && !this.validDraft()) return;
     this.draftOnly = draftOnly;
@@ -289,7 +336,12 @@ class Editor {
       return this.done();
     }
     const registration = this.selectedAccount ? this.registration : undefined;
-    const result = await this.issue({ ...content, registration, draft: this.target, confirmed: true });
+    const result = await this.issue({
+      ...content,
+      registration,
+      draft: this.target,
+      confirmed: true,
+    });
     notification.success({ message: label('sent') });
     this.done(content.mode === 'PROXY' ? result.caseId : undefined);
   }
@@ -305,7 +357,8 @@ class Editor {
     const { hint, caseId } = issueFailure(error);
     this.notice = { message: label(hint), caseId };
     if (hint === 'taken') this.login = hint;
-    if (hint === 'conflict' && (this.target || this.input.edit)) await this.refresh();
+    if (hint === 'conflict' && (this.target || this.input.edit))
+      await this.refresh();
   }
 
   // 读最新失败时仍不能放开旧版本提交。
@@ -344,11 +397,15 @@ class Editor {
     const names = { company: companies, store: stores, supervisor: managers };
     if (key === 'company' || key === 'store' || key === 'supervisor')
       return names[key]?.find((item) => item.value === value)?.label;
-    if (key === 'position') return this.posts.find((item) => item.position === value)?.positionName;
-    if (key === 'payGroup') return this.groups.find((item) => item.group === value)?.name;
-    if (key === 'noProbation' || key === 'seat') return label(value === true || value === 'COUNT' ? 'yes' : 'no');
+    if (key === 'position')
+      return this.posts.find((item) => item.position === value)?.positionName;
+    if (key === 'payGroup')
+      return this.groups.find((item) => item.group === value)?.name;
+    if (key === 'noProbation' || key === 'seat')
+      return label(value === true || value === 'COUNT' ? 'yes' : 'no');
     if (key === 'mode') return label(value === 'PROXY' ? 'proxy' : 'selfMode');
-    if (key === 'proxyKind' || key === 'employment') return label(String(value));
+    if (key === 'proxyKind' || key === 'employment')
+      return label(String(value));
     return String(value);
   }
 
@@ -356,7 +413,9 @@ class Editor {
   resolve(keep: boolean) {
     if (!this.conflict) return;
     const latest = this.conflict;
-    this.values = keep ? resolveDraft(this.baseline.values, this.values, latest.values) : { ...latest.values };
+    this.values = keep
+      ? resolveDraft(this.baseline.values, this.values, latest.values)
+      : { ...latest.values };
     this.baseline = latest;
     this.conflict = undefined;
     this.resetAccount();
@@ -393,9 +452,7 @@ export function useIssue(input: Input, done: (id?: string) => void) {
     read: () => editor.read(),
     prepare: () => editor.prepare(),
     checkLogin: () => editor.checkLogin(),
-    selectAccount: (checked: boolean) => {
-      editor.selectedAccount = checked && !!editor.registration && editor.login === 'existing';
-    },
+    selectAccount: (checked: boolean) => editor.selectAccount(checked),
     change: (changes: Values) => editor.change(changes),
     save: (draft: boolean) => editor.save(draft),
     resolve: (keep: boolean) => editor.resolve(keep),

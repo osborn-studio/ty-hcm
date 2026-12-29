@@ -20,7 +20,9 @@ it('立即保存时取出最后一笔金额，其他分区变化不抹掉正在�
   const schema = [{ fieldName: 'amount', component: 'Input' as const }];
   const values = { amount: '100' };
   const app = createApp(EntryFields, { values, schema, onChange: change });
-  const section = app.mount(document.createElement('div')) as unknown as { flush: () => Promise<void> };
+  const section = app.mount(document.createElement('div')) as unknown as {
+    flush: () => Promise<void>;
+  };
   await nextTick();
   api.getValues.mockResolvedValue({ amount: '100.01', unknown: '不属于本区' });
   await section.flush();

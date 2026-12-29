@@ -23,10 +23,17 @@ const [Form, form] = useVbenForm({
 // 只通知本分区实际修改过的字段。
 function sync(values: Record<string, unknown>) {
   const changes = props.schema.filter(
-    ({ fieldName }) => Object.hasOwn(values, fieldName) && !Object.is(props.values[fieldName], values[fieldName]),
+    ({ fieldName }) =>
+      Object.hasOwn(values, fieldName) &&
+      !Object.is(props.values[fieldName], values[fieldName]),
   );
   if (changes.length)
-    emit('change', Object.fromEntries(changes.map(({ fieldName }) => [fieldName, values[fieldName]])));
+    emit(
+      'change',
+      Object.fromEntries(
+        changes.map(({ fieldName }) => [fieldName, values[fieldName]]),
+      ),
+    );
 }
 
 // 防抖结束前立即点保存或确认也要读取最后一次输入。
@@ -43,9 +50,14 @@ let last: Record<string, unknown> = {};
 watch(
   () => [props.values, props.schema],
   () => {
-    const entries = props.schema.map(({ fieldName }) => [fieldName, props.values[fieldName]]);
+    const entries = props.schema.map(({ fieldName }) => [
+      fieldName,
+      props.values[fieldName],
+    ]);
     const changed = entries.filter(
-      ([key, value]) => typeof key === 'string' && (!Object.hasOwn(last, key) || last[key] !== value),
+      ([key, value]) =>
+        typeof key === 'string' &&
+        (!Object.hasOwn(last, key) || last[key] !== value),
     );
     last = Object.fromEntries(entries);
     if (changed.length) void form.setValues(Object.fromEntries(changed), false);

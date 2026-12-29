@@ -18,18 +18,29 @@ const row = {
   generation: '3',
   executionVersion: '004',
 };
-const target = { caseId: row.caseId, revisionId: '001', version: '011', fillEpoch: '02' };
+const target = {
+  caseId: row.caseId,
+  revisionId: '001',
+  version: '011',
+  fillEpoch: '02',
+};
 
 // 取消必须有原因和确认，先预览再以同一正文和证明受理。
 it('没有原因或未确认取消都不提交；确认后员工看到已取消回执', async () => {
   const preview = vi.fn().mockResolvedValue({ proof: '预览依据' });
   const commit = vi.fn().mockResolvedValue({ state: 'CANCELLED' });
   const input = { action: 'CANCEL', row, reason: '  岗位关闭  ' };
-  await expect(approveAction({ ...input, reason: '  ' }, true, { preview, commit })).rejects.toThrow();
-  await expect(approveAction(input, false, { preview, commit })).rejects.toThrow();
+  await expect(
+    approveAction({ ...input, reason: '  ' }, true, { preview, commit }),
+  ).rejects.toThrow();
+  await expect(
+    approveAction(input, false, { preview, commit }),
+  ).rejects.toThrow();
   expect(preview).not.toHaveBeenCalled();
   expect(commit).not.toHaveBeenCalled();
-  expect(await approveAction(input, true, { preview, commit })).toMatchObject({ state: 'CANCELLED' });
+  expect(await approveAction(input, true, { preview, commit })).toMatchObject({
+    state: 'CANCELLED',
+  });
   const body = {
     caseId: row.caseId,
     action: 'CANCEL',
@@ -45,14 +56,23 @@ it('没有原因或未确认取消都不提交；确认后员工看到已取消�
 it('缺预览或未返回已取消不能按取消成功处理', async () => {
   const commit = vi.fn().mockResolvedValue({ state: 'PENDING' });
   const input = { action: 'CANCEL', row, reason: '岗位关闭' };
-  await expect(approveAction(input, true, { preview: async () => ({}), commit })).rejects.toThrow();
+  await expect(
+    approveAction(input, true, { preview: async () => ({}), commit }),
+  ).rejects.toThrow();
   expect(commit).not.toHaveBeenCalled();
-  await expect(approveAction(input, true, { preview: async () => ({ proof: '预览' }), commit })).rejects.toThrow();
+  await expect(
+    approveAction(input, true, {
+      preview: async () => ({ proof: '预览' }),
+      commit,
+    }),
+  ).rejects.toThrow();
 });
 
 // 接手的目标由授权候选提供，撤回只带审批代次。
 it('接手使用目标成员和原因，撤回不误送执行版', () => {
-  expect(actionPayload({ action: 'TAKE_OVER', row, reason: '经办离职', member: 18 })).toEqual({
+  expect(
+    actionPayload({ action: 'TAKE_OVER', row, reason: '经办离职', member: 18 }),
+  ).toEqual({
     action: 'TAKEOVER',
     caseId: row.caseId,
     revisionNo: '002',
@@ -60,7 +80,9 @@ it('接手使用目标成员和原因，撤回不误送执行版', () => {
     reason: '经办离职',
     takeoverMemberId: 18,
   });
-  expect(() => actionPayload({ action: 'TAKE_OVER', row, reason: '经办离职' })).toThrow();
+  expect(() =>
+    actionPayload({ action: 'TAKE_OVER', row, reason: '经办离职' }),
+  ).toThrow();
   expect(actionPayload({ action: 'WITHDRAW', row })).toEqual({
     action: 'WITHDRAW',
     caseId: row.caseId,
@@ -75,14 +97,22 @@ it('删除传原草稿定位和二次确认，重开使用结束版', () => {
   expect(() => deletePayload(row, true)).toThrow();
   const draft = { sourceKey: '000123', revisionId: '0003' };
   expect(() => deletePayload({ ...row, draftTarget: draft }, false)).toThrow();
-  expect(deletePayload({ ...row, draftTarget: draft }, true)).toEqual({ ...draft, confirm: true });
+  expect(deletePayload({ ...row, draftTarget: draft }, true)).toEqual({
+    ...draft,
+    confirm: true,
+  });
   expect(refillPayload(row)).toEqual({ caseId: row.caseId, endVersion: '011' });
 });
 
 // 切换回本人不再携带代录说明。
 it('改为代录必选原因，其他原因须补充说明', () => {
   expect(() => switchPayload(target, true, { proxyKind: 'OTHER' })).toThrow();
-  expect(switchPayload(target, true, { proxyKind: 'OTHER', proxyDetail: '  现场办理 ' })).toEqual({
+  expect(
+    switchPayload(target, true, {
+      proxyKind: 'OTHER',
+      proxyDetail: '  现场办理 ',
+    }),
+  ).toEqual({
     target,
     proxy: true,
     reason: { kind: 'OTHER', detail: '现场办理' },

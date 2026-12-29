@@ -13,14 +13,29 @@ type Viewer = {
 };
 type Proofs = Record<string, string>;
 
+// 照片、只读核对信息不属于资料修改项。
+const textFields = [
+  'name',
+  'phone',
+  'identity.kind',
+  'identity.number',
+  'bank.name',
+  'bank.number',
+];
+
 // 提交只带本次开放并有变化的字段。照片走独立的材料接口。
-export function proxyChange(detail: Page, data: EntryData, submit: boolean, reason?: string) {
+export function proxyChange(
+  detail: Page,
+  data: EntryData,
+  submit: boolean,
+  reason?: string,
+) {
   const values: Record<string, string> = {};
   for (const field of data.allowed) {
-    if (!['name', 'phone', 'identity.kind', 'identity.number', 'bank.name', 'bank.number'].includes(field))
-      continue;
+    if (!textFields.includes(field)) continue;
     const next = data.values[field];
-    if (next !== undefined && next !== detail.values?.[field]) values[field] = next;
+    if (next !== undefined && next !== detail.values?.[field])
+      values[field] = next;
   }
   // 重新确认安排和异议说明属于签送内容。
   return {
@@ -34,7 +49,11 @@ export function proxyChange(detail: Page, data: EntryData, submit: boolean, reas
 }
 
 // 重传和后续分块使用相同的材料版本和请求号。
-export function uploadRequest(detail: Page, category: string, part: MaterialPart) {
+export function uploadRequest(
+  detail: Page,
+  category: string,
+  part: MaterialPart,
+) {
   const previous = detail.originals?.find((item) => item.category === category);
   return {
     ...part,
@@ -46,7 +65,12 @@ export function uploadRequest(detail: Page, category: string, part: MaterialPart
 }
 
 // 每个查看回执必须与原件、版本及当前人一致。
-function source(file: Original, caseId: string, api: Viewer, keys: Proofs): PhotoSource {
+function source(
+  file: Original,
+  caseId: string,
+  api: Viewer,
+  keys: Proofs,
+): PhotoSource {
   const { assetId, edition, category } = file;
   const request = { caseId, assetId, edition };
   return {
@@ -64,7 +88,8 @@ export function materialSources(detail: Page, api: Viewer, keys: Proofs) {
   const id = detail.target?.caseId;
   if (!id) return result;
   for (const file of detail.originals ?? []) {
-    if (file.category && file.assetId && file.edition) result[file.category] = source(file, id, api, keys);
+    if (file.category && file.assetId && file.edition)
+      result[file.category] = source(file, id, api, keys);
   }
   return result;
 }
@@ -87,21 +112,42 @@ function witnessItem(item: string, generation: number, keys: Proofs) {
   return { generation, readKey };
 }
 
-// 待本人认可的异议须逐项带上当前代次。
-export function witnessRequest(detail: Page, keys: Proofs, checked: string[], reason: string) {
-  if (!reason.trim() || !detail.items?.length || (detail.dispute && detail.dispute !== 'ACCEPT')) invalid();
-  const items: Record<string, { generation: number; readKey: string | undefined }> = {};
-  const acknowledged: Record<string, number> = {};
+// 相同原件类别也必须重新核对当前回执。
+function checkProofs(detail: Page, keys: Proofs) {
   // 原件更换后，逐一重新打开本代原件，拒绝使用其他槽位的回执。
   const categories = detail.originals?.map((file) => file.category);
   if (categories?.some((key) => !key || !keys[key])) invalid();
-  if (categories && Object.keys(keys).some((key) => !categories.includes(key))) invalid();
+  if (categories && Object.keys(keys).some((key) => !categories.includes(key)))
+    invalid();
+}
+
+// 待本人认可的异议须逐项带上当前代次。
+export function witnessRequest(
+  detail: Page,
+  keys: Proofs,
+  checked: string[],
+  reason: string,
+) {
+  if (
+    !reason.trim() ||
+    !detail.items?.length ||
+    (detail.dispute && detail.dispute !== 'ACCEPT')
+  )
+    invalid();
+  const items: Record<string, ReturnType<typeof witnessItem>> = {};
+  const acknowledged: Record<string, number> = {};
+  checkProofs(detail, keys);
   for (const { item, generation } of detail.items) {
     if (!item || !generation || !checked.includes(item)) invalid();
     items[item] = witnessItem(item, generation, keys);
     if (detail.disputed?.includes(item)) acknowledged[item] = generation;
   }
-  return { target: detail.target, loginReason: reason.trim(), items, acknowledged };
+  return {
+    target: detail.target,
+    loginReason: reason.trim(),
+    items,
+    acknowledged,
+  };
 }
 
 // 仅抛出分类，不在异常中携带用户填写内容。
@@ -110,7 +156,12 @@ function invalid(): never {
 }
 
 // 回读时保留仍获准且本地确实修改的输入，其他字段以最新值为准。
-export function mergeProxy(before: Proofs, mine: Proofs, latest: Proofs, allowed: string[]) {
+export function mergeProxy(
+  before: Proofs,
+  mine: Proofs,
+  latest: Proofs,
+  allowed: string[],
+) {
   const values = { ...latest };
   for (const key of allowed) {
     const value = mine[key];

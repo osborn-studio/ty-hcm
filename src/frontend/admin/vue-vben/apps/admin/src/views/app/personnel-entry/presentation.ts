@@ -13,7 +13,10 @@ export interface Choice {
 }
 
 // 本卡文案只用本地语言资源。
-export function label(key: string, params: Record<string, number | string> = {}) {
+export function label(
+  key: string,
+  params: Record<string, number | string> = {},
+) {
   return $t('personnelEntry.' + key, params);
 }
 
@@ -61,12 +64,21 @@ export function filler(value?: string) {
   return { name: label('proxy'), status: state ? status[state] : undefined };
 }
 
-// 查询选项由页面提供，字段值使用目录原键。
-export function queryFields(companies: Choice[], stores: Choice[]): VbenFormSchema[] {
+// 等待人筛选与表格角色名称一致。
+function waitingChoices() {
   const waiting = Object.entries(waitingNames).map(([value, key]) => ({
     value,
     label: label(key),
   }));
+  return waiting;
+}
+
+// 查询选项由页面提供，字段值使用目录原键。
+export function queryFields(
+  companies: Choice[],
+  stores: Choice[],
+): VbenFormSchema[] {
+  const waiting = waitingChoices();
   return [
     {
       fieldName: 'keyword',
@@ -119,7 +131,13 @@ const widths = {
   owner: 100,
   actions: 204,
 };
-const custom = new Set(['position', 'progress', 'waiting', 'filledBy', 'actions']);
+const custom = new Set([
+  'position',
+  'progress',
+  'waiting',
+  'filledBy',
+  'actions',
+]);
 function column(field: keyof typeof widths) {
   return {
     field,
