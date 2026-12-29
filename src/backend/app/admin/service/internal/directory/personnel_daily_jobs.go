@@ -34,7 +34,7 @@ func (r *dailyRead) jobsAt(q per.DailyQuery, view string) error {
 	if err := f.find(); err != nil || len(f.segments) == 0 {
 		return err
 	}
-	for _, load := range []func() error{f.employments, f.dailyPeople, f.origins} {
+	for _, load := range []func() error{f.employments, f.dailyExitPeriods, f.dailyPeople, f.origins} {
 		if err := load(); err != nil {
 			return err
 		}
@@ -48,23 +48,29 @@ func (r *dailyRead) jobsAt(q per.DailyQuery, view string) error {
 	return nil
 }
 
+// dailyExitPeriods 已离职只认确认后的实际终止日，全部页签只需为在职工作批量读取一次截止。
+func (f *rosterFacts) dailyExitPeriods() error {
+	if f.query.View == "EXITED" {
+		return nil
+	}
+	return f.exitPeriods()
+}
+
 // dailySegment 不以在职工作或未来失效日期推断已离职。
 func (r *dailyRead) dailySegment(f *rosterFacts, s *ent.HcmPerSegment) error {
 	j := f.jobs[s.EmploymentID]
 	if j == nil || f.people[j.PersonID] == nil {
 		return roles.ErrConflict
 	}
-	// 以查询日次日作有限上界，长期有效的两份期间也有当日交集。
+	// 最后工作日次日起主岗、兼岗和支援一起移出在册，不等停权任务或交接确认。
+	s, j = f.rosterWork(s, j)
 	span, ok := rosterClip(orgfacts.Period{Until: r.span.Until}, rosterSpan(s.ValidFrom, s.ValidUntil), rosterSpan(j.ValidFrom, j.ValidUntil))
 	if !ok {
 		return nil
 	}
 	day, state := r.dailyDay(f.query.View, j, s)
-	if day == "" {
-		return nil
-	}
 	// 主岗替换后不能把旧段计为在职。
-	if day < span.From || span.Until != "" && day >= span.Until {
+	if day == "" || !atDay(day, span) {
 		return nil
 	}
 	w, err := f.newDailyWork(s, j, span, day)
