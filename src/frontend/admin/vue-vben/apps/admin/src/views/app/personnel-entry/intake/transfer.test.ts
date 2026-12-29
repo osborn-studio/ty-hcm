@@ -130,3 +130,25 @@ it('预检失败后继续只查原文件，部分失败不误报全部成功', a
   expect(task.state.result?.lines?.[0]?.state).toBe('FAILED');
   expect(task.state.result?.snapshot).toBeUndefined();
 });
+
+// 首次确认发单即返回待填写及原单号，重新预检才使用已受理状态。
+it('确认回执中的待填写入职单计入成功，缺原单号时只查不重发', async () => {
+  const api = endpoint();
+  const task = createBatch(api, scope);
+  await task.upload(sheet());
+  api.ConfirmIntake.mockResolvedValue({
+    lines: [{ key: row.key, state: 'FILL', caseId: '0003' }],
+  });
+  await task.submit();
+  expect(task.state.confirmed).toBe(1);
+  expect(task.state.unknown).toBe(false);
+  // 只有已确认的原组键和明确单号能证明已发单。
+  const other = createBatch(api, scope);
+  await other.upload(sheet());
+  api.ConfirmIntake.mockResolvedValue({
+    lines: [{ key: row.key, state: 'FILL' }],
+  });
+  await other.submit();
+  expect(other.state.confirmed).toBe(0);
+  expect(other.state.unknown).toBe(true);
+});
