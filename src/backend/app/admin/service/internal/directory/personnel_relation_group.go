@@ -24,6 +24,7 @@ func (w *relationWork) positionsAndGroup() error {
 	if r == nil {
 		return nil
 	}
+	// 显式选择原工资组时，仍按未换组处理。
 	if r.Group == w.segment.PayGroup {
 		if r.NewAmount || r.Key != "" {
 			return ErrInvalid
@@ -31,7 +32,12 @@ func (w *relationWork) positionsAndGroup() error {
 		w.body.Payroll = nil
 		return nil
 	}
-	// 长期待遇不能跨过本次未覆盖的下一段已生效主岗或类型。
+	return w.newRelationGroup()
+}
+
+// newRelationGroup 长期待遇不能跨过本次未覆盖的下一段已生效主岗或类型。
+func (w *relationWork) newRelationGroup() error {
+	r := w.body.Payroll
 	if w.segment.ValidUntil != nil || w.previous.ValidUntil != nil {
 		return ErrConflict
 	}

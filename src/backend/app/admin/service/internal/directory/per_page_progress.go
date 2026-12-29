@@ -165,6 +165,9 @@ func (p *pageTicket) currentActions() {
 			r.Tab = r.Progress
 		}
 		p.draftActions()
+		if p.lockedMove && p.canCheckMove("BLOCK") {
+			r.Actions = append(r.Actions, "BLOCK")
+		}
 	}
 	// 处置与撤回沿用当前任务实时授权，关联改期时不重复发起。
 	if p.doc.Kind == "EXIT" {
@@ -223,8 +226,14 @@ func (p *pageTicket) executionButtons() {
 // moveButtons 映射工作台的异动生效与撤销动作。
 func (p *pageTicket) moveButtons() {
 	i, a := p.item, &p.access
-	if slices.Contains(i.Actions, "DISPATCH") {
+	if !p.lockedMove && slices.Contains(i.Actions, "DISPATCH") {
 		a.Allowed = append(a.Allowed, "APPLY")
+	}
+	if p.waitingCancel != nil {
+		if p.cancelConfirm() {
+			a.Allowed = append(a.Allowed, "CONFIRM_CANCEL")
+		}
+		return
 	}
 	if slices.Contains(i.Actions, "CANCEL") {
 		a.Allowed = append(a.Allowed, "REQUEST_CANCEL")
@@ -367,9 +376,9 @@ func (p *pageTicket) draftActions() {
 		return
 	}
 	r := p.row
-	q := &api.PageRevisionRequest{RevisionId: r.RevisionId, RevisionNo: r.RevisionNo}
+	q := &api.PageRevisionRequest{RevisionId: r.RevisionId, RevisionNo: r.RevisionNo, ExpectedVersion: r.Version}
 	check := pageRevision{approvalTicket: p.t, q: q}
-	if check.currentPage() == nil {
+	if check.currentPage() == nil && check.advance("VOID") == nil {
 		r.Actions = append(r.Actions, "DELETE")
 	}
 }
