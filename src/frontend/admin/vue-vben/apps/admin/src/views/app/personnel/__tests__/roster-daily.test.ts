@@ -1,0 +1,82 @@
+// 以真实日名册的授权投影检查筛选、翻页和行内操作。
+import { expect, it } from 'vitest';
+
+import {
+  dailyColumns,
+  dailyPage,
+  dailyRequest,
+  entryTarget,
+  rowActions,
+  screenValue,
+} from '../roster-daily';
+
+// 翻页继承原条件，重新搜索丢弃旧页码与快照。
+it('按一个日期和完整工号查询，改条件从首页开始', () => {
+  const form = {
+    day: '2026-12-28',
+    search: ' 0007 ',
+    store: '03',
+    page: 9,
+    snapshot: 'old',
+  };
+  const first = dailyRequest(form, 'ACTIVE', { page: 1, size: 20 });
+  expect(first).toEqual({
+    day: form.day,
+    search: '0007',
+    tab: 'ACTIVE',
+    filters: { store: '03' },
+    page: 1,
+    size: 20,
+  });
+  const next = dailyRequest(form, 'ACTIVE', { page: 2, size: 20 }, 'same');
+  expect(next).toEqual({ ...first, page: 2, snapshot: 'same' });
+  expect(dailyRequest({}, 'PENDING', { page: 1, size: 20 })).not.toHaveProperty(
+    'day',
+  );
+});
+
+// 服务端可回送新首页或拒绝原快照，两者都禁止悄悄替换原页。
+it('名单更新时拒绝混用新旧结果', () => {
+  expect(() => dailyPage({ reset: true, snapshot: 'new' }, 'old')).toThrow();
+  expect(() => dailyPage({ snapshot: 'new' }, 'old')).toThrow();
+  expect(dailyPage({ snapshot: 'old', total: 0 }, 'old')).toEqual({
+    items: [],
+    total: 0,
+  });
+});
+
+// 列与列设置共用本次响应，字段无权时连标题也不生成。
+it('离职原因只来自获权字段，名称缺少不回退到编号', () => {
+  const row = {
+    fields: { staffNo: '0007', company: '01', lastDay: '2026-11-30' },
+  };
+  expect(dailyColumns('EXITED', [row])).toEqual([
+    'staffNo',
+    'company',
+    'lastDay',
+  ]);
+  expect(screenValue(row, 'company', '未设置')).toBe('未设置');
+  expect(
+    screenValue({ ...row, names: { company: '示例公司' } }, 'company', ''),
+  ).toBe('示例公司');
+  const fields = { ...row.fields, exitReason: '个人原因' };
+  expect(dailyColumns('EXITED', [{ fields }])).toContain('exitReason');
+  expect(dailyColumns('ACTIVE', [{ fields }])).not.toContain('exitReason');
+});
+
+// 混排时也按每行实际情况跳转，禁止携带姓名和证件。
+it('待入职跳入职单，已离职只给获权人重新入职', () => {
+  const row = {
+    key: 'row',
+    progress: 'APPROVING',
+    fields: { caseId: '0012', name: '示例' },
+  };
+  expect(rowActions(row, 'ALL', true)).toEqual(['view']);
+  expect(entryTarget(row, 'view')).toEqual({
+    path: '/app/personnel/entry',
+    query: { caseId: '0012' },
+  });
+  expect(rowActions({}, 'EXITED', false)).toEqual(['detail']);
+  expect(rowActions({}, 'EXITED', true)).toEqual(['detail', 'rehire']);
+  expect(rowActions({ reentering: true }, 'EXITED', true)).toEqual(['detail']);
+});

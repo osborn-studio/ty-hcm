@@ -1,0 +1,138 @@
+// 日名册只使用服务端已筛选、去重的代表工作。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
+
+import { rosterTarget } from './roster-routes';
+
+type List = PersonnelGroups['roster']['ListDaily'];
+export type DailyQuery = Parameters<List>[0];
+export type DailyResult = Partial<PersonnelResult<List>>;
+export type DailyRow = Partial<NonNullable<DailyResult['items']>[number]>;
+export type DailyForm = Record<string, unknown>;
+
+// 页签决定顺序，实际字段由本页授权投影决定。
+export const dailyTabs = ['ACTIVE', 'PENDING', 'EXITED', 'ALL'];
+export const dailyFilters = [
+  'company',
+  'store',
+  'department',
+  'position',
+  'status',
+];
+export const baseColumns = [
+  'name',
+  'staffNo',
+  'company',
+  'department',
+  'store',
+  'position',
+  'relation',
+  'status',
+  'date',
+  'payGroup',
+];
+const columnOrder: Record<string, string[]> = {
+  ACTIVE: baseColumns, // 在职
+  PENDING: [
+    'name',
+    'company',
+    'store',
+    'position',
+    'relation',
+    'date',
+    'progress',
+  ], // 待入职
+  EXITED: [
+    'name',
+    'staffNo',
+    'company',
+    'store',
+    'position',
+    'relation',
+    'date',
+    'lastDay',
+    'exitReason',
+  ], // 已离职
+  ALL: [...baseColumns, 'progress'], // 同人只列一行
+};
+
+// 姓名和工号完整匹配，空日期交由后台按公司今天处理。
+export function dailyRequest(
+  form: DailyForm,
+  tab: string,
+  paging: Pick<DailyQuery, 'page' | 'size'>,
+  snapshot?: string,
+): DailyQuery {
+  const filters: Record<string, string> = {};
+  for (const field of dailyFilters) {
+    const value = form[field];
+    if (typeof value === 'string' && value) filters[field] = value;
+  }
+  const search = String(form.search ?? '').trim();
+  return {
+    tab,
+    filters,
+    ...paging,
+    ...(search && { search }),
+    ...(form.day && typeof form.day === 'string' ? { day: form.day } : {}),
+    ...(snapshot && { snapshot }),
+  };
+}
+
+// 服务端可能以新首页代替旧页，禁止把它显示成旧页码。
+export function dailyPage(reply: DailyResult, snapshot?: string) {
+  if (
+    reply.reset ||
+    !reply.snapshot ||
+    (snapshot && snapshot !== reply.snapshot)
+  )
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
+  return { items: reply.items ?? [], total: reply.total ?? 0 };
+}
+
+// 动态生成列，列设置与表头共用同一集合。
+export function dailyColumns(tab: string, rows: DailyRow[]) {
+  return (columnOrder[tab] ?? []).filter((field) =>
+    rows.some((row) =>
+      field === 'progress'
+        ? Boolean(row.progress)
+        : row.fields?.[field] !== undefined,
+    ),
+  );
+}
+
+// 业务名称缺失时不回退到编号。
+export function screenValue(row: DailyRow, field: string, unset: string) {
+  const value = row.fields?.[field];
+  if (value === undefined) return '';
+  if (
+    [
+      'company',
+      'department',
+      'store',
+      'position',
+      'relation',
+      'payGroup',
+    ].includes(field)
+  )
+    return row.names?.[field] || unset;
+  return value;
+}
+
+// 在全部页签也按后端返回的代表工作类型处理。
+export function rowActions(row: DailyRow, tab: string, canRehire: boolean) {
+  if (tab === 'PENDING' || row.progress) return ['view'];
+  const exited =
+    tab === 'EXITED' || ['EXITED', '已离职'].includes(row.fields?.status ?? '');
+  return exited && canRehire && !row.reentering
+    ? ['detail', 'rehire']
+    : ['detail'];
+}
+
+// 待入职只带入职单号，重新入职只带日名册键。
+export function entryTarget(row: DailyRow, action: string) {
+  if (action === 'rehire') return rosterTarget('rehire', row.key);
+  return {
+    path: '/app/personnel/entry',
+    query: { caseId: row.fields?.caseId },
+  };
+}
