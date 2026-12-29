@@ -50,17 +50,36 @@ func (a *formalExit52) oldRehireDetail51(t *testing.T, q object, revision int64)
 	t.Helper()
 	db := a.db.Client
 	id := db.HcmPerEmployment.Query().Where(j.RevisionID(revision)).OnlyIDX(a.ctx)
-	// 只有一项用途缺失时仍按异常拒绝，不能当成整份工作漏登。
+	// 单项漏登只隐藏对应资料，其他内容仍须逐项核权。
 	uses := db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ScopeKey(fmt.Sprintf("profile:%d:ID", id)))
 	require.Equal(t, 1, uses.ExecX(a.ctx))
-	a.reader.call(t, dailyPath61+"detail", q, 403)
-	require.Equal(t, 3, db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ProfileIDNotNil()).ExecX(a.ctx))
+	a.checkPartialDetails(t, q)
+	card := db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ScopeKey(fmt.Sprintf("profile:%d:CARD", id)))
+	require.Equal(t, 1, card.ExecX(a.ctx))
+	withoutCard := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
+	require.NotEmpty(t, withoutCard["fields"].(object)["phone"])
+	require.NotContains(t, withoutCard["fields"], "bank.number")
+	require.NotContains(t, withoutCard["fields"], "bank.missing")
+	require.Equal(t, 2, db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ProfileIDNotNil()).ExecX(a.ctx))
 	// 整份旧工作未登记时只能看已获权的工作资料。
 	item := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
 	require.Equal(t, "ST00001", item["fields"].(object)["staffNo"])
 	for _, field := range []string{"identity.number", "identity.missing", "phone", "bank.number", "bank.missing"} {
 		require.NotContains(t, item["fields"], field)
 	}
+}
+
+// checkPartialDetails 证件用途缺失时不展示号码、类型或照片，也不误报缺件。
+func (a *formalExit52) checkPartialDetails(t *testing.T, q object) {
+	t.Helper()
+	item := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
+	fields := item["fields"].(object)
+	for _, field := range []string{"identity.number", "identity.kind", "identity.missing"} {
+		require.NotContains(t, fields, field)
+	}
+	require.NotContains(t, item["photos"], "ID_BOTH")
+	require.NotEmpty(t, fields["phone"])
+	require.NotEmpty(t, fields["bank.number"])
 }
 
 // rejoin51 本人重新报到并亲验，不套用新人尚无公司号的前置条件。

@@ -3,58 +3,28 @@ package directory
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
-	doc "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
-	job "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
-	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// unregisteredWork 旧版跨公司调入或重新入职可能整份工作从未登记资料用途。
-func (d pageDetail) unregisteredWork() (bool, error) {
-	j := d.job
-	// 曾经登记过的工作仍走逐项核验，不能把撤权、过期或损坏当成旧版漏登。
-	found, err := d.Tx.HcmPerRetention.Query().Where(use.TenantID(j.TenantID), use.EmploymentID(j.ID), use.ProfileIDNotNil()).Exist(d.ctx)
-	if err != nil || found {
-		return false, err
-	}
-	// 只核实同人、同次修订、同日交割，不读取原公司的资料或用途。
-	ref := fmt.Sprintf("PER-TRANSFER-%d", j.RevisionID)
-	prior := d.Tx.HcmPerEmployment.Query().Where(job.TenantID(j.TenantID), job.PersonID(j.PersonID), job.IDNEQ(j.ID))
-	moved, err := prior.Clone().Where(job.EmployerKeyNEQ(j.EmployerKey), job.ValidUntil(j.ValidFrom), job.ExitRef(ref)).Exist(d.ctx)
-	if err != nil || moved {
-		return moved, err
-	}
-	// 重新入职须同时有已结束的原工作和已生效的本人新入职单。
-	ended, err := prior.Where(job.ValidUntilLTE(j.ValidFrom), job.ExitRefNotNil()).Exist(d.ctx)
-	if err != nil || !ended {
-		return false, err
-	}
-	return d.Tx.HcmPerDocket.Query().Where(doc.TenantID(j.TenantID), doc.BookID(j.OriginBookID), doc.CompanyKey(j.EmployerKey),
-		doc.PersonID(j.PersonID), doc.RevisionID(j.RevisionID), doc.Kind("ENTRY"), doc.Stage("APPLIED")).Exist(d.ctx)
-}
-
-// currentDetails 已确认当日在职后，逐项按选中的工作核验资料。
+// currentDetails 在职工作已核权，单项用途未登记或被拒时不返回该项，也不标示缺件。
 func (d pageDetail) currentDetails() error {
-	// 无本工作用途时不借用原工作资料，也不把未获授权显示为缺件。
-	gap, err := d.unregisteredWork()
-	if err != nil || gap {
-		return err
-	}
-	if d.readable("identity.number") {
-		if err := d.detailNumber(d.item, d.job); err != nil {
+	// 不借用其他工作的资料，密文损坏、查阅留痕失败等错误仍须回滚。
+	for _, read := range []func() error{d.currentIdentity, d.currentBank, d.currentPhone} {
+		if err := read(); err != nil && !errors.Is(err, roles.ErrForbidden) {
 			return err
 		}
 	}
-	// 只查本工作已获权的卡片字段。
-	if err := d.detailBank(d.item, d.job, d.row.bankFields(d.row.Work.Root, d.matrix)); err != nil {
-		return err
-	}
-	return d.currentContact()
+	return nil
+}
+
+// currentBank 按本工作获权的卡片字段查阅工资卡。
+func (d pageDetail) currentBank() error {
+	return d.detailBank(d.item, d.job, d.row.bankFields(d.row.Work.Root, d.matrix))
 }
 
 // detailBank 只有获准的卡字段才读取同一工作的整卡。

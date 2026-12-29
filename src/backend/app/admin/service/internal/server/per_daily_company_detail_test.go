@@ -11,6 +11,40 @@ import (
 	"go-wind-admin/app/admin/service/internal/per"
 )
 
+// TestPERDailyCompanyNextDay 按试走环境当天入职，审批后在次日零点执行跨公司调动。
+func TestPERDailyCompanyNextDay(t *testing.T) {
+	a := transferOffice(t, "")
+	q := a.send7(t, movePath44, a.companyMove48())
+	ready := approvalConfirm(t, a.checker, approvalAction(q, "APPROVE"))
+	a.nextDayStart7(t)
+	a.execute44(t, ready)
+	// 不用姓名二次定位，直接从在职第一页取接收公司的行键。
+	input := object{"tab": "ACTIVE", "day": a.date7(1), "page": 1, "size": 20}
+	page := a.reader.call(t, dailyPath61+"list", input, 200)
+	for _, line := range page["items"].([]any) {
+		row := line.(object)
+		if row["fields"].(object)["staffNo"] == "NT00002" {
+			input["key"], input["snapshot"] = row["key"], page["snapshot"]
+			a.receivedFields(t, input)
+			return
+		}
+	}
+	t.Fatal("在职页缺少接收公司工号")
+}
+
+// receivedFields 只核实字段已按新工作读取，不在失败日志展示个人资料。
+func (a *formalMove7) receivedFields(t *testing.T, input object) {
+	t.Helper()
+	item := a.reader.call(t, dailyPath61+"detail", input, 200)["items"].([]any)[0].(object)
+	fields := item["fields"].(object)
+	require.Equal(t, "co2", fields["company"])
+	require.Equal(t, "NT00002", fields["staffNo"])
+	require.NotEmpty(t, item["salary"])
+	for _, field := range []string{"identity.number", "identity.kind", "phone", "bank.number"} {
+		require.NotEmpty(t, fields[field], field)
+	}
+}
+
 // TestPERDailyCompanyTransfer 通过正式入职、调动、审批和生效建立两份工作。
 func TestPERDailyCompanyTransfer(t *testing.T) {
 	a := dailyTransferSetup(t)
@@ -58,11 +92,19 @@ func (a *formalMove7) hideDailyCompany(t *testing.T, company string) func() {
 // dailyTransferSetup 同一店同一工资组，只有实际雇主、主岗及工号发生切换。
 func dailyTransferSetup(t *testing.T) *formalMove7 {
 	t.Helper()
-	ext := func(rows []object) []object { return detailCatalog5(moveCatalog44(rows)) }
 	// 昨日入职、今天调入，资料用途按实际办理时刻起算。
 	zone, err := time.LoadLocation("Asia/Shanghai")
 	ensure(t, err)
 	entry := time.Now().In(zone).AddDate(0, 0, -1).Format(time.DateOnly)
+	a := transferOffice(t, entry)
+	a.advance7(t, 1)
+	return a
+}
+
+// transferOffice 让同一经办人具备工资、证件、手机和银行卡的查阅资格。
+func transferOffice(t *testing.T, entry string) *formalMove7 {
+	t.Helper()
+	ext := func(rows []object) []object { return detailCatalog5(moveCatalog44(rows)) }
 	x := startFormalWith0037(t, formalOptions0037{Entry: entry, Extend: ext})
 	a := x.beginFormalMove45(t, formalApplicant0037{Name: "合成跨司员"})
 	// 调动不需要第二位上级，避免创建只有主岗、没有状态和工号的入职夹具。
@@ -70,7 +112,6 @@ func dailyTransferSetup(t *testing.T) *formalMove7 {
 	a.companyRoute48(t, 2)
 	a.grant44(t, a.officer, "transfer_execute", "a")
 	a.grant44(t, a.reader, "handle", "a")
-	a.advance7(t, 1)
 	return a
 }
 
