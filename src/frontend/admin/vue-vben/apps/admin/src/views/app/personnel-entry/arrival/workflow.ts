@@ -159,28 +159,36 @@ async function outcome(state: State, requestId: string) {
 async function signed(state: State, body: Approval) {
   const { proof } = await state.api.approval.PreviewPersonnelApproval(body);
   if (!proof) invalid(409);
-  return { ...body, proof };
+  return proof;
+}
+
+// 未取得最终结果时只允许查询。
+function finish(state: State, receipt: { execution?: string; state?: string }) {
+  const status =
+    receipt.state === 'CANCELLED' ? 'CANCELLED' : receipt.execution;
+  if (!status || ['CHECKING', 'READY', 'UNKNOWN'].includes(status))
+    invalid(503);
+  state.view.value = {};
+  state.result.value = status;
+  return true;
 }
 
 // 预览后沿用批准版本和指令版本，不将到岗事实版本当作审批版本。
 function execution(state: State) {
+  let proof: string; // 本次预览凭证不参与判断业务正文是否改变
   const submit = state.guard.command<Approval, boolean>(
     async (body) => {
       state.submitted.value = body.requestId;
-      const reply = await state.api.approval.ChangePersonnelApproval(body);
-      const status =
-        reply.state === 'CANCELLED' ? 'CANCELLED' : reply.execution;
-      if (!status || ['CHECKING', 'READY', 'UNKNOWN'].includes(status))
-        invalid(503);
-      state.view.value = {};
-      state.result.value = status;
-      return true;
+      const api = state.api.approval;
+      const reply = await api.ChangePersonnelApproval({ ...body, proof });
+      return finish(state, reply);
     },
     (id) => outcome(state, id),
   );
   return async (body: Approval) => {
     state.action.value = body.action === 'NO_SHOW' ? 'NO_SHOW' : 'DISPATCH';
-    await submit(await signed(state, body));
+    proof = await signed(state, body);
+    await submit(body);
   };
 }
 

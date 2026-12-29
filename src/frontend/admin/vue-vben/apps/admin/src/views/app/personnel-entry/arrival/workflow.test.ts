@@ -258,6 +258,25 @@ it('已查到本次亲验不得重新亲验', async () => {
   expect(flow.result.value).toBe('APPLIED');
 });
 
+// 预览证明变化不代表用户换了一次办理。
+it('同一未入职重试更新预览但不更换原请求号', async () => {
+  const flow = await open();
+  api.approval.PreviewPersonnelApproval.mockResolvedValueOnce({
+    proof: '初次',
+  }).mockResolvedValueOnce({ proof: '更新' });
+  const submit = api.approval.ChangePersonnelApproval;
+  submit
+    .mockRejectedValueOnce({ code: 429 })
+    .mockResolvedValueOnce({ state: 'CANCELLED' });
+  await flow.absent('本人不来');
+  await flow.absent('本人不来');
+  const requestId = submit.mock.calls[0]?.[0].requestId;
+  expect(requestId).toBeTruthy();
+  expect(submit).toHaveBeenLastCalledWith(
+    expect.objectContaining({ requestId, proof: '更新' }),
+  );
+});
+
 // 保存失败不重置输入，已知失败重试沿用原号。
 it('已知失败保留输入，版本冲突先重读', async () => {
   const flow = await open();
