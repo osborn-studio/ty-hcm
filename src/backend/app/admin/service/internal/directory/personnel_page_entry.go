@@ -48,20 +48,35 @@ func EntryRecords(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, self boo
 	if err != nil {
 		return EntryPage{}, err
 	}
-	// 本人页只解析经办人，内部页另解析各次办理人。
-	ids := []int64{d.OwnerBindingID}
-	for _, row := range rows {
-		if !self {
-			ids = append(ids, eventBinding(row.ActorKey))
-		}
+	// 批量导入只有逐行建单回执，保留历史单据的原始办理时刻。
+	issue, err := batchIssue(ctx, tx, d, rows)
+	if err != nil {
+		return EntryPage{}, err
 	}
+	ids := recordBindings(rows, d.OwnerBindingID, issue.Binding, self)
 	names, err := pageHandlers(ctx, tx, uint32(d.TenantID), ids)
 	if err != nil {
 		return EntryPage{}, err
 	}
 	page := EntryPage{Handler: handlerLabel(names, d.OwnerBindingID), Mode: d.FillMode}
+	page.addIssue(issue, names, self)
 	page.addRecords(rows, names, self)
 	return page, nil
+}
+
+// recordBindings 本人页只解析现任经办，内部页另核对原始办理人。
+func recordBindings(rows []*ent.HcmEvent, owner, issuer int64, self bool) []int64 {
+	ids := []int64{owner}
+	if self {
+		return ids
+	}
+	if issuer > 0 {
+		ids = append(ids, issuer)
+	}
+	for _, row := range rows {
+		ids = append(ids, eventBinding(row.ActorKey))
+	}
+	return ids
 }
 
 // eventBinding 只识别平台的固定办理身份格式。
