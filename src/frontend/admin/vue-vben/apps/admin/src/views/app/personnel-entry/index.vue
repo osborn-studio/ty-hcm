@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 图 10 的授权列表。业务抽屉保留查询条件，成功后回读列表。
+import type { Component } from 'vue';
 import type { PaginationQuery } from '#/api';
 import type { EntryRow, Filters } from './list';
 import type { Directory } from './issue-schema';
 
-import { computed, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, ref, shallowRef } from 'vue';
 
 import { notification } from 'ant-design-vue';
 
@@ -19,12 +20,21 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import { companion } from './companion';
+import EntryAction from './entry-action.vue';
+import EntryDetail from './entry-detail.vue';
 import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
 import { columns, filler, label, queryFields, waitingCell } from './presentation';
 
 const props = defineProps<Directory>(); // 授权候选
+// 其他任务的页面通过当前目录接入。未交付的页面不挂空弹窗。
+const pages = import.meta.glob<Component>(['./*/index.vue', '../workbench/pending/*/index.vue'], {
+  import: 'default',
+});
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
+const detail = shallowRef<EntryRow>(); // 保留发起草稿的同时查看原单
+const instance = ref(0); // 每次办理重新创建弹窗
 const counts = ref<Record<string, string>>({}); // 授权件数
 const active = ref(entryTabs()[0]!.key as string); // 默认全部
 const failure = ref(''); // 安全错误提示
@@ -53,6 +63,7 @@ async function toolbar(ticket: number) {
 // 换账或失权后不保留上一批数据。
 function clear() {
   sequence++;
+  detail.value = undefined;
   selected.value = undefined;
   counts.value = {};
   abilities.value = [];
@@ -106,8 +117,30 @@ function switchTab(key: string) {
   void grid.reload();
 }
 
+// 其他卡提供组件，核验与查验分别读取自己的授权投影。
+function componentFor(action: string) {
+  const name = companion(action);
+  const page = pages['./' + name + '/index.vue'] ?? pages['../workbench/pending/' + name + '/index.vue'];
+  return page ? defineAsyncComponent(page) : undefined;
+}
+const companionPage = computed(() => componentFor(selected.value?.action ?? ''));
+// 仅显示服务端允许且存在对应入口的操作。
+function available(row: EntryRow) {
+  return entryActions(row).filter((action) => {
+    if (companion(action)) return !!componentFor(action);
+    if (action === 'EDIT' || action === 'EDIT_JOB') return !!props.allowed?.length;
+    if (action === 'TAKE_OVER') return !!props.members;
+    return true;
+  });
+}
 // 后续办理均以本次单据和操作为入口。
 function open(action: string, row: EntryRow = {}) {
+  instance.value++;
+  if (action === 'QUERY') return void grid.query();
+  if (action === 'VIEW') {
+    detail.value = row;
+    return;
+  }
   selected.value = { action, row };
 }
 // 发单完成后原列表重查；直接代录进入本人资料页。
@@ -133,7 +166,9 @@ function completed(id?: string) {
             @click="open('issue')"
             >{{ label('issue') }}</a-button
           >
-          <a-button v-if="abilities.includes('import')" @click="open('import')">{{ label('import') }}</a-button>
+          <a-button v-if="abilities.includes('import') && componentFor('import')" @click="open('import')">{{
+            label('import')
+          }}</a-button>
         </a-space>
       </template>
       <template #empty>
@@ -170,7 +205,7 @@ function completed(id?: string) {
       <!-- 每一项来自当前行，前端不分配角色权限。 -->
       <template #actions="{ row }">
         <a-button
-          v-for="action in entryActions(row)"
+          v-for="action in available(row)"
           :key="action"
           type="link"
           size="small"
@@ -191,6 +226,28 @@ function completed(id?: string) {
         @done="completed"
         @view="open('VIEW', { caseId: $event })"
       />
+      <EntryAction
+        v-else-if="
+          selected &&
+          ['CANCEL', 'TAKE_OVER', 'WITHDRAW', 'DELETE', 'BY_HR', 'BY_SELF', 'REFILL'].includes(selected.action)
+        "
+        :key="instance"
+        v-bind="selected"
+        :members="props.members"
+        @close="selected = undefined"
+        @done="completed"
+        @refresh="grid.query()"
+      />
+      <component
+        :is="companionPage"
+        v-else-if="selected && companionPage"
+        :key="instance"
+        v-bind="selected"
+        :case-id="selected.row.caseId"
+        @close="selected = undefined"
+        @done="completed()"
+      />
+      <EntryDetail v-if="detail" :row="detail" @close="detail = undefined" />
     </template>
   </PersonnelList>
 </template>

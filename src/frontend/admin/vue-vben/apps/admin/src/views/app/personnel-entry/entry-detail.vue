@@ -1,0 +1,87 @@
+<script setup lang="ts">
+// 详情只读取经办用途的安排与办理记录，不读取证件和核验原件。
+import type { Detail } from './issue';
+import type { EntryRow } from './list';
+
+import { computed, onMounted, shallowRef, ref } from 'vue';
+
+import { useVbenDrawer } from '@vben/common-ui';
+
+import { personnelMessage, usePersonnel } from '#/api';
+import { PersonnelHistory, PersonnelState, PersonnelTag } from '#/views/app/personnel/shared';
+
+import { unitText } from './issue-schema';
+import { label } from './presentation';
+
+const props = defineProps<{ row: EntryRow }>(); // 只用原单定位
+const emit = defineEmits<{ close: [] }>();
+const api = usePersonnel();
+const result = shallowRef<Partial<Detail>>({}); // 详情
+const failure = ref(''); // 读取错误
+const state = ref<'failed' | 'loading' | 'ready'>('loading');
+const [Drawer, drawer] = useVbenDrawer({
+  onOpenChange(open) {
+    if (!open) emit('close');
+  },
+});
+const records = computed(
+  () =>
+    result.value.records?.map((record) => ({
+      at: record.at,
+      actor: record.handler,
+      action: record.action,
+    })) ?? [],
+);
+// 只对获权且设有名称的项生成标题。
+const rows = computed(() => {
+  const names = result.value.names ?? {};
+  const terms = result.value.arrangement ?? {};
+  const named = ['company', 'store', 'position', 'department', 'worksite', 'supervisor', 'relation', 'payGroup'];
+  const fields = named.map((key) => [
+    key === 'position' ? 'post' : key === 'relation' ? 'employment' : key,
+    names[key],
+  ]);
+  fields.push(['start', terms.date], ['probationEnd', terms.probationEnd], ['exemptReason', terms.exemptReason]);
+  if (terms.salary) fields.push(['amount', terms.salary + ' ' + unitText(terms)]);
+  if (terms.balance) fields.push(['seat', label(terms.balance === 'COUNT' ? 'yes' : 'no')]);
+  return fields.flatMap(([key, value]) => (key && value ? [{ name: label(key), value }] : []));
+});
+
+// 原单状态变化后仍须重新按权读取。
+async function read() {
+  state.value = 'loading';
+  try {
+    result.value = await api.verify.ReadEntryVerification({ caseId: props.row.caseId, purpose: 'DETAIL' });
+    state.value = 'ready';
+  } catch (error) {
+    failure.value = personnelMessage(error);
+    state.value = 'failed';
+  }
+}
+onMounted(() => {
+  drawer.open();
+  void read();
+});
+</script>
+
+<template>
+  <Drawer :title="label('caseDetail')" class="w-full max-w-[780px]" :footer="false">
+    <PersonnelState :state="state" :message="failure" @retry="read">
+      <div class="mb-5 flex items-center gap-3">
+        <strong>{{ row.employeeName }}</strong>
+        <PersonnelTag :value="result.progress || row.progress" />
+        <span>{{ row.situation }}</span>
+      </div>
+      <section v-if="rows.length" class="mb-6">
+        <h3 class="mb-3 font-semibold">{{ label('terms') }}</h3>
+        <dl class="grid gap-3 md:grid-cols-2">
+          <div v-for="item in rows" :key="item.name">
+            <dt class="text-muted-foreground">{{ item.name }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
+      </section>
+      <PersonnelHistory :rows="records" />
+    </PersonnelState>
+  </Drawer>
+</template>

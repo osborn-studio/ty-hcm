@@ -111,3 +111,13 @@ it('修改安排使用获权工资、编制与试用期，未给的工资不猜�
   });
   expect(arrangementValues({}).amount).toBeUndefined();
 });
+
+// 业务页只向对应子页面传单据和动作，不把证件内容放进路由。
+it('核验、计划改期和查验分别进入各自的页面', async () => {
+  const { companion } = await import('./companion');
+  expect(companion('RETURN_FIELDS')).toBe('verify');
+  expect(companion('CHANGE_PLAN')).toBe('reschedule');
+  expect(companion('ARRIVED')).toBe('arrival');
+  expect(companion('import')).toBe('intake');
+  expect(companion('CANCEL')).toBeUndefined();
+});
