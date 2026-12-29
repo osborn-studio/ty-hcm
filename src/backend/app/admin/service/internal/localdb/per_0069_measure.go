@@ -44,15 +44,20 @@ func (s *sample69) record(elapsed time.Duration, err error) {
 	}
 }
 
-// p95 排序后按最近秩向上取整，空样本由 pass 单独拒绝。
+// p95 用最近秩向上取整，空样本由 pass 单独拒绝。
 func (s sample69) p95() time.Duration {
+	return s.percentile(95)
+}
+
+// percentile 同一批成功样本按相同口径计算中位数与第九十五百分位。
+func (s sample69) percentile(percent int) time.Duration {
 	n := len(s.times)
 	if n == 0 {
 		return 0
 	}
 	values := slices.Clone(s.times)
 	slices.Sort(values)
-	return values[n-1-n/20]
+	return values[(percent*n-1)/100]
 }
 
 // pass 不以剔除错误后的分位数代替完整成功。
@@ -113,18 +118,28 @@ func (p clock69) run(ctx context.Context, list, detail read69) (pair69, error) {
 	return p.phase(ctx, p.window, readers), ctx.Err()
 }
 
-// phase 同一时刻开始计量，主线程等待所有已发起的请求结束。
+// phase 原有两类操作共享统一调度，按原口径合并读者样本。
 func (p clock69) phase(ctx context.Context, window time.Duration, readers func(int) [2]read69) pair69 {
+	all := make([]pair69, p.users)
+	p.parallel(window, func(i int, end time.Time) {
+		ops := readers(i)
+		m := drive69(ctx, i, end, ops[:])
+		all[i] = pair69{list: m[0], detail: m[1]}
+	})
+	return combine69(all)
+}
+
+// parallel 同一时刻开始计量，主线程等待所有已发起的请求结束。
+func (p clock69) parallel(window time.Duration, run func(int, time.Time)) {
 	var ready, done sync.WaitGroup
 	var end time.Time
 	start := make(chan struct{})
-	all := make([]pair69, p.users)
 	ready.Add(p.users)
-	for i := range all {
+	for i := range p.users {
 		done.Go(func() {
 			ready.Done()
 			<-start
-			all[i] = drive69(ctx, i, end, readers(i))
+			run(i, end)
 		})
 	}
 	// 所有读者就位后才开跑。
@@ -132,7 +147,6 @@ func (p clock69) phase(ctx context.Context, window time.Duration, readers func(i
 	end = deadline69(window)
 	close(start)
 	done.Wait()
-	return combine69(all)
 }
 
 // deadline69 零值表示小样本，与持续测量使用相同的同步起点。
@@ -154,18 +168,17 @@ func combine69(all []pair69) pair69 {
 }
 
 // drive69 每名读者轮换门店与人员。只计窗口内发起的请求。
-func drive69(ctx context.Context, user int, end time.Time, readers [2]read69) pair69 {
-	var m pair69
+func drive69(ctx context.Context, user int, end time.Time, readers []read69) []sample69 {
+	m := make([]sample69, len(readers))
 	for turn := 0; ctx.Err() == nil && (end.IsZero() || time.Now().Before(end)); turn++ {
-		n := user + turn
-		if !m.list.read(ctx, readers[0], n) {
-			time.Sleep(100 * time.Millisecond)
-		}
-		if !end.IsZero() && !time.Now().Before(end) {
-			break
-		}
-		if !m.detail.read(ctx, readers[1], n) {
-			time.Sleep(100 * time.Millisecond)
+		// 不在窗口截止后补完本轮，失败仍按原时长退避。
+		for i, op := range readers {
+			if !end.IsZero() && !time.Now().Before(end) {
+				return m
+			}
+			if !m[i].read(ctx, op, user+turn) {
+				time.Sleep(100 * time.Millisecond)
+			}
 		}
 		// 小样本严格限制一个循环。
 		if end.IsZero() {
@@ -227,4 +240,47 @@ func runDaily69(t *testing.T, p clock69, readers func(int) [2]read69) {
 	if !warm.list.good() || !warm.detail.good() || !m.pass() {
 		t.Error("预热或五分钟容量未达标")
 	}
+}
+
+// PageReader69 同一读者的各页面共用登录，按操作分开断言。
+type PageReader69 func(context.Context, string) error
+
+// MeasurePages69 预热和正式窗口复用日名册的同步起点、超时及分位口径。
+func MeasurePages69(t *testing.T, labels []string, clients []PageReader69) {
+	t.Helper()
+	p := schedule69(true)
+	if len(clients) != p.users || len(labels) == 0 {
+		t.Fatal("登录人数或请求类别不符")
+	}
+	// 仅统计正式窗口，预热故障独立报告。
+	warm := p.pages(t.Context(), p.warm, labels, clients)
+	measured := p.pages(t.Context(), p.window, labels, clients)
+	for i, s := range measured {
+		t.Logf("%s 成功=%d 失败=%d 超时=%d 429=%d 缺测人数=%d P50=%s P95=%s",
+			labels[i], len(s.times), s.failed, s.timeouts, s.limited, s.missing, s.percentile(50), s.p95())
+		if !warm[i].good() || !s.pass(2*time.Second) {
+			warm[i].report(t, "预热"+labels[i])
+			t.Errorf("%s 预热或五分钟容量未达标", labels[i])
+		}
+	}
+}
+
+// pages 各账号错开首个页面，按原操作顺序合并各自独立的样本。
+func (p clock69) pages(ctx context.Context, window time.Duration, labels []string, clients []PageReader69) []sample69 {
+	all := make([][]sample69, p.users)
+	p.parallel(window, func(i int, end time.Time) {
+		ops := make([]read69, len(labels))
+		for j, label := range labels {
+			ops[(i+j)%len(ops)] = func(ctx context.Context, _ int) error { return clients[i](ctx, label) }
+		}
+		all[i] = drive69(ctx, i, end, ops)
+	})
+	// 每个页面都须覆盖所有账号。
+	total := make([]sample69, len(labels))
+	for i, samples := range all {
+		for j := range total {
+			total[j].add(samples[(i+j)%len(total)])
+		}
+	}
+	return total
 }
