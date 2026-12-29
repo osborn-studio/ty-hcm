@@ -40,16 +40,26 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 	}
 	a.rule7(t, "secondment", "receiver")
 	// 同一家公司内的变更和离职。
-	for _, action := range []string{"exit", "reschedule_exit", "cancel_exit", "pay_change", "relation_change", "regularize"} {
+	// 人工环境复用返聘样本的离职授权与流程。
+	if !intakeEnabled() {
+		for _, action := range []string{"exit", "reschedule_exit", "cancel_exit"} {
+			a.grant7(t, a.reader, action, "a")
+		}
+		a.grant7(t, a.checker, "exit_approve", "a")
+	}
+	for _, action := range []string{"pay_change", "relation_change", "regularize"} {
 		a.grant7(t, a.reader, action, "a")
 	}
-	for _, action := range []string{"exit_approve", "term_approve", "pay_approve"} {
+	for _, action := range []string{"term_approve", "pay_approve"} {
 		a.grant7(t, a.checker, action, "a")
 	}
 	a.grant7(t, a.officer, "term_execute", "a")
 	a.grant7(t, a.officer, "confirm_exit", "a")
 	a.rule7(t, "term", "")
-	a.publishExitRule52(t, "co1")
+	// 返聘样本已发布相同规则，退回和撤回仍独立授予。
+	if !intakeEnabled() {
+		a.publishExitRule52(t, "co1")
+	}
 	browserExitGrants(t, a)
 }
 
