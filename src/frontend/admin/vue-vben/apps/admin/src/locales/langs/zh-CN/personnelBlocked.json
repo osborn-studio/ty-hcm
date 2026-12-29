@@ -130,5 +130,13 @@
   "reviewers": "核对人",
   "canCheck": "能不能核对",
   "automatic": "已有合格的核对人，单据会自动进入核对。",
-  "paused": "目前没有合格的核对人，暂停核对。请先补足相应资格。"
+  "paused": "目前没有合格的核对人，暂停核对。请先补足相应资格。",
+  "history": {
+    "blocked": "办理受阻",
+    "sent": "已发起办理",
+    "reschedule": "入职改期",
+    "restore": "恢复在职",
+    "cancel": "取消离职",
+    "exitDate": "离职改期"
+  }
 }

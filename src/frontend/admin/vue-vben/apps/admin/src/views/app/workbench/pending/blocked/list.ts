@@ -1,6 +1,8 @@
 // 工作台页签由同一份服务端授权统计决定。
 import type { DeskResponse, Tab } from '../../../personnel/approval/desk';
 
+import { deskTime } from '../../../personnel/approval/desk';
+
 // 无权省略授权标记，不能用旧计数推断可见。
 export function tabsFor(tab: Tab, data: DeskResponse) {
   const { blocked = '0', pending = '0', canResolveBlocked } = data;
@@ -46,4 +48,34 @@ export async function linkedDesk(
     data = await read(tab);
   }
   return { ...data, tab, selected: selection(tab, data, link.caseId) };
+}
+
+// 公用标签已有的办理动作沿用原词典。受阻专属事件在记录正文补齐。
+const events: Record<string, string> = {
+  SUSPEND: 'action.SUSPEND', // 原步骤暂停
+  EXCEPTION_RETURN: 'action.EXCEPTION_RETURN', // 例外退回
+  BLOCK: 'history.blocked', // 原执行受阻
+  DISPATCH: 'history.sent', // 已发起执行
+  CHECK: 'lookup', // 回查
+  RESTORE: 'action.RESTORE', // 恢复办理
+  RESCHEDULE: 'history.reschedule', // 入职改期
+  RESTORE_EXIT: 'history.restore', // 恢复在职
+  CANCEL_EXIT: 'history.cancel', // 取消离职
+  RESCHEDULE_EXIT: 'history.exitDate', // 离职改期
+};
+
+// 记录只取当前获准的人、时间、动作和意见。
+export function historyRow(
+  row: { action?: string; actor?: string; at?: string; opinion?: string },
+  zone: string,
+  text: (key: string) => string,
+) {
+  const key = events[row.action ?? ''];
+  const note = key ? text(key) : '';
+  return {
+    at: deskTime(row.at, zone), // 公司当地时间
+    actor: row.actor, // 实际办理人
+    action: key ? undefined : row.action, // 公用动作标签
+    opinion: [note, row.opinion].filter(Boolean).join(' · '), // 专项动作及意见
+  };
 }

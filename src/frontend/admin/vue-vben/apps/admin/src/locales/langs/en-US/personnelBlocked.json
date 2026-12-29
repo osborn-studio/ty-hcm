@@ -130,5 +130,13 @@
   "reviewers": "Reviewers",
   "canCheck": "Can review",
   "automatic": "Eligible reviewers are available. Review will start automatically.",
-  "paused": "Review is paused until a qualified reviewer is available."
+  "paused": "Review is paused until a qualified reviewer is available.",
+  "history": {
+    "blocked": "Processing blocked",
+    "sent": "Processing started",
+    "reschedule": "Start date changed",
+    "restore": "Employment restored",
+    "cancel": "Departure cancelled",
+    "exitDate": "Departure rescheduled"
+  }
 }

@@ -8,7 +8,6 @@ import { useRouter } from 'vue-router';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
-import { deskTime } from '../../../personnel/approval/desk';
 import Fields from '../../../personnel/approval/fields.vue';
 import {
   PersonnelHistory,
@@ -18,6 +17,7 @@ import {
 import { allowed, disposition, instructions, stepsFor } from './actions';
 import DecisionBar from './decision-bar.vue';
 import { blockedText as b } from './labels';
+import { historyRow } from './list';
 import { reviewKind } from './reviews';
 import { candidates, loadDetail } from './workflow';
 
@@ -68,10 +68,8 @@ const steps = computed(() =>
 );
 const history = computed(
   () =>
-    detail.value?.records.map((record) => ({
-      ...record,
-      at: deskTime(record.at, props.zone),
-    })) ?? [],
+    detail.value?.records.map((record) => historyRow(record, props.zone, b)) ??
+    [],
 );
 
 // 不生成未返回范围的空列。
@@ -212,25 +210,36 @@ onMounted(() => load());
       <!-- 每种受阻原因给出独立的处理指引，避免把未生效当作可以任意终止。 -->
       <section v-else-if="!approvalStep || !options.includes('REASSIGN')">
         <h3 class="mb-3 font-semibold">{{ b('how') }}</h3>
-        <a-descriptions bordered size="small" :column="1">
-          <a-descriptions-item :label="b('situation')">
-            {{ b(`state.${situation}`) }}
-          </a-descriptions-item>
-          <a-descriptions-item :label="b('solution')">
-            {{ b(`guide.${instructions(ticket)}`) }}
-            <a-button
-              v-if="
-                instructions(ticket) === 'exitOptions' &&
-                router.hasRoute('PersonnelExit')
-              "
-              :disabled="locked"
-              type="link"
-              @click="go('PersonnelExit')"
-            >
-              {{ b('exit') }}
-            </a-button>
-          </a-descriptions-item>
-        </a-descriptions>
+        <a-table
+          size="small"
+          :pagination="false"
+          row-key="situation"
+          :data-source="[{ situation }]"
+          :columns="[
+            { title: b('situation'), dataIndex: 'situation', width: 150 },
+            { title: b('solution'), key: 'solution' },
+          ]"
+        >
+          <template #bodyCell="{ column }">
+            <span v-if="column.dataIndex === 'situation'">{{
+              b(`state.${situation}`)
+            }}</span>
+            <template v-else>
+              {{ b(`guide.${instructions(ticket)}`) }}
+              <a-button
+                v-if="
+                  instructions(ticket) === 'exitOptions' &&
+                  router.hasRoute('PersonnelExit')
+                "
+                :disabled="locked"
+                type="link"
+                @click="go('PersonnelExit')"
+              >
+                {{ b('exit') }}
+              </a-button>
+            </template>
+          </template>
+        </a-table>
       </section>
       <DecisionBar
         :ticket="ticket"
