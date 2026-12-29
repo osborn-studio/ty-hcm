@@ -103,7 +103,30 @@ func (s *fieldSession) historyPage(q *api.FieldHistoryQuery, rows []*ent.HcmEven
 	if err != nil {
 		return nil, err
 	}
-	return s.filterReasons(q, records, reasons)
+	page, err := s.filterReasons(q, records, reasons)
+	if err != nil {
+		return nil, err
+	}
+	return page, s.historyLabels(page)
+}
+
+// historyLabels 只对授权及筛选后当页出现的成员批量取名。
+func (s *fieldSession) historyLabels(page *api.FieldHistoryPage) error {
+	var ids []uint32
+	for _, row := range page.Items {
+		ids = append(ids, row.MemberId)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	people, err := s.memberLabels(ids)
+	if err != nil {
+		return err
+	}
+	for _, row := range page.Items {
+		row.MemberName = people.member(row.MemberId).Name
+	}
+	return nil
 }
 
 // historyRecords 对应审计原命令和修改时点。

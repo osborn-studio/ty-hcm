@@ -20,6 +20,7 @@ service PersonnelFields {
 // 只传公司稳定键，操作者及账套由服务端复核。
 message StewardQuery {
   string company_key = 1;
+  bool catalog_only = 2; // 只读可指定公司
 }
 
 // 负责人整组指定和撤销。
@@ -38,12 +39,17 @@ message StewardList {
   string version = 2;
   bool needs_backup = 3;
   string command_id = 4;
+  repeated StewardMember current = 5;
+  repeated StewardMember candidates = 6;
+  repeated StewardRecord history = 7;
+  repeated FieldCompany companies = 8;
 }
 
 // 缺门店号表示公司。
 message FieldScope {
   string company_key = 1;
   optional uint32 org_id = 2;
+  bool catalog_only = 3; // 只读本人可设置的公司和门店
 }
 
 // 职责列的完整设置，单格 none、read、write。
@@ -88,6 +94,8 @@ message FieldPreview {
   string command_id = 11;
   bool mandatory_violation = 12;
   uint32 eligible = 13;
+  repeated FieldPermission permissions = 14;
+  repeated FieldCompany companies = 15;
 }
 
 // 变更记录限现任负责人按公司和范围查询。
@@ -116,6 +124,7 @@ message FieldRecord {
   repeated uint32 affected = 7;
   string company_version = 8;
   string store_version = 9;
+  string member_name = 10;
 }
 
 // 同一作用域内按时间倒序。
@@ -127,4 +136,45 @@ message FieldHistoryPage {
 // 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
 message FieldNoticeList {
   repeated string changed_at = 1;
+}
+
+// 仅返回可操作范围，不提供企业组织树。
+message FieldCompany {
+  string company_key = 1;
+  string name = 2;
+  repeated FieldStore stores = 3;
+}
+
+// 门店或单独核算的总部。
+message FieldStore {
+  uint32 org_id = 1;
+  string name = 2;
+}
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+message FieldPermission {
+  string duty = 1;
+  string field = 2;
+  bool editable = 3;
+  string reason = 4;
+  repeated string allowed = 5;
+}
+
+// 负责人展示信息不包含账号、自然人键和手机号。
+message StewardMember {
+  uint32 member_id = 1;
+  string name = 2;
+  string store = 3;
+}
+
+// 只读整组变更，列出本次实际增撤。
+message StewardRecord {
+  string company_key = 1;
+  string company_name = 2;
+  uint32 actor_id = 3;
+  string actor_name = 4;
+  string changed_at = 5;
+  string reason = 6;
+  repeated StewardMember added = 7;
+  repeated StewardMember removed = 8;
 }

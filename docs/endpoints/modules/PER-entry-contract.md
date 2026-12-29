@@ -581,6 +581,8 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 ### 日名册与名称
 
+ReadFieldMatrix 和 ReadStewards 初次读取可只传 catalogOnly=true，companies 分别限于本人可设置资料权限、可指定负责人的公司和所属门店。再按公司键读单家公司，矩阵按 duty、field 查 permissions，editable=false 时 reason 给出原因。修改仍只传 data，不回传 permissions。ReadStewards 的 current 和 candidates 不重复，history 按发生时间倒序。FieldHistory 的 memberName 是修改人姓名。无法核实名称时显示缺失提示，不回退到账号。
+
 DetailDaily 的 fields 按权限提供 phone、identity.kind、identity.number、bank.holder、probationEnd、identity.missing / bank.missing（值为字符串 true）、identity.clearedOn / bank.clearedOn 和 identity.dueOn / bank.dueOn（业务日）。仅今日在职行使用现值。actions 还可包含 note、changePhone、requestName、requestIdentity、requestCard、MERGE、SPLIT。资料办理使用 personId，任职办理使用 employmentNo。发起和审批均由原接口再核权限。
 
 保存时将 noteTarget 原样放入 SavePersonnelNote.daily，不传旧 target，另传 requestId、expectedVersion（noteVersion）、updateMask=note 和 note 或 clear、confirm。冲突时以原详情重读，快照失效则重查列表。photoTargets 逐件给出 caseId、assetId、edition、category。ViewEntryMaterial 与 AckEntryMaterialView 都传前三个编号和 daily（原详情查询含 snapshot、key），已展示再回传 readKey。普通读取没有原件权。
@@ -713,15 +715,20 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 | 消息 | 字段 |
 | --- | --- |
+| <a id="msg-fieldcompany"></a>`FieldCompany` | `companyKey`、`name`、`stores FieldStore[]` |
+| <a id="msg-fieldstore"></a>`FieldStore` | `orgId uint32`、`name` |
+| <a id="msg-fieldpermission"></a>`FieldPermission` | `duty`、`field`、`editable bool`、`reason`、`allowed string[]`（none、read、write 中保存校验允许的值） |
+| <a id="msg-stewardmember"></a>`StewardMember` | `memberId uint32`、`name`、`store` |
+| <a id="msg-stewardrecord"></a>`StewardRecord` | `companyKey`、`companyName`、`actorId uint32`、`actorName`、`changedAt`、`reason`、`added StewardMember[]`、`removed StewardMember[]` |
 | <a id="msg-fieldchange"></a>`FieldChange` | `scope FieldScope`、`data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`updateMask`、`proof`、`requestKey`、`reason` |
 | <a id="msg-fieldcolumn"></a>`FieldColumn` | `duty`、`cells map<string>` |
 | <a id="msg-fielddifference"></a>`FieldDifference` | `duty`、`field`、`before`、`after` |
 | <a id="msg-fieldhistorypage"></a>`FieldHistoryPage` | `items FieldRecord[]`、`total` |
 | <a id="msg-fieldhistoryquery"></a>`FieldHistoryQuery` | `scope FieldScope`、`duty`、`field`、`memberId uint32`、`before`、`after`、`reason`、`from`、`until`、`page uint32`、`pageSize uint32` |
 | <a id="msg-fieldnoticelist"></a>`FieldNoticeList` | `changedAt string[]` |
-| <a id="msg-fieldpreview"></a>`FieldPreview` | `data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`differences FieldDifference[]`、`affected uint32[]`、`unchanged uint32[]`、`inProgress uint32`、`blocked uint32`、`proof`、`commandId`、`mandatoryViolation boolean`、`eligible uint32` |
-| <a id="msg-fieldrecord"></a>`FieldRecord` | `commandId`、`changedAt`、`memberId uint32`、`reason`、`mode`、`differences FieldDifference[]`、`affected uint32[]`、`companyVersion`、`storeVersion` |
-| <a id="msg-fieldscope"></a>`FieldScope` | `companyKey`、`orgId uint32` |
+| <a id="msg-fieldpreview"></a>`FieldPreview` | `data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`differences FieldDifference[]`、`affected uint32[]`、`unchanged uint32[]`、`inProgress uint32`、`blocked uint32`、`proof`、`commandId`、`mandatoryViolation boolean`、`eligible uint32`、`permissions FieldPermission[]`、`companies FieldCompany[]` |
+| <a id="msg-fieldrecord"></a>`FieldRecord` | `commandId`、`changedAt`、`memberId uint32`、`reason`、`mode`、`differences FieldDifference[]`、`affected uint32[]`、`companyVersion`、`storeVersion`、`memberName` |
+| <a id="msg-fieldscope"></a>`FieldScope` | `companyKey`、`orgId uint32`、`catalogOnly bool` |
 | <a id="msg-fixedrule"></a>`FixedRule` | `id`、`business`、`objectId`、`from`、`until`、`nodes FlowTarget[]`、`revision int32`、`name` |
 | <a id="msg-flowtarget"></a>`FlowTarget` | `mode`、`personKey`、`roleId uint32` |
 
@@ -944,8 +951,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | 消息 | 字段 |
 | --- | --- |
 | <a id="msg-stewardchange"></a>`StewardChange` | `companyKey`、`memberIds uint32[]`、`expectedVersion`、`reason`、`requestKey`、`updateMask` |
-| <a id="msg-stewardlist"></a>`StewardList` | `memberIds uint32[]`、`version`、`needsBackup boolean`、`commandId` |
-| <a id="msg-stewardquery"></a>`StewardQuery` | `companyKey` |
+| <a id="msg-stewardlist"></a>`StewardList` | `memberIds uint32[]`、`version`、`needsBackup boolean`、`commandId`、`current StewardMember[]`、`candidates StewardMember[]`、`history StewardRecord[]`、`companies FieldCompany[]` |
+| <a id="msg-stewardquery"></a>`StewardQuery` | `companyKey`、`catalogOnly bool` |
 
 ### T
 

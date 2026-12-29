@@ -25,6 +25,7 @@ const (
 type StewardQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CompanyKey    string                 `protobuf:"bytes,1,opt,name=company_key,json=companyKey,proto3" json:"company_key,omitempty"`
+	CatalogOnly   bool                   `protobuf:"varint,2,opt,name=catalog_only,json=catalogOnly,proto3" json:"catalog_only,omitempty"` // 只读可指定公司
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -64,6 +65,13 @@ func (x *StewardQuery) GetCompanyKey() string {
 		return x.CompanyKey
 	}
 	return ""
+}
+
+func (x *StewardQuery) GetCatalogOnly() bool {
+	if x != nil {
+		return x.CatalogOnly
+	}
+	return false
 }
 
 // 负责人整组指定和撤销。
@@ -158,6 +166,10 @@ type StewardList struct {
 	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	NeedsBackup   bool                   `protobuf:"varint,3,opt,name=needs_backup,json=needsBackup,proto3" json:"needs_backup,omitempty"`
 	CommandId     string                 `protobuf:"bytes,4,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Current       []*StewardMember       `protobuf:"bytes,5,rep,name=current,proto3" json:"current,omitempty"`
+	Candidates    []*StewardMember       `protobuf:"bytes,6,rep,name=candidates,proto3" json:"candidates,omitempty"`
+	History       []*StewardRecord       `protobuf:"bytes,7,rep,name=history,proto3" json:"history,omitempty"`
+	Companies     []*FieldCompany        `protobuf:"bytes,8,rep,name=companies,proto3" json:"companies,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -220,11 +232,40 @@ func (x *StewardList) GetCommandId() string {
 	return ""
 }
 
+func (x *StewardList) GetCurrent() []*StewardMember {
+	if x != nil {
+		return x.Current
+	}
+	return nil
+}
+
+func (x *StewardList) GetCandidates() []*StewardMember {
+	if x != nil {
+		return x.Candidates
+	}
+	return nil
+}
+
+func (x *StewardList) GetHistory() []*StewardRecord {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *StewardList) GetCompanies() []*FieldCompany {
+	if x != nil {
+		return x.Companies
+	}
+	return nil
+}
+
 // 缺门店号表示公司。
 type FieldScope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CompanyKey    string                 `protobuf:"bytes,1,opt,name=company_key,json=companyKey,proto3" json:"company_key,omitempty"`
 	OrgId         *uint32                `protobuf:"varint,2,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	CatalogOnly   bool                   `protobuf:"varint,3,opt,name=catalog_only,json=catalogOnly,proto3" json:"catalog_only,omitempty"` // 只读本人可设置的公司和门店
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -271,6 +312,13 @@ func (x *FieldScope) GetOrgId() uint32 {
 		return *x.OrgId
 	}
 	return 0
+}
+
+func (x *FieldScope) GetCatalogOnly() bool {
+	if x != nil {
+		return x.CatalogOnly
+	}
+	return false
 }
 
 // 职责列的完整设置，单格 none、read、write。
@@ -520,6 +568,8 @@ type FieldPreview struct {
 	CommandId          string                 `protobuf:"bytes,11,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
 	MandatoryViolation bool                   `protobuf:"varint,12,opt,name=mandatory_violation,json=mandatoryViolation,proto3" json:"mandatory_violation,omitempty"`
 	Eligible           uint32                 `protobuf:"varint,13,opt,name=eligible,proto3" json:"eligible,omitempty"`
+	Permissions        []*FieldPermission     `protobuf:"bytes,14,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Companies          []*FieldCompany        `protobuf:"bytes,15,rep,name=companies,proto3" json:"companies,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -643,6 +693,20 @@ func (x *FieldPreview) GetEligible() uint32 {
 		return x.Eligible
 	}
 	return 0
+}
+
+func (x *FieldPreview) GetPermissions() []*FieldPermission {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+func (x *FieldPreview) GetCompanies() []*FieldCompany {
+	if x != nil {
+		return x.Companies
+	}
+	return nil
 }
 
 // 变更记录限现任负责人按公司和范围查询。
@@ -782,6 +846,7 @@ type FieldRecord struct {
 	Affected       []uint32               `protobuf:"varint,7,rep,packed,name=affected,proto3" json:"affected,omitempty"`
 	CompanyVersion string                 `protobuf:"bytes,8,opt,name=company_version,json=companyVersion,proto3" json:"company_version,omitempty"`
 	StoreVersion   string                 `protobuf:"bytes,9,opt,name=store_version,json=storeVersion,proto3" json:"store_version,omitempty"`
+	MemberName     string                 `protobuf:"bytes,10,opt,name=member_name,json=memberName,proto3" json:"member_name,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -875,6 +940,13 @@ func (x *FieldRecord) GetCompanyVersion() string {
 func (x *FieldRecord) GetStoreVersion() string {
 	if x != nil {
 		return x.StoreVersion
+	}
+	return ""
+}
+
+func (x *FieldRecord) GetMemberName() string {
+	if x != nil {
+		return x.MemberName
 	}
 	return ""
 }
@@ -977,14 +1049,368 @@ func (x *FieldNoticeList) GetChangedAt() []string {
 	return nil
 }
 
+// 仅返回可操作范围，不提供企业组织树。
+type FieldCompany struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CompanyKey    string                 `protobuf:"bytes,1,opt,name=company_key,json=companyKey,proto3" json:"company_key,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Stores        []*FieldStore          `protobuf:"bytes,3,rep,name=stores,proto3" json:"stores,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FieldCompany) Reset() {
+	*x = FieldCompany{}
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FieldCompany) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FieldCompany) ProtoMessage() {}
+
+func (x *FieldCompany) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FieldCompany.ProtoReflect.Descriptor instead.
+func (*FieldCompany) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_fields_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *FieldCompany) GetCompanyKey() string {
+	if x != nil {
+		return x.CompanyKey
+	}
+	return ""
+}
+
+func (x *FieldCompany) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FieldCompany) GetStores() []*FieldStore {
+	if x != nil {
+		return x.Stores
+	}
+	return nil
+}
+
+// 门店或单独核算的总部。
+type FieldStore struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         uint32                 `protobuf:"varint,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FieldStore) Reset() {
+	*x = FieldStore{}
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FieldStore) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FieldStore) ProtoMessage() {}
+
+func (x *FieldStore) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FieldStore.ProtoReflect.Descriptor instead.
+func (*FieldStore) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_fields_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *FieldStore) GetOrgId() uint32 {
+	if x != nil {
+		return x.OrgId
+	}
+	return 0
+}
+
+func (x *FieldStore) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+type FieldPermission struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Duty          string                 `protobuf:"bytes,1,opt,name=duty,proto3" json:"duty,omitempty"`
+	Field         string                 `protobuf:"bytes,2,opt,name=field,proto3" json:"field,omitempty"`
+	Editable      bool                   `protobuf:"varint,3,opt,name=editable,proto3" json:"editable,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Allowed       []string               `protobuf:"bytes,5,rep,name=allowed,proto3" json:"allowed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FieldPermission) Reset() {
+	*x = FieldPermission{}
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FieldPermission) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FieldPermission) ProtoMessage() {}
+
+func (x *FieldPermission) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FieldPermission.ProtoReflect.Descriptor instead.
+func (*FieldPermission) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_fields_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *FieldPermission) GetDuty() string {
+	if x != nil {
+		return x.Duty
+	}
+	return ""
+}
+
+func (x *FieldPermission) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *FieldPermission) GetEditable() bool {
+	if x != nil {
+		return x.Editable
+	}
+	return false
+}
+
+func (x *FieldPermission) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *FieldPermission) GetAllowed() []string {
+	if x != nil {
+		return x.Allowed
+	}
+	return nil
+}
+
+// 负责人展示信息不包含账号、自然人键和手机号。
+type StewardMember struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MemberId      uint32                 `protobuf:"varint,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Store         string                 `protobuf:"bytes,3,opt,name=store,proto3" json:"store,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StewardMember) Reset() {
+	*x = StewardMember{}
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StewardMember) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StewardMember) ProtoMessage() {}
+
+func (x *StewardMember) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StewardMember.ProtoReflect.Descriptor instead.
+func (*StewardMember) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_fields_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *StewardMember) GetMemberId() uint32 {
+	if x != nil {
+		return x.MemberId
+	}
+	return 0
+}
+
+func (x *StewardMember) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *StewardMember) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+// 只读整组变更，列出本次实际增撤。
+type StewardRecord struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CompanyKey    string                 `protobuf:"bytes,1,opt,name=company_key,json=companyKey,proto3" json:"company_key,omitempty"`
+	CompanyName   string                 `protobuf:"bytes,2,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"`
+	ActorId       uint32                 `protobuf:"varint,3,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	ActorName     string                 `protobuf:"bytes,4,opt,name=actor_name,json=actorName,proto3" json:"actor_name,omitempty"`
+	ChangedAt     string                 `protobuf:"bytes,5,opt,name=changed_at,json=changedAt,proto3" json:"changed_at,omitempty"`
+	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
+	Added         []*StewardMember       `protobuf:"bytes,7,rep,name=added,proto3" json:"added,omitempty"`
+	Removed       []*StewardMember       `protobuf:"bytes,8,rep,name=removed,proto3" json:"removed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StewardRecord) Reset() {
+	*x = StewardRecord{}
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StewardRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StewardRecord) ProtoMessage() {}
+
+func (x *StewardRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_fields_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StewardRecord.ProtoReflect.Descriptor instead.
+func (*StewardRecord) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_fields_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *StewardRecord) GetCompanyKey() string {
+	if x != nil {
+		return x.CompanyKey
+	}
+	return ""
+}
+
+func (x *StewardRecord) GetCompanyName() string {
+	if x != nil {
+		return x.CompanyName
+	}
+	return ""
+}
+
+func (x *StewardRecord) GetActorId() uint32 {
+	if x != nil {
+		return x.ActorId
+	}
+	return 0
+}
+
+func (x *StewardRecord) GetActorName() string {
+	if x != nil {
+		return x.ActorName
+	}
+	return ""
+}
+
+func (x *StewardRecord) GetChangedAt() string {
+	if x != nil {
+		return x.ChangedAt
+	}
+	return ""
+}
+
+func (x *StewardRecord) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *StewardRecord) GetAdded() []*StewardMember {
+	if x != nil {
+		return x.Added
+	}
+	return nil
+}
+
+func (x *StewardRecord) GetRemoved() []*StewardMember {
+	if x != nil {
+		return x.Removed
+	}
+	return nil
+}
+
 var File_hcm_service_v1_personnel_fields_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\n" +
-	"%hcm/service/v1/personnel_fields.proto\x12\x0ehcm.service.v1\"/\n" +
+	"%hcm/service/v1/personnel_fields.proto\x12\x0ehcm.service.v1\"R\n" +
 	"\fStewardQuery\x12\x1f\n" +
 	"\vcompany_key\x18\x01 \x01(\tR\n" +
-	"companyKey\"\xd4\x01\n" +
+	"companyKey\x12!\n" +
+	"\fcatalog_only\x18\x02 \x01(\bR\vcatalogOnly\"\xd4\x01\n" +
 	"\rStewardChange\x12\x1f\n" +
 	"\vcompany_key\x18\x01 \x01(\tR\n" +
 	"companyKey\x12\x1d\n" +
@@ -995,19 +1421,26 @@ const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\vrequest_key\x18\x05 \x01(\tR\n" +
 	"requestKey\x12\x1f\n" +
 	"\vupdate_mask\x18\x06 \x01(\tR\n" +
-	"updateMask\"\x88\x01\n" +
+	"updateMask\"\xf5\x02\n" +
 	"\vStewardList\x12\x1d\n" +
 	"\n" +
 	"member_ids\x18\x01 \x03(\rR\tmemberIds\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
 	"\fneeds_backup\x18\x03 \x01(\bR\vneedsBackup\x12\x1d\n" +
 	"\n" +
-	"command_id\x18\x04 \x01(\tR\tcommandId\"T\n" +
+	"command_id\x18\x04 \x01(\tR\tcommandId\x127\n" +
+	"\acurrent\x18\x05 \x03(\v2\x1d.hcm.service.v1.StewardMemberR\acurrent\x12=\n" +
+	"\n" +
+	"candidates\x18\x06 \x03(\v2\x1d.hcm.service.v1.StewardMemberR\n" +
+	"candidates\x127\n" +
+	"\ahistory\x18\a \x03(\v2\x1d.hcm.service.v1.StewardRecordR\ahistory\x12:\n" +
+	"\tcompanies\x18\b \x03(\v2\x1c.hcm.service.v1.FieldCompanyR\tcompanies\"w\n" +
 	"\n" +
 	"FieldScope\x12\x1f\n" +
 	"\vcompany_key\x18\x01 \x01(\tR\n" +
 	"companyKey\x12\x1a\n" +
-	"\x06org_id\x18\x02 \x01(\rH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\x06org_id\x18\x02 \x01(\rH\x00R\x05orgId\x88\x01\x01\x12!\n" +
+	"\fcatalog_only\x18\x03 \x01(\bR\vcatalogOnlyB\t\n" +
 	"\a_org_id\"\x99\x01\n" +
 	"\vFieldColumn\x12\x12\n" +
 	"\x04duty\x18\x01 \x01(\tR\x04duty\x12<\n" +
@@ -1032,7 +1465,7 @@ const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\x04duty\x18\x01 \x01(\tR\x04duty\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x16\n" +
 	"\x06before\x18\x03 \x01(\tR\x06before\x12\x14\n" +
-	"\x05after\x18\x04 \x01(\tR\x05after\"\xdb\x03\n" +
+	"\x05after\x18\x04 \x01(\tR\x05after\"\xda\x04\n" +
 	"\fFieldPreview\x12/\n" +
 	"\x04data\x18\x01 \x03(\v2\x1b.hcm.service.v1.FieldColumnR\x04data\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12'\n" +
@@ -1049,7 +1482,9 @@ const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\n" +
 	"command_id\x18\v \x01(\tR\tcommandId\x12/\n" +
 	"\x13mandatory_violation\x18\f \x01(\bR\x12mandatoryViolation\x12\x1a\n" +
-	"\beligible\x18\r \x01(\rR\beligible\"\xad\x02\n" +
+	"\beligible\x18\r \x01(\rR\beligible\x12A\n" +
+	"\vpermissions\x18\x0e \x03(\v2\x1f.hcm.service.v1.FieldPermissionR\vpermissions\x12:\n" +
+	"\tcompanies\x18\x0f \x03(\v2\x1c.hcm.service.v1.FieldCompanyR\tcompanies\"\xad\x02\n" +
 	"\x11FieldHistoryQuery\x120\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1a.hcm.service.v1.FieldScopeR\x05scope\x12\x12\n" +
 	"\x04duty\x18\x02 \x01(\tR\x04duty\x12\x14\n" +
@@ -1062,7 +1497,7 @@ const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\x05until\x18\t \x01(\tR\x05until\x12\x12\n" +
 	"\x04page\x18\n" +
 	" \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\v \x01(\rR\bpageSize\"\xc1\x02\n" +
+	"\tpage_size\x18\v \x01(\rR\bpageSize\"\xe2\x02\n" +
 	"\vFieldRecord\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x1d\n" +
@@ -1074,13 +1509,47 @@ const file_hcm_service_v1_personnel_fields_proto_rawDesc = "" +
 	"\vdifferences\x18\x06 \x03(\v2\x1f.hcm.service.v1.FieldDifferenceR\vdifferences\x12\x1a\n" +
 	"\baffected\x18\a \x03(\rR\baffected\x12'\n" +
 	"\x0fcompany_version\x18\b \x01(\tR\x0ecompanyVersion\x12#\n" +
-	"\rstore_version\x18\t \x01(\tR\fstoreVersion\"[\n" +
+	"\rstore_version\x18\t \x01(\tR\fstoreVersion\x12\x1f\n" +
+	"\vmember_name\x18\n" +
+	" \x01(\tR\n" +
+	"memberName\"[\n" +
 	"\x10FieldHistoryPage\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.hcm.service.v1.FieldRecordR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\tR\x05total\"0\n" +
 	"\x0fFieldNoticeList\x12\x1d\n" +
 	"\n" +
-	"changed_at\x18\x01 \x03(\tR\tchangedAt2\xa9\x01\n" +
+	"changed_at\x18\x01 \x03(\tR\tchangedAt\"w\n" +
+	"\fFieldCompany\x12\x1f\n" +
+	"\vcompany_key\x18\x01 \x01(\tR\n" +
+	"companyKey\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x122\n" +
+	"\x06stores\x18\x03 \x03(\v2\x1a.hcm.service.v1.FieldStoreR\x06stores\"7\n" +
+	"\n" +
+	"FieldStore\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\rR\x05orgId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x89\x01\n" +
+	"\x0fFieldPermission\x12\x12\n" +
+	"\x04duty\x18\x01 \x01(\tR\x04duty\x12\x14\n" +
+	"\x05field\x18\x02 \x01(\tR\x05field\x12\x1a\n" +
+	"\beditable\x18\x03 \x01(\bR\beditable\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x18\n" +
+	"\aallowed\x18\x05 \x03(\tR\aallowed\"V\n" +
+	"\rStewardMember\x12\x1b\n" +
+	"\tmember_id\x18\x01 \x01(\rR\bmemberId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05store\x18\x03 \x01(\tR\x05store\"\xb2\x02\n" +
+	"\rStewardRecord\x12\x1f\n" +
+	"\vcompany_key\x18\x01 \x01(\tR\n" +
+	"companyKey\x12!\n" +
+	"\fcompany_name\x18\x02 \x01(\tR\vcompanyName\x12\x19\n" +
+	"\bactor_id\x18\x03 \x01(\rR\aactorId\x12\x1d\n" +
+	"\n" +
+	"actor_name\x18\x04 \x01(\tR\tactorName\x12\x1d\n" +
+	"\n" +
+	"changed_at\x18\x05 \x01(\tR\tchangedAt\x12\x16\n" +
+	"\x06reason\x18\x06 \x01(\tR\x06reason\x123\n" +
+	"\x05added\x18\a \x03(\v2\x1d.hcm.service.v1.StewardMemberR\x05added\x127\n" +
+	"\aremoved\x18\b \x03(\v2\x1d.hcm.service.v1.StewardMemberR\aremoved2\xa9\x01\n" +
 	"\x11PersonnelStewards\x12I\n" +
 	"\fReadStewards\x12\x1c.hcm.service.v1.StewardQuery\x1a\x1b.hcm.service.v1.StewardList\x12I\n" +
 	"\vSetStewards\x12\x1d.hcm.service.v1.StewardChange\x1a\x1b.hcm.service.v1.StewardList2\xa1\x03\n" +
@@ -1103,7 +1572,7 @@ func file_hcm_service_v1_personnel_fields_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_fields_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_fields_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_hcm_service_v1_personnel_fields_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_hcm_service_v1_personnel_fields_proto_goTypes = []any{
 	(*StewardQuery)(nil),      // 0: hcm.service.v1.StewardQuery
 	(*StewardChange)(nil),     // 1: hcm.service.v1.StewardChange
@@ -1117,36 +1586,50 @@ var file_hcm_service_v1_personnel_fields_proto_goTypes = []any{
 	(*FieldRecord)(nil),       // 9: hcm.service.v1.FieldRecord
 	(*FieldHistoryPage)(nil),  // 10: hcm.service.v1.FieldHistoryPage
 	(*FieldNoticeList)(nil),   // 11: hcm.service.v1.FieldNoticeList
-	nil,                       // 12: hcm.service.v1.FieldColumn.CellsEntry
+	(*FieldCompany)(nil),      // 12: hcm.service.v1.FieldCompany
+	(*FieldStore)(nil),        // 13: hcm.service.v1.FieldStore
+	(*FieldPermission)(nil),   // 14: hcm.service.v1.FieldPermission
+	(*StewardMember)(nil),     // 15: hcm.service.v1.StewardMember
+	(*StewardRecord)(nil),     // 16: hcm.service.v1.StewardRecord
+	nil,                       // 17: hcm.service.v1.FieldColumn.CellsEntry
 }
 var file_hcm_service_v1_personnel_fields_proto_depIdxs = []int32{
-	12, // 0: hcm.service.v1.FieldColumn.cells:type_name -> hcm.service.v1.FieldColumn.CellsEntry
-	3,  // 1: hcm.service.v1.FieldChange.scope:type_name -> hcm.service.v1.FieldScope
-	4,  // 2: hcm.service.v1.FieldChange.data:type_name -> hcm.service.v1.FieldColumn
-	4,  // 3: hcm.service.v1.FieldPreview.data:type_name -> hcm.service.v1.FieldColumn
-	6,  // 4: hcm.service.v1.FieldPreview.differences:type_name -> hcm.service.v1.FieldDifference
-	3,  // 5: hcm.service.v1.FieldHistoryQuery.scope:type_name -> hcm.service.v1.FieldScope
-	6,  // 6: hcm.service.v1.FieldRecord.differences:type_name -> hcm.service.v1.FieldDifference
-	9,  // 7: hcm.service.v1.FieldHistoryPage.items:type_name -> hcm.service.v1.FieldRecord
-	0,  // 8: hcm.service.v1.PersonnelStewards.ReadStewards:input_type -> hcm.service.v1.StewardQuery
-	1,  // 9: hcm.service.v1.PersonnelStewards.SetStewards:input_type -> hcm.service.v1.StewardChange
-	3,  // 10: hcm.service.v1.PersonnelFields.ReadFieldMatrix:input_type -> hcm.service.v1.FieldScope
-	5,  // 11: hcm.service.v1.PersonnelFields.PreviewFieldMatrix:input_type -> hcm.service.v1.FieldChange
-	5,  // 12: hcm.service.v1.PersonnelFields.SaveFieldMatrix:input_type -> hcm.service.v1.FieldChange
-	8,  // 13: hcm.service.v1.PersonnelFields.FieldHistory:input_type -> hcm.service.v1.FieldHistoryQuery
-	0,  // 14: hcm.service.v1.PersonnelFields.FieldNotices:input_type -> hcm.service.v1.StewardQuery
-	2,  // 15: hcm.service.v1.PersonnelStewards.ReadStewards:output_type -> hcm.service.v1.StewardList
-	2,  // 16: hcm.service.v1.PersonnelStewards.SetStewards:output_type -> hcm.service.v1.StewardList
-	7,  // 17: hcm.service.v1.PersonnelFields.ReadFieldMatrix:output_type -> hcm.service.v1.FieldPreview
-	7,  // 18: hcm.service.v1.PersonnelFields.PreviewFieldMatrix:output_type -> hcm.service.v1.FieldPreview
-	7,  // 19: hcm.service.v1.PersonnelFields.SaveFieldMatrix:output_type -> hcm.service.v1.FieldPreview
-	10, // 20: hcm.service.v1.PersonnelFields.FieldHistory:output_type -> hcm.service.v1.FieldHistoryPage
-	11, // 21: hcm.service.v1.PersonnelFields.FieldNotices:output_type -> hcm.service.v1.FieldNoticeList
-	15, // [15:22] is the sub-list for method output_type
-	8,  // [8:15] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	15, // 0: hcm.service.v1.StewardList.current:type_name -> hcm.service.v1.StewardMember
+	15, // 1: hcm.service.v1.StewardList.candidates:type_name -> hcm.service.v1.StewardMember
+	16, // 2: hcm.service.v1.StewardList.history:type_name -> hcm.service.v1.StewardRecord
+	12, // 3: hcm.service.v1.StewardList.companies:type_name -> hcm.service.v1.FieldCompany
+	17, // 4: hcm.service.v1.FieldColumn.cells:type_name -> hcm.service.v1.FieldColumn.CellsEntry
+	3,  // 5: hcm.service.v1.FieldChange.scope:type_name -> hcm.service.v1.FieldScope
+	4,  // 6: hcm.service.v1.FieldChange.data:type_name -> hcm.service.v1.FieldColumn
+	4,  // 7: hcm.service.v1.FieldPreview.data:type_name -> hcm.service.v1.FieldColumn
+	6,  // 8: hcm.service.v1.FieldPreview.differences:type_name -> hcm.service.v1.FieldDifference
+	14, // 9: hcm.service.v1.FieldPreview.permissions:type_name -> hcm.service.v1.FieldPermission
+	12, // 10: hcm.service.v1.FieldPreview.companies:type_name -> hcm.service.v1.FieldCompany
+	3,  // 11: hcm.service.v1.FieldHistoryQuery.scope:type_name -> hcm.service.v1.FieldScope
+	6,  // 12: hcm.service.v1.FieldRecord.differences:type_name -> hcm.service.v1.FieldDifference
+	9,  // 13: hcm.service.v1.FieldHistoryPage.items:type_name -> hcm.service.v1.FieldRecord
+	13, // 14: hcm.service.v1.FieldCompany.stores:type_name -> hcm.service.v1.FieldStore
+	15, // 15: hcm.service.v1.StewardRecord.added:type_name -> hcm.service.v1.StewardMember
+	15, // 16: hcm.service.v1.StewardRecord.removed:type_name -> hcm.service.v1.StewardMember
+	0,  // 17: hcm.service.v1.PersonnelStewards.ReadStewards:input_type -> hcm.service.v1.StewardQuery
+	1,  // 18: hcm.service.v1.PersonnelStewards.SetStewards:input_type -> hcm.service.v1.StewardChange
+	3,  // 19: hcm.service.v1.PersonnelFields.ReadFieldMatrix:input_type -> hcm.service.v1.FieldScope
+	5,  // 20: hcm.service.v1.PersonnelFields.PreviewFieldMatrix:input_type -> hcm.service.v1.FieldChange
+	5,  // 21: hcm.service.v1.PersonnelFields.SaveFieldMatrix:input_type -> hcm.service.v1.FieldChange
+	8,  // 22: hcm.service.v1.PersonnelFields.FieldHistory:input_type -> hcm.service.v1.FieldHistoryQuery
+	0,  // 23: hcm.service.v1.PersonnelFields.FieldNotices:input_type -> hcm.service.v1.StewardQuery
+	2,  // 24: hcm.service.v1.PersonnelStewards.ReadStewards:output_type -> hcm.service.v1.StewardList
+	2,  // 25: hcm.service.v1.PersonnelStewards.SetStewards:output_type -> hcm.service.v1.StewardList
+	7,  // 26: hcm.service.v1.PersonnelFields.ReadFieldMatrix:output_type -> hcm.service.v1.FieldPreview
+	7,  // 27: hcm.service.v1.PersonnelFields.PreviewFieldMatrix:output_type -> hcm.service.v1.FieldPreview
+	7,  // 28: hcm.service.v1.PersonnelFields.SaveFieldMatrix:output_type -> hcm.service.v1.FieldPreview
+	10, // 29: hcm.service.v1.PersonnelFields.FieldHistory:output_type -> hcm.service.v1.FieldHistoryPage
+	11, // 30: hcm.service.v1.PersonnelFields.FieldNotices:output_type -> hcm.service.v1.FieldNoticeList
+	24, // [24:31] is the sub-list for method output_type
+	17, // [17:24] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_fields_proto_init() }
@@ -1161,7 +1644,7 @@ func file_hcm_service_v1_personnel_fields_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_fields_proto_rawDesc), len(file_hcm_service_v1_personnel_fields_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
