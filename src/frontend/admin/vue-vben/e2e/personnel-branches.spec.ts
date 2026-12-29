@@ -422,17 +422,30 @@ test('分支计划改期 推迟一天重新审批', async ({ page }) => {
   await writeFile(local('new-day'), next);
 });
 
+// 多条待办时操作列由固定表格渲染，仍按目标行身份处理。
+async function processDate(page: Page, row: Locator) {
+  const key = await row.getAttribute('rowid');
+  expect(key).toBeTruthy();
+  await page
+    .locator(`tr[rowid="${key}"]`)
+    .getByRole('button', { name: /处\s*理/ })
+    .last()
+    .click();
+}
+
 // 独立审批同意后日期落到原单，等待新日期查验。
 test('分支批准改期 独立审核确认', async ({ page }) => {
   await login(page, 'independent_checker');
   await openPage(page, 'workbench/pending');
   const next = await readFile(local('new-day'), 'utf8');
+  await page.waitForLoadState('networkidle');
+  await shot(page, '18-pending');
   const row = page
     .locator('tr.vxe-body--row')
     .filter({ hasText: '改入职日期' })
     .filter({ hasText: next });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: /处\s*理/ }).click();
+  await processDate(page, row);
   await page.waitForLoadState('networkidle');
   await expect(page.getByText(next, { exact: true }).first()).toBeVisible();
   await shot(page, '18-day-review');
