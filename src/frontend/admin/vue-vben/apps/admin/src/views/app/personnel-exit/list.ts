@@ -107,7 +107,7 @@ export function actionsFor(row: Row) {
 // 保留线稿顺序，无权的字段不进入列设置。
 export const widths = {
   employeeName: 96,
-  staffNo: 74,
+  staffNo: 112,
   storeName: 88,
   positionName: 84,
   exitReason: 92,
@@ -117,7 +117,7 @@ export const widths = {
   situation: 218,
   owner: 92,
   handledBy: 100,
-  actions: 208,
+  actions: 312,
 };
 
 // 只取本页至少一行可见的列。

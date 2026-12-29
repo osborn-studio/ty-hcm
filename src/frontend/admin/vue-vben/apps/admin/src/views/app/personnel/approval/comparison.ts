@@ -18,6 +18,16 @@ type Pay = Partial<
   PersonnelResult<PersonnelGroups['move']['ReadPersonnelMovePay']>
 >;
 
+// 原离职申请的类别需要翻译，改日期、取消和其他单据的说明按原文展示。
+export function applicationReason(
+  row: Ticket,
+  reason: string | undefined,
+  translate: (value: string) => string,
+) {
+  const exit = row.kind ? row.kind === 'EXIT' : row.title === '员工离职';
+  return exit && reason ? translate(reason) : reason;
+}
+
 // 当前审批动作必须同时来自这次回读和原行。
 export function currentTicket(row: Ticket, detail: Comparison) {
   const actions =
