@@ -21,10 +21,12 @@ func (d pageDetail) personal() error {
 	return d.currentDetails()
 }
 
-// currentContact 仅核查已有本工作资料用途的在职手机与证件种类。
-func (d pageDetail) currentContact() error {
-	if err := d.currentPhone(); err != nil {
-		return err
+// currentIdentity 证件号和种类各自核权，共用同一份工作用途。
+func (d pageDetail) currentIdentity() error {
+	if d.readable("identity.number") {
+		if err := d.detailNumber(d.item, d.job); err != nil {
+			return err
+		}
 	}
 	// 证件种类取本人的有效核准标识。
 	if d.readable("identity.kind") && d.item.Fields["identity.missing"] == "" {

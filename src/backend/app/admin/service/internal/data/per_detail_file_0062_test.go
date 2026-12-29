@@ -16,10 +16,7 @@ func TestPER0062File(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.repo = repo
-	ticket := f.start(t, 0)
-	if f.repo.Returned(f.ctx, ticket) != nil || f.repo.Shown(f.ctx, ticket) == nil {
-		t.Fatal("普通查阅不得形成审批核看")
-	}
+	f.detailReceipt(t)
 	// 旧申请不可借用同一单上的其余文件。
 	f.denied(t, f.request(1))
 	q.Edition++

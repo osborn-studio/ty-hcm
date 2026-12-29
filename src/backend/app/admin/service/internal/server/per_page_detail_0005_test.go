@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 )
 
 // detailCatalog5 独立增加备注写入和证件查看。
@@ -70,9 +71,24 @@ func TestPERPage0005Note(t *testing.T) {
 	require.Equal(t, "早班", again["items"].([]any)[0].(object)["note"])
 	_, fresh := detailRow5(t, x, "合成上级")
 	require.Equal(t, "早班", fresh["note"])
+	x.missingNoteUse5(t)
 	q["key"] = "other"
 	in["daily"] = q
 	x.reader.call(t, rosterPath+"note", in, 403)
+}
+
+// missingNoteUse5 备注用途缺失时不显示内容、版本及写入入口，其他获权资料仍可读取。
+func (x *formal0037) missingNoteUse5(t *testing.T) {
+	t.Helper()
+	note := x.db.Client.HcmPerNote.Query().OnlyX(x.ctx)
+	require.NotNil(t, note.SecretID)
+	require.Equal(t, 1, x.db.Client.HcmPerRetention.Delete().Where(use.SecretID(*note.SecretID)).ExecX(x.ctx))
+	_, row := detailRow5(t, x, "合成上级")
+	for _, field := range []string{"note", "noteVersion", "noteTarget"} {
+		require.NotContains(t, row, field)
+	}
+	require.Empty(t, row["actions"])
+	require.NotEmpty(t, row["fields"].(object)["phone"])
 }
 
 // TestPERPage0005Restricted 未授权原件、持卡人、证件和备注定位不应出现。
