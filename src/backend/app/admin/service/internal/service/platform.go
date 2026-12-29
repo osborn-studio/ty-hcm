@@ -189,6 +189,10 @@ func (s *Platform) Permissions(ctx context.Context, _ *api.Empty) (*api.Codes, e
 // Menu 服务端从同一份身份生成可访问路由。
 func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) {
 	log.Print("【平台-导航查询】请求={}")
+	// 仅新版导航支持本人专用凭据，旧响应沿用原路。
+	if s.Workspace() && personnelVersion(ctx, "3") {
+		return s.pageMenu(ctx)
+	}
 	a, err := s.auth.Resolve(ctx, token(ctx))
 	if err != nil {
 		return nil, failure(err)

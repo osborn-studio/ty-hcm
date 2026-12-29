@@ -775,3 +775,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
 | <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |
+
+### 页面菜单（227752）
+
+`GET /admin/v1/routes` 仅在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回页面分组。无头、版本 1、版本 2 及重复头保留原约定。普通会话按当前账套有效资格显示工作台三页、员工关系（花名册、员工入职、员工异动、员工离职）及资料权限，员工详情由花名册内打开。本人有在办或可查状态的入职单时追加我的入职，专用会话仅返回该页。失效会话须重新登录（401）。菜单不授予办理权。

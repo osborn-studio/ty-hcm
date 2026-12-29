@@ -1,0 +1,91 @@
+// 新版人事导航只组合当前获准的页面，详情在花名册内打开。
+package service
+
+import (
+	"context"
+	"errors"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/identity"
+	"go-wind-admin/app/admin/service/internal/roles"
+)
+
+// pageMenu 普通会话保留原目录，专用会话必须有当前可见的本人单据。
+func (s *Platform) pageMenu(ctx context.Context) (*api.Routes, error) {
+	a, err := s.auth.Resolve(ctx, token(ctx))
+	if err != nil && !errors.Is(err, identity.ErrUnauthenticated) {
+		return nil, failure(err)
+	}
+	entries, e := s.auth.EntryList(ctx, token(ctx))
+	if e != nil && !errors.Is(e, identity.ErrUnauthenticated) {
+		return nil, failure(e)
+	}
+	// 本人入口不能换取普通会话的菜单和账套。
+	mine := pageRoute("MyEntry", "/app/my-entry", "我的入职")
+	if err != nil {
+		if len(entries) == 0 {
+			return nil, failure(err)
+		}
+		root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: mine.Path, Children: []*api.Route{mine}, Meta: &api.RouteMeta{Title: mine.Meta.Title}}
+		return &api.Routes{Items: []*api.Route{root}}, nil
+	}
+	root, err := s.pageRoot(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) > 0 {
+		root.Children = append(root.Children, mine)
+	}
+	return &api.Routes{Items: []*api.Route{root}}, nil
+}
+
+// pageRoot 未选账不发企业业务入口，资料权限仅依当前任期。
+func (s *Platform) pageRoot(ctx context.Context, a identity.Actor) (*api.Route, error) {
+	codes, err := s.directoryCodes(ctx, a)
+	if err != nil {
+		return nil, dirFailure(err)
+	}
+	root := s.navigation(codes)
+	if !a.SelectionEnabled || !a.ContextCurrent() || a.MembershipID == 0 {
+		return root, nil
+	}
+	// 有独立配置资格的人可在角色管理之后进入资料权限。
+	access := directory.SelfAccess{Store: s.roles, User: a}
+	if err = fieldSettingsRoute(ctx, access, a, root); err != nil {
+		return nil, err
+	}
+	menus, err := access.PageMenus(ctx)
+	if err != nil && !errors.Is(err, roles.ErrForbidden) {
+		return nil, personnelFailure(err)
+	}
+	if menus != nil && a.ContextCurrent() {
+		addPageMenus(root, *menus)
+	}
+	return root, nil
+}
+
+// pageRoute 只允许内部声明的固定路径。
+func pageRoute(name, path, title string) *api.Route {
+	return &api.Route{Name: name, Path: path, Component: path + "/index", Meta: &api.RouteMeta{Title: title}}
+}
+
+// addPageMenus 工作台分三页，员工关系隐藏未获准的入口。
+func addPageMenus(root *api.Route, m map[string]bool) {
+	for _, row := range root.Children {
+		if row.Name == "WorkspaceHome" && m["Desk"] {
+			row.Children = []*api.Route{pageRoute("PersonnelPending", row.Path+"/pending", "我的待办"), pageRoute("PersonnelMine", row.Path+"/mine", "我发起的"), pageRoute("PersonnelHandled", row.Path+"/handled", "我已办理")}
+			row.Component, row.Redirect = "", row.Children[0].Path
+		}
+	}
+	// 花名册保留原路径，详情不再是路由。
+	group := &api.Route{Name: "PersonnelRelations", Path: "/app/relations", Meta: &api.RouteMeta{Title: "员工关系"}}
+	for _, row := range []*api.Route{personnelRoutePair()[0], pageRoute("PersonnelEntry", "/app/personnel/entry", "员工入职"), pageRoute("PersonnelMove", "/app/personnel/move", "员工异动"), pageRoute("PersonnelExit", "/app/personnel/exit", "员工离职")} {
+		if m[row.Name[len("Personnel"):]] {
+			group.Children = append(group.Children, row)
+		}
+	}
+	if len(group.Children) > 0 {
+		group.Redirect = group.Children[0].Path
+		root.Children = append(root.Children, group)
+	}
+}
