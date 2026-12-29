@@ -56,14 +56,15 @@ func (t *approvalTicket) reassignmentPage(q *api.PersonnelReassignmentQuery) (*a
 	if q.Generation != v.Generation || q.RevisionNo != fmt.Sprint(v.Number) || q.ExpectedVersion != fmt.Sprint(v.Version) {
 		return nil, ErrConflict
 	}
+	// 没有合格人时保留空页和快照，不读取其他步骤的人选。
+	if !t.pool.fresh {
+		return t.candidateSlice(q, nil)
+	}
 	return t.candidateSlice(q, t.reassignmentRows())
 }
 
 // reassignmentRows 与 openPool 一样只用当前步骤的来源，同一自然人不按账号或授权重复计数。
 func (t *approvalTicket) reassignmentRows() []*api.ReassignmentCandidate {
-	if !t.pool.fresh {
-		return nil
-	}
 	var rows []*api.ReassignmentCandidate
 	seen := map[string]*api.ReassignmentCandidate{}
 	// 重派来源已按实际成员号、授权键稳定排序，未通过原件资格者不能审批入职。
