@@ -172,15 +172,20 @@ func (x *workSession) nameTaskFiles(p *ent.HcmPerTaskPool, out *api.NameTask) er
 	if err != nil {
 		return err
 	}
+	applyNameDetail(out, detail)
+	if detail.DocumentRequired {
+		return nil
+	}
+	return x.nameFields(out, packet.Repo.Store, res)
+}
+
+// applyNameDetail 待补证时仍展示本次核实依据和已授权的原件定位。
+func applyNameDetail(out *api.NameTask, detail data.NameDetail) {
 	out.DocumentRequired, out.SupplementBasis = detail.DocumentRequired, detail.SupplementBasis
 	out.Originals = nameOriginalRefs(detail.Files)
 	if detail.Roster != nil {
 		applyRosterDetail(out, detail.Roster)
 	}
-	if detail.DocumentRequired {
-		return nil
-	}
-	return x.nameFields(out, packet.Repo.Store, res)
 }
 
 // nameOriginalRefs 不向页面输出密文号、保存路径和后台用途定位。

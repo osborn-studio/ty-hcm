@@ -31,20 +31,26 @@ func (s *Platform) ReadCardBasis(ctx context.Context, in *api.CardBasisRequest) 
 		// 只读预取：锁内复算授权、整卡版本和在办状态。
 		err = access.Profile(ctx, target, false, func(session *directory.ProfileSession) error {
 			repo := &cardProduction{session: session, target: target, storeRepo: s.Materials(int64(access.User.TenantID))}
-			k, err := repo.LockCard(session.Context(), session.Tx(), 0)
-			out.Basis, out.Pending = repo.basis, k.Pending
-			if err != nil || k.Pending {
-				return err
-			}
-			out.Materials, err = materialSlots(session, data.MaterialDraftQuery{Person: person, Employment: repo.employment, Purpose: "CARD", Subject: k.Scope.Subject, Company: repo.company, Basis: repo.basis})
-			if len(out.Materials) == 1 {
-				out.PhotoId = out.Materials[0].AssetId
-				out.PhotoEdition, _ = per.RecordID(out.Materials[0].Edition)
-			}
-			return err
+			return repo.readCardBasis(out)
 		})
 		return out, err
 	})
+}
+
+// readCardBasis 在办时只返回状态，避免后一次换卡引用待核的材料。
+func (repo *cardProduction) readCardBasis(out *api.CardBasisReply) error {
+	session := repo.session
+	k, err := repo.LockCard(session.Context(), session.Tx(), 0)
+	out.Basis, out.Pending = repo.basis, k.Pending
+	if err != nil || k.Pending {
+		return err
+	}
+	out.Materials, err = materialSlots(session, data.MaterialDraftQuery{Person: repo.target.Person, Employment: repo.employment, Purpose: "CARD", Subject: k.Scope.Subject, Company: repo.company, Basis: repo.basis})
+	if len(out.Materials) == 1 {
+		out.PhotoId = out.Materials[0].AssetId
+		out.PhotoEdition, _ = per.RecordID(out.Materials[0].Edition)
+	}
+	return err
 }
 
 // SubmitCard 由获权 HR 提交新卡，采用留到另一名 HR 核对之后。
