@@ -7,7 +7,9 @@ export type Tab = 'blocked' | 'handled' | 'mine' | 'pending';
 export type Ticket = {
   blockedKind?: string; // 处置情形
   blockedReason?: string; // 当前可见的受阻原因
+  documentKind?: string; // 处置的是整单还是本次改动
   kind?: string; // 服务端单据类型
+  nextStep?: string; // 授权范围内的后续办理说明
   openingObjects?: string[]; // 在职名单当前所有获准入口
   personId?: string; // 核卡本人定位
   revisionId?: string; // 合并核对使用当前修订定位
@@ -18,10 +20,10 @@ export type Entry = Partial<
 type Original = Partial<NonNullable<Entry['originals']>[number]>;
 export type DeskResponse = {
   blocked?: string; // 可处置的单据数
-  pending?: string; // 等我办的单据数
   canResolveBlocked?: boolean; // 是否显示受阻页签
   items?: Ticket[]; // 当前页
   openingObjects?: string[]; // 核对名单入口
+  pending?: string; // 等我办的单据数
   stores?: Record<string, string>; // 当前账套可选门店
 } & Pick<Partial<WorkDesk>, 'snapshot' | 'total' | 'zone'>;
 export interface Decision {

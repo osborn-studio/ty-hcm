@@ -1,0 +1,186 @@
+// 按当前单据和代次验证处置，所有测试均用合成数据。
+import type { Ticket } from '../../../personnel/approval/desk';
+
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { candidates, loadDetail, resolution } from './workflow';
+
+// 使用共用的并发锁、请求号和错误分类。
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../../api/composables/personnel-command')),
+  ...(await import('../../../../../api/composables/personnel')),
+  ...(await import('../../../../../api/composables/personnel-groups')),
+}));
+
+const api = {
+  ListReassignmentCandidates: vi.fn(), // 重查人选
+  ReadPersonnelPageCompare: vi.fn(), // 读取详情
+  PreviewPersonnelApproval: vi.fn(), // 预览和查询
+  ChangePersonnelApproval: vi.fn(), // 只提交一次
+};
+const row: Ticket = {
+  caseId: '9007199254740997', // 原单
+  revision: 3, // 修订
+  version: '0002', // 本单版本
+  generation: 5, // 当前任务
+  executionVersion: '007', // 指令版本
+  state: 'APPROVED', // 审批已通过
+  execution: 'BLOCKED', // 执行已受阻
+  actions: ['RESTORE'], // 当前可恢复
+  kind: 'ENTRY', // 入职
+};
+const target = { caseId: row.caseId, revisionNo: '3', expectedVersion: '0002' };
+
+// 每次办理取最新预览。
+beforeEach(() => {
+  vi.resetAllMocks();
+  api.PreviewPersonnelApproval.mockResolvedValue({ proof: '合成预览' });
+  api.ChangePersonnelApproval.mockResolvedValue({
+    caseId: row.caseId,
+    execution: 'READY',
+  });
+});
+
+// 处置面板可办项仅采用本次处置详情的独立复核。
+it('详情可补查实终止，收回的继续办理不再出现', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValue({
+    comparison: {
+      actions: ['TERMINATE'],
+      generation: 5,
+      after: { company: '合成公司', 'identity.number': '禁显' },
+    },
+  });
+  const detail = await loadDetail(api, row);
+  expect(api.ReadPersonnelPageCompare).toHaveBeenCalledWith({
+    ...target,
+    blocked: true,
+  });
+  expect(detail.ticket.actions).toEqual(['TERMINATE']);
+  expect(detail.fields.company).toBe('合成公司');
+  expect(JSON.stringify(detail.fields)).not.toContain('禁显');
+});
+
+// 审批人名单分页仅列本步合格人员。
+it('查询下一页带快照且不回显无权候选', async () => {
+  api.ListReassignmentCandidates.mockResolvedValue({
+    items: [
+      { name: '合成甲', canApprove: true },
+      { name: '合成乙', canApprove: false },
+    ],
+    total: '21',
+    snapshot: '甲',
+  });
+  const result = await candidates(api, row, 2, '甲');
+  expect(api.ListReassignmentCandidates).toHaveBeenCalledWith({
+    ...target,
+    generation: 5,
+    page: 2,
+    pageSize: 20,
+    snapshot: '甲',
+  });
+  expect(result.people.map((p) => p.name)).toEqual(['合成甲']);
+  expect(result.pool).toBe('some');
+});
+
+// 所有动作先校验，不凭旧列表和候选人推断处置权。
+it('回避、缺依据、改主意、未明均未发出预览', async () => {
+  const submit = resolution(api, { ...row, actions: ['TERMINATE'] });
+  await expect(submit({ action: 'RESTORE' })).rejects.toMatchObject({
+    code: 403,
+  });
+  await expect(
+    submit({ action: 'TERMINATE', reason: '岗位撤销' }),
+  ).rejects.toMatchObject({ code: 400 });
+  await expect(
+    submit({ action: 'TERMINATE', reason: '不想办了', evidence: '核实' }),
+  ).rejects.toMatchObject({ code: 400 });
+  expect(api.PreviewPersonnelApproval).not.toHaveBeenCalled();
+});
+
+// 执行版本与审批版本不能混淆。
+it('继续办理预览和提交使用同一执行版本，连点不重办', async () => {
+  const send = resolution(api, row);
+  await Promise.all([send({ action: 'RESTORE' }), send({ action: 'RESTORE' })]);
+  const request = {
+    ...target,
+    generation: 5,
+    executionVersion: '007',
+    action: 'RESTORE',
+  };
+  expect(api.PreviewPersonnelApproval).toHaveBeenCalledWith(request);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledWith({
+    ...request,
+    proof: '合成预览',
+    requestId: expect.any(String),
+  });
+});
+
+// 换人不传成员或执行版本，实际分派由后端重验。
+it('换人仅传原因，确定失败后同内容重试沿用原号', async () => {
+  const ticket = { ...row, actions: ['REASSIGN'], state: 'BLOCKED' };
+  const send = resolution(api, ticket, 'some');
+  api.ChangePersonnelApproval.mockRejectedValueOnce({ code: 429 });
+  const input = { action: 'REASSIGN' as const, reason: ' 原审批人离职 ' };
+  await expect(send(input)).rejects.toMatchObject({ code: 429 });
+  await send(input);
+  const calls = api.ChangePersonnelApproval.mock.calls;
+  expect(calls[0]?.[0]).toEqual({
+    ...target,
+    action: 'REASSIGN',
+    reason: '原审批人离职',
+    generation: 5,
+    proof: '合成预览',
+    requestId: calls[1]?.[0].requestId,
+  });
+});
+
+// 服务端未给证明时不发写入。
+it('预览失效提示冲突，重读前不提交', async () => {
+  api.PreviewPersonnelApproval.mockResolvedValue({});
+  await expect(
+    resolution(api, row)({ action: 'RESTORE' }),
+  ).rejects.toMatchObject({ code: 409 });
+  expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+});
+
+// 只认原动作和原单的回执。
+it('结果未明只按原号查，其他动作的结果不能当成功', async () => {
+  const send = resolution(api, row);
+  api.ChangePersonnelApproval.mockRejectedValueOnce({ code: 503 });
+  const input = { action: 'RESTORE' as const };
+  await expect(send(input)).rejects.toMatchObject({ code: 503 });
+  api.PreviewPersonnelApproval.mockResolvedValueOnce({
+    caseId: row.caseId,
+    resultAction: 'TERMINATE',
+  });
+  await expect(send(input)).rejects.toMatchObject({ code: 503 });
+  api.PreviewPersonnelApproval.mockResolvedValueOnce({
+    caseId: row.caseId,
+    resultAction: 'RESTORE',
+  });
+  await expect(send(input)).resolves.toMatchObject({ resultAction: 'RESTORE' });
+  expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith({
+    caseId: row.caseId,
+    action: 'RESTORE',
+    requestId: api.ChangePersonnelApproval.mock.calls[0]?.[0].requestId,
+    resultOnly: true,
+  });
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+});
+
+// 预览只读，网络失败后重新预览，不能去查从未发出的办理命令。
+it('预览断线保留输入，重试后只写一次', async () => {
+  const send = resolution(api, row);
+  api.PreviewPersonnelApproval.mockRejectedValueOnce({ code: 503 });
+  await expect(send({ action: 'RESTORE' })).rejects.toMatchObject({
+    preview: true,
+  });
+  await send({ action: 'RESTORE' });
+  expect(api.PreviewPersonnelApproval.mock.calls[1]?.[0]).toMatchObject({
+    action: 'RESTORE',
+    executionVersion: '007',
+  });
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+});
