@@ -174,5 +174,6 @@ async function checkRoster(page: Page) {
   await expect(
     entryRow(page).getByText('ST00001', { exact: true }),
   ).toBeVisible();
+  await expect(entryRow(page)).toContainText('合成月薪组');
   await shot(page, '33-main');
 }

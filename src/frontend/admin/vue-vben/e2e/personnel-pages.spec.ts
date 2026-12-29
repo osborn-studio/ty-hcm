@@ -94,6 +94,9 @@ test('图33、36 当日花名册和员工详情', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel');
   await inspect(page, '33', '合成上级');
+  await expect(
+    page.getByText('合成月薪组', { exact: true }).first(),
+  ).toBeVisible();
   await button(page, '合成上级').click();
   await inspect(page, '36', '员工详情');
 });
