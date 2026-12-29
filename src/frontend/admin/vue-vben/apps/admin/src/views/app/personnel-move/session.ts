@@ -8,23 +8,53 @@ import { personnelCommand, personnelFailure } from '#/api';
 
 import { problems } from './rules';
 
+// 写入时捕获原始请求，回查不能使用表单后续变动的内容。
+type Original<T> = { requestId: string } & T;
+type Resolve<T, R> = (input: Original<T>) => Promise<R | undefined>;
+
 // 未查清前保留原稿和查询标识，不用审批列表的消失推断成功。
 export function operation<T extends object, R>(
-  write: (value: { requestId: string } & T) => Promise<R>,
+  write: (value: Original<T>) => Promise<R>,
   read: (id: string) => Promise<unknown>,
+  resolve?: Resolve<T, R>,
 ) {
   const unknown = ref(false);
   const conflict = ref(false);
-  let id = '';
+  const { send, current } = trackedCommand(write, resolve);
+  const query = recovery(unknown, () => send(current()));
+  const run = runner({ unknown, conflict }, send, () =>
+    read(current().requestId),
+  );
+  return { run, query, unknown, conflict };
+}
+
+// 写入与查证共用同一个命令实例，由其管理请求号与只读状态。
+function trackedCommand<T extends object, R>(
+  write: (value: Original<T>) => Promise<R>,
+  resolve?: Resolve<T, R>,
+) {
+  let original: Original<T>;
   const send = personnelCommand<T, R>(
     (input) => {
-      id = input.requestId;
+      original = input;
       return write(input);
     },
-    async () => ({ done: false }),
+    async () => {
+      const value = await resolve?.(original);
+      return value ? { done: true, value } : { done: false };
+    },
   );
-  const run = runner({ unknown, conflict }, send, () => read(id));
-  return { run, unknown, conflict };
+  return { send, current: () => original };
+}
+
+// 仅在命令工具已切到只读回查时取回执，空结果和失败均继续锁住。
+function recovery<R>(unknown: { value: boolean }, read: () => Promise<R>) {
+  return async () => {
+    if (!unknown.value) return;
+    const result = await read();
+    unknown.value = false;
+    return result;
+  };
 }
 
 // 已知业务失败可重试，待核和冲突只能查询。

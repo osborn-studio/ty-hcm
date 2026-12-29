@@ -16,6 +16,26 @@ export interface Save {
   row?: Row; // 已有原单
 }
 
+// 建单按原工作查，改稿只带原单和原修订，不附加期望版本。
+export async function saveResult(
+  input: { requestId: string } & Save,
+  read: Approval['ReadPersonnelPageCompare'],
+) {
+  const { intent, row, requestId } = input;
+  if (row) {
+    const { caseId, revisionId, revisionNo } = row;
+    if (!caseId || !revisionId || !revisionNo) stale();
+    const query = { caseId, revisionId, revisionNo, requestId };
+    const reply = await read({ ...query, resultAction: 'SAVE' });
+    return reply.result;
+  }
+  // 同一次办理只能有一个选中的业务内容。
+  const employmentNo = Object.values(intent)[0]?.employmentNo;
+  if (!employmentNo) stale();
+  const reply = await read({ employmentNo, requestId, resultAction: 'CREATE' });
+  return reply.result;
+}
+
 // 定位缺失、原始版本或预览结果不一致，只提示重新核对。
 function stale(): never {
   throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
