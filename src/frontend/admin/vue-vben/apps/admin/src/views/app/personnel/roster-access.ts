@@ -18,7 +18,16 @@ function collect(routes: readonly Route[]): Route[] {
   return routes.flatMap((row) => [row, ...collect(row.children ?? [])]);
 }
 
-// 仅接受一份列表与一份隐藏详情，不推断缺失项。
+// 新菜单的详情在抽屉内，旧菜单仍要求完整的入口对。
+function grouped(rows: readonly Route[]) {
+  return rows.some(
+    (row) =>
+      row.path === '/app/relations' &&
+      row.children?.some((child) => child.path === rosterPath),
+  );
+}
+
+// 不从缺失的路径推断名册访问资格。
 export function hasRosterRoutes(routes: readonly Route[]) {
   const all = collect(routes);
   if (all.some((row) => row.redirect === '/app/books')) return false;
@@ -27,8 +36,9 @@ export function hasRosterRoutes(routes: readonly Route[]) {
   return (
     entries.length === 1 &&
     !entries[0]?.meta?.hideInMenu &&
-    details.length === 1 &&
-    details[0]?.meta?.hideInMenu === true
+    (grouped(all)
+      ? details.length === 0
+      : details.length === 1 && details[0]?.meta?.hideInMenu === true)
   );
 }
 
@@ -48,9 +58,7 @@ export function filterRoster(routes: RouteRecordStringComponent[]) {
   );
   if (
     rows.length === 0 ||
-    (hasRosterRoutes(routes) &&
-      rows.length === 2 &&
-      rows.every((row) => matches(row)))
+    (hasRosterRoutes(routes) && rows.every((row) => matches(row)))
   )
     return routes;
   return withoutRoster(routes);
@@ -60,7 +68,8 @@ export function filterRoster(routes: RouteRecordStringComponent[]) {
 function belongs(value: unknown) {
   return (
     typeof value === 'string' &&
-    (value === rosterPath || value.startsWith(`${rosterPath}/`))
+    !/^\/app\/personnel\/(entry|move|exit)(\/index)?$/.test(value) &&
+    (value === rosterPath || value.startsWith(rosterPath + '/'))
   );
 }
 

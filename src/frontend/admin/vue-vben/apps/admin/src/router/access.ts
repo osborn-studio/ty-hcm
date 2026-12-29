@@ -11,10 +11,12 @@ import { BasicLayout } from '#/layouts';
 import { presentBooksRoute } from '#/views/app/books/book-summary';
 
 import { loadGrantedRoutes } from './access-policy';
+import { registerPersonnelPages } from './personnel-page';
 
 /** 授权加载失败时由登录流程处理异常，禁止启用前端静态菜单。 */
 async function generateAccess(options: GenerateMenuAndRoutesOptions) {
   const pageMap: ComponentRecordType = import.meta.glob('../views/**/*.vue');
+  registerPersonnelPages(pageMap);
   const routes = await loadGrantedRoutes(fetchNavigation);
 
   return generateAccessible('backend', {

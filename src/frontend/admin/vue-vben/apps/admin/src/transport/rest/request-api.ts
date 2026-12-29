@@ -37,6 +37,11 @@ export async function requestApi({
       if (sent?.choice === bookEpoch.capture()?.choice && !signal.aborted)
         sent = bookEpoch.capture();
     },
+    // 菜单单独协商版本，重试沿用同一个请求头。
+    headers:
+      path === 'admin/v1/routes' && method === 'GET'
+        ? { 'X-Hcm-Personnel-Entry': '3' }
+        : {},
     data: body,
     signal,
   } as never);
