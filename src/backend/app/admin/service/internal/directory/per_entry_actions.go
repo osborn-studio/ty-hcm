@@ -57,6 +57,7 @@ func (w Workflow) EntryRowDetail(ctx context.Context, id int64, edit bool) (Entr
 		if len(rows) != 1 || rows[0].owners == nil || rows[0].owners.docket.Kind != "ENTRY" {
 			return ErrForbidden
 		}
+		// 按当前登录人的列表权限重新定位，不能只凭单号取值。
 		p := rows[0].pageScope(w)
 		if p == nil || !p.t.matchesDocket(p.doc) {
 			return ErrForbidden

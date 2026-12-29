@@ -77,6 +77,7 @@ func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error
 	}
 	for _, v := range rows {
 		p := revs[v.RevisionID]
+		// 核验原因按原命令归属，查重候选另按查重代次判断。
 		if v.Kind == "FIELD" && v.ReasonRef != nil {
 			if p.returnRefs == nil {
 				p.returnRefs = map[int64]int64{}
