@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stewardCandidates, StewardSession } from '../steward-session';
 
+// 使用实际错误分类与提示，词条保留键供用例逐项断言。
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../../api/composables/personnel')),
+  ...(await import('../../../../../api/composables/personnel-command')),
+}));
+
 const service = vi.hoisted(() => ({
   ReadStewards: vi.fn(),
   SetStewards: vi.fn(),
@@ -48,6 +55,26 @@ it('目录只取可指定公司，现任候选和指定记录保留中文姓名'
 
 describe('负责人指定会话', () => {
   beforeEach(() => vi.resetAllMocks());
+
+  it.each([
+    [400, 'personnel.error400'],
+    [403, 'personnel.denied'],
+    [503, 'personnel.unknown'],
+    [undefined, 'personnel.unknown'],
+  ] as const)('保存失败 %s 按实际原因提示并保留草稿', async (code, key) => {
+    const session = new StewardSession(service as never, 1);
+    session.memberIds = [2, 3];
+    session.reason = '调整分工';
+    const error = { code };
+    service.SetStewards.mockRejectedValue(error);
+    const failure = await session.save(companyKey);
+    expect(failure).toBe(error);
+    expect(session.memberIds).toEqual([2, 3]);
+    expect(session.issue).toBe(
+      key === 'personnel.unknown' ? 'unknown' : 'rejected',
+    );
+    expect(session.saveMessage).toBe(key);
+  });
 
   it('首次至少两位，不能指定自己且必须写原因', async () => {
     service.ReadStewards.mockResolvedValue({ memberIds: [], version: '1' });
