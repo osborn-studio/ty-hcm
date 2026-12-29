@@ -1,0 +1,34 @@
+// 单据登记规则与列表投影。
+import { expect, it } from 'vitest';
+
+import { columnsFor, panelFor, receiptFound, workFields } from '../registry';
+
+// 三个列表同用登记表，未登记单据不能误开入职。
+it('只在我的待办加载审批面板，卡住的单据独立处理',()=>{
+  const row = {title:'员工入职',actions:['APPROVE']};
+  expect(panelFor('pending',row)?.key).toBe('ENTRY');
+  expect(panelFor('handled',row)).toBeUndefined();
+  expect(panelFor('pending',{title:'未知'})).toBeUndefined();
+  expect(panelFor('pending',{kind:'BLOCKED'})).toBeUndefined();
+});
+
+// 缺失列随当前结果消失。
+it('三个菜单各自只展示获准列',()=>{
+  const rows=[{title:'员工入职',employeeName:'合成甲',decision:'同意',waiting:'等核验',requiredAction:'审批'}];
+  expect(columnsFor('handled',rows)).toEqual(['title','employeeName','decision','actions']);
+  expect(columnsFor('mine',rows)).toEqual(['title','employeeName','waiting','actions']);
+  expect(columnsFor('pending',rows)).toEqual(['title','employeeName','requiredAction','actions']);
+});
+
+// 不把编码、银行卡信息作为用户资料。
+it('用工安排只用授权名称和文字金额',()=>{
+  expect(workFields({arrangement:{store:'007',company:'001',salary:'8888.01',unit:'月',currency:'元'},names:{company:'合成公司'}})).toEqual({company:'合成公司',salary:'8888.01 元/月'});
+});
+
+// 不能用其他人办理或新版本的结果代替本次提交。
+it('未知结果必须核实本人办理的同一单据和修订',()=>{
+  const row={caseId:'002',revision:2,generation:3,step:1};
+  expect(receiptFound(row,'APPROVE',[{...row,handled:true,decision:'同意'}])).toBe(true);
+  expect(receiptFound(row,'APPROVE',[{...row,handled:true,decision:'退回'}])).toBe(false);
+  expect(receiptFound(row,'APPROVE',[{...row,handled:true,revision:3,decision:'同意'}])).toBe(false);
+});

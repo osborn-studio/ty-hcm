@@ -1,0 +1,77 @@
+// 只用合成单据覆盖工作台和审批边界。
+import { expect, it, vi } from 'vitest';
+
+import { deskPage, deskQuery, commands, change, entryPhotos, entryFields } from '../desk';
+
+// 各菜单独立分页，按输入日期传递。
+it('筛选与后续页保留原工号和快照', () => {
+  const filters = { keyword: ' 0012 ', dates: ['2026-01-01', '2026-01-31'], storeId: '007' };
+  expect(deskQuery('handled',filters,{page:2,pageSize:20},'s')).toMatchObject({
+    tab:'handled',keyword:'0012',storeId:'007',from:'2026-01-01',to:'2026-01-31',page:2,pageSize:20,snapshot:'s',
+  });
+  expect(deskQuery('pending',{}, {page:1,pageSize:20},'s').snapshot).toBeUndefined();
+});
+
+// 拒绝跨域混排，过期结果不能恢复已清空的表格。
+it('我已办理撤权后丢弃晚到内容', async () => {
+  const page = deskPage();
+  const loading = page.read(async () => ({items:[{business:'PER',employeeName:'合成员工'}],total:'1'}));
+  page.clear();
+  expect(await loading).toEqual({items:[],total:0});
+  expect(page.snapshot).toBeUndefined();
+});
+
+// 人事列表不能混入组织待办。
+it('组织单不进入人事工作台',async()=>{
+  const page = deskPage();
+  const value = await page.read(async()=>({items:[{business:'ORG'},{business:'PER',caseId:'01'}],total:'2'}));
+  expect(value.items).toEqual([{business:'PER',caseId:'01'}]);
+});
+
+// 后端回避和撤权时，界面和直接调用均不能批准。
+it('经办或当事人没有获准动作，且后端拒绝仍向上抛出',async()=>{
+  const row = {caseId:'01',actions:['RETURN'],revision:2,version:'003',generation:4};
+  const api = {PreviewPersonnelApproval:vi.fn().mockRejectedValue({code:403}),ChangePersonnelApproval:vi.fn()};
+  expect(commands('pending',row,true)).toEqual(['RETURN']);
+  expect(commands('handled',{actions:['APPROVE']},true)).toEqual([]);
+  await expect(change(api,row,{action:'APPROVE',requestId:'a'})).rejects.toMatchObject({code:403});
+  expect(api.PreviewPersonnelApproval).not.toHaveBeenCalled();
+  await expect(change(api,{...row,actions:['APPROVE']},{action:'APPROVE',requestId:'b'})).rejects.toMatchObject({code:403});
+  expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+});
+
+// 展示回执缺失或失败均不能通过。
+it('只认可当前定位的身份证，两个回执都成功才能同意',async()=>{
+  const ack = vi.fn().mockRejectedValueOnce({code:409}).mockResolvedValue({});
+  const photos = entryPhotos([{category:'ID_FRONT',assetId:'08',edition:'2'},{category:'ID_BACK',assetId:'09',edition:'1'},{category:'BANK',assetId:'03',edition:'1'}],ack);
+  expect(photos.files).toHaveLength(2);
+  expect(photos.ready()).toBe(false);
+  await expect(photos.files[0]!.shown('r')).rejects.toEqual({code:409});
+  await photos.files[1]!.shown('s');
+  expect(photos.ready()).toBe(false);
+  await photos.files[0]!.shown('t');
+  expect(ack).toHaveBeenLastCalledWith({assetId:'08',edition:'2',readKey:'t'});
+  expect(photos.ready()).toBe(true);
+});
+
+// 不回显任何卡片数据，姓名和手机仅取独立核验列。
+it('无照片权限不放行，银行卡仅留核验状态',()=>{
+  const photos = entryPhotos([{category:'ID_FRONT',edition:'1'}],vi.fn());
+  expect(photos.files).toHaveLength(0);
+  expect(commands('pending',{actions:['APPROVE']},photos.ready())).toEqual([]);
+  const rows = entryFields({employeeName:'合成甲',phone:'000',values:{bank:'合成行',name:'禁用'},bankVerification:'PASSED'});
+  expect(rows).toMatchObject({employeeName:'合成甲',phone:'000',bankVerified:true});
+  expect(JSON.stringify(rows)).not.toMatch(/合成行|禁用/);
+});
+
+// 后到提交按服务端冲突处理，不能自动覆盖新版本。
+it('另一人先处理后只尝试一次，不能保存意见',async()=>{
+  const api = {PreviewPersonnelApproval:vi.fn().mockResolvedValue({proof:'p'}),ChangePersonnelApproval:vi.fn().mockRejectedValue({code:409})};
+  const row = {caseId:'09',version:'002',revision:3,generation:1,actions:['RETURN']};
+  await expect(change(api,row,{action:'RETURN',requestId:'a',reason:'核实'})).rejects.toMatchObject({code:409});
+  expect(api.PreviewPersonnelApproval.mock.calls[0]?.[0]).not.toHaveProperty('requestId');
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledWith({
+    caseId:'09',expectedVersion:'002',revisionNo:'3',generation:1,action:'RETURN',reason:'核实',proof:'p',requestId:'a',
+  });
+});
