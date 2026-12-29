@@ -210,5 +210,10 @@
   "fillStep": "现在轮到你",
   "pagePrevious": "上一页",
   "pageNext": "下一页",
-  "allUploaded": "已上传"
+  "allUploaded": "已上传",
+  "drop": "把文件拖到这里，再选是哪一种材料",
+  "private": "照片只在公司系统里识别，不会发到外面",
+  "uploading": "正在上传 {percent}%",
+  "choose": "请选择材料",
+  "cancelUpload": "取消上传"
 }

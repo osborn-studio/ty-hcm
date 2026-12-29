@@ -30,6 +30,7 @@ import { displayTime, entryProgress, offerRows, stepFor } from './display';
 import EntryAnswer from './entry-answer.vue';
 import EntryConsent from './entry-consent.vue';
 import EntryCorrections from './entry-corrections.vue';
+import EntryDrop from './entry-drop.vue';
 import EntryFollowup from './entry-followup.vue';
 import EntryOffer from './entry-offer.vue';
 import EntryReview from './entry-review.vue';
@@ -438,6 +439,11 @@ watch(
               :edit-profile="editFields"
               :edit-photos="editMaterials"
               @edit="go"
+            />
+            <EntryDrop
+              v-if="step === 2 && !supplement && !blocked"
+              :data="data"
+              :send="flow.upload"
             />
             <!-- 必填缺项、声明和逐项重认一起决定能否提交。 -->
             <EntryConsent

@@ -210,5 +210,10 @@
   "fillStep": "Your turn",
   "pagePrevious": "Previous page",
   "pageNext": "Next page",
-  "allUploaded": "Uploaded"
+  "allUploaded": "Uploaded",
+  "drop": "Drop a file here, then choose the document type",
+  "private": "Photos are processed only within the company system.",
+  "uploading": "Uploading {percent}%",
+  "choose": "Choose a document",
+  "cancelUpload": "Cancel upload"
 }
