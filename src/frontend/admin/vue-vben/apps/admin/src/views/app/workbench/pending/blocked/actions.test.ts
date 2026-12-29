@@ -10,6 +10,18 @@ import {
   instructions,
   reasonFor,
 } from './actions';
+import { reviewHint } from './reviews';
+
+// 无重派动作不等于系统会自动分配同名或工资卡任务。
+it('只有原工号和启用名单遇到合格人时自动进入原队列', () => {
+  for (const kind of ['NAME', 'CARD', 'OLD_STAFF', 'OPENING']) {
+    expect(reviewHint({ kind }, 'none')).toBe('paused');
+    const automatic = kind === 'OLD_STAFF' || kind === 'OPENING';
+    expect(reviewHint({ kind }, 'some')).toBe(
+      automatic ? 'automatic' : undefined,
+    );
+  }
+});
 
 // 虚构原单不包含任何个人证件。
 const row: Ticket = {

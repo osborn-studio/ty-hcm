@@ -3,7 +3,8 @@ import type { Ticket } from '../../../personnel/approval/desk';
 
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { candidates, loadDetail, resolution } from './workflow';
+import { allowed, consequence, stepsFor } from './actions';
+import { candidates, loadDetail, outcome, resolution } from './workflow';
 
 // 使用共用的并发锁、请求号和错误分类。
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -32,6 +33,17 @@ const row: Ticket = {
 };
 const target = { caseId: row.caseId, revisionNo: '3', expectedVersion: '0002' };
 
+// 处置对照按资料版给出公司、门店、岗位、用工类型、日期、工资组和编制。
+const arrangement = {
+  company: '合成公司', // 公司
+  store: '合成门店', // 门店
+  position: '合成岗位', // 岗位
+  relation: '全职', // 用工类型
+  date: '2026-12-30', // 公司所在地入职日
+  payGroup: '合成工资组', // 工资组
+  seat: '免占编制', // 编制情况
+};
+
 // 每次办理取最新预览。
 beforeEach(() => {
   vi.resetAllMocks();
@@ -59,6 +71,63 @@ it('详情可补查实终止，收回的继续办理不再出现', async () => {
   expect(detail.ticket.actions).toEqual(['TERMINATE']);
   expect(detail.fields.company).toBe('合成公司');
   expect(JSON.stringify(detail.fields)).not.toContain('禁显');
+});
+
+// 改期落实后详情交付的是整单。
+const comparison = {
+  kind: 'ENTRY', // 处置对象
+  after: { ...arrangement, salary: '禁显' }, // 入职资料
+  records: [{ action: 'BLOCK', actor: '合成甲', at: '2026-12-30T00:00:00Z' }], // 受阻记录
+  generation: 6, // 当前代次
+  actions: ['TERMINATE'], // 允许终止
+};
+
+// 整单终止必须用详情确认的实际处置对象。
+it('处置详情按最新整单投影入职信息与记录，已落实改期不再按改动终止', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValue({
+    name: '合成乙',
+    staffNo: '0009',
+    comparison,
+  });
+  const old = { ...row, kind: 'ENTRY_DATE', documentKind: 'ENTRY_DATE' };
+  const detail = await loadDetail(api, old);
+  // 详情代次、处置对象及结果说明均采用本次返回。
+  expect(detail.ticket.generation).toBe(6);
+  expect(consequence(detail.ticket, 'TERMINATE')).toBe('entryEnded');
+  expect(detail.fields).toEqual({
+    employeeName: '合成乙',
+    staffNo: '0009',
+    ...arrangement,
+  });
+  expect(detail.records).toEqual(comparison.records);
+});
+
+// 只读入口不提供办理动作。
+const waiting = {
+  ...row,
+  blockedKind: 'NUMBER_PENDING', // 号段仍待核
+  actions: ['VIEW_BLOCKED'], // 只查详情
+};
+
+// 受阻原因不能代替审批阶段，也不能为只读详情补发动作。
+it('发号待核仍在审批时不勾选审批通过，解除阻碍后按详情恢复', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValueOnce({
+    comparison: { kind: 'ENTRY' },
+  });
+  const first = await loadDetail(api, {
+    ...waiting,
+    state: 'PENDING',
+    execution: '',
+  });
+  expect(stepsFor(first.ticket, false).current).toBe(1);
+  expect(allowed(first.ticket)).toEqual([]);
+  // 最新复核允许恢复时只开放恢复，不按原因猜测是否能终止。
+  api.ReadPersonnelPageCompare.mockResolvedValueOnce({
+    comparison: { actions: ['RESTORE'] },
+  });
+  const next = await loadDetail(api, waiting);
+  expect(allowed(next.ticket)).toEqual(['RESTORE']);
+  expect(api.ListReassignmentCandidates).not.toHaveBeenCalled();
 });
 
 // 审批人名单分页仅列本步合格人员。
@@ -188,8 +257,7 @@ it('预览断线保留输入，重试后只写一次', async () => {
 });
 
 // 受理不等于办成。仍有阻碍或结果未明时不能宣告生效。
-it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', async () => {
-  const { outcome } = await import('./workflow');
+it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', () => {
   expect(outcome('RESTORE', { execution: 'BLOCKED' })).toBe('stillBlocked');
   expect(outcome('RESTORE', { execution: 'CHECKING' })).toBe('checking');
   expect(outcome('RESTORE', { execution: 'READY' })).toBe('restored');
@@ -261,6 +329,12 @@ it.each(['NAME', 'CARD'] as const)(
     const action = `REASSIGN_${kind}` as const;
     const source = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
     available([action, `RETURN_${kind}`]);
+    // 确认回执使用独立核对的原动作与重派结果。
+    api.ChangePersonnelApproval.mockResolvedValue({
+      caseId: row.caseId,
+      resultAction: action,
+      state: 'REASSIGNED',
+    });
     const page = await candidates(api, source);
     expect(page.actions).toEqual([action]);
     const ticket = { ...source, actions: page.actions };
@@ -295,3 +369,149 @@ it.each(['OLD_STAFF', 'OPENING'])(
     expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
   },
 );
+
+// 工作台核对行带原单类型，处置始终按核对类型和名单下发的动作办理。
+const reviewCases = [
+  ['NAME', 'REASSIGN_NAME', 'REASSIGNED'],
+  ['CARD', 'REASSIGN_CARD', 'REASSIGNED'],
+  ['NAME', 'RETURN_NAME', 'RETURNED'],
+  ['CARD', 'RETURN_CARD', 'RETURNED'],
+  ['OLD_STAFF', 'RETURN_OLD_STAFF', 'RETURNED'],
+  ['OPENING', 'RETURN_OPENING', 'RETURNED'],
+] as const;
+
+// 处置结果只表示换人或无人退回，不显示成通过核对。
+it.each(reviewCases)('%s 的 %s 以 %s 区分重派与退回', (_, action, state) => {
+  expect(outcome(action, { state })).toBe(
+    state === 'REASSIGNED' ? 'reassigned' : 'returned',
+  );
+});
+
+// 单据类型与核对事项分开返回。
+const reviewRow = {
+  ...row,
+  documentKind: 'ENTRY', // 原单
+  state: 'BLOCKED', // 核对受阻
+  actions: ['REVIEW_CANDIDATES'], // 只允许查名单
+};
+
+// 核对行的原单可能是入职，当前步骤只显示核对本身。
+it.each(['NAME', 'CARD', 'OLD_STAFF', 'OPENING'])(
+  '%s 不把核对显示成已审批待到岗',
+  async (kind) => {
+    const detail = await loadDetail(api, { ...reviewRow, kind });
+    expect(stepsFor(detail.ticket, false)).toEqual({
+      keys: ['processing'],
+      current: 0,
+    });
+    expect(api.ReadPersonnelPageCompare).not.toHaveBeenCalled();
+  },
+);
+
+// 使用工作台原始核对行查名单，确认时只用最新资格。
+async function reviewCommand(kind: string, action: string) {
+  const source = { ...reviewRow, kind };
+  if (action.startsWith('REASSIGN_')) available([action]);
+  else
+    api.ListReassignmentCandidates.mockResolvedValue({
+      total: '0',
+      actions: [action],
+    });
+  // 候选查询由核对种类决定，不能把原入职类型传入。
+  const page = await candidates(api, source);
+  expect(api.ListReassignmentCandidates).toHaveBeenCalledWith({
+    ...target,
+    action: kind,
+    generation: 5,
+    page: 1,
+    pageSize: 20,
+  });
+  return resolution(api, { ...source, actions: page.actions }, page.pool);
+}
+
+// 核对回执必须同时命中原单、动作和该动作的最终结果。
+it.each(reviewCases)(
+  '%s 的 %s 确认断线后只查原号，查到 %s 才结束',
+  async (kind, action, state) => {
+    const send = await reviewCommand(kind, action);
+    const input = { action, reason: ' 核对人已离职 ' };
+    api.ChangePersonnelApproval.mockRejectedValueOnce({ code: 503 });
+    await expect(send(input)).rejects.toMatchObject({ code: 503 });
+    // 不能把同一动作的矛盾回执当成办成。
+    const result = { caseId: row.caseId, resultAction: action };
+    api.PreviewPersonnelApproval.mockResolvedValueOnce({
+      ...result,
+      state: state === 'RETURNED' ? 'REASSIGNED' : 'RETURNED',
+    });
+    await expect(send(input)).rejects.toMatchObject({ code: 503 });
+    api.PreviewPersonnelApproval.mockResolvedValueOnce({ ...result, state });
+    await expect(send(input)).resolves.toMatchObject({ ...result, state });
+    checkReviewRequests(action);
+  },
+);
+
+// 预览、确认和两次回查分别只带契约允许的字段。
+function checkReviewRequests(action: string) {
+  const body = { ...target, generation: 5, action, reason: '核对人已离职' };
+  const requestId = api.ChangePersonnelApproval.mock.calls[0]?.[0].requestId;
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledWith({
+    ...body,
+    proof: '合成预览',
+    requestId: expect.any(String),
+  });
+  // 查询不夹带原原因、预览证明或代次。
+  const query = { caseId: row.caseId, action, requestId, resultOnly: true };
+  expect(api.PreviewPersonnelApproval.mock.calls).toEqual([
+    [body],
+    [query],
+    [query],
+  ]);
+}
+
+// 确认接口已送出但未给出本次结果时，同样只能查询。
+it('核对确认回执未对应当前动作时转为原号查询', async () => {
+  const action = 'RETURN_CARD';
+  const send = await reviewCommand('CARD', action);
+  const input = { action, reason: '无人核对' } as const;
+  const result = reviewReturn(action);
+  api.ChangePersonnelApproval.mockResolvedValue({
+    ...result,
+    resultAction: 'RETURN_NAME',
+  });
+  await expect(send(input)).rejects.toMatchObject({ code: 503 });
+  // 不得因确认响应字段异常再次写入。
+  api.PreviewPersonnelApproval.mockResolvedValueOnce(result);
+  await expect(send(input)).resolves.toMatchObject(result);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+  const requestId = api.ChangePersonnelApproval.mock.calls[0]?.[0].requestId;
+  const query = { caseId: row.caseId, action, resultOnly: true, requestId };
+  expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith(query);
+});
+
+// 合成同一单据的核对退回回执。
+function reviewReturn(action: string) {
+  return { caseId: row.caseId, state: 'RETURNED', resultAction: action };
+}
+
+// 核对原因按服务端字符数计，不能误伤说明原核对人情况的文字。
+it('核对原因去除首尾空白后允许一至五百字，拒绝空字和超长输入', async () => {
+  const action = 'RETURN_OPENING';
+  const send = await reviewCommand('OPENING', action);
+  for (const reason of ['   ', '甲'.repeat(501), '甲\0乙']) {
+    await expect(send({ action, reason })).rejects.toMatchObject({ code: 400 });
+  }
+  expect(api.PreviewPersonnelApproval).not.toHaveBeenCalled();
+  // 补充平面的汉字仍按一个字计算。
+  api.ChangePersonnelApproval.mockResolvedValue(reviewReturn(action));
+  const valid = ['甲', '𠮷'.repeat(500), '原核对人不想继续办理且已离职'];
+  for (const reason of valid) {
+    await send({ action, reason: ` ${reason} ` });
+    expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith({
+      ...target,
+      generation: 5,
+      action,
+      reason,
+    });
+  }
+});
