@@ -93,7 +93,7 @@ async function lookup(input: Review) {
     <template v-if="task">
       <h3 class="font-semibold">{{ t('sameQuestion') }}</h3>
       <div
-        v-if="columns.length"
+        v-if="columns.length > 0"
         class="grid gap-4"
         :class="{ 'grid-cols-2': columns.length === 2 }"
       >
