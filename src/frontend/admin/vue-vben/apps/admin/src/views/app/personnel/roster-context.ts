@@ -1,6 +1,6 @@
+import type { RosterTarget } from '../../../api/composables/personnel';
 // 仅当前文档内存持有返回条件，刷新、失权和跨窗不恢复个人内容。
 import type { DailyQuery } from './roster-daily';
-import type { RosterTarget } from '../../../api/composables/personnel';
 
 import { effectScope, onScopeDispose, shallowRef, watch } from 'vue';
 
