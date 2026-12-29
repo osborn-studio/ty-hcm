@@ -36,7 +36,7 @@ test('图03、04 待入职员工仅办理自己的单据', async ({ page }) => {
   // 只记录普通成员接口名称，不留任何身份信息。
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
-    if (/\/(me|perm-codes|books)$/.test(path)) ordinary.push(path);
+    if (/\/(?:me|perm-codes|books)$/.test(path)) ordinary.push(path);
   });
   await login(page, await applicant());
   await expect(page).toHaveURL(/\/app\/my-entry$/);
