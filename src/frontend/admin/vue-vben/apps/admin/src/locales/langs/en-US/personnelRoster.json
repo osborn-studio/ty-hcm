@@ -51,7 +51,7 @@
   "select": "Columns to export",
   "selectAll": "Select all",
   "preview": "Preview companies and employee numbers",
-  "partial": "Some stores do not allow these columns. Narrow your search or remove the columns.",
+  "partial": "Some columns are unavailable for certain stores. Narrow your search or remove those columns.",
   "history": "Export history",
   "time": "Exported at",
   "content": "Content",

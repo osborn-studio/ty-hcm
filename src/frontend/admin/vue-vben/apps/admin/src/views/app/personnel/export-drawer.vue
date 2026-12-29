@@ -320,7 +320,11 @@ function downloadBytes(content: string) {
           :message="previewFailure"
           @retry="prepare"
         />
-        <p v-if="blocked" role="alert" class="text-destructive mt-3">
+        <p
+          v-if="preview?.partial.length"
+          role="alert"
+          class="text-destructive mt-3"
+        >
           {{ t('partial') }}
         </p>
         <details v-if="preview?.rows.length" class="mt-3">

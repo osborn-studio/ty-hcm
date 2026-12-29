@@ -88,3 +88,21 @@ it('导出超时后再次点击只查原申请，预览不含姓名和未授权�
   expect(service.PersonnelExportProgress).toHaveBeenCalledWith({ requestId });
   app.unmount();
 });
+
+// 后端已剔除部分授权列时也要说明可缩小范围，不能显示受限列名。
+it('部分门店可读时提示缩小范围且不提供受限列', async () => {
+  service.ListDaily.mockResolvedValueOnce({
+    snapshot: 's',
+    total: 2,
+    items: [
+      { fields: { name: '示例', staffNo: '0008' } },
+      { fields: { name: '示例乙' } },
+    ],
+  });
+  const { app, host } = mount();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelRoster.partial'),
+  );
+  expect(host.querySelector('input[value=staffNo]')).toBeNull();
+  app.unmount();
+});
