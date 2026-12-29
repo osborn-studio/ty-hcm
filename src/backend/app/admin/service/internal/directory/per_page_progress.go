@@ -120,7 +120,7 @@ func (p *pageTicket) read(key string) bool {
 	if !p.home && p.other {
 		return p.readOther(key)
 	}
-	return p.t.pool != nil && p.t.pool.fields.Matrix.Allows(p.duty, key, false)
+	return p.duty != "takeover" && p.t.pool != nil && p.t.pool.fields.Matrix.Allows(p.duty, key, false)
 }
 
 // readOther 不能用原门店资料版代替另一侧的字段授权。
@@ -132,7 +132,7 @@ func (p *pageTicket) readOther(key string) bool {
 func (p *pageTicket) progress() bool {
 	p.authorizeActions()
 	progress, ok := p.facts.Progress(p.access)
-	if !ok {
+	if !ok || p.duty == "takeover" && !slices.Contains(progress.Actions, "TAKE_OVER") {
 		return false
 	}
 	r := p.row
@@ -171,7 +171,7 @@ func (p *pageTicket) authorizeActions() {
 	if p.doc.Kind == "ENTRY" {
 		p.entryExtraActions()
 	}
-	if p.facts.Transfer && t.permit(t.me, "takeover", "takeover", t.Value.State) && !t.currentOwner() {
+	if p.facts.Transfer && p.mayTransfer() {
 		a.Allowed = append(a.Allowed, "TAKE_OVER")
 	}
 	// 送审另验当版资料和候选。
