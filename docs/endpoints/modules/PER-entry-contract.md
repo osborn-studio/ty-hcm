@@ -153,7 +153,9 @@
 
 ## 逐日交接与人工核对
 
-**离职查询与交接**。`ListPersonnelExits` 的 `scopes` 按本次有权查看的公司、门店去重，可用于离职筛选。行内 `businessDay` 是公司业务日，`effectiveOn` 为当前批准的最后工作日。`linked` 中的 `RESCHEDULE_EXIT`、`CANCEL_EXIT`、`RESTORE_EXIT`、`EXIT_REPLACE` 等分别给出关联单目标、审批及执行进度。`active` 为在办标志，`WITHDRAW` 用关联单版本撤回。`blockedReason` 为受阻码，`handledBy` 为实际确认人。离职后按交接资料权显示预计清除日 `purgeOn` 或暂缓原因 `purgeHold`，缺少结论显示“还没核对”。
+**离职查询与交接**。`ListPersonnelExits` 的 `scopes` 按本次有权查看的公司、门店去重，可用于离职筛选。行内 `businessDay` 是公司业务日，`effectiveOn` 为当前批准的最后工作日。`linked` 中的 `RESCHEDULE_EXIT`、`CANCEL_EXIT`、`RESTORE_EXIT`、`EXIT_REPLACE` 等分别给出关联单目标、审批及执行进度。`active` 为在办标志，`WITHDRAW` 用关联单版本撤回。`blockedReason` 为受阻码，`handledBy` 为实际确认人。仅最新有效的已确认离职按交接资料权显示预计清除日 `purgeOn` 或暂缓原因 `purgeHold`，缺少结论显示“还没核对”。
+
+离职撤销生效后，原行的 `tab` 和 `progress` 均为“已取消”，`situation` 为“离职已撤销，已恢复在职”。延后至今天或以后生效时，原行同样归入“已取消”，`situation` 为“离职日期已延后到YYYY-MM-DD，请到新的待离职单办理”。两种原行仅保留 `VIEW` 和获权的 `FOLLOWUP`，不含 `purgeOn`、`purgeHold`，不能再用旧单号申请更正。新的待离职单独立办理。只补历史仍属“已离职”，最后工作日、日期筛选、更正依据和清除期限均按最新有效结果。更正待批、被退回、撤回或未生效时，沿用原结果及期限。
 
 当日员工详情有 `exit` 权才提供 `exitOptions`，`latestChange` 为最近变动日，`lockedThrough` 为有限锁期的最后一日，`permanentlyLocked` 表示有无止日的锁期。`owners[].owner` 供离职发起自填交接选人。待提交草稿由 `ReadPersonnelPageCompare` 按原经办和修订核权回填。写入结果未知时按原请求号、原版本和原内容回查，不更改请求正文。
 

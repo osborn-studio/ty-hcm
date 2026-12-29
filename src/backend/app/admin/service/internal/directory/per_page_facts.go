@@ -11,7 +11,6 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
-	"time"
 )
 
 // pageFacts 同原单的办理快照和修订事实相互隔离。
@@ -130,8 +129,7 @@ func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
 	for _, v := range cuts {
 		p := jobs[v.RevisionID]
 		if p != nil && (p.doc.Stage == "APPROVED" || v.State == "CONFIRMED") {
-			p.cut = v
-			p.row.EffectiveOn = v.LastDay.Format(time.DateOnly)
+			p.usePageCut(v)
 		}
 	}
 	return x.pageFollowups(ids, jobs)
