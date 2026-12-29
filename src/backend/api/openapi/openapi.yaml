@@ -7032,6 +7032,10 @@ components:
                     type: string
                 content:
                     $ref: '#/components/schemas/EntryPageContent'
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 返回的定位可直接用于正式发单或删除。
         EntryPageDraftRequest:
             type: object
@@ -7143,6 +7147,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryScopeOption'
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 授权后分页。
         EntryPostQuery:
             type: object
@@ -7283,6 +7291,10 @@ components:
                     type: string
                 storeName:
                     type: string
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 同一获权门店和雇主组合。
         EntryVerificationView:
             type: object

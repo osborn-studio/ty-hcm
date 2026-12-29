@@ -51,6 +51,7 @@ func (x *workSession) entryNotices(rows map[int64]*pageTicket) error {
 	if err := x.pageReturnTasks(revisions); err != nil {
 		return err
 	}
+	// 按核验依据批量取结论，不传回原始读数。
 	results, err := data.PagePhotoResults(x.ctx, x.Tx, jobs)
 	if err != nil {
 		return err
@@ -70,6 +71,7 @@ func entryQuestionsByBasis(rows map[int64]*pageTicket) (map[int64]*pageTicket, [
 		if p.facts.Unknown || p.duty != "handle" || !p.t.currentOwner() {
 			continue
 		}
+		// 退回意见与本版识别提示各自按权限取数。
 		if p.doc.Stage == "RETURNED" && p.t.row.PreviousID != nil && p.read("opinion") {
 			revisions[*p.t.row.PreviousID] = p
 		}
@@ -90,6 +92,7 @@ func (x *workSession) pageReturnTasks(rows map[int64]*pageTicket) error {
 	for id := range rows {
 		ids = append(ids, id)
 	}
+	// 只查当前账套内已经退回的任务。
 	tasks, err := x.Tx.HcmTask.Query().Where(task.TenantID(int64(x.Actor.TenantID)), task.BookID(x.Actor.BookID), task.RevisionIDIn(ids...), task.State("RETURNED")).Select(task.FieldRevisionID, task.FieldReason).All(x.ctx)
 	if err != nil {
 		return err

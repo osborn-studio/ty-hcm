@@ -89,7 +89,7 @@ func (p *postPage) list(q *api.EntryPostQuery) (*api.EntryPostPage, error) {
 		return nil, err
 	}
 	// 缺省页码为一，页长二十。
-	out := &api.EntryPostPage{Total: uint32(len(rows)), Page: max(1, q.Page), PageSize: q.PageSize}
+	out := &api.EntryPostPage{Editable: pageEditable(m), Total: uint32(len(rows)), Page: max(1, q.Page), PageSize: q.PageSize}
 	if out.PageSize == 0 {
 		out.PageSize = 20
 	}

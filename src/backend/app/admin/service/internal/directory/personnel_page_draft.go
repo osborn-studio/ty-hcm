@@ -239,5 +239,5 @@ func (m *pageDraft) pageReply(v *api.EntryPageContent, version int64) *api.Entry
 	row := m.row
 	t := &api.PersonnelDraftRequest{Origin: "PAGE", ObjectId: m.store, SourceKey: m.key, SourceVersion: fmt.Sprint(row.CaseID),
 		RevisionId: fmt.Sprint(row.ID), RevisionNo: fmt.Sprint(row.RevisionNo), ExpectedVersion: strconv.FormatInt(version, 10)}
-	return &api.EntryPageDraftReply{CaseId: t.SourceVersion, Registration: m.key, Target: t, Content: v}
+	return &api.EntryPageDraftReply{CaseId: t.SourceVersion, Registration: m.key, Target: t, Content: v, Editable: pageEditable(m.matrix)}
 }

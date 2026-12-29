@@ -3250,6 +3250,7 @@ export type EntryPageDraftRequest = {
 export type EntryPageDraftReply = {
   caseId: string | undefined;
   content: EntryPageContent | undefined;
+  editable: string[] | undefined;
   message: string | undefined;
   registration: string | undefined;
   target: PersonnelDraftRequest | undefined;
@@ -3604,6 +3605,7 @@ export type EntryManagerOption = {
 export type EntryScopeOption = {
   company: string | undefined;
   companyName: string | undefined;
+  editable: string[] | undefined;
   store: string | undefined;
   storeName: string | undefined;
 };
@@ -3619,6 +3621,7 @@ export type EntryPayOption = {
 
 // 授权后分页。
 export type EntryPostPage = {
+  editable: string[] | undefined;
   groups: EntryPayOption[] | undefined;
   items: EntryPostOption[] | undefined;
   page: number | undefined;

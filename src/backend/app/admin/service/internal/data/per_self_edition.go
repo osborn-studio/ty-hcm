@@ -75,6 +75,7 @@ func (c FormContent) photoSlots(p UploadPlan) []predicate.HcmPerAsset {
 		}
 		cond = append(cond, a.And(a.ID(file.ID), a.SecretID(file.Secret), a.Category(file.Category), a.Edition(file.Edition)))
 	}
+	// 登记表和其他材料不参与证件换面。
 	if materialUpload(p.Category) && c.previous(p).ID > 0 {
 		prev := c.previous(p)
 		cond = append(cond, a.And(a.ID(prev.ID), a.SecretID(prev.Secret), a.Category(p.Category), a.Edition(prev.Edition)))

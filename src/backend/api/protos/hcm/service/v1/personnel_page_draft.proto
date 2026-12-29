@@ -60,4 +60,5 @@ message EntryPageDraftReply {
   PersonnelDraftRequest target = 3; // 本版定位
   string message = 5; // 版本冲突时提示核对最新内容
   EntryPageContent content = 4; // 授权范围内的正文
+  repeated string editable = 6; // 当前草稿可写栏位
 }

@@ -38,6 +38,7 @@ func (t *approvalTicket) takeoverChoices(q *api.PersonnelReassignmentQuery) (*ap
 	if _, err := t.scopedNames(op); err != nil {
 		return nil, err
 	}
+	// 跨店查重必须先补齐原范围，再判断接手资格。
 	if err := t.prepareTakeover(op); err != nil {
 		return nil, err
 	}

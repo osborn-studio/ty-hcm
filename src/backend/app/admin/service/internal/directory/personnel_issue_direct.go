@@ -54,6 +54,9 @@ func (e *entrySession) planDirect(s SelfAccess, in *api.PersonnelIssueRequest) (
 
 // directBuild 生成同一事务内可回读的登记、安排和发单依据。
 func (e *entrySession) directBuild(in *api.PersonnelIssueRequest) (*directBuild, error) {
+	if err := e.issuePageFields(in); err != nil {
+		return nil, err
+	}
 	g, err := e.issueRegistrationEntry(in, 0)
 	if err != nil {
 		return nil, fmt.Errorf("registration: %w", err)

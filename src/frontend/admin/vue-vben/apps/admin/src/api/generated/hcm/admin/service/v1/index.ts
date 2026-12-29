@@ -5760,6 +5760,7 @@ export type hcmservicev1_EntryPageContent = {
 export type hcmservicev1_EntryPageDraftReply = {
   caseId: string | undefined;
   content: hcmservicev1_EntryPageContent | undefined;
+  editable: string[] | undefined;
   message: string | undefined;
   registration: string | undefined;
   target: hcmservicev1_PersonnelDraftRequest | undefined;
@@ -5942,6 +5943,7 @@ export type hcmservicev1_EntryPostQuery = {
 
 // 授权后分页。
 export type hcmservicev1_EntryPostPage = {
+  editable: string[] | undefined;
   groups: hcmservicev1_EntryPayOption[] | undefined;
   items: hcmservicev1_EntryPostOption[] | undefined;
   page: number | undefined;
@@ -5994,6 +5996,7 @@ export type hcmservicev1_EntryPayOption = {
 export type hcmservicev1_EntryScopeOption = {
   company: string | undefined;
   companyName: string | undefined;
+  editable: string[] | undefined;
   store: string | undefined;
   storeName: string | undefined;
 };
