@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"fmt"
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	doc "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
@@ -50,4 +51,55 @@ func TestPERPage0005WaitingBatch(t *testing.T) {
 		row := pageList1(t, x.reader, "entries", object{"tab": "等员工", "keyword": name})
 		require.Equal(t, name, row["employeeName"])
 	}
+}
+
+// TestPERPage0005CancelledName 尚未填写就取消的原单，回收专号前后均保留可按权查询的姓名。
+func TestPERPage0005CancelledName(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	in := issueBody34(x, "")
+	delete(in, "registration")
+	x.reader.call(t, issuePath, in, 200)
+	d := x.db.Client.HcmPerDocket.Query().Where(doc.Kind("ENTRY")).OnlyX(x.ctx)
+	x.failedPageName(t)
+	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
+	q := object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "expectedVersion": fmt.Sprint(r.Version), "action": "CANCEL", "reason": "合成取消"}
+	require.Equal(t, "CANCELLED", approvalConfirm(t, x.reader, q)["state"])
+	x.checkCancelledName(t, q["caseId"])
+	// 到期仅回收入口，不能让姓名从办理记录中消失。
+	a := x.db.Client.HcmPerEntryAccess.Query().OnlyX(x.ctx)
+	require.NotNil(t, a.ExpiresAt)
+	n, err := data.RunDueEntryExpiry(x.ctx, x.db.Client, a.ExpiresAt.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	x.checkCancelledName(t, q["caseId"])
+}
+
+// checkCancelledName 展示和姓名筛选共用同一可见范围。
+func (x *formal0037) checkCancelledName(t *testing.T, id any) {
+	t.Helper()
+	row := pageList1(t, x.reader, "entries", object{"tab": "已取消"})
+	require.Equal(t, x.person.Name, row["employeeName"])
+	q := object{"tab": "已取消", "keyword": x.person.Name}
+	require.Equal(t, id, pageList1(t, x.reader, "entries", q)["caseId"])
+	require.Equal(t, "0", x.checker.call(t, pageEntries1, q, 200)["total"])
+	x.noPageName(t)
+}
+
+// failedPageName 执行受阻时登记仍可能是待到岗，列表按执行结论识别没办成的原单。
+func (x *formal0037) failedPageName(t *testing.T) {
+	t.Helper()
+	tx, err := x.db.Client.Tx(x.ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback()) }()
+	d := tx.HcmPerDocket.Query().Where(doc.Kind("ENTRY")).OnlyX(x.ctx)
+	d.Stage = "ARRIVAL"
+	read := &data.PageRead{Doc: d, Name: true, Stage: "FAILED"}
+	require.NoError(t, (data.SecretRepo{}).PageEntries(x.ctx, tx, []*data.PageRead{read}))
+	require.Equal(t, x.person.Name, read.Employee)
+	// 激活换代或改绑也会让入口失效，缺少取消计期依据时不能补出原账号姓名。
+	tx.HcmPerEntryAccess.Query().OnlyX(x.ctx).Update().SetState("INVALID").AddVersion(1).ExecX(x.ctx)
+	read = &data.PageRead{Doc: d, Name: true, Stage: "CANCELLED"}
+	require.NoError(t, (data.SecretRepo{}).PageEntries(x.ctx, tx, []*data.PageRead{read}))
+	require.Empty(t, read.Employee)
 }
