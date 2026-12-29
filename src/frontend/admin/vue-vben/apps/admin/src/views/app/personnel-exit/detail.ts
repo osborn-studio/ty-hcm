@@ -1,0 +1,91 @@
+// 图45、46把服务端的在办编号、清除期限与草稿映射为办理内容。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
+import type { Draft, Employee } from './issue';
+import type { RawRow, Row } from './list';
+
+import { copyDraft } from './draft';
+import { revisionTarget } from './issue';
+
+type Query = Parameters<
+  PersonnelGroups['approval']['ReadPersonnelPageCompare']
+>[0];
+type Body = Parameters<PersonnelGroups['exit']['IssuePersonnelExit']>[0];
+type Compare = PersonnelResult<
+  PersonnelGroups['approval']['ReadPersonnelPageCompare']
+>;
+type Reply = Partial<Omit<Compare, 'draft' | 'employee'>> & {
+  employee?: Employee; // 原单获权工作
+  draft?: { exit?: Body }; // 经办获权原稿
+};
+export interface Editing {
+  original: Draft; // 本次回读
+  person: Employee; // 重新核验的工作
+  row: Row; // 最新定位
+}
+
+// 只对仍在办理且可撤回的关联单开放撤回。
+export function rowFor(source: RawRow): Row {
+  const { linked: history, businessDay: today, ...row } = source;
+  const linked = history?.find((x) => x.active);
+  const actions = [...(row.actions ?? [])];
+  if (linked?.actions?.includes('WITHDRAW')) actions.push('WITHDRAW_CHANGE');
+  return { ...row, actions, today, linked, history, changePending: !!linked };
+}
+
+// 暂缓优先于预计清除日，无字段不展示。
+export function retention(row: Row) {
+  if (row.purgeHold) return { key: 'reasonForHold', value: row.purgeHold };
+  if (row.purgeOn) return { key: 'purgeOn', value: row.purgeOn };
+}
+
+// 已锁至该日时包含当日，空值不虚构锁期。
+export function prepareEmployee(employee: Employee): Employee {
+  const { lockedThrough, latestChange } = employee.exitOptions ?? {};
+  const locks = lockedThrough
+    ? [{ from: '', to: lockedThrough }]
+    : employee.locks;
+  return {
+    ...employee,
+    locks,
+    latestChange: latestChange ?? employee.latestChange,
+  };
+}
+
+// 仅显示有姓名和有效定位的交接人。
+export function responsibleChoices(employee?: Employee) {
+  return (employee?.exitOptions?.owners ?? []).flatMap(({ name, owner }) =>
+    name && owner ? [{ label: name, value: owner }] : [],
+  );
+}
+
+// 错人、原稿缺失、失权时不能自行重建原单。
+function stale(): never {
+  throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
+}
+
+// 草稿只回填业务正文，定位按最新授权工作核对。
+export function resume(reply: Reply) {
+  const { employee } = reply;
+  const exit = reply.draft?.exit;
+  if (
+    !employee?.employmentNo ||
+    !exit ||
+    exit.employmentNo !== employee.employmentNo
+  )
+    stale();
+  const { reason = '', lastDay = '', explanation = '', handovers = [] } = exit;
+  const original = copyDraft({ reason, lastDay, explanation, handovers });
+  return { original, person: prepareEmployee(employee) };
+}
+
+// 409 后仅在原授权页中重找同一单。读取后仍等待经办明确选择。
+export async function latestDraft(
+  row: Row,
+  reload: () => Promise<Row[]>,
+  read: (query: Query) => Promise<Reply>,
+) {
+  const fresh = (await reload()).find((item) => item.caseId === row.caseId);
+  if (!fresh?.actions?.includes('EDIT')) stale();
+  const detail = await read(revisionTarget(fresh));
+  return { row: fresh, ...resume(detail) };
+}

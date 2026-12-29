@@ -1,0 +1,133 @@
+<script setup lang="ts">
+// 图45至48入口。列表常驻，办理和查看各自只持有当前原单。
+import type { Editing } from './detail';
+import type { Row } from './list';
+
+import { ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
+import { notification } from 'ant-design-vue';
+
+import { personnelMessage, usePersonnel } from '#/api';
+
+import ActionDialog from './action-dialog.vue';
+import { resume } from './detail';
+import Editor from './editor.vue';
+import ExitDetail from './exit-detail.vue';
+import ExitList from './exit-list.vue';
+import { revisionTarget } from './issue';
+import { actionsFor } from './list';
+
+const route = useRoute(); // 名册入口的随机键
+const router = useRouter();
+const api = usePersonnel(clear);
+const list = ref<InstanceType<typeof ExitList>>();
+const editing = shallowRef<Partial<Editing> & { initial?: string }>();
+const selected = shallowRef<{ row: Row; action: string }>();
+const detail = shallowRef<Row>();
+const epoch = ref(0); // 失效时取消原单读取
+
+// 关闭后全部重新取授权。
+function clear() {
+  epoch.value++;
+  editing.value = undefined;
+  selected.value = undefined;
+  detail.value = undefined;
+}
+
+// 只清掉本业务的临时入口。
+function close() {
+  clear();
+  if (route.name === 'PersonnelExit' && route.query.kind === 'exit')
+    void router.replace({ name: 'PersonnelExit' });
+}
+
+// 返回办理前的筛选和页签。
+async function reload() {
+  return (await list.value?.reload()) ?? [];
+}
+
+// 只有明确成功或已处理的动作返回列表。
+function done() {
+  close();
+  void reload();
+}
+
+// 从名册进入只传不透明键，查询交由选人组件取一次。
+watch(
+  () => [route.name, route.query.kind, route.query.key],
+  ([name, kind, key]) => {
+    if (name !== 'PersonnelExit' || kind !== 'exit') return;
+    clear();
+    editing.value = { initial: typeof key === 'string' ? key : '' };
+  },
+  { immediate: true },
+);
+
+// 先展示原稿，不能依据列表摘要重建离职说明。
+async function edit(row: Row) {
+  const id = epoch.value;
+  try {
+    const reply = await api.approval.ReadPersonnelPageCompare(
+      revisionTarget(row),
+    );
+    if (id === epoch.value) editing.value = { row, ...resume(reply) };
+  } catch (error) {
+    if (id === epoch.value)
+      notification.error({ message: personnelMessage(error) });
+  }
+}
+
+// 经办人主动接受新的稿件版本才替换原输入。
+function reopen(value: Editing) {
+  clear();
+  editing.value = value;
+}
+
+// 每次打开前都重新检查行操作，已撤回的菜单不能继续使用。
+function open(action: string, row?: Row) {
+  clear();
+  if (action === 'start') {
+    editing.value = {};
+    return;
+  }
+  if (!row || !actionsFor(row).includes(action)) return;
+  if (
+    action === 'EDIT' ||
+    (action === 'SUBMIT' && row.actions?.includes('EDIT'))
+  )
+    return edit(row);
+  if (['VIEW', 'FOLLOWUP', 'QUERY'].includes(action)) {
+    detail.value = row;
+    return;
+  }
+  selected.value = { action, row };
+}
+</script>
+<template>
+  <ExitList v-show="!editing" ref="list" @open="open" @clear="clear" />
+  <Editor
+    v-if="editing"
+    :key="epoch"
+    v-bind="editing"
+    :reload="reload"
+    @close="close"
+    @refresh="reload"
+    @reopen="reopen"
+  />
+  <ExitDetail
+    v-if="detail"
+    :key="epoch"
+    :row="detail"
+    @close="close"
+    @refresh="reload"
+  />
+  <ActionDialog
+    v-if="selected"
+    :key="epoch"
+    v-bind="selected"
+    @done="done"
+    @close="close"
+    @refresh="reload"
+  />
+</template>
