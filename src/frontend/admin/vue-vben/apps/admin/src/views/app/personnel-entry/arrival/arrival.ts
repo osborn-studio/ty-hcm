@@ -52,11 +52,12 @@ export function photoAccess<T>(
   valid: () => boolean,
   load: () => Promise<T>,
   ack: (key: string) => Promise<unknown>,
+  track: <R>(task: () => Promise<R>) => Promise<R> = (task) => task(),
 ) {
   // 查看与展示均在异步前后核实当前窗口。
   async function guarded<R>(task: () => Promise<R>) {
     if (!valid()) throw new DOMException('查验已结束', 'AbortError');
-    const value = await task();
+    const value = await track(task);
     if (!valid()) throw new DOMException('查验已结束', 'AbortError');
     return value;
   }
