@@ -33,6 +33,14 @@ func (s *Platform) ReadCardBasis(ctx context.Context, in *api.CardBasisRequest) 
 			repo := &cardProduction{session: session, target: target, storeRepo: s.Materials(int64(access.User.TenantID))}
 			k, err := repo.LockCard(session.Context(), session.Tx(), 0)
 			out.Basis, out.Pending = repo.basis, k.Pending
+			if err != nil || k.Pending {
+				return err
+			}
+			out.Materials, err = materialSlots(session, data.MaterialDraftQuery{Person: person, Employment: repo.employment, Purpose: "CARD", Subject: k.Scope.Subject, Company: repo.company, Basis: repo.basis})
+			if len(out.Materials) == 1 {
+				out.PhotoId = out.Materials[0].AssetId
+				out.PhotoEdition, _ = per.RecordID(out.Materials[0].Edition)
+			}
 			return err
 		})
 		return out, err

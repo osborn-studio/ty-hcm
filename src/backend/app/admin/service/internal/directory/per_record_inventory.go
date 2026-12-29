@@ -4,6 +4,7 @@ package directory
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -37,13 +38,14 @@ func (z *recordCheck) archives(out *api.RecordPairInventory) {
 	// 每侧按工作列示，合并后公司首选工号由单独的公司清单呈现。
 	out.FromArchive = z.archive(z.from, staff, stores)
 	out.ToArchive = z.archive(z.to, staff, stores)
+	z.labelItems(out)
 }
 
 // archive 账号只列当前绑定编号，拆回不会重新启用原绑定。
 func (z *recordCheck) archive(p *ent.HcmPerPerson, staff map[int64]string, stores map[int64][]string) *api.RecordPairArchive {
 	out := &api.RecordPairArchive{Name: p.DisplayName}
 	for _, j := range z.side(p.ID).Jobs {
-		out.Jobs = append(out.Jobs, &api.RecordPairJob{StaffNumber: staff[j.Owner], Company: j.Company,
+		out.Jobs = append(out.Jobs, &api.RecordPairJob{Reference: fmt.Sprint(j.ID), StaffNumber: staff[j.Owner], Company: j.Company,
 			ValidFrom: j.From, ValidUntil: j.Until, Stores: stores[j.ID], Active: j.Active})
 	}
 	// 只向当次获授权的实际经办和审批人提示将清退的绑定。
@@ -58,4 +60,49 @@ func (z *recordCheck) archive(p *ent.HcmPerPerson, staff map[int64]string, store
 		}
 	}
 	return out
+}
+
+// labelItems 原工作和原任职均指向当时号主，不用当前根的优先工号代替。
+func (z *recordCheck) labelItems(out *api.RecordPairInventory) {
+	archive := out.FromArchive
+	if z.subject.ID == z.to.ID {
+		archive = out.ToArchive
+	}
+	jobs := map[string]*api.RecordPairJob{}
+	for _, job := range archive.Jobs {
+		jobs[job.Reference] = job
+	}
+	// 岗位起止与工作起止分别保存，不能混用。
+	segments := map[string]*ent.HcmPerSegment{}
+	for _, r := range z.facts.Segments {
+		segments[fmt.Sprint(r.ID)] = r
+	}
+	for _, item := range out.Items {
+		item.Name = compareText(archive.Name)
+		switch item.Category {
+		case "EMPLOYMENT":
+			labelJob(item, jobs[item.Reference])
+		case "SEGMENT":
+			labelSegment(item, segments[item.Reference], jobs)
+		}
+	}
+}
+
+// labelJob 清单和档案页工作截止均为首个失效日。
+func labelJob(item *api.RecordPairItem, job *api.RecordPairJob) {
+	if job != nil {
+		item.StaffNumber, item.ValidFrom, item.ValidUntil = compareText(job.StaffNumber), compareText(job.ValidFrom), compareText(job.ValidUntil)
+	}
+}
+
+// labelSegment 任职段按原工作关联，并单独取实际期间。
+func labelSegment(item *api.RecordPairItem, seg *ent.HcmPerSegment, jobs map[string]*api.RecordPairJob) {
+	if seg == nil {
+		return
+	}
+	item.StaffNumber = compareText(jobs[fmt.Sprint(seg.EmploymentID)].GetStaffNumber())
+	item.ValidFrom = compareText(seg.ValidFrom.Format(time.DateOnly))
+	if seg.ValidUntil != nil {
+		item.ValidUntil = compareText(seg.ValidUntil.Format(time.DateOnly))
+	}
 }

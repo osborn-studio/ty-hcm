@@ -2317,15 +2317,19 @@ export type DailyRosterLine = {
   noteVersion: string | undefined;
   // 获准办理资料业务的人员编号。
   personId: string | undefined;
+  personNo: string | undefined;
   // 已核用途的受控照片，按原日行和件版重验。
   photoTargets: DailyPhoto[] | undefined;
   photos: string[] | undefined;
   // 以下只在详情返回。
   posts: DailyPost[] | undefined;
   progress: string | undefined;
+  recordDrafts: DailyRecordDraft[] | undefined;
+  recordObjectId: string | undefined;
   reentering: boolean | undefined;
   salary: string | undefined;
   salaryUnit: string | undefined;
+  splitRevisions: { [key: string]: string } | undefined;
   support: string[] | undefined;
   // 获权支援店的显示名，与 support 顺序一致。
   supportNames: string[] | undefined;
@@ -2341,12 +2345,23 @@ export type DailyPost = {
   names: { [key: string]: string } | undefined;
 };
 
-// 只给原单和件版，不含文件地址。
+// 仅获权时给出受控查看定位。
 export type DailyPhoto = {
   assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   edition: string | undefined;
+};
+
+// 只给原单和件版，不含文件地址。
+export type DailyRecordDraft = {
+  caseId: string | undefined;
+  fromNumber: string | undefined;
+  kind: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  toNumber: string | undefined;
+  version: string | undefined;
 };
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -2932,6 +2947,7 @@ export type OldStaffDecision = {
 // 工号核对页只读回本次授权所需资料。
 export type OldStaffReply = {
   company: string | undefined;
+  companyName: string | undefined;
   content: string | undefined;
   extension: string | undefined;
   formerName: string | undefined;
@@ -2945,6 +2961,7 @@ export type OldStaffReply = {
   revisionId: string | undefined;
   state: string | undefined;
   store: string | undefined;
+  storeName: string | undefined;
   until: string | undefined;
   version: string | undefined;
 };
@@ -3196,8 +3213,13 @@ export type RecordPairInventory = {
 // 拆回时每项只能归回已批准的原档。
 export type RecordPairItem = {
   category: string | undefined;
+  name?: string;
+  original?: string;
   recipient: string | undefined;
   reference: string | undefined;
+  staffNumber?: string;
+  validFrom?: string;
+  validUntil?: string;
 };
 
 // 工作主号始终保留，以下为合并后每家公司优先使用的工号。
@@ -3218,6 +3240,7 @@ export type RecordPairArchive = {
 export type RecordPairJob = {
   active: boolean | undefined;
   company: string | undefined;
+  reference: string | undefined;
   staffNumber: string | undefined;
   stores: string[] | undefined;
   validFrom: string | undefined;
@@ -3855,6 +3878,7 @@ export type ProfileBasisRequest = {
 export type ProfileBasisReply = {
   basis: string | undefined;
   field: string | undefined;
+  materials: EntryOriginalRef[] | undefined;
   personId: string | undefined;
 };
 
@@ -3888,6 +3912,7 @@ export type CardBasisReply = {
   edition: string | undefined;
   holder: string | undefined;
   masked: string | undefined;
+  materials: EntryOriginalRef[] | undefined;
   pending: boolean | undefined;
   personId: string | undefined;
   photoEdition: string | undefined;

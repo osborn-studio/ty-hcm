@@ -580,6 +580,14 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 银行卡核对 `kind=CARD`、`actions=[CHECK_CARD]`，仅用 `personId` 调 `ListCardReviews`，核对 `resultRef` 与 `reviewId` 及 `generation` 后调 `ReadCardPhoto`。同次授权返回新卡 `bank/number` 和仍可使用的原卡 `oldBank/oldNumber`，恢复后无原卡则省略。展示后仍调 `DisplayCardPhoto`。已办回查才向列表附加核对号和代次。
 
+原工号核对列表 `ListOldStaff` 仅对本页获权人返回原公司 `companyName` 和原门店 `storeName`，无目录名时显示“名称未设置”。
+
+### 资料更正与档案归属
+
+- `ReadProfileBasis`、`ReadCardBasis` 的 `materials` 按当前经办人、绑定、工作依据和用途返回已归单的 `assetId/edition/category/sequence`。换卡续传仍用原序号和下一版。409 `PER_DOCUMENT_DUPLICATE` 只说明证件已登记，409 `PER_RECORD_CARD_MISMATCH` 表示双方获权后的整卡冲突，其他状态冲突仍用 `PER_CONFLICT`。
+- 从本人获权花名册选档，`DetailDaily` 中 `personId` 用于更正，合并和撤销用永久档案号 `personNo`、门店对象 `recordObjectId`。撤销方向以本档为 `fromNumber`，将 `splitRevisions` 的键作 `toNumber`，值作 `mergeRevisionId`。原单保存成功即为 DRAFT，待补证保留不送审，从 `recordDrafts` 以原单号和原修订继续。
+- 双档核对时双方 `jobs[].reference` 是原工作定位，`items` 列实际归属变化，`original/recipient` 是两侧档案号。工作及任职按原属列姓名、工号和期间，`validUntil` 为首个失效日。与两侧仍保留的工作、绑定分开展示。复核时随 `basis` 原样回传 `items`，不得自行补空键。
+
 ### 审批页变动对照
 
 原单不存在返回 404，非当前待办人返回 403。在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
@@ -660,7 +668,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 | 消息 | 字段 |
 | --- | --- |
-| <a id="msg-cardbasisreply"></a>`CardBasisReply` | `personId`、`basis`、`profileId`、`edition`、`bank`、`masked`、`holder`、`photoId`、`photoEdition`、`pending boolean` |
+| <a id="msg-cardbasisreply"></a>`CardBasisReply` | `personId`、`basis`、`profileId`、`edition`、`bank`、`masked`、`holder`、`photoId`、`photoEdition`、`pending boolean`、`materials EntryOriginalRef[]` |
 | <a id="msg-cardbasisrequest"></a>`CardBasisRequest` | `personId` |
 | <a id="msg-cardconfirmreply"></a>`CardConfirmReply` | `state`、`profileId`、`edition` |
 | <a id="msg-cardconfirmrequest"></a>`CardConfirmRequest` | `personId`、`requestId`、`reviewId`、`generation int32`、`basis`、`proof`、`photoViewed boolean`、`recognition`、`explanation`、`otherOwner boolean`、`ownerConfirmed boolean` |
@@ -683,7 +691,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | --- | --- |
 | <a id="msg-dailyphoto"></a>`DailyPhoto` | `caseId`、`assetId`、`edition`、`category` |
 | <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
-| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo` |
+| <a id="msg-dailyrecorddraft"></a>`DailyRecordDraft` | `caseId`、`revisionId`、`revisionNo`、`version`、`kind`、`fromNumber`、`toNumber` |
+| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo`、`personNo`、`recordObjectId`、`splitRevisions map<string>`、`recordDrafts DailyRecordDraft[]` |
 | <a id="msg-dailyoptions"></a>`DailyOptions` | `options map<string>` |
 | <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
@@ -819,7 +828,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-oldstaffpage"></a>`OldStaffPage` | `items OldStaffReply[]`、`total` |
 | <a id="msg-oldstaffpreparation"></a>`OldStaffPreparation` | `issue PersonnelIssueRequest`、`company`、`store`、`formerName`、`number`、`from`、`until`、`note`、`requestId`、`extension`、`size`、`digest`、`previousId` |
 | <a id="msg-oldstaffquery"></a>`OldStaffQuery` | `name`、`page uint32`、`pageSize uint32`、`mine boolean` |
-| <a id="msg-oldstaffreply"></a>`OldStaffReply` | `revisionId`、`version`、`state`、`proof`、`registration`、`name`、`formerName`、`company`、`store`、`from`、`until`、`number`、`note`、`readKey`、`content bytes`、`extension` |
+| <a id="msg-oldstaffreply"></a>`OldStaffReply` | `revisionId`、`version`、`state`、`proof`、`registration`、`name`、`formerName`、`company`、`store`、`from`、`until`、`number`、`note`、`readKey`、`content bytes`、`extension`、`companyName`、`storeName` |
 | <a id="msg-oldstaffupload"></a>`OldStaffUpload` | `revisionId`、`expectedVersion`、`phase`、`ordinal int32`、`partDigest`、`content bytes` |
 | <a id="msg-oldstaffview"></a>`OldStaffView` | `revisionId`、`expectedVersion`、`readKey` |
 | <a id="msg-openingcompanyrow"></a>`OpeningCompanyRow` | `fields` |
@@ -939,7 +948,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personneltermrequest"></a>`PersonnelTermRequest` | `objectId`、`sourceKey`、`sourceVersion`、`effectiveOn`、`axis`、`requestId` |
 | <a id="msg-personneltransferrequest"></a>`PersonnelTransferRequest` | `objectId`、`sourceKey`、`sourceVersion`、`effectiveOn`、`requestId`、`draftCaseId` |
 | <a id="msg-personneluploadrequest"></a>`PersonnelUploadRequest` | `target PersonnelDraftRequest`、`fileName`、`content bytes` |
-| <a id="msg-profilebasisreply"></a>`ProfileBasisReply` | `personId`、`field`、`basis` |
+| <a id="msg-profilebasisreply"></a>`ProfileBasisReply` | `personId`、`field`、`basis`、`materials EntryOriginalRef[]` |
 | <a id="msg-profilebasisrequest"></a>`ProfileBasisRequest` | `personId`、`field` |
 | <a id="msg-profilecurrentitem"></a>`ProfileCurrentItem` | `field`、`masked`、`profileId`、`edition`、`revisionId`、`commandId`、`activeFrom`、`activeUntil` |
 | <a id="msg-profilecurrentreply"></a>`ProfileCurrentReply` | `personId`、`date`、`items ProfileCurrentItem[]` |
@@ -959,8 +968,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-recordpairarchive"></a>`RecordPairArchive` | `name`、`jobs RecordPairJob[]`、`activeBindings string[]`、`endingBindings string[]` |
 | <a id="msg-recordpaircompany"></a>`RecordPairCompany` | `company`、`staffNumber` |
 | <a id="msg-recordpairinventory"></a>`RecordPairInventory` | `kind`、`fromNumber`、`toNumber`、`items RecordPairItem[]`、`companies RecordPairCompany[]`、`fromUse`、`toUse`、`basis`、`fromArchive RecordPairArchive`、`toArchive RecordPairArchive` |
-| <a id="msg-recordpairitem"></a>`RecordPairItem` | `category`、`reference`、`recipient` |
-| <a id="msg-recordpairjob"></a>`RecordPairJob` | `staffNumber`、`company`、`validFrom`、`validUntil`、`stores string[]`、`active boolean` |
+| <a id="msg-recordpairitem"></a>`RecordPairItem` | `category`、`reference`、`recipient`、`original`、`name`、`staffNumber`、`validFrom`、`validUntil` |
+| <a id="msg-recordpairjob"></a>`RecordPairJob` | `staffNumber`、`company`、`validFrom`、`validUntil`、`stores string[]`、`active boolean`、`reference` |
 | <a id="msg-recordpairrequest"></a>`RecordPairRequest` | `kind`、`fromNumber`、`toNumber`、`objectId`、`reason`、`requestId`、`mergeRevisionId` |
 | <a id="msg-recordpairreview"></a>`RecordPairReview` | `action PersonnelApprovalAction`、`from RecordSideProof`、`to RecordSideProof`、`selected`、`documentKind`、`temporaryNumber`、`items RecordPairItem[]`、`basis`、`fromReceipt`、`toReceipt` |
 | <a id="msg-recordpairtarget"></a>`RecordPairTarget` | `caseId`、`revisionId` |

@@ -45,6 +45,7 @@ func (s *fieldSession) catalogTerms(keys []string) (map[string][]*ent.HcmPerStew
 	if err != nil {
 		return nil, err
 	}
+	// 同一成员可负责多家公司，任期必须按公司独立认定。
 	terms := map[string][]*ent.HcmPerStewardship{}
 	for _, row := range rows {
 		terms[row.CompanyKey] = append(terms[row.CompanyKey], row)
