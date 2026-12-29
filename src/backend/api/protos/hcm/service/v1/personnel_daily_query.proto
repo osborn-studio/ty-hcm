@@ -1,0 +1,19 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+message DailyRosterRequest {
+  string day = 1;
+  string tab = 2;
+  string search = 3;
+  string order_by = 4;
+  bool descending = 5;
+  int32 page = 6;
+  int32 size = 7;
+  string snapshot = 8;
+  map<string, string> filters = 9;
+  string key = 10;
+  repeated string fields = 11;
+  string request_id = 12;
+}

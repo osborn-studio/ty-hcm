@@ -95,6 +95,10 @@ func proxyMasked(q *api.EntryProxySaveRequest, key string) bool {
 
 // ViewEntryMaterial 核验用查看原件，授准、传送和展示各留一条记录。
 func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialViewRequest) (*api.EntryMaterialBody, error) {
+	// 日名册原件不借核验授权。
+	if q.GetDaily() != nil {
+		return s.dailyMaterial(ctx, q)
+	}
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryMaterialBody, error) {
 		// 页面只提交原单、原件和版本，导航定位由服务端重建。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())
@@ -117,6 +121,10 @@ func (s *Platform) ViewEntryMaterial(ctx context.Context, q *api.EntryMaterialVi
 
 // AckEntryMaterialView 客户端回传查阅键确认已完整展示。
 func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMaterialViewAck) (*api.Empty, error) {
+	// 日名册原件不借核验授权。
+	if q.GetDaily() != nil {
+		return s.dailyShown(ctx, q)
+	}
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.Empty, error) {
 		// 回执编号和查阅键必须同时为本次核验输入。
 		m, err := parseMaterialTarget(q.GetCaseId(), q.GetAssetId(), q.GetEdition())

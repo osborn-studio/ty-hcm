@@ -33,9 +33,10 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 	if err = json.Unmarshal(page["items"], &items); err != nil {
 		return nil, err
 	}
-	for _, row := range items {
-		omitPrivateEmpty(row)
+	if err = trimDailyItems(items, out); err != nil {
+		return nil, err
 	}
+	omitPrivateEmpty(page)
 	page["items"], err = json.Marshal(items)
 	if err != nil {
 		return nil, err
@@ -43,9 +44,24 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 	return json.Marshal(page)
 }
 
+// trimDailyItems 定位原样返回，嵌套空字段不能混入保存请求。
+func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterReply) error {
+	for n, row := range items {
+		omitPrivateEmpty(row)
+		if target := out.Items[n].NoteTarget; target != nil {
+			raw, err := protojson.Marshal(target)
+			if err != nil {
+				return err
+			}
+			row["noteTarget"] = raw
+		}
+	}
+	return nil
+}
+
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"noteTarget", "photoTargets", "personId", "caseId", "employmentNo", "exportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)
