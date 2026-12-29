@@ -81,6 +81,13 @@ function locate(key: Field) {
   el?.focus();
 }
 
+// 手动保存与账号核对都在防抖计时结束前同步全部输入。
+async function flush(save: boolean) {
+  await Promise.all(fields.value.map((section) => section.flush()));
+  if (save) await form.save(true);
+  else await form.checkLogin();
+}
+
 // 正式发起先校验再提示本人安排，保存草稿不强求填全。
 async function prepare() {
   const valid = await Promise.all(fields.value.map((section) => section.validate()));
@@ -138,7 +145,7 @@ onMounted(() => {
             <EntryFields ref="fields" :schema="section.schema" :values="values" @change="change" />
             <!-- 新建时核对本人账号。 -->
             <a-space v-if="section.name === 'newCase'">
-              <a-button @click="form.checkLogin">{{ label('checkLogin') }}</a-button>
+              <a-button @click="flush(false)">{{ label('checkLogin') }}</a-button>
               {{ label(login || 'noAccount') }}
             </a-space>
             <section v-if="section.name === 'job' && post" class="bg-primary/5 rounded-md border p-4">
@@ -148,7 +155,13 @@ onMounted(() => {
                 <div v-if="post.departmentName">{{ label('department') }}　{{ post.departmentName }}</div>
                 <div v-if="post.worksiteName">{{ label('worksite') }}　{{ post.worksiteName }}</div>
               </div>
-              <EntryFields v-if="manager.length" :schema="manager" :values="values" @change="change" />
+              <EntryFields
+                ref="fields"
+                v-if="manager.length"
+                :schema="manager"
+                :values="values"
+                @change="change"
+              />
               <!-- 编制只作提示，审批时由系统复核。 -->
               <div v-if="post.free !== undefined">
                 {{ label('balance') }}　
@@ -192,7 +205,7 @@ onMounted(() => {
             }}<a-button :loading="busy" @click="form.recheck">{{ label('recheck') }}</a-button>
           </template>
           <template v-else-if="!conflict">
-            <a-button v-if="!edit" :disabled="busy" @click="form.save(true)">{{ label('save') }}</a-button>
+            <a-button v-if="!edit" :disabled="busy" @click="flush(true)">{{ label('save') }}</a-button>
             <a-button type="primary" :loading="busy" :disabled="!!notice?.refresh" @click="prepare">{{
               label(edit ? 'apply' : proxy ? 'sendProxy' : 'send')
             }}</a-button>
