@@ -1,0 +1,27 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_page_draft.proto";
+
+import "hcm/service/v1/personnel.proto";
+
+// 人事页面的待发起和待提交修订。
+service PersonnelPageDraft {
+  rpc SavePersonnelPageRevision(hcm.service.v1.PageRevisionRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/revision/save" body: "*" };
+  }
+  rpc VoidPersonnelPageRevision(hcm.service.v1.PageRevisionRequest) returns (hcm.service.v1.PersonnelApprovalReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/revision/void" body: "*" };
+  }
+  rpc CreateEntryPageDraft(hcm.service.v1.EntryPageDraftRequest) returns (hcm.service.v1.EntryPageDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/entry/create" body: "*" };
+  }
+  rpc SaveEntryPageDraft(hcm.service.v1.EntryPageDraftRequest) returns (hcm.service.v1.EntryPageDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/entry/save" body: "*" };
+  }
+  rpc ReadEntryPageDraft(hcm.service.v1.EntryPageDraftRequest) returns (hcm.service.v1.EntryPageDraftReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/entry/read" body: "*" };
+  }
+}

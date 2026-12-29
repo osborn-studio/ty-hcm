@@ -230,7 +230,7 @@ TestPER0024ActivationIssueReplayChecks、TestPER0066Modes。
 
 | 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
 | --- | --- | --- | --- | --- | --- |
-| `IssuePersonnelEntry` | `/admin/v1/enterprise-personnel/drafts/issue` POST | [PersonnelIssueRequest](#msg-personnelissuerequest) → [PersonnelIssueReply](#msg-personnelissuereply) | 获权入职经办，核准登记和用工范围 | `{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}}` | 403 `PER_FORBIDDEN` |
+| `IssuePersonnelEntry` | `/admin/v1/enterprise-personnel/drafts/issue` POST | [PersonnelIssueRequest](#msg-personnelissuerequest) → [PersonnelIssueReply](#msg-personnelissuereply) | 获权入职经办，直接发起可省略 registration，由服务端按请求号分配十进制登记号，带号仍复核原登记和用工范围 | `{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}}` | 403 `PER_FORBIDDEN` |
 | `HandleEntryOwnership` | `/admin/v1/enterprise-personnel/drafts/ownership` POST | [EntryOwnershipRequest](#msg-entryownershiprequest) → [EntryOwnershipReply](#msg-entryownershipreply) | 原单可见，交回与复核分人 | `{"action":"READ","caseId":"999999"}` | 403 `PER_FORBIDDEN` |
 | `PrepareOldStaff` | `/admin/v1/enterprise-personnel/old-staff/prepare` POST | [OldStaffPreparation](#msg-oldstaffpreparation) → [OldStaffReply](#msg-oldstaffreply) | 返聘经办，原公司与原店范围 | `{"issue":{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}},"company":"co1","store":"4001","formerName":"合成员工","number":"0009","from":"2021-01-01","until":"2022-01-01","note":"核对本人原件","requestId":"old-test","extension":"png","size":"1","digest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}` | 403 `PER_FORBIDDEN` |
 | `UploadOldStaff` | `/admin/v1/enterprise-personnel/old-staff/upload` POST | [OldStaffUpload](#msg-oldstaffupload) → [OldStaffReply](#msg-oldstaffreply) | 原号证明经办，当前修订和版次 | `{"revisionId":"999999","expectedVersion":"1","phase":"BEGIN"}` | 409 `PER_CONFLICT` |
@@ -775,3 +775,38 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
 | <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |
+
+## 入职准备与修订（227752 任务 0002）
+
+均为选账后的 POST 请求，下表路径前加 `/admin/v1/enterprise-personnel/`。编号传十进制文本，既有目录键及外部登记键保留原值。日期按 YYYY-MM-DD，金额用十进制文本。无权 403，参数不符 400，版本或重复请求内容冲突 409，请重新核对当前单据。限流 429，请稍后再试。
+
+| 动作与路径 | 请求 | 返回和提示 |
+| --- | --- | --- |
+| CheckEntryLogin · `drafts/login` | `store, login, registration?`，需该门店入职办理权，每个服务实例每账号每分钟 30 次 | 唯一字段 `state`。NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套经办本人已核登记、成员和绑定吻合才区分已有和停用。缺少核实依据按占用提示。 |
+
+### 待发起入职草稿
+
+使用 `PersonnelPageDraft`，均为 POST，前缀 `/admin/v1/enterprise-personnel/`。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。草稿由当前经办人在有入职办理权的门店操作。正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。
+
+| 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `drafts/entry/create` | `requestId, content`，最少传 `content.terms.company` 和 `content.terms.store` | `caseId, registration, target, content` |
+| `drafts/entry/save` | `requestId, target, content`，同公司同店整稿替换 | 同新建，版本推进。旧版写入返回 409，`message` 提示重新核对，并附最新授权正文和定位 |
+| `drafts/entry/read` | `target`，可用旧版本读取最新稿 | 同新建，读取登记查阅凭据 |
+| `drafts/issue` | 将 `target` 原样放入 `draft`，带原 `registration`，按正式发单提交完整安排、账号、确认和新请求号 | 复用原单和办理稿，开户后进入 FILL。失败仍可修改原稿 |
+| `drafts/void` | 在 `target` 中追加 `requestId`、`confirm=true`，直接提交该对象 | 原 VoidPersonnelDraft 的 VOID 回执。资料按原单作废计期，已发起只能取消 |
+
+`content` 可传 `login, name, mode, proxyKind, proxyDetail, terms`，与正式发单字段同义。日期 YYYY-MM-DD，工资 `amount` 用十进制文本，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号、`revisionId, revisionNo, expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。格式错误 400，越权 403。
+
+### 修改或删除待提交的异动、离职修订
+
+均为选账后的 POST，前缀 `/admin/v1/enterprise-personnel/`。目标字段 `caseId, revisionId, revisionNo, expectedVersion` 都是十进制文本，最后一项取当前修订回执的 `version`。只处理当前经办有权提交的正式异动和离职申请。
+
+| 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `drafts/revision/save` | 目标字段，另选一个完整建单请求放入 `move`、`assignment`、`assignmentEnd`、`relation` 或 `exit`。内层带新 `requestId`，内层 `expectedVersion` 是工作版本。日期 YYYY-MM-DD，工资为十进制文本 | `PersonnelApprovalReceipt` 中的原单号、修订号、代次、新版本和 DRAFT |
+| `drafts/revision/void` | 目标字段及 `requestId, confirm=true`，不带建单内容 | 同上，状态 VOID。仅丢弃未提交的当前稿，保留旧修订、审批意见和办理记录 |
+
+退回或撤回后，取自动生成的新修订改稿。保存后按原审批 `approvals/preview`、`approvals/change` 提交 SUBMIT，使用新版本和新的提交请求号，从第一步开始。不能换工作、原门店或异动类型。原单的账号、参与人和权限由服务端核对。格式不符返回 400，无权 403 或不可见 404，状态变化、版本过期或同号异义返回 409，请重新核对。
+
+待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单。待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。

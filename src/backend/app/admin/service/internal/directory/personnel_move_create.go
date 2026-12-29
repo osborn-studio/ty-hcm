@@ -170,6 +170,15 @@ func (t *approvalTicket) moveReceipt(cmd *ent.HcmCommand) (*api.PersonnelApprova
 
 // createMove 公司由实际工作确定，禁止以其他账套或过期工作版本建稿。
 func (t *approvalTicket) createMove(req flow.Request, in moveInput) (*api.PersonnelApprovalReceipt, error) {
+	change, err := t.preparePageMove(in)
+	if err != nil {
+		return nil, err
+	}
+	return t.saveMove(change, req, in)
+}
+
+// preparePageMove 新建和改稿共用工作、版本、权限、密封及变动依据。
+func (t *approvalTicket) preparePageMove(in moveInput) (*termChange, error) {
 	job, err := t.Tx.HcmPerEmployment.Query().Where(j.TenantID(int64(t.Actor.TenantID)), j.EmploymentNo(in.GetEmploymentNo())).ForUpdate().Only(t.ctx)
 	if err != nil {
 		return nil, termLookupError(err)
@@ -183,12 +192,7 @@ func (t *approvalTicket) createMove(req flow.Request, in moveInput) (*api.Person
 		return nil, err
 	}
 
-	change, err := t.loadTerm()
-	if err != nil {
-		return nil, err
-	}
-	// 此后只保存核实后的来源，审核人不能换填工作。
-	return t.saveMove(change, req, in)
+	return t.loadTerm()
 }
 
 // saveMove 按同一份核准工作与变动内容生成首修订、原单和经办。
@@ -213,12 +217,7 @@ func (v *termChange) recordMove(req flow.Request, in moveInput) (*api.PersonnelA
 	if err != nil {
 		return nil, err
 	}
-	reason, err := perstore.RecordReason(v.ctx, v.Tx, cmd, in.GetReason())
-	if err != nil {
-		return nil, err
-	}
-	// 原单只保留密文引用。
-	form, err := json.Marshal(map[string]any{"kind": v.originalKind(in), "reasonId": fmt.Sprint(reason), "commandId": fmt.Sprint(cmd.ID)})
+	form, err := v.pageMoveForm(cmd, in)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +226,16 @@ func (v *termChange) recordMove(req flow.Request, in moveInput) (*api.PersonnelA
 	}
 	_, err = v.log(cmd, caseRef(v.record.ID), workLog{Revision: v.Value.Number, After: 1, Receipt: "DRAFT"})
 	return v.receipt(), err
+}
+
+// pageMoveForm 新建及改稿时都以本次命令密封原因。
+func (v *termChange) pageMoveForm(cmd *ent.HcmCommand, in moveInput) ([]byte, error) {
+	reason, err := perstore.RecordReason(v.ctx, v.Tx, cmd, in.GetReason())
+	if err != nil {
+		return nil, err
+	}
+	// 原单只保留密文引用。
+	return json.Marshal(map[string]any{"kind": v.originalKind(in), "reasonId": fmt.Sprint(reason), "commandId": fmt.Sprint(cmd.ID)})
 }
 
 // registerMove 每份新修订都有当前经办，锁内核对本人后才允许登记。

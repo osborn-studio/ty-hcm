@@ -2830,6 +2830,103 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type PageRevisionRequest = {
+  assignment?: PersonnelAssignmentRequest;
+  assignmentEnd?: PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: PersonnelMoveRequest;
+  relation?: PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type EntryPageDraftRequest = {
+  content: EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: EntryPageContent | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+  };
+}
+// 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
+export type EntryLoginQuery = {
+  login: string | undefined;
+  registration: string | undefined;
+  store: string | undefined;
+};
+
+// 只给出账号办理提示。
+export type EntryLoginResult = {
+  state: string | undefined;
+};
+
+// 选账后经办人使用的入职准备与修订操作。
+export interface PersonnelPreparation {
+}
+
+export function createPersonnelPreparationClient(
+  transport: ClientTransport,
+): PersonnelPreparation {
+  return {
+  };
+}
 // 预取只指定当前人员和字段，企业账套从会话取得。
 export type ProfileBasisRequest = {
   field: string | undefined;
@@ -3221,30 +3318,6 @@ export type EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
-// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
-export interface PersonnelRelation {
-}
-
-export function createPersonnelRelationClient(
-  transport: ClientTransport,
-): PersonnelRelation {
-  return {
-  };
-}
 // 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
 // 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
 export type ReschedulePreviewRequest = {
@@ -3620,6 +3693,8 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPageDraft?: PersonnelPageDraft;
+  private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelRelation?: PersonnelRelation;
@@ -3668,6 +3743,14 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPageDraft(): PersonnelPageDraft {
+    return this._personnelPageDraft ??= createPersonnelPageDraftClient(this._transport);
+  }
+
+  get personnelPreparation(): PersonnelPreparation {
+    return this._personnelPreparation ??= createPersonnelPreparationClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

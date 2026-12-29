@@ -50,6 +50,10 @@ func (s *Platform) personnelDraft(ctx context.Context, in *api.PersonnelDraftReq
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
 	access := directory.SelfAccess{Store: s.roles, User: a}
+	// 待发起稿没有旧人工来源，按同一作废动作校验登记号。
+	if action == "VOID" && in.Origin == "PAGE" {
+		return draftResult(access.VoidPageDraft(ctx, in))
+	}
 	if s.legacyDisabled && action != "READ" && action != "VOID" {
 		return nil, disabledAfter(access.LegacyDraftAccess(ctx, in, action))
 	}

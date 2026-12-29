@@ -1,9 +1,11 @@
-// 手工发单只承接已保存草稿，登记、账号、原单和在办在同一命令事务内完成。
+// 手工发单支持直接发起和已保存草稿，登记、账号、原单和在办在同一命令事务内完成。
 package directory
 
 import (
 	"context"
 	"fmt"
+	"google.golang.org/protobuf/proto"
+	"math/big"
 	"strconv"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -47,6 +49,10 @@ func validIssueInput(q *api.PersonnelIssueRequest) bool {
 
 // validIssueDraft 发单只读取已保存草稿的目标和来源，不接收编辑内容或保存请求号。
 func validIssueDraft(q *api.PersonnelDraftRequest) bool {
+	// 页面草稿不依赖旧模板来源。
+	if q.GetOrigin() == "PAGE" {
+		return validPageTarget(q)
+	}
 	if q == nil || q.GetSourceKey() == "" || q.GetSourceVersion() == "" || q.GetObjectId() == "" ||
 		q.GetRevisionId() == "" || q.GetRevisionNo() == "" || q.GetExpectedVersion() == "" {
 		return false
@@ -94,6 +100,8 @@ func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueReques
 	if sign == nil || seal == nil || in == nil {
 		return nil, roles.ErrInvalid
 	}
+	// 单独发起按当前经办的请求号稳定分配登记号，原消息不变。
+	in = s.numberEntry(in)
 	if !validDirectInput(in) && !validIssueInput(in) {
 		return nil, roles.ErrInvalid
 	}
@@ -178,4 +186,27 @@ func parseStore(store string) (uint32, error) {
 		return 0, roles.ErrInvalid
 	}
 	return uint32(n), nil
+}
+
+// numberEntry 同一企业、账套、成员和请求只分配一个十进制登记号。
+func (s SelfAccess) numberEntry(in *api.PersonnelIssueRequest) *api.PersonnelIssueRequest {
+	// 草稿发起和已有登记保持原输入。
+	if in.GetDraft() != nil || in.GetRegistration() != "" {
+		return in
+	}
+	// 登记号独立于载荷，异义仍由命令摘要拦截。
+	out := proto.Clone(in).(*api.PersonnelIssueRequest)
+	out.Registration = s.entryNumber(in.RequestId)
+	return out
+}
+
+// entryNumber 取请求范围摘要的前一百二十八位，数据库唯一约束兜底。
+func (s SelfAccess) entryNumber(key string) string {
+	digest := orgDigest("PER_MANUAL_REGISTRATION", s.User.TenantID, s.User.BookID, s.User.MembershipID, key)
+	number, ok := new(big.Int).SetString(digest, 16)
+	// 异常摘要不进入发单。
+	if !ok {
+		return ""
+	}
+	return number.Rsh(number, 128).String()
 }

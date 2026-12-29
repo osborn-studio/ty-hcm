@@ -35,9 +35,9 @@ func (s *Platform) IssuePersonnelEntry(ctx context.Context, in *api.PersonnelIss
 	return draftResult(access.IssueEntry(ctx, in, s.issueSeal, store.Keys.EntryIntent))
 }
 
-// validIssueRequest 只接受已保存稿目标、已核登记和必要的发单选择。
+// validIssueRequest 只接受必要的发单选择，登记号可由服务端补齐。
 func validIssueRequest(q *api.PersonnelIssueRequest) bool {
-	if q == nil || q.GetRequestId() == "" || !q.GetConfirmed() || q.GetRegistration() == "" ||
+	if q == nil || q.GetRequestId() == "" || !q.GetConfirmed() ||
 		q.GetLogin() == "" || q.GetName() == "" || q.GetTerms() == nil {
 		return false
 	}

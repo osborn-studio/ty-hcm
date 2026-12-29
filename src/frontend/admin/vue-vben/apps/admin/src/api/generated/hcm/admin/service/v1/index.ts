@@ -5266,6 +5266,159 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+  SavePersonnelPageRevision(
+    request: hcmservicev1_PageRevisionRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  VoidPersonnelPageRevision(
+    request: hcmservicev1_PageRevisionRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  CreateEntryPageDraft(
+    request: hcmservicev1_EntryPageDraftRequest,
+  ): Promise<hcmservicev1_EntryPageDraftReply>;
+  SaveEntryPageDraft(
+    request: hcmservicev1_EntryPageDraftRequest,
+  ): Promise<hcmservicev1_EntryPageDraftReply>;
+  ReadEntryPageDraft(
+    request: hcmservicev1_EntryPageDraftRequest,
+  ): Promise<hcmservicev1_EntryPageDraftReply>;
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+    SavePersonnelPageRevision(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/revision/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'SavePersonnelPageRevision',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    VoidPersonnelPageRevision(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/revision/void`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'VoidPersonnelPageRevision',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    CreateEntryPageDraft(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/entry/create`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'CreateEntryPageDraft',
+      }) as Promise<hcmservicev1_EntryPageDraftReply>;
+    },
+    SaveEntryPageDraft(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/entry/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'SaveEntryPageDraft',
+      }) as Promise<hcmservicev1_EntryPageDraftReply>;
+    },
+    ReadEntryPageDraft(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/entry/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'ReadEntryPageDraft',
+      }) as Promise<hcmservicev1_EntryPageDraftReply>;
+    },
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type hcmservicev1_PageRevisionRequest = {
+  assignment?: hcmservicev1_PersonnelAssignmentRequest;
+  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: hcmservicev1_PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: hcmservicev1_PersonnelMoveRequest;
+  relation?: hcmservicev1_PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type hcmservicev1_EntryPageDraftRequest = {
+  content: hcmservicev1_EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: hcmservicev1_PersonnelDraftRequest | undefined;
+};
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type hcmservicev1_EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  terms: hcmservicev1_PersonnelIssueTerms | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type hcmservicev1_EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: hcmservicev1_EntryPageContent | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: hcmservicev1_PersonnelDraftRequest | undefined;
+};
+
+// 页面动作均走统一的身份、授权和人事安全日志。
+export interface PersonnelPreparation {
+  CheckEntryLogin(
+    request: hcmservicev1_EntryLoginQuery,
+  ): Promise<hcmservicev1_EntryLoginResult>;
+}
+
+export function createPersonnelPreparationClient(
+  transport: ClientTransport,
+): PersonnelPreparation {
+  return {
+    CheckEntryLogin(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/login`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPreparation',
+        method: 'CheckEntryLogin',
+      }) as Promise<hcmservicev1_EntryLoginResult>;
+    },
+  };
+}
+// 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
+export type hcmservicev1_EntryLoginQuery = {
+  login: string | undefined;
+  registration: string | undefined;
+  store: string | undefined;
+};
+
+// 只给出账号办理提示。
+export type hcmservicev1_EntryLoginResult = {
+  state: string | undefined;
+};
+
 // 在职共用资料的独立管理端入口。
 export interface PersonnelProfile {
   ReadProfileBasis(
@@ -5875,20 +6028,6 @@ export function createPersonnelRelationClient(
     },
   };
 }
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type hcmservicev1_PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
 // 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
 // 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
 export interface PersonnelReschedule {
@@ -6538,6 +6677,8 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPageDraft?: PersonnelPageDraft;
+  private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
@@ -6639,6 +6780,14 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPageDraft(): PersonnelPageDraft {
+    return this._personnelPageDraft ??= createPersonnelPageDraftClient(this._transport);
+  }
+
+  get personnelPreparation(): PersonnelPreparation {
+    return this._personnelPreparation ??= createPersonnelPreparationClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

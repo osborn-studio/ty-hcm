@@ -34,13 +34,21 @@ type Manager struct {
 	PersonKey string `json:"personKey"` // 可信自然人键
 }
 
+// Label 只提供显示名，不赋予任何对象权限。
+type Label struct {
+	ID   string `json:"id"`   // 业务编号
+	Name string `json:"name"` // 中文名称
+}
+
 // Catalog 是一个企业账套的独立受控目录版本。
 type Catalog struct {
-	TenantID uint32    `json:"tenantId"` // 企业标识
-	BookID   string    `json:"bookId"`   // 账套十进制标识
-	Version  string    `json:"version"`  // 核准版本
-	Managers []Manager `json:"managers"` // 可转授管理人
-	Items    []Item    `json:"items"`    // 可转授权事项
+	PayGroups []Label   `json:"payGroups,omitempty"` // 工资组名称
+	Worksites []Label   `json:"worksites,omitempty"` // 工作地点名称
+	TenantID  uint32    `json:"tenantId"`            // 企业标识
+	BookID    string    `json:"bookId"`              // 账套十进制标识
+	Version   string    `json:"version"`             // 核准版本
+	Managers  []Manager `json:"managers"`            // 可转授管理人
+	Items     []Item    `json:"items"`               // 可转授权事项
 }
 
 // Load 读取受控 JSON 数组，只返回完全匹配的企业账套目录。

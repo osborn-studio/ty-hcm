@@ -18,6 +18,12 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	out := baseActions66()
+	// 选账后的人事准备操作。
+	out["PersonnelPageDraft"] = pageDraftActions66()
+	out["PersonnelPreparation"] = map[string]string{
+		"drafts/login": "CheckEntryLogin",
+	}
+	// 后续服务保持各自原有的契约映射。
 	maps.Copy(out, addedActions66())
 	maps.Copy(out, map[string]map[string]string{
 		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},
@@ -29,6 +35,17 @@ func actions66() map[string]map[string]string {
 		"PersonnelIntake":     {"template": "TemplateIntake", "begin": "BeginIntake", "part": "PartIntake", "preview": "PreviewIntake", "confirm": "ConfirmIntake"},
 	})
 	return out
+}
+
+// pageDraftActions66 登记全部草稿动作并对照源服务。
+func pageDraftActions66() map[string]string {
+	return map[string]string{
+		"drafts/revision/save": "SavePersonnelPageRevision",
+		"drafts/revision/void": "VoidPersonnelPageRevision",
+		"drafts/entry/create":  "CreateEntryPageDraft",
+		"drafts/entry/save":    "SaveEntryPageDraft",
+		"drafts/entry/read":    "ReadEntryPageDraft",
+	}
 }
 
 // baseActions66 原有的办理人、资料、本人查询和旧开单入口。
@@ -103,10 +120,12 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
-	"PersonnelMove":       {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
-	"PersonnelAssignment": {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
-	"PersonnelRelation":   {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
-	"PersonnelExit":       {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
+	"PersonnelPageDraft":   {admin.File_admin_service_v1_i_personnel_page_draft_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelPreparation": {admin.File_admin_service_v1_i_personnel_preparation_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelMove":        {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
+	"PersonnelAssignment":  {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
+	"PersonnelRelation":    {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
+	"PersonnelExit":        {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
 
 	"PersonnelReschedule": {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
 	"PersonnelProfile":    {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
