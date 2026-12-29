@@ -97,7 +97,8 @@ const schema = computed(() => {
       componentProps: { options: [...members.items] },
     });
   if (change || action === 'TAKE_OVER') list.push(reason);
-  return list;
+  // 弹窗比整页表单窄，每个控件独占一行，日期和原因不挤在同一列。
+  return list.map((item) => ({ ...item, formItemClass: 'col-span-full' }));
 });
 
 // 只查询原单的获权接手人。

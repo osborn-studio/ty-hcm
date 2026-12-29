@@ -16,7 +16,12 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../shared';
-import { changes, currentTicket, employeeFields } from './comparison';
+import {
+  applicationReason,
+  changes,
+  currentTicket,
+  employeeFields,
+} from './comparison';
 import { deskTime, target } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
@@ -101,6 +106,12 @@ function text(key: string, value?: string) {
     return value;
   return personnelLabel(key as 'exitReason' | 'relation' | 'status', value);
 }
+// 复用离职列表的类别词条。
+const reason = computed(() =>
+  applicationReason(props.row, detail.value?.reason, (value) =>
+    personnelLabel('exitReason', value),
+  ),
+);
 const comparison = computed(() =>
   changes(detail.value ?? {}, pay.value).map((row) => ({
     label: t(row.key),
@@ -145,7 +156,7 @@ const comparison = computed(() =>
         </section>
         <Fields
           :values="{
-            reason: detail.reason,
+            reason,
             explanation: detail.explanation,
             originalCaseId: detail.originalCaseId,
             lockCheck: detail.lockCheck,
