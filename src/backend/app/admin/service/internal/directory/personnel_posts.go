@@ -20,11 +20,22 @@ type postPage struct {
 	fields        per.FieldMatrix       // 本店资料权限
 	managers      map[string][]string   // 按岗位分组的有效上级
 	groups        []*perstore.DutyFacts // 工资组合
+	names         map[string]string     // 候选上级姓名
+	titles        map[string]string     // 候选岗位名称
+	path          string                // 门店路径
 	labor         bool                  // 劳务关系
 }
 
 // EntryPosts 授权先于名册及总数查询。
 func (s SelfAccess) EntryPosts(ctx context.Context, q *api.EntryPostQuery) (*api.EntryPostPage, error) {
+	if q.GetScopesOnly() {
+		return s.entryScopesPage(ctx, q)
+	}
+	return s.selectedEntryPosts(ctx, q)
+}
+
+// selectedEntryPosts 用工类型由当次选择指定。
+func (s SelfAccess) selectedEntryPosts(ctx context.Context, q *api.EntryPostQuery) (*api.EntryPostPage, error) {
 	day, err := time.Parse(time.DateOnly, q.GetDay())
 	if err != nil || !validKey(q.Company) || q.PageSize > 100 {
 		return nil, roles.ErrInvalid
@@ -94,7 +105,8 @@ func (p *postPage) selectable(rows []*ent.HcmPerPostVersion) error {
 	}
 	var err error
 	if p.fields.Allows("arrange", "supervisor", false) {
-		p.managers, err = p.lookup.ManagerOptions(p.ctx, p.Tx.Client(), rows)
+		p.names = map[string]string{}
+		p.managers, err = p.lookup.ManagerOptions(p.ctx, p.Tx.Client(), rows, p.names)
 		if err != nil {
 			return err
 		}
@@ -103,7 +115,10 @@ func (p *postPage) selectable(rows []*ent.HcmPerPostVersion) error {
 	if p.fields.Allows("arrange", "payGroup", false) {
 		p.groups, err = p.lookup.PayOptions(p.ctx, p.Tx.Client(), p.company)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return p.postPath(rows)
 }
 
 // project 岗位和工资组名称合并为一次公共批量查询。
@@ -145,7 +160,24 @@ func (p *postPage) labels(rows []*ent.HcmPerPostVersion) ([]data.NameKeys, error
 	for _, g := range p.groups {
 		b.Rows = append(b.Rows, data.NameKeys{PayGroup: g.PayGroup})
 	}
-	return data.LoadPersonnelNames(p.ctx, p.Tx.Client(), b)
+	return p.managerNames(b)
+}
+
+// managerNames 建议上级岗位可能不在当前页。
+func (p *postPage) managerNames(b data.NameBatch) ([]data.NameKeys, error) {
+	var keys []string
+	for k := range p.managers {
+		keys = append(keys, k)
+		b.Rows = append(b.Rows, data.NameKeys{Position: k})
+	}
+	names, err := data.LoadPersonnelNames(p.ctx, p.Tx.Client(), b)
+	if err != nil {
+		return nil, err
+	}
+	for i, k := range keys {
+		p.titles[k] = names[len(names)-len(keys)+i].Position
+	}
+	return names, nil
 }
 
 // option 单行只消费批量结果。
@@ -155,6 +187,7 @@ func (p *postPage) option(r *ent.HcmPerPostVersion, b per.SeatBalance, n data.Na
 		o.CanExempt = &p.labor
 	}
 	if p.fields.Allows("arrange", "store", false) {
+		o.OrganizationPath = p.path
 		o.Store, o.StoreName, o.Worksite, o.WorksiteName = p.store, n.Store, r.LocationKey, n.Worksite
 	}
 	// 部门和上级单独核对。
@@ -165,6 +198,7 @@ func (p *postPage) option(r *ent.HcmPerPostVersion, b per.SeatBalance, n data.Na
 	if r.ReportsTo != nil {
 		suggestManagers(o, p.managers[*r.ReportsTo])
 	}
+	p.managerLabels(o, r)
 	return o
 }
 

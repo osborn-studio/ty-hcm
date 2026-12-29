@@ -39,7 +39,7 @@ func (r ViewRoute) forPurpose() bool {
 		return r.Task > 0 && r.Step > 0 && r.hasPool() && r.Review == 0 && r.OwnerEpoch > 0
 	case "NAME", "CARD":
 		return r.Task == 0 && r.Step == 0 && r.Review > 0 && r.hasPool()
-	case "OWNER", "VERIFY", "DETAIL", "PREVIEW":
+	case "OWNER", "VERIFY", "DETAIL", "PREVIEW", "SELF":
 		return (r.Purpose != "OWNER" || r.OwnerEpoch > 0) && r.ordinary()
 	}
 	return false

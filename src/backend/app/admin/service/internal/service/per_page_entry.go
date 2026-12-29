@@ -2,6 +2,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -18,7 +19,10 @@ func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
 	fields := map[string]string{"company": a.Company, "store": fmt.Sprint(a.Store), "position": a.Position, "department": a.Department, "worksite": a.Worksite, "supervisor": a.Supervisor, "relation": a.Employment}
 	page.Names, err = directory.EntryNames(r.ctx, r.tx, doc, fields)
 	f.Page = page
-	return err
+	if err != nil {
+		return err
+	}
+	return r.selfMaterials(f)
 }
 
 // applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。
@@ -53,4 +57,13 @@ func entryDetailView(page directory.EntryReviewPage) *api.EntryVerificationView 
 	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode}
 	applyReviewInfo(v, page.Page)
 	return v
+}
+
+// entryRowDetail 按页面指定的用途向行授权服务核实本人权限。
+func entryRowDetail(ctx context.Context, w directory.Workflow, id int64, purpose string) (*api.EntryVerificationView, error) {
+	page, err := w.EntryRowDetail(ctx, id, purpose == "EDIT_JOB")
+	if err != nil {
+		return nil, err
+	}
+	return entryDetailView(page), nil
 }

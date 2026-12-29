@@ -6877,13 +6877,31 @@ components:
                     type: string
                 registration:
                     type: string
+                company:
+                    type: string
+                name:
+                    type: string
             description: 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
         EntryLoginResult:
             type: object
             properties:
                 state:
                     type: string
+                registration:
+                    type: string
             description: 只给出账号办理提示。
+        EntryManagerOption:
+            type: object
+            properties:
+                key:
+                    type: string
+                name:
+                    type: string
+                position:
+                    type: string
+                positionName:
+                    type: string
+            description: 入职经办可见的上级任职。
         EntryMaterialBody:
             type: object
             properties:
@@ -7094,6 +7112,12 @@ components:
                     type: array
                     items:
                         type: string
+                organizationPath:
+                    type: string
+                managers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryManagerOption'
             description: 核准岗位与当日可选上级。
         EntryPostPage:
             type: object
@@ -7115,6 +7139,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryPayOption'
+                scopes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryScopeOption'
             description: 授权后分页。
         EntryPostQuery:
             type: object
@@ -7133,6 +7161,8 @@ components:
                 pageSize:
                     type: integer
                     format: uint32
+                scopesOnly:
+                    type: boolean
             description: 入职、异动共享同一门店选岗。
         EntryProxyReason:
             type: object
@@ -7242,6 +7272,18 @@ components:
                 requestId:
                     type: string
             description: 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+        EntryScopeOption:
+            type: object
+            properties:
+                company:
+                    type: string
+                companyName:
+                    type: string
+                store:
+                    type: string
+                storeName:
+                    type: string
+            description: 同一获权门店和雇主组合。
         EntryVerificationView:
             type: object
             properties:
@@ -7316,6 +7358,20 @@ components:
                     type: string
                 proxyReason:
                     type: string
+                editable:
+                    type: array
+                    items:
+                        type: string
+                categories:
+                    type: array
+                    items:
+                        type: string
+                proxyDetail:
+                    type: string
+                hints:
+                    type: object
+                    additionalProperties:
+                        type: string
             description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
         EntryVerifyItemView:
             type: object
@@ -7868,6 +7924,21 @@ components:
                 truth:
                     type: boolean
             description: MyEntryChange 一次保存或带真实性声明的提交。
+        MyEntryMaterial:
+            type: object
+            properties:
+                category:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                edition:
+                    type: string
+                status:
+                    type: string
+                assetId:
+                    type: string
+            description: MyEntryView 当前本人可见内容及后续动作。
         MyEntryOffer:
             type: object
             properties:
@@ -7964,6 +8035,10 @@ components:
                     format: bytes
                 partDigest:
                     type: string
+                assetId:
+                    type: string
+                readKey:
+                    type: string
             description: MyEntryUpload 声明、分块与合件共用同一上传意图。
         MyEntryUploadReply:
             type: object
@@ -7981,6 +8056,13 @@ components:
                     type: string
                 assetEdition:
                     type: string
+                readKey:
+                    type: string
+                extension:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
             description: MyEntryUploadReply 只返回进度和合件后的原件定位。
         MyEntryView:
             type: object
@@ -8031,11 +8113,23 @@ components:
                     type: string
                 mode:
                     type: string
+                materials:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MyEntryMaterial'
+                hints:
+                    type: object
+                    additionalProperties:
+                        type: string
+                proxyAt:
+                    type: string
+                answerState:
+                    type: string
                 cleared:
                     type: object
                     additionalProperties:
                         type: string
-            description: MyEntryView 当前本人可见内容及后续动作。
+            description: 本人当前单据投影。
         MyEntryViewQuery:
             type: object
             properties:
@@ -10529,6 +10623,8 @@ components:
                     format: int32
                 snapshot:
                     type: string
+                action:
+                    type: string
             description: 工作台当前单据和任务代次。
         PersonnelReassignmentReply:
             type: object
@@ -11059,6 +11155,13 @@ components:
                         type: string
                 canApprove:
                     type: boolean
+                memberId:
+                    type: integer
+                    format: uint32
+                storeName:
+                    type: string
+                store:
+                    type: string
             description: 只列出本步独立合格的实际人。
         RecordIdentityView:
             type: object

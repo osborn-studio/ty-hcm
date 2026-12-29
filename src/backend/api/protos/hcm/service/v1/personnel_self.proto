@@ -29,6 +29,15 @@ message MyEntryOffer {
 }
 
 // MyEntryView 当前本人可见内容及后续动作。
+message MyEntryMaterial {
+  string category = 1; // 归单类别
+  int32 sequence = 2; // 同类序号
+  int64 edition = 3; // 当前版
+  string status = 4; // 已交状态
+  int64 asset_id = 5; // 本人取件定位
+}
+
+// 本人当前单据投影。
 message MyEntryView {
   int64 case_id = 1;
   int64 revision = 2;
@@ -47,6 +56,10 @@ message MyEntryView {
   repeated EntryPageRecord records = 15; // 本人公开办理记录
   optional string handler = 16; // 当前经办人
   optional string mode = 17; // 填写方
+  repeated MyEntryMaterial materials = 19; // 当前材料
+  map<string,string> hints = 20; // 本人提示
+  optional string proxy_at = 21; // 代录提交时间
+  optional string answer_state = 22; // 本人回应或异议处置
   map<string,string> cleared = 18; // 已清除日期
 }
 
@@ -88,6 +101,8 @@ message MyEntryUpload {
   int32 ordinal = 13;
   bytes content = 14;
   string part_digest = 15;
+  int64 asset_id = 16; // 本单材料号
+  string read_key = 17; // 本次展示回执键
 }
 
 // MyEntryUploadReply 只返回进度和合件后的原件定位。
@@ -98,6 +113,9 @@ message MyEntryUploadReply {
   string state = 4;
   int64 asset_id = 5;
   int64 asset_edition = 6;
+  string read_key = 7; // 仅供展示回执
+  string extension = 8; // 验真扩展名
+  bytes content = 9; // 受控内容
 }
 
 // MyEntryAnswer 本人确认或逐项报错。

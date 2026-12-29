@@ -34,12 +34,15 @@ func (w Workflow) ReassignmentCandidates(ctx context.Context, q *api.PersonnelRe
 
 // validCandidateQuery 不允许负数、超长页和无界快照。
 func validCandidateQuery(q *api.PersonnelReassignmentQuery) bool {
-	return compareVersion(q.RevisionNo) && compareVersion(q.ExpectedVersion) && q.Generation > 0 &&
+	return compareVersion(q.RevisionNo) && compareVersion(q.ExpectedVersion) && ((q.Action == "" && q.Generation > 0) || (q.Action == "TAKEOVER" && q.Generation >= 0)) &&
 		q.Page >= 0 && q.PageSize >= 0 && q.PageSize <= 100 && len(q.Snapshot) <= 128
 }
 
 // reassignmentPage 先验证独立处置权，旧代次不得查新一代候选。
 func (t *approvalTicket) reassignmentPage(q *api.PersonnelReassignmentQuery) (*api.PersonnelReassignmentReply, error) {
+	if q.Action == "TAKEOVER" {
+		return t.takeoverPage(q)
+	}
 	if t.me == nil || t.pool == nil || t.entryStore(t.body.Object) != t.body.Store || t.row.FlowRuleID == nil {
 		return nil, ErrForbidden
 	}
@@ -110,7 +113,7 @@ func (t *approvalTicket) candidateSlice(q *api.PersonnelReassignmentQuery, rows 
 		size = 20
 	}
 	page := max(q.Page, 1)
-	snapshot := orgDigest(t.Actor.UserID, t.Actor.BookID, t.Guard, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, size, rows)
+	snapshot := orgDigest(t.Actor.UserID, t.Actor.BookID, t.Guard, q.CaseId, q.RevisionNo, q.ExpectedVersion, q.Generation, q.Action, size, rows)
 	// 资格变化后拒绝把两份名单拼成一份。
 	if (page > 1 || q.Snapshot != "") && q.Snapshot != snapshot {
 		return nil, ErrConflict

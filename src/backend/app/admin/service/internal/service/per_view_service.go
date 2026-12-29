@@ -140,7 +140,7 @@ func (s ViewService) Displayed(ctx context.Context, t per.ViewTicket) error {
 		return errView
 	}
 	purpose := t.Request.Route.Purpose
-	if s.Store == nil || !t.Request.Valid() || ctx.Err() != nil || (purpose != "APPROVAL" && purpose != "VERIFY") || t.ReadKey == "" {
+	if s.Store == nil || !t.Request.Valid() || ctx.Err() != nil || (purpose != "APPROVAL" && purpose != "VERIFY" && purpose != "SELF") || t.ReadKey == "" {
 		return viewFailure(ctx, errView)
 	}
 	// 仓储重验当前完整来源并锁定本次应看的原件。

@@ -55,6 +55,19 @@ func (f materialForm) verifyEdition(ctx context.Context, tx *ent.Tx, p UploadPla
 
 // withdrawPhotos 同槽替换或形态切换时一次撤用全部退出的原件，另一面未换则保留。
 func (c FormContent) withdrawPhotos(ctx context.Context, tx *ent.Tx, p UploadPlan) error {
+	cond := c.photoSlots(p)
+	if len(cond) == 0 {
+		return nil
+	}
+	n, err := tx.HcmPerAsset.Update().Where(a.TenantID(p.Tenant), a.SupersededAtIsNil(), a.Or(cond...)).SetSupersededAt(time.Now().UTC()).AddVersion(1).Save(ctx)
+	if err == nil && n != len(cond) {
+		return roles.ErrConflict
+	}
+	return err
+}
+
+// photoSlots 选交件只替换自己的当前槽位。
+func (c FormContent) photoSlots(p UploadPlan) []predicate.HcmPerAsset {
 	var cond []predicate.HcmPerAsset
 	for i, file := range c.Originals.Files {
 		if !withdrawSlot(p, file.Category, int32(i+1)) {
@@ -62,25 +75,20 @@ func (c FormContent) withdrawPhotos(ctx context.Context, tx *ent.Tx, p UploadPla
 		}
 		cond = append(cond, a.And(a.ID(file.ID), a.SecretID(file.Secret), a.Category(file.Category), a.Edition(file.Edition)))
 	}
+	if materialUpload(p.Category) && c.previous(p).ID > 0 {
+		prev := c.previous(p)
+		cond = append(cond, a.And(a.ID(prev.ID), a.SecretID(prev.Secret), a.Category(p.Category), a.Edition(prev.Edition)))
+	}
 	if p.Category == "BANK_CARD" && c.Card.ID > 0 {
 		cond = append(cond, a.And(a.ID(c.Card.ID), a.SecretID(c.Card.Secret), a.Category(p.Category), a.Edition(c.Card.Edition)))
 	}
-	// 批量撤用须全部命中，否则原单和新件一起回滚。
-	if len(cond) == 0 {
-		return nil
-	}
-	n, err := tx.HcmPerAsset.Update().Where(a.TenantID(p.Tenant), a.SupersededAtIsNil(), a.Or(cond...)).
-		SetSupersededAt(time.Now().UTC()).AddVersion(1).Save(ctx)
-	if err == nil && n != len(cond) {
-		return roles.ErrConflict
-	}
-	return err
+	return cond
 }
 
 // withdrawSlot 双面合件不能与正反面并存，其他证件只替换指定页。
 func withdrawSlot(p UploadPlan, category string, sequence int32) bool {
 	switch p.Category {
-	case "BANK_CARD":
+	case "BANK_CARD", "OTHER", "ENTRY_FORM":
 		return false
 	case "ID_INFO":
 		return category == p.Category && p.Sequence == sequence

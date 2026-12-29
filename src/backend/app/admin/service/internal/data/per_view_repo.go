@@ -100,7 +100,7 @@ func (r ViewRepo) eligible(ctx context.Context, tx *ent.Tx, g per.ViewGrant) boo
 	switch g.Route.Purpose {
 	case "APPROVAL", "NAME", "CARD":
 		return r.Pool != nil && r.Pool(ctx, tx, g) == nil
-	case "VERIFY":
+	case "VERIFY", "SELF":
 		return r.Verify != nil && r.Verify(ctx, tx, g) == nil
 	case "OWNER", "DETAIL", "PREVIEW":
 		return true
