@@ -23,6 +23,7 @@ import {
 import { companion } from './companion';
 import EntryAction from './entry-action.vue';
 import EntryDetail from './entry-detail.vue';
+import EntryProxy from './proxy/index.vue';
 import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
 import { columns, filler, label, queryFields, waitingCell } from './presentation';
@@ -154,6 +155,11 @@ function open(action: string, row: EntryRow = {}) {
   }
   selected.value = { action, row };
 }
+// 完成代录后复用核验页，操作权限仍由详情端点复验。
+function reviewed(row: EntryRow) {
+  completed();
+  if (componentFor('VERIFY')) open('VERIFY', row);
+}
 // 发单完成后原列表重查；直接代录进入本人资料页。
 function completed(id?: string) {
   selected.value = undefined;
@@ -240,6 +246,16 @@ function completed(id?: string) {
         @close="selected = undefined"
         @done="completed"
         @view="open('VIEW', { caseId: $event })"
+      />
+      <EntryProxy
+        v-else-if="selected && ['ENTER', 'EDIT_PROXY', 'WITNESS'].includes(selected.action)"
+        :key="instance"
+        v-bind="selected"
+        @done="completed()"
+        @close="selected = undefined"
+        @arrange="open('EDIT_JOB', selected.row)"
+        @self="open('BY_SELF', selected.row)"
+        @verify="reviewed(selected.row)"
       />
       <EntryAction
         v-else-if="
