@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 
 import {
+  canSubmit,
   latestDraft,
   prepareEmployee,
   responsibleChoices,
@@ -118,4 +119,16 @@ it('未结优先显示暂缓原因，不能自行估计清除时间', () => {
     value: '2027-06-24',
   });
   expect(retention({})).toBeUndefined();
+});
+
+// 编辑与送审是两个不同的授权。
+it('已有草稿获权修改不等于可以送审', () => {
+  expect(canSubmit({ actions: ['EDIT'] })).toBe(false);
+  expect(canSubmit({ actions: ['EDIT', 'SUBMIT'] })).toBe(true);
+  expect(canSubmit()).toBe(true);
+});
+
+// 当日工作不可读时不得从原稿自行补全员工资料。
+it('草稿缺少当日工作时停止回填', () => {
+  expect(() => resume({ draft: { exit } })).toThrow();
 });

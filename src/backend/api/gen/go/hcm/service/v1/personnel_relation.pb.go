@@ -34,6 +34,9 @@ type PersonnelRelationRequest struct {
 	Occupy          *bool                  `protobuf:"varint,8,opt,name=occupy,proto3,oneof" json:"occupy,omitempty"`                                   // 必须明确选择，true 表示所有岗位占编制
 	ExemptReason    string                 `protobuf:"bytes,9,opt,name=exempt_reason,json=exemptReason,proto3" json:"exempt_reason,omitempty"`          // 选择免占时必填的受控原因
 	ExemptSegments  []string               `protobuf:"bytes,10,rep,name=exempt_segments,json=exemptSegments,proto3" json:"exempt_segments,omitempty"`   // 申请免占的原任职段号，单段工作可省略，其余段占用
+	PayGroup        string                 `protobuf:"bytes,11,opt,name=pay_group,json=payGroup,proto3" json:"pay_group,omitempty"`                     // 原组不变时省略
+	PayPolicyKey    string                 `protobuf:"bytes,12,opt,name=pay_policy_key,json=payPolicyKey,proto3" json:"pay_policy_key,omitempty"`       // 可选的核准工资组合
+	Amount          *string                `protobuf:"bytes,13,opt,name=amount,proto3,oneof" json:"amount,omitempty"`                                   // 仅单位或币种变化时填新金额
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -138,11 +141,32 @@ func (x *PersonnelRelationRequest) GetExemptSegments() []string {
 	return nil
 }
 
+func (x *PersonnelRelationRequest) GetPayGroup() string {
+	if x != nil {
+		return x.PayGroup
+	}
+	return ""
+}
+
+func (x *PersonnelRelationRequest) GetPayPolicyKey() string {
+	if x != nil {
+		return x.PayPolicyKey
+	}
+	return ""
+}
+
+func (x *PersonnelRelationRequest) GetAmount() string {
+	if x != nil && x.Amount != nil {
+		return *x.Amount
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_relation_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_relation_proto_rawDesc = "" +
 	"\n" +
-	"'hcm/service/v1/personnel_relation.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xf3\x02\n" +
+	"'hcm/service/v1/personnel_relation.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xde\x03\n" +
 	"\x18PersonnelRelationRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -155,8 +179,12 @@ const file_hcm_service_v1_personnel_relation_proto_rawDesc = "" +
 	"\x06occupy\x18\b \x01(\bH\x00R\x06occupy\x88\x01\x01\x12#\n" +
 	"\rexempt_reason\x18\t \x01(\tR\fexemptReason\x12'\n" +
 	"\x0fexempt_segments\x18\n" +
-	" \x03(\tR\x0eexemptSegmentsB\t\n" +
-	"\a_occupy2\x82\x01\n" +
+	" \x03(\tR\x0eexemptSegments\x12\x1b\n" +
+	"\tpay_group\x18\v \x01(\tR\bpayGroup\x12$\n" +
+	"\x0epay_policy_key\x18\f \x01(\tR\fpayPolicyKey\x12\x1b\n" +
+	"\x06amount\x18\r \x01(\tH\x01R\x06amount\x88\x01\x01B\t\n" +
+	"\a_occupyB\t\n" +
+	"\a_amount2\x82\x01\n" +
 	"\x11PersonnelRelation\x12m\n" +
 	"\x17CreatePersonnelRelation\x12(.hcm.service.v1.PersonnelRelationRequest\x1a(.hcm.service.v1.PersonnelApprovalReceiptB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 

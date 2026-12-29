@@ -26,6 +26,7 @@ const (
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 type PersonnelCompareQuery struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
+	Blocked         bool                   `protobuf:"varint,61,opt,name=blocked,proto3" json:"blocked,omitempty"`                                      // 仅查独立处置视图，不能作为审批权限
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 单据号
 	RevisionNo      string                 `protobuf:"bytes,2,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`                // 修订序号
 	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 修订版本
@@ -62,6 +63,13 @@ func (x *PersonnelCompareQuery) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PersonnelCompareQuery.ProtoReflect.Descriptor instead.
 func (*PersonnelCompareQuery) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_page_compare_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PersonnelCompareQuery) GetBlocked() bool {
+	if x != nil {
+		return x.Blocked
+	}
+	return false
 }
 
 func (x *PersonnelCompareQuery) GetCaseId() string {
@@ -217,6 +225,7 @@ type PersonnelComparison struct {
 	Generation     int32                       `protobuf:"varint,19,opt,name=generation,proto3" json:"generation,omitempty"`                                                                  // 当前办理代次
 	Proof          *EntryOriginalRef           `protobuf:"bytes,20,opt,name=proof,proto3,oneof" json:"proof,omitempty"`                                                                       // 资料更正归单证明，取件与展示须另验
 	ChangedFields  []string                    `protobuf:"bytes,21,rep,name=changed_fields,json=changedFields,proto3" json:"changed_fields,omitempty"`                                        // 上次送审后获权字段的差异
+	MoveType       *string                     `protobuf:"bytes,22,opt,name=move_type,json=moveType,proto3,oneof" json:"move_type,omitempty"`                                                 // 异动显示名，含晋升换岗
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -396,6 +405,13 @@ func (x *PersonnelComparison) GetChangedFields() []string {
 		return x.ChangedFields
 	}
 	return nil
+}
+
+func (x *PersonnelComparison) GetMoveType() string {
+	if x != nil && x.MoveType != nil {
+		return *x.MoveType
+	}
+	return ""
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。
@@ -697,8 +713,9 @@ var File_hcm_service_v1_personnel_page_compare_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
-	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a%hcm/service/v1/personnel_verify.proto\"\x9d\x01\n" +
-	"\x15PersonnelCompareQuery\x12\x17\n" +
+	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a%hcm/service/v1/personnel_verify.proto\"\xb7\x01\n" +
+	"\x15PersonnelCompareQuery\x12\x18\n" +
+	"\ablocked\x18= \x01(\bR\ablocked\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
 	"revisionNo\x12)\n" +
@@ -723,7 +740,7 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\v_comparisonB\b\n" +
 	"\x06_draftB\x06\n" +
 	"\x04_dayB\v\n" +
-	"\t_employee\"\xc1\n" +
+	"\t_employee\"\xf1\n" +
 	"\n" +
 	"\x13PersonnelComparison\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12G\n" +
@@ -752,7 +769,8 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"generation\x12;\n" +
 	"\x05proof\x18\x14 \x01(\v2 .hcm.service.v1.EntryOriginalRefH\n" +
 	"R\x05proof\x88\x01\x01\x12%\n" +
-	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x1a9\n" +
+	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x12 \n" +
+	"\tmove_type\x18\x16 \x01(\tH\vR\bmoveType\x88\x01\x01\x1a9\n" +
 	"\vBeforeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
@@ -774,7 +792,9 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
 	"\b_restoreB\v\n" +
 	"\t_selectedB\b\n" +
-	"\x06_proof\"\xe8\x04\n" +
+	"\x06_proofB\f\n" +
+	"\n" +
+	"_move_type\"\xe8\x04\n" +
 	"\x14PersonnelComparePost\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
 	"\x05store\x18\x02 \x01(\tH\x00R\x05store\x88\x01\x01\x12\x1f\n" +

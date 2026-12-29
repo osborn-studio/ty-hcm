@@ -58,18 +58,46 @@ function conflict(row: Row, action: string) {
   return false;
 }
 
+// 只分派原单已接入的操作。受阻处置和单项交接在各自的页面办理。
+const operations = new Set([
+  'CANCEL_EXIT',
+  'CONFIRM_EXIT',
+  'DELETE',
+  'EDIT',
+  'EXIT_REPLACE',
+  'FOLLOWUP',
+  'QUERY',
+  'RECHECK_EXIT',
+  'RESCHEDULE_EXIT',
+  'RESTORE_EXIT',
+  'REVISE',
+  'SUBMIT',
+  'TAKE_OVER',
+  'VIEW',
+  'WITHDRAW',
+  'WITHDRAW_CHANGE',
+]);
+
+// 受阻处置只在当前情况列提供工作台入口。
+export function hasBlock(row: Row) {
+  return (
+    !!row.blockedReason ||
+    [zh.blocked, zh.failed].includes(row.tab ?? '') ||
+    row.actions?.some((x) =>
+      ['CONTINUE', 'REASSIGN', 'TERMINATE', 'VERIFY_EXIT_REPLACEMENT'].includes(
+        x,
+      ),
+    )
+  );
+}
+
 // 获准更正时分为日期延后和撤销，无授权不显示。
 export function actionsFor(row: Row) {
   const result = new Set<string>();
   for (const action of row.actions ?? []) {
     if (row.progress === zh.checking && !['QUERY', 'VIEW'].includes(action))
       continue;
-    if (
-      conflict(row, action) ||
-      !/^[A-Z_]+$/.test(action) ||
-      !Object.hasOwn(zh, action)
-    )
-      continue;
+    if (conflict(row, action) || !operations.has(action)) continue;
     result.add(action);
     if (action === 'RESTORE_EXIT') result.add('REVOKE_EXIT');
   }
@@ -98,10 +126,7 @@ export function fieldsFor(rows: Row[]) {
     rows.some((row) => {
       if (
         field === 'situation' &&
-        (row.purgeOn ||
-          row.purgeHold ||
-          row.blockedReason ||
-          row.history?.length)
+        (row.purgeOn || row.purgeHold || hasBlock(row) || row.history?.length)
       )
         return true;
       return field === 'actions'

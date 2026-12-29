@@ -22,7 +22,9 @@ const props = defineProps<{
   initial?: string;
   locked: boolean;
 }>(); // 原始名册入口
-const emit = defineEmits<{ select: [employee?: Employee] }>(); // 仅返回已核验的工作
+const emit = defineEmits<{
+  select: [employee?: Employee, source?: DailyQuery];
+}>(); // 仅返回已核验的工作
 const api = usePersonnel(reset);
 const session = dailySession(); // 同一时间只接收最新查询
 const choices = shallowRef<{ label: string; value: string }[]>([]); // 获权选项
@@ -91,6 +93,18 @@ function failure(reason: unknown) {
     : t('chooseAgain');
 }
 
+// 由名册进入时消费一次，主动选择时取刚读取的查询。
+async function details(key: string) {
+  const source =
+    props.initial === undefined ? { ...query, key } : takeDaily('exit', key);
+  const employee = await initialEmployee(
+    key,
+    () => source,
+    api.roster.DetailDaily,
+  );
+  return { employee, source };
+}
+
 // 仅处理当前选择，返回失效的入口不代选他人。
 async function select(key?: string) {
   clearTimeout(timer);
@@ -100,10 +114,8 @@ async function select(key?: string) {
   busy.value = true;
   error.value = '';
   try {
-    const source =
-      props.initial === undefined ? () => ({ ...query, key }) : takeDaily;
-    const employee = await initialEmployee(key, source, api.roster.DetailDaily);
-    if (current()) emit('select', employee);
+    const { employee, source } = await details(key);
+    if (current()) emit('select', employee, source);
   } catch (error_) {
     if (current()) error.value = failure(error_);
   } finally {

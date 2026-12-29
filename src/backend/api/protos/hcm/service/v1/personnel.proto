@@ -190,6 +190,7 @@ message PersonnelRuleRequest {
 
 // 只接受已保存的当前单据，提交人与候选人由服务端确定。
 message PersonnelApprovalAction {
+  bool result_only = 61; // 预览入口按本人原请求号只读回查
   string action = 1;
   string case_id = 2;
   string revision_no = 3;
@@ -217,6 +218,7 @@ message PersonnelExitChange {
 
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
 message PersonnelApprovalReceipt {
+  optional string result_action = 61; // 本人原请求已受理的动作
   string case_id = 1;
   string revision_id = 2;
   string revision_no = 3;

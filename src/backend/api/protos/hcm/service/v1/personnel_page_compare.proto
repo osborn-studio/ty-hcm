@@ -15,6 +15,7 @@ service PersonnelPageCompare {
 
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 message PersonnelCompareQuery {
+  bool blocked = 61; // 仅查独立处置视图，不能作为审批权限
   string case_id = 1; // 单据号
   string revision_no = 2; // 修订序号
   string expected_version = 3; // 修订版本
@@ -56,6 +57,7 @@ message PersonnelComparison {
   int32 generation = 19; // 当前办理代次
   optional EntryOriginalRef proof = 20; // 资料更正归单证明，取件与展示须另验
   repeated string changed_fields = 21; // 上次送审后获权字段的差异
+  optional string move_type = 22; // 异动显示名，含晋升换岗
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。

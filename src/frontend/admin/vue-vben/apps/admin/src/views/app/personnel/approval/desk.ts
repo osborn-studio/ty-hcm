@@ -24,7 +24,9 @@ export type DeskResponse = {
   items?: Ticket[]; // 当前页
   openingObjects?: string[]; // 核对名单入口
   pending?: string; // 等我办的单据数
+  selected?: Ticket; // 仅本页有权单据可自动展开
   stores?: Record<string, string>; // 当前账套可选门店
+  tab?: Tab; // 链接核权后实际打开的页签
 } & Pick<Partial<WorkDesk>, 'snapshot' | 'total' | 'zone'>;
 export interface Decision {
   action: string; // 本次动作
@@ -72,12 +74,14 @@ export function readDesk(
 
 // 接收店只保留四项业务资料和办理命令所需定位。
 function deskRow(row: Ticket): Ticket {
-  if (row.blockedStep || row.blockedKind)
-    return {
-      ...row,
-      blockedReason: row.blockedReason || row.reason || row.situation,
-    };
-  if (row.requiredAction !== '确认接收') return row;
+  // 仅经办人看到自己的获权受阻原因，接收确认仍用四列投影。
+  if (row.requiredAction !== '确认接收' && row.mine && row.blockedReason)
+    return { ...row, waiting: row.blockedReason, situation: row.nextStep };
+  return row.requiredAction === '确认接收' ? receivingRow(row) : row;
+}
+
+// 接收确认不得补回经办人、意见或门店信息。
+function receivingRow(row: Ticket): Ticket {
   return {
     employeeName: row.employeeName,
     staffNo: row.staffNo,

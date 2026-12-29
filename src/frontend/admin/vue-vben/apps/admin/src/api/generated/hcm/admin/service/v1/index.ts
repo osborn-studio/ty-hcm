@@ -1711,6 +1711,7 @@ export type hcmservicev1_PersonnelApprovalReceipt = {
   proof: string | undefined;
   receivingEmploymentNo: string | undefined;
   resolutionItems: hcmservicev1_PersonnelResolutionItem[] | undefined;
+  resultAction?: string;
   revisionId: string | undefined;
   revisionNo: string | undefined;
   segmentNo: string | undefined;
@@ -1957,6 +1958,7 @@ export type hcmservicev1_PersonnelApprovalAction = {
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
+  resultOnly: boolean | undefined;
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
@@ -2001,6 +2003,7 @@ export type hcmservicev1_WorkDesk = {
   blocked: string | undefined;
   bookId: string | undefined;
   canConfigure: boolean | undefined;
+  canResolveBlocked?: boolean;
   evidence: hcmservicev1_WorkChoice[] | undefined;
   forms: hcmservicev1_WorkChoice[] | undefined;
   handled: string | undefined;
@@ -2019,12 +2022,15 @@ export type hcmservicev1_WorkDesk = {
 export type hcmservicev1_WorkItem = {
   acceptNo: string | undefined;
   actions: string[] | undefined;
+  blockedKind?: string;
+  blockedReason?: string;
   blockedSince?: string;
   blockedStep?: string;
   business: string | undefined;
   caseId: string | undefined;
   content?: string;
   decision?: string;
+  documentKind?: string;
   effectiveOn: string | undefined;
   employeeName?: string;
   execution: string | undefined;
@@ -2035,6 +2041,7 @@ export type hcmservicev1_WorkItem = {
   issue: string | undefined;
   kind: string | undefined;
   mine: boolean | undefined;
+  nextStep?: string;
   opinion?: string;
   pending: boolean | undefined;
   personId?: string;
@@ -4392,6 +4399,7 @@ export type hcmservicev1_DailyPost = {
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
+  moveType?: string;
   names: { [key: string]: string } | undefined;
   segmentNo?: string;
 };
@@ -5504,6 +5512,7 @@ export type hcmservicev1_PersonnelMoveRequest = {
   kind: string | undefined;
   objectId: string | undefined;
   payPolicyKey: string | undefined;
+  promotion: boolean | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   target: hcmservicev1_PersonnelMoveTarget | undefined;
@@ -5747,6 +5756,7 @@ export function createPersonnelPageCompareClient(
 }
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 export type hcmservicev1_PersonnelCompareQuery = {
+  blocked: boolean | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   revisionId: string | undefined;
@@ -5778,6 +5788,7 @@ export type hcmservicev1_PersonnelComparison = {
   handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;
   pair?: hcmservicev1_RecordPairInventory;
@@ -5901,6 +5912,7 @@ export type hcmservicev1_PageRevisionRequest = {
 
 // 公司、工作地、原任职和审批依据由服务端核实。
 export type hcmservicev1_PersonnelRelationRequest = {
+  amount?: string;
   effectiveOn: string | undefined;
   employmentNo: string | undefined;
   exemptReason: string | undefined;
@@ -5908,6 +5920,8 @@ export type hcmservicev1_PersonnelRelationRequest = {
   expectedVersion: string | undefined;
   objectId: string | undefined;
   occupy?: boolean;
+  payGroup: string | undefined;
+  payPolicyKey: string | undefined;
   reason: string | undefined;
   relation: string | undefined;
   requestId: string | undefined;

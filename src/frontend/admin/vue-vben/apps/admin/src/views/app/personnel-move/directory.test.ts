@@ -1,7 +1,13 @@
 // 岗位目录只接受同一公司门店与当前选项。
 import { expect, it } from 'vitest';
 
-import { directory, eligible, original, postName } from './directory';
+import {
+  directory,
+  eligible,
+  original,
+  postName,
+  selectionKey,
+} from './directory';
 
 // 门店同名时不按名称猜测范围。
 it('保留同一门店的公司和办理依据，不显示空名称', () => {
@@ -47,4 +53,13 @@ it('只展示相应类型的获准原值', () => {
   expect(original(row, 'PROBATION')).toEqual({ probationEnd: '2026-12-31' });
   expect(original(row, 'SECONDMENT')).toEqual({ position: '主管' });
   expect(original(row, 'TRANSFER')).toEqual(row.names);
+});
+
+// 目标加载中或刚失权时，不能把工作内部键渲染为名称。
+it('候选中有当前门店和名称才把选择值交给控件', () => {
+  expect(selectionKey('007', [])).toBeUndefined();
+  expect(selectionKey('007', [{ value: '007', label: '' }])).toBeUndefined();
+  expect(selectionKey('007', [{ value: '007', label: '示例门店' }])).toBe(
+    '007',
+  );
 });

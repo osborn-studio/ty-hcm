@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 
 import { actionBody, changeProblem, resultHint } from './actions';
+import { rowFor } from './detail';
 
 const row = {
   caseId: '009',
@@ -120,4 +121,27 @@ it('接手传候选成员，撤回修改只指向关联单', () => {
     revisionNo: '12',
     generation: 6,
   });
+});
+
+// 获准经办的更正单。
+const link = {
+  ...row,
+  active: true,
+  caseId: '25',
+  version: '85',
+  actions: ['RECHECK_EXIT'],
+};
+
+// 补记恢复核查的对象是关联更正单，不能误提交到原离职安排。
+it('按获准补记的关联单核查，历史单不开放', () => {
+  const source = rowFor({ ...row, linked: [link] });
+  expect(actionBody(source, 'RECHECK_EXIT', {})).toEqual({
+    caseId: '25',
+    action: 'RECHECK_EXIT',
+    expectedVersion: '85',
+    revisionNo: '12',
+    generation: 4,
+  });
+  const history = rowFor({ ...row, linked: [{ ...link, active: false }] });
+  expect(() => actionBody(history, 'RECHECK_EXIT', {})).toThrow();
 });

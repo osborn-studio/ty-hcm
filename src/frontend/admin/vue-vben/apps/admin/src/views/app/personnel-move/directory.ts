@@ -59,3 +59,11 @@ export function original(row: Employee, kind: Kind) {
     ),
   );
 }
+
+// 控件在候选丢失时会回显原键，只传入有业务名称的选项。
+export function selectionKey(
+  value: string | undefined,
+  options: { label: string; value: string }[],
+) {
+  return options.find((item) => item.value === value && item.label)?.value;
+}

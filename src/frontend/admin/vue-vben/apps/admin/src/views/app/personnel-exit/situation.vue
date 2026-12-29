@@ -8,8 +8,8 @@ import { useRouter } from 'vue-router';
 import { personnelLabel } from '#/api';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
-import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 import { retention } from './detail';
+import { hasBlock } from './list';
 import { t } from './presentation';
 
 const props = defineProps<{ full?: boolean; row: Row }>(); // 详情展示历史
@@ -18,16 +18,7 @@ const removal = computed(() => retention(props.row));
 const links = computed(() =>
   props.row.history?.filter((x) => props.full || x.active),
 );
-const stuck = computed(
-  () =>
-    props.row.blockedReason ||
-    [zh.blocked, zh.failed].includes(props.row.tab ?? '') ||
-    props.row.actions?.some((x) =>
-      ['CONTINUE', 'REASSIGN', 'TERMINATE', 'VERIFY_EXIT_REPLACEMENT'].includes(
-        x,
-      ),
-    ),
-);
+const stuck = computed(() => hasBlock(props.row));
 const kinds: Record<string, string> = {
   RESCHEDULE_EXIT: 'EXIT_DATE',
   CANCEL_EXIT: 'EXIT_CANCEL',

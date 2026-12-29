@@ -3,13 +3,27 @@
 import type { Choice } from '../personnel-entry/presentation';
 import type { Draft, Handover } from './issue';
 
+import { computed } from 'vue';
+
 import { RadioGroup as ARadioGroup } from 'ant-design-vue';
 
 import { protectedItem } from './draft';
 import { t } from './presentation';
 
-defineProps<{ owners: Choice[]; saved: Draft }>(); // 责任人和保存稿
+const props = defineProps<{ owners: Choice[]; saved: Draft }>(); // 责任人和保存稿
 const items = defineModel<Handover[]>({ required: true }); // 当前填写
+// 无姓名授权时不显示负责人列，过期的负责人也不回显编号。
+const headers = computed(() =>
+  props.owners.length > 0
+    ? ['task', 'responsible', 'completed', 'note']
+    : ['task', 'completed', 'note'],
+);
+function visibleOwner(owner?: string) {
+  return props.owners.some((choice) => choice.value === owner)
+    ? owner
+    : undefined;
+}
+
 // 新增一项默认为未完成。
 function add() {
   items.value.push({ title: '', note: '', owner: undefined, completed: false });
@@ -32,11 +46,7 @@ function add() {
       <table class="w-full min-w-[780px] text-left">
         <thead class="bg-muted">
           <tr>
-            <th
-              v-for="key in ['task', 'responsible', 'completed', 'note']"
-              :key="key"
-              class="p-2"
-            >
+            <th v-for="key in headers" :key="key" class="p-2">
               {{ t(key) }}
             </th>
           </tr>
@@ -56,9 +66,10 @@ function add() {
                 :disabled="protectedItem(saved, i)"
               />
             </td>
-            <td class="w-1/5 p-2">
+            <td v-if="owners.length > 0" class="w-1/5 p-2">
               <a-select
-                v-model:value="item.owner"
+                :value="visibleOwner(item.owner)"
+                @update:value="item.owner = $event"
                 class="w-full"
                 :aria-label="t('responsible')"
                 show-search

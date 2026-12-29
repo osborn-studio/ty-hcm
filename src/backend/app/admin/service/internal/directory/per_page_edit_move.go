@@ -43,6 +43,9 @@ func (c *comparison) editRelation() *api.PersonnelRelationRequest {
 	p := c.body.Term
 	q := &api.PersonnelRelationRequest{ObjectId: c.body.Object, EmploymentNo: p.Job, ExpectedVersion: c.body.Version,
 		EffectiveOn: p.Day, Reason: c.detail.GetReason(), Relation: p.Value, Occupy: proto.Bool(c.body.RelationExempt == nil)}
+	if g := c.body.Payroll; g != nil {
+		q.PayGroup, q.PayPolicyKey = g.Group, g.Key
+	}
 	if r := c.body.RelationExempt; r != nil {
 		q.ExemptSegments = r.Segments
 	}
@@ -59,6 +62,7 @@ func (c *comparison) editOrdinary() *api.PersonnelMoveRequest {
 	}
 	// 调动只从已确认的选择中取目标，不借用原岗位代填。
 	if d, s := p.Target, c.body.Selection; d != nil && s != nil {
+		q.Promotion = s.Promotion
 		q.PayPolicyKey = s.PayrollKey
 		q.Target = &api.PersonnelMoveTarget{Company: d.Company, ObjectId: d.Object, DepartmentId: s.Department, Position: d.Position,
 			Relation: d.Relation, PayGroup: d.PayGroup, Occupy: proto.Bool(!d.SeatExempt), TransferType: s.Kind}

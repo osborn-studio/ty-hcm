@@ -2,7 +2,31 @@
 import { expect, it } from 'vitest';
 
 import { priorIssue } from './rehire';
-import { approvedIssue, formerPeriod } from './resume';
+import { approvedIssue, formerPeriod, originalRequest } from './resume';
+
+// 旧号核对只回填已填写字段，未填项不写默认值，也不生成新请求号。
+it('核准和退补均原样使用原安排，金额、登记号和布尔值无损', () => {
+  const issue = {
+    registration: '0009',
+    requestId: '原申请',
+    confirmed: true,
+    mode: 'SELF',
+    login: 'synthetic',
+    name: '合成乙',
+    terms: {
+      company: '甲',
+      store: '0002',
+      amount: '6000.00',
+      noProbation: false,
+    },
+  };
+  const request = originalRequest(issue);
+  // 按出站 JSON 比较，避免把未填写的字段发送为空串或默认值。
+  const body = JSON.stringify(request);
+  expect(JSON.parse(body)).toStrictEqual(issue);
+  expect(request.draft).toBeUndefined();
+  expect(request.terms?.exemptReason).toBeUndefined();
+});
 
 // 请求号和安排都不重建。
 it('只用核准的原文发单，退回或未明时不可重办', () => {

@@ -106,6 +106,7 @@ defineExpose({ open, close });
           @ready="ready = $event"
           @ticket="current = $event"
           @pair="pair = $event"
+          @close="close"
           @done="refresh"
           @locked="locked = $event"
           @conflict="conflict = true"

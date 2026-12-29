@@ -1,5 +1,5 @@
 // 图 39 挂载真实撤销窗口，不采集原证件。
-import { createApp } from 'vue';
+import { createApp, nextTick } from 'vue';
 
 import { expect, it, vi } from 'vitest';
 
@@ -7,12 +7,18 @@ import Panel from '../panel.vue';
 
 const open = vi.hoisted(() => vi.fn()); // 合拆草稿
 const inspect = vi.hoisted(() => vi.fn()); // 原归属
+const lookup = vi.hoisted(() => vi.fn()); // 按原请求号只读回查
 const review = vi.hoisted(() => vi.fn()); // 预览或提交
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('#/api', () => ({
   usePersonnel: () => ({
+    approval: { PreviewPersonnelApproval: lookup },
     roster: {
+      ReadPersonnelRecordIdentity: vi.fn(async () => ({
+        fromReceipt: 'A',
+        toReceipt: 'B',
+      })),
       OpenPersonnelRecordPair: open,
       InspectPersonnelRecordPair: inspect,
       ReviewPersonnelRecordPair: review,
@@ -53,7 +59,11 @@ const draft = {
 };
 // 仅挂载外层注册控件。
 const tags =
-  'button space select input input-search textarea tag switch popconfirm input-group';
+  'button space select input input-search textarea tag popconfirm input-group';
+// 核实控件保留真实的勾选事件。
+const verifiedSwitch = {
+  template: `<button class="verify" @click="$emit('update:checked', true)"></button>`,
+};
 // 只注入合成定位并挂载占位控件。
 function mount(recordDrafts: (typeof draft)[] = []) {
   const row = {
@@ -70,6 +80,7 @@ function mount(recordDrafts: (typeof draft)[] = []) {
       template:
         tag === 'button' ? '<button><slot/></button>' : '<div><slot/></div>',
     });
+  app.component('a-switch', verifiedSwitch);
   app.mount(host);
   return { host, app };
 }
@@ -174,5 +185,100 @@ it('续办详情原稿直接读原清单，区分同名账号和岗位及实际�
   expect(rows.at(-2)?.textContent).toContain('personnelMerge.account');
   expect(rows.at(-1)?.textContent).toContain('personnelMerge.job');
   expect(rows.at(-1)?.textContent).toContain('合成姓名');
+  app.unmount();
+});
+
+// 开草稿还没有审批单号，不能查询其他单据或重复开单。
+it('草稿结果未知时只提示返回详情核对原稿', async () => {
+  open.mockClear().mockRejectedValueOnce({ code: 503 });
+  const { host, app } = mount();
+  host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelMerge.draftUnknown'),
+  );
+  expect(host.textContent).not.toContain('personnelProfile.check');
+  expect(host.textContent).not.toContain('personnelMerge.open');
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(lookup).not.toHaveBeenCalled();
+  app.unmount();
+});
+
+// 模拟送审已发出而回执中断，再分别返回错误动作、其他单号和原回执。
+function arrangeLookup() {
+  inspect.mockResolvedValueOnce({
+    ...inventory,
+    items: [],
+    fromUse: 'AVAILABLE',
+    toUse: 'AVAILABLE',
+  });
+  review
+    .mockClear()
+    .mockResolvedValueOnce({ proof: 'fresh' })
+    .mockRejectedValueOnce({ code: 503 });
+  const result = { caseId: '07', state: 'PENDING', resultAction: 'SUBMIT' };
+  lookup
+    .mockResolvedValueOnce({ ...result, resultAction: 'APPROVE' })
+    .mockResolvedValueOnce({ ...result, caseId: '08' })
+    .mockResolvedValueOnce(result);
+}
+
+// 在两侧选择原档并核实本人。
+function verifyBoth(host: HTMLElement) {
+  const inputs = host.querySelectorAll<HTMLInputElement>('tbody input');
+  expect(inputs).toHaveLength(4);
+  for (const input of [inputs[0], inputs[3]]) {
+    if (!input) throw new Error('未找到原档选项');
+    input.checked = true;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  for (const control of host.querySelectorAll<HTMLButtonElement>('.verify'))
+    control.click();
+}
+
+// 提交时等待核实完成，回查时无需再次核实。
+async function loseReceipt() {
+  arrangeLookup();
+  const { host, app } = mount([draft]);
+  host.querySelector<HTMLButtonElement>('button')?.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('0011'));
+  verifyBoth(host);
+  const press = () =>
+    host.querySelector<HTMLButtonElement>('main > button:last-child')?.click();
+  await vi.waitFor(() =>
+    expect(host.querySelector('main > button:last-child:disabled')).toBeNull(),
+  );
+  press();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.check'),
+  );
+  return { app, host, press };
+}
+
+// 等待回查完成和按钮解锁后再查询下一次。
+async function unmatched(host: HTMLElement, press: () => void) {
+  for (const count of [1, 2]) {
+    press();
+    await nextTick();
+    await vi.waitFor(() =>
+      expect(host.querySelector('main > button:disabled')).toBeNull(),
+    );
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(count));
+    expect(host.textContent).toContain('personnelProfile.check');
+  }
+}
+
+// 未核准原单和原动作前，不能把同单其他审批动作当作本次提交。
+it('撤销送审超时仅用原号回查，动作不匹配时继续等待', async () => {
+  const { app, host, press } = await loseReceipt();
+  const requestId = review.mock.calls[1]?.[0].action.requestId;
+  expect(requestId).toBeTruthy();
+  await unmatched(host, press);
+  press();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelMerge.submitted'),
+  );
+  const query = { caseId: '07', action: 'SUBMIT', requestId, resultOnly: true };
+  expect(lookup.mock.calls).toStrictEqual([[query], [query], [query]]);
+  expect(review).toHaveBeenCalledTimes(2);
   app.unmount();
 });

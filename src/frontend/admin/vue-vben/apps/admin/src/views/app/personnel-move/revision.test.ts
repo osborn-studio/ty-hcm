@@ -139,3 +139,47 @@ it('晋升回填不变成调店，变更用工类型省略工资组时恢复原�
     group: { group: 'g' },
   });
 });
+
+// 独立查阅返回两侧金额，同一组工资资料用于回填。
+const salary = {
+  before: '018.50',
+  after: '023.00',
+  unit: 'HOUR',
+  currency: 'CNY',
+};
+
+// 经办草稿只放办理内容，独立读取的金额才能用于恢复调薪。
+it('经办回填从本次授权的工资对照读取，旧组与新金额分开', () => {
+  const draft = {
+    move: { employmentNo: 'e', kind: 'PAY', effectiveOn: '2027-01-03' },
+  };
+  const value = { employee, day: '2026-12-30', draft };
+  const pay = salary;
+  const form = resume({ ...value, comparison: { payComparison: true } }, pay);
+  expect(form.amount).toBe('023.00');
+  expect(form.employee).toMatchObject({
+    salary: '018.50',
+    salaryUnit: 'HOUR',
+    currency: 'CNY',
+  });
+  expect(resume(value, pay).amount).toBeUndefined();
+  expect(employee).not.toHaveProperty('salary');
+});
+
+// 改动工资口径也要从该单工资查阅结果恢复。
+it('用工类型改为月薪后重新打开仍保留拟改金额', () => {
+  const relation = { employmentNo: 'e', relation: 'FULL_TIME', payGroup: 'g2' };
+  const value = {
+    employee,
+    day: '2026-12-30',
+    draft: { relation },
+    comparison: { payComparison: true },
+  };
+  const pay = { ...salary, after: '3980.00', afterUnit: 'MONTH' };
+  const form = resume(value, pay);
+  const group = { group: 'g2', unit: 'MONTH' };
+  expect(recover(form, [], [group])).toMatchObject({
+    group,
+    amount: '3980.00',
+  });
+});

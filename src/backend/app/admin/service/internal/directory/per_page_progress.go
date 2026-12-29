@@ -90,7 +90,7 @@ func (p *pageTicket) pageDates() {
 	if term := p.t.body.Term; term != nil {
 		p.row.EffectiveOn = term.Day
 		if p.doc.Kind == "MOVE" {
-			p.row.MoveType = proto.String(pageChanges[term.Axis])
+			p.row.MoveType = proto.String(p.t.body.moveLabel())
 		}
 		if p.doc.Kind == "EXIT" {
 			p.row.EffectiveOn = term.Last

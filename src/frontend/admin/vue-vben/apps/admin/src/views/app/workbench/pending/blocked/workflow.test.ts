@@ -145,21 +145,23 @@ it('预览失效提示冲突，重读前不提交', async () => {
   expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
 });
 
+// 仅模拟原单当前结果。
+function receipt(resultAction: string) {
+  api.PreviewPersonnelApproval.mockResolvedValueOnce({
+    caseId: row.caseId,
+    resultAction,
+  });
+}
+
 // 只认原动作和原单的回执。
 it('结果未明只按原号查，其他动作的结果不能当成功', async () => {
   const send = resolution(api, row);
   api.ChangePersonnelApproval.mockRejectedValueOnce({ code: 503 });
   const input = { action: 'RESTORE' as const };
   await expect(send(input)).rejects.toMatchObject({ code: 503 });
-  api.PreviewPersonnelApproval.mockResolvedValueOnce({
-    caseId: row.caseId,
-    resultAction: 'TERMINATE',
-  });
+  receipt('TERMINATE');
   await expect(send(input)).rejects.toMatchObject({ code: 503 });
-  api.PreviewPersonnelApproval.mockResolvedValueOnce({
-    caseId: row.caseId,
-    resultAction: 'RESTORE',
-  });
+  receipt('RESTORE');
   await expect(send(input)).resolves.toMatchObject({ resultAction: 'RESTORE' });
   expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith({
     caseId: row.caseId,
@@ -184,3 +186,112 @@ it('预览断线保留输入，重试后只写一次', async () => {
   });
   expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
 });
+
+// 受理不等于办成。仍有阻碍或结果未明时不能宣告生效。
+it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', async () => {
+  const { outcome } = await import('./workflow');
+  expect(outcome('RESTORE', { execution: 'BLOCKED' })).toBe('stillBlocked');
+  expect(outcome('RESTORE', { execution: 'CHECKING' })).toBe('checking');
+  expect(outcome('RESTORE', { execution: 'READY' })).toBe('restored');
+  expect(outcome('TERMINATE', { execution: 'BLOCKED' })).toBe('checking');
+  expect(outcome('TERMINATE', { execution: 'TERMINATED' })).toBe('terminated');
+  expect(outcome('EXCEPTION_RETURN', { state: 'RETURNED' })).toBe('terminated');
+});
+
+// 详情撤掉的列不能用先前列表补回。
+it('单据详情只显示本次授权，人员和岗位取新的回读', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValue({
+    name: '合成乙',
+    staffNo: '0009',
+    position: '新岗位',
+    comparison: { after: {} },
+  });
+  const detail = await loadDetail(api, {
+    ...row,
+    employeeName: '旧姓名',
+    storeName: '旧门店',
+  });
+  expect(detail.fields).toMatchObject({
+    employeeName: '合成乙',
+    staffNo: '0009',
+    position: '新岗位',
+  });
+  expect(detail.fields.store).toBeUndefined();
+  expect(detail.ticket.actions).toEqual([]);
+});
+
+// 四类核对是独立处置行，只查相应名单，不套用普通审批详情。
+it.each(['NAME', 'CARD', 'OLD_STAFF', 'OPENING'])(
+  '%s 查候选无人时仅按授权退回',
+  async (kind) => {
+    const ticket = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
+    const action = `RETURN_${kind}`;
+    api.ListReassignmentCandidates.mockResolvedValue({
+      total: '0',
+      actions: [action, 'TERMINATE'],
+    });
+    const detail = await loadDetail(api, ticket);
+    expect(api.ReadPersonnelPageCompare).not.toHaveBeenCalled();
+    const page = await candidates(api, ticket);
+    expect(api.ListReassignmentCandidates).toHaveBeenCalledWith({
+      ...target,
+      action: kind,
+      generation: 5,
+      page: 1,
+      pageSize: 20,
+    });
+    expect(detail.ticket.actions).toEqual([]);
+    expect(page.actions).toEqual([action]);
+  },
+);
+
+// 只放入一名合成的当前合格核对人。
+function available(actions: string[]) {
+  api.ListReassignmentCandidates.mockResolvedValue({
+    total: '1',
+    items: [{ name: '合成甲', canApprove: true }],
+    actions,
+  });
+}
+
+// 同名和换卡都按名单授权，不手工指定接手人。
+it.each(['NAME', 'CARD'] as const)(
+  '%s 有合格人重新分派，原因必填且不回传候选',
+  async (kind) => {
+    const action = `REASSIGN_${kind}` as const;
+    const source = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
+    available([action, `RETURN_${kind}`]);
+    const page = await candidates(api, source);
+    expect(page.actions).toEqual([action]);
+    const ticket = { ...source, actions: page.actions };
+    const send = resolution(api, ticket, page.pool);
+    await expect(send({ action, reason: ' ' })).rejects.toMatchObject({
+      code: 400,
+    });
+    await send({ action, reason: ' 需要独立复核 ' });
+    expect(api.PreviewPersonnelApproval).toHaveBeenCalledWith({
+      ...target,
+      generation: 5,
+      action,
+      reason: '需要独立复核',
+    });
+  },
+);
+
+// 动态派发不允许在前端伪造重新分派或退回。
+it.each(['OLD_STAFF', 'OPENING'])(
+  '%s 有合格人自动核对，无需另发指令',
+  async (kind) => {
+    api.ListReassignmentCandidates.mockResolvedValue({
+      items: [{ name: '合成乙', canApprove: true }],
+      total: '1',
+    });
+    const page = await candidates(api, {
+      ...row,
+      kind,
+      actions: ['REVIEW_CANDIDATES'],
+    });
+    expect(page.actions).toEqual([]);
+    expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+  },
+);

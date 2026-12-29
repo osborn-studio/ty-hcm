@@ -8,8 +8,13 @@ import { personnelCommand, personnelFailure, personnelPaging } from '#/api';
 
 import { target } from '../../../personnel/approval/desk';
 import { allowed, reasonFor } from './actions';
+import { reviewKind, reviewOptions } from './reviews';
 
 type Api = PersonnelGroups['approval'];
+type ApprovalApi = Pick<
+  Api,
+  'ChangePersonnelApproval' | 'PreviewPersonnelApproval'
+>;
 type Receipt = {
   resultAction?: string; // 回查命中的原操作
 } & PersonnelResult<Api['ChangePersonnelApproval']>;
@@ -22,17 +27,29 @@ export type Detail = Awaited<ReturnType<typeof loadDetail>>;
 export type Page = Awaited<ReturnType<typeof candidates>>;
 
 // 受阻详情仅保留办理所需的非敏感字段。
-function fieldsFor(row: Ticket, data: Record<string, string> = {}) {
+function fieldsFor(
+  row: Partial<PersonnelResult<Api['ReadPersonnelPageCompare']>>,
+  data: Record<string, string> = {},
+) {
   return {
-    employeeName: data.name || row.employeeName, // 员工姓名
+    employeeName: row.name, // 员工姓名
+    staffNo: row.staffNo, // 工号
     relation: data.relation, // 用工类型
     company: data.company, // 公司
-    store: data.store || row.storeName, // 门店
-    position: data.position || row.positionName, // 岗位
-    effectiveOn: data.date || row.effectiveOn, // 生效日期
+    store: data.store, // 门店
+    position: data.position || row.position, // 岗位
+    effectiveOn: data.date || row.date, // 生效日期
     payGroup: data.payGroup, // 工资组
     seat: data.seat, // 编制占用
-    content: row.kind === 'ENTRY' ? undefined : row.content, // 其他事项说明
+  };
+}
+
+// 独立核对仅允许使用当前候选人查询重新核准的动作。
+function reviewDetail(row: Ticket) {
+  return {
+    ticket: { ...row, actions: [] },
+    fields: fieldsFor({}),
+    records: [],
   };
 }
 
@@ -41,20 +58,26 @@ export async function loadDetail(
   api: Pick<Api, 'ReadPersonnelPageCompare'>,
   row: Ticket,
 ) {
+  // 四类独立核对的授权来自名单，禁止打开普通审批详情。
+  if (reviewKind(row) && row.actions?.includes('REVIEW_CANDIDATES'))
+    return reviewDetail(row);
   const query = { ...target(row), blocked: true };
-  const { comparison } = await api.ReadPersonnelPageCompare(query);
+  const reply = await api.ReadPersonnelPageCompare(query);
+  const { comparison } = reply;
   if (!comparison) invalid(409);
-  const {
-    actions = [],
-    generation = row.generation,
-    records = [],
-  } = comparison;
+  const { actions = [], records = [] } = comparison;
+  const generation = comparison.generation ?? row.generation;
   return {
     ticket: { ...row, actions, generation }, // 本次处置对象
-    fields: fieldsFor(row, comparison.after), // 已获准字段
+    fields: fieldsFor(reply, comparison.after), // 已获准字段
     records, // 仅当前范围的办理历史
   };
 }
+
+// 新版核对名单在本次回读中下发可用操作。
+type CandidateReply = {
+  actions?: string[]; // 重新分派或退回
+} & PersonnelResult<Api['ListReassignmentCandidates']>;
 
 // 每次翻页重新核验旧池和本步候选，只查不指定人选。
 export async function candidates(
@@ -64,19 +87,27 @@ export async function candidates(
   snapshot?: string,
 ) {
   if (!row.generation || (page > 1 && !snapshot)) invalid(409);
-  const reply = await api.ListReassignmentCandidates({
+  const kind = reviewKind(row);
+  const reply: CandidateReply = await api.ListReassignmentCandidates({
+    ...(kind ? { action: kind } : {}),
     ...target(row),
     generation: row.generation,
     ...personnelPaging({ page, pageSize: 20 }),
     snapshot,
   });
+  return candidatePage(row, page, reply);
+}
+
+// 名单仅投影获权候选及同类操作。
+function candidatePage(row: Ticket, page: number, reply: CandidateReply) {
   const people =
     reply.items?.filter((item) => item.canApprove && item.name) ?? [];
   const total = Number(reply.total ?? 0);
   // 名单异常不能冒充无人，必须重查。
   if (total && people.length === 0) invalid(409);
   const pool: Pool = people.length > 0 ? 'some' : 'none';
-  return { page, people, total, pool, snapshot: reply.snapshot };
+  const actions = reviewOptions({ ...row, actions: reply.actions }, pool);
+  return { page, people, total, pool, actions, snapshot: reply.snapshot };
 }
 
 // 本地失效只使用固定错误分类。
@@ -89,9 +120,7 @@ function request(row: Ticket, input: Decision, pool?: Pool) {
   const { action } = input;
   if (!allowed(row, pool).includes(action)) invalid(403);
   const reason = reasonFor(action, input.reason, input.evidence);
-  const needsReason = ['EXCEPTION_RETURN', 'REASSIGN', 'TERMINATE'].includes(
-    action,
-  );
+  const needsReason = action !== 'RESTORE' && action !== 'SUSPEND';
   if (needsReason && (!reason || reason.length > 500)) invalid(400);
   const execution = action === 'RESTORE' || action === 'TERMINATE';
   if (execution && !row.executionVersion) invalid(409);
@@ -140,11 +169,7 @@ async function preview(
 }
 
 // 同一张单据的所有处置共用点击锁和原号，结果未明只回查。
-export function resolution(
-  api: Pick<Api, 'ChangePersonnelApproval' | 'PreviewPersonnelApproval'>,
-  row: Ticket,
-  pool?: Pool,
-) {
+export function resolution(api: ApprovalApi, row: Ticket, pool?: Pool) {
   let action = ''; // 已送出的动作
   const send = personnelCommand<Decision, PreviewFailure | Receipt>(
     async ({ requestId, ...input }) => {
@@ -156,10 +181,26 @@ export function resolution(
     },
     (id) => lookup(api, row, action, id),
   );
-  // 预览失败在写入保护之外报告，避免被误认为结果未明。
+  return checked(send);
+}
+
+// 预览失败在写入保护之外报告，避免被误认为结果未明。
+function checked(send: (input: Decision) => Promise<PreviewFailure | Receipt>) {
   return async (input: Decision) => {
     const result = await send(input);
     if (result instanceof PreviewFailure) throw result;
     return result;
   };
+}
+
+// 仅凭明确回执认定终止，恢复到原步骤不代表入职或异动已经生效。
+export function outcome(action: Action, receipt: Partial<Receipt>) {
+  if (receipt.execution === 'CHECKING') return 'checking';
+  if (action === 'TERMINATE')
+    return receipt.execution === 'TERMINATED' ? 'terminated' : 'checking';
+  if (action === 'EXCEPTION_RETURN')
+    return receipt.state === 'RETURNED' ? 'terminated' : 'checking';
+  if (action !== 'RESTORE') return 'received';
+  if (receipt.execution === 'BLOCKED') return 'stillBlocked';
+  return receipt.execution === 'READY' ? 'restored' : 'received';
 }

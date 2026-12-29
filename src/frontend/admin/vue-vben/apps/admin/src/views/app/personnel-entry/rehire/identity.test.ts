@@ -1,6 +1,8 @@
 // 图21发单、草稿和核对都必须携带原工作依据，不用姓名代替。
 import { expect, it, vi } from 'vitest';
 
+import { issueContent } from '../issue';
+import { resumeDraft } from '../session';
 import { resumeProof, sourceBinding } from './binding';
 import { priorIssue } from './rehire';
 
@@ -12,6 +14,18 @@ it('已有档案携带原工作，保存草稿再打开仍绑定同一人', () =
   expect(sourceBinding(undefined, saved)).toEqual(saved);
   expect(sourceBinding(undefined, {})).toEqual({});
   expect(() => sourceBinding('002', saved)).toThrow();
+});
+
+// 原工作只来自返聘入口或服务器原稿，表单数据不能替换绑定。
+it('重开草稿时不把原工作当作可编辑项，提交仍带上原工作', () => {
+  const employmentNo = '0009007199254740993';
+  const content = { name: '合成乙', rehireEmploymentNo: employmentNo };
+  const values = resumeDraft({ content });
+  expect(values).toEqual({ name: '合成乙' });
+  expect(issueContent(values, employmentNo).rehireEmploymentNo).toBe(
+    employmentNo,
+  );
+  expect(issueContent(content).rehireEmploymentNo).toBeUndefined();
 });
 
 // 跨天从本人经办入口重新读取核准安排，不以列表中的原号决定发单内容。
