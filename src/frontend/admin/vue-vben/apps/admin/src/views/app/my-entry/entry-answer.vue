@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { PhotoSource } from '../personnel/shared/photo-viewer';
 // 代录核对与只读资料异议。只有明确可答复的动作才出现在窗口中。
 import type { EntryData } from './shared/fields';
-import type { PhotoSource } from '../personnel/shared/photo-viewer';
 
 import { computed, ref } from 'vue';
 
@@ -15,10 +15,10 @@ import EntryReview from './entry-review.vue';
 import { entryFields, entryLabel, entryMaterials } from './shared';
 
 const props = defineProps<{
-  data: EntryData; // 可核对资料
   actions: string[]; // 可用动作
   answer: (fields?: string[], reason?: string) => boolean | Promise<boolean>; // 答复
   busy: boolean; // 正在提交
+  data: EntryData; // 可核对资料
   sources?: Record<string, PhotoSource>; // 获准查看原件
 }>();
 const open = defineModel<boolean>('open', { required: true }); // 核对窗
@@ -49,7 +49,7 @@ async function confirm() {
 </script>
 
 <template>
-  <a-modal
+  <AModal
     v-model:open="open"
     :title="
       $t(actions.includes('CONFIRM') ? 'myEntry.proxyTitle' : 'myEntry.recheck')
@@ -71,20 +71,22 @@ async function confirm() {
           :options="options"
         />
         <a-button
-          :disabled="!selected.length || busy"
+          :disabled="selected.length === 0 || busy"
           @click="reason?.open()"
-          >{{ $t('myEntry.dispute') }}</a-button
         >
+          {{ $t('myEntry.dispute') }}
+        </a-button>
       </template>
       <a-button
         v-if="actions.includes('CONFIRM')"
         type="primary"
         :loading="busy"
         @click="confirm"
-        >{{ $t('myEntry.confirm') }}</a-button
       >
+        {{ $t('myEntry.confirm') }}
+      </a-button>
     </div>
-  </a-modal>
+  </AModal>
   <PersonnelReason
     v-if="actions.includes('DISPUTE')"
     ref="reason"

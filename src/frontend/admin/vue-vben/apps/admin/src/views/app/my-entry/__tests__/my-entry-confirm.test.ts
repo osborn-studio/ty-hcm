@@ -1,5 +1,6 @@
 // 使用真实复选框验证在职员工逐项核对，避免只有文案而不能勾选。
 import { createApp, nextTick } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import EntryConsent from '../entry-consent.vue';

@@ -5,8 +5,8 @@ import {
   entryFields,
   entryMaterials,
   entryWarnings,
-  missingEntry,
   materialName,
+  missingEntry,
 } from '../shared/fields';
 
 const values = {

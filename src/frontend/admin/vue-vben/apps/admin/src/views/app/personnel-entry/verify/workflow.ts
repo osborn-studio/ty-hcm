@@ -1,23 +1,26 @@
-// 核验抽屉只持有本次单据与本次授权读取的材料凭据。
-import type { PersonnelGroups } from '#/api';
 import type { Drafts, Evidence, Item, Original, View } from './decision';
 
+// 核验抽屉只持有本次单据与本次授权读取的材料凭据。
+import type { PersonnelGroups } from '#/api';
+
 import { computed, ref, shallowRef, watch } from 'vue';
+
 import {
   personnelCommand,
   personnelFailure,
   personnelMessage,
   usePersonnel,
 } from '#/api';
+
 import { classify, decide, summarize } from './decision';
 
 type Verify = PersonnelGroups['verify'];
 type Method = 'ResolveEntryDispute' | 'VerifyEntryItem';
 type Request = {
-  method: Method;
+  body: Parameters<Verify['ResolveEntryDispute']>[0] &
+    Parameters<Verify['VerifyEntryItem']>[0];
   finish?: boolean; // 退回后无权再读核验页
-  body: Parameters<Verify['VerifyEntryItem']>[0] &
-    Parameters<Verify['ResolveEntryDispute']>[0];
+  method: Method;
 }; // 受理操作
 type Receipt = Awaited<ReturnType<Verify['VerifyEntryItem']>>;
 type Slot = ReturnType<typeof blank>;
@@ -170,7 +173,11 @@ function sender(verify: Verify) {
 }
 
 // 版本冲突先重读，未知状态禁止重发。
-async function writeFailure(state: Slot, error: unknown, reload: Refresh) {
+async function writeFailure(
+  state: Slot,
+  error: unknown,
+  reload: Refresh,
+): Promise<never> {
   const code = personnelFailure(error);
   state.pending.value = code === 409 || code === 503 || code === 'network';
   if (code === 409) await reload(true);
@@ -206,15 +213,17 @@ function waitForDisplay(state: Slot, ready: () => boolean) {
   if (ready()) return Promise.resolve(true);
   const stamp = state.epoch.value;
   return new Promise<boolean>((resolve) => {
-    const finish = (valid: boolean) => {
+    let timer: number;
+    let stop: () => void;
+    function finish(valid: boolean) {
       stop();
       window.clearTimeout(timer);
       resolve(valid);
-    };
-    const stop = watch([ready, state.epoch], ([shown, epoch]) => {
+    }
+    stop = watch([ready, state.epoch], ([shown, epoch]) => {
       if (epoch !== stamp || shown) finish(shown && epoch === stamp);
     });
-    const timer = window.setTimeout(() => finish(false), 30000);
+    timer = window.setTimeout(() => finish(false), 30_000);
   });
 }
 
@@ -239,7 +248,7 @@ async function returnAll(state: Slot, write: Write, rows: Item[]) {
       decide(row, state.draft.value[row.item ?? ''] ?? {}, state.seen.value),
     );
   const ready = () => read().every((item) => item?.pass === false);
-  if (!rows.length || !(await waitForDisplay(state, ready))) return false;
+  if (rows.length === 0 || !(await waitForDisplay(state, ready))) return false;
   const returns = read().flatMap((item) => {
     if (!item || item.pass) return [];
     const { generation, readKey, explanation, otherOwner } = item;
@@ -263,7 +272,7 @@ async function processRows(
     state.draft.value[row.item ?? '']?.choice === 'pass';
   const returns = selected.filter((row) => !pass(row));
   try {
-    for (const row of selected.filter(pass)) {
+    for (const row of selected.filter((row) => pass(row))) {
       if (!(await passOne(state, write, row)) || state.conflict.value)
         return false;
     }
@@ -286,7 +295,7 @@ function decisions(state: Slot, write: Write) {
     const { valid, selected, returns } = summary.value;
     if (
       !valid ||
-      !selected.length ||
+      selected.length === 0 ||
       state.saving.value ||
       state.conflict.value
     )

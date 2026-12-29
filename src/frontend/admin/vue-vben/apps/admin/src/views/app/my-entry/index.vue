@@ -98,7 +98,7 @@ const offer = computed(() => offerRows(view.value?.offer));
 const summary = computed(() =>
   offer.value
     .filter((row) =>
-      ['company', 'store', 'position', 'start'].includes(row.key),
+      ['company', 'position', 'start', 'store'].includes(row.key),
     )
     .map((row) => row.value)
     .join(' · '),
@@ -272,9 +272,9 @@ watch(
       >
         <template v-if="view">
           <header>
-            <a-button v-if="step && !supplement" type="link" @click="back"
-              >‹ {{ $t('myEntry.back') }}</a-button
-            >
+            <a-button v-if="step && !supplement" type="link" @click="back">
+              ‹ {{ $t('myEntry.back') }}
+            </a-button>
             <h2 v-if="showForm">
               {{ entryLabel(supplement ? 'supply' : 'fillTitle') }}
             </h2>
@@ -299,16 +299,16 @@ watch(
               "
               :value="status"
             />
-            <span v-if="view.staff"
-              >{{ $t('myEntry.staff') }} · {{ view.staff }}</span
-            >
-            <span v-if="view.handler" class="text-muted-foreground ml-auto"
-              >{{ $t('myEntry.handler') }} · {{ view.handler }}</span
-            >
+            <span v-if="view.staff">
+              {{ $t('myEntry.staff') }} · {{ view.staff }}
+            </span>
+            <span v-if="view.handler" class="text-muted-foreground ml-auto">
+              {{ $t('myEntry.handler') }} · {{ view.handler }}
+            </span>
             <!-- 多张单据切换前先处理当前草稿。 -->
-            <a-button v-if="page > 1" @click="open(undefined, page - 1)">{{
-              $t('myEntry.pagePrevious')
-            }}</a-button>
+            <a-button v-if="page > 1" @click="open(undefined, page - 1)">
+              {{ $t('myEntry.pagePrevious') }}
+            </a-button>
             <a-select
               v-if="ids.length > 1"
               :aria-label="$t('myEntry.select')"
@@ -318,9 +318,9 @@ watch(
               class="min-w-32"
               @change="(id: string) => open(id)"
             />
-            <a-button v-if="more" @click="open(undefined, page + 1)">{{
-              $t('myEntry.pageNext')
-            }}</a-button>
+            <a-button v-if="more" @click="open(undefined, page + 1)">
+              {{ $t('myEntry.pageNext') }}
+            </a-button>
           </header>
           <PersonnelSteps
             v-if="!terminal"
@@ -329,7 +329,7 @@ watch(
               showForm && !supplement ? step - 1 : entryProgress(view.stage)
             "
           />
-          <a-alert
+          <AAlert
             v-if="view.message && !writable"
             type="info"
             show-icon
@@ -339,24 +339,24 @@ watch(
             v-if="answerInfo && !terminal"
             class="paper flex flex-wrap gap-4"
           >
-            <span v-if="answerInfo.time"
-              >{{ $t('myEntry.proxyAt') }} {{ answerInfo.time }}</span
-            >
+            <span v-if="answerInfo.time">
+              {{ $t('myEntry.proxyAt') }} {{ answerInfo.time }}
+            </span>
             <span v-if="answerInfo.status">{{ answerInfo.status }}</span>
           </div>
-          <a-alert v-if="failure" type="warning" show-icon :message="failure" />
-          <a-button v-if="pending" :loading="busy" @click="flow.lookup">{{
-            $t('myEntry.query')
-          }}</a-button>
-          <a-card v-if="comparison.length" :title="$t('myEntry.latest')">
+          <AAlert v-if="failure" type="warning" show-icon :message="failure" />
+          <a-button v-if="pending" :loading="busy" @click="flow.lookup">
+            {{ $t('myEntry.query') }}
+          </a-button>
+          <a-card v-if="comparison.length > 0" :title="$t('myEntry.latest')">
             <PersonnelCompare :rows="comparison" conflict />
             <a-space class="mt-4">
-              <a-button @click="resolve(false)">{{
-                $t('myEntry.discard')
-              }}</a-button>
-              <a-button type="primary" @click="resolve(true)">{{
-                $t('myEntry.retain')
-              }}</a-button>
+              <a-button @click="resolve(false)">
+                {{ $t('myEntry.discard') }}
+              </a-button>
+              <a-button type="primary" @click="resolve(true)">
+                {{ $t('myEntry.retain') }}
+              </a-button>
             </a-space>
           </a-card>
           <!-- 首次打开、提交后和代录中共用本人首页。 -->
@@ -367,7 +367,7 @@ watch(
               :can-submit="canSubmit"
               @open="go"
             />
-            <a-alert
+            <AAlert
               v-else-if="view.stage === 'VERIFY'"
               show-icon
               :message="$t('myEntry.readOnly')"
@@ -383,33 +383,34 @@ watch(
               v-if="canAnswer"
               type="primary"
               @click="answerOpen = true"
-              >{{ $t('myEntry.recheck') }}</a-button
             >
-            <div v-if="history.length" class="bg-card rounded-md p-5">
+              {{ $t('myEntry.recheck') }}
+            </a-button>
+            <div v-if="history.length > 0" class="bg-card rounded-md p-5">
               <PersonnelHistory :rows="history" />
             </div>
             <EntryFollowup v-if="!writable && view.stage === 'VERIFY'" />
           </template>
           <!-- 本人资料、材料与提交。 -->
           <template v-if="showForm">
-            <a-alert
+            <AAlert
               v-if="summary && !supplement"
               type="info"
               show-icon
-              :message="summary + ' · ' + $t('myEntry.dateNote')"
+              :message="`${summary} · ${$t('myEntry.dateNote')}`"
             />
             <EntryOffer
               v-if="supplement"
               :rows="offer"
               :handler="view.handler"
             />
-            <a-alert
-              v-if="confirmKeys.length"
+            <AAlert
+              v-if="confirmKeys.length > 0"
               type="info"
               :message="$t('myEntry.readonlyHint')"
             />
             <div
-              v-if="missing.length"
+              v-if="missing.length > 0"
               role="alert"
               class="paper text-destructive"
             >
@@ -419,8 +420,9 @@ watch(
                 :key="key"
                 size="small"
                 @click="focus(key)"
-                >{{ entryLabel(key) }}</a-button
               >
+                {{ entryLabel(key) }}
+              </a-button>
             </div>
             <EntryRecognition :data="data" @edit="focus" />
             <EntryCorrections
@@ -440,9 +442,9 @@ watch(
                 :errors="errors"
                 @change="flow.change"
               />
-              <a-card :title="$t('myEntry.audience')" :bordered="false"
-                >{{ $t('myEntry.audienceText') }} {{ view.handler }}</a-card
-              >
+              <a-card :title="$t('myEntry.audience')" :bordered="false">
+                {{ $t('myEntry.audienceText') }} {{ view.handler }}
+              </a-card>
             </template>
             <EntryMaterials
               v-else-if="step === 2"
@@ -481,43 +483,43 @@ watch(
               @previous="go(2)"
               @submit="submit"
             >
-              <template #dispute
-                ><a-button v-if="can('DISPUTE')" @click="answerOpen = true">{{
-                  $t('myEntry.dispute')
-                }}</a-button></template
-              >
-              <template #save
-                ><a-button
+              <template #dispute>
+                <a-button v-if="can('DISPUTE')" @click="answerOpen = true">
+                  {{ $t('myEntry.dispute') }}
+                </a-button>
+              </template>
+              <template #save>
+                <a-button
                   v-if="can('SAVE') && supplement"
                   :disabled="blocked"
                   @click="save"
-                  >{{ $t('myEntry.save') }}</a-button
-                ></template
-              >
+                >
+                  {{ $t('myEntry.save') }}
+                </a-button>
+              </template>
             </EntryConsent>
             <footer v-else>
-              <a-button v-if="step === 2" :disabled="blocked" @click="go(1)">{{
-                $t('myEntry.previousStep')
-              }}</a-button>
-              <a-button v-if="can('SAVE')" :disabled="blocked" @click="save">{{
-                $t('myEntry.save')
-              }}</a-button>
+              <a-button v-if="step === 2" :disabled="blocked" @click="go(1)">
+                {{ $t('myEntry.previousStep') }}
+              </a-button>
+              <a-button v-if="can('SAVE')" :disabled="blocked" @click="save">
+                {{ $t('myEntry.save') }}
+              </a-button>
               <a-button
                 v-if="step === 1 || canSubmit"
                 type="primary"
                 :disabled="blocked"
                 @click="go(step + 1)"
-                >{{
-                  entryLabel(step === 1 ? 'nextUpload' : 'nextSubmit')
-                }}</a-button
               >
+                {{ entryLabel(step === 1 ? 'nextUpload' : 'nextSubmit') }}
+              </a-button>
               <span v-if="dirty" class="text-orange-600">{{
                 $t('myEntry.unsaved')
               }}</span>
             </footer>
           </template>
           <!-- 资料清除后只显示接口提供的状态和日期。 -->
-          <a-card v-if="cleared.length" :title="$t('myEntry.cleared')">
+          <a-card v-if="cleared.length > 0" :title="$t('myEntry.cleared')">
             <p v-for="[key, value] in cleared" :key="key">
               {{ entryLabel(key) }} · {{ value }}
             </p>
@@ -534,7 +536,7 @@ watch(
           >
             <p>{{ summary }}</p>
           </EntryAnswer>
-          <a-modal
+          <AModal
             v-model:open="dateOpen"
             :title="$t('myEntry.dateChange')"
             :footer="null"
@@ -548,13 +550,14 @@ watch(
                 dateOpen = false;
                 answerOpen = can('CONFIRM');
               "
-              >{{ $t('myEntry.gotIt') }}</a-button
             >
-          </a-modal>
+              {{ $t('myEntry.gotIt') }}
+            </a-button>
+          </AModal>
         </template>
       </PersonnelState>
       <!-- 应用内导航支持保存再离开与放弃草稿。 -->
-      <a-modal
+      <AModal
         :open="leave.open.value"
         :title="$t('myEntry.unsaved')"
         :footer="null"
@@ -562,17 +565,18 @@ watch(
       >
         <p>{{ $t('myEntry.leaveText') }}</p>
         <a-space>
-          <a-button :disabled="busy" @click="leave.choose('discard')">{{
-            $t('myEntry.leave')
-          }}</a-button>
+          <a-button :disabled="busy" @click="leave.choose('discard')">
+            {{ $t('myEntry.leave') }}
+          </a-button>
           <a-button
             type="primary"
             :disabled="blocked"
             @click="leave.choose('save')"
-            >{{ $t('myEntry.saveLeave') }}</a-button
           >
+            {{ $t('myEntry.saveLeave') }}
+          </a-button>
         </a-space>
-      </a-modal>
+      </AModal>
     </main>
   </Page>
 </template>

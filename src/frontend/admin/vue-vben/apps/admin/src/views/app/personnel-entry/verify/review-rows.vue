@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // 原件、识别、填写三方对照，补交后仅允许核验当前待办项。
 import type { Decision, Drafts, Evidence, Item, View } from './decision';
+
 import { computed } from 'vue';
+
 import { Radio as ARadio, RadioGroup as ARadioGroup } from 'ant-design-vue';
+
 import { classify, eligible, needsNote } from './decision';
 import {
   advice,
@@ -14,10 +17,10 @@ import {
 } from './display';
 
 const props = defineProps<{
-  view: Partial<View>; // 本次核验投影
+  busy?: boolean; // 受理期间锁住输入
   draft: Drafts; // 由抽屉持有，保存失败仍在
   seen: Evidence; // 原件展示回执
-  busy?: boolean; // 受理期间锁住输入
+  view: Partial<View>; // 本次核验投影
 }>();
 const rows = computed(() => classify(props.view.items));
 // 行内复用本次核验草稿，保留原始编号文字。
@@ -31,8 +34,8 @@ function project(item: Item) {
     ...comparison(item, props.view),
   };
 }
-const pending = computed(() => rows.value.pending.map(project));
-const passed = computed(() => rows.value.passed.map(project));
+const pending = computed(() => rows.value.pending.map((row) => project(row)));
+const passed = computed(() => rows.value.passed.map((row) => project(row)));
 
 // 改为退回时不把内部说明带给员工。
 function choose(data: Decision, value: Decision['choice']) {
@@ -47,7 +50,10 @@ function owner(data: Decision, value: Decision['owner']) {
 }
 </script>
 <template>
-  <section v-if="pending.length" class="bg-card overflow-x-auto rounded-md p-5">
+  <section
+    v-if="pending.length > 0"
+    class="bg-card overflow-x-auto rounded-md p-5"
+  >
     <h3 class="mb-4 font-semibold">
       {{ label('verify') }}
       <small class="text-muted-foreground ml-3 font-normal">{{
@@ -96,20 +102,22 @@ function owner(data: Decision, value: Decision['owner']) {
               :value="row.data.owner"
               @update:value="owner(row.data, $event)"
             >
-              <ARadio value="self">{{
-                label(
-                  row.item.recognitionHint === 'DIFFERENCE'
-                    ? 'ownerMisread'
-                    : 'ownerSelf',
-                )
-              }}</ARadio>
+              <ARadio value="self">
+                {{
+                  label(
+                    row.item.recognitionHint === 'DIFFERENCE'
+                      ? 'ownerMisread'
+                      : 'ownerSelf',
+                  )
+                }}
+              </ARadio>
               <ARadio value="other">{{ label('ownerOther') }}</ARadio>
             </ARadioGroup>
             <div v-if="row.key === 'identity.expiry'">
               {{ label('onDate') }} {{ view.arrangement?.date }}
               <ARadioGroup v-model:value="row.data.expired" :disabled="busy">
-                <ARadio :value="false">{{ label('valid') }}</ARadio
-                ><ARadio :value="true">{{ label('expired') }}</ARadio>
+                <ARadio :value="false">{{ label('valid') }}</ARadio>
+                <ARadio :value="true">{{ label('expired') }}</ARadio>
               </ARadioGroup>
             </div>
             <ARadioGroup
@@ -120,13 +128,15 @@ function owner(data: Decision, value: Decision['owner']) {
               <ARadio
                 value="pass"
                 :disabled="busy || !eligible(row.item, row.data, seen)"
-                >{{ label('pass') }}</ARadio
               >
+                {{ label('pass') }}
+              </ARadio>
               <ARadio
                 value="return"
                 :disabled="busy || !eligible(row.item, {}, seen)"
-                >{{ label('return') }}</ARadio
               >
+                {{ label('return') }}
+              </ARadio>
             </ARadioGroup>
             <div
               v-if="!eligible(row.item, {}, seen)"
@@ -156,7 +166,10 @@ function owner(data: Decision, value: Decision['owner']) {
     </table>
   </section>
   <!-- 保留已核结论和时间，禁止同一代再次选择。 -->
-  <section v-if="passed.length" class="bg-card overflow-x-auto rounded-md p-5">
+  <section
+    v-if="passed.length > 0"
+    class="bg-card overflow-x-auto rounded-md p-5"
+  >
     <h3 class="mb-4 font-semibold">{{ label('passed') }}</h3>
     <table class="w-full text-left">
       <thead class="bg-muted/50">

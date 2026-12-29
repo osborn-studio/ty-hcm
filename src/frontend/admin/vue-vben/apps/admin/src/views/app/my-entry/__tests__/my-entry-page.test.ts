@@ -38,6 +38,9 @@ vi.mock('ant-design-vue', () => ({
 
 // 保留本人页的待办、资料录入、缺项和空白状态。
 vi.mock('#/views/app/personnel/shared', async () => {
+  const { default: PersonnelState } = await import(
+    '../../personnel/shared/personnel-state.vue'
+  );
   const blank = { template: '<div />' };
   return {
     PersonnelSteps: blank,
@@ -47,8 +50,7 @@ vi.mock('#/views/app/personnel/shared', async () => {
     PersonnelReason: blank,
     PersonnelPhoto: blank,
     PersonnelUpload: { template: '<button>上传</button>' },
-    PersonnelState: (await import('../../personnel/shared/personnel-state.vue'))
-      .default,
+    PersonnelState,
   };
 });
 

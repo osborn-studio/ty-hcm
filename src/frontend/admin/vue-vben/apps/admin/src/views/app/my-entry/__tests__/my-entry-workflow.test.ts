@@ -201,14 +201,14 @@ it('两面依次上传，回读版本后继续使用相同字段草稿', async (
   self.ReadMyEntry.mockResolvedValue({ ...form, version: '03' });
   const part = {
     phase: 'ATTACH' as const,
-    requestId: '合成请求',
+    requestId: crypto.randomUUID(),
     size: '2',
     extension: 'jpg',
     digest: '合成摘要',
   };
   await page.upload('ID_FRONT', part);
   expect(page.data.value.uploaded).toContain('ID_FRONT');
-  await page.upload('ID_BACK', { ...part, requestId: '第二次请求' });
+  await page.upload('ID_BACK', { ...part, requestId: crypto.randomUUID() });
   expect(self.UploadMyEntryPhoto.mock.lastCall?.[0]).toMatchObject({
     category: 'ID_BACK',
     version: '03',
@@ -270,7 +270,7 @@ it('分块期间原单被更新，旧分块不能带着新版本继续传', asyn
   const form = { ...current, allowed: ['bank.photo'] };
   const page = await open(form);
   const part = {
-    requestId: '合成请求',
+    requestId: crypto.randomUUID(),
     size: '2',
     extension: 'png',
     digest: '虚构摘要',
@@ -389,7 +389,7 @@ it.each([
   });
   self.UploadMyEntryPhoto.mockResolvedValue({ uploadId: '1' });
   await page.upload(category, {
-    requestId: '虚构申请',
+    requestId: crypto.randomUUID(),
     size: '2',
     extension: 'pdf',
     phase: 'BEGIN',

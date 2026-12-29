@@ -1,5 +1,6 @@
 // 核验规则只使用虚构的槽位、代次和说明。
 import { describe, expect, it } from 'vitest';
+
 import { classify, decide, eligible, evidence, summarize } from '../decision';
 
 const face = {

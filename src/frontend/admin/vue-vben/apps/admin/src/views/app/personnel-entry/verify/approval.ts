@@ -1,6 +1,8 @@
 // 预览只读，受理绑定原单、审批代次及本次预览凭据。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
+
 import { ref, shallowRef } from 'vue';
+
 import {
   personnelCommand,
   personnelFailure,
@@ -11,13 +13,13 @@ import {
 type Approval = PersonnelGroups['approval'];
 type Receipt = PersonnelResult<Approval['ChangePersonnelApproval']>;
 export interface ApprovalTarget {
-  action: 'SUBMIT' | 'WITHDRAW' | 'REVISE'; // 当前办理动作
+  action: 'REVISE' | 'SUBMIT' | 'WITHDRAW'; // 当前办理动作
   caseId: string; // 原单
   revisionNo: string; // 审批修订序号
   expectedVersion: string; // 审批版本
   generation: number; // 审批代次
 }
-type Confirmed = ApprovalTarget & { proof: string }; // 仅在当前弹窗中有效
+type Confirmed = { proof: string } & ApprovalTarget; // 仅在当前弹窗中有效
 type State = ReturnType<typeof stateOf>;
 
 // 预览和受理结果分离，后者只作回执。

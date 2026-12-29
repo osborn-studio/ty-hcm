@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 材料清单只负责槽位、回执与交互，上传和查看复用受控组件。
-import type { MaterialPart } from '#/api';
 import type { PhotoSource } from '../../personnel/shared/photo-viewer';
 import type { EntryData } from './fields';
+
+// 材料清单只负责槽位、回执与交互，上传和查看复用受控组件。
+import type { MaterialPart } from '#/api';
 
 import { computed } from 'vue';
 
@@ -17,10 +18,10 @@ import { entryLabel } from './labels';
 
 const props = defineProps<{
   data: EntryData; // 资料与已交类别
+  errors?: string[]; // 未交齐的材料
   send?: (category: string, part: MaterialPart) => Promise<unknown>; // 绑定单据的上传
   sources?: Record<string, PhotoSource>; // 按类别提供授权原图
   summary?: boolean; // 只读确认
-  errors?: string[]; // 未交齐的材料
 }>();
 defineEmits<{
   both: [checked: boolean];
@@ -42,13 +43,13 @@ function hint(category: string, key: string) {
 </script>
 
 <template>
-  <a-card v-if="rows.length" :bordered="false">
-    <template #title
-      >{{ $t('myEntry.photos') }}
+  <a-card v-if="rows.length > 0" :bordered="false">
+    <template #title>
+      {{ $t('myEntry.photos') }}
       <small v-if="editable" class="text-muted-foreground ml-2 font-normal">{{
         $t('myEntry.format')
-      }}</small></template
-    >
+      }}</small>
+    </template>
     <template #extra><slot name="extra"></slot></template>
     <div class="overflow-x-auto">
       <table class="w-full text-left">
@@ -82,9 +83,9 @@ function hint(category: string, key: string) {
               </div>
             </td>
             <td>
-              <a-tag :color="row.required ? 'red' : undefined">{{
-                entryLabel(row.required ? 'required' : 'optional')
-              }}</a-tag>
+              <a-tag :color="row.required ? 'red' : undefined">
+                {{ entryLabel(row.required ? 'required' : 'optional') }}
+              </a-tag>
             </td>
             <td v-if="editable">{{ entryLabel(row.category, 'Note') }}</td>
             <td :class="{ 'text-destructive': errors?.includes(row.category) }">
@@ -123,7 +124,7 @@ function hint(category: string, key: string) {
       </table>
     </div>
     <!-- 合件开关只影响身份证，其他证件交信息页。 -->
-    <a-checkbox
+    <ACheckbox
       v-if="
         editable &&
         data.allowed.includes('identity.photo') &&
@@ -132,8 +133,9 @@ function hint(category: string, key: string) {
       class="mt-4"
       :checked="data.both"
       @update:checked="(checked: boolean) => $emit('both', checked)"
-      >{{ $t('myEntry.both') }}</a-checkbox
     >
+      {{ $t('myEntry.both') }}
+    </ACheckbox>
   </a-card>
 </template>
 

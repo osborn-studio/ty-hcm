@@ -1,6 +1,8 @@
 // 只翻译业务名称，未知识别状态统一指向人工核对。
 import type { Decision, Item, View } from './decision';
+
 import { $t } from '@vben/locales';
+
 import { entryLabel, entryValue } from '#/views/app/my-entry/shared/labels';
 
 // 核验页独立词条，复用填写页的字段名。
@@ -8,7 +10,7 @@ export function label(
   key: string,
   values: Record<string, number | string> = {},
 ) {
-  return $t('personnel-verify.' + key, values);
+  return $t(`personnel-verify.${key}`, values);
 }
 
 // 只列核验单支持的项目。
@@ -47,12 +49,12 @@ function manual(key: string, view: Partial<View>) {
 export function comparison(row: Item, view: Partial<View>) {
   const key = row.item ?? '';
   const code = row.recognitionHint ?? '';
-  const skip = ['phone', 'registration', 'materials'].includes(key);
+  const skip = ['materials', 'phone', 'registration'].includes(key);
   const read = [
-    'MATCH',
-    'DIFFERENCE',
     'BLURRED',
+    'DIFFERENCE',
     'EXPIRED',
+    'MATCH',
     'UNNAMED',
   ].includes(code);
   const caption =

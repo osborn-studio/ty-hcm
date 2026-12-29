@@ -1,5 +1,6 @@
 // 核验仅在本次打开的单据和原件版本上受理。
 import { beforeEach, expect, it, vi } from 'vitest';
+
 import { useVerification } from '../workflow';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));

@@ -1,7 +1,8 @@
-// 本人查看材料和识别提示只取当次本人投影，不向员工返回识别原文。
-import type { PersonnelGroups } from '#/api';
 import type { PhotoSource } from '../personnel/shared/photo-viewer';
 import type { Entry } from './workflow';
+
+// 本人查看材料和识别提示只取当次本人投影，不向员工返回识别原文。
+import type { PersonnelGroups } from '#/api';
 
 import { displayTime } from './display';
 import { entryLabel } from './shared/labels';
@@ -77,7 +78,7 @@ export function materialSources(
       current,
     );
   }
-  return Object.keys(result).length ? result : undefined;
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 // 本人只看三种可读提示，不可用的连同标题一起隐藏。
@@ -92,7 +93,7 @@ export function readingHints(row?: Entry) {
     const name = words[text];
     if (name) hints[key] = entryLabel(name);
   }
-  if (!Object.keys(hints).length) return;
+  if (Object.keys(hints).length === 0) return;
   return { ...hints, ...photoHints(hints) };
 }
 
@@ -111,8 +112,8 @@ function photoHints(hints: Record<string, string>) {
   for (const [slot, fields] of Object.entries(keys)) {
     const rows = fields
       .filter((key) => hints[key])
-      .map((key) => entryLabel(key) + ' · ' + hints[key]);
-    if (rows.length) captions[slot] = rows.join(' / ');
+      .map((key) => `${entryLabel(key)} · ${hints[key]}`);
+    if (rows.length > 0) captions[slot] = rows.join(' / ');
   }
   return captions;
 }
@@ -132,6 +133,6 @@ export function outcome(row?: Entry) {
     'ACCEPT',
   ];
   const time = displayTime(row?.proxyAt);
-  const status = key && known.includes(key) ? entryLabel('answer' + key) : '';
+  const status = key && known.includes(key) ? entryLabel(`answer${key}`) : '';
   if (time || status) return { time, status };
 }

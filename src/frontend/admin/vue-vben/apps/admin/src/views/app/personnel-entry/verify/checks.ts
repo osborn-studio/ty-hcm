@@ -1,5 +1,6 @@
 // 提交前的检查只取授权摘要，不展示内部编号或拟发工号。
 import type { View } from './decision';
+
 import { label } from './display';
 
 type Names = Record<string, string>;
@@ -24,7 +25,7 @@ interface Match {
 // 身份不可信或无权时直接返回固定指引，不保留候选信息。
 export function duplicate(match: Match) {
   const word = notices[match.kind];
-  if (!['former', 'active', 'sameCompany'].includes(match.kind))
+  if (!['active', 'former', 'sameCompany'].includes(match.kind))
     return { word, details: [] };
   const details = [
     match.name,

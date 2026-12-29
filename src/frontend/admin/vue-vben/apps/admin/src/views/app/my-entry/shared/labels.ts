@@ -3,7 +3,7 @@ import { $t } from '@vben/locales';
 
 // 只在业务层翻译已知字段和材料类别。
 export function entryLabel(key: string, suffix = '') {
-  return $t('myEntry.' + key.replaceAll('.', '_') + suffix);
+  return $t(`myEntry.${key.replaceAll('.', '_')}${suffix}`);
 }
 
 // 证件类型按名称显示，号码和姓名保留原文本。

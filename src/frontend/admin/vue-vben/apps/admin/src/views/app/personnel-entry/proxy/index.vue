@@ -337,8 +337,9 @@ async function submit(finish: boolean) {
 
 // 只有保存成功才清理本地草稿。
 async function success() {
+  const outcome = finishing ? 'proxyDone' : 'saved';
   notification.success({
-    message: label(meeting ? 'witnessDone' : finishing ? 'proxyDone' : 'saved'),
+    message: label(meeting ? 'witnessDone' : outcome),
   });
   if (meeting) return emit('done');
   if (finishing) return emit('verify');
@@ -459,9 +460,9 @@ onMounted(() => {
               v-for="key in ['identity.expiry', 'bank.holder']"
               :key="key"
             >
-              <span v-if="data.hints?.[key]"
-                >{{ itemLabel(key) }} · {{ data.hints[key] }}</span
-              >
+              <span v-if="data.hints?.[key]">
+                {{ itemLabel(key) }} · {{ data.hints[key] }}
+              </span>
             </template>
           </template>
           <a-card

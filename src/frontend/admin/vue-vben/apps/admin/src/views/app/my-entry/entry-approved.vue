@@ -8,7 +8,11 @@ defineProps<{ rows: { key: string; value: string }[] }>(); // 未受影响的已
 </script>
 
 <template>
-  <a-card v-if="rows.length" :bordered="false" :title="$t('myEntry.unchanged')">
+  <a-card
+    v-if="rows.length > 0"
+    :bordered="false"
+    :title="$t('myEntry.unchanged')"
+  >
     <table class="tasks">
       <thead>
         <tr>

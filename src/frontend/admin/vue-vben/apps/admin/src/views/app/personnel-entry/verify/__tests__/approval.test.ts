@@ -1,5 +1,6 @@
 // 审批预览与受理只使用同一原单和批准的操作。
 import { beforeEach, expect, it, vi } from 'vitest';
+
 import { useEntryApproval } from '../approval';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
