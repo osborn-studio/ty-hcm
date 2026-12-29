@@ -124,6 +124,8 @@
   "grade": "Grade",
   "locked": "The period is locked. Request verification before making any changes.",
   "lockCheck": "Date lock check",
+  "lockPeriods": "Locked periods (inclusive)",
+  "cancelReason": "Reason for cancellation",
   "numberCheck": "Staff number check",
   "headcount": "Headcount",
   "reasonTitle": "Reason for change",
