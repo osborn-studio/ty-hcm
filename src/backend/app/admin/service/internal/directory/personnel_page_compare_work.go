@@ -56,6 +56,11 @@ func (c *comparison) loadFields() error {
 	if err != nil {
 		return err
 	}
+	if c.body.Pair != nil {
+		for _, w := range c.body.Pair.Scope {
+			companies = append(companies, w.Company)
+		}
+	}
 	c.fields, err = perstore.LoadFieldVersions(c.ctx, c.Tx.Client(), c.row.TenantID, companies)
 	if err != nil {
 		return err
@@ -72,11 +77,23 @@ func (c *comparison) loadFields() error {
 // allows 终审只按审批职责查看。
 func (c *comparison) allows(key string) bool { return c.base.Allows("approvalView", key, false) }
 
-// project 仅冻结的工作异动可展示前后岗位。
+// project 只投影当前步骤所需的对应单种。
 func (c *comparison) project() error {
-	if c.row.FormKey == "exit" && c.body.Term != nil {
+	switch {
+	case c.doc.Kind == "ENTRY":
+		return c.reviewChecks()
+	case c.doc.Kind == "ENTRY_DATE":
+		return c.dateComparison()
+	case c.doc.Kind == "RESOLUTION" && c.body.Pair != nil && c.body.Term != nil:
+		return c.pairDetails()
+	case c.row.FormKey == "exit" && c.body.Term != nil:
 		return c.exitDetails()
 	}
+	return c.workChange()
+}
+
+// workChange 仅冻结的工作异动可展示前后岗位。
+func (c *comparison) workChange() error {
 	if c.doc.Kind != "MOVE" || c.body.Term == nil {
 		return ErrForbidden
 	}

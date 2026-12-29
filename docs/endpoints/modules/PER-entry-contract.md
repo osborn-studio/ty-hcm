@@ -793,3 +793,5 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 - `posts` 按岗给出期间 `first/last`、原止日 `originalLast` 与拟止日 `proposedLast`。末日含当天，无限期省略。编制 `change` 为 ADD 新占、KEEP 沿用、RELEASE 释放或 NONE 不占。容量、实占、预留、可用数分别为 `capacity/used/held/available`，`shortage` 为整段缺额。已预占的本单不重复扣减。
 - `lockCheck` 为锁期结果，`numberCheck` 为调入号额结论。获准的 `payComparison` 提示另走 `ReadPersonnelMovePay`，原金额与新金额均按该口十进制文本和相应单位显示。此处不提供金额、照片地址或卡号。
 - 离职按 `before.lastDay` 与 `after.lastDay` 对照。首次离职只有拟截止，取消和撤销不提供拟截止。关联申请以 `originalCaseId` 指向原单，`restore` 表示更正拟恢复在职。`handovers` 按原顺序返回类别、状态、负责人和获准的自填事项及说明，`explanation` 单独按离职说明授权。`checks.recheck` 提示须经办补核，`cardCheck` 只给核验状态。
+- 入职改期的 `kind` 为 ENTRY_DATE，`before.date` 为当前指令的入职日，`after.date` 为拟入职日，`posts` 只列新增或退回的期间。入职审批核验的 `kind` 为 ENTRY，`cardCheck` 仅在本代核验有效时返回“已核验”，`checks.registration` 和 `checks.materials` 只给核验结果。查阅身份证明仍走原审批核验接口。
+- 合并的 `pair` 沿用双档清单，给出双方工作、保留工号和归属变化，`selected` 为 FROM、TO 或 RECORD_ONLY，`checks` 按方向显示已核验项。核对凭据仍由原双档核对接口签发。
