@@ -206,12 +206,18 @@ func (x *formal0037) cardItem27(t *testing.T, who *fixture, read, out object) ob
 // viewCard27 核对人取原照并登记展示，返回服务端查看键。
 func (x *formal0037) viewCard27(t *testing.T, item, read object) string {
 	t.Helper()
+	return fmt.Sprint(x.viewCardBody27(t, item, read)["viewKey"])
+}
+
+// viewCardBody27 返回登记展示的同一次取件结果，供补卡时核对新旧字段。
+func (x *formal0037) viewCardBody27(t *testing.T, item, read object) object {
+	t.Helper()
 	req := object{"personId": read["personId"], "reviewId": item["reviewId"], "generation": item["generation"]}
 	shot := x.checker.call(t, cardPath27+"photo", req, 200)
 	require.NotEmpty(t, shot["content"])
 	disp := object{"personId": read["personId"], "reviewId": item["reviewId"], "generation": item["generation"], "viewKey": shot["viewKey"]}
 	require.Equal(t, "VIEWED", x.checker.call(t, cardPath27+"display", disp, 200)["state"])
-	return fmt.Sprint(shot["viewKey"])
+	return shot
 }
 
 // cardConfirm27 组装核对确认请求，依据与代次取自已授待核列表。
