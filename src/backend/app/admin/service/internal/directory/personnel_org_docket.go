@@ -108,9 +108,9 @@ func (x docketRefs) lockCases(ctx context.Context) error {
 
 // lockRevisions 持有原单锁后一次性锁定所有被引用的修订。结构检查无须加载原文。
 func (x docketRefs) lockRevisions(ctx context.Context) error {
-	fields := []string{r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState}
+	fields := []string{r.FieldID, r.FieldTenantID, r.FieldBookID, r.FieldCaseID, r.FieldRevisionNo, r.FieldApprovalState, r.FieldFormKey, r.FieldSubmittedAt}
 	if x.policy != nil || x.withSides {
-		fields = append(fields, r.FieldFormKey, r.FieldPayload, r.FieldBusinessDate)
+		fields = append(fields, r.FieldPayload, r.FieldBusinessDate)
 	}
 	rows, err := x.tx.HcmRevision.Query().Where(r.TenantID(x.tenant), r.IDIn(x.revisions...)).Order(ent.Asc(r.FieldID)).ForShare().
 		Select(fields...).All(ctx)
