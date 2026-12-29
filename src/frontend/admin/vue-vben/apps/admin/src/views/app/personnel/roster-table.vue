@@ -32,6 +32,7 @@ import {
   entryTarget,
   latestList,
   progressKey,
+  rosterExpiry,
   screenValue,
   visibleActions,
 } from './roster-daily';
@@ -59,6 +60,7 @@ const exporter = ref<InstanceType<typeof ExportDrawer>>(); // 导出面板
 const form = ref<InstanceType<typeof PersonnelQuery>>(); // 查询区
 const router = useRouter();
 const session = dailySession();
+const expiry = rosterExpiry(clear); // 授权截止提醒
 const { roster } = usePersonnel(clear);
 const options = ref<Record<string, { value: string; label: string }[]>>({}); // 后端提供的获权筛选项
 const allowed = ref<string[]>([]); // 本次允许导出的字段
@@ -113,6 +115,8 @@ const schema: VbenFormSchema[] = [
 // 失权同步清空表格、弹层及查询内容。
 function clear() {
   session.clear();
+  expiry.stop();
+  exporter.value?.clear();
   void latest(async () => ({ items: [], total: 0 }));
   selected.value = undefined;
   query.value = {};
@@ -123,11 +127,14 @@ function clear() {
   filters.value = {};
   total.value = 0;
   void form.value?.api.resetForm();
-  void grid.grid.remove?.();
+  void grid.grid.reloadData?.([]);
   grid.setGridOptions({ columns: [] });
   failure.value = $t('personnel.denied');
 }
-onBeforeUnmount(() => session.clear());
+onBeforeUnmount(() => {
+  session.clear();
+  expiry.stop();
+});
 
 // 取实际获准列，表格与列设置使用相同配置。
 function width(field: string) {
@@ -210,6 +217,7 @@ function accept(
   total.value = result.total;
   actions.value = caps.flatMap((item) => (item.action ? [item.action] : []));
   grid.setGridOptions({ columns: columns(result.items) });
+  expiry.arm(caps);
   return result;
 }
 

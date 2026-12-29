@@ -96,7 +96,7 @@ function clear() {
   drawer.close();
 }
 onBeforeUnmount(() => toggle(false));
-defineExpose({ open: () => drawer.open() });
+defineExpose({ clear, open: () => drawer.open() });
 
 // 逐页复查期间关闭抽屉就停止读后续页。
 async function prepare() {

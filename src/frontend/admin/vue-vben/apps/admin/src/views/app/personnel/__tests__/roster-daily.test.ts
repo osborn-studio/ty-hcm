@@ -171,3 +171,25 @@ it('映射服务端日期和筛选，跨页锁定实际查询日', async () => {
     tab: 'ACTIVE',
   });
 });
+
+// 在账套切换之外，发放的授权自身到期也必须立即清空。
+it('首项授权到期清场，销毁后不再触发回调', async () => {
+  const { rosterExpiry } = await import('../roster-daily');
+  const { vi } = await import('vitest');
+  vi.useFakeTimers();
+  const clear = vi.fn();
+  const schedule = rosterExpiry(clear);
+  schedule.arm([
+    { until: new Date(Date.now() + 2000).toISOString() },
+    { until: new Date(Date.now() + 1000).toISOString() },
+  ]);
+  vi.advanceTimersByTime(999);
+  expect(clear).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(clear).toHaveBeenCalledOnce();
+  schedule.arm([{ until: new Date(Date.now() + 1000).toISOString() }]);
+  schedule.stop();
+  vi.advanceTimersByTime(1000);
+  expect(clear).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+});

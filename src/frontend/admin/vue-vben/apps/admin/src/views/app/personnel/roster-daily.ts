@@ -221,3 +221,24 @@ export function latestList<T>() {
     return result;
   };
 }
+
+// 按服务端下发的最早截止时刻清场，跨越浏览器计时上限时重新计时。
+export function rosterExpiry(clear: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => clearTimeout(timer);
+  // 长时间授权按最大安全延迟分段等待。
+  function wait(until: number) {
+    const left = until - Date.now();
+    if (left <= 0) return clear();
+    timer = setTimeout(() => wait(until), Math.min(left, 2_147_483_647));
+  }
+  // 每次读取都替换旧的授权截止时间。
+  function arm(rows: { until?: string }[]) {
+    stop();
+    const ends = rows
+      .map((item) => Date.parse(item.until ?? ''))
+      .filter(Number.isFinite);
+    if (ends.length) wait(Math.min(...ends));
+  }
+  return { arm, stop };
+}

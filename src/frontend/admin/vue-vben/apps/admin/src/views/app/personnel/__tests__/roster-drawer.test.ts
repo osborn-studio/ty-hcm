@@ -1,0 +1,91 @@
+// 挂载导出抽屉并使用实际请求号管理，网络不访问真实人员信息。
+import { createApp } from 'vue';
+
+import { expect, it, vi } from 'vitest';
+
+import ExportDrawer from '../export-drawer.vue';
+
+const service = vi.hoisted(() => ({
+  ListDaily: vi.fn(), // 同一快照预览
+  ExportDaily: vi.fn(), // 导出受理
+  PersonnelExportProgress: vi.fn(), // 按请求号查询
+}));
+const notice = vi.hoisted(() => vi.fn());
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../api/composables/personnel-command')),
+  ...(await import('../../../../api/composables/personnel')),
+  usePersonnel: () => ({ roster: service }),
+}));
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('ant-design-vue', () => ({
+  Modal: { error: notice, confirm: notice },
+  notification: { warning: notice, error: notice },
+}));
+vi.mock('../shared', () => ({ PersonnelState: { template: '<div/>' } }));
+// 用实际开合回调触发预览。
+vi.mock('@vben/common-ui', () => ({
+  useVbenDrawer: (options: { onOpenChange: (open: boolean) => void }) => [
+    { template: '<div><slot/><footer><slot name="footer"/></footer></div>' },
+    {
+      open: () => options.onOpenChange(true),
+      close: () => options.onOpenChange(false),
+    },
+  ],
+}));
+
+// 合成预览、提交超时与进度回查。
+function responses() {
+  service.ListDaily.mockResolvedValue({
+    snapshot: 's',
+    items: [{ fields: { name: '示例甲', staffNo: '0008' } }],
+    total: 1,
+  });
+  service.ExportDaily.mockRejectedValueOnce(new Error('无响应'));
+  service.PersonnelExportProgress.mockResolvedValueOnce({
+    state: 'FAILED',
+    requestId: 'r',
+  });
+}
+
+// 只展示允许导出的列。
+function mount() {
+  const query = { tab: 'ACTIVE', size: 20, page: 1, snapshot: 's' };
+  const app = createApp(ExportDrawer, {
+    query,
+    allowed: ['name', 'bank.number'],
+    total: 1,
+    download: false,
+    conditions: '',
+  });
+  app.config.globalProperties.$t = (key: string) => key;
+  app.component('a-button', { template: '<button><slot/></button>' });
+  app.component('a-space', { template: '<div><slot/></div>' });
+  app.component('a-tag', { template: '<span><slot/></span>' });
+  const host = document.createElement('div');
+  const view = app.mount(host) as unknown as { open: () => void };
+  view.open();
+  return { app, host };
+}
+
+// 请求结果未知时不再提交，回查必须使用原号。
+it('导出超时后再次点击只查原申请，预览不含姓名和未授权列', async () => {
+  responses();
+  const { app, host } = mount();
+  await vi.waitFor(() => expect(host.textContent).toContain('0008'));
+  expect(host.textContent).not.toContain('示例甲');
+  expect(host.querySelectorAll('input')).toHaveLength(1);
+  const button = 'footer button:last-child';
+  const action = host.querySelector<HTMLButtonElement>(button);
+  action?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelRoster.check'),
+  );
+  action?.click();
+  await vi.waitFor(() =>
+    expect(service.PersonnelExportProgress).toHaveBeenCalledOnce(),
+  );
+  expect(service.ExportDaily).toHaveBeenCalledOnce();
+  const { requestId } = service.ExportDaily.mock.calls[0]?.[0];
+  expect(service.PersonnelExportProgress).toHaveBeenCalledWith({ requestId });
+  app.unmount();
+});
