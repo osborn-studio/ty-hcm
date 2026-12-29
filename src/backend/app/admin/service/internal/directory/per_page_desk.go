@@ -94,7 +94,7 @@ func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api
 // deskColumns 显示进度和解释，不改变旧动作标识。
 func (p *pageTicket) deskColumns() {
 	i, r := p.item, p.row
-	i.Kind, i.RevisionId = p.doc.Kind, r.RevisionId
+	p.deskType()
 	i.EmployeeName, i.StaffNo = r.EmployeeName, r.StaffNo
 	i.StoreName, i.PositionName = r.StoreName, r.PositionName
 	if !p.home {
@@ -112,6 +112,16 @@ func (p *pageTicket) deskColumns() {
 		p.deskOpinion()
 	}
 	p.blockedReason()
+}
+
+// deskType 各页签以同一版原单为准，历史代理任务也保留具体办理方向。
+func (p *pageTicket) deskType() {
+	i, r := p.item, p.row
+	i.Kind, i.RevisionId = p.doc.Kind, r.RevisionId
+	// 保留原单路由，关联操作按本次送审目的给出独立类型。
+	if kind := p.t.deskDocument(); kind != "" {
+		i.DocumentKind = proto.String(kind)
+	}
 }
 
 // deskTimes 时间取本次修订提交或创建时刻，处理结果按当前绑定的实际决定。
