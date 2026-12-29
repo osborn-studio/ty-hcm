@@ -1,10 +1,10 @@
 # 员工与任职 · HTTP 接口与字段
 
-[135 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
+[146 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [页面菜单、列表与审批对照](#pages) · [读取扩展](#reads) · [办理时序与交付边界](PER-api-and-sequence.md)
 
 适用后端 `49391ec2`，同版 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地读取。独立选账服务只使用合成资料，真实写入关闭。下列分场景说明保留[第 4～6 批联合验收](../../../plans/756044/handover/0075-0077-acceptance.md)的 77 个人员操作和查用户、登录、组织发布 3 个平台操作。逐口表只统计人员操作。
 
-[开户、激活与会话](#flow-1) · [本人填写、资料更正和换卡](#flow-2) · [同名核实与档案合拆](#flow-3) · [缺档返聘与原号核准](#flow-4) · [代录、异议与审批核验](#flow-5) · [到岗、改期与重开](#flow-6) · [逐日交接与人工核对](#flow-7) · [关联读取与旧模式对照](#flow-8) · [错误处理](#errors) · [字段表](#messages)
+[开户、激活与会话](#flow-1) · [本人填写、资料更正和换卡](#flow-2) · [同名核实与档案合拆](#flow-3) · [缺档返聘与原号核准](#flow-4) · [代录、异议与审批核验](#flow-5) · [到岗、改期与重开](#flow-6) · [逐日交接与人工核对](#flow-7) · [关联读取与旧模式对照](#flow-8) · [入职草稿、选岗与用工安排](#flow-9) · [错误处理](#errors) · [页面菜单、列表与审批对照](#pages) · [读取扩展](#reads) · [逐口实测](#http-0070) · [字段表](#messages)
 
 ## 传输与版本
 
@@ -21,7 +21,7 @@
 
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
 | --- | --- | --- | --- |
-| `POST /admin/v1/enterprise-personnel/drafts/issue` | [PersonnelIssueRequest](#msg-personnelissuerequest) | [PersonnelIssueReply](#msg-personnelissuereply) | 直接发起或使用存量稿。发单与开户同事务，初始状态为 FILL |
+| `POST /admin/v1/enterprise-personnel/drafts/issue` | [PersonnelIssueRequest](#msg-personnelissuerequest) | [PersonnelIssueReply](#msg-personnelissuereply) | 直接发起，或带待发起草稿回读的 `target`。发单与开户同事务，初始状态为 FILL |
 | `GET /admin/v1/users` | `page uint32`、`pageSize uint32`、`keyword`、`status`、`orgUnitId uint32`、`all boolean` | [DirectoryList](#msg-directorylist) | 用户管理按 keyword 查登录名，仅此行用 GET 查询参数 |
 | `POST /admin/v1/enterprise-personnel-activation/issue` | [ActivationIssueRequest](#msg-activationissuerequest) | [ActivationIssueReply](#msg-activationissuereply) | 用户管理写权。首次成功才返回 token，重发使旧票失效 |
 | `POST /admin/v1/personnel-activation/consume` | [ActivationConsumeRequest](#msg-activationconsumerequest) | [ActivationConsumeReply](#msg-activationconsumereply) | 免会话，只传单次凭据、票号、原密码协议密文和请求号。旧票被拒 |
@@ -169,6 +169,33 @@
 | `POST /admin/v1/enterprise-personnel/match` | [PersonnelMatchRequest](#msg-personnelmatchrequest) | [PersonnelMatchReply](#msg-personnelmatchreply) | 旧模式按来源匹配。新模式有权调用也返回 409 |
 | `POST /admin/v1/enterprise-personnel/pending` | [PersonnelMatchRequest](#msg-personnelmatchrequest) | [PersonnelMatchReply](#msg-personnelmatchreply) | 旧模式回查待核状态。新模式改用同名任务 |
 
+<a id="flow-9"></a>
+
+## 入职草稿、选岗与用工安排
+
+发起入职不要求预先备好登记号：登记号由系统在新建草稿或直接发单时分配。以下均为选账后的 POST，路径前加 `/admin/v1/enterprise-personnel/`。编号和版本传十进制文本，既有目录键及外部登记键保留原值。日期按 YYYY-MM-DD，金额用十进制文本。
+
+| 操作 | 请求 | 200 响应 | 调用条件和结果 |
+| --- | --- | --- | --- |
+| `POST /admin/v1/enterprise-personnel/drafts/login` | [EntryLoginQuery](#msg-entryloginquery) | [EntryLoginResult](#msg-entryloginresult) | 登录名预查，需该门店入职办理权，每个服务实例每账号每分钟 30 次。`state` 为 NONE、EXISTING、DISABLED 或 TAKEN |
+| `POST /admin/v1/enterprise-personnel/drafts/posts` | [EntryPostQuery](#msg-entrypostquery) | [EntryPostPage](#msg-entrypostpage) | 选岗资料，入职和异动共用。默认第 1 页 20 条，最多 100 条 |
+| `POST /admin/v1/enterprise-personnel/drafts/entry/create` | [EntryPageDraftRequest](#msg-entrypagedraftrequest) | [EntryPageDraftReply](#msg-entrypagedraftreply) | 新建待发起入职草稿，最少传 `content.terms.company` 和 `content.terms.store` |
+| `POST /admin/v1/enterprise-personnel/drafts/entry/save` | [EntryPageDraftRequest](#msg-entrypagedraftrequest) | [EntryPageDraftReply](#msg-entrypagedraftreply) | 同公司同店整稿替换，版本推进。旧版写入返回 409，`message` 提示重新核对，并附最新授权正文和定位 |
+| `POST /admin/v1/enterprise-personnel/drafts/entry/read` | [EntryPageDraftRequest](#msg-entrypagedraftrequest) | [EntryPageDraftReply](#msg-entrypagedraftreply) | 只传 `target`，可用旧版本读取最新稿 |
+| `POST /admin/v1/enterprise-personnel/drafts/arrange` | [EntryArrangementChange](#msg-entryarrangementchange) | [EntryArrangementResult](#msg-entryarrangementresult) | 修改已发起单据的用工安排，仅 FILL、VERIFY、RETURNED 可改 |
+| `POST /admin/v1/enterprise-personnel/drafts/revision/save` | [PageRevisionRequest](#msg-pagerevisionrequest) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 保存退回或撤回后的异动、离职新修订，状态 DRAFT |
+| `POST /admin/v1/enterprise-personnel/drafts/revision/void` | [PageRevisionRequest](#msg-pagerevisionrequest) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 丢弃未提交的当前修订，状态 VOID |
+
+**登录名预查和选岗**。`drafts/login` 唯一字段 `state`：NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用，缺少核实依据按占用提示，不显示他人资料。`drafts/posts` 返回 `page, pageSize, total, items, groups`。岗位项含 position、store、department、worksite 与对应的 Name，limit/used/held/free、canExempt，上级岗位人员键 suggested、唯一建议 supervisor 和多名须选的 chooseSupervisor，以及授权手选的 candidates。groups 含 group、name、unit、currency 和异动工资政策键 policyKey，不含金额。无权字段省略，余额仅供参考，提交时重算。
+
+**存草稿和发起**。草稿由当前经办人在有入职办理权的门店操作，正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。`content` 可传 `login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`，与正式发单字段同义，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号及 `revisionId`、`revisionNo`、`expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。正式发单把 `target` 原样放入[发单](#flow-1)的 `draft`，带原 `registration`，按完整安排、账号、确认和新请求号提交；开户后进入 FILL，失败仍可修改原稿。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。删除草稿沿用 `drafts/void`，见[存量批次、草稿与回查](#ops-13)，删除后资料按原单作废计期，已发起的只能取消。待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单，待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
+
+**修改用工安排**。`drafts/arrange` 的 `target` 为原单、当前修订、办理版本和填写代，`terms` 同发单的完整安排，原经办与接手人以当前指派为准，修改时重核两个门店和资料权限。仅同公司内可改，跨公司返回 409 `PER_ENTRY_COMPANY_CHANGE`，提示“换公司请取消本单后重新发起”。选错公司须取消原单，按新公司重新发起，员工重新填写资料。员工可见内容有变时，已提交的转 SUPPLEMENT，本人重读 `my-entry/read`，按 `confirm.arrangement` 的十进制版本在 `my-entry/declare` 重新确认。代录时经办通过核验读取的 `checked.arrangement` 提交 `proxy/save` 重新签送，由本人再次确认。变更日期只重核证件有效期。待补交、在审或已批返回 409，旧核验和旧安排保留历史。
+
+**退回后改稿**。`drafts/revision/save` 的目标字段 `caseId`、`revisionId`、`revisionNo`、`expectedVersion` 都是十进制文本，最后一项取当前修订回执的 `version`。只处理当前经办有权提交的正式异动和离职申请：另选一个完整建单请求放入 `move`、`assignment`、`assignmentEnd`、`relation` 或 `exit`，内层带新 `requestId`，内层 `expectedVersion` 是工作版本，内层日期按 YYYY-MM-DD，工资为十进制文本。返回原单号、修订号、代次、新版本和 DRAFT。退回或撤回后，取自动生成的新修订改稿。保存后按原[审批](#flow-5)的 `approvals/preview`、`approvals/change` 提交 SUBMIT，使用新版本和新的提交请求号，从第一步开始。不能换工作、原门店或异动类型，原单的账号、参与人和权限由服务端核对。`drafts/revision/void` 只带目标字段、`requestId` 和 `confirm=true`，不带建单内容，仅丢弃未提交的当前稿，保留旧修订、审批意见和办理记录。
+
+格式不符 400 `PER_INVALID`，越权 403 `PER_FORBIDDEN`，不可见 404 `PER_NOT_FOUND`，状态变化、版本过期或同号异义 409 `PER_CONFLICT`，请重新核对当前单据。限流 429 `PER_BUSY`，请稍后再试。
+
 <a id="errors"></a>
 
 ## 错误处理
@@ -184,6 +211,7 @@
 | 404 `PER_NOT_FOUND` | 未找到可访问记录 | 回到获准列表，不能据此推断对象存在 |
 | 409 `PER_CONFLICT` | 状态已变化，请重新核对 | 刷新依据、原件或单据版本。发单冲突仅按权限提示原单。档案合拆和已离职更正遇在办单时，按原账套工作台权限提示单号、日期和先核对原单。看不到原单时只提示“请联系有权限的 HR 办理” |
 | 409 `PER_LOGIN_CONFLICT` | 登录名重复或账号状态已变化，请更换登录名后重试 | 先核实登记与原账号归属 |
+| 409 `PER_ENTRY_COMPANY_CHANGE` | 换公司请取消本单后重新发起 | 已发起的入职单只在同公司内修改用工安排。选错公司先取消原单，再按新公司重新发起 |
 | 409 `PER_LEGACY_DISABLED` | 旧入口已停用，请使用新流程。已受理请求可按原请求号回查。 | 改用发单和派发的核实任务 |
 | 413 `PER_FILE_TOO_LARGE` | 可能只有原因码 | 检查文件和分块上限 |
 | 429 `PER_BUSY` | 请求较多，请稍后重试 | 若有 Retry-After 则按指示等待 |
@@ -191,15 +219,15 @@
 
 <a id="http-0070"></a>
 
-## 135 个操作与实测请求
+## 146 个操作与实测请求
 
-[本人入口与账号](#ops-1) · [发单、归属与原号](#ops-2) · [核验与代录](#ops-3) · [到岗与改期](#ops-4) · [逐日交接](#ops-5) · [共用资料和换卡](#ops-6) · [档案合拆](#ops-7) · [异动与离职](#ops-8) · [审批与待办](#ops-9) · [名册、工作和文件](#ops-10) · [办理人与字段矩阵](#ops-11) · [新员工导入与名单启用](#ops-12) · [存量批次、草稿与回查](#ops-13) · [切换后停用的 17 个操作](#ops-14)
+[本人入口与账号](#ops-1) · [发单、归属与原号](#ops-2) · [核验与代录](#ops-3) · [到岗与改期](#ops-4) · [逐日交接](#ops-5) · [共用资料和换卡](#ops-6) · [档案合拆](#ops-7) · [异动与离职](#ops-8) · [审批动作与规则](#ops-9) · [名册、工作和文件](#ops-10) · [办理人与字段矩阵](#ops-11) · [新员工导入与名单启用](#ops-12) · [存量批次、草稿与回查](#ops-13) · [切换后停用的 17 个操作](#ops-14) · [单据列表、工作台与审批对照](#ops-15) · [入职草稿、选岗与用工安排](#ops-16)
 
 每行可按生成客户端的方法名检索。点消息名查看请求和成功响应的全部字段。办理条件还须满足当前企业、账套、对象、字段、期限和流程步骤。除明确列出的掩码外，不给其他命令追加 `mask` 或 `updateMask`。
 
 **示例用于复验权限边界。** 使用已绑定、已选账、只有普通业务权限的合成成员。文件片段、编号、证明和快照为占位样本，不能用于成功提交。最后一列是这一身份的结果，撤销临时名册权后以原会话连送两次得到相同状态与原因。成功办理按上方流程和[主契约](PER-api-and-sequence.md)使用服务返回的真值。
 
-未登录的 133 个会话操作均为 401 `SESSION_INVALID`。公开设密以空请求验 400。损坏的 POST 正文为 400 `CODEC`。普通样本得到 87 个 403、25 个 404、16 个 409、5 个 200 空集合和 1 个 400。409 表示该样本前置不成立，不能据此判定有无操作权。具体恢复见[错误处理](#errors)。
+0070 批次未登录的 133 个会话操作均为 401 `SESSION_INVALID`。公开设密以空请求验 400。损坏的 POST 正文为 400 `CODEC`。普通样本得到 87 个 403、25 个 404、16 个 409、5 个 200 空集合和 1 个 400。其后补入的 12 口不在该批次，实测列写各组所列测试已断言的拒绝结果。409 表示该样本前置不成立，不能据此判定有无操作权。具体恢复见[错误处理](#errors)。
 
 复验用 [0070 运行脚本](../../../plans/756044/handover/per-0070-http.sh) 和 [0070 分组结果](../../../plans/756044/tasks/0070-756044-task.md)。以下按组列出相关用例。名称仅用于查找证据，各业务用例的运行批次以任务卡为准。
 
@@ -352,18 +380,13 @@ TestPER0044FormalRegularize、TestPER0045FormalEnd、TestPER0046FormalFullTime�
 
 <a id="ops-9"></a>
 
-### 审批与待办
+### 审批动作与规则
 
-TestPER0063FormalDesk、TestPER0054Replay。
+TestPER0054Replay。
 
 | 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
 | --- | --- | --- | --- | --- | --- |
-| `ListPersonnelEntries` | `/admin/v1/enterprise-personnel/entries/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的入职办理范围 | `{}` | 200 空集合 |
-| `ListPersonnelMoves` | `/admin/v1/enterprise-personnel/moves/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的异动办理范围 | `{}` | 200 空集合 |
-| `ListPersonnelExits` | `/admin/v1/enterprise-personnel/exits/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的离职办理范围 | `{}` | 200 空集合 |
-| `PersonnelApprovalDesk` | `/admin/v1/enterprise-personnel/approvals/desk` POST | [DeskQuery](#msg-deskquery) → [WorkDesk](#msg-workdesk) | 本人可见的待办、发起或已办 | `{}` | 200 空集合 |
 | `PersonnelRules` | `/admin/v1/enterprise-personnel/approvals/rules` POST | [Empty](#msg-empty) → [WorkRules](#msg-workrules) | 规则管理权限 | `{}` | 403 `PER_FORBIDDEN` |
-| `ReadPersonnelPageCompare` | `/admin/v1/enterprise-personnel/approvals/compare` POST | [PersonnelCompareQuery](#msg-personnelcomparequery) → [PersonnelCompareReply](#msg-personnelcomparereply) | 本单当前待办人，按接收或终审步骤重验 | `{"caseId":"1","revisionNo":"1","expectedVersion":"2"}` | 200，非当前待办人 403 `PER_FORBIDDEN` |
 | `PreviewPersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/preview` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 该单当前步骤及动作，按版本预览 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1"}` | 404 `PER_NOT_FOUND` |
 | `ChangePersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/change` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 同一动作复核版本和证明，执行另验权 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1","requestId":"r","proof":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}` | 404 `PER_NOT_FOUND` |
 
@@ -469,6 +492,100 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | `CreatePersonnelTransfer` | `/admin/v1/enterprise-personnel/transfers/create` POST | [PersonnelTransferRequest](#msg-personneltransferrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 原业务动作权限，停用 | `{"objectId":"a","sourceKey":"row-a","sourceVersion":"1","effectiveOn":"2026-01-01","requestId":"r"}` | 403 `PER_FORBIDDEN` |
 | `PublishPersonnelTransferRule` | `/admin/v1/enterprise-personnel/transfers/publish` POST | [PersonnelRuleRequest](#msg-personnelrulerequest) → [FixedRule](#msg-fixedrule) | 旧规则管理权，停用 | `{}` | 403 `PER_FORBIDDEN` |
 
+<a id="ops-15"></a>
+
+### 单据列表、工作台与审批对照
+
+TestPERPage0001Entry、Move、Exit、Desk、TestPER0063FormalDesk、TestPERPage0003CompareReceive、ComparePart。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `ListPersonnelEntries` | `/admin/v1/enterprise-personnel/entries/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的入职办理范围 | `{}` | 200 空集合 |
+| `ListPersonnelMoves` | `/admin/v1/enterprise-personnel/moves/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的异动办理范围 | `{}` | 200 空集合 |
+| `ListPersonnelExits` | `/admin/v1/enterprise-personnel/exits/list` POST | [PersonnelPageQuery](#msg-personnelpagequery) → [PersonnelPageReply](#msg-personnelpagereply) | 当前账套的离职办理范围 | `{}` | 200 空集合 |
+| `PersonnelApprovalDesk` | `/admin/v1/enterprise-personnel/approvals/desk` POST | [DeskQuery](#msg-deskquery) → [WorkDesk](#msg-workdesk) | 本人可见的待办、发起或已办 | `{}` | 200 空集合 |
+| `ReadPersonnelPageCompare` | `/admin/v1/enterprise-personnel/approvals/compare` POST | [PersonnelCompareQuery](#msg-personnelcomparequery) → [PersonnelCompareReply](#msg-personnelcomparereply) | 本单当前待办人，按接收或终审步骤重验 | `{"caseId":"1","revisionNo":"1","expectedVersion":"2"}` | 200，非当前待办人 403 `PER_FORBIDDEN` |
+
+<a id="ops-16"></a>
+
+### 入职草稿、选岗与用工安排
+
+TestPERPage0002Login、Posts、Arrange、Frozen、DraftSave、DraftFields、DraftVoid、DraftMove、DraftDeleteMove。
+
+| 方法 | 路径与动词 | 请求 → 成功响应 | 办理条件与掩码 | 合成请求 | 实测 |
+| --- | --- | --- | --- | --- | --- |
+| `CheckEntryLogin` | `/admin/v1/enterprise-personnel/drafts/login` POST | [EntryLoginQuery](#msg-entryloginquery) → [EntryLoginResult](#msg-entryloginresult) | 该门店入职办理权，可用已核登记号区分已有和停用 | `{"login":"applicant","store":"4001"}` | 403 `PER_FORBIDDEN`，无权门店 |
+| `ListEntryPosts` | `/admin/v1/enterprise-personnel/drafts/posts` POST | [EntryPostQuery](#msg-entrypostquery) → [EntryPostPage](#msg-entrypostpage) | 该门店入职或异动办理权，按任职日 | `{"company":"co1","day":"2026-01-01","employment":"FULL_TIME","page":1,"pageSize":20,"store":"4001"}` | 403 `PER_FORBIDDEN`，跨门店 |
+| `CreateEntryPageDraft` | `/admin/v1/enterprise-personnel/drafts/entry/create` POST | [EntryPageDraftRequest](#msg-entrypagedraftrequest) → [EntryPageDraftReply](#msg-entrypagedraftreply) | 该门店入职办理权，只传获权字段 | `{"content":{"terms":{"company":"co1","store":"4001"}},"requestId":"draft-1"}` | 403 `PER_FORBIDDEN`，跨店 |
+| `SaveEntryPageDraft` | `/admin/v1/enterprise-personnel/drafts/entry/save` POST | [EntryPageDraftRequest](#msg-entrypagedraftrequest) → [EntryPageDraftReply](#msg-entrypagedraftreply) | 原经办，整稿替换并带当前版本 | `{"content":{"terms":{"company":"co1","store":"4001"}},"requestId":"draft-1","target":{"expectedVersion":"1","objectId":"a","revisionId":"1","revisionNo":"1","sourceKey":"row-a","sourceVersion":"1"}}` | 403 `PER_FORBIDDEN`，含无权字段 |
+| `ReadEntryPageDraft` | `/admin/v1/enterprise-personnel/drafts/entry/read` POST | [EntryPageDraftRequest](#msg-entrypagedraftrequest) → [EntryPageDraftReply](#msg-entrypagedraftreply) | 原经办，只传 target | `{"target":{"expectedVersion":"1","objectId":"a","revisionId":"1","revisionNo":"1","sourceKey":"row-a","sourceVersion":"1"}}` | 409 `PER_CONFLICT`，草稿已删除 |
+| `ChangeEntryArrangement` | `/admin/v1/enterprise-personnel/drafts/arrange` POST | [EntryArrangementChange](#msg-entryarrangementchange) → [EntryArrangementResult](#msg-entryarrangementresult) | 原经办或接手人，仅 FILL、VERIFY、RETURNED 且同公司 | `{"requestId":"arrange-1","target":{"caseId":"999999","fillEpoch":"1","revisionId":"1","version":"1"},"terms":{"amount":"6300","company":"co1","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","position":"post1","seat":"COUNT","start":"2026-01-01","store":"4001"}}` | 409 `PER_CONFLICT`，审批中、待到岗或已入职 |
+| `SavePersonnelPageRevision` | `/admin/v1/enterprise-personnel/drafts/revision/save` POST | [PageRevisionRequest](#msg-pagerevisionrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 当前经办，五个建单对象选一个，内层带新请求号 | `{"caseId":"999999","expectedVersion":"1","move":{"effectiveOn":"2026-01-01","employmentNo":"E999999","expectedVersion":"1","kind":"PROBATION","objectId":"a","reason":"合成变动","requestId":"work-test"},"revisionId":"1","revisionNo":"1"}` | 409 `PER_CONFLICT`，审批中 |
+| `VoidPersonnelPageRevision` | `/admin/v1/enterprise-personnel/drafts/revision/void` POST | [PageRevisionRequest](#msg-pagerevisionrequest) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 当前经办，目标字段加 requestId 和 confirm=true | `{"caseId":"999999","confirm":true,"expectedVersion":"1","requestId":"work-test","revisionId":"1","revisionNo":"1"}` | 404 `PER_NOT_FOUND`，非本单经办 |
+
+<a id="pages"></a>
+
+## 页面菜单、列表与审批对照
+
+办理时序见[单据列表、工作台与审批对照](PER-api-and-sequence.md#pages)。
+
+### 页面菜单
+
+`GET /admin/v1/routes` 仅在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回页面分组。无头、版本 1、版本 2 及重复头保留原约定。普通会话按当前账套有效资格显示工作台三页、员工关系（花名册、员工入职、员工异动、员工离职）及角色管理下的资料权限，员工详情由花名册内打开。本人有在办或可查状态的入职单时追加我的入职，专用会话仅返回该页。失效会话须重新登录（401 `SESSION_INVALID`）。菜单不授予办理权。
+
+### 三类单据列表
+
+POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
+
+`tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 `PER_CONFLICT`“名单已更新，请回到第一页”时清空旧快照重查。400 `PER_INVALID` 请检查筛选和页码，401 `SESSION_INVALID` 请重新登录，403 `PER_FORBIDDEN` 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
+
+待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
+
+### 工作台
+
+工作台沿用 POST `/admin/v1/enterprise-personnel/approvals/desk`，`tab` 取 pending、mine、handled 或 blocked。可用完整姓名或工号 `keyword`、中文事项 `matter`、门店编号 `storeId`、提交日期 `from` 与 `to` 过滤。已办理按处理日期查询。提交、处理和受阻时间使用 RFC3339，卡住时长按 `blockedSince` 计算。新字段只随当前授权和业务阶段返回。翻页沿用名单版本及上述错误提示。
+
+### 审批页变动对照
+
+在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
+
+- `kind` 为冻结申请类型，`before` 和 `after` 显示变动前后安排，名称缺失显示“名称未设置”。`reason` 为获权申请原因，`records` 按办理顺序给出动作、时间和办理人，关联申请只归集本单对应的事件。
+- `posts` 按岗给出期间 `first/last`、原止日 `originalLast` 与拟止日 `proposedLast`。末日含当天，无限期省略。编制 `change` 为 ADD 新占、KEEP 沿用、RELEASE 释放或 NONE 不占。容量、实占、预留、可用数分别为 `capacity/used/held/available`，`shortage` 为整段缺额。已预占的本单不重复扣减，同岗换组只列 KEEP。没有核准容量的历史岗退占只列影响，未完成补核的更正显示 RECHECK。
+- `lockCheck` 为锁期结果，`numberCheck` 为调入号额结论。获准的 `payComparison` 提示另走 `ReadPersonnelMovePay`，原金额与新金额均按该口十进制文本和相应单位显示。此处不提供金额、照片地址或卡号。
+- 离职按 `before.lastDay` 与 `after.lastDay` 对照。首次离职只有拟截止，取消和撤销不提供拟截止。关联申请以 `originalCaseId` 指向原单，`restore` 表示更正拟恢复在职。`handovers` 按原顺序返回类别、状态、负责人和获准的自填事项及说明，`explanation` 单独按离职说明授权。`checks.recheck` 提示须经办补核，`cardCheck` 仅在本次核验有效且有权时给出“已核验”。离职改期按原、拟两个截止日取受影响的兼职和支援，各岗截止均不晚于其自然止日。
+- 入职改期的 `kind` 为 ENTRY_DATE，`before.date` 为当前指令的入职日，`after.date` 为拟入职日，`posts` 只列新增或退回的期间。入职审批核验的 `kind` 为 ENTRY，`cardCheck` 仅在本代核验有效时返回“已核验”，`checks.registration` 和 `checks.materials` 只给核验结果。查阅身份证明仍走原审批核验接口。
+- 合并的 `pair` 沿用双档清单，给出双方工作、保留工号和归属变化，`selected` 为 FROM、TO 或 RECORD_ONLY，`checks` 按方向显示已核验项。核对凭据仍由原双档核对接口签发。
+
+<a id="reads"></a>
+
+## 读取扩展
+
+以下接口沿用原路径、请求和错误，只增加返回字段。字段按当前授权返回，无权时省略，不提示隐藏条数。逐口实测见[名册、工作和文件](#ops-10)、[核验与代录](#ops-3)和[本人入口与账号](#ops-1)。
+
+### 日名册与名称
+
+`POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用原请求、编号和错误。DailyRosterLine 的 `names` 只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
+
+授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。
+
+### 员工详情
+
+`POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行返回 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
+
+salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，包括 regularize、promote、relation_change、pay_change、transfer、secondment、exit，执行时重验。资料无权时省略，当前页无权返回 403 `PER_FORBIDDEN`，快照已变返回 409 `PER_CONFLICT`，请刷新名册后重试。
+
+### 入职单详情
+
+`POST /admin/v1/my-entry/read` 沿用十进制文本 caseId 和本人登录。offer.names 按入职日返回获权公司、门店、部门、岗位、地点、上级及用工类型的名称。mode 区分 SELF 和 PROXY，handler 为经办人，records 按时间升序只列本人公开的 at（RFC3339）和 action。本人不返回工资组、编制、同名核对和审批意见。已取消时仍只返回原有状态提示。非本人单据按既有规则返回 404 `PER_NOT_FOUND`。
+
+`POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403 `PER_FORBIDDEN`。
+
+经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。
+
+### 入职核验识别读数
+
+`POST /admin/v1/enterprise-personnel-verify/read` 沿用十进制文本 caseId。仅 purpose 为 VERIFY、仍在当次核验且具有原件和字段权限的当前经办 HR 可收到 recognizedValues，键与 items.item 相同。填写内容仍在 values，机器提示仍在 recognitionHint，未取得读数时 recognitionMessage 提示“请人工核对”。每次读取在同一事务批量登记 view_log，核验人或版本已失效时拒绝读取。普通状态、代录、见证和审批均不返回 recognizedValues，目的越权返回 403 `PER_FORBIDDEN`。
+
 <a id="messages"></a>
 
 ## 字段表
@@ -517,9 +634,6 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]` |
 | <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
-| <a id="msg-personnelpagequery"></a>`PersonnelPageQuery` | `page int32`、`pageSize int32`、`tab`、`snapshot`、`keyword`、`storeId`、`from`、`to`、`companyKey`、`waiting`、`moveType` |
-| <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32` |
-| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionId`、`revisionNo`、`version`、`generation`、`executionVersion`、`docketId`、`docketVersion`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`。按授权和单据类型追加 `employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`draftTarget PersonnelDraftRequest` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`matter`、`storeId`、`from`、`to` |
 | <a id="msg-directoryitem"></a>`DirectoryItem` | `id uint32`、`name`、`code`、`type`、`status`、`description`、`parentId uint32`、`leaderId uint32`、`orgUnitId uint32`、`sortOrder uint32`、`headcount uint32`、`path`、`leaderName`、`orgUnitName`、`version`、`isLegalEntity boolean`、`registrationNumber`、`taxId`、`address`、`phone`、`email`、`username`、`realname`、`password`、`orgUnitIds uint32[]`、`positionIds uint32[]`、`roleIds uint32[]`、`permissionIds uint32[]`、`memberIds uint32[]`、`protected boolean`、`primaryPositionId uint32` |
 | <a id="msg-directorylist"></a>`DirectoryList` | `items DirectoryItem[]`、`total`、`rootCount` |
@@ -530,14 +644,26 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | 消息 | 字段 |
 | --- | --- |
 | <a id="msg-empty"></a>`Empty` | 空消息 |
+| <a id="msg-entryarrangementchange"></a>`EntryArrangementChange` | `target EntryVerifyTarget`、`terms PersonnelIssueTerms`、`requestId` |
+| <a id="msg-entryarrangementresult"></a>`EntryArrangementResult` | `target EntryVerifyTarget`、`stage` |
 | <a id="msg-entrydisputeresolverequest"></a>`EntryDisputeResolveRequest` | `target EntryVerifyTarget`、`requestId`、`reason`、`wrong boolean` |
 | <a id="msg-entryitemverifyrequest"></a>`EntryItemVerifyRequest` | `target EntryVerifyTarget`、`requestId`、`item`、`generation int32`、`pass boolean`、`verified boolean`、`readKey`、`explanation`、`otherOwner boolean`、`ownerConfirmed boolean`、`expired boolean` |
+| <a id="msg-entryloginquery"></a>`EntryLoginQuery` | `store`、`login`、`registration` |
+| <a id="msg-entryloginresult"></a>`EntryLoginResult` | `state` |
 | <a id="msg-entrymaterialbody"></a>`EntryMaterialBody` | `content bytes`、`mediaType`、`extension`、`readKey` |
 | <a id="msg-entrymaterialviewack"></a>`EntryMaterialViewAck` | `caseId`、`assetId`、`edition`、`readKey` |
 | <a id="msg-entrymaterialviewrequest"></a>`EntryMaterialViewRequest` | `caseId`、`assetId`、`edition` |
 | <a id="msg-entryoriginalref"></a>`EntryOriginalRef` | `assetId`、`edition`、`category`、`sequence int32` |
 | <a id="msg-entryownershipreply"></a>`EntryOwnershipReply` | `state`、`receipt`、`revisionId`、`version`、`message`、`conclusion`、`originalUserId uint32`、`suspendedUserId uint32`、`reason` |
 | <a id="msg-entryownershiprequest"></a>`EntryOwnershipRequest` | `caseId`、`revisionId`、`version`、`requestId`、`action`、`previous`、`reason`、`conclusion`、`originalUserId uint32`、`documentChecked boolean`、`historyChecked boolean`、`ownershipChecked boolean` |
+| <a id="msg-entrypagecontent"></a>`EntryPageContent` | `terms PersonnelIssueTerms`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail` |
+| <a id="msg-entrypagedraftreply"></a>`EntryPageDraftReply` | `caseId`、`registration`、`target PersonnelDraftRequest`、`content EntryPageContent`、`message` |
+| <a id="msg-entrypagedraftrequest"></a>`EntryPageDraftRequest` | `requestId`、`target PersonnelDraftRequest`、`content EntryPageContent` |
+| <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
+| <a id="msg-entrypayoption"></a>`EntryPayOption` | `group`、`name`、`currency`、`unit`、`policyKey` |
+| <a id="msg-entrypostoption"></a>`EntryPostOption` | `position`、`positionName`、`department`、`departmentName`、`worksite`、`worksiteName`、`store`、`storeName`、`limit int32`、`used int32`、`held int32`、`free int32`、`canExempt boolean`、`suggested string[]`、`supervisor`、`chooseSupervisor boolean`、`candidates string[]` |
+| <a id="msg-entrypostpage"></a>`EntryPostPage` | `items EntryPostOption[]`、`total uint32`、`page uint32`、`pageSize uint32`、`groups EntryPayOption[]` |
+| <a id="msg-entrypostquery"></a>`EntryPostQuery` | `company`、`store`、`day`、`employment`、`page uint32`、`pageSize uint32` |
 | <a id="msg-entryproxyreason"></a>`EntryProxyReason` | `kind`、`detail` |
 | <a id="msg-entryproxysaverequest"></a>`EntryProxySaveRequest` | `target EntryVerifyTarget`、`requestId`、`submit boolean`、`updateMask string[]`、`values map<string>`、`checked map<string>`、`correctionReason` |
 | <a id="msg-entryproxyswitchrequest"></a>`EntryProxySwitchRequest` | `target EntryVerifyTarget`、`requestId`、`proxy boolean`、`reason EntryProxyReason` |
@@ -545,8 +671,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`proxyReason`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`proxyReason` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
@@ -640,6 +765,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 | 消息 | 字段 |
 | --- | --- |
+| <a id="msg-pagerevisionrequest"></a>`PageRevisionRequest` | `caseId`、`revisionId`、`revisionNo`、`expectedVersion`、`requestId`、`confirm boolean`、`move PersonnelMoveRequest`、`exit PersonnelExitIssue`、`assignment PersonnelAssignmentRequest`、`assignmentEnd PersonnelAssignmentEndRequest`、`relation PersonnelRelationRequest` |
 | <a id="msg-personnelapprovalaction"></a>`PersonnelApprovalAction` | `action`、`caseId`、`revisionNo`、`expectedVersion`、`generation int32`、`reason`、`requestId`、`proof`、`executionVersion`、`takeoverMemberId uint32`、`nameSupplements NameSupplement[]`、`nameDocument NameDocument`、`exitChange PersonnelExitChange` |
 | <a id="msg-personnelapprovalreceipt"></a>`PersonnelApprovalReceipt` | `caseId`、`revisionId`、`revisionNo`、`version`、`generation int32`、`state`、`proof`、`acceptNo`、`execution`、`segmentNo`、`data PersonnelDraftData`、`executionVersion`、`issue`、`termAxis`、`employmentNo`、`termValue`、`handoffId`、`effectiveOn`、`transferFrom PersonnelAssignmentView`、`transferTo PersonnelAssignmentView`、`handoverOnly boolean`、`receivingEmploymentNo`、`assignmentLast`、`exitItems PersonnelExitItem[]`、`resolutionItems PersonnelResolutionItem[]` |
 | <a id="msg-personnelarrivaldetailreply"></a>`PersonnelArrivalDetailReply` | `caseId`、`state`、`actualDay`、`checkState`、`facts PersonnelArrivalFact[]`、`executionState`、`issue`、`lockBasis`、`blockDigest`、`version` |
@@ -661,6 +787,12 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-personnelcandidates"></a>`PersonnelCandidates` | `items PersonnelCandidate[]` |
 | <a id="msg-personnelcapabilitiesreply"></a>`PersonnelCapabilitiesReply` | `items PersonnelCapability[]`、`rosterEntries PersonnelRosterEntry[]` |
 | <a id="msg-personnelcapability"></a>`PersonnelCapability` | `action`、`objectId`、`until` |
+| <a id="msg-personnelcomparehandover"></a>`PersonnelCompareHandover` | `kind`、`state`、`owner`、`title`、`note` |
+| <a id="msg-personnelcomparehistory"></a>`PersonnelCompareHistory` | `action`、`at`、`actor`、`opinion` |
+| <a id="msg-personnelcomparepost"></a>`PersonnelComparePost` | `kind`、`store`、`position`、`first`、`last`、`originalLast`、`proposedLast`、`change`、`shortage int32`、`capacity int32`、`used int32`、`held int32`、`available int32`、`segmentNo` |
+| <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | `caseId`、`revisionNo`、`expectedVersion` |
+| <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | `name`、`staffNo`、`date`、`position`、`comparison PersonnelComparison` |
+| <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>` |
 | <a id="msg-personneldownloadrequest"></a>`PersonnelDownloadRequest` | `target PersonnelDraftRequest`、`material PersonnelMaterial` |
 | <a id="msg-personneldraftdata"></a>`PersonnelDraftData` | `staffNo`、`arrivalDate`、`employerKey`、`relation`、`worksiteKey`、`positionKey`、`payGroup`、`quotaKey`、`occupancyKey`、`note` |
 | <a id="msg-personneldraftreply"></a>`PersonnelDraftReply` | `caseId`、`revisionId`、`revisionNo`、`version`、`state`、`segmentNo`、`objectId`、`sourceKey`、`sourceVersion`、`data PersonnelDraftData`、`missing string[]`、`materials PersonnelMaterial[]` |
@@ -694,8 +826,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-personnelimportpartrequest"></a>`PersonnelImportPartRequest` | `objectId`、`tab`、`format`、`version`、`mode`、`source`、`first`、`last`、`requestId`、`digest`、`part uint32`、`parts uint32`、`content bytes`、`mapping map<string>` |
 | <a id="msg-personnelimportprogressreply"></a>`PersonnelImportProgressReply` | `batchId`、`state`、`count uint32`、`errors uint32`、`eligible boolean`、`digest`、`expiresAt`、`receivedPart uint32`、`issue` |
 | <a id="msg-personnelimportqueryrequest"></a>`PersonnelImportQueryRequest` | `objectId`、`requestId` |
-| <a id="msg-personnelimportselectrequest"></a>`PersonnelImportSelectRequest` | `batch PersonnelImportBatchRequest`、`keys string[]`、`previous` |
 | <a id="msg-personnelimportselectionreply"></a>`PersonnelImportSelectionReply` | `selection`、`count uint32` |
+| <a id="msg-personnelimportselectrequest"></a>`PersonnelImportSelectRequest` | `batch PersonnelImportBatchRequest`、`keys string[]`、`previous` |
 | <a id="msg-personnelimporttemplaterequest"></a>`PersonnelImportTemplateRequest` | `objectId`、`tab`、`format` |
 | <a id="msg-personnelissuereply"></a>`PersonnelIssueReply` | `caseId`、`revisionId`、`docketId`、`state`、`registration`、`login` |
 | <a id="msg-personnelissuerequest"></a>`PersonnelIssueRequest` | `draft PersonnelDraftRequest`、`registration`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms PersonnelIssueTerms`、`requestId`、`confirmed boolean` |
@@ -706,13 +838,14 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-personnelmatchrequest"></a>`PersonnelMatchRequest` | `sourceKey`、`sourceVersion`、`objectId`、`traceId` |
 | <a id="msg-personnelmaterial"></a>`PersonnelMaterial` | `fileId`、`fileVersion`、`digest`、`extension` |
 | <a id="msg-personnelmaterialbody"></a>`PersonnelMaterialBody` | `content bytes`、`mediaType`、`extension` |
-| <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | 当前待办的 `caseId`、`revisionNo`、`expectedVersion` 均为正十进制文字，非法输入 400，找不到 404，版本失效 409 时刷新待办 |
-| <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | 接收店只得 `name`、`staffNo`、`date`（YYYY-MM-DD）、`position`（岗位名称），不含审批意见和其他资料 |
 | <a id="msg-personnelmovepayquery"></a>`PersonnelMovePayQuery` | `requestId`、`caseId` |
 | <a id="msg-personnelmovepayreply"></a>`PersonnelMovePayReply` | `before`、`after`、`unit`、`currency`、`payGroup`、`afterUnit`、`afterCurrency`、`afterPayGroup` |
 | <a id="msg-personnelmoverequest"></a>`PersonnelMoveRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`kind`、`reason`、`amount`、`targetKey`、`targetVersion`、`payPolicyKey`、`target PersonnelMoveTarget` |
 | <a id="msg-personnelmovetarget"></a>`PersonnelMoveTarget` | `grade`、`company`、`objectId`、`departmentId`、`position`、`relation`、`payGroup`、`occupy boolean`、`exemptReason`、`transferType` |
 | <a id="msg-personnelnoterequest"></a>`PersonnelNoteRequest` | `target PersonnelRosterTarget`、`requestId`、`expectedVersion`、`updateMask`、`note`、`clear boolean`、`confirm boolean` |
+| <a id="msg-personnelpagequery"></a>`PersonnelPageQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`companyKey`、`storeId`、`waiting`、`moveType`、`from`、`to` |
+| <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts map<string>`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32` |
+| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`docketId`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`、`employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`generation`、`executionVersion`、`docketVersion`、`revisionId`、`draftTarget PersonnelDraftRequest` |
 | <a id="msg-personnelpayrollquery"></a>`PersonnelPayrollQuery` | `month`、`company`、`bookId`、`payGroup`、`snapshot`、`page int32`、`size int32` |
 | <a id="msg-personnelpayrollreply"></a>`PersonnelPayrollReply` | `items PersonnelPayrollRow[]`、`issues string[]`、`people uint32`、`employments uint32`、`segments uint32`、`payable uint32`、`rows uint32`、`eligible boolean`、`snapshot` |
 | <a id="msg-personnelpayrollrow"></a>`PersonnelPayrollRow` | `personNo`、`staffNo`、`employmentNo`、`segmentNo`、`kind`、`company`、`store`、`worksite`、`orgId`、`orgVersion`、`position`、`share`、`fte`、`payGroup`、`payor`、`currency`、`first`、`last`、`monthFirst`、`monthLast`、`parentSegment`、`caseId`、`revisionId`、`approvalVersion`、`bookId`、`digest`、`nonPayable boolean` |
@@ -784,91 +917,5 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | --- | --- |
 | <a id="msg-workchoice"></a>`WorkChoice` | `id`、`name`、`business`、`orgId uint32`、`kind`、`code`、`brand` |
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
-| <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean`、`employeeName`、`staffNo`、`storeName`、`positionName`、`content`、`submitter`、`submittedAt`、`requiredAction`、`progress`、`waiting`、`situation`、`handledAt`、`decision`、`opinion`、`blockedStep`、`blockedSince` |
+| <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean`、`employeeName`、`staffNo`、`storeName`、`positionName`、`content`、`submitter`、`submittedAt`、`requiredAction`、`progress`、`waiting`、`handledAt`、`decision`、`opinion`、`blockedStep`、`blockedSince`、`situation` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |
-
-## 入职准备与修订（227752 任务 0002）
-
-均为选账后的 POST 请求，下表路径前加 `/admin/v1/enterprise-personnel/`。编号传十进制文本，既有目录键及外部登记键保留原值。日期按 YYYY-MM-DD，金额用十进制文本。无权 403，参数不符 400，版本或重复请求内容冲突 409，请重新核对当前单据。限流 429，请稍后再试。
-
-| 动作与路径 | 请求 | 返回和提示 |
-| --- | --- | --- |
-| CheckEntryLogin · `drafts/login` | `store, login, registration?`，需该门店入职办理权，每个服务实例每账号每分钟 30 次 | 唯一字段 `state`。NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用。缺少核实依据按占用提示。 |
-| ListEntryPosts · `drafts/posts` | `company, store, day, employment?, page, pageSize`，默认第 1 页 20 条，最多 100 | `page, pageSize, total, items, groups`。岗位含 position、store、department、worksite 与对应 Name、limit/used/held/free、canExempt、手选 candidates 与上级岗位 suggested 人员键。唯一时 supervisor 带出，多位时 chooseSupervisor 为真。groups 含 group、name、unit、currency、policyKey。无权字段省略，余额仅供参考，提交时重算。 |
-| ChangeEntryArrangement · `drafts/arrange` | `target{caseId, revisionId, version, fillEpoch}, terms, requestId`。terms 同发单完整安排，原经办与接手人以当前指派为准，修改时重核两个门店和资料权限。 | `target, stage`。仅 FILL、VERIFY、RETURNED 可改。仅同公司内可改，跨公司返回 409 PER_ENTRY_COMPANY_CHANGE，提示“换公司请取消本单后重新发起”。选错公司须取消原单，按新公司重新发起，员工重新填写资料。员工可见内容有变时，已提交的转 SUPPLEMENT，本人重读 `my-entry/read`，按 `confirm.arrangement` 的十进制版本在 `my-entry/declare` 重新确认。代录时经办通过核验读取的 `checked.arrangement` 提交 `proxy/save` 重新签送，由本人再次确认。变更日期只重核证件有效期。待补交、在审或已批提示 409，旧核验和旧安排保留历史。 |
-
-### 待发起入职草稿
-
-使用 `PersonnelPageDraft`，均为 POST，前缀 `/admin/v1/enterprise-personnel/`。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。草稿由当前经办人在有入职办理权的门店操作。正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。
-
-| 路径 | 请求 | 返回 |
-| --- | --- | --- |
-| `drafts/entry/create` | `requestId, content`，最少传 `content.terms.company` 和 `content.terms.store` | `caseId, registration, target, content` |
-| `drafts/entry/save` | `requestId, target, content`，同公司同店整稿替换 | 同新建，版本推进。旧版写入返回 409，`message` 提示重新核对，并附最新授权正文和定位 |
-| `drafts/entry/read` | `target`，可用旧版本读取最新稿 | 同新建，读取登记查阅凭据 |
-| `drafts/issue` | 将 `target` 原样放入 `draft`，带原 `registration`，按正式发单提交完整安排、账号、确认和新请求号 | 复用原单和办理稿，开户后进入 FILL。失败仍可修改原稿 |
-| `drafts/void` | 在 `target` 中追加 `requestId`、`confirm=true`，直接提交该对象 | 原 VoidPersonnelDraft 的 VOID 回执。资料按原单作废计期，已发起只能取消 |
-
-`content` 可传 `login, name, mode, proxyKind, proxyDetail, terms`，与正式发单字段同义。日期 YYYY-MM-DD，工资 `amount` 用十进制文本，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号、`revisionId, revisionNo, expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。格式错误 400，越权 403。
-
-### 修改或删除待提交的异动、离职修订
-
-均为选账后的 POST，前缀 `/admin/v1/enterprise-personnel/`。目标字段 `caseId, revisionId, revisionNo, expectedVersion` 都是十进制文本，最后一项取当前修订回执的 `version`。只处理当前经办有权提交的正式异动和离职申请。
-
-| 路径 | 请求 | 返回 |
-| --- | --- | --- |
-| `drafts/revision/save` | 目标字段，另选一个完整建单请求放入 `move`、`assignment`、`assignmentEnd`、`relation` 或 `exit`。内层带新 `requestId`，内层 `expectedVersion` 是工作版本。日期 YYYY-MM-DD，工资为十进制文本 | `PersonnelApprovalReceipt` 中的原单号、修订号、代次、新版本和 DRAFT |
-| `drafts/revision/void` | 目标字段及 `requestId, confirm=true`，不带建单内容 | 同上，状态 VOID。仅丢弃未提交的当前稿，保留旧修订、审批意见和办理记录 |
-
-退回或撤回后，取自动生成的新修订改稿。保存后按原审批 `approvals/preview`、`approvals/change` 提交 SUBMIT，使用新版本和新的提交请求号，从第一步开始。不能换工作、原门店或异动类型。原单的账号、参与人和权限由服务端核对。格式不符返回 400，无权 403 或不可见 404，状态变化、版本过期或同号异义返回 409，请重新核对。
-
-待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单。待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
-
-### 227752 日名册与名称
-
-`POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用上表请求、编号和错误。DailyRosterLine 新增 `names`，只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
-
-授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。
-
-#### 员工详情扩展
-
-`POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行新增 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
-
-salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，包括 regularize、promote、relation_change、pay_change、transfer、secondment、exit，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。
-
-#### 入职核验识别读数
-
-`POST /admin/v1/enterprise-personnel-verify/read` 沿用十进制文本 caseId。仅 purpose 为 VERIFY、仍在当次核验且具有原件和字段权限的当前经办 HR 可收到 recognizedValues，键与 items.item 相同。填写内容仍在 values，机器提示仍在 recognitionHint，未取得读数时 recognitionMessage 提示“请人工核对”。每次读取在同一事务批量登记 view_log，核验人或版本已失效时拒绝读取。普通状态、代录、见证和审批均不返回 recognizedValues，目的越权返回 403。
-
-#### 入职单详情扩展
-
-`POST /admin/v1/my-entry/read` 沿用十进制文本 caseId 和本人登录。offer.names 按入职日返回获权公司、门店、部门、岗位、地点、上级及用工类型的名称。mode 区分 SELF 和 PROXY，handler 为经办人，records 按时间升序只列本人公开的 at（RFC3339）和 action。本人不返回工资组、编制、同名核对和审批意见。已取消时仍只返回原有状态提示。非本人单据按既有规则返回 404。
-
-`POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403。
-
-经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。
-
-### 审批页变动对照
-
-在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
-
-- `kind` 为冻结申请类型，`before` 和 `after` 显示变动前后安排，名称缺失显示“名称未设置”。`reason` 为获权申请原因，`records` 按办理顺序给出动作、时间和办理人，关联申请只归集本单对应的事件。
-- `posts` 按岗给出期间 `first/last`、原止日 `originalLast` 与拟止日 `proposedLast`。末日含当天，无限期省略。编制 `change` 为 ADD 新占、KEEP 沿用、RELEASE 释放或 NONE 不占。容量、实占、预留、可用数分别为 `capacity/used/held/available`，`shortage` 为整段缺额。已预占的本单不重复扣减，同岗换组只列 KEEP。没有核准容量的历史岗退占只列影响，未完成补核的更正显示 RECHECK。
-- `lockCheck` 为锁期结果，`numberCheck` 为调入号额结论。获准的 `payComparison` 提示另走 `ReadPersonnelMovePay`，原金额与新金额均按该口十进制文本和相应单位显示。此处不提供金额、照片地址或卡号。
-- 离职按 `before.lastDay` 与 `after.lastDay` 对照。首次离职只有拟截止，取消和撤销不提供拟截止。关联申请以 `originalCaseId` 指向原单，`restore` 表示更正拟恢复在职。`handovers` 按原顺序返回类别、状态、负责人和获准的自填事项及说明，`explanation` 单独按离职说明授权。`checks.recheck` 提示须经办补核，`cardCheck` 仅在本次核验有效且有权时给出“已核验”。离职改期按原、拟两个截止日取受影响的兼职和支援，各岗截止均不晚于其自然止日。
-- 入职改期的 `kind` 为 ENTRY_DATE，`before.date` 为当前指令的入职日，`after.date` 为拟入职日，`posts` 只列新增或退回的期间。入职审批核验的 `kind` 为 ENTRY，`cardCheck` 仅在本代核验有效时返回“已核验”，`checks.registration` 和 `checks.materials` 只给核验结果。查阅身份证明仍走原审批核验接口。
-- 合并的 `pair` 沿用双档清单，给出双方工作、保留工号和归属变化，`selected` 为 FROM、TO 或 RECORD_ONLY，`checks` 按方向显示已核验项。核对凭据仍由原双档核对接口签发。
-
-### 页面菜单（227752）
-
-`GET /admin/v1/routes` 仅在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回页面分组。无头、版本 1、版本 2 及重复头保留原约定。普通会话按当前账套有效资格显示工作台三页、员工关系（花名册、员工入职、员工异动、员工离职）及角色管理下的资料权限，员工详情由花名册内打开。本人有在办或可查状态的入职单时追加我的入职，专用会话仅返回该页。失效会话须重新登录（401）。菜单不授予办理权。
-
-### 三类单据列表（227752）
-
-POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
-
-`tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 PER_CONFLICT“名单已更新，请回到第一页”时清空旧快照重查。400 PER_INVALID 请检查筛选和页码，401 请重新登录，403 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
-
-待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
-
-工作台沿用 POST `/admin/v1/enterprise-personnel/approvals/desk`，`tab` 取 pending、mine、handled 或 blocked。可用完整姓名或工号 `keyword`、中文事项 `matter`、门店编号 `storeId`、提交日期 `from` 与 `to` 过滤。已办理按处理日期查询。提交、处理和受阻时间使用 RFC3339，卡住时长按 `blockedSince` 计算。新字段只随当前授权和业务阶段返回。翻页沿用名单版本及上述错误提示。
