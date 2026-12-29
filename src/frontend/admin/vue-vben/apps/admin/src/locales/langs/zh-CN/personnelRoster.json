@@ -63,6 +63,7 @@
   "denied": "不能下载",
   "failure": "失败",
   "download": "下载",
+  "againHelp": "按当前花名册的查询条件和所选列重新生成文件吗？",
   "again": "重新导出",
   "retention": "文件保留 24 小时，只能看到自己的记录",
   "close": "关闭",

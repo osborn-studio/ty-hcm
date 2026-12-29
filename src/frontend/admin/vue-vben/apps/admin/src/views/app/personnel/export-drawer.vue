@@ -17,6 +17,7 @@ import {
   usePersonnel,
 } from '#/api';
 
+import { dailyTabs } from './roster-daily';
 import {
   exportFields,
   exportInput,
@@ -27,7 +28,7 @@ import {
 } from './roster-export';
 import { PersonnelState } from './shared';
 
-type RecordRow = ExportReply & { tab: string }; // 历史记录的名单类型
+type RecordRow = ExportReply & { tab?: string; createdAt?: string }; // 历史记录的名单类型
 const props = defineProps<{
   query: DailyQuery; // 已提交的名册条件
   conditions: string; // 获权筛选项名称
@@ -39,6 +40,7 @@ const emit = defineEmits<{ refresh: [] }>();
 const t = (key: string) => $t('personnelRoster.' + key); // 本卡词典
 const selected = ref<string[]>([]); // 用户选择
 const fields = computed(() => exportFields(props.allowed)); // 按线稿排序
+const historyFailed = ref(false); // 历史读取失败可独立重试
 const history = ref<RecordRow[]>([]); // 本人进度
 const preview = shallowRef<Awaited<ReturnType<typeof exportPreview>>>(); // 获权预览
 const previewFailure = ref(''); // 读预览失败
@@ -56,6 +58,7 @@ const tones = {
   failed: 'red',
   expired: 'default',
 }; // 文件状态颜色
+let historyId = 0; // 仅接受最后一次历史读取
 let generation = 0; // 关闭后废弃迟到预览
 let timer: ReturnType<typeof setInterval> | undefined; // 抽屉关闭即停止
 const { roster } = usePersonnel(clear);
@@ -76,8 +79,10 @@ function newCommand() {
 // 只清除当前视图的显示信息，不中止已在后台运行的任务。
 function toggle(open: boolean) {
   generation++;
+  historyId++;
   clearInterval(timer);
   preview.value = undefined;
+  history.value = [];
   if (!open) return;
   now.value = Date.now();
   timer = setInterval(() => {
@@ -86,6 +91,33 @@ function toggle(open: boolean) {
   if (!command)
     selected.value = fields.value.filter((field) => field !== 'phone');
   void prepare();
+  void records();
+}
+
+// 历史只传本人模式，不携带他人的请求号、人员资料或名册条件。
+async function records() {
+  const id = ++historyId;
+  historyFailed.value = false;
+  try {
+    const result = await roster.PersonnelExportProgress({ history: true });
+    if (id !== historyId) return;
+    const titles = new Map(
+      history.value.map((row) => [row.requestId, row.tab]),
+    );
+    timeZone.value = result.timeZone;
+    history.value = (result.items ?? []).map((item) => ({
+      ...item,
+      tab: historyTab(item) ?? titles.get(item.requestId),
+    }));
+  } catch (error) {
+    if (id === historyId && personnelFailure(error) !== 'cancelled')
+      historyFailed.value = true;
+  }
+}
+
+// 旧记录缺少名单种类时只标为花名册，不猜测页签。
+function historyTab(item: RecordRow) {
+  return item.tab && dailyTabs.includes(item.tab) ? item.tab : undefined;
 }
 
 // 权限变化后清除抽屉、请求和记录。
@@ -149,7 +181,7 @@ function request() {
 
 // 防止重复点击生成文件。
 async function submit() {
-  if (busy.value || !preview.value) return;
+  if (busy.value || (!unknown.value && !preview.value)) return;
   if (!validate()) return;
   busy.value = true;
   try {
@@ -159,6 +191,7 @@ async function submit() {
     save(receipt, props.query.tab ?? 'ACTIVE');
     command = undefined;
     unknown.value = false;
+    await records();
   } catch (error) {
     failed(error);
   } finally {
@@ -187,9 +220,13 @@ function failed(error: unknown) {
 }
 
 // 进度以服务端回执替换，不跨人员或账套存储。
-function save(reply: ExportReply, tab: string) {
+function save(reply: ExportReply, tab?: string) {
   history.value = [
-    { ...reply, tab },
+    {
+      ...history.value.find((row) => row.requestId === reply.requestId),
+      ...reply,
+      tab,
+    },
     ...history.value.filter((row) => row.requestId !== reply.requestId),
   ];
 }
@@ -218,9 +255,13 @@ async function check(row: RecordRow) {
 // 已过期或失败的记录必须重新按当前名单核对。
 function again(row: RecordRow) {
   if (state(row) === 'denied') return unavailable();
-  if (state(row) === 'expired')
-    notification.warning({ message: t('expiredHelp') });
-  void prepare();
+  Modal.confirm({
+    title: t(state(row) === 'expired' ? 'expiredHelp' : 'exportError'),
+    content: t('againHelp'),
+    okText: t('again'),
+    cancelText: t('close'),
+    onOk: submit,
+  });
 }
 
 // 只提示重新查询，不下载旧文件。
@@ -335,6 +376,12 @@ function downloadBytes(content: string) {
       <!-- 记录只按原申请人的请求查进度，不保存文件内容。 -->
       <section>
         <h3>{{ t('history') }}</h3>
+        <PersonnelState
+          v-if="historyFailed"
+          state="failed"
+          :message="t('loadingError')"
+          @retry="records"
+        />
         <div class="overflow-auto">
           <table class="w-full whitespace-nowrap text-left text-[13px]">
             <thead class="bg-muted">
@@ -356,8 +403,13 @@ function downloadBytes(content: string) {
             </thead>
             <tbody>
               <tr v-for="row in history" :key="row.requestId">
-                <td>{{ exportTime(row.generatedAt, timeZone) }}</td>
-                <td>{{ t('title') }} · {{ t(row.tab) }}</td>
+                <td>
+                  {{ exportTime(row.createdAt || row.generatedAt, timeZone) }}
+                </td>
+                <td>
+                  {{ t('title')
+                  }}<template v-if="row.tab"> · {{ t(row.tab) }}</template>
+                </td>
                 <td>{{ row.rows ?? '—' }}</td>
                 <td>
                   <a-tag :color="tones[state(row)]">{{
@@ -392,7 +444,7 @@ function downloadBytes(content: string) {
                     v-else
                     type="link"
                     class="px-0"
-                    :disabled="busy"
+                    :disabled="busy || unknown || !preview || blocked"
                     @click="again(row)"
                     >{{
                       state(row) === 'failed'
@@ -414,7 +466,7 @@ function downloadBytes(content: string) {
         <a-button
           type="primary"
           :loading="busy"
-          :disabled="!preview || blocked"
+          :disabled="!unknown && (!preview || blocked)"
           @click="submit"
           >{{ unknown ? t('check') : t('export') }}</a-button
         >

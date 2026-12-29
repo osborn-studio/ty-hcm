@@ -63,6 +63,7 @@
   "denied": "Unavailable",
   "failure": "Failed",
   "download": "Download",
+  "againHelp": "Generate a new file using the current roster filters and selected columns?",
   "again": "Export again",
   "retention": "Files are available for 24 hours. Only your own exports appear here.",
   "close": "Close",

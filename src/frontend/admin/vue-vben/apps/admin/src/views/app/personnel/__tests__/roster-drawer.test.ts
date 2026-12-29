@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 
 import ExportDrawer from '../export-drawer.vue';
 
+const history = vi.hoisted(() => vi.fn()); // 本人历史
 const service = vi.hoisted(() => ({
   ListDaily: vi.fn(), // 同一快照预览
   ExportDaily: vi.fn(), // 导出受理
@@ -14,7 +15,13 @@ const notice = vi.hoisted(() => vi.fn());
 vi.mock('#/api', async () => ({
   ...(await import('../../../../api/composables/personnel-command')),
   ...(await import('../../../../api/composables/personnel')),
-  usePersonnel: () => ({ roster: service }),
+  usePersonnel: () => ({
+    roster: {
+      ...service,
+      PersonnelExportProgress: (input: { history?: boolean }) =>
+        input.history ? history(input) : service.PersonnelExportProgress(input),
+    },
+  }),
 }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({
@@ -35,6 +42,7 @@ vi.mock('@vben/common-ui', () => ({
 
 // 合成预览、提交超时与进度回查。
 function responses() {
+  history.mockResolvedValue({ items: [], timeZone: 'Asia/Shanghai' });
   service.ListDaily.mockResolvedValue({
     snapshot: 's',
     items: [{ fields: { name: '示例甲', staffNo: '0008' } }],
@@ -104,5 +112,57 @@ it('部分门店可读时提示缩小范围且不提供受限列', async () => {
     expect(host.textContent).toContain('personnelRoster.partial'),
   );
   expect(host.querySelector('input[value=staffNo]')).toBeNull();
+  app.unmount();
+});
+
+// 重新打开从服务端恢复本人申请，不从浏览器缓存读取。
+it('打开抽屉回查本人最近的导出历史，按公司时区显示且过期不可下载', async () => {
+  history.mockClear().mockResolvedValueOnce({
+    timeZone: 'Asia/Shanghai',
+    items: [
+      { requestId: 'r', createdAt: '2026-12-28T16:10:00Z', state: 'EXPIRED' },
+    ],
+  });
+  const { app, host } = mount();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('2026-12-29 00:10'),
+  );
+  expect(history).toHaveBeenCalledWith({ history: true });
+  expect(host.textContent).toContain('personnelRoster.expired');
+  expect(host.textContent).not.toContain('personnelRoster.download');
+  app.unmount();
+});
+
+// 分别准备有页签的新批次和旧批次。
+function expiredHistory() {
+  history.mockResolvedValueOnce({
+    timeZone: 'Asia/Shanghai',
+    items: [
+      { requestId: 'a', tab: 'EXITED', state: 'EXPIRED' },
+      { requestId: 'b', state: 'EXPIRED' },
+    ],
+  });
+  notice.mockClear();
+}
+
+// 旧批次不可猜测所属页签，重新导出必须由用户确认当前名单。
+it('从过期记录重新导出前确认当前条件，历史页签按回执显示', async () => {
+  expiredHistory();
+  const { app, host } = mount();
+  await vi.waitFor(() =>
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(2),
+  );
+  const [first, last] = host.querySelectorAll('tbody tr');
+  expect(first?.textContent).toContain('personnelRoster.EXITED');
+  expect(last?.querySelector('td:nth-child(2)')?.textContent?.trim()).toBe(
+    'personnelRoster.title',
+  );
+  first?.querySelector('button')?.click();
+  expect(notice).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: 'personnelRoster.againHelp',
+      onOk: expect.any(Function),
+    }),
+  );
   app.unmount();
 });
