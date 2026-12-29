@@ -81,7 +81,7 @@ const job = computed(() => jobFields(options.value));
 const manager = computed(() => managerFields(options.value));
 const pay = computed(() => payFields(options.value));
 const title = computed(() =>
-  props.former ? t('rehire') : label(props.edit ? 'EDIT_JOB' : 'issue'),
+  form.rehire.value ? t('rehire') : label(props.edit ? 'EDIT_JOB' : 'issue'),
 );
 const fields = ref<InstanceType<typeof EntryFields>[]>([]); // 实际显示的分区
 const sections = computed(() =>

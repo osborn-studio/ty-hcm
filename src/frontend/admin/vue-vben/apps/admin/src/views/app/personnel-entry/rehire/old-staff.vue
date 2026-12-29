@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 缺档原号证明使用共用材料上传，核准前不能从本面板发单。
 import type { Directory } from '../issue-schema';
-import type { Old } from './rehire';
+import type { Issue, Old } from './rehire';
 
 import type { VbenFormSchema } from '#/adapter/form';
 
@@ -21,16 +21,16 @@ import EntryFields from '../entry-fields.vue';
 import { t } from '../intake/labels';
 import { resumeProof } from './binding';
 import { proofTransfer } from './rehire';
-import { approvedIssue, formerPeriod } from './resume';
+import { approvedIssue, formerPeriod, originalRequest } from './resume';
 
 const props = defineProps<{
   directory: Directory;
-  prepare: () => Promise<Old['issue']>;
+  prepare: () => Promise<Issue | undefined>;
 }>();
 const emit = defineEmits<{ done: [id?: string]; lock: [value: boolean] }>();
 const { entry } = usePersonnel();
 const data = ref<Record<string, string>>({}); // 原任职信息
-const issue = shallowRef<Old['issue']>(); // 经核对的本次安排
+const issue = shallowRef<Issue>(); // 经核对的本次安排
 const previous = ref<string>(); // 退补来源
 const fields = ref<InstanceType<typeof EntryFields>>();
 const send = shallowRef<ReturnType<typeof proofTransfer>>(); // 唯一证明
@@ -82,7 +82,9 @@ function reset() {
 
 // 先用同一套发起校验，退补必须沿用原登记。
 async function start(row?: Old) {
-  const current = row ? row.issue : await props.prepare();
+  const current = row
+    ? row.issue && originalRequest(row.issue)
+    : await props.prepare();
   if (!current) return;
   reset();
   rows.value = undefined;
@@ -188,7 +190,7 @@ async function complete(row: Old) {
   if (!body) return;
   busy.value = true;
   try {
-    const result = await entry.IssuePersonnelEntry(body);
+    const result = await entry.IssuePersonnelEntry(originalRequest(body));
     notification.success({ message: t('posted') });
     emit('done', body.mode === 'PROXY' ? result.caseId : undefined);
   } catch (error) {

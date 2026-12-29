@@ -10,13 +10,13 @@ import { issueContent } from '../issue';
 
 type Entry = PersonnelGroups['entry'];
 type Preparation = Parameters<Entry['PrepareOldStaff']>[0];
-export type Old = Partial<PersonnelResult<Entry['PrepareOldStaff']>> &
-  Pick<Preparation, 'issue'>;
+// 核对回执只返回原单已填项，与备证请求分开处理。
+export type Old = Partial<PersonnelResult<Entry['PrepareOldStaff']>>;
 export type Source = Pick<
   Preparation,
   'formerName' | 'from' | 'note' | 'number' | 'previousId' | 'store' | 'until'
 >;
-type Issue = NonNullable<Preparation['issue']>;
+export type Issue = NonNullable<Preparation['issue']>;
 type ProofApi = Pick<Entry, 'PrepareOldStaff' | 'UploadOldStaff'>;
 
 // 只保留有值的显示项。
