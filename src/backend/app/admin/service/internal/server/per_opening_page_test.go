@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 )
 
@@ -151,4 +152,79 @@ func returnOpeningPage(t *testing.T, x *formal0037, check, ask object) {
 	ask["returned"] = true
 	people := x.reader.call(t, openingPath60+"detail", ask, 200)["items"].([]any)
 	require.Equal(t, "请核实原号", people[0].(object)["returnReason"])
+	// 退回原件已到用途终点，受控原行仍可定位。
+	fields := people[0].(object)["rows"].([]any)[0].(object)["fields"].(object)
+	require.NotEmpty(t, fields["staffNo"])
+	require.NotContains(t, fields, "identity.number")
+	revised := openingNameRow60("合成修订", "0019", "000099")
+	sent := submitSupplement60(t, x, openingNameContent60(t, revised))
+	require.NotEqual(t, check["groupId"], sent["groupId"])
+}
+
+// TestPERPage0004OpeningScope 跨账在职员工补缺时，撤销另一店权限后不计人数和名单。
+func TestPERPage0004OpeningScope(t *testing.T) {
+	x := startFormal0037(t)
+	b := setupCrossBook60(t, x)
+	seedMatrix12(t, x.approvalEnv, "co2")
+	q := book2Supplement60(t, b)
+	q["snapshot"] = b.makerUI.call(t, openingPath60+"preview", q, 200)["snapshot"]
+	b.makerUI.call(t, openingPath60+"submit", q, 200)
+	ask := object{"objectId": "a", "page": 1, "size": 20}
+	list := b.checkerUI.call(t, openingPath60+"list", ask, 200)
+	require.Len(t, list["items"], 1)
+	// 即使已有链接，也必须重新核查现职范围。
+	b.revokeIn(t, x.book.ID, x.checkerHR.User.UserID, "enroll_check")
+	require.Empty(t, b.checkerUI.call(t, openingPath60+"list", ask, 200)["items"])
+	ask["batchKey"] = list["items"].([]any)[0].(object)["batchKey"]
+	b.checkerUI.call(t, openingPath60+"detail", ask, 403)
+}
+
+// TestPERPage0004OpeningFields 核对明细不返回矩阵隐藏的状态和编制，翻页禁止过期版本。
+func TestPERPage0004OpeningFields(t *testing.T) {
+	x := startFormal0037(t)
+	openingGrant60(t, x)
+	sent := submitSupplement60(t, x, openingFile60(t, x))
+	ask := object{"objectId": "a", "batchKey": sent["snapshot"], "page": 1, "size": 1}
+	first := x.checker.call(t, openingPath60+"detail", ask, 200)
+	// 修改资料矩阵后，不能用旧版本直接翻页。
+	matrix := per.InitialFieldMatrix()
+	matrix["handle"]["status"], matrix["handle"]["balance"] = "none", "none"
+	(matrixRecord12{4001, "INDEPENDENT", matrix}).save(t, x.approvalEnv)
+	ask["version"], ask["page"] = first["version"], 2
+	x.checker.call(t, openingPath60+"detail", ask, 409)
+	delete(ask, "version")
+	ask["page"] = 1
+	item := x.checker.call(t, openingPath60+"detail", ask, 200)["items"].([]any)[0].(object)
+	fields := item["rows"].([]any)[0].(object)["fields"].(object)
+	require.NotContains(t, fields, "status")
+	require.NotContains(t, fields, "balance")
+	ask["size"] = 101
+	x.checker.call(t, openingPath60+"detail", ask, 400)
+}
+
+// TestPERPage0004OpeningShortage 同一岗位按人试算，问题行不产生实际占用。
+func TestPERPage0004OpeningShortage(t *testing.T) {
+	limit := int64(1)
+	x := startFormalWith0037(t, formalOptions0037{Limit: &limit})
+	openingGrant60(t, x)
+	q := pageOpeningFile(t, x, openingNameRow60("合成甲", "0010", "000100"))
+	out := x.reader.call(t, openingPath60+"preview", q, 200)
+	require.Equal(t, float64(1), out["eligible"])
+	require.Equal(t, float64(1), out["invalid"])
+	require.Contains(t, out["issues"].([]any)[0].(object)["problem"], "编制")
+	// 有问题的行即使直接指定首行也不能提交。
+	q["firstRow"], q["snapshot"] = 3, out["snapshot"]
+	x.reader.call(t, openingPath60+"submit", q, 409)
+	require.Zero(t, x.db.Client.HcmPerSeat.Query().CountX(x.ctx))
+}
+
+// TestPERPage0004OpeningOwner 不能把已属于别人且证件不同的原号报成可录入。
+func TestPERPage0004OpeningOwner(t *testing.T) {
+	x := startFormal0037(t)
+	openFirst60(t, x)
+	row := openingNameRow60("合成他人", "0008", "000128")
+	q := openingRequest60("rule-HISTORY", openingNameContent60(t, row))
+	out := x.reader.call(t, openingPath60+"preview", q, 200)
+	require.Equal(t, float64(1), out["invalid"])
+	require.Contains(t, out["issues"].([]any)[0].(object)["problem"], "原工号")
 }

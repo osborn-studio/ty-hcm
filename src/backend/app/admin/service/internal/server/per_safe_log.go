@@ -99,6 +99,9 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel-followup/note":     path.Base(admin.OperationPersonnelFollowupAddPersonnelFollowupNote),
 	"/admin/v1/enterprise-personnel-followup/manual":   path.Base(admin.OperationPersonnelFollowupManualCheckPersonnelFollowup),
 	"/admin/v1/enterprise-personnel-followup/result":   path.Base(admin.OperationPersonnelFollowupRecordPersonnelFollowupDelivery),
+	"/admin/v1/enterprise-personnel-opening/template":  path.Base(admin.OperationPersonnelOpeningPageTemplateOpening),
+	"/admin/v1/enterprise-personnel-opening/list":      path.Base(admin.OperationPersonnelOpeningPageListOpening),
+	"/admin/v1/enterprise-personnel-opening/detail":    path.Base(admin.OperationPersonnelOpeningPageDetailOpening),
 	"/admin/v1/enterprise-personnel-opening/preview":   path.Base(admin.OperationPersonnelOpeningPreviewOpening),
 	"/admin/v1/enterprise-personnel-opening/submit":    path.Base(admin.OperationPersonnelOpeningSubmitOpening),
 	// 名单、资料更正和同名核对只登记受控动作，不记录正文。

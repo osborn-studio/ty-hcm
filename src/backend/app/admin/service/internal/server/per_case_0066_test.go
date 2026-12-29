@@ -74,10 +74,11 @@ func issueActions66() map[string]map[string]string {
 			"card/basis": "ReadCardBasis", "card/submit": "SubmitCard", "card/reviews": "ListCardReviews",
 			"card/return": "ReturnCard", "card/confirm": "ConfirmCard", "card/photo": "ReadCardPhoto", "card/display": "DisplayCardPhoto",
 			"identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent", "material": "UploadProfileMaterial"},
-		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue": {"reopen": "ReissueEntry"},
-		"PersonnelOpening": {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
-		"PersonnelLegacy":  {"receipt": "ReadLegacyReceipt"},
+		"PersonnelEntry":       {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue":     {"reopen": "ReissueEntry"},
+		"PersonnelOpeningPage": {"template": "TemplateOpening", "list": "ListOpening", "detail": "DetailOpening"},
+		"PersonnelOpening":     {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
+		"PersonnelLegacy":      {"receipt": "ReadLegacyReceipt"},
 		"PersonnelIssue": {"drafts/issue": "IssuePersonnelEntry", "drafts/ownership": "HandleEntryOwnership",
 			"old-staff/prepare": "PrepareOldStaff", "old-staff/upload": "UploadOldStaff", "old-staff/tasks": "ListOldStaff",
 			"old-staff/view": "ViewOldStaff", "old-staff/shown": "ShowOldStaff", "old-staff/decide": "DecideOldStaff"},
@@ -133,19 +134,20 @@ var extraServices66 = map[string]extraService66{
 	"PersonnelRelation":    {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
 	"PersonnelExit":        {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
 
-	"PersonnelReschedule": {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
-	"PersonnelProfile":    {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
-	"NameReview":          {admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"},
-	"PersonnelDaily":      {admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"},
-	"PersonnelIntake":     {admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"},
-	"PersonnelVerify":     {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
-	"PersonnelSelf":       {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
-	"PersonnelLegacy":     {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
-	"PersonnelOpening":    {admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"},
-	"PersonnelEntry":      {admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"},
-	"PersonnelReissue":    {admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"},
-	"PersonnelIssue":      {admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"},
-	"PersonnelRecords":    {admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"},
+	"PersonnelReschedule":  {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
+	"PersonnelProfile":     {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
+	"NameReview":           {admin.File_admin_service_v1_i_name_review_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelDaily":       {admin.File_admin_service_v1_i_personnel_daily_proto, "/admin/v1/enterprise-personnel-daily/"},
+	"PersonnelIntake":      {admin.File_admin_service_v1_i_personnel_intake_proto, "/admin/v1/enterprise-personnel-intake/"},
+	"PersonnelVerify":      {admin.File_admin_service_v1_i_personnel_verify_proto, "/admin/v1/enterprise-personnel-verify/"},
+	"PersonnelSelf":        {admin.File_admin_service_v1_i_personnel_self_proto, "/admin/v1/my-entry/"},
+	"PersonnelLegacy":      {admin.File_admin_service_v1_i_personnel_legacy_proto, "/admin/v1/enterprise-personnel-legacy/"},
+	"PersonnelOpeningPage": {admin.File_admin_service_v1_i_personnel_opening_page_proto, "/admin/v1/enterprise-personnel-opening/"},
+	"PersonnelOpening":     {admin.File_admin_service_v1_i_personnel_opening_proto, "/admin/v1/enterprise-personnel-opening/"},
+	"PersonnelEntry":       {admin.File_admin_service_v1_i_personnel_entry_proto, "/admin/v1/enterprise-personnel-entry/"},
+	"PersonnelReissue":     {admin.File_admin_service_v1_i_personnel_reissue_proto, "/admin/v1/enterprise-personnel-reissue/"},
+	"PersonnelIssue":       {admin.File_admin_service_v1_i_personnel_issue_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelRecords":     {admin.File_admin_service_v1_i_personnel_records_proto, "/admin/v1/enterprise-personnel-records/"},
 	// 激活含独立的公开设密入口，统一按管理端前缀逐方法核对。
 	"PersonnelActivation": {admin.File_admin_service_v1_i_personnel_activation_proto, "/admin/v1/"},
 	"PersonnelArrival":    {admin.File_admin_service_v1_i_personnel_arrival_proto, "/admin/v1/enterprise-personnel-arrival/"},
@@ -224,7 +226,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 106 || len(perRoutesIndex(extra)) != 106 {
+	if len(extra) != 109 || len(perRoutesIndex(extra)) != 109 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

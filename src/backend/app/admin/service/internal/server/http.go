@@ -88,8 +88,7 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelStewardsHTTPServer(s, svc)
 		admin.RegisterPersonnelFieldsHTTPServer(s, svc)
 		admin.RegisterPersonnelRecordsHTTPServer(s, svc)
-		admin.RegisterPersonnelLegacyHTTPServer(s, svc)
-		admin.RegisterPersonnelOpeningHTTPServer(s, svc)
+		registerOpening(s, svc)
 		// 同名、资料更正及随源分支带入的名单入口仅在选账环境装配。
 		admin.RegisterNameReviewHTTPServer(s, svc)
 		admin.RegisterPersonnelDailyHTTPServer(s, svc)
@@ -97,6 +96,13 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelProfileHTTPServer(s, svc)
 		registerEntryServices(s, svc)
 	}
+}
+
+// registerOpening 同一选账开关下装配历史受理和启用名单。
+func registerOpening(s *http.Server, svc *service.Platform) {
+	admin.RegisterPersonnelLegacyHTTPServer(s, svc)
+	admin.RegisterPersonnelOpeningHTTPServer(s, svc)
+	admin.RegisterPersonnelOpeningPageHTTPServer(s, svc)
 }
 
 // registerEntryServices 在选账模式下装配入职办理、报到、跟进和核验入口。

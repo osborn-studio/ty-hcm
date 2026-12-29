@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"maps"
 	"slices"
 	"time"
 
@@ -19,6 +20,7 @@ type openingChecks struct {
 	posts    map[[2]string]*ent.HcmPerPostVersion // 公司和岗位的有效版本
 	free     map[string]int32                     // 本次剩余编制
 	owners   map[[2]string]string                 // 公司原工号的现有归属
+	profiles map[string]perstore.OpeningProfile   // 原号持有人的姓名和证件引用
 	version  []int64                              // 按稳定岗位顺序生成的依赖
 }
 
@@ -37,6 +39,13 @@ func (s *openingSheet) openingChecks(t perstore.ImportTemplateRef) (*openingChec
 	}
 	for _, v := range owners {
 		c.owners[[2]string{v.CompanyKey, v.StaffNo}] = v.SubjectKey
+	}
+	if len(c.owners) > 0 {
+		q := data.OpeningFactQuery{Tenant: s.lookup.Tenant, At: s.Now, Keys: s.vault.Keys}
+		c.profiles, err = q.OpeningOwners(s.ctx, s.Tx, slices.Collect(maps.Values(c.owners)))
+		if err != nil {
+			return nil, err
+		}
 	}
 	return c, s.checkSeats(c)
 }
@@ -95,6 +104,9 @@ func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPe
 	}
 	// 当前原号由真实现档持有时，留给正式补缺校验。
 	owner := c.owners[[2]string{v["公司"], v["原工号"]}]
+	if owner != "" && !s.matchesOwner(c.profiles[owner], r) {
+		s.issue(r, "原工号与现档不符", "核实本公司原工号、姓名和证件归属")
+	}
 	if owner == "" && c.free[post.QuotaKey] < 1 {
 		s.issue(r, "岗位编制不足", "请先核实并调整本岗位可用编制")
 	}
@@ -108,4 +120,11 @@ func (c *openingChecks) take(r perfile.Row) {
 		post := c.posts[[2]string{v["公司"], v["岗位"]}]
 		c.free[post.QuotaKey]--
 	}
+}
+
+// matchesOwner 缺失证件可按原规则补录，已存在的证件和姓名不能被覆盖。
+func (s *openingSheet) matchesOwner(current perstore.OpeningProfile, r perfile.Row) bool {
+	x := openingSession{row: r, vault: s.vault}
+	refs, err := x.profileRefs()
+	return err == nil && current.MatchesOwner(refs)
 }

@@ -25,14 +25,15 @@ func registeredActions18() map[string]string {
 	return map[string]string{"fields/stewards/read": "ReadStewards", "fields/stewards/set": "SetStewards",
 		"fields/read": "ReadFieldMatrix", "fields/preview": "PreviewFieldMatrix", "fields/save": "SaveFieldMatrix",
 		"fields/history": "FieldHistory", "fields/notices": "FieldNotices", "daily/list": "ListDaily",
-		"daily/detail":    "DetailDaily",
-		"daily/export":    "ExportDaily",
-		"intake/template": "TemplateIntake",
-		"intake/begin":    "BeginIntake",
-		"intake/part":     "PartIntake",
-		"intake/preview":  "PreviewIntake",
-		"intake/confirm":  "ConfirmIntake",
-		"legacy/receipt":  "ReadLegacyReceipt", "opening/preview": "PreviewOpening", "opening/submit": "SubmitOpening", "opening/review": "ReviewOpening", "legacy/synthetic-hidden": "PERSONNEL"}
+		"daily/detail":     "DetailDaily",
+		"daily/export":     "ExportDaily",
+		"intake/template":  "TemplateIntake",
+		"intake/begin":     "BeginIntake",
+		"intake/part":      "PartIntake",
+		"intake/preview":   "PreviewIntake",
+		"intake/confirm":   "ConfirmIntake",
+		"opening/template": "TemplateOpening", "opening/list": "ListOpening", "opening/detail": "DetailOpening",
+		"legacy/receipt": "ReadLegacyReceipt", "opening/preview": "PreviewOpening", "opening/submit": "SubmitOpening", "opening/review": "ReviewOpening", "legacy/synthetic-hidden": "PERSONNEL"}
 }
 
 // checkActions18 未登记名称必须保持受控。
