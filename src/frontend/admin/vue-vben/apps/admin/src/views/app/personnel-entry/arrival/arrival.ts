@@ -28,7 +28,7 @@ export interface Visit {
 
 // 仅取证件原件及线稿中的八项，排除代录原因和内部核验意见。
 export function identity(view: Entry) {
-  const categories = new Set(['ID_FRONT', 'ID_BACK', 'ID_INFO', 'ID_BOTH']);
+  const categories = new Set(['ID_BACK', 'ID_BOTH', 'ID_FRONT', 'ID_INFO']);
   const { values, names, arrangement } = view;
   return {
     name: values?.name, // 本人
