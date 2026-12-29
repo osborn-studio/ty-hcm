@@ -39,7 +39,7 @@ async function rehireTerms(page: Page, day: string, company: string) {
 }
 
 // 发单日期采用本次名册实际返回的公司日期。
-async function rosterDay(page: Page) {
+export async function rosterDay(page: Page): Promise<string> {
   await login(page);
   const dayResponse = page.waitForResponse((r) =>
     r.url().endsWith('/enterprise-personnel-daily/list'),
@@ -69,4 +69,31 @@ export async function rehire(page: Page, company: string) {
   await expect(
     page.getByText('合成返聘员', { exact: true }).first(),
   ).toBeVisible();
+}
+
+// 独立审批人按姓名锁定唯一工作台待办。
+export async function review(page: Page, name: string) {
+  await login(page, 'independent_checker');
+  await openPage(page, 'workbench/pending');
+  await page.getByPlaceholder('请输入姓名或工号').fill(name);
+  await button(page, '搜索').click();
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(button(page, '处理')).toHaveCount(1);
+  await button(page, '处理').click();
+  await expect(button(page, '同意')).toBeEnabled();
+}
+
+// 本人重交后的修订需逐项核验，查看原件回执和本次修订绑定。
+export async function verifyAgain(page: Page) {
+  await page.getByRole('radio', { name: '没有过期' }).check();
+  await page.getByRole('radio', { name: '已核实是本人的卡' }).check();
+  const checks = page.getByRole('radio', { exact: true, name: '通过' });
+  await expect(checks).toHaveCount(10);
+  for (const check of await checks.all()) await check.check();
+  const notes = page.locator('tr:has(input[value="pass"]) input.ant-input');
+  for (const note of await notes.all()) await note.fill('已当面核对合成材料');
+  await button(page, '保存核验结果').click();
+  await expect(button(page, '核验通过，提交审批')).toBeEnabled({
+    timeout: 45_000,
+  });
 }

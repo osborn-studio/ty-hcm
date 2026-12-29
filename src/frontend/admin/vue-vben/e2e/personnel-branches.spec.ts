@@ -15,7 +15,7 @@ import {
   openPage,
   shot,
 } from './personnel/browser';
-import { rehire } from './personnel/rehire';
+import { rehire, review, verifyAgain } from './personnel/rehire';
 
 desktop();
 test.skip(process.env.PER_BRANCH_FIXTURE !== '1', '仅在入职分支隔离环境运行');
@@ -229,18 +229,6 @@ async function roster(page: Page, name: string, pending: boolean) {
     : expect(match).toHaveCount(0));
 }
 
-// 独立审批人按姓名锁定唯一工作台待办。
-async function review(page: Page, name: string) {
-  await login(page, 'independent_checker');
-  await openPage(page, 'workbench/pending');
-  await page.getByPlaceholder('请输入姓名或工号').fill(name);
-  await button(page, '搜索').click();
-  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(button(page, '处理')).toHaveCount(1);
-  await button(page, '处理').click();
-  await expect(button(page, '同意')).toBeEnabled();
-}
-
 // 退回时释放预占，原经办修改后重新送审。
 test('分支退回 独立审批人退回', async ({ page }) => {
   await seats(2, 1, 0);
@@ -283,21 +271,6 @@ test('分支补交 由本人确认新安排', async ({ page }) => {
   await expect(page.getByText('HR 正在核对你的资料')).toBeVisible();
   await seats(2, 0, 1);
 });
-
-// 本人重交后的修订需逐项核验，查看原件回执和本次修订绑定。
-async function verifyAgain(page: Page) {
-  await page.getByRole('radio', { name: '没有过期' }).check();
-  await page.getByRole('radio', { name: '已核实是本人的卡' }).check();
-  const checks = page.getByRole('radio', { exact: true, name: '通过' });
-  await expect(checks).toHaveCount(10);
-  for (const check of await checks.all()) await check.check();
-  const notes = page.locator('tr:has(input[value="pass"]) input.ant-input');
-  for (const note of await notes.all()) await note.fill('已当面核对合成材料');
-  await button(page, '保存核验结果').click();
-  await expect(button(page, '核验通过，提交审批')).toBeEnabled({
-    timeout: 45_000,
-  });
-}
 
 // 改安排后原结论作废，十项均需重验。
 async function openAgain(page: Page) {
