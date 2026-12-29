@@ -1,5 +1,5 @@
 // 业务审批复用生成客户端，所有请求经过当前令牌与账套拦截器。
-import { hcmApiClient } from '#/api/client';
+import { hcmApiClient } from '../client';
 
 export type {
   hcmservicev1_DeskQuery as DeskQuery,
@@ -21,4 +21,24 @@ export type {
   hcmservicev1_WorkRules as WorkRules,
   hcmservicev1_WorkTrace as WorkTrace,
 } from '#/api/generated/hcm/admin/service/v1';
-export const workflow = hcmApiClient.enterpriseWorkflow;
+
+// 组织申请和原工作台没有人事筛选，兼容旧的分页与快照参数。
+const client = hcmApiClient.enterpriseWorkflow;
+type Desk = Parameters<typeof client.WorkflowDesk>[0];
+type Filters = 'from' | 'keyword' | 'matter' | 'storeId' | 'to';
+type DeskInput = Omit<Desk, Filters> & Partial<Pick<Desk, Filters>>;
+
+export const workflow = {
+  ...client,
+  // 未提供的筛选保持 undefined，生成客户端不追加这些参数。
+  WorkflowDesk(input: DeskInput) {
+    return client.WorkflowDesk({
+      from: undefined,
+      keyword: undefined,
+      matter: undefined,
+      storeId: undefined,
+      to: undefined,
+      ...input,
+    });
+  },
+};
