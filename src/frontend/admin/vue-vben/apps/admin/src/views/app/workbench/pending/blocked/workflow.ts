@@ -135,10 +135,21 @@ function request(row: Ticket, input: Decision, pool?: Pool) {
 }
 
 // 重派与无人退回的回执还须核实最终结果，不能用普通审批状态替代。
-function matchesReceipt(row: Ticket, action: string, value: Receipt) {
-  if (value.caseId !== row.caseId || value.resultAction !== action)
+function matchesReceipt(
+  row: Ticket,
+  action: Action,
+  value: Receipt,
+  lookupOnly = false,
+) {
+  const review = reviewKind(row);
+  // 普通确认不要求回传动作，核对确认与原号查询都须核对原动作。
+  if (
+    (lookupOnly || review) &&
+    (value.caseId !== row.caseId || value.resultAction !== action)
+  )
     return false;
-  if (!reviewKind(row)) return true;
+  if (outcome(action, value) === 'checking') return false;
+  if (!review) return true;
   const state = action.startsWith('RETURN_') ? 'RETURNED' : 'REASSIGNED';
   return value.state === state;
 }
@@ -147,12 +158,12 @@ function matchesReceipt(row: Ticket, action: string, value: Receipt) {
 async function lookup(
   api: Pick<Api, 'PreviewPersonnelApproval'>,
   row: Ticket,
-  action: string,
+  action: Action,
   requestId: string,
 ) {
   const query = { caseId: row.caseId, action, requestId, resultOnly: true };
   const value: Receipt = await api.PreviewPersonnelApproval(query);
-  return matchesReceipt(row, action, value)
+  return matchesReceipt(row, action, value, true)
     ? { done: true as const, value }
     : { done: false as const };
 }
@@ -180,7 +191,7 @@ async function preview(
 
 // 同一张单据的所有处置共用点击锁和原号，结果未明只回查。
 export function resolution(api: ApprovalApi, row: Ticket, pool?: Pool) {
-  let action = ''; // 已送出的动作
+  let action: Action; // 仅在确认已送出后用于回查
   const send = personnelCommand<Decision, PreviewFailure | Receipt>(
     async ({ requestId, ...input }) => {
       const body = request(row, input, pool);
@@ -189,9 +200,8 @@ export function resolution(api: ApprovalApi, row: Ticket, pool?: Pool) {
       action = input.action;
       const command = { ...body, proof, requestId };
       const receipt = await api.ChangePersonnelApproval(command);
-      // 已写出但核对结果未明时，让公用命令保存原号，仅开放回查。
-      if (reviewKind(row) && !matchesReceipt(row, action, receipt))
-        invalid(503);
+      // 收到待核回执时同样保留原号，不能因请求成功就允许再次办理。
+      if (!matchesReceipt(row, action, receipt)) invalid(503);
       return receipt;
     },
     (id) => lookup(api, row, action, id),

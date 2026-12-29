@@ -1,6 +1,7 @@
 // 挂载处置栏，核实实际可见按钮和提交后的恢复路径。
 import { createApp, nextTick } from 'vue';
 
+import { flushPromises } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import DecisionBar from './decision-bar.vue';
@@ -173,3 +174,57 @@ it('请人核对同名需要确认原因，提交只使用核对动作', async (
   });
   app.unmount();
 });
+
+// 被动打开的受阻详情没有本次操作号，仅在详情明确允许时刷新工作台。
+it('结果待核只显示详情给出的查询，不以旧状态补操作', async () => {
+  const hidden = mount([], 'CHECKING');
+  expect(hidden.host.textContent).toBe('personnelBlocked.close');
+  hidden.app.unmount();
+  // 查单不发变更，只有本人发出过的操作才有原号。
+  const { host, app } = mount(['CHECK'], 'CHECKING');
+  expect(host.textContent).toContain('personnelBlocked.lookup');
+  expect(host.textContent).not.toContain('action.RESTORE');
+  await click(host);
+  expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+  app.unmount();
+});
+
+// 确认收到待核回执同样不能重新提交，连续回查直到本次受理结果明确。
+it('恢复确认仍在核对时保留原号，反复查询不重复办理', async () => {
+  const { host, app } = mount(['RESTORE']);
+  const pending = { caseId: base.caseId, execution: 'CHECKING' };
+  api.ChangePersonnelApproval.mockResolvedValueOnce(pending);
+  await click(host);
+  await click(host, 'aside button');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelBlocked.lookup'),
+  );
+  expect(host.textContent).not.toContain('action.RESTORE');
+  // 首次仍未明，第二次已恢复。
+  const result = { ...pending, resultAction: 'RESTORE' };
+  await checkPending(host, result);
+  await checkPending(host, { ...result, execution: 'READY' });
+  await vi.waitFor(() =>
+    expect(host.textContent).not.toContain('personnelBlocked.lookup'),
+  );
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
+
+// 每次查询只带本人刚才提交的原号。
+async function checkPending(host: HTMLElement, result: object) {
+  api.PreviewPersonnelApproval.mockResolvedValueOnce(result);
+  const expected = api.PreviewPersonnelApproval.mock.calls.length + 1;
+  await click(host);
+  // 等本次回查结束，下一次点击才是独立查询。
+  await flushPromises();
+  await vi.waitFor(() =>
+    expect(api.PreviewPersonnelApproval).toHaveBeenCalledTimes(expected),
+  );
+  expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith({
+    action: 'RESTORE',
+    caseId: base.caseId,
+    resultOnly: true,
+    requestId: api.ChangePersonnelApproval.mock.calls[0]?.[0].requestId,
+  });
+}
