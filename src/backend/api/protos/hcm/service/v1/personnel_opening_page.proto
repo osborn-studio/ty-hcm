@@ -1,0 +1,69 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 在职录入的空模板、核对待办与按人分页的原件阅读。
+service PersonnelOpeningPage {
+  rpc TemplateOpening(OpeningTemplateRequest) returns (OpeningTemplateReply);
+  rpc ListOpening(OpeningPageRequest) returns (OpeningListReply);
+  rpc DetailOpening(OpeningPageRequest) returns (OpeningDetailReply);
+}
+
+// 下载只接受当前门店核准的启用模板。
+message OpeningTemplateRequest {
+  string object_id = 1;
+  string template_key = 2;
+  string request_id = 3;
+}
+
+// 内容为只有表头的工作簿。
+message OpeningTemplateReply {
+  bytes content = 1;
+}
+
+// 名单和人组使用独立分页版本，退回页仅原提交人可查。
+message OpeningPageRequest {
+  string object_id = 1;
+  uint32 page = 2;
+  uint32 size = 3;
+  string batch_key = 4;
+  string version = 5;
+  bool returned = 6;
+}
+
+// 待办计数仅含有权且无需回避的人组。
+message OpeningListReply {
+  repeated OpeningTask items = 1;
+  uint32 total = 2;
+  string version = 3;
+}
+
+// 批次键只作服务器定位，不承载原件内容。
+message OpeningTask {
+  string batch_key = 1;
+  string title = 2;
+  string submitter = 3;
+  string submitted_at = 4;
+  uint32 people = 5;
+}
+
+// 同一人跨公司不拆页。
+message OpeningDetailReply {
+  repeated OpeningPerson items = 1;
+  uint32 total = 2;
+  string version = 3;
+}
+
+// 原受理组可直接送交独立核对。
+message OpeningPerson {
+  string group_id = 1;
+  string snapshot = 2;
+  repeated OpeningCompanyRow rows = 3;
+  optional bool same_name = 4;
+  optional string return_reason = 5;
+}
+
+// 仅交付获准的字段，工号保留前导零。
+message OpeningCompanyRow {
+  map<string, string> fields = 1;
+}

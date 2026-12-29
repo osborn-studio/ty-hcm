@@ -32,7 +32,9 @@ type OpeningRequest struct {
 	GroupId     string                 `protobuf:"bytes,6,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Decision    string                 `protobuf:"bytes,7,opt,name=decision,proto3" json:"decision,omitempty"`
 	// 整组退回时填写，由独立核对人说明原因。
-	ReturnReason  string `protobuf:"bytes,8,opt,name=return_reason,json=returnReason,proto3" json:"return_reason,omitempty"`
+	ReturnReason string `protobuf:"bytes,8,opt,name=return_reason,json=returnReason,proto3" json:"return_reason,omitempty"`
+	// 多人工作簿按预检返回的本人首行逐组受理。
+	FirstRow      uint32 `protobuf:"varint,9,opt,name=first_row,json=firstRow,proto3" json:"first_row,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -123,12 +125,25 @@ func (x *OpeningRequest) GetReturnReason() string {
 	return ""
 }
 
-// 回执只返回当前状态、组号和版本凭据。
+func (x *OpeningRequest) GetFirstRow() uint32 {
+	if x != nil {
+		return x.FirstRow
+	}
+	return 0
+}
+
+// 回执在预检时附加人数、问题和允许提交的人组首行。
 type OpeningReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	Snapshot      string                 `protobuf:"bytes,2,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
 	GroupId       string                 `protobuf:"bytes,3,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Total         uint32                 `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Eligible      uint32                 `protobuf:"varint,5,opt,name=eligible,proto3" json:"eligible,omitempty"`
+	Invalid       uint32                 `protobuf:"varint,6,opt,name=invalid,proto3" json:"invalid,omitempty"`
+	Issues        []*OpeningIssue        `protobuf:"bytes,7,rep,name=issues,proto3" json:"issues,omitempty"`
+	EligibleRows  []uint32               `protobuf:"varint,8,rep,packed,name=eligible_rows,json=eligibleRows,proto3" json:"eligible_rows,omitempty"`
+	BatchKey      string                 `protobuf:"bytes,9,opt,name=batch_key,json=batchKey,proto3" json:"batch_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -184,11 +199,122 @@ func (x *OpeningReply) GetGroupId() string {
 	return ""
 }
 
+func (x *OpeningReply) GetTotal() uint32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *OpeningReply) GetEligible() uint32 {
+	if x != nil {
+		return x.Eligible
+	}
+	return 0
+}
+
+func (x *OpeningReply) GetInvalid() uint32 {
+	if x != nil {
+		return x.Invalid
+	}
+	return 0
+}
+
+func (x *OpeningReply) GetIssues() []*OpeningIssue {
+	if x != nil {
+		return x.Issues
+	}
+	return nil
+}
+
+func (x *OpeningReply) GetEligibleRows() []uint32 {
+	if x != nil {
+		return x.EligibleRows
+	}
+	return nil
+}
+
+func (x *OpeningReply) GetBatchKey() string {
+	if x != nil {
+		return x.BatchKey
+	}
+	return ""
+}
+
+// 问题只带原始行号、授权姓名和固定说明。
+type OpeningIssue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Row           uint32                 `protobuf:"varint,1,opt,name=row,proto3" json:"row,omitempty"`
+	Name          *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Problem       string                 `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"`
+	Fix           string                 `protobuf:"bytes,4,opt,name=fix,proto3" json:"fix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpeningIssue) Reset() {
+	*x = OpeningIssue{}
+	mi := &file_hcm_service_v1_personnel_opening_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpeningIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpeningIssue) ProtoMessage() {}
+
+func (x *OpeningIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_opening_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpeningIssue.ProtoReflect.Descriptor instead.
+func (*OpeningIssue) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_opening_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *OpeningIssue) GetRow() uint32 {
+	if x != nil {
+		return x.Row
+	}
+	return 0
+}
+
+func (x *OpeningIssue) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *OpeningIssue) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
+func (x *OpeningIssue) GetFix() string {
+	if x != nil {
+		return x.Fix
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_opening_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_opening_proto_rawDesc = "" +
 	"\n" +
-	"&hcm/service/v1/personnel_opening.proto\x12\x0ehcm.service.v1\"\x81\x02\n" +
+	"&hcm/service/v1/personnel_opening.proto\x12\x0ehcm.service.v1\"\x9e\x02\n" +
 	"\x0eOpeningRequest\x12\x1b\n" +
 	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12!\n" +
 	"\ftemplate_key\x18\x02 \x01(\tR\vtemplateKey\x12\x1d\n" +
@@ -198,11 +324,24 @@ const file_hcm_service_v1_personnel_opening_proto_rawDesc = "" +
 	"\bsnapshot\x18\x05 \x01(\tR\bsnapshot\x12\x19\n" +
 	"\bgroup_id\x18\x06 \x01(\tR\agroupId\x12\x1a\n" +
 	"\bdecision\x18\a \x01(\tR\bdecision\x12#\n" +
-	"\rreturn_reason\x18\b \x01(\tR\freturnReason\"[\n" +
+	"\rreturn_reason\x18\b \x01(\tR\freturnReason\x12\x1b\n" +
+	"\tfirst_row\x18\t \x01(\rR\bfirstRow\"\x9f\x02\n" +
 	"\fOpeningReply\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1a\n" +
 	"\bsnapshot\x18\x02 \x01(\tR\bsnapshot\x12\x19\n" +
-	"\bgroup_id\x18\x03 \x01(\tR\agroupId2\x80\x02\n" +
+	"\bgroup_id\x18\x03 \x01(\tR\agroupId\x12\x14\n" +
+	"\x05total\x18\x04 \x01(\rR\x05total\x12\x1a\n" +
+	"\beligible\x18\x05 \x01(\rR\beligible\x12\x18\n" +
+	"\ainvalid\x18\x06 \x01(\rR\ainvalid\x124\n" +
+	"\x06issues\x18\a \x03(\v2\x1c.hcm.service.v1.OpeningIssueR\x06issues\x12#\n" +
+	"\religible_rows\x18\b \x03(\rR\feligibleRows\x12\x1b\n" +
+	"\tbatch_key\x18\t \x01(\tR\bbatchKey\"n\n" +
+	"\fOpeningIssue\x12\x10\n" +
+	"\x03row\x18\x01 \x01(\rR\x03row\x12\x17\n" +
+	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x18\n" +
+	"\aproblem\x18\x03 \x01(\tR\aproblem\x12\x10\n" +
+	"\x03fix\x18\x04 \x01(\tR\x03fixB\a\n" +
+	"\x05_name2\x80\x02\n" +
 	"\x10PersonnelOpening\x12N\n" +
 	"\x0ePreviewOpening\x12\x1e.hcm.service.v1.OpeningRequest\x1a\x1c.hcm.service.v1.OpeningReply\x12M\n" +
 	"\rSubmitOpening\x12\x1e.hcm.service.v1.OpeningRequest\x1a\x1c.hcm.service.v1.OpeningReply\x12M\n" +
@@ -220,23 +359,25 @@ func file_hcm_service_v1_personnel_opening_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_opening_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_opening_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_hcm_service_v1_personnel_opening_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hcm_service_v1_personnel_opening_proto_goTypes = []any{
 	(*OpeningRequest)(nil), // 0: hcm.service.v1.OpeningRequest
 	(*OpeningReply)(nil),   // 1: hcm.service.v1.OpeningReply
+	(*OpeningIssue)(nil),   // 2: hcm.service.v1.OpeningIssue
 }
 var file_hcm_service_v1_personnel_opening_proto_depIdxs = []int32{
-	0, // 0: hcm.service.v1.PersonnelOpening.PreviewOpening:input_type -> hcm.service.v1.OpeningRequest
-	0, // 1: hcm.service.v1.PersonnelOpening.SubmitOpening:input_type -> hcm.service.v1.OpeningRequest
-	0, // 2: hcm.service.v1.PersonnelOpening.ReviewOpening:input_type -> hcm.service.v1.OpeningRequest
-	1, // 3: hcm.service.v1.PersonnelOpening.PreviewOpening:output_type -> hcm.service.v1.OpeningReply
-	1, // 4: hcm.service.v1.PersonnelOpening.SubmitOpening:output_type -> hcm.service.v1.OpeningReply
-	1, // 5: hcm.service.v1.PersonnelOpening.ReviewOpening:output_type -> hcm.service.v1.OpeningReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: hcm.service.v1.OpeningReply.issues:type_name -> hcm.service.v1.OpeningIssue
+	0, // 1: hcm.service.v1.PersonnelOpening.PreviewOpening:input_type -> hcm.service.v1.OpeningRequest
+	0, // 2: hcm.service.v1.PersonnelOpening.SubmitOpening:input_type -> hcm.service.v1.OpeningRequest
+	0, // 3: hcm.service.v1.PersonnelOpening.ReviewOpening:input_type -> hcm.service.v1.OpeningRequest
+	1, // 4: hcm.service.v1.PersonnelOpening.PreviewOpening:output_type -> hcm.service.v1.OpeningReply
+	1, // 5: hcm.service.v1.PersonnelOpening.SubmitOpening:output_type -> hcm.service.v1.OpeningReply
+	1, // 6: hcm.service.v1.PersonnelOpening.ReviewOpening:output_type -> hcm.service.v1.OpeningReply
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_opening_proto_init() }
@@ -244,13 +385,14 @@ func file_hcm_service_v1_personnel_opening_proto_init() {
 	if File_hcm_service_v1_personnel_opening_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_opening_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_opening_proto_rawDesc), len(file_hcm_service_v1_personnel_opening_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

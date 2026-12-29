@@ -424,6 +424,9 @@ TestPER0057FormalIntake、TestPER0058FormalRetransmit、TestPER0059SameNameReord
 | `PartIntake` | `/admin/v1/enterprise-personnel-intake/part` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 同一上传人和请求号，分块序号 | `{"objectId":"a","requestId":"import-1","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ordinal":1,"content":"eA=="}` | 403 `PER_FORBIDDEN` |
 | `PreviewIntake` | `/admin/v1/enterprise-personnel-intake/preview` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 导入经办，逐行核准登记 | `{"objectId":"a","requestId":"import-1"}` | 403 `PER_FORBIDDEN` |
 | `ConfirmIntake` | `/admin/v1/enterprise-personnel-intake/confirm` POST | [IntakeRequest](#msg-intakerequest) → [IntakeReply](#msg-intakereply) | 同一经办人，回传快照和获准组 | `{"objectId":"a","requestId":"import-1","snapshot":"s","keys":["r1"]}` | 403 `PER_FORBIDDEN` |
+| `TemplateOpening` | `/admin/v1/enterprise-personnel-opening/template` POST | [OpeningTemplateRequest](#msg-openingtemplaterequest) → [OpeningTemplateReply](#msg-openingtemplatereply) | 本店启用经办，核准 HISTORY 模板 | `{"objectId":"a","requestId":"import-1","templateKey":"rule-HISTORY"}` | 403 `PER_FORBIDDEN` |
+| `ListOpening` | `/admin/v1/enterprise-personnel-opening/list` POST | [OpeningPageRequest](#msg-openingpagerequest) → [OpeningListReply](#msg-openinglistreply) | 本店独立核对，退回页为原提交人 | `{"objectId":"a","page":1,"size":20}` | 403 `PER_FORBIDDEN` |
+| `DetailOpening` | `/admin/v1/enterprise-personnel-opening/detail` POST | [OpeningPageRequest](#msg-openingpagerequest) → [OpeningDetailReply](#msg-openingdetailreply) | 有权查看本批次的核对人或原提交人 | `{"objectId":"a","batchKey":"sample","page":1,"size":20}` | 403 `PER_FORBIDDEN` |
 | `PreviewOpening` | `/admin/v1/enterprise-personnel-opening/preview` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 启用或补缺经办，核准名单模板 | `{"objectId":"a","templateKey":"rule-ENTRY","requestId":"import-1","content":"eA=="}` | 403 `PER_FORBIDDEN` |
 | `SubmitOpening` | `/admin/v1/enterprise-personnel-opening/submit` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 原经办和同一份文件、快照 | `{"objectId":"a","templateKey":"rule-ENTRY","requestId":"import-1","content":"eA==","snapshot":"s"}` | 403 `PER_FORBIDDEN` |
 | `ReviewOpening` | `/admin/v1/enterprise-personnel-opening/review` POST | [OpeningRequest](#msg-openingrequest) → [OpeningReply](#msg-openingreply) | 独立核对人，全组授权并回避本人 | `{"objectId":"a","requestId":"import-1","groupId":"1","decision":"RETURN","returnReason":"合成退回"}` | 403 `PER_FORBIDDEN` |
@@ -651,8 +654,17 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-oldstaffreply"></a>`OldStaffReply` | `revisionId`、`version`、`state`、`proof`、`registration`、`name`、`formerName`、`company`、`store`、`from`、`until`、`number`、`note`、`readKey`、`content bytes`、`extension` |
 | <a id="msg-oldstaffupload"></a>`OldStaffUpload` | `revisionId`、`expectedVersion`、`phase`、`ordinal int32`、`partDigest`、`content bytes` |
 | <a id="msg-oldstaffview"></a>`OldStaffView` | `revisionId`、`expectedVersion`、`readKey` |
-| <a id="msg-openingreply"></a>`OpeningReply` | `state`、`snapshot`、`groupId` |
-| <a id="msg-openingrequest"></a>`OpeningRequest` | `objectId`、`templateKey`、`requestId`、`content bytes`、`snapshot`、`groupId`、`decision`、`returnReason` |
+| <a id="msg-openingcompanyrow"></a>`OpeningCompanyRow` | `fields` |
+| <a id="msg-openingperson"></a>`OpeningPerson` | `groupId`、`snapshot`、`rows`、`sameName`、`returnReason` |
+| <a id="msg-openingtask"></a>`OpeningTask` | `batchKey`、`title`、`submitter`、`submittedAt`、`people` |
+| <a id="msg-openingissue"></a>`OpeningIssue` | `row`、`name`、`problem`、`fix` |
+| <a id="msg-openingdetailreply"></a>`OpeningDetailReply` | `items`、`total`、`version` |
+| <a id="msg-openinglistreply"></a>`OpeningListReply` | `items`、`total`、`version` |
+| <a id="msg-openingpagerequest"></a>`OpeningPageRequest` | `objectId`、`page`、`size`、`batchKey`、`version`、`returned` |
+| <a id="msg-openingtemplatereply"></a>`OpeningTemplateReply` | `content` |
+| <a id="msg-openingtemplaterequest"></a>`OpeningTemplateRequest` | `objectId`、`templateKey`、`requestId` |
+| <a id="msg-openingreply"></a>`OpeningReply` | `state`、`snapshot`、`groupId`、`total`、`eligible`、`invalid`、`issues`、`eligibleRows`、`batchKey` |
+| <a id="msg-openingrequest"></a>`OpeningRequest` | `objectId`、`templateKey`、`requestId`、`content bytes`、`snapshot`、`groupId`、`decision`、`returnReason`、`firstRow` |
 | <a id="msg-orgapplication"></a>`OrgApplication` | `approvalId`、`guardVersion`、`requestKey` |
 
 ### P

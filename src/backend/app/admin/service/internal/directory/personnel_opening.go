@@ -19,37 +19,40 @@ import (
 // openingSession 事务内核准的岗位、待遇及完整人组。
 type openingSession struct {
 	*importSession
-	parts   []*openingSession      // 按原件顺序核准的公司主岗
-	origin  string                 // 本行在企业内的工号来源
-	in      *api.OpeningRequest    // 仅在本次请求存在
-	vault   data.SecretRepo        // 当前企业受控存储
-	lookup  perstore.Lookup        // 当日获权范围
-	rule    perstore.OpeningPolicy // 雇主启用及永久号
-	duty    *perstore.DutyFacts    // 工资组合和责任资料
-	post    *ent.HcmPerPostVersion // 核准岗位
-	row     perfile.Row            // 原始物理行
-	unit    perstore.ImportGroup   // 已核验组
-	frozen  openingFrozen          // 受理时依据
-	line    *ent.HcmPerImportLine  // 已解封并重核的原行
-	group   *ent.HcmPerGroup       // 原组
-	rev     *ent.HcmRevision       // 独立修订
-	command *ent.HcmCommand        // 当前命令
+	original []byte                 // 多人工作簿按人保留的受控原件
+	parts    []*openingSession      // 按原件顺序核准的公司主岗
+	origin   string                 // 本行在企业内的工号来源
+	in       *api.OpeningRequest    // 仅在本次请求存在
+	vault    data.SecretRepo        // 当前企业受控存储
+	lookup   perstore.Lookup        // 当日获权范围
+	rule     perstore.OpeningPolicy // 雇主启用及永久号
+	duty     *perstore.DutyFacts    // 工资组合和责任资料
+	post     *ent.HcmPerPostVersion // 核准岗位
+	row      perfile.Row            // 原始物理行
+	unit     perstore.ImportGroup   // 已核验组
+	frozen   openingFrozen          // 受理时依据
+	line     *ent.HcmPerImportLine  // 已解封并重核的原行
+	group    *ent.HcmPerGroup       // 原组
+	rev      *ent.HcmRevision       // 独立修订
+	command  *ent.HcmCommand        // 当前命令
 }
 
 // openingFrozen 保留原件引用和经办身份，不写入敏感原文。
 type openingFrozen struct {
-	Template string         // 模板业务键
-	Facts    string         // 已核准依赖
-	Subject  string         // 归根标识
-	Actor    string         // 原经办人
-	Member   uint32         // 原成员
-	User     uint32         // 原账号
-	Epoch    int64          // 原账号代次
-	Binding  int64          // 实名绑定
-	Maker    string         // 原来源
-	Attempt  string         // 原尝试
-	Ref      data.SecretRef // 加密原件
-	Person   int64          // 已核在册人员，零表示首次建档
+	Batch     string         `json:",omitempty"` // 合并展示所用文件凭据
+	Duplicate bool           `json:",omitempty"` // 文件内同名不同证件
+	Template  string         // 模板业务键
+	Facts     string         // 已核准依赖
+	Subject   string         // 归根标识
+	Actor     string         // 原经办人
+	Member    uint32         // 原成员
+	User      uint32         // 原账号
+	Epoch     int64          // 原账号代次
+	Binding   int64          // 实名绑定
+	Maker     string         // 原来源
+	Attempt   string         // 原尝试
+	Ref       data.SecretRef // 加密原件
+	Person    int64          // 已核在册人员，零表示首次建档
 }
 
 // Opening 核对者仅能按原组办理，不能替换文件和适用政策。
@@ -74,6 +77,9 @@ func (s SelfAccess) Opening(ctx context.Context, in *api.OpeningRequest, vault d
 
 // processOpening 预检只返回依赖凭据，提交重算后才能创建待核修订。
 func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) {
+	if step != "submit" && x.in.FirstRow != 0 {
+		return nil, roles.ErrInvalid
+	}
 	if step == "review" {
 		return x.reviewOpening()
 	}
@@ -85,29 +91,44 @@ func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) 
 
 // receiveOpening 受理前重放先查原号，避免已生效资料使本次重放误判重名。
 func (x *openingSession) receiveOpening(step string) (*api.OpeningReply, error) {
-	x.frozen = openingFrozen{Template: x.in.TemplateKey, Actor: x.access.q.Actor, Member: x.Actor.MembershipID, User: x.Actor.UserID, Epoch: x.Actor.Epoch, Binding: x.binding, Attempt: x.in.RequestId}
+	x.frozen = openingFrozen{Template: x.in.TemplateKey, Actor: x.access.q.Actor, Member: x.Actor.MembershipID, User: x.Actor.UserID, Epoch: x.Actor.Epoch, Binding: x.binding, Attempt: x.openingAttempt()}
 	if step == "submit" {
 		x.frozen.Facts = x.in.Snapshot
 		if old, err := x.openingPrior("PER_SUBMIT"); err != nil || old != nil {
 			return old, err
 		}
 	}
-	// 预检不创建原单。
-	if err := x.prepareOpening(x.in.Content); err != nil {
-		return nil, err
-	}
+	// 预检只交付行级报告，正式提交重核原件。
 	if step == "preview" {
-		return x.replyOpening("ELIGIBLE"), nil
+		return x.reportOpening()
 	}
-	if step != "submit" || x.in.Snapshot != x.frozen.Facts {
-		return nil, roles.ErrConflict
+	return x.sendOpening(step)
+}
+
+// sendOpening 人组受理继续沿用原命令、占号和同名派发。
+func (x *openingSession) sendOpening(step string) (*api.OpeningReply, error) {
+	if step != "submit" {
+		return nil, roles.ErrInvalid
+	}
+	if x.in.FirstRow > 0 {
+		if err := x.selectOpening(); err != nil {
+			return nil, err
+		}
+		defer clear(x.original)
+	} else {
+		if err := x.prepareOpening(x.in.Content); err != nil {
+			return nil, err
+		}
+		if x.in.Snapshot != x.frozen.Facts {
+			return nil, roles.ErrConflict
+		}
 	}
 	return x.submitOpening()
 }
 
 // replyOpening 仅交付原组标识与当前办理状态。
 func (x *openingSession) replyOpening(state string) *api.OpeningReply {
-	out := &api.OpeningReply{State: state, Snapshot: x.frozen.Facts}
+	out := &api.OpeningReply{State: state, Snapshot: x.frozen.Facts, BatchKey: x.frozen.Batch}
 	if x.group != nil {
 		out.GroupId = fmt.Sprint(x.group.ID)
 	}

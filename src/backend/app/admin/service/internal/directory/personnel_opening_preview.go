@@ -1,0 +1,216 @@
+// 图 35 的人数按证件分组，文件问题按原始物理行定位。
+package directory
+
+import (
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/perfile"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"google.golang.org/protobuf/proto"
+	"slices"
+	"strconv"
+)
+
+// openingSheet 只在本次锁内保存已核表和按人索引。
+type openingSheet struct {
+	*openingSession                        // 原授权会话
+	sheet           perfile.Sheet          // 原表，保留列顺序
+	people          [][]perfile.Row        // 首行顺序
+	fields          perstore.FieldVersions // 公司及门店的当前资料权限
+	storeID         int64                  // 授权门店
+	report          *api.OpeningReply      // 人数和行级问题
+	names           map[string]int         // 同名不同证件人数
+}
+
+// readOpening 人组与模板均由服务端核实，不能交由客户端裁行。
+func (x *openingSession) readOpening() (*openingSheet, error) {
+	sheets, err := perfile.ReadWorkbook(x.in.Content)
+	// 没有可定位的表头或行时拒绝整个文件。
+	if err != nil || len(sheets) != 1 {
+		return nil, roles.ErrInvalid
+	}
+	rows, err := perfile.OpeningLayout.CheckSheet(sheets[0])
+	if err != nil || len(rows) == 0 {
+		return nil, roles.ErrInvalid
+	}
+	// 页面与提交都按同一批次重建分组。
+	s := &openingSheet{openingSession: x, sheet: sheets[0], report: &api.OpeningReply{State: "ELIGIBLE"}, names: map[string]int{}}
+	s.storeID, err = strconv.ParseInt(x.store, 10, 64)
+	if err != nil {
+		return nil, roles.ErrForbidden
+	}
+	return s, s.index(rows)
+}
+
+// index 证件缺失的错误行各自单列，不能凭姓名合并。
+func (s *openingSheet) index(rows []perfile.Row) error {
+	byID := map[[2]string]int{}
+	var companies []string
+	// 冲突和格式问题已经由核准模板标在每个物理行上。
+	for _, r := range rows {
+		v := r.Values
+		key := [2]string{openingDocument(v["证件类型"]), v["证件号码"]}
+		i, ok := byID[key]
+		if !ok || key[0] == "" || key[1] == "" {
+			i = len(s.people)
+			byID[key] = i
+			s.people = append(s.people, nil)
+			s.names[v["姓名"]]++
+		}
+		s.people[i] = append(s.people[i], r)
+		companies = append(companies, v["公司"])
+	}
+	var err error
+	s.fields, err = perstore.LoadFieldVersions(s.ctx, s.Tx.Client(), s.lookup.Tenant, companies)
+	return err
+}
+
+// reportOpening 先验当前模板与获权对象，再交付可以送核的完整组。
+func (x *openingSession) reportOpening() (*api.OpeningReply, error) {
+	s, err := x.readOpening()
+	if err != nil {
+		return nil, err
+	}
+	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), x.lookup, perfile.OpeningLayout)
+	if err != nil {
+		return nil, err
+	}
+	// 整批校验不写业务单据。
+	if err = s.inspect(t); err != nil {
+		return nil, err
+	}
+	if s.report.Invalid != 0 || len(s.people) > 1 {
+		return s.report, nil
+	}
+	// 保留原有单人凭据和全范围授权。
+	if err = x.prepareOpening(x.in.Content); err != nil {
+		return s.singleFailure(err)
+	}
+	s.report.Snapshot = x.frozen.Facts
+	return s.report, nil
+}
+
+// singleFailure 原号、现档或核准政策冲突给出固定提示，其余错误原样封闭。
+func (s *openingSheet) singleFailure(err error) (*api.OpeningReply, error) {
+	if err != roles.ErrConflict {
+		return nil, err
+	}
+	s.issue(s.people[0][0], "原号、人员资料或公司配置冲突", "核对原工号及现有资料，检查岗位和核算配置")
+	s.report.State, s.report.Eligible, s.report.Invalid = "INVALID", 0, 1
+	s.report.Snapshot, s.report.EligibleRows = "", nil
+	return s.report, nil
+}
+
+// inspect 总数和可录入数按人，单个人任一行错误都不能部分受理。
+func (s *openingSheet) inspect(t perstore.ImportTemplateRef) error {
+	checks, err := s.openingChecks(t)
+	if err != nil {
+		return err
+	}
+	out := s.report
+	out.Total = uint32(len(s.people))
+	// 成功的人组只返回首行，不回传原单其他字段。
+	for _, rows := range s.people {
+		if s.clean(rows, checks) {
+			out.EligibleRows = append(out.EligibleRows, uint32(rows[0].Line))
+		}
+	}
+	out.Eligible = uint32(len(out.EligibleRows))
+	out.Invalid = out.Total - out.Eligible
+	if out.Eligible == 0 {
+		out.State = "INVALID"
+		return nil
+	}
+	// 版本包含核准模板、操作者、整份文件和可受理范围。
+	out.Snapshot = orgDigest(s.lookup.Tenant, s.lookup.Book, s.binding, s.store, t, s.in.RequestId, s.in.Content, out.EligibleRows, checks.version)
+	return nil
+}
+
+// clean 共用字段复用送核比对，编制只扣掉同一预检内完整无误的人组。
+func (s *openingSheet) clean(rows []perfile.Row, checks *openingChecks) bool {
+	start := len(s.report.Issues)
+	s.row = rows[0]
+	for _, r := range rows {
+		// 模板、跨公司一致性和业务问题相互独立。
+		for _, issue := range r.Issues {
+			problem, fix := perfile.OpeningHint(issue)
+			s.issue(r, problem, fix)
+		}
+		if !s.sameProfile(r.Values) {
+			s.issue(r, "同一人的共用资料不一致", "核对各公司的姓名、手机、证件和银行卡")
+		}
+		if len(r.Issues) == 0 {
+			s.inspectRow(r, checks)
+		}
+	}
+	if len(s.report.Issues) != start {
+		return false
+	}
+	// 本次试算不产生预占。
+	for _, r := range rows {
+		checks.take(r)
+	}
+	return true
+}
+
+// issue 姓名独立受权，不复制错误原值。
+func (s *openingSheet) issue(r perfile.Row, problem, fix string) {
+	issue := &api.OpeningIssue{Row: uint32(r.Line), Problem: problem, Fix: fix}
+	v, ok := s.fields.Resolve(r.Values["公司"], s.storeID)
+	// 无资料权时保留原始行号，不显示姓名。
+	if ok && r.Values["门店"] == s.store && v.Matrix.Allows("handle", "name", false) {
+		issue.Name = proto.String(r.Values["姓名"])
+	}
+	s.report.Issues = append(s.report.Issues, issue)
+}
+
+// selectOpening 多人文件按首行重算合格范围，只封存该人的工作簿。
+func (x *openingSession) selectOpening() error {
+	s, err := x.readOpening()
+	if err != nil {
+		return err
+	}
+	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), x.lookup, perfile.OpeningLayout)
+	if err != nil {
+		return err
+	}
+	// 原预检文件、提交身份及可采用人组必须一致。
+	if err = s.inspect(t); err != nil {
+		return err
+	}
+	if len(s.people) < 2 || s.report.Snapshot != x.in.Snapshot || !slices.Contains(s.report.EligibleRows, x.in.FirstRow) {
+		return roles.ErrConflict
+	}
+	for _, rows := range s.people {
+		if uint32(rows[0].Line) == x.in.FirstRow {
+			return s.selectPerson(rows)
+		}
+	}
+	return roles.ErrInvalid
+}
+
+// selectPerson 只在核准原表通过数字、文本和重复校验后切分。
+func (s *openingSheet) selectPerson(rows []perfile.Row) error {
+	part := perfile.Sheet{Name: s.sheet.Name, Rows: [][]string{s.sheet.Rows[0]}}
+	for _, r := range rows {
+		part.Rows = append(part.Rows, s.sheet.Rows[r.Line-1])
+	}
+	raw, err := perfile.Workbook([]perfile.Sheet{part})
+	if err != nil {
+		return err
+	}
+	// 正式送核与独立回读均使用相同人组文件。
+	s.original = raw
+	s.frozen.Batch = s.report.Snapshot
+	s.frozen.Duplicate = s.names[rows[0].Values["姓名"]] > 1
+	return s.prepareOpening(raw)
+}
+
+// openingAttempt 每个人组独立防重，原文件请求号不因选组而改变。
+func (x *openingSession) openingAttempt() string {
+	if x.in.FirstRow == 0 {
+		return x.in.RequestId
+	}
+	return orgDigest("opening-row", x.in.RequestId, fmt.Sprint(x.in.FirstRow))
+}

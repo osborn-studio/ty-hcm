@@ -1,0 +1,19 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_opening_page.proto";
+
+// 在职录入的空模板、核对待办与按人分页的原件阅读。
+service PersonnelOpeningPage {
+  rpc TemplateOpening(hcm.service.v1.OpeningTemplateRequest) returns (hcm.service.v1.OpeningTemplateReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/template" body: "*" };
+  }
+  rpc ListOpening(hcm.service.v1.OpeningPageRequest) returns (hcm.service.v1.OpeningListReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/list" body: "*" };
+  }
+  rpc DetailOpening(hcm.service.v1.OpeningPageRequest) returns (hcm.service.v1.OpeningDetailReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-opening/detail" body: "*" };
+  }
+}

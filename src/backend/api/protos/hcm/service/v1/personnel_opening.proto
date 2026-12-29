@@ -20,11 +20,27 @@ message OpeningRequest {
   string decision = 7;
   // 整组退回时填写，由独立核对人说明原因。
   string return_reason = 8;
+  // 多人工作簿按预检返回的本人首行逐组受理。
+  uint32 first_row = 9;
 }
 
-// 回执只返回当前状态、组号和版本凭据。
+// 回执在预检时附加人数、问题和允许提交的人组首行。
 message OpeningReply {
   string state = 1;
   string snapshot = 2;
   string group_id = 3;
+  uint32 total = 4;
+  uint32 eligible = 5;
+  uint32 invalid = 6;
+  repeated OpeningIssue issues = 7;
+  repeated uint32 eligible_rows = 8;
+  string batch_key = 9;
+}
+
+// 问题只带原始行号、授权姓名和固定说明。
+message OpeningIssue {
+  uint32 row = 1;
+  optional string name = 2;
+  string problem = 3;
+  string fix = 4;
 }
