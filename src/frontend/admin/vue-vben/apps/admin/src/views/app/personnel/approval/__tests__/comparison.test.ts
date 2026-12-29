@@ -1,7 +1,7 @@
 // 核验结果不能带出银行卡内容，编制数量零不能丢。
 import { expect, it } from 'vitest';
 
-import { entryChecks, postFields } from '../comparison';
+import { applicationReason, entryChecks, postFields } from '../comparison';
 
 // 原始值不应混入审批投影。
 it('入职只列获准的附件结论和工号检查', () => {
@@ -33,4 +33,24 @@ it('编制按岗保留零余额，隐藏内部定位', () => {
     change: 'ADD',
   });
   expect(fields).not.toHaveProperty('segmentNo');
+});
+
+// 离职的枚举按辞典展示，其他业务的说明保持原文。
+it('离职审批只翻译原申请的离职原因，保留异动和改期说明', () => {
+  const translate = (key: string) => (key === 'PERSONAL' ? '个人原因' : '其他');
+  expect(applicationReason({ kind: 'EXIT' }, 'PERSONAL', translate)).toBe(
+    '个人原因',
+  );
+  expect(applicationReason({ title: '员工离职' }, 'PERSONAL', translate)).toBe(
+    '个人原因',
+  );
+  expect(applicationReason({ kind: 'MOVE' }, '本人申请', translate)).toBe(
+    '本人申请',
+  );
+  expect(applicationReason({ kind: 'EXIT_DATE' }, '日期有误', translate)).toBe(
+    '日期有误',
+  );
+  expect(
+    applicationReason({ kind: 'EXIT' }, undefined, translate),
+  ).toBeUndefined();
 });
