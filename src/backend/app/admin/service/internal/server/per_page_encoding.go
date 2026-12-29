@@ -3,9 +3,20 @@ package server
 
 import (
 	"encoding/json"
+	stdhttp "net/http"
+
+	"github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
+
+// trimPage 只裁剪 JSON 应答，其他编码保持原值。
+func trimPage(r *stdhttp.Request, v any) (any, error) {
+	if codec, _ := http.CodecForRequest(r, "Accept"); codec.Name() != "json" {
+		return v, nil
+	}
+	return encodePage(v)
+}
 
 // dailyJSON 仅裁剪详情扩展项，保留既有行默认值和旧客户端分页约定。
 func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
