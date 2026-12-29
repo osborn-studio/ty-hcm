@@ -99,3 +99,17 @@ it('撤销按原合并建草稿，空归属不送审', async () => {
   expect(review).not.toHaveBeenCalled();
   app.unmount();
 });
+
+// 通用冲突不给出未经证实的原因，也不能进入送审。
+it('撤销开单冲突时提示核对合并后的新工作和管理交接', async () => {
+  open.mockRejectedValueOnce({ code: 409 });
+  const { host, app } = mount();
+  host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelMerge.blocked'),
+  );
+  expect(host.textContent).toContain('personnelMerge.splitCheck');
+  expect(host.textContent).not.toContain('personnelProfile.submit');
+  expect(review).not.toHaveBeenCalled();
+  app.unmount();
+});

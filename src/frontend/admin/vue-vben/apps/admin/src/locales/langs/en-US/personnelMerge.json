@@ -66,6 +66,7 @@
   "waitHint": "Draft saved. Ask the employee for more evidence and recheck the original request from employee details. Return or withdraw submitted requests first.",
   "continue": "Verify again",
   "invalid": "Select both records, verify ownership and documents, and provide a reason.",
+  "splitCheck": "Check the administrator handover. If a hire, transfer or departure took effect after the merge, contact your system administrator to resolve it before proceeding.",
   "blocked": "Unable to proceed. Check active jobs, prior merges, payroll cards and administrator handover.",
   "expired": "The supporting details or documents changed. Verify again and make new selections.",
   "failed": "Unable to load records. Try again.",

@@ -365,6 +365,15 @@ onMounted(() => panel.open());
           {{
             error === 'transfer' ? $t('personnelProfile.transfer') : t(error)
           }}
+          <span
+            v-if="split && ['blocked', 'expired'].includes(error)"
+            class="block"
+          >
+            {{ t('splitCheck') }}
+          </span>
+          <span v-if="!split && error === 'blocked'" class="block">
+            {{ t('numbersHint') }}
+          </span>
         </p>
       </template>
     </div>
