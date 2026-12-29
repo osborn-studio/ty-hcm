@@ -1,0 +1,20 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 选账后经办人使用的入职准备与修订操作。
+service PersonnelPreparation {
+  rpc CheckEntryLogin(EntryLoginQuery) returns (EntryLoginResult);
+}
+
+// 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
+message EntryLoginQuery {
+  string store = 1; // 办理门店
+  string login = 2; // 登录名
+  string registration = 3; // 已核本人登记号，缺省时既有登录名按占用处理
+}
+
+// 只给出账号办理提示。
+message EntryLoginResult {
+  string state = 1; // NONE、EXISTING、DISABLED 或 TAKEN
+}

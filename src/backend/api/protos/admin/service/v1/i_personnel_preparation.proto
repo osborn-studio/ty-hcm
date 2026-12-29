@@ -1,0 +1,13 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_preparation.proto";
+
+// 页面动作均走统一的身份、授权和人事安全日志。
+service PersonnelPreparation {
+  rpc CheckEntryLogin(hcm.service.v1.EntryLoginQuery) returns (hcm.service.v1.EntryLoginResult) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/login" body: "*" };
+  }
+}

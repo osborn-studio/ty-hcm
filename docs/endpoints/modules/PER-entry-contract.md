@@ -775,3 +775,11 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
 | <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |
+
+## 入职准备与修订（227752 任务 0002）
+
+均为选账后的 POST 请求，下表路径前加 `/admin/v1/enterprise-personnel/`。编号传十进制文本，既有目录键及外部登记键保留原值。日期按 YYYY-MM-DD，金额用十进制文本。无权 403，参数不符 400，版本或重复请求内容冲突 409，请重新核对当前单据。限流 429，请稍后再试。
+
+| 动作与路径 | 请求 | 返回和提示 |
+| --- | --- | --- |
+| CheckEntryLogin · `drafts/login` | `store, login, registration?`，需该门店入职办理权，每个服务实例每账号每分钟 30 次 | 唯一字段 `state`。NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套经办本人已核登记、成员和绑定吻合才区分已有和停用。缺少核实依据按占用提示。 |

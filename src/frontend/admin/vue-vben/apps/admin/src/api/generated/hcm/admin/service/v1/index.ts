@@ -5266,6 +5266,39 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 页面动作均走统一的身份、授权和人事安全日志。
+export interface PersonnelPreparation {
+  CheckEntryLogin(
+    request: hcmservicev1_EntryLoginQuery,
+  ): Promise<hcmservicev1_EntryLoginResult>;
+}
+
+export function createPersonnelPreparationClient(
+  transport: ClientTransport,
+): PersonnelPreparation {
+  return {
+    CheckEntryLogin(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/login`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPreparation',
+        method: 'CheckEntryLogin',
+      }) as Promise<hcmservicev1_EntryLoginResult>;
+    },
+  };
+}
+// 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
+export type hcmservicev1_EntryLoginQuery = {
+  login: string | undefined;
+  registration: string | undefined;
+  store: string | undefined;
+};
+
+// 只给出账号办理提示。
+export type hcmservicev1_EntryLoginResult = {
+  state: string | undefined;
+};
+
 // 在职共用资料的独立管理端入口。
 export interface PersonnelProfile {
   ReadProfileBasis(
@@ -6538,6 +6571,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
@@ -6639,6 +6673,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPreparation(): PersonnelPreparation {
+    return this._personnelPreparation ??= createPersonnelPreparationClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

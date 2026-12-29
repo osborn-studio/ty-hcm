@@ -94,6 +94,8 @@ func registerEntryServices(s *http.Server, svc *service.Platform) {
 	admin.RegisterPersonnelReissueHTTPServer(s, svc)
 	// 当面激活的三个入口共用同一登录会话和命令事务。
 	admin.RegisterPersonnelActivationHTTPServer(s, svc)
+	// 注册页面准备动作。
+	admin.RegisterPersonnelPreparationHTTPServer(s, svc)
 	admin.RegisterPersonnelIssueHTTPServer(s, svc)
 	admin.RegisterPersonnelArrivalHTTPServer(s, svc)
 	admin.RegisterPersonnelRescheduleHTTPServer(s, svc)

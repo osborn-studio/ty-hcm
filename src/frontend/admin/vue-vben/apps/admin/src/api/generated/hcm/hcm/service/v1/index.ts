@@ -2830,6 +2830,28 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
+export type EntryLoginQuery = {
+  login: string | undefined;
+  registration: string | undefined;
+  store: string | undefined;
+};
+
+// 只给出账号办理提示。
+export type EntryLoginResult = {
+  state: string | undefined;
+};
+
+// 选账后经办人使用的入职准备与修订操作。
+export interface PersonnelPreparation {
+}
+
+export function createPersonnelPreparationClient(
+  transport: ClientTransport,
+): PersonnelPreparation {
+  return {
+  };
+}
 // 预取只指定当前人员和字段，企业账套从会话取得。
 export type ProfileBasisRequest = {
   field: string | undefined;
@@ -3620,6 +3642,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelRelation?: PersonnelRelation;
@@ -3668,6 +3691,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPreparation(): PersonnelPreparation {
+    return this._personnelPreparation ??= createPersonnelPreparationClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

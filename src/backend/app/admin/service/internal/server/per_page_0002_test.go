@@ -28,3 +28,23 @@ func TestPERPage0002Issue(t *testing.T) {
 	require.Equal(t, regs+1, db.HcmPerRegistration.Query().CountX(ctx))
 	require.Equal(t, cases+1, db.HcmCase.Query().CountX(ctx))
 }
+
+// TestPERPage0002Login 没有办理权不查账号，其他人占用不回传任何用户资料。
+func TestPERPage0002Login(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	const path = "enterprise-personnel/drafts/login"
+	q := object{"store": "4001", "login": x.person.Login}
+	// 无权门店也不能通过发单试探。
+	bad := issueBody34(x, "")
+	delete(bad, "registration")
+	bad["terms"].(object)["store"] = "4999"
+	x.reader.call(t, issuePath, bad, 403)
+	q["store"] = "4999"
+	x.reader.call(t, path, q, 403)
+	// 有权的调用只返回枚举。
+	q["store"] = "4001"
+	require.Equal(t, object{"state": "NONE"}, x.reader.call(t, path, q, 200))
+	q["login"] = managerLogin23(t, x)
+	require.Equal(t, object{"state": "TAKEN"}, x.reader.call(t, path, q, 200))
+}
