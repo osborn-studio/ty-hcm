@@ -91,6 +91,9 @@ func (load selfFactsLoad) detail(f EntryFacts, action string) (EntryFacts, error
 		return EntryFacts{}, err
 	}
 	if action == "DETAIL" {
+		if err = load.entryInfo(&f); err != nil {
+			return EntryFacts{}, err
+		}
 		err = e.LogDetail(ctx, tx, f.Values, f.Reasons)
 	}
 	return f, err

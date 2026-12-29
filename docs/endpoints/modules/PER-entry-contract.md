@@ -791,3 +791,9 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 #### 入职核验识别读数
 
 `POST /admin/v1/enterprise-personnel-verify/read` 沿用十进制文本 caseId。仅 purpose 为 VERIFY、仍在当次核验且具有原件和字段权限的当前经办 HR 可收到 recognizedValues，键与 items.item 相同。填写内容仍在 values，机器提示仍在 recognitionHint，未取得读数时 recognitionMessage 提示“请人工核对”。每次读取在同一事务批量登记 view_log，核验人或版本已失效时拒绝读取。普通状态、代录、见证和审批均不返回 recognizedValues，目的越权返回 403。
+
+#### 入职单详情扩展
+
+`POST /admin/v1/my-entry/read` 沿用十进制文本 caseId 和本人登录。offer.names 按入职日返回获权公司、门店、部门、岗位、地点、上级及用工类型的名称。mode 区分 SELF 和 PROXY，handler 为经办人，records 按时间升序只列本人公开的 at（RFC3339）和 action。本人不返回工资组、编制、同名核对和审批意见。已取消时仍只返回原有状态提示。非本人单据按既有规则返回 404。
+
+`POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403。

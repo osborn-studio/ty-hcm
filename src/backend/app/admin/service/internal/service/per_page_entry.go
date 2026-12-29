@@ -1,0 +1,40 @@
+// 入职单各入口只传递已有权限投影，禁止核验读数进入本人安排。
+package service
+
+import (
+	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/directory"
+)
+
+// entryInfo 本人可查看的公开办理进度和安排显示名。
+func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
+	doc := r.entry.Row
+	page, err := directory.EntryRecords(r.ctx, r.tx, doc, true)
+	if err != nil {
+		return err
+	}
+	a := f.Offer
+	fields := map[string]string{"company": a.Company, "store": fmt.Sprint(a.Store), "position": a.Position, "department": a.Department, "worksite": a.Worksite, "supervisor": a.Supervisor, "relation": a.Employment}
+	page.Names, err = directory.EntryNames(r.ctx, r.tx, doc, fields)
+	f.Page = page
+	return err
+}
+
+// applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。
+func applyReviewInfo(v *api.EntryVerificationView, p directory.EntryPage) {
+	v.Arrangement, v.Names, v.Records = p.Arrangement, p.Names, p.Records
+	v.Reasons, v.Cleared = p.Reasons, p.Cleared
+	if p.Handler != "" {
+		v.Handler = &p.Handler
+	}
+	if p.Progress != "" {
+		v.Progress = &p.Progress
+	}
+	if p.Waiting != "" {
+		v.Waiting = &p.Waiting
+	}
+	if p.Bank != "" {
+		v.BankVerification = &p.Bank
+	}
+}

@@ -11,6 +11,7 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
+	Page                EntryPage                          // 当前用途下的办理详情
 	Recognized          map[per.PhotoField]string          `json:"-"` // 仅本次已留痕的核验读数
 	Readings            map[per.PhotoField]per.PhotoResult // 限当前核验人及已授权原件的逐项提示
 	State               VerifyState                        // 当版状态
@@ -49,6 +50,9 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
 	d := t.pool.docket
 	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
+	if err := p.approvalDetails(t); err != nil {
+		return err
+	}
 	if err := p.approvalAttachments(t); err != nil {
 		return err
 	}
@@ -90,6 +94,16 @@ func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store d
 		return EntryReviewPage{}, err
 	}
 	page.include(x, purpose, q)
+	if purpose != "WITNESS" {
+		action := "verify"
+		if purpose == "PROXY" {
+			action = "proxyFill"
+		}
+		page.Page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, action}).details(store)
+		if err != nil {
+			return EntryReviewPage{}, err
+		}
+	}
 	// 代录、见证、普通状态及独立审批不取机器提示。
 	if purpose == "VERIFY" {
 		batch := data.ReviewReadings{Docket: x.Doc, Jobs: x.readingJobs(page), Files: page.Files, Binding: x.Actor.BindingID}

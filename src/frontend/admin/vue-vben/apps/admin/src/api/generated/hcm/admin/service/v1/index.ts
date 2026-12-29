@@ -6112,12 +6112,16 @@ export type hcmservicev1_MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
   caseId: string | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
+  handler?: string;
   message: string | undefined;
+  mode?: string;
   next: string | undefined;
   offer: hcmservicev1_MyEntryOffer | undefined;
   reasons: { [key: string]: string } | undefined;
+  records: hcmservicev1_EntryPageRecord[] | undefined;
   revision: string | undefined;
   staff: string | undefined;
   stage: string | undefined;
@@ -6132,6 +6136,7 @@ export type hcmservicev1_MyEntryOffer = {
   currency: string | undefined;
   department: string | undefined;
   employment: string | undefined;
+  names: { [key: string]: string } | undefined;
   noProbation: boolean | undefined;
   position: string | undefined;
   previousStart: string | undefined;
@@ -6141,6 +6146,13 @@ export type hcmservicev1_MyEntryOffer = {
   supervisor: string | undefined;
   unit: string | undefined;
   worksite: string | undefined;
+};
+
+// 入职单办理记录只列允许展示的动作，不传审计原文。
+export type hcmservicev1_EntryPageRecord = {
+  action: string | undefined;
+  at: string | undefined;
+  handler: string | undefined;
 };
 
 // MyEntryChange 一次保存或带真实性声明的提交。
@@ -6491,20 +6503,29 @@ export type hcmservicev1_EntryVerifyReadRequest = {
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。
 export type hcmservicev1_EntryVerificationView = {
+  arrangement: { [key: string]: string } | undefined;
+  bankVerification?: string;
   checked: { [key: string]: string } | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  handler?: string;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
   mode: string | undefined;
+  names: { [key: string]: string } | undefined;
   originals: hcmservicev1_EntryOriginalRef[] | undefined;
+  progress?: string;
   proxyReason: string | undefined;
+  reasons: { [key: string]: string } | undefined;
   recognitionMessage?: string;
   // 本修订核验经办人专用，键与核验项完全相同。
   recognizedValues: { [key: string]: string } | undefined;
+  records: hcmservicev1_EntryPageRecord[] | undefined;
   stage: string | undefined;
   target: hcmservicev1_EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
+  waiting?: string;
 };
 
 // 单项核验结果，说明只向有权者解封。

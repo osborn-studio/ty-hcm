@@ -6537,6 +6537,16 @@ components:
                 ownershipChecked:
                     type: boolean
             description: 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+        EntryPageRecord:
+            type: object
+            properties:
+                at:
+                    type: string
+                action:
+                    type: string
+                handler:
+                    type: string
+            description: 入职单办理记录只列允许展示的动作，不传审计原文。
         EntryProxyReason:
             type: object
             properties:
@@ -6685,6 +6695,34 @@ components:
                     description: 本修订核验经办人专用，键与核验项完全相同。
                 recognitionMessage:
                     type: string
+                arrangement:
+                    type: object
+                    additionalProperties:
+                        type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPageRecord'
+                progress:
+                    type: string
+                waiting:
+                    type: string
+                handler:
+                    type: string
+                bankVerification:
+                    type: string
+                reasons:
+                    type: object
+                    additionalProperties:
+                        type: string
+                cleared:
+                    type: object
+                    additionalProperties:
+                        type: string
                 proxyReason:
                     type: string
             description: 当前核验状态投影，不含工资、编制、查重和内部意见。
@@ -7270,6 +7308,10 @@ components:
                     type: string
                 unit:
                     type: string
+                names:
+                    type: object
+                    additionalProperties:
+                        type: string
             description: MyEntryOffer 只含本人可读的用工安排。
         MyEntryQuery:
             type: object
@@ -7387,6 +7429,18 @@ components:
                     additionalProperties:
                         type: string
                 confirm:
+                    type: object
+                    additionalProperties:
+                        type: string
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryPageRecord'
+                handler:
+                    type: string
+                mode:
+                    type: string
+                cleared:
                     type: object
                     additionalProperties:
                         type: string

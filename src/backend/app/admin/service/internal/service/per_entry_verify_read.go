@@ -169,6 +169,7 @@ func readingPriority(item *api.EntryVerifyItemView) int {
 
 // withOriginals 只给出核准槽位及在用资产版，不暴露密文、路径或用途标识。
 func withOriginals(v *api.EntryVerificationView, page directory.EntryReviewPage) *api.EntryVerificationView {
+	applyReviewInfo(v, page.Page)
 	seq := map[string]int32{}
 	for _, file := range page.Files {
 		seq[file.Category]++

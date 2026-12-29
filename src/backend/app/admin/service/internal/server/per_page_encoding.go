@@ -33,7 +33,7 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames"} {
+	for _, k := range []string{"posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)
@@ -55,9 +55,7 @@ func encodePage(v any) (any, error) {
 		if err = json.Unmarshal(raw, &obj); err != nil {
 			return nil, err
 		}
-		if len(out.RecognizedValues) == 0 {
-			delete(obj, "recognizedValues")
-		}
+		omitPrivateEmpty(obj)
 		body, err := json.Marshal(obj)
 		return json.RawMessage(body), err
 	}

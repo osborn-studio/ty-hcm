@@ -3338,6 +3338,13 @@ export type RescheduleExpiryReply = {
   day: string | undefined;
 };
 
+// 入职单办理记录只列允许展示的动作，不传审计原文。
+export type EntryPageRecord = {
+  action: string | undefined;
+  at: string | undefined;
+  handler: string | undefined;
+};
+
 // MyEntryViewQuery 只接受本人当前单据号。
 export type MyEntryViewQuery = {
   caseId: string | undefined;
@@ -3350,6 +3357,7 @@ export type MyEntryOffer = {
   currency: string | undefined;
   department: string | undefined;
   employment: string | undefined;
+  names: { [key: string]: string } | undefined;
   noProbation: boolean | undefined;
   position: string | undefined;
   previousStart: string | undefined;
@@ -3366,12 +3374,16 @@ export type MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
   caseId: string | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
+  handler?: string;
   message: string | undefined;
+  mode?: string;
   next: string | undefined;
   offer: MyEntryOffer | undefined;
   reasons: { [key: string]: string } | undefined;
+  records: EntryPageRecord[] | undefined;
   revision: string | undefined;
   staff: string | undefined;
   stage: string | undefined;
@@ -3598,20 +3610,29 @@ export type EntryVerifyItemView = {
 
 // 当前核验状态投影，不含工资、编制、查重和内部意见。
 export type EntryVerificationView = {
+  arrangement: { [key: string]: string } | undefined;
+  bankVerification?: string;
   checked: { [key: string]: string } | undefined;
+  cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  handler?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
+  names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
+  progress?: string;
   proxyReason: string | undefined;
+  reasons: { [key: string]: string } | undefined;
   recognitionMessage?: string;
   // 本修订核验经办人专用，键与核验项完全相同。
   recognizedValues: { [key: string]: string } | undefined;
+  records: EntryPageRecord[] | undefined;
   stage: string | undefined;
   target: EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
+  waiting?: string;
 };
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。
