@@ -33,15 +33,24 @@ export function changeProblem(row: Row, action: string, values: Values) {
   }
 }
 
+// 交给共用审批动作时只提供单据定位，关联申请不随原单传递。
+export function locationFor(row: Row) {
+  const { caseId, revisionNo, version, generation } = row;
+  return { caseId, revisionNo, version, generation };
+}
+
 // 接手候选与撤回定位沿用工作台统一格式。
 function ordinary(row: Row, action: string, values: Values): Command {
   if (action === 'WITHDRAW_CHANGE') {
-    return actionPayload({ row: row.linked ?? {}, action: 'WITHDRAW' });
+    return actionPayload({
+      row: locationFor(row.linked ?? {}),
+      action: 'WITHDRAW',
+    });
   }
   if (['RECHECK_EXIT', 'REVISE', 'SUBMIT'].includes(action))
     return identity(row, action);
   return actionPayload({
-    row,
+    row: locationFor(row),
     action,
     reason: values.reason,
     member: values.member,

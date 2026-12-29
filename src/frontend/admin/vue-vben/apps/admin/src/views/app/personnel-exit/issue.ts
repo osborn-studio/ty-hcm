@@ -18,7 +18,7 @@ export type Employee = {
   latestChange?: string; // 最近变动生效日期
   locks?: { from: string; to: string }[]; // 已锁期间
   posts?: Post[]; // 当前工作
-} & Omit<DailyRow, 'events' | 'posts'>;
+} & Omit<DailyRow, 'events' | 'exitOptions' | 'posts'>;
 
 type Issue = Parameters<PersonnelGroups['exit']['IssuePersonnelExit']>[0];
 export type Handover = NonNullable<Issue['handovers']>[number];

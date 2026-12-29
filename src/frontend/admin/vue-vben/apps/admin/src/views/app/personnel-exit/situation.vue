@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router';
 import { personnelLabel } from '#/api';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
+import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 import { retention } from './detail';
 import { t } from './presentation';
 
@@ -20,7 +21,7 @@ const links = computed(() =>
 const stuck = computed(
   () =>
     props.row.blockedReason ||
-    [t('blocked'), t('failed')].includes(props.row.tab ?? '') ||
+    [zh.blocked, zh.failed].includes(props.row.tab ?? '') ||
     props.row.actions?.some((x) =>
       ['CONTINUE', 'REASSIGN', 'TERMINATE', 'VERIFY_EXIT_REPLACEMENT'].includes(
         x,

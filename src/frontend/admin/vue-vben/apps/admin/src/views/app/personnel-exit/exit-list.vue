@@ -68,19 +68,14 @@ function clear() {
   emit('clear');
 }
 
-// 入口仅按后端返回，员工详情还须重验对应的工作。
-async function toolbar() {
-  const caps = await api.roster.PersonnelCapabilities({});
-  const allowed = caps.items?.some((x) => x.action === 'exit') ?? false;
-  if (!allowed) return { allowed, choices: directoryChoices() };
-  const reply = await api.entry.ListEntryPosts({ scopesOnly: true });
-  return { allowed, choices: directoryChoices(reply.scopes) };
-}
+// 公司和门店随离职列表响应提供，不额外请求入职目录。
+type ExitPage = {
+  scopes?: Parameters<typeof directoryChoices>[0]; // 原列表授权目录
+} & Awaited<ReturnType<typeof api.exit.ListPersonnelExits>>;
 
 // 行、计数与快照均来自同一次读取。
-function render(
-  reply: Awaited<ReturnType<typeof api.exit.ListPersonnelExits>>,
-) {
+function render(reply: ExitPage) {
+  directory.value = directoryChoices(reply.scopes);
   snapshot = reply.snapshot ?? '';
   counts.value = reply.counts ?? {};
   const items = (reply.items ?? []).map((x) => rowFor(x));
@@ -98,11 +93,10 @@ async function load(query: PaginationQuery) {
     const request = pageRequest(filters, active.value, paging, snapshot);
     const [reply, tools] = await Promise.all([
       api.exit.ListPersonnelExits(request),
-      toolbar(),
+      api.roster.PersonnelCapabilities({}),
     ]);
     if (id !== ticket) return { items: [], total: 0 };
-    canStart.value = tools.allowed;
-    directory.value = tools.choices;
+    canStart.value = tools.items?.some((x) => x.action === 'exit') ?? false;
     return render(reply);
   } catch (error) {
     if (id === ticket) failed(error, paging.page);
@@ -142,6 +136,11 @@ async function reload() {
   await grid.query();
   return pageRows;
 }
+// 结果未知时重新读取整页，不再发起任何命令。
+function open(action: string, row: Row) {
+  if (action === 'QUERY') return reload();
+  emit('open', action, row);
+}
 defineExpose({ reload });
 </script>
 <template>
@@ -174,7 +173,7 @@ defineExpose({ reload });
           size="small"
           type="link"
           :danger="action === 'DELETE'"
-          @click="emit('open', action, row)"
+          @click="open(action, row)"
         >
           {{ t(action) }}
         </a-button>

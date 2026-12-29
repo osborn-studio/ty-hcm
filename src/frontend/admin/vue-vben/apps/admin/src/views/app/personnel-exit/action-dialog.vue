@@ -22,6 +22,7 @@ import {
   changeProblem,
   changes,
   dateActions,
+  locationFor,
   resultHint,
 } from './actions';
 import Assignments from './assignments.vue';
@@ -40,7 +41,7 @@ const error = ref(''); // 安全文字
 const values = ref<Values>({});
 const fields = ref<InstanceType<typeof EntryFields>>();
 const { data: members, next } = takeover(
-  row,
+  locationFor(row),
   api.approval.ListReassignmentCandidates,
 );
 const date = dateActions.includes(action); // 改日期或延后
