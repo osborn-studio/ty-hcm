@@ -8,7 +8,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
-import { review } from './personnel/rehire';
+import { review, verifyAgain } from './personnel/rehire';
 
 desktop();
 test.skip(process.env.PER_INTAKE_FIXTURE !== '1', '需启用受阻样本');
@@ -265,4 +265,33 @@ test('受阻补验-换人后继续审批', async ({ page }) => {
     page.locator('tr[rowid]').filter({ hasText: '合成审批员' }).first(),
   ).toContainText('同意');
   await shot(page, '30-重派同意');
+});
+
+// 提交后立即撤回，没有变更用工安排和本人资料。
+async function withdrawVerified(page: Page) {
+  await button(page, '撤回审批').click();
+  const saved = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel-verify/read'),
+  );
+  await button(page, '确定撤回').click();
+  const result = await saved;
+  const data = await result.json();
+  expect(data.items.map((item: { state: string }) => item.state)).toEqual(
+    Array.from({ length: 10 }, () => 'PASSED'),
+  );
+}
+
+// 核对十项原结果和列表进度，不把待核验状态当作结果保留。
+test('受阻补验-核验送审再撤回', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+  await source.getByRole('button', { name: /^核\s*验$/ }).click();
+  await verifyAgain(page);
+  await button(page, '核验通过，提交审批').click();
+  await button(page, '确定提交').click();
+  await withdrawVerified(page);
+  await shot(page, '15-撤回保留核验');
+  await page.getByText('返回员工入职').click();
+  await expect(source).toContainText('待核验');
 });
