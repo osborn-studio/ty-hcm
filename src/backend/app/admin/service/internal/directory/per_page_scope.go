@@ -16,18 +16,19 @@ import (
 
 // pageTicket 仅在本次选账事务持有明细。
 type pageTicket struct {
-	t      *approvalTicket       // 当版原单
-	doc    *ent.HcmPerDocket     // 登记依据
-	item   *api.WorkItem         // 同一审批与执行授权
-	row    *api.PersonnelPageRow // 可见列
-	duty   string                // 对应资料列
-	home   bool                  // 可见原店
-	other  bool                  // 可见接收店
-	keys   data.NameKeys         // 授权范围内的岗位
-	target data.NameKeys         // 另一侧获权岗位
-	facts  per.DeskCase          // 实际阶段
-	access per.DeskAccess        // 动作交集
-	linked bool                  // 关联改动仍在办理
+	t              *approvalTicket       // 当版原单
+	doc            *ent.HcmPerDocket     // 登记依据
+	item           *api.WorkItem         // 同一审批与执行授权
+	row            *api.PersonnelPageRow // 可见列
+	duty           string                // 对应资料列
+	home           bool                  // 可见原店
+	other          bool                  // 可见接收店
+	keys           data.NameKeys         // 授权范围内的岗位
+	target         data.NameKeys         // 另一侧获权岗位
+	facts          per.DeskCase          // 实际阶段
+	access         per.DeskAccess        // 动作交集
+	absenceBlocked bool                  // 原单有关联到店消息、异议或到岗事实
+	linked         bool                  // 关联改动仍在办理
 }
 
 // storePages 门店侧不要求本人经办，不把工作台办理资格混为门店查询许可。

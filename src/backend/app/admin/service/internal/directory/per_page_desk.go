@@ -17,7 +17,11 @@ func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk)
 	if err != nil {
 		return err
 	}
-	rows := deskTickets(w, all, q, out)
+	history, err := x.deskHistory(all)
+	if err != nil {
+		return err
+	}
+	rows := w.deskTickets(all, q, out, history)
 	if err = x.addDeskRows(rows, q, out); err != nil {
 		return err
 	}
@@ -238,10 +242,11 @@ func addNameDesk(tasks *api.NameTaskPage, out *api.WorkDesk, q *api.DeskQuery) {
 }
 
 // deskTickets 只向获准查看单据的人投影资料。
-func deskTickets(w Workflow, all []*approvalTicket, q *api.DeskQuery, out *api.WorkDesk) []*pageTicket {
+func (w Workflow) deskTickets(all []*approvalTicket, q *api.DeskQuery, out *api.WorkDesk, history map[int64]deskDecision) []*pageTicket {
 	var rows []*pageTicket
 	for _, t := range all {
-		i := t.approvalItem()
+		old := history[t.record.ID]
+		i := t.deskItem(old)
 		if i == nil {
 			continue
 		}
@@ -254,7 +259,9 @@ func deskTickets(w Workflow, all []*approvalTicket, q *api.DeskQuery, out *api.W
 			}
 			continue
 		}
-		rows = append(rows, t.deskRow(i))
+		p := t.deskRow(i)
+		p.addHistory(old, q.Tab)
+		rows = append(rows, p)
 	}
 	return rows
 }

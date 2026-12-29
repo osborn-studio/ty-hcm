@@ -154,6 +154,7 @@ func (p *pageTicket) authorizeActions() {
 	if p.facts.Transfer && t.permit(t.me, "takeover", "takeover", t.Value.State) && !t.currentOwner() {
 		a.Allowed = append(a.Allowed, "TAKE_OVER")
 	}
+	// 送审另验当版资料和候选。
 	if i.Mine && t.canAct("SUBMIT") && i.State == "DRAFT" {
 		if p.doc.Kind == "ENTRY" {
 			p.entryEdits()
@@ -236,7 +237,7 @@ func (p *pageTicket) entryArrival(e *entryExecution) {
 		}
 	}
 	// 已报到不能释放原单。
-	if !p.facts.Reported && e.entryOperator("NO_SHOW") {
+	if !p.absenceBlocked && data.ArrivalWindow(p.doc.Stage, "NO_SHOW") && p.doc.EmploymentID == nil && e.entryOperator("NO_SHOW") {
 		a.Allowed = append(a.Allowed, "NO_SHOW")
 	}
 }

@@ -95,14 +95,7 @@ func (t *approvalTicket) decorateApproval(out *api.WorkItem) {
 		t.executionOptions(out)
 	}
 	for _, r := range t.tasks {
-		if valueOf(r.HandledBy) != int64(t.Actor.UserID) || valueOf(r.AssigneeBindingID) != t.me.BindingID {
-			continue
-		}
-		// 同一成员重新绑定不继承已办资格。
-		if r.State == "APPROVED" && t.permit(t.me, r.NodeCode, r.NodeCode, "PENDING") {
-			out.Handled = true
-		}
-		if r.State == "RETURNED" && t.permit(t.me, "return", r.NodeCode, "PENDING") {
+		if t.maySeeDecision(r) {
 			out.Handled = true
 		}
 	}

@@ -41,18 +41,32 @@ func (x *workSession) pageFacts(rows []*pageTicket) error {
 
 // pageArrivals 已报到事实贯穿原单的历次改期。
 func (x *workSession) pageArrivals(ids []int64, cases map[int64]*pageTicket) error {
-	rows, err := x.Tx.HcmPerArrival.Query().Where(a.TenantID(int64(x.Actor.TenantID)), a.BookID(x.Actor.BookID), a.CaseIDIn(ids...), a.Kind("REPORT")).All(x.ctx)
+	rows, err := x.Tx.HcmPerArrival.Query().Where(a.TenantID(int64(x.Actor.TenantID)), a.BookID(x.Actor.BookID), a.CaseIDIn(ids...)).All(x.ctx)
 	if err != nil {
 		return err
 	}
+	byCase := map[int64][]*ent.HcmPerArrival{}
 	for _, v := range rows {
-		p := cases[v.CaseID]
+		byCase[v.CaseID] = append(byCase[v.CaseID], v)
+	}
+	for id, group := range byCase {
+		cases[id].arrivalFacts(group)
+	}
+	return nil
+}
+
+// arrivalFacts 失效消息不阻断未入职，已报到事实不随改期重置。
+func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
+	p.absenceBlocked = arrivalAbsenceBlocked(rows)
+	for _, v := range rows {
+		if v.Kind != "REPORT" {
+			continue
+		}
 		p.facts.Reported = true
 		if v.RevisionID == p.doc.RevisionID && (v.LockID != nil && p.facts.Stage == "ARRIVAL" || p.item.Issue == "PER_PERIOD_LOCK" && p.item.Execution == "BLOCKED") {
 			p.facts.Stage = "ARRIVAL_LOCKED"
 		}
 	}
-	return nil
 }
 
 // pageReviews 只取当代同名原件，已核不同人不再阻挡。
