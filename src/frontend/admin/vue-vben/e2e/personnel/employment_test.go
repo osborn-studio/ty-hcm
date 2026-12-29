@@ -20,7 +20,7 @@ func employmentCatalog(rows []object) []object {
 			fields["exitReason"] = []string{"read"}
 		}
 	}
-	return formalExitCatalog52(pairCatalog29(moveCatalog44(rows)))
+	return browserExitCatalog(formalExitCatalog52(pairCatalog29(moveCatalog44(rows))))
 }
 
 // employmentSetup 建立同店、跨店和独立确认业务资格。
@@ -50,6 +50,7 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 	a.grant7(t, a.officer, "confirm_exit", "a")
 	a.rule7(t, "term", "")
 	a.publishExitRule52(t, "co1")
+	browserExitGrants(t, a)
 }
 
 // employmentStaff 独立走完送审、核验报到和生效，双方各自有原始入职修订。
@@ -83,6 +84,7 @@ func employmentClock(t *testing.T, x *formal0037, root string) {
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day}
 	a.nextDayStart7(t)
+	browserExitCut(t, x)
 	ensure(t, os.Rename(marker, filepath.Join(root, "advanced")))
 }
 

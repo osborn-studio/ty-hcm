@@ -44,6 +44,9 @@ func blockedGrant(it scopecatalog.Item) bool {
 
 // blockedDocument 保留关联改动实际语义，替代生效后的新原单按原离职办理。
 func (p *pageTicket) blockedDocument() string {
+	if kind := p.t.deskDocument(); kind == "MERGE" || kind == "SPLIT" || kind == "END_SUPPORT" {
+		return kind
+	}
 	if p.doc.Kind == "EXIT_REPLACE" {
 		return "REPLACE_EXIT"
 	}

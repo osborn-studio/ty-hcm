@@ -151,3 +151,10 @@ it.each([503, 401, 404])('发起资格查询失败 %i 时不加载行', async (c
   expect(host.textContent).not.toContain('personnelExit.start');
   app.unmount();
 });
+
+// Vxe 全局单行显示会盖过列配置，截掉改期申请的日期和状态。
+it('原定日期和在办改期并列时允许表格按内容撑高', () => {
+  const { app } = mount();
+  expect(port.grid.mock.calls[0]?.[0].gridOptions.showOverflow).toBe(false);
+  app.unmount();
+});

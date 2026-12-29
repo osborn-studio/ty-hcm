@@ -21,6 +21,8 @@ it.each([
   ['move', 'PART_TIME', '增加兼岗'],
   ['exitReason', 'DISMISSAL', '公司辞退'],
   ['exitReason', 'CONTRACT_END', '合同到期'],
+  ['item', 'PAY', '工资结清'],
+  ['item', 'SETTLEMENT', '工资结清'],
   ['handover', 'CLOSED', '已完成'],
   ['progress', 'CHECKING', '正在核对结果'],
 ] as const)('%s 的 %s 使用正文名称', (group, value, label) => {

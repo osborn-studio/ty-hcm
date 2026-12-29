@@ -80,13 +80,40 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.Profile != nil {
 		return "姓名证件更正"
 	}
-	if t.body.Pair != nil {
-		return "合并档案"
+	if title := deskTitles[t.deskDocument()]; title != "" {
+		return title
 	}
 	if t.body.History != nil {
 		return "核对在职员工名单"
 	}
 	return t.standardTitle()
+}
+
+// deskTitles 同一路由下方向不同的申请各用独立标题，事项筛选沿用中文标题。
+var deskTitles = map[string]string{
+	"MERGE": "合并档案", "SPLIT": "撤销误合并", "END_SUPPORT": "支援提前结束",
+	"RESCHEDULE_EXIT": "改离职日期", "CANCEL_EXIT": "取消离职",
+	"RESTORE_EXIT": "离职日期延后", "REVOKE_EXIT": "撤销离职",
+}
+
+// deskDocument 使用单据冻结的办理意图，避免按当前人员状态反推历史方向。
+func (t *approvalTicket) deskDocument() string {
+	if link := t.body.ExitLink; link != nil {
+		if link.Action == "RESTORE_EXIT" && link.Revoke {
+			return "REVOKE_EXIT"
+		}
+		return link.Action
+	}
+	// 合并与撤销共用归属审批，方向以送审时的原凭据为准。
+	if p := t.body.Term; p != nil {
+		if t.body.Pair != nil && p.Axis == "RESOLUTION" {
+			return p.Value
+		}
+		if p.Axis == endSupportAxis {
+			return p.Axis
+		}
+	}
+	return ""
 }
 
 // standardTitle 常规单据以业务类型展示。

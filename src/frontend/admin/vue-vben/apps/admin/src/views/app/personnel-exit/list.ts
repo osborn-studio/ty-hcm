@@ -107,17 +107,18 @@ export function actionsFor(row: Row) {
 // 保留线稿顺序，无权的字段不进入列设置。
 export const widths = {
   employeeName: 96,
-  staffNo: 112,
-  storeName: 88,
-  positionName: 84,
+  staffNo: 100,
+  storeName: 68,
+  positionName: 82,
   exitReason: 92,
   effectiveOn: 115,
-  progress: 100,
-  handover: 90,
-  situation: 218,
-  owner: 92,
+  progress: 94,
+  handover: 66,
+  situation: 176,
+  owner: 90,
   handledBy: 100,
-  actions: 312,
+  // 单行放两个常用操作，多余按钮换行，保留工号和当前情况的列宽。
+  actions: 170,
 };
 
 // 只取本页至少一行可见的列。
