@@ -843,8 +843,9 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelexititem"></a>`PersonnelExitItem` | `kind`、`sourceItem`、`periodKey`、`owner`、`state`、`proof`、`receipt`、`instruction`、`priorInstruction` |
 | <a id="msg-personnelexitrequest"></a>`PersonnelExitRequest` | `objectId`、`sourceKey`、`sourceVersion`、`lastDay`、`requestId` |
 | <a id="msg-personnelexportdownloadrequest"></a>`PersonnelExportDownloadRequest` | `requestId`、`batchId`、`version`、`digest` |
-| <a id="msg-personnelexportquery"></a>`PersonnelExportQuery` | `requestId` |
-| <a id="msg-personnelexportreply"></a>`PersonnelExportReply` | `requestId`、`batchId`、`state`、`kind`、`version`、`digest`、`generatedAt`、`expiresAt`、`issue`、`rows uint32` |
+| <a id="msg-personnelexportquery"></a>`PersonnelExportQuery` | `requestId`、`history bool`（查本人最近 24 小时记录时传 true，省略 requestId） |
+| <a id="msg-personnelexportreply"></a>`PersonnelExportReply` | `items PersonnelExportRecord[]`、`timeZone`（账套时区）、`requestId`、`batchId`、`state`、`kind`、`version`、`digest`、`generatedAt`、`expiresAt`、`issue`、`rows uint32` |
+| <a id="msg-personnelexportrecord"></a>`PersonnelExportRecord` | `requestId`、`batchId`、`state`、`createdAt`、`generatedAt`、`expiresAt`（三项时间 UTC）、`rows uint32`、`version`、`digest`、`issue`。COMPLETED 带原批下载定位，下载重验权限 |
 | <a id="msg-personnelexportrequest"></a>`PersonnelExportRequest` | `requestId`、`kind`、`roster PersonnelRosterQuery`、`payroll PersonnelPayrollQuery`、`fields string[]` |
 | <a id="msg-personnelfollowupclose"></a>`PersonnelFollowupClose` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`proofRef`、`requestId` |
 | <a id="msg-personnelfollowupcorrect"></a>`PersonnelFollowupCorrect` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`correctionKey`、`proofRef`、`differenceRef`、`requestId` |
