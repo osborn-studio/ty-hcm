@@ -138,6 +138,7 @@ test('新同事独立审批', async ({ page }) => {
   await button(page, '处理').click();
   await expect(button(page, '同意')).toBeEnabled();
   await expect(page.getByText('本人已提交', { exact: true })).toBeVisible();
+  await expect(page.getByText('6300.00 元/月', { exact: true })).toBeVisible();
   await shot(page, '24-main');
   await expect(
     page.getByText('合成新同事', { exact: true }).last(),
