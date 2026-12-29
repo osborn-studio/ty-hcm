@@ -16,6 +16,7 @@ import (
 
 // Workflow 对应一次当前登录的流程请求。
 type Workflow struct {
+	ReviewCard    CardRedispatch    // 换卡继续复用原换卡单与实际核对来源。
 	ApprovalViews ApprovalViews     // 本次真实审批的必看件核对，不从请求体取值。
 	LegacyClosing func(string) bool // 由服务层设置，仅在锁内认定为旧审批时限制动作。
 	Endpoint      string            // 后端固定接口名

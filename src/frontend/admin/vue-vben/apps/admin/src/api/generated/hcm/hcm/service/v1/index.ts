@@ -2289,6 +2289,7 @@ export type ReassignmentCandidate = {
 
 // 按人去重计数后分页。
 export type PersonnelReassignmentReply = {
+  actions: string[] | undefined;
   items: ReassignmentCandidate[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
@@ -3703,7 +3704,10 @@ export type ApprovalOriginalViewAck = {
 export type PersonnelCompareQuery = {
   blocked: boolean | undefined;
   caseId: string | undefined;
+  employmentNo: string | undefined;
   expectedVersion: string | undefined;
+  requestId: string | undefined;
+  resultAction: string | undefined;
   revisionId: string | undefined;
   revisionNo: string | undefined;
 };
@@ -3717,6 +3721,7 @@ export type PersonnelCompareReply = {
   employee?: DailyRosterLine;
   name?: string;
   position?: string;
+  result?: PersonnelApprovalReceipt;
   staffNo?: string;
 };
 
@@ -3725,14 +3730,17 @@ export type PersonnelComparison = {
   actions: string[] | undefined;
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
+  cancelReason?: string;
   cardCheck?: string;
   changedFields: string[] | undefined;
   checks: { [key: string]: string } | undefined;
+  conflicts: string[] | undefined;
   explanation?: string;
   generation: number | undefined;
   handovers: PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  lockPeriods: string[] | undefined;
   moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;

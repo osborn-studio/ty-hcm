@@ -20,6 +20,7 @@ func (w Workflow) blockedResult(ctx context.Context, id int64, q *api.PersonnelA
 	if write || !validKey(q.RequestId) || !proto.Equal(want, q) || !resultAction(q.Action) {
 		return nil, ErrInvalid
 	}
+	// 通过人员原单事务回查。
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERAction(ctx, id, false, func(x *workSession) error {
 		t, err := x.oneDateApproval(id)
@@ -83,6 +84,7 @@ func (t *approvalTicket) absentResult(action string) error {
 	if t.resolverPermit(action) || t.canAct(action) {
 		return roles.ErrNotFound
 	}
+	// 执行原号沿用实际动作权限。
 	if t.execution != nil {
 		e, err := t.readExecution()
 		if err != nil {
@@ -140,6 +142,7 @@ func (t *approvalTicket) readApprovalResult(cmd *ent.HcmCommand, action string) 
 		}
 		return old.approvalResult(cmd, action)
 	}
+	// 当前修订直接按本步规则复核。
 	if err := t.selectRule(); err != nil {
 		return err
 	}

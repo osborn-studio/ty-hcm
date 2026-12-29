@@ -80,6 +80,7 @@
   "arrangement": "Employment details",
   "editJob": "Edit employment details",
   "retryRecognition": "Read again",
+  "saveFirst": "Save the verification results first.",
   "noApprover": "No eligible approver is available. Assign one first.",
   "conflictCase": "Resolve the conflicting request before submitting.",
   "capacityBlocked": "No positions are available. Your review was saved.",

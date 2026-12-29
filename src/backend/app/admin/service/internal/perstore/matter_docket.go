@@ -211,6 +211,7 @@ func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 		m.UnitChange = v.Payroll != nil && v.Payroll.NewAmount
 	case "TRANSFER":
 		return v.transferMatter(m)
+	// 合拆会同时占用两个人员根，需独立核对。
 	case "RESOLUTION":
 		return v.resolutionMatter(m)
 	default:

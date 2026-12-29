@@ -3,6 +3,7 @@ package directory
 
 import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -21,7 +22,41 @@ func (c *comparison) editMove() error {
 	default:
 		q.Content = &api.PageRevisionRequest_Move{Move: c.editOrdinary()}
 	}
-	return nil
+	return c.editExemption(q)
+}
+
+// editExemption 只从原申请引用读取免占原因，不接受前端指定原件。
+func (c *comparison) editExemption(q *api.PageRevisionRequest) error {
+	id, dest := c.exemptionTarget(q)
+	if dest == nil {
+		return nil
+	}
+	value, err := perstore.DraftExemption(c.ctx, c.Tx, c.job, id)
+	if err != nil {
+		return err
+	}
+	*dest = value
+	return c.logPageSecret(id, "EXEMPT_REASON")
+}
+
+// exemptionTarget 支援不复用原任职段的免占说明。
+func (c *comparison) exemptionTarget(q *api.PageRevisionRequest) (int64, *string) {
+	var id int64
+	var dest *string
+	switch {
+	case c.body.RelationExempt != nil && q.GetRelation() != nil:
+		id, dest = c.body.RelationExempt.Ref, &q.GetRelation().ExemptReason
+	case c.body.Term.Target != nil && c.body.Term.Target.SeatExempt:
+		id = valueOf(c.body.Term.Target.ExemptRef)
+		// 兼岗说明和调岗说明分属不同的申请内容。
+		if q.GetAssignment() != nil && q.GetAssignment().Kind == "PART_TIME" {
+			dest = &q.GetAssignment().ExemptReason
+		}
+		if q.GetMove().GetTarget() != nil {
+			dest = &q.GetMove().Target.ExemptReason
+		}
+	}
+	return id, dest
 }
 
 // editAssignment 支援只给派出段，兼岗才允许自带份额和占用选择。

@@ -1,6 +1,8 @@
 // 指定 HR 负责人只维护服务端返回的成员集合，不新增前端权限判断。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
+import { personnelFailure, personnelMessage } from '#/api';
+
 // 负责人接口及后端展示类型。
 type StewardApi = PersonnelGroups['fields'];
 type StewardList = PersonnelResult<StewardApi['ReadStewards']>;
@@ -32,6 +34,7 @@ export class StewardSession {
   needsBackup = false; // 是否需要补一位负责人
   reason = ''; // 指定或取消原因
   requestKey = ''; // 同一次操作请求号
+  saveMessage = ''; // 只保留统一人事入口的本地化提示
   version = '0'; // 服务端乐观锁版本
 
   // 注入当前登录成员和真实接口。
@@ -42,18 +45,10 @@ export class StewardSession {
 
   // 成功回执替换服务端与本地整组状态。
   private accept(result: StewardList) {
-    this.current = result.current ?? [];
-    this.candidates = result.candidates ?? [];
-    this.history = result.history ?? [];
-    this.assignedIds = this.current
-      .map((row) => row.memberId ?? 0)
-      .filter(Boolean);
+    this.refreshReference(result);
     if (this.current.length === 0 && result.memberIds)
       this.assignedIds = [...result.memberIds];
     this.memberIds = [...this.assignedIds];
-    this.version = result.version ?? '0';
-    this.needsBackup = Boolean(result.needsBackup);
-    this.requestKey = crypto.randomUUID();
     this.reason = '';
     this.issue = '';
   }
@@ -70,27 +65,35 @@ export class StewardSession {
     };
   }
 
+  // 重新读取版本与候选时保留用户准备提交的选择。
+  private refreshReference(result: StewardList) {
+    this.current = result.current ?? [];
+    this.candidates = result.candidates ?? [];
+    this.history = result.history ?? [];
+    this.assignedIds = this.current
+      .map((row) => row.memberId ?? 0)
+      .filter(Boolean);
+    this.version = result.version ?? '0';
+    this.needsBackup = Boolean(result.needsBackup);
+    this.requestKey = crypto.randomUUID();
+  }
+
   // 冲突只更新最新参照，不覆盖本地待确认选择。
   private async saveFailed(error: unknown, companyKey: string, ticket: number) {
-    if ((error as { code?: number })?.code !== 409) {
-      this.issue = 'unknown';
+    const code = personnelFailure(error);
+    this.saveMessage = personnelMessage(error);
+    if (code !== 409) {
+      this.issue = code === 'network' || code === 503 ? 'unknown' : 'rejected';
       return;
     }
     try {
       const result = await this.api.ReadStewards({ companyKey });
       if (ticket !== this.sequence) return;
-      this.current = result.current ?? [];
-      this.candidates = result.candidates ?? [];
-      this.history = result.history ?? [];
-      this.assignedIds = this.current
-        .map((row) => row.memberId ?? 0)
-        .filter(Boolean);
-      this.version = result.version ?? '0';
-      this.needsBackup = Boolean(result.needsBackup);
-      this.requestKey = crypto.randomUUID();
+      this.refreshReference(result);
       this.issue = 'conflict';
     } catch {
-      if (ticket === this.sequence) this.issue = 'unknown';
+      // 已收到冲突，回读失败不改变本次保存被拒的事实。
+      if (ticket === this.sequence) this.issue = 'conflict';
     }
   }
 
@@ -141,8 +144,9 @@ export class StewardSession {
       const result = await this.api.SetStewards(this.payload(companyKey));
       if (ticket === this.sequence) this.accept(result);
     } catch (error) {
-      if (ticket === this.sequence)
-        await this.saveFailed(error, companyKey, ticket);
+      if (ticket !== this.sequence) return;
+      await this.saveFailed(error, companyKey, ticket);
+      return error;
     } finally {
       if (ticket === this.sequence) this.busy = false;
     }

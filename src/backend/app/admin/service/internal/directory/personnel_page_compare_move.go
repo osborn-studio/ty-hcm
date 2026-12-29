@@ -45,11 +45,24 @@ func (c *comparison) moveLocks() error {
 	if err = exec.readPeriods(&perstore.ExecutionRecord{Docket: c.doc, At: c.Now}, &w, q.Day); err != nil {
 		return err
 	}
-	c.detail.LockCheck = compareText("无冲突")
-	if len(w.Locks) > 0 {
-		c.detail.LockCheck = compareText("锁定期冲突")
-	}
+	c.showMoveLocks(w.Locks)
 	return nil
+}
+
+// showMoveLocks 锁期仅在有权读取业务日期时提供。
+func (c *comparison) showMoveLocks(locks []*ent.HcmPerPeriodLock) {
+	c.detail.LockCheck = compareText("无冲突")
+	if len(locks) > 0 {
+		c.detail.LockCheck = compareText("锁定期冲突")
+		// 界面显示含首尾的业务日，数据库末日采用排他界。
+		for _, lock := range locks {
+			end := "长期"
+			if lock.ValidUntil != nil {
+				end = lock.ValidUntil.AddDate(0, 0, -1).Format(time.DateOnly)
+			}
+			c.detail.LockPeriods = append(c.detail.LockPeriods, lock.ValidFrom.Format(time.DateOnly)+" 至 "+end)
+		}
+	}
 }
 
 // numberCheck 只读核准留额或旧号结论，不触发发号。
@@ -125,7 +138,7 @@ func (c *comparison) transferPosts() error {
 		if s != c.primary && (c.body.Term.Target.Company == c.doc.CompanyKey || s.Kind != "PART_TIME") {
 			continue
 		}
-		if !atDay(c.day, rosterSpan(s.ValidFrom, s.ValidUntil)) {
+		if !atDay(c.beforeMoveDay(), rosterSpan(s.ValidFrom, s.ValidUntil)) {
 			continue
 		}
 		if err := c.closePost(s, lastDayOf(c.day)); err != nil {

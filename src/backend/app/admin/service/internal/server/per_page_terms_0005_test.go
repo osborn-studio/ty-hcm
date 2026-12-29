@@ -97,9 +97,32 @@ func (a *formalMove7) promotionViews5(t *testing.T, row object) {
 	out := a.checker.call(t, comparePath, compareQuery(sent), 200)
 	require.Equal(t, "晋升", out["comparison"].(object)["moveType"])
 	a.apply7(t, sent)
+	// 生效后原单对照必须与审批时的逐岗变动一致。
+	current := pageList1(t, a.reader, "moves", object{"moveType": "晋升"})
+	detail := a.reader.call(t, comparePath, revisionBody(current), 200)["comparison"].(object)
+	require.Equal(t, "晋升", detail["moveType"])
+	require.Len(t, detail["posts"], 2)
 }
 
 // activePrimary5 换岗换组后原段仍保留，断言应取接续的当前主岗。
 func (a *formalMove7) activePrimary5() *ent.HcmPerSegment {
 	return a.db.Client.HcmPerSegment.Query().Where(s.EmploymentID(a.job.ID), s.Kind("PRIMARY"), s.ValidUntilIsNil(), s.ReplacedByIsNil()).OnlyX(a.ctx)
+}
+
+// TestPERPage0005RelationCarry 同单位与币种只换组时沿用原金额，不要求额外填薪。
+func TestPERPage0005RelationCarry(t *testing.T) {
+	a := beginMove7(t, formalApplicant0037{Relation: "LABOR"})
+	a.term7(t, "relation_change")
+	day, err := time.Parse(time.DateOnly, a.date7(1))
+	require.NoError(t, err)
+	a.nextGroup47(t, day)
+	a.advance7(t, 1)
+	old := a.pay7()
+	q := a.action7(1)
+	q["relation"], q["occupy"], q["payGroup"] = "FULL_TIME", true, "pay3"
+	a.apply7(t, a.send7(t, relationChange46, q))
+	// 工资依据切换，金额原件沿用。
+	require.Equal(t, "pay3", a.pay7().PayGroup)
+	require.Equal(t, old.AmountID, a.pay7().AmountID)
+	require.Equal(t, "FULL_TIME", a.axis7("RELATION").ValueKey)
 }

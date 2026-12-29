@@ -13,6 +13,13 @@ const current = {
   proof: 'proof-before',
 };
 const scope = { companyKey: 'company', orgId: 8 };
+// 使用实际错误分类与提示，词条保留键供用例逐项断言。
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../../api/composables/personnel')),
+  ...(await import('../../../../../api/composables/personnel-command')),
+}));
+
 const service = vi.hoisted(() => ({
   ReadFieldMatrix: vi.fn(),
   PreviewFieldMatrix: vi.fn(),
@@ -36,6 +43,24 @@ async function fixture() {
 
 describe('资料设置预览和保存', () => {
   beforeEach(() => vi.resetAllMocks());
+
+  it.each([
+    [400, 'personnel.error400'],
+    [403, 'personnel.denied'],
+    [503, 'personnel.unknown'],
+    [undefined, 'personnel.unknown'],
+  ] as const)('保存失败 %s 按实际原因提示并保留草稿', async (code, key) => {
+    const session = await fixture();
+    service.PreviewFieldMatrix.mockResolvedValue({ ...current, proof: 'next' });
+    service.SaveFieldMatrix.mockRejectedValue({ code });
+    await session.preview(scope);
+    await session.save(scope);
+    expect(session.draft[0]?.cells?.name).toBe('write');
+    expect(session.issue).toBe(
+      key === 'personnel.unknown' ? 'unknown' : 'rejected',
+    );
+    expect(session.saveMessage).toBe(key);
+  });
 
   it('预览与保存沿用请求号、版本和预览凭证', async () => {
     const session = await fixture();

@@ -33,7 +33,7 @@ type PersonnelReassignmentQuery struct {
 	Page            int32                  `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`                                             // 页码从 1 起
 	PageSize        int32                  `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`                     // 默认 20，最多 100
 	Snapshot        string                 `protobuf:"bytes,7,opt,name=snapshot,proto3" json:"snapshot,omitempty"`                                      // 翻页时回传
-	Action          string                 `protobuf:"bytes,8,opt,name=action,proto3" json:"action,omitempty"`                                          // 留空查重派审批人，TAKEOVER 查接手人
+	Action          string                 `protobuf:"bytes,8,opt,name=action,proto3" json:"action,omitempty"`                                          // 留空查重派审批人，TAKEOVER 查接手人，NAME、CARD、OLD_STAFF、OPENING 查核对人
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -217,6 +217,7 @@ type PersonnelReassignmentReply struct {
 	Page          int32                    `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`                         // 当前页码
 	PageSize      int32                    `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 实际页长
 	Snapshot      string                   `protobuf:"bytes,5,opt,name=snapshot,proto3" json:"snapshot,omitempty"`                  // 本次名单版本
+	Actions       []string                 `protobuf:"bytes,61,rep,name=actions,proto3" json:"actions,omitempty"`                   // 核对资格重算后本人可做的处置动作
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -286,6 +287,13 @@ func (x *PersonnelReassignmentReply) GetSnapshot() string {
 	return ""
 }
 
+func (x *PersonnelReassignmentReply) GetActions() []string {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
 var File_hcm_service_v1_personnel_candidates_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_candidates_proto_rawDesc = "" +
@@ -315,13 +323,14 @@ const file_hcm_service_v1_personnel_candidates_proto_rawDesc = "" +
 	"\n" +
 	"_member_idB\r\n" +
 	"\v_store_nameB\b\n" +
-	"\x06_store\"\xbc\x01\n" +
+	"\x06_store\"\xd6\x01\n" +
 	"\x1aPersonnelReassignmentReply\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.hcm.service.v1.ReassignmentCandidateR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\tR\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\x05R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1a\n" +
-	"\bsnapshot\x18\x05 \x01(\tR\bsnapshot2\x8d\x01\n" +
+	"\bsnapshot\x18\x05 \x01(\tR\bsnapshot\x12\x18\n" +
+	"\aactions\x18= \x03(\tR\aactions2\x8d\x01\n" +
 	"\x15PersonnelReassignment\x12t\n" +
 	"\x1aListReassignmentCandidates\x12*.hcm.service.v1.PersonnelReassignmentQuery\x1a*.hcm.service.v1.PersonnelReassignmentReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 

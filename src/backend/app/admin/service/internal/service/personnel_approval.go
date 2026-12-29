@@ -31,6 +31,7 @@ func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run
 			return nil, err
 		}
 	}
+	w.ReviewCard = reviewCardReplacement
 	return approvedCall(ctx, w, run)
 }
 

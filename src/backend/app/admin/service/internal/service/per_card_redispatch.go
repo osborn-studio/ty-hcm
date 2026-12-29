@@ -230,3 +230,29 @@ func publishReplacement(s *directory.ProfileSession, row *ent.HcmPerReview, next
 	}
 	return data.IssueCardPool(s.Context(), s.Tx(), updated, next)
 }
+
+// reviewCardReplacement 独立处置不变更核对资格，有效原池仍可接单时拒绝重派。
+func reviewCardReplacement(s *directory.ProfileSession, person int64, row *ent.HcmPerReview) (directory.CardReviewPlan, error) {
+	plan, err := replacementPool(s, person, row)
+	if err != nil {
+		return directory.CardReviewPlan{}, err
+	}
+	if !plan.valid {
+		return directory.CardReviewPlan{}, roles.ErrConflict
+	}
+	// 已挂起组无需再关闭来源。
+	if row.State == "PENDING" {
+		stale, err := staleCardPool(s, row, plan.sources, true)
+		if err != nil {
+			return directory.CardReviewPlan{}, err
+		}
+		if !stale {
+			return directory.CardReviewPlan{}, roles.ErrConflict
+		}
+	}
+	// 原单核准依据和工作集合不变才沿用已有换代实现。
+	return directory.CardReviewPlan{Sources: plan.sources, Apply: func() error {
+		_, err := plan.apply(s, row)
+		return err
+	}}, nil
+}

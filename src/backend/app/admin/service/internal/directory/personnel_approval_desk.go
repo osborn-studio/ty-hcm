@@ -44,6 +44,7 @@ func (t *approvalTicket) approvalItem() *api.WorkItem {
 	}
 	// 当前办理或跟进资格分别决定可操作项。
 	t.approvalActions(item)
+	t.numberActions(item)
 	if !item.Mine && !item.Pending && !item.Handled && len(item.Actions) == 0 {
 		return nil
 	}

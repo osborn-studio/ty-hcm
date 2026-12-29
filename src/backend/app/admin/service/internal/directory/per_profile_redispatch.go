@@ -17,7 +17,7 @@ func (in nameRefreshInput) retryGroup(d *ent.HcmPerDocket, rows []*ent.HcmPerRev
 	}
 	// 整组须均处于受阻状态，不允许覆盖待核或已有意见的行。
 	for _, r := range st.rows {
-		if r.State != "BLOCKED" {
+		if r.State != "BLOCKED" && !(r.State == "RETURNED" && r.ReasonRef != nil && r.Verdict == nil && r.CheckCommandID == nil && r.ProofID == nil) {
 			return st, ErrConflict
 		}
 	}

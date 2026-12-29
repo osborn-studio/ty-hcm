@@ -172,7 +172,7 @@ func (c *comparison) loadSegments(id int64) error {
 	// 主职必须唯一且位于核准的原店。
 	c.segments = rows
 	for _, r := range rows {
-		if r.Kind == "PRIMARY" && atDay(c.day, rosterSpan(r.ValidFrom, r.ValidUntil)) {
+		if r.Kind == "PRIMARY" && atDay(c.beforeMoveDay(), rosterSpan(r.ValidFrom, r.ValidUntil)) {
 			if c.primary != nil || r.OrgID != c.doc.OrgID {
 				return ErrConflict
 			}
@@ -187,7 +187,7 @@ func (c *comparison) loadSegments(id int64) error {
 
 // arrangement 只取当日正式属性，不读待遇密文或工资依据。
 func (c *comparison) arrangement(j *ent.HcmPerEmployment) error {
-	day, err := time.Parse(time.DateOnly, c.day)
+	day, err := time.Parse(time.DateOnly, c.beforeMoveDay())
 	if err != nil {
 		return ErrConflict
 	}
@@ -222,12 +222,7 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 	c.out.Position = compareText(c.detail.Before["position"])
 	c.detail.After = maps.Clone(c.detail.Before)
 	if target == nil {
-		if len(names) > 1 && c.body.Payroll != nil && c.allows("payGroup") {
-			c.detail.After["payGroup"] = names[1].PayGroup
-		}
-		if len(names) > 1 && c.allows("relation") {
-			c.detail.After["relation"] = names[1].Relation
-		}
+		c.relationLabels(names)
 		return nil
 	}
 	// 调入信息按目标店单独裁剪。
@@ -249,6 +244,7 @@ func (c *comparison) arrangementKeys(before data.NameKeys) []data.NameKeys {
 		}
 		return append(keys, data.NameKeys{Company: before.Company, Store: before.Store, PayGroup: group, Relation: c.body.Term.Value})
 	}
+	// 调店目标的部门来自原申请选择，兼岗则取原分派部门。
 	target := c.body.Term.Target
 	if target != nil {
 		dept := c.body.AssignmentDept
@@ -304,4 +300,27 @@ func compareText(v string) *string {
 		return nil
 	}
 	return &v
+}
+
+// relationLabels 同岗变更逐项应用工资组与用工类型的现行字段许可。
+func (c *comparison) relationLabels(names []data.NameKeys) {
+	if len(names) > 1 && c.body.Payroll != nil && c.allows("payGroup") {
+		c.detail.After["payGroup"] = names[1].PayGroup
+	}
+	if len(names) > 1 && c.allows("relation") {
+		c.detail.After["relation"] = names[1].Relation
+	}
+
+}
+
+// beforeMoveDay 换岗或改类型生效后原段已在前一日结束，回看原安排不能误用新岗。
+func (c *comparison) beforeMoveDay() string {
+	if c.doc.Kind != "MOVE" || c.execution == nil || c.execution.State != "APPLIED" {
+		return c.day
+	}
+	switch c.body.Term.Axis {
+	case "TRANSFER", "RELATION", "GRADE", "STATUS":
+		return lastDayOf(c.day)
+	}
+	return c.day
 }

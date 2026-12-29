@@ -128,6 +128,15 @@ function seat(view: Partial<View>) {
   );
 }
 
+// 仅在本次获准核验且仍有待核项时提示保存，审批人缺失另按预检原因展示。
+function awaitingSave(view: Partial<View>) {
+  return Boolean(
+    view.actions?.includes('VERIFY') &&
+      !view.actions.includes('SUBMIT') &&
+      view.items?.some((row) => row.state === 'PENDING'),
+  );
+}
+
 // 只用后端核准的结论。门店岗位仅取本单名称，绝不组装对方信息。
 export function preflight(view: Partial<View>) {
   const number = staff(results[view.numberStatus ?? '']);
@@ -144,7 +153,14 @@ export function preflight(view: Partial<View>) {
     return [];
   });
   const blocked = blockers.length > 0 || number?.ready === false;
-  return { number, match, capacity, issues, blocked };
+  return {
+    number,
+    match,
+    capacity,
+    issues,
+    blocked,
+    saveFirst: awaitingSave(view),
+  };
 }
 
 // 审批版本与核验资料版本独立，不允许相互代替。
