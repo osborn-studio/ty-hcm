@@ -53,6 +53,8 @@ func verifyOpeningTerms(t *testing.T, x *formal0037, kind string) {
 	// 免占说明的引用不可调换。
 	if seg.SeatExempt {
 		require.NotNil(t, seg.ExemptRef)
+		require.True(t, perstore.ExemptBasis(seg, basis))
+		checkOpeningReason(t, x, *seg.ExemptRef)
 		require.Equal(t, "EXEMPT_REASON", db.HcmPerSecret.GetX(ctx, *seg.ExemptRef).Item)
 		*seg.ExemptRef++
 		require.Error(t, perstore.CheckPayrollBasis(job, seg, basis))
@@ -69,7 +71,7 @@ func TestPERPage0004OpeningExempt(t *testing.T) {
 	q := pageOpeningFile(t, x, row)
 	out := x.reader.call(t, openingPath60+"preview", q, 200)
 	require.Equal(t, float64(2), out["eligible"])
-	// 首人用完该岗位额度，第二人仍应允许免占。
+	// 两行都改为免占后，仅送核第一人，验证原件与任职引用。
 	file := changeOpeningRows(t, q["content"].(string), func(rows [][]string) { rows[0][9], rows[0][18], rows[0][19] = "劳务", "否", "劳务人员" })
 	q = openingRequest60("rule-HISTORY", file)
 	q["snapshot"] = x.reader.call(t, openingPath60+"preview", q, 200)["snapshot"]
@@ -102,6 +104,7 @@ func TestPERPage0004OpeningInvalid(t *testing.T) {
 				rows[0][col] = val
 			}
 		}))
+		// 校验问题描述可用于修正原表。
 		out := x.reader.call(t, openingPath60+"preview", q, 200)
 		require.Equal(t, "INVALID", out["state"])
 		fix := out["issues"].([]any)[0].(object)["fix"]
@@ -123,8 +126,21 @@ func TestPERPage0004OpeningTrial(t *testing.T) {
 		require.Equal(t, test[2], x.reader.call(t, openingPath60+"preview", q, 200)["state"])
 		file = raw
 	}
+	// 核准后的试用提醒按首个失效日记录。
 	reviewSupplement60(t, x, submitSupplement60(t, x, file))
 	status := x.db.Client.HcmPerTerm.Query().Where(hcmperterm.Axis("STATUS")).OnlyX(x.ctx)
 	require.Equal(t, "PROBATION", status.ValueKey)
 	require.Equal(t, x.day, status.PlannedUntil.AddDate(0, 0, -1).Format(time.DateOnly))
+}
+
+// checkOpeningReason 异动与离职按本人和用途复核密封说明，不能借用原工作簿。
+func checkOpeningReason(t *testing.T, x *formal0037, ref int64) {
+	ctx := perstore.WithEnterpriseVault(x.ctx, x.keys)
+	tx, err := x.db.Client.Tx(ctx)
+	require.NoError(t, err)
+	job := tx.HcmPerEmployment.Query().OnlyX(ctx)
+	proofs, err := perstore.ExemptionReasons(ctx, tx, job, []int64{ref})
+	require.NoError(t, tx.Rollback())
+	require.NoError(t, err)
+	require.Len(t, proofs, 1)
 }

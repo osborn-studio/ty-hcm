@@ -28,20 +28,25 @@ func (x *openingSession) prepareInstall(plan perstore.OpeningPlan, proof string)
 		return in, err
 	}
 	// 免占凭据在人员号确定后生成，不将明文传入编制计划。
+	return in, x.sealOpeningReasons(plan, in.person)
+}
+
+// sealOpeningReasons 按实际公司关联本人的免占依据。
+func (x *openingSession) sealOpeningReasons(plan perstore.OpeningPlan, person int64) error {
 	origins := x.openingOrigins()
 	for i := range plan.Create {
 		row := &plan.Create[i]
 		if row.Job.Exempt {
 			y := origins[row.Origin]
 			if y == nil || row.Job.Reason != y.origin {
-				return in, roles.ErrConflict
+				return roles.ErrConflict
 			}
-			if err = y.sealOpeningReason(in.person, &row.Job); err != nil {
-				return in, err
+			if err := y.sealOpeningReason(person, &row.Job); err != nil {
+				return err
 			}
 		}
 	}
-	return in, nil
+	return nil
 }
 
 // installOpening 只为核准计划中的新增工作建档，原在职缺项不重写。

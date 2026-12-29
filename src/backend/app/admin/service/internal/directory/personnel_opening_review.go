@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -88,7 +89,7 @@ func (x *openingSession) openingTarget() error {
 func (x *openingSession) readOpeningDocket() error {
 	q := x.lookup
 	doc, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.RevisionID(x.rev.ID), d.Kind("REVIEW")).Only(x.ctx)
-	if err != nil || fmt.Sprint(doc.OrgID) != x.store || json.Unmarshal(doc.Form, &x.frozen) != nil {
+	if err != nil || json.Unmarshal(doc.Form, &x.frozen) != nil || !x.frozen.covered(x.access.openingStores("enroll_check"), doc.OrgID) {
 		return roles.ErrForbidden
 	}
 	f := x.frozen
@@ -96,7 +97,11 @@ func (x *openingSession) readOpeningDocket() error {
 	if !x.independentChecker(f) || f.Facts != x.in.Snapshot || doc.BasisDigest != f.Facts {
 		return roles.ErrForbidden
 	}
-	x.lookup.Key = f.Template
+	// 模板取原受理店，岗位和授权均按实际行门店。
+	x.lookup.Key, x.lookup.Store = f.Template, fmt.Sprint(doc.OrgID)
+	if f.TemplateStore != "" {
+		x.lookup.Store = f.TemplateStore
+	}
 	return nil
 }
 
@@ -117,7 +122,7 @@ func (x *openingSession) reviewSource() ([]*ent.HcmPerImportLine, error) {
 	if err = x.prepareOpening(raw); err != nil {
 		return nil, err
 	}
-	if x.frozen != f || x.unit.Digest != x.group.Digest || x.unit.Key != x.group.GroupKey {
+	if !reflect.DeepEqual(x.frozen, f) || x.unit.Digest != x.group.Digest || x.unit.Key != x.group.GroupKey {
 		return nil, roles.ErrConflict
 	}
 	x.linkParts()

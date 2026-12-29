@@ -202,10 +202,10 @@
 
 六项操作都使用 POST，前缀为 `/admin/v1/enterprise-personnel-opening/`。按当前选账与门店授权办理。下方逐口表中的 `rule-ENTRY` 是拒绝探针，成功办理使用已双签的 HISTORY 模板键。
 
-1. `template` 传 `objectId`、`templateKey` 和 `requestId`，把 `content` 按 Base64 解码成 XLSX。保留表头和文本工号，每人每家公司各填一行。
-2. `preview` 附上填写后的 `content`。按人展示 `total`、`eligible`、`invalid`。按原表行号展示 `issues[].row/name/problem/fix`，没有姓名权限时省略姓名。不能解析的文件返回 400。能解析但无人可送时返回 `INVALID`，有可送人组时为 `ELIGIBLE`。预检不占编制。
+1. `template` 传 `objectId`、`templateKey` 和 `requestId`，把 `content` 按 Base64 解码成 XLSX。保留表头和文本工号，每人每家公司各填一行。同一文件可包含多个门店，同一人的不同公司行也可分属不同门店。模板与企业永久号配置取受理门店，各行使用实际门店的启用日、岗位、工资组和编制。
+2. `preview` 附上填写后的 `content`。按人展示 `total`、`eligible`、`invalid`。按原表行号展示 `issues[].row/name/problem/fix`，没有姓名权限时省略姓名。不能解析的文件返回 400。能解析但无人可送时返回 `INVALID`，有可送人组时为 `ELIGIBLE`。预检不占编制。逐店核验提交权，无权行只提示核对模板公司和门店提交权限，整个人组不可送核。
 3. 点击送核后，对每个 `eligibleRows` 返回的首行各调一次 `submit`，沿用原请求、文件和预检 `snapshot`，增加数值 `firstRow`。单人文件仍可省略首行。每次受理整个人的全部公司行，返回 `PENDING`、十进制文本 `groupId` 和该人组的 `snapshot`。响应未明时原样重试。取消预检不发请求。
-4. 我的待办调用 `list`，传 `objectId`、`page`、`size`。每批的 `items[]` 含 `title`、`submitter`、`submittedAt`（RFC3339）、`people` 和不透明的 `batchKey`。按当前可核对人员计数，提交人、本人及需回避的同名候选不可核对。打开批次调用 `detail`，另传 `batchKey`。两页各自从 1 起，默认 20，最多 100，翻页带各自返回的 `version`，第一页省略空版本。`total` 分别为批次数和人数。
+4. 我的待办调用 `list`，传 `objectId`、`page`、`size`。每批的 `items[]` 含 `title`、`submitter`、`submittedAt`（RFC3339）、`people` 和不透明的 `batchKey`。按本账套当前可核对人员计数，须对该人的全部公司行及现职范围都有核对权。缺任一门店就整人隐藏，不计人数、不以文件同名提示其存在。直接读取无权批次、核对无权人组或撤权后重放跨店受理回执均返回 403。提交人、本人及需回避的同名候选不可核对。打开批次调用 `detail`，另传 `batchKey`。两页各自从 1 起，默认 20，最多 100，翻页带各自返回的 `version`，第一页省略空版本。`total` 分别为批次数和人数。
 5. `detail.items[]` 含 `groupId`、`snapshot`、`sameName` 及各公司 `rows[].fields`。键为 `name`、`staffNo`、`identity.number`、`company`、`store`、`position`、`relation`、`date`（YYYY-MM-DD）、`status`、`balance`（是否占用）、`exemptReason`。公司和店岗另有 `companyName/storeName/positionName`。按资料矩阵裁剪，原件在待核期内受控解封，每次查阅留痕。核对页逐项按经办列返回开户银行 `bank.name` 和卡号 `bank.number`，无权项省略，不返回工资和原文件。按入职模板接受全职、兼职工、实习和劳务。试用结束日早于启用日可填正式，启用日仍在试用须填试用期。只有劳务可选不占用，必须写明原因，预检和生效均不扣编制。其他人须选占用且原因留空。
 6. 核实同名候选后，每人调用一次 `review`。传 `objectId`、新 `requestId`、人组的 `groupId` 和 `snapshot`。无误传 `decision=PASS`，成功为 `APPLIED`。有问题传 `decision=RETURN` 并写 1～500 字的 `returnReason`，成功为 `RETURNED`。原提交人用 `returned=true` 查询 `list` 和 `detail`，按公司和工号定位退回行并读取原因。退回后原件用途终止，不再解封。改好源表后换请求号重新预检、送核。
 

@@ -1,4 +1,4 @@
-// 启用预检一次读取本店所有公司的双签启用日与工资组合。
+// 启用预检一次读取授权门店所有公司的双签启用日与工资组合。
 package perstore
 
 import (
@@ -19,11 +19,7 @@ type OpeningOptions struct {
 }
 
 // OpeningOptions 查询数不随文件中的人数和公司数增加。
-func (q Lookup) OpeningOptions(ctx context.Context, db *ent.Client) (map[string]OpeningOptions, error) {
-	unit, err := strconv.ParseInt(q.Store, 10, 64)
-	if err != nil {
-		return nil, err
-	}
+func (q Lookup) OpeningOptions(ctx context.Context, db *ent.Client, units []int64) (map[int64]map[string]OpeningOptions, error) {
 	rows, err := db.HcmPerPolicy.Query().Where(p.TenantID(q.Tenant), p.Kind("APPROVAL"), p.State("CONFIRMED"), p.ValidFromLTE(q.Day)).Order(p.ByID()).All(ctx)
 	if err != nil {
 		return nil, err
@@ -33,14 +29,23 @@ func (q Lookup) OpeningOptions(ctx context.Context, db *ent.Client) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	b := payBatch{unit: unit, signers: signers}
+	out := map[int64]map[string]OpeningOptions{}
+	for _, unit := range units {
+		q.Store = strconv.FormatInt(unit, 10)
+		out[unit] = q.storeOptions(rows, payBatch{unit: unit, signers: signers})
+	}
+	return out, nil
+}
+
+// storeOptions 仅在内存按门店与公司配对。
+func (q Lookup) storeOptions(rows []*ent.HcmPerPolicy, b payBatch) map[string]OpeningOptions {
 	options := q.openingDays(rows, b)
 	for company, v := range options {
 		b.company = company
 		v.Groups = q.openingPay(v.Day, rows, b)
 		options[company] = v
 	}
-	return options, nil
+	return options
 }
 
 // openingDays 范围不匹配或有两份有效启用日均不采纳。

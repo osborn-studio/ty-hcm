@@ -67,8 +67,8 @@ func (c *payrollCheck) sameOpening(f openingFacts) bool {
 
 // matchesSeat 占编保留原版核对，免占必须为同一劳务段和凭据。
 func (f openingFacts) matchesSeat(s *ent.HcmPerSegment) bool {
-	if f.Exempt == 0 {
-		return !s.SeatExempt && s.ExemptRef == nil
+	if !f.SeatExempt {
+		return f.Exempt == 0 && !s.SeatExempt && s.ExemptRef == nil
 	}
 	return f.Exempt > 0 && f.Relation == "LABOR" && s.SeatExempt && s.ExemptRef != nil && *s.ExemptRef == f.Exempt
 }

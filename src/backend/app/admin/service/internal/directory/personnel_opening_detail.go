@@ -78,14 +78,14 @@ func (p *openingPage) person(v *openingItem, rows []perfile.Row) (*api.OpeningPe
 	for i, r := range rows {
 		// 回验原行的门店、公司和原号。
 		line, values := v.lines[i], r.Values
-		if len(r.Issues) != 0 || r.Line != int(line.RowNo) || line.CompanyKey != values["公司"] || values["门店"] != p.store {
+		if len(r.Issues) != 0 || r.Line != int(line.RowNo) || line.CompanyKey != values["公司"] || values["门店"] != fmt.Sprint(v.storeAt(i)) {
 			return nil, roles.ErrConflict
 		}
 		if line.StaffNo == nil || *line.StaffNo != values["原工号"] {
 			return nil, roles.ErrConflict
 		}
 		// 复用计数前读取的同一个资料版。
-		version, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
+		version, ok := p.fields.Resolve(line.CompanyKey, v.storeAt(i))
 		if !ok {
 			return nil, roles.ErrForbidden
 		}
@@ -147,8 +147,8 @@ func (p *openingPage) returns(rows []*openingItem) (*api.OpeningDetailReply, err
 	for _, v := range rows {
 		item := &api.OpeningPerson{GroupId: fmt.Sprint(v.lines[0].GroupID), ReturnReason: v.rev.DecisionReason}
 		// 原号和公司已通过当前资料矩阵核实。
-		for _, line := range v.lines {
-			version, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
+		for i, line := range v.lines {
+			version, ok := p.fields.Resolve(line.CompanyKey, v.storeAt(i))
 			if !ok || line.StaffNo == nil {
 				return nil, roles.ErrConflict
 			}
