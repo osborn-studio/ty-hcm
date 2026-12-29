@@ -57,3 +57,6 @@ export * from './composables/personnel-command';
 
 // 分块上传与归单。
 export * from './composables/personnel-material';
+
+// 人事业务名称与进度颜色。
+export * from './composables/personnel-labels';
