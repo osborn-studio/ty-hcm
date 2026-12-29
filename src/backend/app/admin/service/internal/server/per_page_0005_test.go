@@ -36,3 +36,43 @@ func TestPERPage0005PostNames(t *testing.T) {
 	q["store"] = "4999"
 	require.NotContains(t, x.reader.call(t, "enterprise-personnel/drafts/posts", q, 403), "items")
 }
+
+// TestPERPage0005Job 允许修改时应能回读整份安排，其他人不能取得金额。
+func TestPERPage0005Job(t *testing.T) {
+	x := startFormal0037(t)
+	row := x.register0037(t)
+	item := x.reader.call(t, pageEntries1, object{}, 200)["items"].([]any)[0].(object)
+	require.Contains(t, item["actions"], "EDIT_JOB")
+	require.Contains(t, item["situation"], "手机号")
+	q := object{"caseId": item["caseId"], "purpose": "EDIT_JOB"}
+	page := x.reader.call(t, verifyPath+"read", q, 200)
+	a := page["arrangement"].(object)
+	require.Equal(t, "6300.00", a["salary"])
+	require.Equal(t, "pay2", a["payGroup"])
+	require.Equal(t, "COUNT", a["seat"])
+	require.Equal(t, x.supervisor, a["supervisor"])
+	require.NotContains(t, x.checker.call(t, verifyPath+"read", q, 403), "arrangement")
+	// 已取消的原单只能重开。
+	x.cancelDraft43(t, row)
+	item = x.reader.call(t, pageEntries1, object{}, 200)["items"].([]any)[0].(object)
+	require.Contains(t, item["actions"], "REFILL")
+	require.NotContains(t, item["actions"], "EDIT_JOB")
+}
+
+// TestPERPage0005Returned 列表仅展示本单有权的补交原因。
+func TestPERPage0005Returned(t *testing.T) {
+	e := startE2EFormal(t, e2eMode{mode: "SELF"})
+	f := e.prepareSelf(t)
+	e.declareSelf(t, f)
+	view := e.verification(t, "PENDING")
+	item := readingItem36(t, view, "phone")
+	req := itemRequest36(view["target"].(object), "phone", int32(item["generation"].(float64)))
+	delete(req, "pass")
+	delete(req, "verified")
+	req["explanation"] = "请重新核对本机号码"
+	e.x.reader.call(t, verifyPath+"item/verify", req, 200)
+	// 另一位处理人没有本店列表资格。
+	out := e.x.reader.call(t, pageEntries1, object{}, 200)
+	require.Contains(t, out["items"].([]any)[0].(object)["situation"], "请重新核对本机号码")
+	require.Empty(t, e.x.checker.call(t, pageEntries1, object{}, 200)["items"])
+}

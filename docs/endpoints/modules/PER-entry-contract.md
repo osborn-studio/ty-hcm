@@ -597,6 +597,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 `POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403 `PER_FORBIDDEN`。
 
+`entries/list` 的 `situation` 按当前经办权限追加本单待补项目、退回说明和有疑问的比对项。动作 `VIEW` 使用 `purpose=DETAIL`，仅有列表权限时只给进度。`EDIT_JOB` 用 `purpose=EDIT_JOB` 读取 `target` 和完整 `arrangement`，含 `seat`（COUNT 或 EXEMPT）、`exemptReason`、`noProbation`（文本 true 或 false）、`probationEnd`、`salary`、`payGroup` 和已核准的岗位安排。`WITNESS` 另核当面核对权，`REFILL` 另核重开及工资权限。执行时均复核原动作。
+
 经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。
 
 到岗确认人用同一读取入口 `POST /admin/v1/enterprise-personnel-verify/read`，传 `caseId` 和 `purpose=ARRIVAL`。仅本人获准确认的待到岗原单可读。返回 `target、stage、mode、confirmation`，`values` 只含姓名、手机号、证件类型和号码，`originals` 只定位证件照，查看与展示回执仍走 `material/view`、`material/shown`。门店、岗位、日期、用工类型由 `arrangement` 和 `names` 展示。不返回工资、银行卡、识别内容和内部办理记录。无权或办理窗口已关闭时不得继续查验，403 返回列表，409 刷新状态。

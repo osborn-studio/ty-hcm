@@ -146,6 +146,9 @@ func (p *pageTicket) progress() bool {
 		r.Actions = append(r.Actions, "VIEW")
 	}
 	p.currentActions()
+	if p.canWitness() {
+		r.Actions = append(r.Actions, "WITNESS")
+	}
 	return true
 }
 
@@ -165,11 +168,14 @@ func (p *pageTicket) currentActions() {
 func (p *pageTicket) authorizeActions() {
 	t, i := p.t, p.item
 	a := &p.access
+	if p.doc.Kind == "ENTRY" {
+		p.entryExtraActions()
+	}
 	if p.facts.Transfer && t.permit(t.me, "takeover", "takeover", t.Value.State) && !t.currentOwner() {
 		a.Allowed = append(a.Allowed, "TAKE_OVER")
 	}
 	// 送审另验当版资料和候选。
-	if i.Mine && t.canAct("SUBMIT") && i.State == "DRAFT" {
+	if i.Mine && (t.canAct("SUBMIT") || p.doc.Kind == "ENTRY" && t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")) && i.State == "DRAFT" {
 		if p.doc.Kind == "ENTRY" {
 			p.entryEdits()
 		} else {
@@ -217,7 +223,10 @@ func (p *pageTicket) moveButtons() {
 // entryEdits 编辑原单和代录资格独立。
 func (p *pageTicket) entryEdits() {
 	a := &p.access
-	a.Allowed = append(a.Allowed, "EDIT", "DELETE", "EDIT_JOB", "CANCEL")
+	a.Allowed = append(a.Allowed, "EDIT", "DELETE", "CANCEL")
+	if p.t.canEditJob(p.doc) {
+		a.Allowed = append(a.Allowed, "EDIT_JOB")
+	}
 	if p.read("verification") && p.t.handlerPermit(p.t.me, "verify", p.t.verificationStep(p.doc)) {
 		a.Allowed = append(a.Allowed, "VERIFY", "RETURN_FIELDS")
 	}
