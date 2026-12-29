@@ -225,6 +225,9 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 			return nil, roles.ErrInvalid
 		}
 		// 审批和到岗各用自己的查阅资格，不能取得经办视图。
+		if q.GetPurpose() == "EDIT_JOB" || q.GetPurpose() == "DETAIL" {
+			return entryRowDetail(ctx, w, caseID, q.Purpose)
+		}
 		if q.GetPurpose() == "ARRIVAL" {
 			return arrivalPage(ctx, w, caseID)
 		}

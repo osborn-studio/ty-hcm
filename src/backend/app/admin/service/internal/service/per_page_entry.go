@@ -2,6 +2,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -53,4 +54,13 @@ func entryDetailView(page directory.EntryReviewPage) *api.EntryVerificationView 
 	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode}
 	applyReviewInfo(v, page.Page)
 	return v
+}
+
+// entryRowDetail 按页面指定的用途向行授权服务核实本人权限。
+func entryRowDetail(ctx context.Context, w directory.Workflow, id int64, purpose string) (*api.EntryVerificationView, error) {
+	page, err := w.EntryRowDetail(ctx, id, purpose == "EDIT_JOB")
+	if err != nil {
+		return nil, err
+	}
+	return entryDetailView(page), nil
 }

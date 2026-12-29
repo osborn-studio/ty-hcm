@@ -80,6 +80,7 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 			continue
 		}
 		q := &data.PageRead{Doc: p.doc, Name: p.row.EmployeeName == nil && p.read("name"), Offer: p.read("position") || p.read("relation")}
+		p.entryQuestions(q)
 		queries = append(queries, q)
 		byCase[p.doc.CaseID] = p
 	}
@@ -90,11 +91,12 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 	for _, q := range queries {
 		byCase[q.Doc.CaseID].applyOffer(q)
 	}
-	return nil
+	return x.entryNotices(byCase)
 }
 
 // applyOffer 只填充获准显示的字段。
 func (p *pageTicket) applyOffer(q *data.PageRead) {
+	p.appendQuestions(q)
 	if q.Employee != "" {
 		p.row.EmployeeName = proto.String(q.Employee)
 	}

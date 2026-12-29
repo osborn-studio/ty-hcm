@@ -131,6 +131,11 @@ func (e *entrySession) allowArrangement() error {
 	if err != nil {
 		return err
 	}
+	return writableArrangement(m)
+}
+
+// writableArrangement 编辑和回读使用同一组必需权限。
+func writableArrangement(m per.FieldMatrix) error {
 	for _, key := range []string{"company", "store", "position", "department", "date", "supervisor", "relation", "payGroup", "salary", "exemptReason"} {
 		if !m.Allows("arrange", key, true) {
 			return ErrForbidden
