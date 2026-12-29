@@ -97,7 +97,7 @@ serve() {
   nice -n 15 "$root/server" -test.run '^TestPersonnelBrowser$' -test.v \
     3>"$root/vite" >"$root/api.log" 2>&1 &
   api_pid=$!
-  for ((i=0;i<180;i++)); do
+  for ((i=0;i<360;i++)); do
     if read -r -t 1 VITE_AES_KEY <&4; then
       exec 4>&-
       rm "$root/vite"

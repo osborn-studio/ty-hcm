@@ -113,6 +113,7 @@ func (c *comparison) entryComparison() error {
 	if err := c.numberCheck(); err != nil {
 		return err
 	}
+	// 以提交时冻结的编制凭据还原岗位，避免核验后岗位调整改变对照。
 	var frozen struct{ Seat perstore.SeatProof }
 	if json.Unmarshal(c.row.Snapshot, &frozen) != nil {
 		return ErrConflict

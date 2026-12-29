@@ -7,9 +7,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/adminscope"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 

@@ -110,6 +110,7 @@ func samePairCards(rows []*ent.HcmPerSecret, keys *SecretKeys) error {
 		return err
 	}
 	defer clear(b)
+	// 两边都缺少卡号不能当作同一张卡通过合并核验。
 	if len(a) == 0 || len(b) == 0 {
 		return roles.ErrConflict
 	}

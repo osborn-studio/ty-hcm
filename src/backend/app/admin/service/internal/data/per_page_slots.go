@@ -64,6 +64,7 @@ func currentSlots(ctx context.Context, tx *ent.Tx, tenant int64, refs map[int64]
 	if err != nil {
 		return nil, err
 	}
+	// 原件被替换后不能用旧申请打开新照片，逐项比对归单时的版本和密文。
 	var out []*ent.HcmPerAsset
 	for _, row := range rows {
 		v := refs[row.ID]

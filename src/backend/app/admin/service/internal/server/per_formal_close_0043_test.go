@@ -10,8 +10,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
-	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpernumberhold"
 )
 
