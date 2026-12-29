@@ -102,7 +102,7 @@ export function factTarget(state: State) {
 }
 
 // 报到同事务登记出勤交接，改期受阻也保留。
-function reporting(state: State) {
+export function reporting(state: State) {
   const send = factCommand(state, state.api.arrival.ReportPersonnelArrival);
   return async () => {
     const { day: actualDay, source } = state.form;

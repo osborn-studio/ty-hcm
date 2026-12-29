@@ -6,18 +6,24 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
+import { notification } from 'ant-design-vue';
+
 import { onPersonnelClear } from '#/api';
 import { PersonnelReason, PersonnelState } from '#/views/app/personnel/shared';
 
 import Reschedule from '../reschedule/index.vue';
 import Check from './check.vue';
 import { status, t } from './display';
+import { useIssues } from './issues';
+import Records from './records.vue';
 import Notice from './notice.vue';
 import { useArrival } from './workflow';
 
 const props = defineProps<{ row: EntryRow; action: string; caseId?: string }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const flow = useArrival(props.row);
+const issues = useIssues(flow);
+const mismatch = ref<InstanceType<typeof PersonnelReason>>(); // 通知经办
 const { guard, options, result, loaded, receipt, detail, form } = flow;
 const { busy, pending, conflict, error } = guard;
 const check = ref<InstanceType<typeof Check>>(); // 亲验表单
@@ -42,8 +48,37 @@ function finish() {
 onPersonnelClear(() => emit('close'));
 onMounted(() => {
   modal.open();
-  void flow.load();
+  void load();
 });
+
+// 只有经办获权时读取原单提醒。
+async function load() {
+  await flow.load();
+  if (!error.value) await issues.notices();
+}
+
+// 先补齐报到所需的实际日期与门店依据，再通知经办。
+async function mismatchReason() {
+  if (
+    detail.value.actions?.includes('REPORT') &&
+    options.value.actual &&
+    !(await check.value?.validate())?.valid
+  )
+    return;
+  mismatch.value?.open();
+}
+
+// 仅原事实已被受理时告知已通知。
+async function notify(note: string) {
+  await issues.mismatch(note);
+  if (error.value) {
+    if (!pending.value && !conflict.value)
+      throw Object.assign(new Error('PER_INVALID'), { code: 400 });
+    return;
+  }
+  changed.value = true;
+  notification.success({ message: t('notified') });
+}
 
 // 未入职单独确认，确定失败时保留输入框。
 async function cancelEntry(text: string) {
@@ -98,9 +133,9 @@ const consequence = t('absentHint', {
     <PersonnelState
       :state="loaded ? 'ready' : error ? 'failed' : 'loading'"
       :message="error"
-      @retry="flow.load"
+      @retry="load"
     >
-      <Notice :guard="guard" @reload="flow.load" />
+      <Notice :guard="guard" @reload="load" />
       <!-- 办结后只显示结果，不能恢复证件入口。 -->
       <section v-if="result">
         <h3 class="mb-3 text-lg font-semibold">{{ status(result) }}</h3>
@@ -116,6 +151,7 @@ const consequence = t('absentHint', {
       </section>
       <template v-else-if="!pending && !conflict">
         <Check v-if="options.inspect" ref="check" :flow="flow" />
+        <Records :flow="flow" :issues="issues" @changed="changed = true" />
         <p v-if="options.actual" class="text-muted-foreground mt-4">
           {{ t('hint') }}
         </p>
@@ -125,6 +161,12 @@ const consequence = t('absentHint', {
         <a-button :disabled="busy || pending" @click="modal.close()">{{
           t(result ? 'return' : 'cancel')
         }}</a-button>
+        <a-button
+          v-if="options.mismatch"
+          :disabled="busy"
+          @click="mismatchReason"
+          >{{ t('mismatch') }}</a-button
+        >
         <a-button
           v-if="options.absent"
           danger
@@ -144,6 +186,14 @@ const consequence = t('absentHint', {
       </div>
     </PersonnelState>
   </Modal>
+  <PersonnelReason
+    v-if="options.mismatch"
+    ref="mismatch"
+    :title="t('notify')"
+    :label="t('why')"
+    :consequence="t(detail.takeoverRequired ? 'takeover' : 'wait')"
+    :save="notify"
+  />
   <PersonnelReason
     v-if="options.absent"
     ref="absent"

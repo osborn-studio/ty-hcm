@@ -8,11 +8,13 @@ type Detail = PersonnelResult<
   PersonnelGroups['arrival']['ReadPersonnelArrival']
 >;
 export type Fact = {
+  actorName?: string; // 受权查验人姓名
   pending?: boolean; // 尚需经办核实
   priorId?: string; // 被核实的原记录
   requestId?: string; // 仅本人的办理请求
 } & Partial<NonNullable<Detail['facts']>[number]>;
 export type Arrival = {
+  zone?: string; // 公司时区
   actions?: string[]; // 本次获准办理的事项
   businessDay?: string; // 账套当地业务日
   facts?: Fact[]; // 到店和核实记录
@@ -71,6 +73,17 @@ export function photoAccess<T>(
       check();
     },
   };
+}
+
+// 已有报到日与未核消息冲突时不能按计划确认。
+export function conflicting(detail: Arrival) {
+  return detail.facts?.some(
+    (fact) =>
+      fact.kind === 'MESSAGE' &&
+      fact.pending &&
+      !!detail.actualDay &&
+      fact.reportedDay !== detail.actualDay,
+  );
 }
 
 // 核实属实的错误必须终止重填，不能用再次勾选代替本人认可。
@@ -145,7 +158,8 @@ export function choices(
     date &&
     visit.matched &&
     acknowledged(view) &&
-    !unresolved(detail);
+    !unresolved(detail) &&
+    !conflicting(detail);
   const valid =
     ready && !!plan && (!detail.actualDay || detail.actualDay === visit.day);
   return {
