@@ -8,7 +8,7 @@ import {
   revisionKeys,
 } from '../comparison';
 import { commands, storeChoices } from '../desk';
-import { panelFor } from '../registry';
+import { panelFor, returnImpact } from '../registry';
 
 // 接收读取限定四项，即使混入其他字段也不展示。
 it('确认接收只看姓名工号日期岗位', () => {
@@ -83,5 +83,14 @@ it('按登记表接入变动审批', () => {
   ]);
   for (const kind of ['MOVE', 'EXIT', 'ENTRY_DATE', 'IDENTITY', 'RESOLUTION']) {
     expect(panelFor('pending', { kind })).toBeDefined();
+  }
+});
+
+// 图 26 退回单据不能沿用档案合并对照的标题。
+it('退回影响区分首次入职和其他单据', () => {
+  expect(returnImpact({ kind: 'ENTRY' })).toBe('entryReturnImpact');
+  expect(returnImpact({ title: '员工入职' })).toBe('entryReturnImpact');
+  for (const kind of ['ENTRY_DATE', 'MOVE', 'EXIT', 'RESOLUTION']) {
+    expect(returnImpact({ kind })).toBe('returnImpact');
   }
 });

@@ -14,7 +14,7 @@ import { change, commands } from './desk';
 import { t } from './labels';
 import { useOutcome } from './outcome';
 import { reviewPair } from './pair';
-import { receiptFound } from './registry';
+import { receiptFound, returnImpact } from './registry';
 
 const props = defineProps<{
   pair?: Pair;
@@ -108,7 +108,7 @@ function label(action: string) {
       ref="reason"
       :title="receive ? t('decline') : t('returnTitle')"
       :label="t('returnReason')"
-      :consequence="t('impact')"
+      :consequence="t(returnImpact(row))"
       :save="(note) => submit('RETURN', note)"
     />
   </footer>

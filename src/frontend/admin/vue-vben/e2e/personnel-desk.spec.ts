@@ -27,6 +27,11 @@ async function review(page: Page) {
   await shot(page, '22-pending');
   await button(page, '处理').first().click();
   await expect(button(page, '同意')).toBeEnabled({ timeout: 20_000 });
+  await checkEntry(page);
+}
+
+// 只在审批人获权的栏目核对，不输出原件或号码。
+async function checkEntry(page: Page) {
   await expect(page.getByText('用工安排和工资')).toBeVisible();
   await expect(page.getByText('工资金额', { exact: true })).toBeVisible();
   await expect(page.getByText('6300.00 元/月', { exact: true })).toBeVisible();
@@ -35,6 +40,23 @@ async function review(page: Page) {
   await expect(page.getByText('照片和材料')).toBeVisible();
   await expect(page.getByText('银行卡号')).toHaveCount(0);
   await shot(page, '24-entry');
+  await checkReturn(page);
+}
+
+// 取消退回后仍可在原待办上同意。
+async function checkReturn(page: Page) {
+  await button(page, '退回').click();
+  await expect(
+    page.getByRole('heading', { name: '退回给经办人' }),
+  ).toBeVisible();
+  await expect(page.getByText('合并后的影响')).toHaveCount(0);
+  await expect(
+    page.getByText(
+      '退回后，占用的编制会空出来，由经办人修改，或请本人补交后重新提交。',
+    ),
+  ).toBeVisible();
+  await shot(page, '26-return');
+  await button(page, '取消').last().click();
   await button(page, '同意').click();
   await expect(
     page.locator('.ant-popover:visible .ant-btn-primary'),
@@ -53,4 +75,7 @@ test('工作台独立审批后回读已办', async ({ page }) => {
   await expect(page.getByText('合成审批员').first()).toBeVisible();
   await expect(page.getByText('同意', { exact: true }).first()).toBeVisible();
   await shot(page, '28-handled');
+  await openPage(page, 'workbench/pending');
+  await expect(page.getByRole('status')).toHaveText('现在没有要处理的事');
+  await shot(page, '26-empty');
 });

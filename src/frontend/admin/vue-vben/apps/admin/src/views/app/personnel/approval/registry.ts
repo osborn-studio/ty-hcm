@@ -121,6 +121,13 @@ export function registration(row: Ticket) {
   );
 }
 
+// 仅首次入职可提示释放编制，其他单据只释放本次新增的预留。
+export function returnImpact(row: Ticket) {
+  return registration(row)?.key === 'ENTRY'
+    ? 'entryReturnImpact'
+    : 'returnImpact';
+}
+
 // 历史与经办视图只使用工作台返回的本人可见列。
 export function panelFor(tab: Tab, row: Ticket) {
   if (tab === 'blocked') return blockedPanel;
