@@ -92,6 +92,10 @@ export function witnessRequest(detail: Page, keys: Proofs, checked: string[], re
   if (!reason.trim() || !detail.items?.length || (detail.dispute && detail.dispute !== 'ACCEPT')) invalid();
   const items: Record<string, { generation: number; readKey: string | undefined }> = {};
   const acknowledged: Record<string, number> = {};
+  // 原件更换后，逐一重新打开本代原件，拒绝使用其他槽位的回执。
+  const categories = detail.originals?.map((file) => file.category);
+  if (categories?.some((key) => !key || !keys[key])) invalid();
+  if (categories && Object.keys(keys).some((key) => !categories.includes(key))) invalid();
   for (const { item, generation } of detail.items) {
     if (!item || !generation || !checked.includes(item)) invalid();
     items[item] = witnessItem(item, generation, keys);

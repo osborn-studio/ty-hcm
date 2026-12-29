@@ -96,3 +96,31 @@ it('最新返回已收回银行卡权限时丢弃旧卡号，保留本次修改�
   const latest = { name: '小荞', phone: '0002' };
   expect(mergeProxy(originalValues, mine, latest, ['name', 'phone'])).toEqual({ name: '小桥', phone: '0002' });
 });
+
+// 原件按类别明确区分，持卡人与证件有效期不能复用证件正面的回执。
+it('身份证分两张时有效期使用国徽面，照片不齐不允许登记见证', () => {
+  const items = ['identity.photo', 'identity.expiry', 'bank.holder'].map((item) => ({ item, generation: 1 }));
+  const detail = { target, items };
+  const fields = items.map((item) => item.item);
+  const missing = { ID_FRONT: '人像面', BANK_CARD: '银行卡' };
+  expect(() => witnessRequest(detail, missing, fields, '无法登录')).toThrow();
+  const result = witnessRequest(detail, { ...missing, ID_BACK: '国徽面' }, fields, '无法登录');
+  expect(result.items['identity.expiry']?.readKey).toBe('国徽面');
+  expect(result.items['identity.photo']?.readKey).toBe('人像面');
+  expect(result.items['bank.holder']?.readKey).toBe('银行卡');
+});
+
+// 无权或未展示的文件不能被用来证明已当面核查。
+it('本轮原件不包含的历史展示凭据不能继续使用', () => {
+  const items = [{ item: 'identity.number', generation: 2 }];
+  const detail = {
+    target,
+    items,
+    originals: [
+      { ...original, category: 'ID_FRONT' },
+      { ...original, category: 'ID_BACK' },
+    ],
+  };
+  const old = { ID_BOTH: '其他轮次' };
+  expect(() => witnessRequest(detail, old, ['identity.number'], '无法登录')).toThrow();
+});
