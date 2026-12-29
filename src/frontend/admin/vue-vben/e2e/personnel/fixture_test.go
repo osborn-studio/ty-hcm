@@ -146,6 +146,10 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	if intakeEnabled() || branchEnabled() {
 		users = append(users, "reviewer_resolver")
 	}
+	// 返聘全程需本人使用原账号登录，沿用本次隔离库的临时口令。
+	if branchEnabled() && os.Getenv("PER_REHIRE_COMPANY") != "" {
+		users = append(users, "joiner1")
+	}
 	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
 	ensure(t, err)
 	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {

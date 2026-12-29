@@ -8,8 +8,8 @@ import { expect } from '@playwright/test';
 import { button, choose, login, shot } from './browser';
 
 // 与后端正式夹具相同的虚构地区，校验位按测试顺序号产生。
-function documentNumber() {
-  const body = '99000020000229080';
+function documentNumber(sequence: string) {
+  const body = `99000020000229${sequence}`;
   const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
   const sum = weights.reduce(
     (total, weight, i) => total + weight * Number(body[i]),
@@ -28,12 +28,23 @@ async function input(page: Page, field: string, value: string) {
     });
 }
 
+// 返聘沿用原档工资卡，另一个独立库只改卡号，开户行保持不变。
+export function returningCard(change: boolean) {
+  return change ? '000009876543' : '000012345678';
+}
+
+// 从本人表单核对返聘原件信息，只返回比较结果。
+async function originalField(page: Page, key: string, expected: string) {
+  const value = await page.locator(`[id="entry-${key}"]`).inputValue();
+  expect(value === expected).toBe(true);
+}
+
 // 本人填写和经办代录使用同一组虚构资料。
 export async function enterProfile(page: Page, name: string) {
   await input(page, 'name', name);
   await input(page, 'phone', '13900000079');
   await choose(page, 'identity.kind', '居民身份证');
-  await input(page, 'identity.number', documentNumber());
+  await input(page, 'identity.number', documentNumber('080'));
   await input(page, 'bank.name', '合成银行');
   await input(page, 'bank.number', '000012345757');
 }
@@ -42,6 +53,26 @@ export async function enterProfile(page: Page, name: string) {
 async function profile(page: Page) {
   await button(page, '去填写').click();
   await enterProfile(page, '合成新同事');
+  await saveProfile(page);
+}
+
+// 已带出的证件类型和银行卡不能在核对前覆盖。
+async function returningProfile(page: Page, change: boolean) {
+  await button(page, '去填写').click();
+  await originalField(page, 'name', '合成返聘员');
+  await expect(
+    page.locator('[data-entry="identity.kind"] .ant-select-selection-item'),
+  ).toHaveText('居民身份证');
+  await originalField(page, 'identity.number', documentNumber('001'));
+  await originalField(page, 'bank.name', '合成银行');
+  await originalField(page, 'bank.number', returningCard(false));
+  await input(page, 'phone', '13900000399');
+  if (change) await input(page, 'bank.number', returningCard(true));
+  await saveProfile(page);
+}
+
+// 保存资料后才允许重拍两种材料。
+async function saveProfile(page: Page) {
   const saved = page.waitForResponse((r) => r.url().endsWith('/my-entry/save'));
   await button(page, '下一步：上传照片和材料').click();
   const response = await saved;
@@ -95,5 +126,23 @@ async function upload(page: Page) {
 export async function fillSelf(page: Page) {
   await login(page, 'browser_joiner');
   await profile(page);
+  await upload(page);
+}
+
+// 返聘时使用原登录和同一合成证件，更改手机、核对原工资卡并重传材料。
+export async function fillReturning(page: Page, change: boolean) {
+  await login(page, 'joiner1');
+  await page.waitForLoadState('networkidle');
+  // 原账号同时可见两次入职单，先切换至本次新单。
+  await page.locator('header .ant-select-selector').click();
+  await page
+    .locator('.ant-select-item-option:visible')
+    .filter({ hasText: '入职单 2' })
+    .click();
+  await expect(page.locator('header .ant-select-selection-item')).toHaveText(
+    '入职单 2',
+  );
+  await shot(page, '21-account');
+  await returningProfile(page, change);
   await upload(page);
 }
