@@ -58,7 +58,8 @@
     "identityLost": "The original handler or approver is no longer eligible",
     "basisInvalid": "Original approval no longer applies",
     "nameCheck": "Another name check is needed",
-    "missingPhoto": "An ID photo is missing for the name check"
+    "missingPhoto": "An ID photo is missing for the name check",
+    "review": "Review needs reassignment"
   },
   "guide": {
     "approval": "Recheck the original rules. Stop approval only if no eligible reviewer remains.",
@@ -74,7 +75,8 @@
     "identityLost": "Wait for temporary access loss to be resolved. For permanent loss, independently verify that nothing took effect and record evidence.",
     "basisInvalid": "Check document expiry, the natural end of any additional assignment or support, and whether approval can be restored. Verify that nothing took effect and past attempts are closed.",
     "nameCheck": "For new matches or a handover to a previous reviewer, ask a different eligible HR specialist to recheck. An arrival check may still be required.",
-    "missingPhoto": "Ask the handler to supply the required ID photo before another eligible HR specialist reviews it."
+    "missingPhoto": "Ask the handler to supply the required ID photo before another eligible HR specialist reviews it.",
+    "review": "Assign a different eligible reviewer if the original reviewer left, lost access or must step aside. Pause if none qualify. The handler can resubmit a returned request."
   },
   "action": {
     "REASSIGN": "Reassign approvers",
@@ -82,7 +84,14 @@
     "RESTORE": "Resume",
     "TERMINATE": "Stop processing",
     "EXCEPTION_RETURN": "Stop approval",
-    "REDISPATCH": "Request a name check"
+    "REASSIGN_NAME": "Request a name check",
+    "REASSIGN_CARD": "Reassign the card review",
+    "RETURN_NAME": "Return the name check",
+    "RETURN_CARD": "Return the payroll card review",
+    "RETURN_OLD_STAFF": "Return the former staff number review",
+    "RETURN_OPENING": "Return this group",
+    "endArrival": "Stop original onboarding",
+    "restoreCheck": "Resume verification"
   },
   "confirm": {
     "REASSIGN": "Send to all eligible approvers?",
@@ -90,13 +99,13 @@
     "RESTORE": "Resume this request?",
     "TERMINATE": "Stop processing this request?",
     "EXCEPTION_RETURN": "Stop this approval?",
-    "REDISPATCH": "Ask another HR specialist to verify the name match?"
+    "endArrival": "Stop the original onboarding request?",
+    "restoreCheck": "Resume arrival verification and resubmit the actual arrival date?"
   },
   "effect": {
     "REASSIGN": "All eligible reviewers receive the request. The first decision counts. Previous approvals and reserved positions remain in place.",
     "SUSPEND": "Pause this step and recheck the original rules. If no one qualifies, review the evidence separately before stopping approval.",
     "RESTORE": "The system checks the original basis and eligibility before resuming the previous step. Any required arrival, transfer or departure confirmation still applies.",
-    "REDISPATCH": "Recheck all exclusions and assign another eligible HR specialist.",
     "entryReturned": "Onboarding is returned and new reservations are released. The handler can correct and resubmit it.",
     "draft": "The request returns to draft and new reservations are released. Correct and resubmit it.",
     "entryOriginal": "Only the date change ends. The original arrangement and reservation remain. Recheck and submit the actual arrival date if different.",
@@ -109,6 +118,25 @@
     "entryEnded": "Onboarding is cancelled permanently. Release only unused new reservations. HR must verify dates, staff numbers and attendance before creating and submitting a new request.",
     "moveEnded": "The transfer is permanently cancelled. The original job remains and new reservations are released. Check dates and staff numbers before starting a new transfer.",
     "exitOptions": "The original departure and cutoff remain. Continue from Offboarding.",
-    "ended": "Processing ends without changing the original record. Verify the evidence before submitting a new request."
+    "ended": "Processing ends without changing the original record. Verify the evidence before submitting a new request.",
+    "REASSIGN_NAME": "The old task and document links close. Another eligible HR specialist will check the name match. Follow the original arrival steps afterward.",
+    "REASSIGN_CARD": "The previous task and links close. Eligible reviewers start again. If the original card or employment scope changed, submit a new request.",
+    "RETURN_NAME": "No reviewer qualifies. Return to the handler without approving the match or creating a record.",
+    "RETURN_CARD": "No reviewer qualifies. The current card remains unchanged. Resubmit when a reviewer qualifies.",
+    "RETURN_OLD_STAFF": "No reviewer qualifies. The former number remains unconfirmed. Return for verification and resubmission.",
+    "RETURN_OPENING": "Return only this group without creating records or affecting other groups. Verify and resubmit it."
+  },
+  "entryInfo": "Onboarding details",
+  "reviewers": "Reviewers",
+  "canCheck": "Can review",
+  "automatic": "Eligible reviewers are available. Review will start automatically.",
+  "paused": "Review is paused until a qualified reviewer is available.",
+  "history": {
+    "blocked": "Processing blocked",
+    "sent": "Processing started",
+    "reschedule": "Start date changed",
+    "restore": "Employment restored",
+    "cancel": "Departure cancelled",
+    "exitDate": "Departure rescheduled"
   }
 }

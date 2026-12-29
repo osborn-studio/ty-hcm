@@ -158,3 +158,22 @@ it('更正、替代和改期按处置对象解释结果', () => {
   );
   expect(allowed({ ...execution, blockedKind: 'RESULT_PENDING' })).toEqual([]);
 });
+
+// 没有证明实际到岗的记录，步骤条不能显示已经完成查验。
+it('核对结果时不假定到岗，已确认到岗后才显示完成入职受阻', async () => {
+  const { stepsFor } = await import('./actions');
+  expect(
+    stepsFor({ ...execution, blockedKind: 'RESULT_PENDING' }, false).current,
+  ).toBe(2);
+  expect(stepsFor(execution, true).current).toBe(3);
+  expect(stepsFor(row, false).current).toBe(1);
+});
+
+// 锁定未解除时明确写出终止的是原单。
+it('按实到日受阻单据区分恢复查验、终止原入职和普通继续办理', async () => {
+  const { actionLabel } = await import('./actions');
+  const locked = { ...execution, blockedKind: 'ARRIVAL_LOCK' };
+  expect(actionLabel(locked, 'TERMINATE')).toBe('endArrival');
+  expect(actionLabel(locked, 'RESTORE')).toBe('restoreCheck');
+  expect(actionLabel(execution, 'RESTORE')).toBe('RESTORE');
+});

@@ -8,16 +8,17 @@ import { useRouter } from 'vue-router';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
-import { deskTime } from '../../../personnel/approval/desk';
 import Fields from '../../../personnel/approval/fields.vue';
 import {
   PersonnelHistory,
   PersonnelState,
   PersonnelSteps,
 } from '../../../personnel/shared';
-import { allowed, disposition, instructions } from './actions';
+import { allowed, disposition, instructions, stepsFor } from './actions';
 import DecisionBar from './decision-bar.vue';
 import { blockedText as b } from './labels';
+import { historyRow } from './list';
+import { reviewKind } from './reviews';
 import { candidates, loadDetail } from './workflow';
 
 const props = defineProps<{
@@ -37,35 +38,57 @@ const page = shallowRef<Page>(); // 换人名单
 const error = ref(''); // 已翻译的加载错误
 const busy = ref(false); // 拉取详情及翻页期间禁止处置
 const locked = ref(false); // 确认期间不切换候选
-const ticket = computed(() => detail.value?.ticket ?? props.row);
+// 独立核对的动作由本页最新候选查询给出。
+const review = computed(
+  () =>
+    reviewKind(props.row) && props.row.actions?.includes('REVIEW_CANDIDATES'),
+);
+const ticket = computed(() => {
+  const row = detail.value?.ticket ?? props.row;
+  return review.value ? { ...row, actions: page.value?.actions ?? [] } : row;
+});
 const situation = computed(() => disposition(ticket.value));
 const options = computed(() => allowed(ticket.value, page.value?.pool));
 const entry = computed(() => ticket.value.kind === 'ENTRY');
 const approvalStep = computed(() => situation.value === 'approval');
 const self = computed(() => ticket.value.mine && options.value.length === 0);
-const steps = computed(() => {
-  // 只显示能从当前单据确认的步骤。
-  if (!entry.value) return [ticket.value.blockedStep || b('processing')];
-  if (approvalStep.value) return [b('verify'), b('approve'), b('arrive')];
-  return [b('verify'), b('approve'), b('arrive'), b('join')];
-});
-const current = computed(() => {
-  if (!entry.value) return 0;
-  if (approvalStep.value) return 1;
-  return situation.value === 'arrivalLock' ? 2 : 3;
-});
+// 仅根据办理记录确认已到岗，不从审批通过推断入职完成。
+const flow = computed(() =>
+  stepsFor(
+    ticket.value,
+    detail.value?.records.some((item) => item.action === 'ARRIVED') ?? false,
+  ),
+);
+const steps = computed(() =>
+  flow.value.keys.map((key) =>
+    key === 'processing' && ticket.value.blockedStep
+      ? ticket.value.blockedStep
+      : b(key),
+  ),
+);
 const history = computed(
   () =>
-    detail.value?.records.map((record) => ({
-      ...record,
-      at: deskTime(record.at, props.zone),
-    })) ?? [],
+    detail.value?.records.map((record) => historyRow(record, props.zone, b)) ??
+    [],
 );
+
+// 不生成未返回范围的空列。
+const columns = computed(() => {
+  const scope = page.value?.people.some((person) => person.scopes?.length);
+  return [
+    { title: b('name'), dataIndex: 'name' },
+    ...(scope ? [{ title: b('scope'), key: 'scope' }] : []),
+    { title: b(review.value ? 'canCheck' : 'eligible'), key: 'eligible' },
+  ];
+});
 
 // 只在本步需要查新候选时请求名单，不给用户选一个人。
 async function readCandidates(next: number) {
   const row = ticket.value;
-  if (!row.actions?.some((a) => a === 'REASSIGN' || a === 'EXCEPTION_RETURN'))
+  if (
+    !review.value &&
+    !row.actions?.some((a) => a === 'REASSIGN' || a === 'EXCEPTION_RETURN')
+  )
     return;
   const snapshot = next === 1 ? undefined : page.value?.snapshot;
   page.value = await candidates(approval, row, next, snapshot);
@@ -110,7 +133,7 @@ onMounted(() => load());
     @retry="load()"
   >
     <template v-if="detail">
-      <PersonnelSteps :current="current" :steps="steps" />
+      <PersonnelSteps :current="flow.current" :steps="steps" />
       <!-- 核查中的单据不能复办，原因直接使用本单的获权文字。 -->
       <a-alert
         show-icon
@@ -127,21 +150,22 @@ onMounted(() => load());
           </p>
         </template>
       </a-alert>
-      <Fields :title="entry ? 'ENTRY' : undefined" :values="detail.fields" />
+      <section v-if="Object.values(detail.fields).some(Boolean)">
+        <h3 v-if="entry" class="mb-3 font-semibold">{{ b('entryInfo') }}</h3>
+        <Fields :values="detail.fields" />
+      </section>
       <!-- 只展示当前处置授权下的合格人，前后页共用名单快照。 -->
       <section v-if="page && page.people.length > 0">
-        <h3 class="mb-3 font-semibold">{{ b('action.REASSIGN') }}</h3>
+        <h3 class="mb-3 font-semibold">
+          {{ b(review ? 'reviewers' : 'action.REASSIGN') }}
+        </h3>
         <a-table
           size="small"
           :pagination="false"
           :data-source="page.people"
           :loading="busy"
           :row-key="(_: unknown, i: number) => i"
-          :columns="[
-            { title: b('name'), dataIndex: 'name' },
-            { title: b('scope'), key: 'scope' },
-            { title: b('eligible'), key: 'eligible' },
-          ]"
+          :columns="columns"
         >
           <template #bodyCell="{ column, record }">
             <span v-if="column.key === 'scope'">{{
@@ -164,6 +188,11 @@ onMounted(() => load());
         />
       </section>
       <a-alert
+        v-if="review && page && options.length === 0"
+        type="info"
+        :message="b(page.pool === 'some' ? 'automatic' : 'paused')"
+      />
+      <a-alert
         v-if="self"
         type="info"
         :message="b('self')"
@@ -181,25 +210,36 @@ onMounted(() => load());
       <!-- 每种受阻原因给出独立的处理指引，避免把未生效当作可以任意终止。 -->
       <section v-else-if="!approvalStep || !options.includes('REASSIGN')">
         <h3 class="mb-3 font-semibold">{{ b('how') }}</h3>
-        <a-descriptions bordered size="small" :column="1">
-          <a-descriptions-item :label="b('situation')">
-            {{ b(`state.${situation}`) }}
-          </a-descriptions-item>
-          <a-descriptions-item :label="b('solution')">
-            {{ b(`guide.${instructions(ticket)}`) }}
-            <a-button
-              v-if="
-                instructions(ticket) === 'exitOptions' &&
-                router.hasRoute('PersonnelExit')
-              "
-              :disabled="locked"
-              type="link"
-              @click="go('PersonnelExit')"
-            >
-              {{ b('exit') }}
-            </a-button>
-          </a-descriptions-item>
-        </a-descriptions>
+        <a-table
+          size="small"
+          :pagination="false"
+          row-key="situation"
+          :data-source="[{ situation }]"
+          :columns="[
+            { title: b('situation'), dataIndex: 'situation', width: 150 },
+            { title: b('solution'), key: 'solution' },
+          ]"
+        >
+          <template #bodyCell="{ column }">
+            <span v-if="column.dataIndex === 'situation'">{{
+              b(`state.${situation}`)
+            }}</span>
+            <template v-else>
+              {{ b(`guide.${instructions(ticket)}`) }}
+              <a-button
+                v-if="
+                  instructions(ticket) === 'exitOptions' &&
+                  router.hasRoute('PersonnelExit')
+                "
+                :disabled="locked"
+                type="link"
+                @click="go('PersonnelExit')"
+              >
+                {{ b('exit') }}
+              </a-button>
+            </template>
+          </template>
+        </a-table>
       </section>
       <DecisionBar
         :ticket="ticket"

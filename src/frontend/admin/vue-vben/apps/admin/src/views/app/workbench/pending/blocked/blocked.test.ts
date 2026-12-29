@@ -131,3 +131,23 @@ it('受阻原因不放宽接收步骤，也不丢失我发起的原单提示', a
   expect(data.items[0]?.storeName).toBeUndefined();
   expect(data.items[1]?.waiting).toBe('原审批人已离职');
 });
+
+// 公用记录词典未覆盖的处置事件也必须有可读文案，不能把动作码交给页面。
+it('终止审批和暂停等记录以本卡词条呈现，保留获准的意见', async () => {
+  const { historyRow } = await import('./list');
+  const row = {
+    action: 'EXCEPTION_RETURN',
+    actor: '合成甲',
+    opinion: '无合格人',
+    at: '2026-12-28T23:00:00Z',
+  };
+  expect(historyRow(row, 'Asia/Shanghai', () => '终止审批')).toEqual({
+    at: '2026-12-29 07:00',
+    actor: '合成甲',
+    action: undefined,
+    opinion: '终止审批 · 无合格人',
+  });
+  expect(historyRow({ action: 'SUBMIT' }, 'UTC', () => '')).toMatchObject({
+    action: 'SUBMIT',
+  });
+});
