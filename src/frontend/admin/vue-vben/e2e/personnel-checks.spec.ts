@@ -272,8 +272,11 @@ test.describe('名册与补交', () => {
     await button(page, '导出').last().click();
     const response = await accepted;
     expect(response.ok()).toBe(true);
+    const { requestId } = await response.json();
+    expect(Boolean(requestId)).toBe(true);
     await downloadSheet(
       page,
+      requestId,
       titles.map((t) => t.trim()),
     );
   }
@@ -291,12 +294,43 @@ test.describe('名册与补交', () => {
     await expect.poll(() => row.boundingBox()).toEqual(before);
   });
 
-  // 签发任务可能仍在生成中，等本次首行提供下载。
-  async function downloadSheet(page: Page, titles: string[]) {
-    const ready = button(page, '下载').first();
-    await expect(ready).toBeEnabled({ timeout: 12_000 });
+  // 生成中的记录需要手动核对结果，全程不再次发起导出。
+  async function readyExport(page: Page) {
+    const row = page
+      .getByRole('dialog')
+      .locator('tbody tr')
+      .filter({ hasText: '花名册' })
+      .first();
+    const ready = row.getByRole('button', { name: /^下\s*载$/ });
+    const check = row.getByRole('button', { name: '核对结果' });
+    await expect
+      .poll(
+        async () => {
+          if ((await check.isVisible()) && (await check.isEnabled()))
+            await check.click();
+          return (await ready.isVisible()) && (await ready.isEnabled());
+        },
+        { timeout: 12_000 },
+      )
+      .toBe(true);
+    return ready;
+  }
+
+  // 下载申请号必须与本次回执一致，不接受历史文件。
+  async function downloadSheet(
+    page: Page,
+    requestId: string,
+    titles: string[],
+  ) {
+    await shot(page, 'export-check');
+    const ready = await readyExport(page);
     const file = page.waitForEvent('download');
+    const fetch = page.waitForRequest((r) =>
+      r.url().endsWith('/enterprise-personnel/exports/download'),
+    );
     await ready.click();
+    const ticket = await fetch;
+    expect(ticket.postDataJSON().requestId === requestId).toBe(true);
     const download = await file;
     expect(download.suggestedFilename()).toBe('花名册.xlsx');
     const path = await download.path();
