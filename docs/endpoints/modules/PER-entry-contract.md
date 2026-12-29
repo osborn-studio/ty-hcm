@@ -97,7 +97,7 @@
 
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
 | --- | --- | --- | --- |
-| `POST /admin/v1/enterprise-personnel-verify/read` | [EntryVerifyReadRequest](#msg-entryverifyreadrequest) | [EntryVerificationView](#msg-entryverificationview) | 省略 purpose 仅看状态。`APPROVAL` 仅当前入职审批待办可查。按 PRD 6.12 初始矩阵，姓名 `employeeName` 为必看项，手机号 `phone` 可看。还须同一审批来源有该字段读权，委托双方均须通过，未获权或已清除时省略该项。登记表和其他材料只显示核验结果，不返回 `values` |
+| `POST /admin/v1/enterprise-personnel-verify/read` | [EntryVerifyReadRequest](#msg-entryverifyreadrequest) | [EntryVerificationView](#msg-entryverificationview) | `PROXY` 的 editable 是获权可写键，键在 values 中缺失表示未填。categories 为可传材料类别，originals 仅给当版受控取件定位。hints 按键仅返回一致、不一致、看不清、不可用。获权才返回 proxyReason 和 proxyDetail。省略 purpose 仅看状态。`APPROVAL` 仅当前入职审批待办可查。按 PRD 6.12 初始矩阵，姓名 `employeeName` 为必看项，手机号 `phone` 可看。还须同一审批来源有该字段读权，委托双方均须通过，未获权或已清除时省略该项。登记表和其他材料只显示核验结果，不返回 `values` |
 | `POST /admin/v1/enterprise-personnel-verify/proxy/switch` | [EntryProxySwitchRequest](#msg-entryproxyswitchrequest) | [EntryVerifyReceipt](#msg-entryverifyreceipt) | 切换为代录时提供原因。OTHER 需 detail |
 | `POST /admin/v1/enterprise-personnel-verify/proxy/upload` | [EntryProxyUploadRequest](#msg-entryproxyuploadrequest) | [EntryProxyUploadReply](#msg-entryproxyuploadreply) | 代录人分块上传，归单后引用资产号和版本 |
 | `POST /admin/v1/enterprise-personnel-verify/proxy/save` | [EntryProxySaveRequest](#msg-entryproxysaverequest) | [EntryVerifyReceipt](#msg-entryverifyreceipt) | updateMask 为字符串数组。按 checked 确认只读项，更正异议带 correctionReason |
@@ -696,7 +696,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |

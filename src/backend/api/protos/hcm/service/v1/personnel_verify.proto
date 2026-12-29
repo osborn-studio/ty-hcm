@@ -44,7 +44,7 @@ message EntryProxyUploadRequest {
   EntryVerifyTarget target = 1;
   string request_id = 2;
   string phase = 3;      // BEGIN、PART 或 ATTACH
-  string category = 4;   // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO 或 BANK_CARD
+  string category = 4;   // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO、BANK_CARD、ENTRY_FORM 或 OTHER
   int32 sequence = 5;    // 同类序号
   int64 edition = 6;     // 服务端要求的下一版
   string extension = 7;
@@ -181,6 +181,10 @@ message EntryVerificationView {
   optional string employee_name = 23; // 本次获权审批的员工姓名
   optional string phone = 24; // 审批授权及当前资料矩阵均允许的手机号
   string proxy_reason = 11; // 已签署的代录原因类别
+  repeated string editable = 25; // 代录可编辑键，values 缺值表示未填
+  repeated string categories = 26; // 当前可上传的材料类别
+  optional string proxy_detail = 27; // 仅获权经办能看补充说明
+  map<string,string> hints = 28; // 允许比对的本版逐项提示，无机器读数
 }
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。

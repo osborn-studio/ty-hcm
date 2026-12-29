@@ -560,7 +560,7 @@ func selfUploadPhase(in *api.MyEntryUpload) bool {
 // selfCategory 照片槽位与核验项一一对应。
 func selfCategory(category string) bool {
 	switch category {
-	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD":
+	case "ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD", "ENTRY_FORM", "OTHER":
 		return true
 	}
 	return false

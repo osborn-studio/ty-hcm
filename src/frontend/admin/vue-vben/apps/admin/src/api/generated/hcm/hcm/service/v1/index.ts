@@ -3491,19 +3491,23 @@ export type EntryVerifyItemView = {
 export type EntryVerificationView = {
   arrangement: { [key: string]: string } | undefined;
   bankVerification?: string;
+  categories: string[] | undefined;
   checked: { [key: string]: string } | undefined;
   cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  editable: string[] | undefined;
   employeeName?: string;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
   phone?: string;
   progress?: string;
+  proxyDetail?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;
   recognitionMessage?: string;
