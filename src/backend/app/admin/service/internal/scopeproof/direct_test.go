@@ -2,12 +2,33 @@
 package scopeproof
 
 import (
+	"context"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/scopelimit"
 	"testing"
 	"time"
 )
+
+// TestPERPage0004Direct 仅直授的经办仍须校验目录，无有效分配时不应再查角色范围。
+func TestPERPage0004Direct(t *testing.T) {
+	f := setup(t)
+	f.catalog("v1")
+	f.direct(f.grant(f.role), "ALLOW")
+	f.db.MembershipRole.Delete().ExecX(f.ctx)
+	f.db.HcmAssignment.Delete().ExecX(f.ctx)
+	reject := ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			t.Errorf("无角色分配仍查询 %T", q)
+			return next.Query(ctx, q)
+		})
+	})
+	f.db.HcmAssignment.Intercept(reject)
+	f.db.HcmGrant.Intercept(reject)
+	f.db.HcmMemberScope.Intercept(reject)
+	f.db.RolePermission.Intercept(reject)
+	f.choices(1)
+}
 
 // direct 使用同一事项的核准平台能力，但不建立任何个人角色投影。
 func (f *fixture) direct(gid int64, effect string) *ent.HcmDirectGrant {

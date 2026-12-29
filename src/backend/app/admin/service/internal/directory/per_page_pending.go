@@ -19,6 +19,24 @@ type unissuedReference struct {
 
 // pageRevisions 审批修订和待发起修订分别装载，不依赖日期或已填写的岗位。
 func (x *workSession) pageRevisions(docs []*ent.HcmPerDocket, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
+	ids, pending := pageRevisionIDs(docs)
+	owners, err := x.caseOwners(byID)
+	if err != nil {
+		return nil, err
+	}
+	var all []*approvalTicket
+	if len(ids) > 0 {
+		all, err = x.approvalBatch(ids, byID, owners)
+	}
+	if err != nil || len(pending) == 0 {
+		return all, err
+	}
+	drafts, err := x.unissuedCases(pending, byID, owners)
+	return append(all, drafts...), err
+}
+
+// pageRevisionIDs 未发起稿只按草稿条件取回，不能进入正式审批。
+func pageRevisionIDs(docs []*ent.HcmPerDocket) ([]int64, []int64) {
 	var ids, pending []int64
 	for _, d := range docs {
 		if d.Kind == "ENTRY" && d.Stage == "DRAFT" && d.WriterRef == nil {
@@ -27,37 +45,17 @@ func (x *workSession) pageRevisions(docs []*ent.HcmPerDocket, byID map[int64]*en
 			ids = append(ids, d.CaseID)
 		}
 	}
-	// 正式单据只走原审批装配。
-	var all []*approvalTicket
-	var err error
-	if len(ids) > 0 {
-		all, err = x.approvalRows(ids, byID)
-	}
-	if err != nil || len(pending) == 0 {
-		return all, err
-	}
-	drafts, err := x.unissuedCases(pending, byID)
-	return append(all, drafts...), err
+	return ids, pending
 }
 
 // unissuedCases 当前原单、经办和两级资料矩阵按同一批公司核实。
-func (x *workSession) unissuedCases(ids []int64, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
+func (x *workSession) unissuedCases(ids []int64, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners) ([]*approvalTicket, error) {
 	revs, err := x.Tx.HcmRevision.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.CaseIDIn(ids...), r.ApprovalState("DRAFT"), r.FormKey("entry")).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}
-	selected := map[int64]*ent.HcmCase{}
-	for _, id := range ids {
-		if byID[id] != nil {
-			selected[id] = byID[id]
-		}
-	}
-	owners, err := x.caseOwners(selected)
-	if err != nil {
-		return nil, err
-	}
 	// 保留当前账户可读的待发起稿，不将引用交给申请人以外的登录人。
-	return x.unissuedTickets(revs, selected, owners)
+	return x.unissuedTickets(revs, byID, owners)
 }
 
 // unissuedTickets 缺失或越界引用不构造任何可办理操作。

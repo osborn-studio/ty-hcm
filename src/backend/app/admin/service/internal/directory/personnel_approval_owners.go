@@ -117,11 +117,11 @@ func registerOwner(o *caseOwners, seen map[string]bool, row *ent.HcmPerInvolveme
 // registerCreators 旧修订的创建和提交绑定不能因后续改期或换号从回避链消失。
 func (x *workSession) registerCreators(owners map[int64]*caseOwners, roots map[int64]map[string]bool) error {
 	ids := slices.Collect(maps.Keys(roots))
-	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.RootCaseIDIn(ids...)).All(x.ctx)
+	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.RootCaseIDIn(ids...)).
+		Select(d.FieldCaseID, d.FieldRootCaseID).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 归并原单和各关联修订的发起记录，防止只核当前办理人。
 	byCase := map[int64]int64{}
 	var cases []int64
 	for _, row := range rows {

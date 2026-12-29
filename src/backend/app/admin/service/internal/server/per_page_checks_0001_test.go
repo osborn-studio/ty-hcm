@@ -11,6 +11,21 @@ import (
 // pageEntries1 仅在本次合成企业中读取门店入职。
 const pageEntries1 = "enterprise-personnel/entries/list"
 
+// TestPERPage0004Batches 待发起稿与已发起的单据共用一次经办链，未建档单无须读取任职。
+func TestPERPage0004Batches(t *testing.T) {
+	x := startFormal0037(t)
+	x.register0037(t)
+	x.reader.call(t, pageDraftPath+"create", pageDraftInput(), 200)
+	var owners, jobs atomic.Int32
+	x.db.Client.HcmPerInvolvement.Intercept(countNameQueries28(&owners))
+	x.db.Client.HcmPerSegment.Intercept(countNameQueries28(&jobs))
+	page := x.reader.call(t, pageEntries1, object{}, 200)
+	require.Equal(t, "2", page["total"])
+	// 经办链按账套读取，回避链另按企业读取。
+	require.LessOrEqual(t, owners.Load(), int32(2))
+	require.Zero(t, jobs.Load())
+}
+
 // TestPERPage0001Batch 比较一人与三人完整匹配的请求数、稳定分页和计划。
 func TestPERPage0001Batch(t *testing.T) {
 	x := startFormal0037(t)

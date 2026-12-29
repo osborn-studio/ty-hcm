@@ -27,7 +27,7 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 	if err := x.pageOffers(rows); err != nil {
 		return err
 	}
-	if err := x.pageJobs(rows, jobs); err != nil {
+	if err := x.pageJobs(rows); err != nil {
 		return err
 	}
 	if err := x.pageNumbers(rows, jobs); err != nil {
@@ -51,6 +51,9 @@ func pageSubjects(rows []*pageTicket) (jobs, people []int64) {
 
 // pagePeople 正式档案仅使用本企业当前可见的显示名。
 func (x *workSession) pagePeople(rows []*pageTicket, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	people, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(x.Actor.TenantID)), person.IDIn(ids...)).Select(person.FieldID, person.FieldDisplayName).All(x.ctx)
 	if err != nil {
 		return err
@@ -103,11 +106,40 @@ func (p *pageTicket) applyOffer(q *data.PageRead) {
 }
 
 // pageJobs 使用业务日或变动前最后一段有效主岗，不能借用其他店或另一份工作。
-func (x *workSession) pageJobs(rows []*pageTicket, jobs []int64) error {
-	parts, err := x.Tx.HcmPerSegment.Query().Where(seg.TenantID(int64(x.Actor.TenantID)), seg.EmploymentIDIn(jobs...), seg.Kind("PRIMARY"), seg.ReplacedByIsNil()).Order(ent.Desc(seg.FieldValidFrom, seg.FieldID)).All(x.ctx)
+func (x *workSession) pageJobs(rows []*pageTicket) error {
+	jobs, stores := pagePositionKeys(rows)
+	if len(jobs) == 0 {
+		return nil
+	}
+	parts, err := x.Tx.HcmPerSegment.Query().Where(seg.TenantID(int64(x.Actor.TenantID)), seg.EmploymentIDIn(jobs...),
+		seg.OrgIDIn(stores...), seg.Kind("PRIMARY"), seg.ReplacedByIsNil()).Order(ent.Desc(seg.FieldValidFrom, seg.FieldID)).
+		Select(seg.FieldEmploymentID, seg.FieldOrgID, seg.FieldPositionKey, seg.FieldValidFrom, seg.FieldValidUntil).All(x.ctx)
 	if err != nil {
 		return err
 	}
+	assignPagePositions(rows, parts)
+	return nil
+}
+
+// pagePositionKeys 入职安排已给出岗位或无权查看时，不加载该工作名下的历史任职段。
+func pagePositionKeys(rows []*pageTicket) ([]int64, []int64) {
+	var jobs, stores []int64
+	seen := map[int64]bool{}
+	for _, p := range rows {
+		if p.doc.EmploymentID == nil || !p.home || !p.read("position") || p.keys.Position != "" {
+			continue
+		}
+		jobs = append(jobs, *p.doc.EmploymentID)
+		if !seen[p.doc.OrgID] {
+			stores = append(stores, p.doc.OrgID)
+			seen[p.doc.OrgID] = true
+		}
+	}
+	return jobs, stores
+}
+
+// assignPagePositions 批次可能含同一工作的多个原店，每单仍核对原店、日期和字段权限。
+func assignPagePositions(rows []*pageTicket, parts []*ent.HcmPerSegment) {
 	byJob := map[int64][]*ent.HcmPerSegment{}
 	for _, s := range parts {
 		byJob[s.EmploymentID] = append(byJob[s.EmploymentID], s)
@@ -124,7 +156,6 @@ func (x *workSession) pageJobs(rows []*pageTicket, jobs []int64) error {
 			}
 		}
 	}
-	return nil
 }
 
 // atStore 生效首日保留原店最后一段，离职末日仍归原店。
@@ -135,6 +166,9 @@ func (p *pageTicket) atStore(s *ent.HcmPerSegment) bool {
 
 // pageNumbers 只用这份工作的工号用途，保留前导零。
 func (x *workSession) pageNumbers(rows []*pageTicket, jobs []int64) error {
+	if len(jobs) == 0 {
+		return nil
+	}
 	tenant := int64(x.Actor.TenantID)
 	uses, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(tenant), use.EmploymentIDIn(jobs...), use.Role("WORK"), use.ReplacedByIsNil()).Order(ent.Asc(use.FieldValidFrom)).All(x.ctx)
 	if err != nil {
@@ -144,7 +178,6 @@ func (x *workSession) pageNumbers(rows []*pageTicket, jobs []int64) error {
 	for _, v := range uses {
 		ids = append(ids, valueOf(v.IdentifierID))
 	}
-	// 只查这些工号用途指向的编号。
 	records, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(tenant), id.IDIn(ids...), id.Kind("STAFF")).All(x.ctx)
 	if err != nil {
 		return err
