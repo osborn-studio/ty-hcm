@@ -40,13 +40,18 @@ func (w *workSession) oldStaffDesk(out *api.WorkDesk, q *api.DeskQuery) error {
 	s := &oldStaffSession{OldStaffAccess: OldStaffAccess{SelfAccess: SelfAccess{User: w.subject}}, ctx: w.ctx, tx: w.Tx, team: w.team, me: w.me, now: w.Now}
 	out.OpeningObjects = s.openingObjects()
 	docs, err := s.queue(false)
-	if err != nil || len(docs) == 0 {
+	if err != nil {
 		return err
 	}
-	if err = s.loadContext(); err != nil {
-		return err
+	if len(docs) > 0 {
+		if err = s.loadContext(); err != nil {
+			return err
+		}
+		if err = s.addTasks(out, q, docs); err != nil {
+			return err
+		}
 	}
-	return s.addTasks(out, q, docs)
+	return w.reviewDesk(s, out, q)
 }
 
 // addTasks 直接返回核对定位，原册文件和说明仍须单独核权。

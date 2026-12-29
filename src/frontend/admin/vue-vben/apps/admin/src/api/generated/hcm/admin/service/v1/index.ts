@@ -4271,6 +4271,7 @@ export type hcmservicev1_PersonnelReassignmentQuery = {
 
 // 按人去重计数后分页。
 export type hcmservicev1_PersonnelReassignmentReply = {
+  actions: string[] | undefined;
   items: hcmservicev1_ReassignmentCandidate[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;

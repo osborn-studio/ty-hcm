@@ -590,6 +590,10 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 `PreviewPersonnelApproval` 仅传 `{"resultOnly":true,"caseId":"1","action":"SUSPEND","requestId":"sample-1"}` 查询本人同一绑定原回执。200 的 resultAction 表示已受理，state、execution 是当前状态。原请求不存在 404，无权 403，失效决定 409。查询不签发 proof、不交付资料、不产生办理命令。原 requestId 不能在确认入口与 resultOnly 同传。沿用原路由，操作总数不变。
 
+独立核对受阻时，工作台另列一行 `actions=["REVIEW_CANDIDATES"]`。用 `kind`（NAME 同名、CARD 工资卡、OLD_STAFF 原工号、OPENING 启用名单）作为 `ListReassignmentCandidates.action`，带本行 caseId、revisionNo（revision 转文字）、expectedVersion（version）和 generation。blockedKind 对应 NAME_RECHECK（缺照片为 NAME_PHOTO_MISSING）、CARD_REVIEW、OLD_STAFF_REVIEW、OPENING_REVIEW。只给本组可用人员姓名及范围，canApprove 表示有核对资格，不返回原件。已有有效来源的同名、换卡任务不能重新派发。原卡或在职范围失效时拒绝重派并须重提。
+
+名单的 `actions` 是本人当前可做的动作。有新人可接单时，REASSIGN_NAME 请人重新核对同名，REASSIGN_CARD 重派换卡。原册与名单按现时资格动态进入原队列，补权后无需指定账号。无人可核且有例外退回权时，才可用 RETURN_NAME、RETURN_CARD、RETURN_OLD_STAFF、RETURN_OPENING。原定位字段不变，action 换成所选动作，reason 为无首尾空白的 1～500 字，走原审批预览与确认，确认加 proof 和 requestId。原号查询返回 resultAction 和 REASSIGNED 或 RETURNED。无人退回单独记为 NO_REVIEWER，绝不代签核对结论。原已展示凭据依赖实际人员、授权来源和核对代次，新人须自行重核。启用只退本次人员组。
+
 ### 资料更正与档案归属
 
 - `ReadProfileBasis`、`ReadCardBasis` 的 `materials` 按当前经办人、绑定、工作依据和用途返回已归单的 `assetId/edition/category/sequence`。换卡续传仍用原序号和下一版。409 `PER_DOCUMENT_DUPLICATE` 只说明证件已登记，409 `PER_RECORD_CARD_MISMATCH` 表示双方获权后的整卡冲突，其他状态冲突仍用 `PER_CONFLICT`。
@@ -883,8 +887,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelcomparepost"></a>`PersonnelComparePost` | `kind`、`store`、`position`、`first`、`last`、`originalLast`、`proposedLast`、`change`、`shortage int32`、`capacity int32`、`used int32`、`held int32`、`available int32`、`segmentNo` |
 | <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | `blocked boolean`、`caseId`、`revisionNo`、`expectedVersion` |
 | <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | `name`、`staffNo`、`date`、`position`、`comparison PersonnelComparison` |
-| <a id="msg-personnelreassignmentquery"></a>`PersonnelReassignmentQuery` | `caseId`、`revisionNo`、`expectedVersion` 均为工作台正十进制文字，`generation` 为当前正整数代次。`action` 缺省查重派审批人，传 `TAKEOVER` 则按原单和处置权查接手人，未送审的 `generation` 可为 0。显式传 `page`、`pageSize`，默认第 1 页、20 人，最多 100 人。翻页带上页的 `snapshot`。400 请检查参数，403 无本单处置权或原池仍可办，404 找不到单据，409 版本、代次或名单已变，刷新工作台后从第一页重查 |
-| <a id="msg-personnelreassignmentreply"></a>`PersonnelReassignmentReply` | `items ReassignmentCandidate[]`、`total`（去重后的十进制文字）、`page`、`pageSize`、`snapshot`。只读，不受理或锁定人选。确认时仍按原 `REASSIGN` 传原因和代次，服务端再次按冻结规则重查 |
+| <a id="msg-personnelreassignmentquery"></a>`PersonnelReassignmentQuery` | `caseId`、`revisionNo`、`expectedVersion` 均为工作台正十进制文字，`generation` 为当前正整数代次。`action` 缺省查重派审批人，传 `NAME`、`CARD`、`OLD_STAFF`、`OPENING` 查本组核对人，传 `TAKEOVER` 则按原单和处置权查接手人，未送审的 `generation` 可为 0。显式传 `page`、`pageSize`，默认第 1 页、20 人，最多 100 人。翻页带上页的 `snapshot`。400 请检查参数，403 无本单处置权或原池仍可办，404 找不到单据，409 版本、代次或名单已变，刷新工作台后从第一页重查 |
+| <a id="msg-personnelreassignmentreply"></a>`PersonnelReassignmentReply` | `actions string[]`（本组可做的核对处置）、`items ReassignmentCandidate[]`、`total`（去重后的十进制文字）、`page`、`pageSize`、`snapshot`。只读，不受理或锁定人选。确认时仍按原 `REASSIGN` 传原因和代次，服务端再次按冻结规则重查 |
 | <a id="msg-reassignmentcandidate"></a>`ReassignmentCandidate` | `name` 姓名、`scopes string[]` 本单当前步骤涉及的负责门店名称、`canApprove` 能否审批。`TAKEOVER` 只返回 `name`、`memberId uint32`、`store`、`storeName`，门店指接手后的办理门店。成员号交给原审批预览和变更的 `takeoverMemberId` 重新验权。仅列合格人，不返回经办人、本人及失权人的资料或内部授权号 |
 | <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>`、`actions string[]`、`generation int32`、`proof EntryOriginalRef`、`changedFields string[]` |
 | <a id="msg-personneldownloadrequest"></a>`PersonnelDownloadRequest` | `target PersonnelDraftRequest`、`material PersonnelMaterial` |

@@ -19,6 +19,11 @@ func (w Workflow) ReassignmentCandidates(ctx context.Context, q *api.PersonnelRe
 	var out *api.PersonnelReassignmentReply
 	// 每次包括翻页均重查单据和当前待办，不签发命令证明。
 	err = w.runPERAction(ctx, id, false, func(x *workSession) error {
+		if reviewKind(q.Action) {
+			var e error
+			out, e = x.reviewPage(w, id, q)
+			return e
+		}
 		t, e := x.oneDateApproval(id)
 		if e != nil {
 			return e
@@ -34,7 +39,7 @@ func (w Workflow) ReassignmentCandidates(ctx context.Context, q *api.PersonnelRe
 
 // validCandidateQuery 不允许负数、超长页和无界快照。
 func validCandidateQuery(q *api.PersonnelReassignmentQuery) bool {
-	return compareVersion(q.RevisionNo) && compareVersion(q.ExpectedVersion) && ((q.Action == "" && q.Generation > 0) || (q.Action == "TAKEOVER" && q.Generation >= 0)) &&
+	return compareVersion(q.RevisionNo) && compareVersion(q.ExpectedVersion) && (((q.Action == "" || reviewKind(q.Action)) && q.Generation > 0) || (q.Action == "TAKEOVER" && q.Generation >= 0)) &&
 		q.Page >= 0 && q.PageSize >= 0 && q.PageSize <= 100 && len(q.Snapshot) <= 128
 }
 

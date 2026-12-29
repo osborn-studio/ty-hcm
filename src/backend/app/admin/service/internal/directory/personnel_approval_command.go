@@ -19,6 +19,9 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId || !validExitFields(q.Action, q.ExitChange) || q.Action != "REDISPATCH" && (len(q.NameSupplements) > 0 || q.NameDocument != nil) {
 		return nil, ErrInvalid
 	}
+	if kind := reviewActionKind(q.Action); kind != "" {
+		return w.resolveReview(ctx, id, q, write)
+	}
 	if q.ResultOnly {
 		return w.blockedResult(ctx, id, q, write)
 	}
