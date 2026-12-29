@@ -4,6 +4,7 @@ package directory
 import (
 	"fmt"
 	"google.golang.org/protobuf/proto"
+	"slices"
 	"time"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -37,6 +38,7 @@ func (w *workSession) oldStaffDesk(out *api.WorkDesk, q *api.DeskQuery) error {
 		return nil
 	}
 	s := &oldStaffSession{OldStaffAccess: OldStaffAccess{SelfAccess: SelfAccess{User: w.subject}}, ctx: w.ctx, tx: w.Tx, team: w.team, me: w.me, now: w.Now}
+	out.OpeningObjects = s.openingObjects()
 	docs, err := s.queue(false)
 	if err != nil || len(docs) == 0 {
 		return err
@@ -57,7 +59,7 @@ func (s *oldStaffSession) addTasks(out *api.WorkDesk, q *api.DeskQuery, docs []*
 		if !x.allowed(false) {
 			continue
 		}
-		item := &api.WorkItem{CaseId: doc.CaseID, ResultRef: fmt.Sprint(doc.RevisionID), Version: doc.Version, Pending: true, Title: "核实原工号 " + x.form.Name + " " + x.form.Number, Business: "PER", State: doc.Stage, Actions: []string{"OLD_STAFF"}}
+		item := &api.WorkItem{Kind: "OLD_STAFF", RevisionId: fmt.Sprint(doc.RevisionID), CaseId: doc.CaseID, ResultRef: fmt.Sprint(doc.RevisionID), Version: doc.Version, Pending: true, Title: "核实原工号 " + x.form.Name + " " + x.form.Number, Business: "PER", State: doc.Stage, Actions: []string{"OLD_STAFF"}}
 		// 仅在原有姓名、原号核准通过后才允许筛选。
 		item.EmployeeName, item.StaffNo = proto.String(x.form.Name), proto.String(x.form.Number)
 		item.RequiredAction, item.Content = proto.String("核实原工号"), proto.String("核对原册")
@@ -70,4 +72,26 @@ func (s *oldStaffSession) addTasks(out *api.WorkDesk, q *api.DeskQuery, docs []*
 		}
 	}
 	return nil
+}
+
+// openingObjects 名单核对入口只交付本人获权的对象，实际批次由名单服务复验。
+func (s *oldStaffSession) openingObjects() []string {
+	loc, err := time.LoadLocation(s.team.Book.TimeZone)
+	if err != nil {
+		return nil
+	}
+	r := s.read(s.me)
+	r.q.At = s.now.In(loc)
+	r.q.Date = r.q.At.Format(time.DateOnly)
+	// 与名单入口使用相同的账套授权日，核对权限不得跨日复用。
+	var objects []string
+	items := personnelItems(r.cat)
+	for _, row := range s.me.Rows {
+		it, ok := items[row.ItemID]
+		if ok && it.Action == "enroll_check" && row.Kind == "STORE" && !r.proof.Denied(r.cat, it.ID, row.ObjectID) && personnelAllowed(r.q, it, row) {
+			objects = append(objects, row.ObjectID)
+		}
+	}
+	slices.Sort(objects)
+	return slices.Compact(objects)
 }

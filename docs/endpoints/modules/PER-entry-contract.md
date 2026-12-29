@@ -93,6 +93,12 @@
 
 ## 代录、异议与审批核验
 
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回照传 `target.caseId`、`target.revisionId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+
+`numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
+
+`item/verify` 同一 `target`、`requestId` 用 `returns` 一次提交全部退回项。逐项填写代次和说明，原件带本项展示凭据。任一项失败则整批回滚。重试识别只在有 RETRY_RECOGNITION 时传 `item`、`generation` 和 `retryRecognition=true`，与核验及退回互斥，不回填读数。
+
 经办读取 VERIFY、PROXY 或 WITNESS 用途下的投影，审批人使用 APPROVAL。写入沿用 read 返回的整个 target。核验、当面核对走 material，审批看证走 original。查看后须完整展示，再返回同一件、同版本、同用途的 readKey。展示回执不能跨人或跨环节复用。
 
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
@@ -188,7 +194,7 @@
 
 **登录名预查和选岗**。`drafts/login` 的返回 `state`：NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用，缺少核实依据按占用提示，不显示他人资料。单独发起传 `store、login、company、name`，只有绑定唯一且同一经办的未用登记正文和范围都吻合时，才附 `registration` 供发单选定已有账号。旧版传登记号查四态的回包不变。`drafts/posts` 传 `scopesOnly=true` 和可选的 `day`（默认账套当日），仅返回获权的 `scopes[]` 公司门店对。常规查询以 `organizationPath` 展示组织中文路径，以 `managers[].key` 对照 suggested 和 candidates，按岗位区分任职。`drafts/posts` 常规返回 `page, pageSize, total, items, groups`。岗位项含 position、store、department、worksite 与对应的 Name，limit/used/held/free、canExempt，上级岗位人员键 suggested、唯一建议 supervisor 和多名须选的 chooseSupervisor，以及授权手选的 candidates。groups 含 group、name、unit、currency 和异动工资政策键 policyKey，不含金额。无权字段省略，余额仅供参考，提交时重算。
 
-**存草稿和发起**。草稿由当前经办人在有入职办理权的门店操作，正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。`content` 可传 `login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`，与正式发单字段同义，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号及 `revisionId`、`revisionNo`、`expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。正式发单把 `target` 原样放入[发单](#flow-1)的 `draft`，带原 `registration`，按完整安排、账号、确认和新请求号提交；开户后进入 FILL，失败仍可修改原稿。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。删除草稿沿用 `drafts/void`，见[存量批次、草稿与回查](#ops-13)，删除后资料按原单作废计期，已发起的只能取消。待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单，待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
+**存草稿和发起**。同一经办同一请求号及内容可补收原回执，发单后重发原建稿不会重新开稿。代录上传同号各阶段保持同一目标版本、填写代次、槽位、格式和文件摘要，归单重发只返回原定位。草稿由当前经办人在有入职办理权的门店操作，正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。`content` 可传 `login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`，与正式发单字段同义，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号及 `revisionId`、`revisionNo`、`expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。正式发单把 `target` 原样放入[发单](#flow-1)的 `draft`，带原 `registration`，按完整安排、账号、确认和新请求号提交；开户后进入 FILL，失败仍可修改原稿。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。删除草稿沿用 `drafts/void`，见[存量批次、草稿与回查](#ops-13)，删除后资料按原单作废计期，已发起的只能取消。待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单，待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
 
 **修改用工安排**。`drafts/arrange` 的 `target` 为原单、当前修订、办理版本和填写代，`terms` 同发单的完整安排，原经办与接手人以当前指派为准，修改时重核两个门店和资料权限。仅同公司内可改，跨公司返回 409 `PER_ENTRY_COMPANY_CHANGE`，提示“换公司请取消本单后重新发起”。选错公司须取消原单，按新公司重新发起，员工重新填写资料。员工可见内容有变时，已提交的转 SUPPLEMENT，本人重读 `my-entry/read`，按 `confirm.arrangement` 的十进制版本在 `my-entry/declare` 重新确认。代录时经办通过核验读取的 `checked.arrangement` 提交 `proxy/save` 重新签送，由本人再次确认。变更日期只重核证件有效期。待补交、在审或已批返回 409，旧核验和旧安排保留历史。
 
@@ -562,6 +568,8 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 工作台沿用 POST `/admin/v1/enterprise-personnel/approvals/desk`，`tab` 取 pending、mine、handled 或 blocked。可用完整姓名或工号 `keyword`、中文事项 `matter`、门店编号 `storeId`、提交日期 `from` 与 `to` 过滤。已办理按处理日期查询。提交、处理和受阻时间使用 RFC3339，卡住时长按 `blockedSince` 计算。新字段只随当前授权和业务阶段返回。翻页沿用名单版本及上述错误提示。
 
+`stores` 以当前页签可见门店编号映射中文名。按 `kind` 区分 ENTRY、ENTRY_DATE、MOVE、EXIT、IDENTITY 和 RESOLUTION。合并用 `caseId`、`revisionId` 读取双档清单。`revision` 是序号，传对照接口时转文本 `revisionNo`，`version` 传 `expectedVersion`。独立任务 NAME 以 `resultRef` 定位核对号，OLD_STAFF 以 `revisionId` 定位原工号任务。名单核对用 `openingObjects` 中的获权对象号调用 `ListOpening`，再用原对象和 `batchKey` 读取人组。无入口时不查询。
+
 ### 审批页变动对照
 
 原单不存在返回 404，非当前待办人返回 403。在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
@@ -571,6 +579,7 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 - `lockCheck` 为锁期结果，`numberCheck` 为调入号额结论。获准的 `payComparison` 提示另走 `ReadPersonnelMovePay`，原金额与新金额均按该口十进制文本和相应单位显示。此处不提供金额、照片地址或卡号。
 - 离职按 `before.lastDay` 与 `after.lastDay` 对照。首次离职只有拟截止，取消和撤销不提供拟截止。关联申请以 `originalCaseId` 指向原单，`restore` 表示更正拟恢复在职。`handovers` 按原顺序返回类别、状态、负责人和获准的自填事项及说明，`explanation` 单独按离职说明授权。`checks.recheck` 提示须经办补核，`cardCheck` 仅在本次核验有效且有权时给出“已核验”。离职改期按原、拟两个截止日取受影响的兼职和支援，各岗截止均不晚于其自然止日。
 - 入职改期的 `kind` 为 ENTRY_DATE，`before.date` 为当前指令的入职日，`after.date` 为拟入职日，`posts` 只列新增或退回的期间。入职审批核验的 `kind` 为 ENTRY，`cardCheck` 仅在本代核验有效时返回“已核验”，`checks.registration` 和 `checks.materials` 只给核验结果。查阅身份证明仍走原审批核验接口。
+- 终审 `actions` 与 `generation` 按当前步骤复验。入职提供 `posts` 和 `numberCheck`。姓名证件申请为 IDENTITY，前后对照键为 `name` 或 `identity.kind` 与 `identity.number`，原因按意见权限交付。`proof` 仅含证明原件定位，查看和展示回执单独核权。
 - 合并的 `pair` 沿用双档清单，给出双方工作、保留工号和归属变化，`selected` 为 FROM、TO 或 RECORD_ONLY，`checks` 按方向显示已核验项。核对凭据仍由原双档核对接口签发。
 
 <a id="reads"></a>
@@ -680,7 +689,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryarrangementchange"></a>`EntryArrangementChange` | `target EntryVerifyTarget`、`terms PersonnelIssueTerms`、`requestId` |
 | <a id="msg-entryarrangementresult"></a>`EntryArrangementResult` | `target EntryVerifyTarget`、`stage` |
 | <a id="msg-entrydisputeresolverequest"></a>`EntryDisputeResolveRequest` | `target EntryVerifyTarget`、`requestId`、`reason`、`wrong boolean` |
-| <a id="msg-entryitemverifyrequest"></a>`EntryItemVerifyRequest` | `target EntryVerifyTarget`、`requestId`、`item`、`generation int32`、`pass boolean`、`verified boolean`、`readKey`、`explanation`、`otherOwner boolean`、`ownerConfirmed boolean`、`expired boolean` |
+| <a id="msg-entryreturnitem"></a>`EntryReturnItem` | `item`、`generation int32`、`readKey`、`explanation`、`otherOwner boolean` |
+| <a id="msg-entryitemverifyrequest"></a>`EntryItemVerifyRequest` | `target EntryVerifyTarget`、`requestId`、`item`、`generation int32`、`pass boolean`、`verified boolean`、`readKey`、`explanation`、`otherOwner boolean`、`ownerConfirmed boolean`、`expired boolean`、`returns EntryReturnItem[]`、`retryRecognition boolean` |
 | <a id="msg-entryloginquery"></a>`EntryLoginQuery` | `store`、`login`、`registration`、`company`、`name` |
 | <a id="msg-entryloginresult"></a>`EntryLoginResult` | `state`、`registration` |
 | <a id="msg-entrymaterialbody"></a>`EntryMaterialBody` | `content bytes`、`mediaType`、`extension`、`readKey` |
@@ -706,8 +716,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>` |
-| <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32` |
+| <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint`、`reviewer`、`previousReason` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
 | <a id="msg-entryverifytarget"></a>`EntryVerifyTarget` | `caseId`、`revisionId`、`version`、`fillEpoch` |
@@ -845,7 +855,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelreassignmentquery"></a>`PersonnelReassignmentQuery` | `caseId`、`revisionNo`、`expectedVersion` 均为工作台正十进制文字，`generation` 为当前正整数代次。`action` 缺省查重派审批人，传 `TAKEOVER` 则按原单和处置权查接手人，未送审的 `generation` 可为 0。显式传 `page`、`pageSize`，默认第 1 页、20 人，最多 100 人。翻页带上页的 `snapshot`。400 请检查参数，403 无本单处置权或原池仍可办，404 找不到单据，409 版本、代次或名单已变，刷新工作台后从第一页重查 |
 | <a id="msg-personnelreassignmentreply"></a>`PersonnelReassignmentReply` | `items ReassignmentCandidate[]`、`total`（去重后的十进制文字）、`page`、`pageSize`、`snapshot`。只读，不受理或锁定人选。确认时仍按原 `REASSIGN` 传原因和代次，服务端再次按冻结规则重查 |
 | <a id="msg-reassignmentcandidate"></a>`ReassignmentCandidate` | `name` 姓名、`scopes string[]` 本单当前步骤涉及的负责门店名称、`canApprove` 能否审批。`TAKEOVER` 只返回 `name`、`memberId uint32`、`store`、`storeName`，门店指接手后的办理门店。成员号交给原审批预览和变更的 `takeoverMemberId` 重新验权。仅列合格人，不返回经办人、本人及失权人的资料或内部授权号 |
-| <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>` |
+| <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>`、`actions string[]`、`generation int32`、`proof EntryOriginalRef` |
 | <a id="msg-personneldownloadrequest"></a>`PersonnelDownloadRequest` | `target PersonnelDraftRequest`、`material PersonnelMaterial` |
 | <a id="msg-personneldraftdata"></a>`PersonnelDraftData` | `staffNo`、`arrivalDate`、`employerKey`、`relation`、`worksiteKey`、`positionKey`、`payGroup`、`quotaKey`、`occupancyKey`、`note` |
 | <a id="msg-personneldraftreply"></a>`PersonnelDraftReply` | `caseId`、`revisionId`、`revisionNo`、`version`、`state`、`segmentNo`、`objectId`、`sourceKey`、`sourceVersion`、`data PersonnelDraftData`、`missing string[]`、`materials PersonnelMaterial[]` |
@@ -970,6 +980,6 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | 消息 | 字段 |
 | --- | --- |
 | <a id="msg-workchoice"></a>`WorkChoice` | `id`、`name`、`business`、`orgId uint32`、`kind`、`code`、`brand` |
-| <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean` |
-| <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean`、`employeeName`、`staffNo`、`storeName`、`positionName`、`content`、`submitter`、`submittedAt`、`requiredAction`、`progress`、`waiting`、`handledAt`、`decision`、`opinion`、`blockedStep`、`blockedSince`、`situation` |
+| <a id="msg-workdesk"></a>`WorkDesk` | `bookId`、`zone`、`snapshot`、`total`、`pending`、`mine`、`blocked`、`forms WorkChoice[]`、`items WorkItem[]`、`evidence WorkChoice[]`、`parents WorkChoice[]`、`handled`、`canConfigure boolean`、`stores map<string>`、`openingObjects string[]` |
+| <a id="msg-workitem"></a>`WorkItem` | `caseId`、`revision int32`、`version`、`title`、`state`、`acceptNo`、`step int32`、`generation int32`、`issue`、`execution`、`executionVersion`、`effectiveOn`、`updatedAt`、`actions string[]`、`business`、`resultRef`、`reason`、`pending boolean`、`mine boolean`、`handled boolean`、`employeeName`、`staffNo`、`storeName`、`positionName`、`content`、`submitter`、`submittedAt`、`requiredAction`、`progress`、`waiting`、`handledAt`、`decision`、`opinion`、`blockedStep`、`blockedSince`、`situation`、`kind`、`revisionId`、`personId` |
 | <a id="msg-workrules"></a>`WorkRules` | `guard`、`rules FixedRule[]`、`scopes WorkChoice[]`、`people WorkChoice[]`、`roles WorkChoice[]`、`reviews PersonnelRuleReview[]` |

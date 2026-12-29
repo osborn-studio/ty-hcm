@@ -95,11 +95,22 @@ func (x *VerifyWork) Audit(cmd *ent.HcmCommand, before, after int64, receipt map
 	}
 	// 与旧核实记录保持同一追溯链，变更写入失败时整笔回滚。
 	tx, ctx := x.t.Tx, x.t.ctx
-	row, err := tx.HcmPerReview.Query().Where(hcmperreview.CommandID(cmd.ID), hcmperreview.RevisionID(x.Doc.RevisionID), hcmperreview.Kind("FIELD")).Only(ctx)
+	rows, err := tx.HcmPerReview.Query().Where(hcmperreview.CommandID(cmd.ID), hcmperreview.RevisionID(x.Doc.RevisionID), hcmperreview.Kind("FIELD")).All(ctx)
 	if err != nil {
 		return err
 	}
-	return tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
-		SetCommandID(cmd.ID).SetEventID(event).SetObjectKind("REVIEW").SetObjectID(row.ID).SetObjectVersion(row.Version).
-		SetAfterRef(cmd.ResultRef).Exec(ctx)
+	if len(rows) == 0 {
+		return ErrConflict
+	}
+	return x.recordReviewed(cmd, event, rows)
+}
+
+// recordReviewed 整批退回沿同一审计事件逐项登记变更。
+func (x *VerifyWork) recordReviewed(cmd *ent.HcmCommand, event int64, rows []*ent.HcmPerReview) error {
+	var changes []*ent.HcmPerChangeCreate
+	for _, row := range rows {
+		changes = append(changes, x.t.Tx.HcmPerChange.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
+			SetCommandID(cmd.ID).SetEventID(event).SetObjectKind("REVIEW").SetObjectID(row.ID).SetObjectVersion(row.Version).SetAfterRef(cmd.ResultRef))
+	}
+	return x.t.Tx.HcmPerChange.CreateBulk(changes...).Exec(x.t.ctx)
 }

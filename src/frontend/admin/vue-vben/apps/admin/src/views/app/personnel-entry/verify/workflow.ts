@@ -12,6 +12,7 @@ import {
   usePersonnel,
 } from '#/api';
 
+import { materialSlot } from '../proxy/permissions';
 import { classify, decide, summarize } from './decision';
 
 type Verify = PersonnelGroups['verify'];
@@ -25,13 +26,6 @@ type Request = {
 type Receipt = Awaited<ReturnType<Verify['VerifyEntryItem']>>;
 type Slot = ReturnType<typeof blank>;
 
-// 按原件类别准备展示位置，空串仅表示尚未完成。
-function category(value?: string) {
-  if (value === 'ENTRY_FORM') return 'REGISTRATION';
-  if (value === 'OTHER') return 'MATERIALS';
-  return value ?? '';
-}
-
 // 归档、切换后不复用原单的凭据。
 function blank() {
   return {
@@ -40,6 +34,7 @@ function blank() {
     draft: ref<Drafts>({}), // 未受理的选择
     saving: ref(false), // 等待新版本在页面上实际展示
     busy: ref(false), // 阻止重复点击
+    returning: ref(false), // 整批退回待确认时只查详情
     pending: ref(false), // 未知结果只允许查询
     conflict: ref(false), // 版本变化需重新确认
     failure: ref(''), // 固定错误文案
@@ -52,29 +47,30 @@ function stale(): never {
   throw new DOMException('已切换单据', 'AbortError');
 }
 
+// 读件和回执都要在异步响应前后核对单据。
+function guard(state: Slot, row: View) {
+  return async <T>(use: () => Promise<T>) => {
+    if (state.view.value !== row) stale();
+    const reply = await use();
+    if (state.view.value !== row) stale();
+    return reply;
+  };
+}
+
 // 回执只在服务端确认后交给核验逻辑。
 function preview(state: Slot, verify: Verify, row: View, file: Original) {
   const { assetId, edition } = file;
-  const key = category(file.category);
+  const key = materialSlot(file.category ?? '');
   const target = { caseId: row.target?.caseId, assetId, edition };
-  const current = () => {
-    if (state.view.value !== row) stale();
-  };
+  const current = guard(state, row);
   return {
     key,
     assetId,
     edition,
-    read: async () => {
-      current();
-      const reply = await verify.ViewEntryMaterial(target);
-      current();
-      return reply;
-    },
+    read: () => current(() => verify.ViewEntryMaterial(target)),
     shown: async (readKey: string) => {
-      current();
-      await verify.AckEntryMaterialView({ ...target, readKey });
-      current();
-      state.seen.value[key] = readKey;
+      await current(() => verify.AckEntryMaterialView({ ...target, readKey }));
+      if (state.view.value === row) state.seen.value[key] = readKey;
     },
   };
 }
@@ -97,10 +93,12 @@ function retained(state: Slot, row?: View) {
 // 每次换版重新取得原件展示回执，禁止沿用上一版。
 function replace(state: Slot, row?: View) {
   const files: Evidence = {};
-  for (const file of row?.originals ?? []) files[category(file.category)] = '';
+  for (const file of row?.originals ?? [])
+    files[materialSlot(file.category ?? '')] = '';
   state.draft.value = retained(state, row);
   state.view.value = row;
   state.seen.value = files;
+  state.returning.value = false;
   state.pending.value = false;
   state.conflict.value = false;
   state.failure.value = '';
@@ -116,11 +114,11 @@ function reset(state: Slot) {
 
 // 首次加载和回查均按核验用途重新核权。
 function reader(state: Slot, verify: Verify) {
-  return async (caseId: string) => {
+  return async (caseId: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
     const stamp = state.epoch.value;
     const row = await verify.ReadEntryVerification({
       caseId,
-      purpose: 'VERIFY',
+      purpose,
     });
     if (stamp !== state.epoch.value) stale();
     if (!row.target?.caseId || caseId !== row.target.caseId) {
@@ -155,7 +153,9 @@ function refresh(state: Slot, read: Read) {
   return async (conflict = false, expected?: string) => {
     const old = state.view.value?.target;
     if (!old?.caseId) stale();
-    const fresh = await read(old.caseId);
+    const returning = state.returning.value && !conflict;
+    const fresh = await read(old.caseId, returning ? 'DETAIL' : 'VERIFY');
+    if (returning && fresh.stage === 'SUPPLEMENT') return replace(state, fresh);
     if (!conflict && !expected && fresh.target?.version === old.version) return;
     replace(state, fresh);
     state.conflict.value =
@@ -196,6 +196,7 @@ function writer(state: Slot, verify: Verify, reload: Refresh) {
     return run(state, async () => {
       const receipt = await send(request).catch((error) => {
         if (state.view.value !== row) stale();
+        state.returning.value = Boolean(request.finish);
         return writeFailure(state, error, reload);
       });
       if (state.view.value !== row) stale();
@@ -283,27 +284,8 @@ async function processRows(
 }
 
 // 仅重试识别，不能把人工结论一并提交。
-function decisions(state: Slot, write: Write) {
-  const summary = computed(() =>
-    summarize(
-      state.view.value?.items ?? [],
-      state.draft.value,
-      state.seen.value,
-    ),
-  );
-  const submit = (back: boolean) => {
-    const { valid, selected, returns } = summary.value;
-    if (
-      !valid ||
-      selected.length === 0 ||
-      state.saving.value ||
-      state.conflict.value
-    )
-      return false;
-    if (!back && returns === selected.length) return false;
-    return processRows(state, write, selected, back);
-  };
-  const retry = ({ item, generation }: Item) => {
+function retryReading(state: Slot, write: Write) {
+  return ({ item, generation }: Item) => {
     const body = {
       target: state.view.value?.target,
       item,
@@ -312,11 +294,39 @@ function decisions(state: Slot, write: Write) {
     };
     return write({ method: 'VerifyEntryItem', body });
   };
+}
+
+// 区分仅保存通过项和确认整批退回。
+function selectedRows(state: Slot, write: Write, back: boolean) {
+  const { valid, selected, returns } = currentSummary(state);
+  if (
+    !valid ||
+    selected.length === 0 ||
+    state.saving.value ||
+    state.conflict.value
+  )
+    return false;
+  if (!back && returns === selected.length) return false;
+  return processRows(state, write, selected, back);
+}
+
+// 使用当前展示的原单计算可办理范围。
+function currentSummary(state: Slot) {
+  return summarize(
+    state.view.value?.items ?? [],
+    state.draft.value,
+    state.seen.value,
+  );
+}
+
+// 同一组动作共用当前核验的在途状态。
+function decisions(state: Slot, write: Write) {
   return {
-    summary,
-    retry,
-    save: () => submit(false),
-    sendBack: () => submit(true),
+    summary: computed(() => currentSummary(state)),
+    retry: retryReading(state, write),
+    save: () => selectedRows(state, write, false),
+    sendBack: () => selectedRows(state, write, true),
+    resolve: dispute(state, write),
   };
 }
 
@@ -335,17 +345,11 @@ function dispute(state: Slot, write: Write) {
   };
 }
 
-// 连接受控单据、材料与抽屉，退出时一并清空。
-export function useVerification() {
-  const state = blank();
-  const clear = () => reset(state);
-  const { verify } = usePersonnel(clear);
-  const read = reader(state, verify);
-  const reload = refresh(state, read);
-  const write = writer(state, verify, reload);
-  const load = (id: string) => {
-    clear();
-    return run(state, async () => replace(state, await read(id)));
+// 受控读写与当前抽屉同生效、同清空。
+function reads(state: Slot, verify: Verify, read: Read, reload: Refresh) {
+  const load = (id: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
+    reset(state);
+    return run(state, async () => replace(state, await read(id, purpose)));
   };
   const lookup = () => run(state, () => reload());
   const photos = computed(() => {
@@ -354,13 +358,21 @@ export function useVerification() {
       row?.originals?.map((file) => preview(state, verify, row, file)) ?? []
     );
   });
+  return { load, lookup, photos };
+}
+
+// 连接受控单据、材料与抽屉，退出时一并清空。
+export function useVerification() {
+  const state = blank();
+  const clear = () => reset(state);
+  const { verify } = usePersonnel(clear);
+  const read = reader(state, verify);
+  const reload = refresh(state, read);
+  const write = writer(state, verify, reload);
   return {
     ...state,
     ...decisions(state, write),
+    ...reads(state, verify, read, reload),
     clear,
-    load,
-    lookup,
-    photos,
-    resolve: dispute(state, write),
   };
 }

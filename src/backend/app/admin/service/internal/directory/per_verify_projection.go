@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -11,6 +12,7 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
+	Controls            *api.EntryVerificationView         // 行详情的审批定位与动作
 	DetailsOnly         bool                               // 办理详情不投影核验项目
 	Page                EntryPage                          // 当前用途下的办理详情
 	Recognized          map[per.PhotoField]string          `json:"-"` // 仅本次已留痕的核验读数

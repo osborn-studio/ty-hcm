@@ -71,6 +71,7 @@ func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api
 	for _, p := range rows {
 		i := p.item
 		p.deskColumns()
+		p.deskStores(out, q.Tab)
 		// 门店和关键词只在可见列上过滤。
 		if q.StoreId != "" && !p.seesStore(q.StoreId) || !deskFilter(q, i, q.StoreId, i.Title) {
 			continue
@@ -83,6 +84,7 @@ func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api
 // deskColumns 显示进度和解释，不改变旧动作标识。
 func (p *pageTicket) deskColumns() {
 	i, r := p.item, p.row
+	i.Kind, i.RevisionId = p.doc.Kind, r.RevisionId
 	i.EmployeeName, i.StaffNo = r.EmployeeName, r.StaffNo
 	i.StoreName, i.PositionName = r.StoreName, r.PositionName
 	if !p.home {
@@ -229,7 +231,7 @@ func (x *workSession) deskNameTasks(out *api.WorkDesk, q *api.DeskQuery) error {
 // addNameDesk 同名待办只使用原有核对任务已授权的候选信息。
 func addNameDesk(tasks *api.NameTaskPage, out *api.WorkDesk, q *api.DeskQuery) {
 	for _, task := range tasks.Items {
-		i := &api.WorkItem{CaseId: task.CaseId, ResultRef: fmt.Sprint(task.ReviewId), Generation: task.Generation, Version: task.Version, Title: "同名核对", State: task.State, Business: "PER", Pending: true, Actions: []string{"REVIEW_NAME"}}
+		i := &api.WorkItem{Kind: "NAME", CaseId: task.CaseId, ResultRef: fmt.Sprint(task.ReviewId), Generation: task.Generation, Version: task.Version, Title: "同名核对", State: task.State, Business: "PER", Pending: true, Actions: []string{"REVIEW_NAME"}}
 		i.RequiredAction = proto.String("核对同名员工")
 		i.Content = proto.String("核实是否为同一人")
 		if len(task.Candidates) == 1 {

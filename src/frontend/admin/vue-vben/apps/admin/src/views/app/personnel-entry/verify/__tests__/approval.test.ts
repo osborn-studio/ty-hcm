@@ -114,3 +114,30 @@ it('冲突清除预览，不自动带新版本重试', async () => {
   expect(flow.preview.value).toBeUndefined();
   expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledOnce();
 });
+it('预览核对原修订标识，命令正文不扩展协议字段', async () => {
+  const flow = useEntryApproval();
+  api.approval.PreviewPersonnelApproval.mockResolvedValueOnce({
+    ...preview,
+    revisionId: '旧修订',
+  });
+  await flow.prepare({ ...target, action: 'SUBMIT' }, '本次修订');
+  expect(flow.conflict.value).toBe(true);
+  expect(flow.preview.value).toBeUndefined();
+  expect(
+    api.approval.PreviewPersonnelApproval.mock.lastCall?.[0],
+  ).not.toHaveProperty('revisionId');
+});
+it('未知的旧单不会阻止新单独立办理', async () => {
+  const flow = useEntryApproval();
+  await flow.prepare({ ...target, action: 'SUBMIT' });
+  api.approval.ChangePersonnelApproval.mockRejectedValueOnce({ code: 503 });
+  await flow.confirm();
+  flow.clear();
+  api.approval.PreviewPersonnelApproval.mockResolvedValueOnce({
+    ...preview,
+    caseId: '02',
+  });
+  await flow.prepare({ ...target, caseId: '02', action: 'SUBMIT' });
+  await flow.confirm();
+  expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledTimes(2);
+});

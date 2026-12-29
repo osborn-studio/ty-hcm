@@ -1,0 +1,226 @@
+// 在内存 DOM 验证列表与抽屉的边界，只传原单定位。
+import { createApp, nextTick } from 'vue';
+
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { EntryVerifyDrawer } from '../index';
+
+const api = vi.hoisted(() => ({
+  verify: { ReadEntryVerification: vi.fn(), VerifyEntryItem: vi.fn() },
+  approval: {
+    PreviewPersonnelApproval: vi.fn(),
+    ChangePersonnelApproval: vi.fn(),
+  },
+}));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../../api/composables/personnel-command')),
+  ...(await import('../../../../../api/composables/personnel')),
+  usePersonnel: () => api,
+  onPersonnelClear: vi.fn(),
+}));
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('@vben/common-ui', () => ({
+  useVbenDrawer: (options: { onOpenChange: (value: boolean) => void }) => [
+    {
+      template:
+        '<section><slot name="title"/><slot/><slot name="footer"/></section>',
+    },
+    {
+      open: () => options.onOpenChange(true),
+      close: () => options.onOpenChange(false),
+    },
+  ],
+}));
+vi.mock('../../entry-action.vue', () => ({
+  default: { props: ['action'], template: '<section>{{action}}</section>' },
+}));
+vi.mock('ant-design-vue', () => ({
+  Alert: { props: ['message'], template: '<p>{{message}}<slot/></p>' },
+  Modal: {
+    props: ['open', 'title'],
+    template:
+      '<aside v-if="open">{{title}}<slot/><slot name="footer"/><button @click="$emit(\'ok\')">确认</button></aside>',
+  },
+  Radio: { template: '<span><slot/></span>' },
+  RadioGroup: { template: '<div><slot/></div>' },
+  notification: { success: vi.fn() },
+  Checkbox: { template: '<span/>' },
+}));
+vi.mock('#/views/app/personnel/shared', async () => {
+  const empty = { template: '<div/>' };
+  const { default: PersonnelState } = await import(
+    '../../../personnel/shared/personnel-state.vue'
+  );
+  return {
+    PersonnelState,
+    PersonnelPhoto: {
+      props: ['label'],
+      template: '<figure>{{label}}</figure>',
+    },
+    PersonnelReason: empty,
+    PersonnelCompare: empty,
+    PersonnelHistory: empty,
+    PersonnelSteps: empty,
+    PersonnelTag: empty,
+    PersonnelUpload: empty,
+  };
+});
+
+const target = {
+  caseId: '001',
+  version: '006',
+  revisionId: '007',
+  fillEpoch: '008',
+};
+const details = {
+  target,
+  revisionNo: '3',
+  expectedVersion: '9',
+  stage: 'VERIFY',
+  employeeName: '虚构甲',
+  items: [{ item: 'name', state: 'PASSED', generation: 1 }],
+  names: { store: '本单门店', position: '本单岗位' },
+};
+let app: ReturnType<typeof createApp>;
+afterEach(() => {
+  app.unmount();
+  vi.resetAllMocks();
+});
+
+// 原件仅在后端返回对应材料时挂载。
+async function render(data: object) {
+  const row = { ...details, ...data };
+  api.verify.ReadEntryVerification.mockResolvedValue(row);
+  const done = vi.fn();
+  const action = vi.fn();
+  app = createApp(EntryVerifyDrawer, {
+    caseId: target.caseId,
+    onDone: done,
+    onAction: action,
+  });
+  app.component('a-button', { template: '<button><slot/></button>' });
+  app.component('a-tag', { template: '<span><slot/></span>' });
+  app.component('a-input', { template: '<input/>' });
+  const root = document.createElement('div');
+  app.mount(root);
+  await vi.waitFor(() => expect(root.textContent).toContain('虚构甲'));
+  const button = (key: string) =>
+    [...root.querySelectorAll('button')].find((node) =>
+      node.textContent?.includes(key),
+    );
+  return { root, button, action, done };
+}
+
+it('没有原件、修改权限和编制信息时不出现空标题和入口，关窗只发 done', async () => {
+  const { root, button, done } = await render({ actions: ['VERIFY'] });
+  expect(root.querySelector('figure')).toBeNull();
+  expect(button('editJob')).toBeUndefined();
+  expect(button('submit')).toBeUndefined();
+  button('back')?.click();
+  await nextTick();
+  expect(done).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['EDIT_JOB', 'editJob'],
+  ['EDIT_PROXY', 'editProxy'],
+  ['TAKE_OVER', 'takeover'],
+])('按后端动作 %s 只传动作和 caseId', async (code, key) => {
+  const { button, action } = await render({
+    actions: [code],
+    duplicate: 'CONTACT',
+  });
+  button(key)?.click();
+  await nextTick();
+  expect(action).toHaveBeenCalledWith(
+    code === 'TAKE_OVER' ? 'TAKEOVER' : code,
+    '001',
+  );
+});
+
+it('没有编制时标出门店岗位并禁止送审，保留已通过项目', async () => {
+  const { root, button } = await render({
+    actions: ['VERIFY', 'SUBMIT'],
+    positionFree: 0,
+    blockers: ['CAPACITY'],
+    originals: [{ category: 'ID_FRONT', assetId: '01', edition: '02' }],
+  });
+  expect(root.textContent).toContain('本单门店 · 本单岗位');
+  expect(root.textContent).toContain('personnel-verify.noVacancy');
+  expect(root.textContent).toContain('personnel-verify.passed');
+  expect(root.querySelector('figure')?.textContent).toContain(
+    'myEntry.ID_FRONT',
+  );
+  expect(button('submit')?.disabled).toBe(true);
+});
+
+it('代录未确认展示风险，预览后才送审批，审批中按详情动作开放撤回', async () => {
+  const { button, root } = await render({
+    actions: ['SUBMIT'],
+    mode: 'PROXY',
+    confirmation: '本人未确认',
+    numberStatus: '可申请新工号',
+  });
+  api.approval.PreviewPersonnelApproval.mockResolvedValue({
+    caseId: '001',
+    revisionNo: '3',
+    version: '9',
+    revisionId: target.revisionId,
+    proof: '预览',
+  });
+  api.approval.ChangePersonnelApproval.mockResolvedValue({
+    caseId: '001',
+    state: 'PENDING',
+  });
+  button('submit')?.click();
+  await vi.waitFor(() =>
+    expect(root.querySelector('aside')?.textContent).toContain(
+      'personnel-verify.unconfirmed',
+    ),
+  );
+  expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
+  api.verify.ReadEntryVerification.mockResolvedValue({
+    ...details,
+    stage: 'APPROVING',
+    actions: ['WITHDRAW'],
+    generation: 2,
+  });
+  button('确认')?.click();
+  await vi.waitFor(() => expect(button('withdraw')).toBeTruthy());
+  expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledOnce();
+  expect(api.verify.ReadEntryVerification.mock.lastCall?.[0]).toEqual({
+    caseId: '001',
+    purpose: 'DETAIL',
+  });
+});
+it.each([
+  ['REHIRE', 'byRehire'],
+  ['EXISTING', 'byRecord'],
+])('仅后端允许 %s 时转专号核实，不直接合并账号', async (duplicate, key) => {
+  const { root, button } = await render({
+    duplicate,
+    duplicateActions: [duplicate],
+    actions: ['VERIFY'],
+  });
+  button(key)?.click();
+  await nextTick();
+  expect(root.textContent).toContain('PAUSE');
+  expect(root.textContent).toContain('personnel-verify.ownership');
+  expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
+});
+it('已经绑定原档案直接继续核验，无重复入口和旧档案内容', async () => {
+  const { root, button } = await render({
+    duplicate: 'REHIRE',
+    actions: ['VERIFY'],
+  });
+  expect(button('byRehire')).toBeUndefined();
+  expect(root.textContent).toContain('personnel-verify.linked');
+});
+it('免占编制不提示占住或余量用尽', async () => {
+  const { root } = await render({
+    positionFree: 0,
+    arrangement: { balance: 'EXEMPT', exemptReason: '劳务免占' },
+  });
+  expect(root.textContent).toContain('劳务免占');
+  expect(root.textContent).not.toContain('noVacancy');
+});

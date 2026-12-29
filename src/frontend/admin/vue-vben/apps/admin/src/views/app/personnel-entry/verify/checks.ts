@@ -1,4 +1,5 @@
 // 提交前的检查只取授权摘要，不展示内部编号或拟发工号。
+import type { ApprovalTarget } from './approval';
 import type { View } from './decision';
 
 import { label } from './display';
@@ -72,6 +73,12 @@ function balance(terms: Names) {
     return [label('exempt'), terms.exemptReason].filter(Boolean).join(' · ');
 }
 
+// 金额按原始文本展示，保留精度和单位。
+function amount(terms: Names) {
+  if (!terms.salary) return;
+  return [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' ');
+}
+
 // 工资、币种和单位沿用原文，姓名和门店按字典名称显示。
 export function arrangement(view: Partial<View>) {
   const names = view.names ?? {};
@@ -84,9 +91,7 @@ export function arrangement(view: Partial<View>) {
     date: terms.date,
     probationEnd: terms.probationEnd,
     payGroup: names.payGroup,
-    salary:
-      terms.salary &&
-      [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' '),
+    salary: amount(terms),
     supervisor: names.supervisor,
     balance: balance(terms),
     worksite: names.worksite,
@@ -94,4 +99,73 @@ export function arrangement(view: Partial<View>) {
   return Object.entries(rows).flatMap(([key, value]) =>
     value ? [{ key, value }] : [],
   );
+}
+// 接口文案与任务卡的五个工号提示一一对应。
+const results: Record<string, string> = {
+  沿用原工号: '沿用',
+  可申请新工号: '可申请',
+  暂时没有余量: '暂无余量',
+  五位工号已用尽: '已用尽',
+  工号待核实: '待核实',
+};
+const matches: Record<string, Match['kind']> = {
+  NONE: 'clear',
+  REHIRE: 'former',
+  EXISTING: 'active',
+  MOVE: 'sameCompany',
+  WAIT: 'name',
+  CONTACT: 'restricted',
+  CONFLICT: 'restricted',
+};
+
+// 免占单即使没有空缺也不占编制，不显示预留承诺。
+function seat(view: Partial<View>) {
+  if (view.arrangement?.balance === 'EXEMPT') return;
+  const count = view.positionFree;
+  return vacancy(
+    view.names ?? {},
+    count === undefined ? undefined : String(Math.max(0, count)),
+  );
+}
+
+// 只用后端核准的结论。门店岗位仅取本单名称，绝不组装对方信息。
+export function preflight(view: Partial<View>) {
+  const number = staff(results[view.numberStatus ?? '']);
+  const kind = matches[view.duplicate ?? ''];
+  const match = view.duplicate
+    ? duplicate({ kind: kind ?? 'failure' })
+    : undefined;
+  const capacity = seat(view);
+  const blockers = view.blockers ?? [];
+  const issues = blockers.flatMap((code) => {
+    if (code === 'APPROVER') return ['noApprover'];
+    if (code === 'CONFLICT') return ['conflictCase'];
+    if (code === 'CAPACITY' && !capacity) return ['capacityBlocked'];
+    return [];
+  });
+  const blocked = blockers.length > 0 || number?.ready === false;
+  return { number, match, capacity, issues, blocked };
+}
+
+// 审批版本与核验资料版本独立，不允许相互代替。
+export function approvalTarget(
+  view: Partial<View>,
+  action: ApprovalTarget['action'],
+): ApprovalTarget | undefined {
+  const { actions, revisionNo, expectedVersion, generation, target } = view;
+  if (
+    !actions?.includes(action) ||
+    !target?.caseId ||
+    !revisionNo ||
+    !expectedVersion
+  )
+    return;
+  if (action === 'WITHDRAW' && generation === undefined) return;
+  return {
+    action,
+    caseId: target.caseId,
+    revisionNo,
+    expectedVersion,
+    generation: generation ?? 0,
+  };
 }

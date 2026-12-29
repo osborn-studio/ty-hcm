@@ -166,6 +166,9 @@ message WorkItem {
   optional string blocked_step = 34; // 卡在哪一步
   optional string blocked_since = 35; // 受阻起始时间
   optional string situation = 36; // 当前情况
+  string kind = 37; // 事项类型，供工作台选择办理页
+  string revision_id = 38; // 当前业务修订定位
+  optional string person_id = 39; // 仅银行卡核对任务需要的人员定位
 }
 
 // 固定表单、待办与计数使用统一获权快照。
@@ -183,6 +186,8 @@ message WorkDesk {
   repeated WorkChoice parents = 11;
   int64 handled = 12;
   bool can_configure = 13;
+  map<string, string> stores = 14; // 可见事项涉及的门店
+  repeated string opening_objects = 15; // 名单启用核对授权对象号
 }
 
 // 查询原单、指定历史修订或与该单关联的事件。

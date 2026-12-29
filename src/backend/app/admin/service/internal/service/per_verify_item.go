@@ -41,6 +41,12 @@ type itemInput struct {
 // verifyEntryItem 先核页面版本与原始输入，再在统一锁内重验身份和凭据。
 func (s *Platform) verifyEntryItem(ctx context.Context, q *api.EntryItemVerifyRequest) (*api.EntryVerifyReceipt, error) {
 	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryVerifyReceipt, error) {
+		if q.GetRetryRecognition() {
+			return s.retryEntryReading(ctx, w, q)
+		}
+		if len(q.GetReturns()) > 0 {
+			return s.returnItems(ctx, w, q)
+		}
 		return s.runVerifyItem(ctx, w, q)
 	})
 }

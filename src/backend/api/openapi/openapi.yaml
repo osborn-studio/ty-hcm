@@ -6920,9 +6920,15 @@ components:
                     type: boolean
                 ownerConfirmed:
                     type: boolean
+                retryRecognition:
+                    type: boolean
+                returns:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryReturnItem'
                 expired:
                     type: boolean
-            description: 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+            description: 同一请求只选单项判断或整批退回。
         EntryLoginQuery:
             type: object
             properties:
@@ -7343,6 +7349,21 @@ components:
                 requestId:
                     type: string
             description: 原单号、已取消的办理版本及此次请求号。所有长编号一律十进制字符串。
+        EntryReturnItem:
+            type: object
+            properties:
+                item:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                readKey:
+                    type: string
+                explanation:
+                    type: string
+                otherOwner:
+                    type: boolean
+            description: 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
         EntryScopeOption:
             type: object
             properties:
@@ -7443,6 +7464,36 @@ components:
                         type: string
                 proxyDetail:
                     type: string
+                revisionNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                submittedAt:
+                    type: string
+                positionFree:
+                    type: integer
+                    format: int32
+                approvalReason:
+                    type: string
+                duplicate:
+                    type: string
+                duplicateActions:
+                    type: array
+                    items:
+                        type: string
+                numberStatus:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                blockers:
+                    type: array
+                    items:
+                        type: string
                 hints:
                     type: object
                     additionalProperties:
@@ -7466,9 +7517,13 @@ components:
                     type: string
                 manual:
                     type: boolean
-                recognitionHint:
+                reviewer:
                     type: string
                     description: 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
+                previousReason:
+                    type: string
+                recognitionHint:
+                    type: string
             description: 单项核验结果，说明只向有权者解封。
         EntryVerifyReadRequest:
             type: object
@@ -9586,6 +9641,15 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                generation:
+                    type: integer
+                    format: int32
+                proof:
+                    $ref: '#/components/schemas/EntryOriginalRef'
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -12253,6 +12317,14 @@ components:
                     type: string
                 canConfigure:
                     type: boolean
+                stores:
+                    type: object
+                    additionalProperties:
+                        type: string
+                openingObjects:
+                    type: array
+                    items:
+                        type: string
             description: 固定表单、待办与计数使用统一获权快照。
         WorkDetail:
             type: object
@@ -12397,6 +12469,12 @@ components:
                 blockedSince:
                     type: string
                 situation:
+                    type: string
+                kind:
+                    type: string
+                revisionId:
+                    type: string
+                personId:
                     type: string
             description: 同一条原单最多一条当前记录，历史单独回读。
         WorkPreview:
