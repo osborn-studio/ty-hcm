@@ -38,11 +38,8 @@ func branchStages(t *testing.T, x *formal0037) {
 	// 两单原计划分别在次日、后日。
 	for i, name := range []string{"合成改期员", "合成终止员"} {
 		x.day = today.AddDate(0, 0, i+1).Format(time.DateOnly)
-		x.person = (formalApplicant0037{Name: name}).applicant0037(14 + i)
-		e := e2eIssue(t, x, e2eMode{mode: "SELF"})
-		browserActivate(t, x, e.login)
-		e.x, e.token = x, e2eLogin(t, x.fixture, e.login, os.Getenv("PER_PASSWORD"))
-		browserAdvance(t, &e, 4+i)
+		e := browserIssue(t, x, name, 14+i)
+		browserAdvance(t, &e, 4+i, false)
 		branchCase(t, 4+i, &e)
 		if i == 1 {
 			branchStop = &e

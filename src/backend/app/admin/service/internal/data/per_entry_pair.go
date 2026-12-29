@@ -1,4 +1,4 @@
-// 单项退回时只从本单已保存的合法用途取未退回项，不能用请求中的其他字段扩大权限。
+// 本人单项修改时只从本单已保存的合法用途取配对值，不扩大请求的写入范围。
 package data
 
 import (
@@ -16,10 +16,10 @@ func (m EntryMaterials) completeFields(ctx context.Context, tx *ent.Tx, f *mater
 			return nil, roles.ErrForbidden
 		}
 	}
-	if f.Stage != "SUPPLEMENT" {
+	if f.Stage != "SUPPLEMENT" && !(f.Stage == "FILL" && f.Mode == "SELF") {
 		return values, nil
 	}
-	// 普通填写仍要求完整提交，仅退回一项时另一项不得从页面传入。
+	// 保持原始掩码不变，补齐后的临时副本仅用于配对校验和密封。
 	out := maps.Clone(values)
 	a := pairReader{m.Store, f}
 	if err := a.complete(ctx, tx, out, [2]string{"identity.kind", "identity.number"}); err != nil {
@@ -37,7 +37,7 @@ type pairReader struct {
 	form  *materialForm // 已核对原单和填写代次
 }
 
-// complete 双项都开放时仍需完整提交，不能借单项退回继承另一待改项。
+// complete 初填没有原值时须成对提供，补交不能继承另一待改项。
 func (a pairReader) complete(ctx context.Context, tx *ent.Tx, v map[string]string, pair [2]string) error {
 	if (v[pair[0]] == "") == (v[pair[1]] == "") {
 		return nil
@@ -46,9 +46,8 @@ func (a pairReader) complete(ctx context.Context, tx *ent.Tx, v map[string]strin
 	if v[key] != "" {
 		key = pair[1]
 	}
-	f := a.form
-	if _, pending := f.Content.Returns[key]; pending || f.CanEdit(key) || f.Content.Fields[key].Source == "SHARED" {
-		return roles.ErrForbidden
+	if err := a.checkCompanion(key); err != nil {
+		return err
 	}
 	// 从本单密文中取值，空值或以前未保存的配对项不能放行。
 	val, err := a.companion(ctx, tx, key)
@@ -59,6 +58,22 @@ func (a pairReader) complete(ctx context.Context, tx *ent.Tx, v map[string]strin
 		return roles.ErrConflict
 	}
 	v[key] = val
+	return nil
+}
+
+// checkCompanion 本人填写只沿用本单可编辑的已有值，退回补交只沿用未退回项。
+func (a pairReader) checkCompanion(key string) error {
+	f := a.form
+	old := f.Content.Fields[key]
+	if _, pending := f.Content.Returns[key]; pending || old.Source == "SHARED" {
+		return roles.ErrForbidden
+	}
+	if f.Stage == "FILL" && old.Ref <= 0 {
+		return roles.ErrInvalid
+	}
+	if (f.Stage == "FILL") != f.CanEdit(key) {
+		return roles.ErrForbidden
+	}
 	return nil
 }
 
@@ -95,6 +110,7 @@ func (m EntryMaterials) keepPair(f *materialForm, requested map[string]string) {
 			continue
 		}
 		old := f.Content.Fields[key]
+		old.Unchanged = old.ChangedEdition()
 		old.Ref, old.Edition = ref, old.Edition+1
 		f.Content.Fields[key] = old
 		delete(m.Write.Values, key)
