@@ -110,4 +110,14 @@ describe('资料设置预览和保存', () => {
     expect(session.reason).toBe('门店核对需要');
     expect(service.SaveFieldMatrix).toHaveBeenCalledTimes(1);
   });
+
+  it('负责人资格失效后清空旧矩阵，不保留可见内容', async () => {
+    const session = await fixture();
+    service.ReadFieldMatrix.mockRejectedValue({ code: 403 });
+    await session.read(scope);
+    expect(session.issue).toBe('readFailed');
+    expect(session.source).toBeUndefined();
+    expect(session.draft).toEqual([]);
+    expect(session.previewData).toBeUndefined();
+  });
 });
