@@ -584,6 +584,8 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
 
+异动和离职列表的发起按钮读取 `PersonnelCapabilities.items`，同一动作至少有一个门店对象时显示。转正、晋升、调店调岗、调薪、支援及兼岗、变更用工类型、离职分别使用 `regularize`、`promote`、`transfer`、`pay_change`、`secondment`、`relation_change`、`exit`。仅有审批权不能发起。选定员工后以 `DetailDaily.actions`、`actionObjects` 为准，提交时复核当前授权、员工状态和关联门店。
+
 异动在 `审批卡住` 页签单独计数。按当次行上的 `actions` 显示按钮。DELETE 用 `drafts/revision/void`，APPLY、REQUEST_CANCEL、CONFIRM_CANCEL、BLOCK 分别按原审批动作 DISPATCH、CANCEL、CONFIRM_CANCEL、BLOCK 复验。待生效原单的首签人不能确认自己提出的取消。核准的锁期覆盖实际改写区间时，有权人可直接核查受阻。
 
 异动和离职原稿用 `ReadPersonnelPageCompare` 传 `caseId`、`revisionId`、`revisionNo` 和 `expectedVersion`（行的 version）。当前经办人可读 `draft`、账套日 `day` 和获权的 `employee`。免占说明仅从原稿引用回填。异动 `comparison.conflicts` 是本人可见的在办冲突单号数组，空值不代表送审一定通过。已提交异动沿用四项定位复核，返回获权的对照，省略草稿和名册。锁期冲突时 `lockPeriods` 给出包含末日的日期范围，取消复核人获准查看意见时可读 `cancelReason`。

@@ -9,7 +9,6 @@ import (
 	seg "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 	"go-wind-admin/app/admin/service/internal/per"
-	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/policy"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"time"
@@ -324,19 +323,13 @@ func (d pageDetail) buttons() {
 	if d.row.Request.State != "ACTIVE" || d.span.From != d.basis.Today || d.row.Work.Root == d.row.Request.Actor {
 		return
 	}
-	for _, axis := range []string{"STATUS", "GRADE", "RELATION", "PAY_BASIS", "TRANSFER", "SECONDMENT", "EXIT"} {
+	for _, axis := range workAxes() {
 		// 只有试用期才能办理转正。
 		if axis == "STATUS" && d.row.Work.Fields["status"] != "PROBATION" {
 			continue
 		}
-		var t approvalTicket
-		t.body.Term = &perstore.TermProof{Axis: axis, Service: "PER_MOVE"}
-		q := d.row.Request
-		q.Menu, q.Action, q.Flow, q.Node, q.State = "personnel", "entry", "submit", "submit", "DRAFT"
-		// 调用提交命令原本的字段要求。
-		t.termFields(&q)
+		q := workSubmit(d.row.Request, axis)
 		for _, p := range d.filePermits(q.Action) {
-			q.Objects = []string{p.row.ObjectID}
 			if d.actionAllowed(q, p) {
 				d.recordAction(q.Action, p.row.ObjectID)
 				break
@@ -347,13 +340,7 @@ func (d pageDetail) buttons() {
 
 // actionAllowed 普通操作按提交动作验权，调薪要求同一授权能读能写。
 func (d pageDetail) actionAllowed(q policy.Request, p filePermit) bool {
-	if p.row.Group != "" || p.row.Key != fmt.Sprint(d.row.Org) {
-		return false
-	}
-	if q.Action == "pay_change" {
-		return d.matrix.Allows("handle", "salary", true) && salaryWriter(q, []policy.Grant{approvalGrant(q, p.profile, p.row)})
-	}
-	return approvalAllowed(q, p.profile, p.row)
+	return p.row.Key == fmt.Sprint(d.row.Org) && workSubmitAllowed(q, p) && (q.Action != "pay_change" || d.matrix.Allows("handle", "salary", true))
 }
 
 // recordAction 只有原授权对象能用于提交，不能从门店号猜测对象。
