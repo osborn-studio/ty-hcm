@@ -1,0 +1,13 @@
+{
+  "pending": "Awaiting me",
+  "blocked": "Blocked requests",
+  "drawer": "Resolve a blocked request",
+  "blockedReason": "Reason",
+  "blockedSince": "Time blocked",
+  "blockedStep": "Blocked at",
+  "submitter": "Handler",
+  "minutes": "{count} min",
+  "hours": "{count} h",
+  "days": "{count} d",
+  "empty": "No requests are blocked"
+}

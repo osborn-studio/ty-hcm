@@ -1,0 +1,13 @@
+{
+  "pending": "等我办的",
+  "blocked": "卡住的单据",
+  "drawer": "处理卡住的单据",
+  "blockedReason": "为什么卡住",
+  "blockedSince": "卡了多久",
+  "blockedStep": "卡在哪一步",
+  "submitter": "经办人",
+  "minutes": "{count} 分钟",
+  "hours": "{count} 小时",
+  "days": "{count} 天",
+  "empty": "现在没有卡住的单据"
+}
