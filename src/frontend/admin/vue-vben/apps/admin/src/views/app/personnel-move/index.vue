@@ -106,15 +106,22 @@ async function load(query: PaginationQuery) {
     if (id !== ticket) return { items: [], total: 0 };
     canStart.value = toolbar.allowed;
     stores.value = toolbar.stores;
-    snapshot = reply.snapshot ?? '';
-    counts.value = reply.counts ?? {};
-    const items = reply.items ?? [];
-    grid.setGridOptions({ columns: columns(items) });
-    return { items, total: Number(reply.total ?? 0) };
+    return renderPage(reply);
   } catch (e) {
     if (id === ticket) failed(e, paging.page);
     return { items: [], total: 0 };
   }
+}
+
+// 当前页授权和列设置同批更新。
+function renderPage(
+  reply: Awaited<ReturnType<typeof api.move.ListPersonnelMoves>>,
+) {
+  snapshot = reply.snapshot ?? '';
+  counts.value = reply.counts ?? {};
+  const items = reply.items ?? [];
+  grid.setGridOptions({ columns: columns(items) });
+  return { items, total: Number(reply.total ?? 0) };
 }
 
 // 翻页快照过期才自动回首页。

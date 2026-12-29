@@ -5,21 +5,10 @@ import { directory, original, postName, eligible } from './directory';
 
 // 门店同名时不按名称猜测范围。
 it('保留同一门店的公司和办理依据，不显示空名称', () => {
+  const scope = { store: '01', storeName: '门店' };
   const stores = directory([
-    {
-      company: 'c',
-      companyName: '甲',
-      store: '01',
-      storeName: '门店',
-      objectId: 'o',
-    },
-    {
-      company: 'd',
-      companyName: '乙',
-      store: '01',
-      storeName: '门店',
-      objectId: 'o2',
-    },
+    { ...scope, company: 'c', companyName: '甲', objectId: 'o' },
+    { ...scope, company: 'd', companyName: '乙', objectId: 'o2' },
     { store: '02' },
   ]);
   expect(stores.forCompany('c')).toEqual([

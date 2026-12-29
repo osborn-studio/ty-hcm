@@ -62,7 +62,7 @@ vi.mock('./fields.vue', () => ({
 }));
 
 // 用实际输入事件写入原因。
-async function mount() {
+function createEditor() {
   const app = createApp(Editor);
   for (const tag of [
     'a-card',
@@ -75,6 +75,12 @@ async function mount() {
       template:
         tag === 'a-button' ? '<button><slot/></button>' : '<div><slot/></div>',
     });
+  return app;
+}
+
+// 挂载编辑页并触发真实输入。
+async function mount() {
+  const app = createEditor();
   const host = document.createElement('div');
   app.mount(host);
   await nextTick();

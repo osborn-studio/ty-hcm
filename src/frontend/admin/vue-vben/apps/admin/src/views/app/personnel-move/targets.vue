@@ -121,16 +121,20 @@ async function loadPosts() {
   error.value = '';
   try {
     await options(valid);
-    if (valid() && saved) {
-      Object.assign(d.value, recover(saved, posts.value, groups.value));
-      department.value = d.value.post?.department;
-      saved = undefined;
-    }
+    if (valid()) restoreSelection();
   } catch (e) {
     if (valid()) error.value = personnelMessage(e);
   } finally {
     if (valid()) busy.value = false;
   }
+}
+
+// 仅在首次读稿后回填。
+function restoreSelection() {
+  if (!saved) return;
+  Object.assign(d.value, recover(saved, posts.value, groups.value));
+  department.value = d.value.post?.department;
+  saved = undefined;
 }
 
 // 部门与岗位受同一次候选约束。
@@ -151,14 +155,12 @@ const storeLabel = computed(() =>
       ? 'partStore'
       : 'store',
 );
-const postLabel = computed(
-  () =>
-    ({
-      GRADE: 'promotionPost',
-      SECONDMENT: 'supportPost',
-      PART_TIME: 'partPost',
-    })[d.value.kind as 'GRADE'] ?? 'position',
-);
+const labels: Partial<Record<Draft['kind'], string>> = {
+  GRADE: 'promotionPost',
+  SECONDMENT: 'supportPost',
+  PART_TIME: 'partPost',
+};
+const postLabel = computed(() => labels[d.value.kind] ?? 'position');
 
 // 用候选下标定位原获准对象，不能从名称构造岗位键。
 function selectPost(index: number) {

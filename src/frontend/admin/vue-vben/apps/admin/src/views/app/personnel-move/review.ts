@@ -41,23 +41,24 @@ function money(
   return amount(value, currency, key ? t(key) : undefined);
 }
 
-// 只取业务白名单，单边缺值不回填。
+// 仅展示可读的业务项目。
+const fields = [
+  'company',
+  'department',
+  'store',
+  'position',
+  'worksite',
+  'relation',
+  'payGroup',
+  'status',
+  'grade',
+];
+// 单边缺值不回填。
 export function comparisonRows(
   detail: Comparison,
   pay: Pay | undefined,
   t: Label,
 ) {
-  const fields = [
-    'company',
-    'department',
-    'store',
-    'position',
-    'worksite',
-    'relation',
-    'payGroup',
-    'status',
-    'grade',
-  ];
   const rows = fields
     .map((key) => ({
       label: t(key),

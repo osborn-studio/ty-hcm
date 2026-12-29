@@ -31,10 +31,20 @@ function selector(fieldName: string, options: Choice[]): VbenFormSchema {
 
 // 完整姓名或工号、异动类型、门店和含首末日的日期。
 export function schema(stores: Choice[]): VbenFormSchema[] {
-  const types = kinds.map((kind) => ({
+  const types = typeChoices();
+  return queryFields(types, stores);
+}
+
+// 类型按办理顺序提供。
+function typeChoices() {
+  return kinds.map((kind) => ({
     label: personnelLabel('move', kind),
     value: choices[kind][1],
   }));
+}
+
+// 表单字段和日期格式。
+function queryFields(types: Choice[], stores: Choice[]): VbenFormSchema[] {
   return [
     {
       fieldName: 'keyword',

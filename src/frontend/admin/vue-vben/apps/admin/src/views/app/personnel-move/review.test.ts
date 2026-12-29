@@ -33,7 +33,7 @@ it('异动登记到当前工作台，接收只显示四项', async () => {
 });
 
 // 只有获准终审才能独立读前后金额，不从名册补回。
-it('按本单单独读取调薪对照，保留前后单位、币种及金额原文', async () => {
+function salaryFixture() {
   const comparison = {
     payComparison: true,
     before: { company: '甲' },
@@ -47,6 +47,11 @@ it('按本单单独读取调薪对照，保留前后单位、币种及金额原�
     afterUnit: 'MONTH',
     afterCurrency: 'USD',
   });
+  return { comparison, pay };
+}
+// 核对独立的前后工资单位。
+it('按本单单独读取调薪对照，保留前后单位、币种及金额原文', async () => {
+  const { comparison, pay } = salaryFixture();
   const data = await review(
     row,
     vi.fn().mockResolvedValue({ comparison }),

@@ -45,7 +45,7 @@ it('工作版本与原单版本独立，保存后按最新修订送审', () => {
 });
 
 // 选择器先刷新目录，再从获准候选还原原选择。
-it('原调店稿还原目标公司门店和工资，拒绝其他员工的内容', () => {
+function transferFixture() {
   const move = {
     employmentNo: 'e',
     effectiveOn: '2027-01-01',
@@ -62,6 +62,11 @@ it('原调店稿还原目标公司门店和工资，拒绝其他员工的内容'
     reason: '变更',
   };
   const reply = { employee, day: '2026-12-29', draft: { move } };
+  return { reply, move };
+}
+// 只能为同一员工还原目标岗位。
+it('原调店稿还原目标公司门店和工资，拒绝其他员工的内容', () => {
+  const { reply, move } = transferFixture();
   const data = resume(reply);
   expect(data).toMatchObject({
     kind: 'TRANSFER',

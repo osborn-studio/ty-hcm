@@ -19,6 +19,10 @@ it('按门店、类型和日期闭区间查询，区分审批卡住和已取消'
     from: '2026-01-01',
     to: '2026-01-03',
   });
+});
+
+// 提交和审批卡住独立计数。
+it('审批卡住和已取消按服务端返回的数字显示', () => {
   expect(moveTabs({ 已取消: '0', 审批卡住: '1' }).map((x) => x.key)).toEqual([
     '全部',
     '待提交',
@@ -63,6 +67,9 @@ it('只按本次详情动作和有效记录提供九类选择', () => {
       posts: [{ kind: 'PART_TIME' }, { kind: 'SECONDMENT' }],
     }),
   ).toHaveLength(9);
+});
+// 单一动作不能拼接出额外选择。
+it('各类型保持独立的授权', () => {
   expect(kindsFor({ actions: ['secondment'] })).toEqual([
     'SECONDMENT',
     'PART_TIME',

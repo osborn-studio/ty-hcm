@@ -99,27 +99,39 @@ function search(text: string) {
   lookup = setTimeout(() => void load(text), 280);
 }
 
+// 用原名册条件和同一业务日期分页。
+function request(text: string, page: number) {
+  const paging = personnelPaging({ page, pageSize: 20 }, 'size');
+  return dailyRequest(
+    { search: text, day: page > 1 ? query.day : undefined },
+    'ACTIVE',
+    paging,
+    page > 1 ? query.snapshot : undefined,
+  );
+}
+
+// 详情复验后才能设置当前员工。
+function choose(row: DailyRow) {
+  employee.value = row;
+  options.value = option(row);
+  emit('select', row, query.day);
+  if (props.regularize && available.value.includes('PROBATION'))
+    kind.value = 'PROBATION';
+}
+
 // 翻页沿用当前名册快照。
 async function load(text = '', page = 1) {
   const valid = session.start();
   busy.value = true;
   error.value = '';
   try {
-    const paging = personnelPaging({ page, pageSize: 20 }, 'size');
-    const req = dailyRequest(
-      { search: text, day: page > 1 ? query.day : undefined },
-      'ACTIVE',
-      paging,
-      page > 1 ? query.snapshot : undefined,
-    );
+    const req = request(text, page);
     const reply = await api.roster.ListDaily(req);
     if (!valid()) return;
     const result = dailyPage(reply, req.snapshot);
     query = dayQuery(req, reply);
-    options.value = [
-      ...(page > 1 ? options.value : []),
-      ...result.items.flatMap(option),
-    ];
+    const prior = page > 1 ? options.value : [];
+    options.value = [...prior, ...result.items.flatMap(option)];
     more.value = page * 20 < result.total;
   } catch (e) {
     if (valid()) error.value = personnelMessage(e);
@@ -142,11 +154,7 @@ async function select(key?: string) {
   try {
     const data = await api.roster.DetailDaily(req);
     if (!valid()) return;
-    employee.value = selectedDetail(req, data);
-    options.value = option(employee.value);
-    emit('select', employee.value, query.day);
-    if (props.regularize && available.value.includes('PROBATION'))
-      kind.value = 'PROBATION';
+    choose(selectedDetail(req, data));
   } catch (e) {
     if (valid()) error.value = personnelMessage(e);
   } finally {

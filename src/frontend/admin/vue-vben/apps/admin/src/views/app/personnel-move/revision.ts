@@ -70,6 +70,7 @@ function selection({
   assignment,
   relation,
 }: NonNullable<Revision['draft']>) {
+  const reason = assignment?.exemptReason ?? relation?.exemptReason;
   const target = move?.target;
   const position = target?.position ?? assignment?.positionKey;
   const department = target?.departmentId ?? assignment?.departmentId;
@@ -84,10 +85,7 @@ function selection({
     lastDay: assignment?.lastDay,
     occupy: target?.occupy ?? assignment?.occupy,
     exemptSegments: relation?.exemptSegments,
-    exemptReason:
-      target?.exemptReason ??
-      assignment?.exemptReason ??
-      relation?.exemptReason,
+    exemptReason: target?.exemptReason ?? reason,
   };
 }
 
@@ -102,17 +100,7 @@ export function resume({
   const { move, assignment, assignmentEnd, relation } = draft;
   const source = move ?? assignment ?? assignmentEnd ?? relation;
   if (source?.employmentNo !== employee.employmentNo) stale();
-  const axis =
-    move?.kind ??
-    assignment?.kind ??
-    (relation ? 'RELATION' : comparison?.kind);
-  const kind = kinds.find((k) => k === axis);
-  if (!kind) stale();
-  const day =
-    move?.effectiveOn ??
-    assignment?.effectiveOn ??
-    assignmentEnd?.lastDay ??
-    relation?.effectiveOn;
+  const { kind, day } = timing(draft, comparison);
   return {
     ...selection(draft),
     employee,
@@ -124,6 +112,26 @@ export function resume({
     store: move?.target || assignment ? undefined : employee.fields?.store,
     segmentNo: assignmentEnd?.segmentNo,
   };
+}
+
+// 原止日与生效日期都是原文，不能改为修改当天。
+function timing(
+  draft: NonNullable<Revision['draft']>,
+  comparison?: Revision['comparison'],
+) {
+  const { move, assignment, assignmentEnd, relation } = draft;
+  const axis =
+    move?.kind ??
+    assignment?.kind ??
+    (relation ? 'RELATION' : comparison?.kind);
+  const kind = kinds.find((k) => k === axis);
+  if (!kind) stale();
+  const day =
+    move?.effectiveOn ??
+    assignment?.effectiveOn ??
+    assignmentEnd?.lastDay ??
+    relation?.effectiveOn;
+  return { kind, day };
 }
 
 // 仅保留目录中仍可选且部门匹配的岗位。

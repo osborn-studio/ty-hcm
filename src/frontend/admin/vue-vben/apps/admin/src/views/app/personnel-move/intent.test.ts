@@ -89,6 +89,9 @@ it('跨公司调动与晋升按选岗提交，免占必须是获准劳务并说�
       payGroup: 'g2',
     },
   });
+});
+// 晋升时沿用原公司和工资组。
+it('晋升换岗仍在原公司', () => {
   const promotion = {
     ...draft,
     kind: 'GRADE' as const,
@@ -104,6 +107,9 @@ it('跨公司调动与晋升按选岗提交，免占必须是获准劳务并说�
       occupy: true,
     },
   });
+});
+// 按选定岗位或实际免占原因约束。
+it('免占必须是获准劳务并说明原因', () => {
   expect(validate({ ...draft, occupy: false })).toBe('exemption');
   expect(
     validate({
@@ -142,13 +148,8 @@ it.each(['END_PART', 'END_SUPPORT'] as const)(
   '结束办理只传原岗和最后一天 %s',
   (kind) => {
     const segmentNo = 'part';
-    const posts = [
-      {
-        kind: kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT',
-        segmentNo,
-        lastDay: '2027-02-01',
-      },
-    ];
+    const type = kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT';
+    const posts = [{ kind: type, segmentNo, lastDay: '2027-02-01' }];
     expect(
       build({ ...draft, employee: { ...employee, posts }, kind, segmentNo })
         .assignmentEnd,

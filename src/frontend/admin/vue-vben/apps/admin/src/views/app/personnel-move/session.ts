@@ -23,22 +23,30 @@ export function operation<T extends object, R>(
     },
     async () => ({ done: false }),
   );
-  // 已知业务失败可以重试，未知结果禁止再办。
-  async function run(value: T) {
-    if (unknown.value || conflict.value) {
-      await read(id);
+  const run = runner({ unknown, conflict }, send, () => read(id));
+  return { run, unknown, conflict };
+}
+
+// 已知业务失败可重试，待核和冲突只能查询。
+function runner<T, R>(
+  state: { unknown: { value: boolean }; conflict: { value: boolean } },
+  send: (data: T) => Promise<R>,
+  read: () => Promise<unknown>,
+) {
+  return async (value: T) => {
+    if (state.unknown.value || state.conflict.value) {
+      await read();
       return;
     }
     try {
       return await send(value);
     } catch (error) {
       const code = personnelFailure(error);
-      unknown.value = code === 'network' || code === 503;
-      conflict.value = code === 409;
+      state.unknown.value = code === 'network' || code === 503;
+      state.conflict.value = code === 409;
       throw error;
     }
-  }
-  return { run, unknown, conflict };
+  };
 }
 
 // 缺少对照或最新动作不能继续送审。

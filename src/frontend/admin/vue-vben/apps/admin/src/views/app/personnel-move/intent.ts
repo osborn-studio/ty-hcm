@@ -69,16 +69,23 @@ export function currentPost(d: Draft) {
 
 // 限定列明的劳务免占情况。
 function seatIssue(d: Draft) {
-  if (d.kind === 'RELATION') {
-    if (!d.relation || d.relation === d.employee.fields?.relation)
-      return 'chooseType';
-    if (
-      d.exemptSegments?.length &&
-      (d.relation !== 'LABOR' || !d.exemptReason?.trim())
-    )
-      return 'exemption';
-    return;
-  }
+  if (d.kind === 'RELATION') return relationIssue(d);
+  return postIssue(d);
+}
+
+// 用工变更时按新类型核查免占资格。
+function relationIssue(d: Draft) {
+  if (!d.relation || d.relation === d.employee.fields?.relation)
+    return 'chooseType';
+  if (
+    d.exemptSegments?.length &&
+    (d.relation !== 'LABOR' || !d.exemptReason?.trim())
+  )
+    return 'exemption';
+}
+
+// 调岗和兼岗只能选择该岗允许的占用方式。
+function postIssue(d: Draft) {
   if (!['TRANSFER', 'GRADE', 'PART_TIME'].includes(d.kind)) return;
   if (d.occupy === undefined) return 'required';
   if (

@@ -55,6 +55,12 @@ export function actionBody(operation: Operation): Body {
   const generation = Number(row.generation ?? 0);
   const target = { ...location(row), generation };
   if (action === 'SUBMIT') return { ...target, action };
+  return execution(operation, target);
+}
+
+// 只给执行命令传指令版本。
+function execution(operation: Operation, target: Body) {
+  const { row, action } = operation;
   const command = commands[action];
   if (!command || !row.executionVersion || row.generation === undefined)
     stale();
