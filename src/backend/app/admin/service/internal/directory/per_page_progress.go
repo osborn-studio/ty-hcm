@@ -103,7 +103,11 @@ func (p *pageTicket) pageDates() {
 func (p *pageTicket) pageStores() {
 	if p.home && p.read("store") {
 		p.keys.Store = p.t.body.Store
+		if p.doc.Kind == "EXIT" && p.read("company") {
+			p.keys.Company = p.doc.CompanyKey
+		}
 	}
+	// 接收方仅在其本身通过门店授权后可见。
 	if p.other && p.t.body.Term != nil && p.t.body.Term.Target != nil {
 		v := p.t.body.Term.Target
 		if p.readOther("store") {
@@ -297,6 +301,7 @@ func (p *pageTicket) exitConfirm() bool {
 
 // exitActions 按当前截止日决定允许申请的关联操作。
 func (p *pageTicket) exitActions() {
+	p.exitProgress()
 	if p.linked || p.facts.Unknown {
 		return
 	}
@@ -308,7 +313,7 @@ func (p *pageTicket) exitActions() {
 		return
 	}
 	// 超过截止日才显示确认。
-	if r.EffectiveOn < t.Now.Format(time.DateOnly) {
+	if r.EffectiveOn < r.GetBusinessDay() {
 		r.Situation = "已过最后工作日，待确认"
 		if p.exitConfirm() {
 			r.Actions = append(r.Actions, "CONFIRM_EXIT")
@@ -331,7 +336,7 @@ func (p *pageTicket) exitChanges() {
 // canPageSubmit 候选及资料核验均来自本次批量装配，不逐单签发预览。
 func (p *pageTicket) canPageSubmit() bool {
 	t := p.t
-	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !t.pool.complete) {
+	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !p.verified) {
 		return false
 	}
 	return t.hasPageApprover()

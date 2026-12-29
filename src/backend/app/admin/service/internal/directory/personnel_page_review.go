@@ -35,13 +35,13 @@ func (a reviewPageAccess) permitted(k string) bool {
 	if a.action == "verify" {
 		return t.verifyFieldPermit(t.me, k, "read", t.verificationStep(d))
 	}
-	// 跟进和审批必须从同一个获权来源核准当前字段。
+	// 审批授权受当前步骤限制，交接授权不能替代该步骤。
+	if a.action == "approvalView" {
+		return t.contactAllowed(k)
+	}
 	q := followupRequest(t.workSession, t, d, false)
 	q.Action, q.Fields = a.action, map[string]string{k: "read"}
 	q.State = d.Stage
-	if a.action == "approvalView" {
-		q.State = "APPROVING"
-	}
 	return policy.Allows(q, followupGrants(t.workSession, t, q, q.Action))
 }
 
@@ -143,18 +143,10 @@ func visibleTerms(v per.IssueTerms, allowed map[string]bool) map[string]string {
 	return out
 }
 
-// approvalDetails 独立审批只沿既有任务池原单和当前资料矩阵投影。
-func (p *EntryReviewPage) approvalDetails(t *approvalTicket) error {
-	d := t.pool.docket
-	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, []string{d.CompanyKey})
-	if err != nil {
-		return err
-	}
-	fields, ok := versions.Resolve(d.CompanyKey, d.OrgID)
-	if !ok {
-		return ErrForbidden
-	}
-	p.Page, err = (reviewPageAccess{t, d, fields, "approvalView"}).details(t.capacityStore())
+// approvalDetails 复用锁内审批池的资料版和当前原件查阅会话。
+func (p *EntryReviewPage) approvalDetails(t *approvalTicket, store data.SecretRepo) error {
+	var err error
+	p.Page, err = (reviewPageAccess{t, t.pool.docket, t.pool.fields, "approvalView"}).details(store)
 	return err
 }
 

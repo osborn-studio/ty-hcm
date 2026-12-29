@@ -72,6 +72,11 @@ func (v *followupWork) followupCandidate(msg *api.PersonnelFollowupReassign) (da
 		return data.FollowupOwner{}, roles.ErrForbidden
 	}
 	// 旧别名和保留根是同一自然人，不能借双账号自行认领。
+	return v.checkedCandidate(candidate)
+}
+
+// checkedCandidate 改派列表与实际办理均按归并后的自然人回避。
+func (v *followupWork) checkedCandidate(candidate workSession) (data.FollowupOwner, error) {
 	actorRoot := perstore.PolicyPerson(v.x.me.Person, v.aliases)
 	candidateRoot := perstore.PolicyPerson(candidate.me.Person, v.aliases)
 	if actorRoot == "" || candidateRoot == "" || actorRoot == candidateRoot {

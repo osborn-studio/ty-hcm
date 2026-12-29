@@ -51,6 +51,22 @@ message DailyRosterLine {
   optional string employment_version = 28; // 办理异动或离职的工作版本
   map<string,string> action_objects = 29; // 授权动作对应门店对象
   repeated DailyRecordDraft record_drafts = 27; // 当前经办可继续核实的未送审原单
+  optional ExitOptions exit_options = 30; // 仅限当日可办理离职者
+}
+
+// 办理离职时获准选择的本账套有效负责人。
+message ExitOwner {
+  string owner = 1; // 自然人键
+  string name = 2; // 中文姓名
+}
+
+// 以最后工作日为准核验变动和锁定期。
+message ExitOptions {
+  string business_day = 1; // 当前业务日
+  string latest_change = 2; // 最近已生效变动日
+  optional string locked_through = 3; // 有限锁定期末日
+  bool permanently_locked = 4; // 无止日锁期
+  repeated ExitOwner owners = 5; // 可选负责人
 }
 
 // 只给原单和件版，不含文件地址。

@@ -3,6 +3,7 @@ package directory
 
 import (
 	"fmt"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
@@ -242,6 +243,9 @@ func (p *pageTicket) labels(home, other data.NameKeys) {
 	r := p.row
 	if p.keys.Store != "" {
 		r.StoreName = proto.String(home.Store)
+		if p.keys.Company != "" {
+			p.exitScope = &api.ExitScope{Company: p.keys.Company, CompanyName: home.Company, Store: p.keys.Store, StoreName: home.Store}
+		}
 	}
 	if p.keys.Position != "" {
 		r.PositionName = proto.String(home.Position)

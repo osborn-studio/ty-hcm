@@ -31,6 +31,8 @@ func verifyTargetView(st directory.VerifyState) *api.EntryVerifyTarget {
 // confirmationLabel 与送审时的展示口径一致，未确认也如实显示。
 func confirmationLabel(st directory.VerifyState) string {
 	switch st.Person.Response {
+	case "SUBMITTED":
+		return "本人已提交"
 	case "CONFIRMED":
 		return "本人已确认"
 	case "WITNESSED":
@@ -126,19 +128,28 @@ func approvalPage(ctx context.Context, w directory.Workflow, id int64) (*api.Ent
 	}
 	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode,
 		Confirmation: confirmationLabel(page.State), ProxyReason: page.Reason}
-	// 只有本次成功解封的独立列才会出现在审批响应中。
-	if name, ok := page.Values["name"]; ok {
-		v.EmployeeName = &name
-	}
-	// 缺少查阅权时整项省略。
-	if phone, ok := page.Values["phone"]; ok {
-		v.Phone = &phone
-	}
+	approvalIdentity(v, page.Values)
 	// 附件只显示已核验，不返回原件、代次、人员或核验依据。
 	for _, key := range page.VerifiedAttachments {
 		v.Items = append(v.Items, &api.EntryVerifyItemView{Item: key, State: "PASSED"})
 	}
 	return withOriginals(v, page), nil
+}
+
+// approvalIdentity 只投影选中审批授权实际解封的字段，避免转发核验专用值。
+func approvalIdentity(v *api.EntryVerificationView, values map[string]string) {
+	if name, ok := values["name"]; ok {
+		v.EmployeeName = &name
+	}
+	if phone, ok := values["phone"]; ok {
+		v.Phone = &phone
+	}
+	if number, ok := values["identity.number"]; ok {
+		v.IdentityNumber = &number
+	}
+	if kind, ok := values["identity.kind"]; ok {
+		v.IdentityKind = &kind
+	}
 }
 
 // entryReviewView 普通回读保持状态投影，明示用途才有对应字段。
