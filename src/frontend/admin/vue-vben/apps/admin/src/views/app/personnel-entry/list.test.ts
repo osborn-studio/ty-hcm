@@ -1,4 +1,5 @@
 // 入职清单只展示接口提供的计数、字段和办理入口。
+import { returnNotes } from './list';
 import { expect, it } from 'vitest';
 
 import { entryActions, entryFilters, entryTabs, pageRequest, visibleFields } from './list';
@@ -93,4 +94,13 @@ it('未知操作不会显示，代录纠错与重开按接口开放', () => {
       actions: ['EDIT_PROXY', 'WITNESS', 'REFILL', 'OTHER_ACTION'],
     }),
   ).toEqual(['EDIT_PROXY', 'WITNESS', 'REFILL']);
+});
+
+// 原因只取可见文字，不显示字段键或空标题。
+it('入职详情逐行保留退回原因并去重，缺省不展示', () => {
+  expect(returnNotes()).toEqual([]);
+  expect(returnNotes({ 'bank.number': '照片不清晰\n请重填', name: '请重填', 'identity.kind': '' })).toEqual([
+    '照片不清晰',
+    '请重填',
+  ]);
 });

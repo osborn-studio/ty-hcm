@@ -78,3 +78,9 @@ export function entryActions(row: EntryRow) {
   }
   return [...actions];
 }
+
+// 只显示经办人获权看见的退回说明。
+export function returnNotes(reasons: Record<string, string> = {}) {
+  const lines = Object.values(reasons).flatMap((value) => value.split('\n'));
+  return [...new Set(lines.map((line) => line.trim()).filter(Boolean))];
+}

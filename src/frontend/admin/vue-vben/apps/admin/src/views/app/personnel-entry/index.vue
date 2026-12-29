@@ -203,7 +203,8 @@ function completed(id?: string) {
       <!-- 按门店与岗位的实际可见性拼接。 -->
       <template #position="{ row }">{{ [row.storeName, row.positionName].filter(Boolean).join(' · ') }}</template>
       <template #progress="{ row }">
-        <PersonnelTag :value="row.progress === '改期受阻' ? 'DATE_FAILED' : row.progress" />
+        <a-tag v-if="row.progress === '改期受阻'" color="red">{{ label('dateFailed') }}</a-tag>
+        <PersonnelTag v-else :value="row.progress" />
       </template>
       <template #waiting="{ row }">
         <a-tag v-if="row.waiting" :color="waitingCell(row.waiting).color">{{

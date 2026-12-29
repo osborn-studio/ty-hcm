@@ -1,7 +1,7 @@
 // 图 17 只提交本次获权输入，原件必须确实查看再登记。
 import { expect, it, vi } from 'vitest';
 
-import { materialSources, proxyChange, uploadRequest, witnessRequest } from './proxy';
+import { materialSources, proxyDirty, proxyChange, uploadRequest, witnessRequest } from './proxy';
 
 const target = { caseId: '0002', revisionId: '8888888888888888888', version: '5', fillEpoch: '2' };
 const original = { category: 'ID_BOTH', sequence: 1, edition: '90071992547409999', assetId: '0007' };
@@ -123,4 +123,13 @@ it('本轮原件不包含的历史展示凭据不能继续使用', () => {
   };
   const old = { ID_BOTH: '其他轮次' };
   expect(() => witnessRequest(detail, old, ['identity.number'], '无法登录')).toThrow();
+});
+
+// 去改工资、改回本人和关闭前都按本次可改内容判断。
+it('仅有未保存的可写资料时提醒先保存，清空值也是修改', () => {
+  const data = { allowed: ['phone'], values: { name: '小乔', phone: '0001' } };
+  expect(proxyDirty({ values: { phone: '0001' } }, data)).toBe(false);
+  data.values.phone = '';
+  expect(proxyDirty({ values: { phone: '0001' } }, data)).toBe(true);
+  expect(proxyDirty({ values: { phone: '' } }, data)).toBe(false);
 });

@@ -25,7 +25,7 @@ import { PersonnelCompare, PersonnelState, PersonnelSteps, PersonnelTag } from '
 import { unitText } from '../issue-schema';
 import { label } from '../presentation';
 import { sendOnce } from '../session';
-import { materialSources, mergeProxy, proxyChange, uploadRequest, witnessRequest } from './proxy';
+import { materialSources, mergeProxy, proxyChange, proxyDirty, uploadRequest, witnessRequest } from './proxy';
 
 const props = defineProps<{
   row: EntryRow; // 原单
@@ -50,8 +50,14 @@ const conflict = ref(false); // 必须核对最新稿
 const message = ref(''); // 安全提示
 let retry: (() => Promise<unknown>) | undefined; // 只核对原结果
 let finishing = false; // 完成签送
+const dirty = computed(() => !!detail.value && proxyDirty(detail.value, data.value)); // 未保存的输入
+const [Discard, discard] = useVbenModal({ onConfirm: () => emit('close') });
 const [Drawer, drawer] = useVbenDrawer({
-  onBeforeClose: () => !busy.value && !checking.value,
+  onBeforeClose() {
+    if (busy.value || checking.value) return false;
+    if (dirty.value) discard.open();
+    return !dirty.value;
+  },
   onOpenChange(open) {
     if (!open) emit('close');
   },
@@ -167,6 +173,14 @@ async function send(category: string, part: MaterialPart) {
   }
 }
 
+// 转去办理其他事项前，先保存本单的代录输入。
+function leave(action: 'arrange' | 'self') {
+  if (busy.value || checking.value || conflict.value) return;
+  if (dirty.value) return notification.info({ message: label('saveBefore') });
+  if (action === 'self') emit('self');
+  else emit('arrange');
+}
+
 // 手改字段只对当前可写集合生效。
 function edit(key: string, value: string) {
   if (!data.value.allowed.includes(key)) return;
@@ -260,6 +274,10 @@ async function failed(error: unknown) {
   const code = personnelFailure(error);
   checking.value = code === 'network' || code === 503;
   if (code === 409) return changed();
+  if (checking.value) {
+    message.value = label('checkResult');
+    return;
+  }
   message.value = meeting && code === 400 ? label('witnessError') : personnelMessage(error);
 }
 
@@ -306,7 +324,7 @@ onMounted(() => {
                 v-if="!meeting && row.actions?.includes('EDIT_JOB')"
                 type="link"
                 :disabled="busy || checking"
-                @click="emit('arrange')"
+                @click="leave('arrange')"
                 >{{ label('updatePay') }}</a-button
               >
             </div>
@@ -358,9 +376,12 @@ onMounted(() => {
           }}</a-button>
           <template v-else>
             <a-button v-if="!meeting" :disabled="busy" @click="submit(false)">{{ label('save') }}</a-button>
-            <a-button v-if="!meeting && row.actions?.includes('BY_SELF')" :disabled="busy" @click="emit('self')">{{
-              label('BY_SELF')
-            }}</a-button>
+            <a-button
+              v-if="!meeting && row.actions?.includes('BY_SELF')"
+              :disabled="busy"
+              @click="leave('self')"
+              >{{ label('BY_SELF') }}</a-button
+            >
             <a-button type="primary" :loading="busy" @click="prepare">{{
               label(meeting ? 'WITNESS' : action === 'EDIT_PROXY' ? 'proxyEdit' : 'proxyFinish')
             }}</a-button>
@@ -369,5 +390,6 @@ onMounted(() => {
       </div>
     </PersonnelState>
   </Drawer>
+  <Discard :title="label('unsaved')" :confirm-text="label('discard')" :cancel-text="label('continue')" />
   <Confirm :title="title">{{ label(meeting ? 'witnessConfirm' : 'proxyHint') }}</Confirm>
 </template>

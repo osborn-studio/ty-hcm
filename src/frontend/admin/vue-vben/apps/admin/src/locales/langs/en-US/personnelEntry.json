@@ -238,5 +238,6 @@
   "editDenied": "Check the latest assignment and access for this case.",
   "moreMembers": "Load more candidates",
   "loadingMembers": "Loading eligible handlers",
-  "useAccount": "I verified ownership and will use {login}"
+  "useAccount": "I verified ownership and will use {login}",
+  "returnNotes": "Reasons for return"
 }

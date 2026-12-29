@@ -11,6 +11,7 @@ import { personnelMessage, usePersonnel } from '#/api';
 import { PersonnelHistory, PersonnelState, PersonnelTag } from '#/views/app/personnel/shared';
 
 import { unitText } from './issue-schema';
+import { returnNotes } from './list';
 import { label } from './presentation';
 
 const props = defineProps<{ row: EntryRow }>(); // 只用原单定位
@@ -24,6 +25,7 @@ const [Drawer, drawer] = useVbenDrawer({
     if (!open) emit('close');
   },
 });
+const notes = computed(() => returnNotes(result.value.reasons)); // 仅当前可见的退回说明
 const records = computed(
   () =>
     result.value.records?.map((record) => ({
@@ -82,7 +84,11 @@ onMounted(() => {
           </div>
         </dl>
       </section>
-      <PersonnelHistory :rows="records" />
+      <section v-if="notes.length" class="mb-6">
+        <h3 class="mb-3 font-semibold">{{ label('returnNotes') }}</h3>
+        <p v-for="note in notes" :key="note">{{ note }}</p>
+      </section>
+      <PersonnelHistory v-if="records.length" :rows="records" />
     </PersonnelState>
   </Drawer>
 </template>

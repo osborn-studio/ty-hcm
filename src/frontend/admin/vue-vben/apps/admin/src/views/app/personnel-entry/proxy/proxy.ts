@@ -118,3 +118,8 @@ export function mergeProxy(before: Proofs, mine: Proofs, latest: Proofs, allowed
   }
   return values;
 }
+
+// 和草稿保存复用同一套允许提交的字段口径。
+export function proxyDirty(detail: Page, data: EntryData) {
+  return proxyChange(detail, data, false).updateMask.length > 0;
+}

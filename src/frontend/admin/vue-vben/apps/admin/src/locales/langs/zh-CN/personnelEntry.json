@@ -238,5 +238,6 @@
   "editDenied": "请先核对这张单的办理权限和最新安排。",
   "moreMembers": "加载更多接手人",
   "loadingMembers": "正在查询接手人",
-  "useAccount": "已核实为本人，使用账号 {login} 办理"
+  "useAccount": "已核实为本人，使用账号 {login} 办理",
+  "returnNotes": "退回说明"
 }
