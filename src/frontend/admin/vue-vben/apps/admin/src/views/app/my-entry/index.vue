@@ -196,8 +196,11 @@ async function save() {
 }
 
 // 返回可修改步骤时需重新确认。
-function go(next: number) {
+async function go(next: number) {
   if (blocked.value) return;
+  // 先保存本人的证件类型，上传槽位以回读后的版本为准。失败停在资料页。
+  if (step.value === 1 && next === 2 && dirty.value && !(await flow.save()))
+    return;
   step.value = next;
   truth.value = false;
   if (next === 3) visited.value = true;
@@ -206,7 +209,7 @@ function go(next: number) {
 // 先切换到对应步骤，再将光标移到具体缺项。
 async function focus(key: string) {
   visited.value = true;
-  if (!supplement.value) go(stepFor(key));
+  if (!supplement.value) await go(stepFor(key));
   await nextTick();
   const item = [
     ...(root.value?.querySelectorAll<HTMLElement>('[data-entry]') ?? []),

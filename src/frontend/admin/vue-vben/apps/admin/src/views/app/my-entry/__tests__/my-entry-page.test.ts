@@ -72,7 +72,11 @@ async function render(row: object) {
       template: '<div><slot name="title"/><slot /></div>',
     });
   }
-  app.component('a-input', { template: '<input />' });
+  app.component('a-input', {
+    props: ['value'],
+    emits: ['update:value'],
+    template: `<input :value="value" @input="$emit('update:value',$event.target.value)" />`,
+  });
   app.component('a-button', { template: '<button><slot /></button>' });
   app.mount(root);
   await vi.waitFor(() => expect(root.querySelector('header')).toBeTruthy());
@@ -130,4 +134,39 @@ it('只有只读照片需重认时显示已交材料，其他已通过项只显�
   expect(root.textContent).toContain('myEntry.BANK_CARD 1');
   expect(root.querySelector('[data-entry="BANK_CARD"] button')).toBeNull();
   expect(root.querySelectorAll('table.tasks tbody tr')).toHaveLength(1);
+});
+
+// 下一步先保存本次填写，失败不进入上传页。
+it('下一步先保存本人草稿，失败保留输入，成功才展示上传控件', async () => {
+  const form = {
+    actions: ['SAVE', 'SUBMIT'],
+    stage: 'FILL',
+    allowed: ['name', 'bank.photo'],
+  };
+  await render(form);
+  await click('myEntry.startFill');
+  const input = root.querySelector<HTMLInputElement>(
+    '[data-entry="name"] input',
+  )!;
+  input.value = '合成填报员';
+  input.dispatchEvent(new Event('input'));
+  self.SaveMyEntry.mockRejectedValueOnce({ code: 400 });
+  await click('myEntry.nextUpload');
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain('personnel.error400'),
+  );
+  expect(self.SaveMyEntry).toHaveBeenCalledOnce();
+  expect(root.querySelector('tr[data-entry="BANK_CARD"]')).toBeNull();
+  expect(input.value).toBe('合成填报员');
+  self.SaveMyEntry.mockResolvedValueOnce({});
+  self.ReadMyEntry.mockResolvedValueOnce({
+    ...form,
+    caseId: '001',
+    values: { name: '合成填报员' },
+  });
+  await click('myEntry.nextUpload');
+  await vi.waitFor(() =>
+    expect(root.querySelector('tr[data-entry="BANK_CARD"]')).toBeTruthy(),
+  );
+  expect(self.SaveMyEntry).toHaveBeenCalledTimes(2);
 });
