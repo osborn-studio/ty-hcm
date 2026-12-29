@@ -16,12 +16,15 @@ service PersonnelPreparation {
 message EntryLoginQuery {
   string store = 1; // 办理门店
   string login = 2; // 登录名
-  string registration = 3; // 已核本人登记号，缺省时既有登录名按占用处理
+  string registration = 3; // 已核本人登记号，缺省可按公司、姓名核对
+  string company = 4; // 已选公司
+  string name = 5; // 经办人核实的姓名
 }
 
 // 只给出账号办理提示。
 message EntryLoginResult {
   string state = 1; // NONE、EXISTING、DISABLED 或 TAKEN
+  optional string registration = 2; // 仅新核对唯一命中时返回登记号
 }
 
 // 入职、异动共享同一门店选岗。

@@ -6000,13 +6000,16 @@ export type hcmservicev1_EntryScopeOption = {
 
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type hcmservicev1_EntryLoginQuery = {
+  company: string | undefined;
   login: string | undefined;
+  name: string | undefined;
   registration: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type hcmservicev1_EntryLoginResult = {
+  registration?: string;
   state: string | undefined;
 };
 
