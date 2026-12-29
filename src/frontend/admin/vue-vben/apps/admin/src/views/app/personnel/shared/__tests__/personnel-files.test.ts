@@ -1,5 +1,6 @@
 // 真实组件结合内存上传任务，检查选择、续传、撤权与关闭。
 import { createApp, nextTick } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { clearPersonnel } from '../../../../../stores/personnel';

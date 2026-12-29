@@ -16,8 +16,8 @@ import {
 } from '../../../../api';
 
 const props = defineProps<{
-  label: string; // 资料名与序号
   imagesOnly?: boolean; // 原件仅接收照片
+  label: string; // 资料名与序号
   send: (part: MaterialPart) => Promise<unknown>; // 当前办理人、资料和版本已绑定
 }>();
 const emit = defineEmits<{ uploaded: [receipt: unknown] }>(); // 归单成功回执
@@ -95,11 +95,11 @@ const [Form] = useVbenForm({
 <template>
   <div class="flex flex-wrap items-start gap-2">
     <Form />
-    <a-button v-if="current && !busy" type="link" @click="resume">{{
-      $t('personnel.resume')
-    }}</a-button>
-    <a-button v-if="current" type="link" @click="clear">{{
-      $t('personnel.cancel')
-    }}</a-button>
+    <a-button v-if="current && !busy" type="link" @click="resume">
+      {{ $t('personnel.resume') }}
+    </a-button>
+    <a-button v-if="current" type="link" @click="clear">
+      {{ $t('personnel.cancel') }}
+    </a-button>
   </div>
 </template>

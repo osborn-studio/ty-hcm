@@ -1,5 +1,6 @@
 // 复用平台会话与请求失效入口，按页签范围清理。
 import { effectScope } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { clearPersonnel, isPersonnelTab } from '../../../stores/personnel';
@@ -41,7 +42,7 @@ it('只清理人事页签', () => {
     'workbench/handled',
     'roles/personnel-fields',
   ])
-    expect(isPersonnelTab('/app/' + page)).toBe(true);
+    expect(isPersonnelTab(`/app/${page}`)).toBe(true);
   for (const page of ['workbench', 'roles', 'books', 'personnel-other'])
-    expect(isPersonnelTab('/app/' + page)).toBe(false);
+    expect(isPersonnelTab(`/app/${page}`)).toBe(false);
 });

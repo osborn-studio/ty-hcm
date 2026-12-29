@@ -56,7 +56,7 @@ function requestTicket(ticket: Ticket | undefined, input: object): Ticket {
 
 // 按动作持有实例，在原组件失权后禁止重用旧闭包。
 export function personnelCommand<T extends object, R>(
-  write: (input: T & { requestId: string }) => Promise<R>,
+  write: (input: { requestId: string } & T) => Promise<R>,
   read: (id: string) => Promise<QueryResult<R>>,
 ) {
   const check = personnelGuard();
@@ -87,8 +87,8 @@ function execute<T extends object, R>(
   ticket: Ticket,
   input: T,
   actions: {
-    write: (input: T & { requestId: string }) => Promise<R>; // 提交
     read: (id: string) => Promise<QueryResult<R>>; // 回查
+    write: (input: { requestId: string } & T) => Promise<R>; // 提交
   },
 ) {
   if (ticket.unknown) return lookup(ticket, actions.read);
@@ -113,7 +113,7 @@ export function personnelPatch<T extends object>(
 
 // 输入只能是服务端带时区时刻和企业时区。
 export function companyDay(instant: string, timeZone: string) {
-  if (!timeZone || !/(Z|[+-]\d{2}:\d{2})$/.test(instant))
+  if (!timeZone || !/(?:Z|[+-]\d{2}:\d{2})$/.test(instant))
     throw new RangeError('PER_INVALID');
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone,
@@ -137,5 +137,5 @@ export function personnelMessage(error: unknown) {
       : $t('personnel.busy');
   }
   if (code === 'network' || code === 503) return $t('personnel.unknown');
-  return $t('personnel.error' + code);
+  return $t(`personnel.error${code}`);
 }

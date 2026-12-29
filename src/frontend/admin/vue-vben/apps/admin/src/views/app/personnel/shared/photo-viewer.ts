@@ -20,7 +20,7 @@ async function paint(
   content: string,
   current: () => boolean,
 ) {
-  const bytes = Uint8Array.from(atob(content), (c) => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0) ?? 0);
   const bitmap = await createImageBitmap(new Blob([bytes]));
   try {
     if (!current()) return;
@@ -52,13 +52,26 @@ function cleanup(clear: () => void) {
 
 // 控制器仅保留当前画布，不保存读取正文。
 class Viewer {
-  readonly visible = ref(false); // 当前画布有内容
   private active?: HTMLCanvasElement; // 本次显示的画布
   private generation = 0; // 单次查看代次
+  readonly visible = ref(false); // 当前画布有内容
 
   // 同次读取与回执使用一致的用途和材料版本。
   constructor(private source: PhotoSource) {
     cleanup(() => this.clear());
+  }
+
+  // 完整绘制并显示后再登记已看过。
+  private async display(canvas: HTMLCanvasElement, current: () => boolean) {
+    const body = await this.source.read();
+    if (!current()) return;
+    const key = body.readKey ?? body.viewKey;
+    if (!key || !body.content) throw new Error('PER_INVALID');
+    await paint(canvas, body.content, current);
+    if (!current()) return;
+    this.visible.value = true;
+    await nextTick();
+    if (current()) await this.source.shown(key);
   }
 
   // 将画布宽度置零同时清除像素和绘图状态。
@@ -82,19 +95,6 @@ class Viewer {
       this.clear();
       throw error;
     }
-  }
-
-  // 完整绘制并显示后再登记已看过。
-  private async display(canvas: HTMLCanvasElement, current: () => boolean) {
-    const body = await this.source.read();
-    if (!current()) return;
-    const key = body.readKey ?? body.viewKey;
-    if (!key || !body.content) throw new Error('PER_INVALID');
-    await paint(canvas, body.content, current);
-    if (!current()) return;
-    this.visible.value = true;
-    await nextTick();
-    if (current()) await this.source.shown(key);
   }
 }
 

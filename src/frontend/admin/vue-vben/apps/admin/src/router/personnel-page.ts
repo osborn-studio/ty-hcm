@@ -23,9 +23,10 @@ export function registerPersonnelPages(pages: ComponentRecordType) {
   ];
   // 注册组件不会新增路由，仍由后台菜单决定入口。
   for (const path of paths) {
-    const component = '/app/' + path + '/index';
-    pages['../views' + component + '.vue'] =
-      pages['../views' + personnelPage(component) + '.vue'] ??
-      pages['../views/_core/fallback/not-found.vue']!;
+    const component = `/app/${path}/index`;
+    const page =
+      pages[`../views${personnelPage(component)}.vue`] ??
+      pages['../views/_core/fallback/not-found.vue'];
+    if (page) pages[`../views${component}.vue`] = page;
   }
 }

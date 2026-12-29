@@ -1,7 +1,7 @@
 // 真实挂载公共视图，检查隐藏项、业务用语和用户输入转义。
 import type { Component } from 'vue';
-
 import { createApp } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import zh from '../../../../../locales/langs/zh-CN/personnel.json';
@@ -73,7 +73,9 @@ it('办理记录按给定顺序呈现，意见是普通文本', () => {
       },
     ],
   });
-  expect(history.textContent).toMatch(/12-22 15:00.*同意.*甲.*核实/);
+  expect(history.textContent?.replaceAll(/\s/g, '')).toBe(
+    '办理记录12-2215:00同意甲<i>核实</i>',
+  );
   expect(history.querySelector('i')).toBeNull();
 });
 
@@ -85,7 +87,9 @@ it('交接未知与已完成分开，缺少显示权不保留空表', () => {
       { title: '交卡', state: 'CLOSED' },
     ],
   });
-  expect(handovers.textContent).toMatch(/排班.*甲.*还没核对.*交卡.*已完成/);
+  expect(handovers.textContent?.replaceAll(/\s/g, '')).toBe(
+    '交接清单事项负责人完成情况排班甲还没核对交卡已完成',
+  );
   expect(render(PersonnelHandover, { rows: [] }).textContent).toBe('');
 });
 
@@ -101,4 +105,20 @@ it('只有成功空集合才出现空白文案', () => {
   expect(render(PersonnelState, { state: 'empty' }).textContent).toContain(
     '没有符合条件的员工',
   );
+});
+
+// 后台记录已是中文时直接显示，只记录确实不认识的代码。
+it('办理记录兼容中文原文、已知动作与未登记代码', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const actions = ['发起入职', '保存资料', 'APPROVE', 'NEW_CODE'];
+  const history = render(PersonnelHistory, {
+    rows: actions.map((action) => ({ action })),
+  });
+  const records = [...history.querySelectorAll('li')].map((row) =>
+    row.textContent?.trim(),
+  );
+  expect(records).toEqual(['发起入职', '保存资料', '同意', '名称未设置']);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('NEW_CODE');
+  warn.mockRestore();
 });

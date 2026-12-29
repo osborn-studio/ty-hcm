@@ -1,5 +1,6 @@
 // 合成解码器只返回尺寸，不生成真实照片或访问外部网络。
 import { effectScope } from 'vue';
+
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { clearPersonnel } from '../../../../../stores/personnel';
@@ -24,7 +25,8 @@ function setup() {
   );
   const read = vi.fn().mockResolvedValue({ content: 'AQID', readKey: '凭据' });
   const shown = vi.fn();
-  const viewer = scope.run(() => photoViewer(read, shown))!;
+  const viewer = scope.run(() => photoViewer(read, shown));
+  if (!viewer) throw new Error('缺少查看组件');
   return { scope, drawImage, close, canvas, read, shown, viewer };
 }
 
@@ -32,9 +34,9 @@ function setup() {
 it('关闭、切换标签和撤权都清空画布，重新查看必须重新读', async () => {
   const { scope, drawImage, canvas, read, shown, viewer, close } = setup();
   await viewer.open(canvas);
-  expect(drawImage.mock.invocationCallOrder[0]).toBeLessThan(
-    shown.mock.invocationCallOrder[0]!,
-  );
+  const [order] = shown.mock.invocationCallOrder;
+  if (!order) throw new Error('缺少展示回执');
+  expect(drawImage.mock.invocationCallOrder[0]).toBeLessThan(order);
   expect(shown).toHaveBeenCalledWith('凭据');
   expect(close).toHaveBeenCalledOnce();
   viewer.clear();

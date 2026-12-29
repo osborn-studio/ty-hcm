@@ -5,8 +5,8 @@ import { computed } from 'vue';
 import { personnelLabel } from '../../../../api';
 
 const props = defineProps<{
-  steps?: string[]; // 业务页传入本地化短流程
   current?: number; // 不传时展示全部步骤
+  steps?: string[]; // 业务页传入本地化短流程
 }>();
 const labels = computed(
   () =>

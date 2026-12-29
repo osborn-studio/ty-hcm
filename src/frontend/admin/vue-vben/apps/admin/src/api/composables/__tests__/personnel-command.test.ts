@@ -46,7 +46,7 @@ it('结果未知时不论修改与否，只查原号', async () => {
   const write = vi.fn().mockRejectedValue({ code: 503 });
   const read = vi
     .fn()
-    .mockRejectedValueOnce(new Error())
+    .mockRejectedValueOnce(new Error('回查中断'))
     .mockResolvedValue({ done: true, value: 'ok' });
   const run = personnelCommand(write, read);
   await expect(run({ name: '甲' })).rejects.toEqual({ code: 503 });

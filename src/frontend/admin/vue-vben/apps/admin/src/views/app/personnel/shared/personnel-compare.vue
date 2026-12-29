@@ -10,8 +10,8 @@ interface Comparison {
   after?: string; // 拟变更值
 }
 const props = defineProps<{
-  rows: Comparison[]; // 按业务顺序传入
   conflict?: boolean; // 冲突时并列显示草稿
+  rows: Comparison[]; // 按业务顺序传入
 }>();
 const shown = computed(() =>
   props.rows.filter(
@@ -21,7 +21,10 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <table v-if="shown.length" class="w-full table-fixed break-words text-left">
+  <table
+    v-if="shown.length > 0"
+    class="w-full table-fixed break-words text-left"
+  >
     <thead class="bg-muted">
       <tr>
         <th class="px-3 py-2">{{ $t('personnel.item') }}</th>

@@ -1,11 +1,12 @@
 // 只替换传输，校验生成客户端的实际传参及失效回收。
 import { effectScope, reactive } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import {
   clearPersonnel,
-  onPersonnelClear,
   observePersonnel,
+  onPersonnelClear,
 } from '../../../stores/personnel';
 import { createApiClient } from '../../generated/hcm/admin/service/v1';
 import { createPersonnelGroups, personnelPaging } from '../personnel-groups';

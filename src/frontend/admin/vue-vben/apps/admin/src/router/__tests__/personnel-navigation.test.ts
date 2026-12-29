@@ -24,14 +24,15 @@ it('菜单使用唯一的第三版请求头', async () => {
 // 花名册详情由抽屉打开，第三版仅下发一条花名册。
 it('保留获准的第三版分组和业务页，不补出未授权项', async () => {
   const children = ['', '/entry', '/move', '/exit'].map((suffix) => ({
-    path: '/app/personnel' + suffix,
-    component: '/app/personnel' + suffix + '/index',
+    path: `/app/personnel${suffix}`,
+    component: `/app/personnel${suffix}/index`,
   }));
   const items = [{ path: '/app/relations', children }];
   const actual = await loadGrantedRoutes(async () => ({ items }));
   expect(actual).toEqual(items);
   expect(hasRosterRoutes(actual)).toBe(true);
-  expect(hasRosterRoutes([children[0]!])).toBe(false);
+  expect(children).toHaveLength(4);
+  expect(hasRosterRoutes(children.slice(0, 1))).toBe(false);
   expect(
     hasRosterRoutes([{ path: '/app/relations', children: children.slice(1) }]),
   ).toBe(false);
@@ -39,8 +40,8 @@ it('保留获准的第三版分组和业务页，不补出未授权项', async (
 
 // 菜单路径保持不变，仅把组件定位到计划里的真实文件。
 it.each(['entry', 'move', 'exit'])('映射独立目录 %s', (name) => {
-  expect(personnelPage('/app/personnel/' + name + '/index')).toBe(
-    '/app/personnel-' + name + '/index',
+  expect(personnelPage(`/app/personnel/${name}/index`)).toBe(
+    `/app/personnel-${name}/index`,
   );
   expect(personnelPage('/app/roles/personnel-fields/index')).toBe(
     '/app/roles/personnel-fields/index',

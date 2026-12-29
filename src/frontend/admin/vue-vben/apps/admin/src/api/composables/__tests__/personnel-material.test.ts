@@ -6,7 +6,7 @@ import { materialUpload } from '../personnel-material';
 
 // 模拟一个两块文件，第二块丢失一次回执。
 function fixture() {
-  const bytes = new Uint8Array(40961);
+  const bytes = new Uint8Array(40_961);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
   const file = new File([bytes], '虚构.png', { type: 'image/png' });
   const send = vi
@@ -40,7 +40,7 @@ it('从中断处分块续传并归单', async () => {
 
 // 检查传输次序与首块原始大小。
 function checkSequence(
-  sent: { phase: string; ordinal: number; content: string }[],
+  sent: { content: string; ordinal: number; phase: string }[],
 ) {
   expect(sent.map((row) => row.phase)).toEqual([
     'BEGIN',
@@ -50,7 +50,7 @@ function checkSequence(
     'ATTACH',
   ]);
   expect(sent[1]?.ordinal).toBe(1);
-  expect(atob(sent[1]!.content)).toHaveLength(40960);
+  expect(atob(sent[1]?.content ?? '')).toHaveLength(40_960);
 }
 
 // 扩展名、声明类型和文件签名均须匹配。

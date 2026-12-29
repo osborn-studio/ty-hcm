@@ -9,10 +9,10 @@ import { useVbenForm } from '../../../../adapter/form';
 import { onPersonnelClear, personnelMessage } from '../../../../api';
 
 const props = defineProps<{
-  title: string; // 业务动作
   consequence: string; // 操作影响
-  save: (reason: string) => Promise<unknown>; // 原办理命令
   label?: string; // 具体原因标题
+  save: (reason: string) => Promise<unknown>; // 原办理命令
+  title: string; // 业务动作
 }>();
 let busy = false; // 表单校验与提交共用点击锁
 let epoch = 0; // 关闭后不再接纳迟到的校验与保存
@@ -48,8 +48,10 @@ function reset() {
 
 // 按正文要求检查去除空白后的原因。
 async function readReason() {
-  if (!(await form.validate()).valid) return;
-  const reason = String((await form.getValues()).reason ?? '').trim();
+  const validation = await form.validate();
+  if (!validation.valid) return;
+  const values = await form.getValues();
+  const reason = String(values.reason ?? '').trim();
   if (reason) return reason;
   notification.error({ message: $t('personnel.reasonRequired') });
 }

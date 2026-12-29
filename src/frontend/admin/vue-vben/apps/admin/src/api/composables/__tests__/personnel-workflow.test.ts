@@ -21,6 +21,11 @@ it('兼容四字段工作台请求，保留新增筛选', async () => {
     from: undefined,
     to: undefined,
   });
+  await checkFilters(old);
+});
+
+// 新增条件只在有值时传入。
+async function checkFilters(old: Parameters<typeof workflow.WorkflowDesk>[0]) {
   await workflow.WorkflowDesk({
     ...old,
     keyword: '0007',
@@ -30,4 +35,4 @@ it('兼容四字段工作台请求，保留新增筛选', async () => {
     keyword: '0007',
     storeId: '9223372036854775807',
   });
-});
+}

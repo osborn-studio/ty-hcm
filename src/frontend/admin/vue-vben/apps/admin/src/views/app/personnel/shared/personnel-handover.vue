@@ -24,7 +24,7 @@ const hasNote = computed(() =>
 </script>
 
 <template>
-  <section v-if="rows.length">
+  <section v-if="rows.length > 0">
     <h3 class="mb-3 font-semibold">{{ $t('personnel.handover') }}</h3>
     <table class="w-full table-fixed break-words text-left">
       <thead class="bg-muted">

@@ -1,9 +1,10 @@
 // 合成查询和页签通过真实组件事件交付，不依赖后台。
 import { createApp, h, nextTick } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
-import PersonnelList from '../personnel-list.vue';
 import { personnelGrid } from '../personnel-grid';
+import PersonnelList from '../personnel-list.vue';
 import PersonnelQuery from '../personnel-query.vue';
 
 // 替代框架外壳，保留实际插槽及表单参数。

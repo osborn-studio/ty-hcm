@@ -1,5 +1,6 @@
 // 使用框架表单与弹窗的事件契约，模拟必填、保存失败和再次确认。
 import { createApp } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { clearPersonnel } from '../../../../../stores/personnel';
