@@ -129,6 +129,10 @@ func browserOffices(t *testing.T, x *formal0037) {
 // browserAccounts 使用随机初始口令替换这次隔离库中指定的合成账号口令。
 func browserAccounts(t *testing.T, x *formal0037) {
 	for _, action := range []string{"handle", "export", "export_download", "note", "phone_edit", "card_edit"} {
+		// 延后组需要核对第三天的名册，由离职分组按完整业务期单独授权。
+		if action == "handle" && exitDelayEnabled() {
+			continue
+		}
 		perDirect(t, x.fixture, x.maker.User.UserID, action)
 	}
 	second := reviewAgent28(t, x, "second", "handle", "card_check", "verify")
