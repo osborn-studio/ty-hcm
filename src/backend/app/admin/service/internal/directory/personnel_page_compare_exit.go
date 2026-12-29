@@ -54,12 +54,8 @@ func (c *comparison) exitChecks(l *exitLink) error {
 
 // showRecovery 不展示卡引用和任何原件内容。
 func (c *comparison) showRecovery(v *exitReview) {
-	if v.recovery != nil && c.allows("verified") {
-		if v.recovery.Card != 0 {
-			c.detail.CardCheck = compareText("已核验")
-		} else {
-			c.detail.CardCheck = compareText("待补")
-		}
+	if v.recovery != nil && v.recovery.Card != 0 && c.allows("verified") && c.allows("verification") {
+		c.detail.CardCheck = compareText("已核验")
 	}
 	if v.restore != nil && c.allows("status") {
 		c.detail.Restore = &v.restore.Active
@@ -185,7 +181,7 @@ func (c *comparison) exitPosts() error {
 		return c.restorePost(last)
 	}
 	for _, s := range c.segments {
-		if s != c.primary && (s.Kind == "PRIMARY" || !atDay(c.day, rosterSpan(s.ValidFrom, s.ValidUntil))) {
+		if s != c.primary && !c.exitAffected(s, last) {
 			continue
 		}
 		if err := c.exitPost(s, last); err != nil {
@@ -195,12 +191,18 @@ func (c *comparison) exitPosts() error {
 	return nil
 }
 
+// exitAffected 改期提前可能缩短在原截止前已自然结束的兼岗或支援。
+func (c *comparison) exitAffected(s *ent.HcmPerSegment, last string) bool {
+	span := rosterSpan(s.ValidFrom, s.ValidUntil)
+	return s.Kind != "PRIMARY" && (atDay(c.day, span) || last != "" && atDay(last, span))
+}
+
 // exitPost 按自然止日与申请日的交集显示，取消时回到自然止日。
 func (c *comparison) exitPost(s *ent.HcmPerSegment, last string) error {
 	post := c.oldPost(s)
 	old := lastDayOf(post.need.Period.Until)
 	// 关联单以原有效安排为准。
-	if c.body.ExitLink != nil {
+	if c.body.ExitLink != nil && (old == "" || c.day < old) {
 		old = c.day
 	}
 	next := lastDayOf(post.need.Period.Until)

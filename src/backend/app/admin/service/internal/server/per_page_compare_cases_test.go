@@ -77,3 +77,20 @@ func TestPERPage0003CompareKeep(t *testing.T) {
 		t.Fatal("原岗沿用应保留原实占")
 	}
 }
+
+// TestPERPage0003CompareEarlier 截止从支援自然止日之后改到之前，仍须显示这次被缩短的支援。
+func TestPERPage0003CompareEarlier(t *testing.T) {
+	a := supportExit52(t)
+	first := approvalConfirm(t, a.reader, a.change52("RESCHEDULE_EXIT"))
+	approvalConfirm(t, a.checker, approvalAction(first, "APPROVE"))
+	q := a.change52("RESCHEDULE_EXIT")
+	last := a.day.Format(time.DateOnly)
+	q["exitChange"] = object{"lastDay": last}
+	next := approvalConfirm(t, a.reader, q)
+	d := a.checker.call(t, comparePath, compareQuery(next), 200)["comparison"].(object)
+	// 支援的原末日早于延后过的原工作截止。
+	posts := d["posts"].([]any)
+	if len(posts) != 2 || posts[1].(object)["originalLast"] != a.day.AddDate(0, 0, 1).Format(time.DateOnly) || posts[1].(object)["proposedLast"] != last {
+		t.Fatal("遗漏被缩短的支援或误用主岗原截止")
+	}
+}
