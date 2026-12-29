@@ -55,7 +55,8 @@ it('确认后立即生效由服务端定时，独立声明拒绝只发本次核�
     requestKey: expect.any(String),
     ...grant,
     reason: '替班',
-    until: new Date(grant.until).toISOString(),
+    // 上海账套的 19 点对应同日 11 点 UTC，与运行测试的时区无关。
+    until: '2099-01-03T11:00:00.000Z',
   });
   // 自选时间转成带时区的原子时刻，业务日期保持原样。
   const form = {
@@ -66,7 +67,7 @@ it('确认后立即生效由服务端定时，独立声明拒绝只发本次核�
   };
   expect(directChange(panel, form)).toMatchObject({
     action: 'DENY',
-    from: new Date(form.from).toISOString(),
+    from: '2099-01-01T11:00:00.000Z',
   });
 });
 it('拒绝空范围、跨事项对象、缺少原因、越界时间和日历归一化', () => {
@@ -145,9 +146,7 @@ it('预约撤销只带上独立选择的撤回时刻，不能把原始起点当�
     recordId: '44',
     revokeAt,
   };
-  expect(directChange(panel, form)?.from).toBe(
-    new Date(revokeAt).toISOString(),
-  );
+  expect(directChange(panel, form)?.from).toBe('2090-02-02T22:00:00.000Z');
   expect(
     directChange(panel, { ...form, revokeAt: '2020-02-03T06:00' }),
   ).toBeUndefined();

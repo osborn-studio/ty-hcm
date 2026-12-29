@@ -134,7 +134,11 @@ export async function submitChange(page: Page, row: Change) {
 }
 
 // Vxe 固定操作列单独挂载，用同一行定位，不借用其他员工的按钮。
-export async function actionOn(page: Page, row: Change, action: string) {
+export async function actionOn(
+  page: Page,
+  row: Pick<Change, 'kind' | 'person'>,
+  action: string,
+) {
   const source = page
     .locator('tr[rowid]')
     .filter({ hasText: `合成${row.person}员` })
@@ -301,7 +305,7 @@ async function checkDailyDetail(
 }
 
 // 按名册上显示的公司日回看变更前一天，等当天查询响应再读取。
-async function previousDay(page: Page) {
+export async function previousDay(page: Page) {
   const date = page.locator('.ant-picker:visible input').first();
   await expect(date).toHaveValue(/^\d{4}-\d\d-\d\d$/);
   const before = shift(await date.inputValue(), -1);

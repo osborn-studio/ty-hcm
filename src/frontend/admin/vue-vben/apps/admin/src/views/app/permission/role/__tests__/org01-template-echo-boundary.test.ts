@@ -7,6 +7,10 @@ import RoleWorkspace from '../role-workspace.vue';
 vi.mock('@vben/locales', () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
+// 模板回显只依赖角色及目录。独立负责人面板由专门的用例核对。
+vi.mock('../steward-panel.vue', () => ({
+  default: { template: '<div data-testid="steward-panel"></div>' },
+}));
 const service = vi.hoisted(() => ({
   ReadTemplate: vi.fn(),
   PreviewDefinition: vi.fn(),

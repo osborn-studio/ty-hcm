@@ -39,7 +39,10 @@ func browserFormer(t *testing.T, x *formal0037) {
 
 // browserTemplates 使用正式预发登记，写入一行故意缺少工资的错误样本。
 func browserTemplates(t *testing.T, x *formal0037) {
-	sheet := publishIntake58(t, x, 2, 0)
+	sheet := publishIntake58(t, x, 12, 0)
+	// 同一次签发，前两份原登记保留原有验收口径，后十份只用于分批纠错。
+	browserIntakeTen(t, x, sheet)
+	sheet[0].Rows = sheet[0].Rows[:3]
 	for i, name := range []string{"合成导入员", "合成待改员"} {
 		key := sheet[0].Rows[i+1][0]
 		sheet[0].Rows[i+1] = []string{key, name, "", "co1", "4001", "post1", "全职", "pay2", "6250.00", x.day, "", "是", "是", ""}
@@ -107,4 +110,33 @@ func browserEarly(t *testing.T, x *formal0037) {
 	report := a.report42(t, day, "95")
 	a.inspect42(t, report["arrivalId"].(string), 200)
 	x.db.Client.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+}
+
+// browserIntakeTen 两处缺少工资，改好后只上传未发单的两行，保留原登记。
+func browserIntakeTen(t *testing.T, x *formal0037, sheet []perfile.Sheet) {
+	rows := sheet[0].Rows
+	for i, suffix := range []string{"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"} {
+		line := rows[i+3]
+		rows[i+3] = []string{line[0], "合成分批" + suffix, "", "co1", "4001", "post1", "全职", "pay2", "6250.00", x.day, "", "是", "是", ""}
+	}
+	raw, err := perfile.Workbook([]perfile.Sheet{{Name: sheet[0].Name, Rows: [][]string{rows[0], rows[11], rows[12]}}})
+	ensure(t, err)
+	ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "fixed-two.xlsx"), raw, 0600))
+	rows[11][8], rows[12][8] = "", ""
+	ten := append([][]string{rows[0]}, rows[3:13]...)
+	raw, err = perfile.Workbook([]perfile.Sheet{{Name: sheet[0].Name, Rows: ten}})
+	ensure(t, err)
+	ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "first-ten.xlsx"), raw, 0600))
+}
+
+// browserApprovalAccess 通过原有审批目录发布流程临时收回或恢复证件原件用途。
+func browserApprovalAccess(t *testing.T, root string) {
+	for _, action := range []string{"revoke", "restore"} {
+		file := filepath.Join(root, action)
+		if _, err := os.Stat(file); os.IsNotExist(err) {
+			continue
+		}
+		originalUse0015(t, action == "restore")
+		ensure(t, os.Rename(file, file+".done"))
+	}
 }

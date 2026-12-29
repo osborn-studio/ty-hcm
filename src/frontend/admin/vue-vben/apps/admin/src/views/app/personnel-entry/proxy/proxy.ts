@@ -63,7 +63,7 @@ export function uploadRequest(
     target: detail.target,
     category,
     sequence: previous?.sequence ?? 1,
-    edition: String(BigInt(previous?.edition ?? '0') + 1n),
+    edition: String(BigInt(previous?.edition ?? '0') + BigInt(1)),
   };
 }
 
