@@ -1,6 +1,7 @@
+import type { Row } from './list';
+
 // 图41按线稿列宽和查询控件排列，标签与传输值分开。
 import type { VbenFormSchema } from '#/adapter/form';
-import type { Row } from './list';
 
 import { $t } from '@vben/locales';
 
@@ -53,7 +54,7 @@ function queryFields(types: Choice[], stores: Choice[]): VbenFormSchema[] {
       componentProps: { allowClear: true, placeholder: t('search') },
     },
     selector('moveType', types),
-    ...(stores.length ? [selector('storeId', stores)] : []),
+    ...(stores.length > 0 ? [selector('storeId', stores)] : []),
     {
       fieldName: 'dates',
       component: 'RangePicker',
@@ -70,7 +71,7 @@ export function columns(rows: Row[]) {
     title: t(field),
     minWidth: widths[field],
     showOverflow: false,
-    slots: ['moveType', 'progress', 'actions'].includes(field)
+    slots: ['actions', 'moveType', 'progress'].includes(field)
       ? { default: field }
       : undefined,
   }));

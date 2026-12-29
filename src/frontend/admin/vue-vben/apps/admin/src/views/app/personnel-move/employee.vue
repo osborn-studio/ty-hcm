@@ -21,8 +21,8 @@ import {
   usePersonnel,
 } from '#/api';
 
-import { takeDaily } from '../personnel/roster-context';
 import { selectedDetail } from '../personnel/detail/model';
+import { takeDaily } from '../personnel/roster-context';
 import {
   dailyPage,
   dailyRequest,
@@ -34,8 +34,8 @@ import { t } from './presentation';
 
 const props = defineProps<{
   initial?: string;
-  regularize?: boolean;
   locked?: boolean;
+  regularize?: boolean;
 }>(); // 名册入口
 const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
 const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
@@ -131,10 +131,10 @@ async function load(text = '', page = 1) {
     const result = dailyPage(reply, req.snapshot);
     query = dayQuery(req, reply);
     const prior = page > 1 ? options.value : [];
-    options.value = [...prior, ...result.items.flatMap(option)];
+    options.value = [...prior, ...result.items.flatMap((row) => option(row))];
     more.value = page * 20 < result.total;
-  } catch (e) {
-    if (valid()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (valid()) error.value = personnelMessage(error_);
   } finally {
     if (valid()) busy.value = false;
   }
@@ -155,8 +155,8 @@ async function select(key?: string) {
     const data = await api.roster.DetailDaily(req);
     if (!valid()) return;
     choose(selectedDetail(req, data));
-  } catch (e) {
-    if (valid()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (valid()) error.value = personnelMessage(error_);
   } finally {
     if (valid()) busy.value = false;
   }
@@ -184,13 +184,13 @@ onBeforeUnmount(() => {
 
 <template>
   <a-card :title="t('select')" size="small">
-    <a-form
+    <AForm
       layout="horizontal"
       :label-col="{ style: { width: '116px' } }"
       :disabled="locked"
     >
       <div class="grid gap-4 md:grid-cols-3">
-        <a-form-item required :label="t('employee')">
+        <AFormItem required :label="t('employee')">
           <a-select
             show-search
             allow-clear
@@ -207,39 +207,37 @@ onBeforeUnmount(() => {
             type="link"
             :disabled="busy"
             @click="load(query.search, (query.page ?? 1) + 1)"
-            >{{ t('more') }}</a-button
           >
-        </a-form-item>
-        <a-form-item
-          required
-          :label="t((kind && dates[kind]) || 'effectiveOn')"
-        >
-          <a-date-picker
+            {{ t('more') }}
+          </a-button>
+        </AFormItem>
+        <AFormItem required :label="t((kind && dates[kind]) || 'effectiveOn')">
+          <ADatePicker
             v-model:value="date"
             class="w-full"
             value-format="YYYY-MM-DD"
           />
-        </a-form-item>
+        </AFormItem>
       </div>
       <!-- 只展示员工当前获准的类型。 -->
-      <a-form-item
-        v-if="available.length"
+      <AFormItem
+        v-if="available.length > 0"
         required
         :label="t('moveType')"
         class="mb-0"
       >
-        <a-radio-group v-model:value="kind">
-          <a-radio v-for="value in available" :key="value" :value="value">{{
-            personnelLabel('move', value)
-          }}</a-radio>
-        </a-radio-group>
-      </a-form-item>
-      <a-alert
-        v-if="error || (employee && !available.length)"
+        <ARadioGroup v-model:value="kind">
+          <ARadio v-for="value in available" :key="value" :value="value">
+            {{ personnelLabel('move', value) }}
+          </ARadio>
+        </ARadioGroup>
+      </AFormItem>
+      <AAlert
+        v-if="error || (employee && available.length === 0)"
         show-icon
         type="warning"
         :message="error || t('noMatch')"
       />
-    </a-form>
+    </AForm>
   </a-card>
 </template>

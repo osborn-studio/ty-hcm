@@ -23,14 +23,14 @@ export interface Group {
 // 金额只从当前员工受权详情读取，变更口径时须同时具备调薪动作。
 export function payRule(
   kind: Kind,
-  row: Pick<DailyRow, 'actions' | 'salary' | 'salaryUnit' | 'currency'>,
+  row: Pick<DailyRow, 'actions' | 'currency' | 'salary' | 'salaryUnit'>,
   group?: Group,
 ) {
   const { salaryUnit: unit, currency, salary } = row;
   const changed = group && (group.currency !== currency || group.unit !== unit);
   const required =
     kind === 'PAY' ||
-    Boolean(changed && ['TRANSFER', 'RELATION'].includes(kind));
+    Boolean(changed && ['RELATION', 'TRANSFER'].includes(kind));
   const visible = Boolean(
     required &&
       row.actions?.includes('pay_change') &&
@@ -74,7 +74,7 @@ export function supportConflict(
   day: string,
   segment?: string,
 ) {
-  if (!['TRANSFER', 'RELATION', 'GRADE', 'END_PART'].includes(kind)) return;
+  if (!['END_PART', 'GRADE', 'RELATION', 'TRANSFER'].includes(kind)) return;
   return posts.find(
     (post) =>
       post.kind === 'SECONDMENT' &&
@@ -118,11 +118,11 @@ export interface Checks {
 export function problems(check: Checks) {
   const shortages = check.posts?.filter((p) => (p.shortage ?? 0) > 0) ?? [];
   const locked = check.lockCheck === '锁定期冲突';
-  const unavailable = ['工号待核', '新号不足', '原工号待核'].includes(
+  const unavailable = ['原工号待核', '工号待核', '新号不足'].includes(
     check.numberCheck ?? '',
   );
   const blocked = Boolean(
-    locked || unavailable || shortages.length || check.conflicts?.length,
+    locked || unavailable || shortages.length > 0 || check.conflicts?.length,
   );
   return { shortages, blocked };
 }

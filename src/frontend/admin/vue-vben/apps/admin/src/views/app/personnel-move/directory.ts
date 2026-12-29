@@ -5,9 +5,9 @@ import type { Post } from './rules';
 
 import { directoryChoices } from '../personnel-entry/scopes';
 
-type Scope = NonNullable<Parameters<typeof directoryChoices>[0]>[number] & {
+type Scope = {
   objectId?: string; // 门店的实际办理范围
-};
+} & NonNullable<Parameters<typeof directoryChoices>[0]>[number];
 
 // 门店必须按所属公司选择，禁止跨公司拼接选项。
 export function directory(scopes: Scope[] = []) {

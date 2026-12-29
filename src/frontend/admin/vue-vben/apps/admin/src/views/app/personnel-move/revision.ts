@@ -1,9 +1,10 @@
-// 送审前和修改时按原单读取，不用待办审批资料替代原稿。
-import type { PersonnelGroups, PersonnelResult } from '#/api';
 import type { Comparison } from '../personnel/approval/comparison';
 import type { Draft, Employee, Intent, Position } from './intent';
 import type { Row } from './list';
 import type { Group } from './rules';
+
+// 送审前和修改时按原单读取，不用待办审批资料替代原稿。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import { location } from './commands';
 import { kinds } from './list';
@@ -15,15 +16,17 @@ type Receipt = Partial<PersonnelResult<Move['CreatePersonnelMove']>>;
 export interface Revision {
   day?: string; // 账套日期
   employee?: Employee; // 可办理的原工作
-  draft?: Omit<Intent, 'move'> & {
-    move?: Omit<NonNullable<Intent['move']>, 'target'> & {
+  // 获准回填的原稿，可缺失未展示的目标信息。
+  draft?: {
+    move?: {
       target?: Partial<NonNullable<NonNullable<Intent['move']>['target']>>;
-    };
-  }; // 获准回填内容
-  comparison?: Omit<Comparison, 'posts'> & {
-    posts?: Comparison['posts'];
+    } & Omit<NonNullable<Intent['move']>, 'target'>;
+  } & Omit<Intent, 'move'>;
+  // 逐岗核查，包括已获权冲突。
+  comparison?: {
     conflicts?: string[];
-  }; // 逐岗核查
+    posts?: Comparison['posts'];
+  } & Omit<Comparison, 'posts'>;
 }
 
 // 旧定位和错误的原工作不能用于本次编辑。
@@ -65,16 +68,13 @@ export function submitRow(receipt: Receipt, prior?: Row): Row {
 }
 
 // 新增兼岗、跨店调动均从原选择恢复，须再校验当日候选。
-function selection({
-  move,
-  assignment,
-  relation,
-}: NonNullable<Revision['draft']>) {
+function selection(draft: NonNullable<Revision['draft']>, original?: string) {
+  const { move, assignment, relation } = draft;
   const reason = assignment?.exemptReason ?? relation?.exemptReason;
   const target = move?.target;
   const position = target?.position ?? assignment?.positionKey;
   const department = target?.departmentId ?? assignment?.departmentId;
-  const group = target?.payGroup ?? relation?.payGroup;
+  const group = relation ? (relation.payGroup ?? original) : target?.payGroup;
   return {
     restored: true,
     targetObjectId: target?.objectId ?? assignment?.targetObjectId,
@@ -102,7 +102,7 @@ export function resume({
   if (source?.employmentNo !== employee.employmentNo) stale();
   const { kind, day } = timing(draft, comparison);
   return {
-    ...selection(draft),
+    ...selection(draft, employee.fields?.payGroup),
     employee,
     today,
     day: day ?? '',
@@ -121,7 +121,7 @@ function timing(
 ) {
   const { move, assignment, assignmentEnd, relation } = draft;
   const axis =
-    move?.kind ??
+    (move?.promotion ? 'GRADE' : move?.kind) ??
     assignment?.kind ??
     (relation ? 'RELATION' : comparison?.kind);
   const kind = kinds.find((k) => k === axis);
@@ -158,7 +158,8 @@ export async function freshRow(
   list: Move['ListPersonnelMoves'],
 ) {
   let snapshot: string | undefined;
-  for (let page = 1; caseId; page++) {
+  if (!caseId) stale();
+  for (let page = 1; ; page++) {
     const reply = await list({ page, pageSize: 20, snapshot });
     if (snapshot && reply.snapshot !== snapshot) stale();
     const row = reply.items?.find((item) => item.caseId === caseId);

@@ -84,7 +84,8 @@ async function mount() {
   const host = document.createElement('div');
   app.mount(host);
   await nextTick();
-  const reason = host.querySelector('textarea')!;
+  const reason = host.querySelector('textarea');
+  if (!reason) throw new Error('未显示原因输入框');
   reason.value = '合成转正说明';
   reason.dispatchEvent(new Event('input'));
   await nextTick();

@@ -43,14 +43,17 @@ function exempt(segment: string, occupy: boolean) {
       <AFormItem required :label="t('occupy')">
         <ARadioGroup
           :value="!d.exemptSegments?.includes(post.segmentNo ?? '')"
-          @change="exempt(post.segmentNo!, $event.target.value)"
+          @change="
+            post.segmentNo && exempt(post.segmentNo, $event.target.value)
+          "
         >
           <ARadio :value="true">{{ t('yes') }}</ARadio>
           <ARadio
             v-if="d.relation === 'LABOR' && post.segmentNo"
             :value="false"
-            >{{ t('no') }}</ARadio
           >
+            {{ t('no') }}
+          </ARadio>
         </ARadioGroup>
       </AFormItem>
     </div>

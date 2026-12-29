@@ -56,15 +56,15 @@ async function loadScopes() {
       scopesOnly: true,
     });
     if (valid()) applyScopes(reply);
-  } catch (e) {
-    if (valid()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (valid()) error.value = personnelMessage(error_);
   }
 }
 
 // 门店对象与授权目录同批核对。
 function applyScopes(reply: {
-  scopes?: Parameters<typeof directory>[0];
   scopeObjects?: Record<string, string>;
+  scopes?: Parameters<typeof directory>[0];
 }) {
   const items = reply.scopes?.map((scope) => ({
     ...scope,
@@ -122,8 +122,8 @@ async function loadPosts() {
   try {
     await options(valid);
     if (valid()) restoreSelection();
-  } catch (e) {
-    if (valid()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (valid()) error.value = personnelMessage(error_);
   } finally {
     if (valid()) busy.value = false;
   }
@@ -148,13 +148,12 @@ const positions = computed(() =>
     (p) => !department.value || p.department === department.value,
   ),
 );
-const storeLabel = computed(() =>
-  d.value.kind === 'SECONDMENT'
-    ? 'supportStore'
-    : d.value.kind === 'PART_TIME'
-      ? 'partStore'
-      : 'store',
-);
+// 目标门店的业务名称由当前类型决定。
+const storeLabel = computed(() => {
+  if (d.value.kind === 'SECONDMENT') return 'supportStore';
+  if (d.value.kind === 'PART_TIME') return 'partStore';
+  return 'store';
+});
 const labels: Partial<Record<Draft['kind'], string>> = {
   GRADE: 'promotionPost',
   SECONDMENT: 'supportPost',
@@ -199,15 +198,19 @@ onBeforeUnmount(() => {
         @change="changeCompany"
       />
     </AFormItem>
-    <AFormItem required :label="t('department')">
-      <a-select
-        v-model:value="department"
-        :options="departments"
-        :disabled="!d.store"
-        @change="d.post = undefined"
-      />
-    </AFormItem>
   </template>
+  <AFormItem
+    v-if="transfer || d.kind === 'PART_TIME'"
+    required
+    :label="t('department')"
+  >
+    <a-select
+      v-model:value="department"
+      :options="departments"
+      :disabled="!d.store"
+      @change="d.post = undefined"
+    />
+  </AFormItem>
   <!-- 晋升和类型变更沿用当前门店。 -->
   <AFormItem
     v-if="!changing && d.kind !== 'GRADE'"
@@ -252,8 +255,8 @@ onBeforeUnmount(() => {
     />
   </AFormItem>
   <AAlert v-if="error" type="error" :message="error" show-icon>
-    <template #action
-      ><a-button @click="loadScopes">{{ t('retry') }}</a-button></template
-    >
+    <template #action>
+      <a-button @click="loadScopes">{{ t('retry') }}</a-button>
+    </template>
   </AAlert>
 </template>

@@ -1,7 +1,8 @@
-// 图44工作台按当前待办领取对照，不从经办页面复制工资。
-import type { PersonnelGroups, PersonnelResult } from '#/api';
 import type { Comparison } from '../personnel/approval/comparison';
 import type { Ticket } from '../personnel/approval/desk';
+
+// 图44工作台按当前待办领取对照，不从经办页面复制工资。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import { target } from '../personnel/approval/desk';
 import { amount } from '../personnel/approval/registry';
@@ -14,7 +15,7 @@ type Label = (key: string) => string;
 
 // 有独立授权的调薪审批要求前后两边同时回读。
 export async function review(
-  row: Ticket | (ReturnType<typeof target> & { revisionId: string }),
+  row: ({ revisionId: string } & ReturnType<typeof target>) | Ticket,
   read: Read,
   readPay: ReadPay,
 ) {
