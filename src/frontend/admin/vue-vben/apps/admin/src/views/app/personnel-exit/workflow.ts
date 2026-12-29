@@ -27,9 +27,39 @@ export function conflict(): never {
   throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
 }
 
+type ApprovalMethods = Pick<Methods, 'preview' | 'submit'>;
+
+// 仅原单、原动作均相符才能解除结果核对。
+async function approvalResult(
+  preview: Methods['preview'],
+  { caseId, action }: Command,
+  requestId: string,
+) {
+  const value = await preview({ caseId, action, requestId, resultOnly: true });
+  const done = value.caseId === caseId && value.resultAction === action;
+  return done ? { done: true as const, value } : { done: false as const };
+}
+
+// 送审、撤回可只读核对。其他离职专属动作仍按接口约定使用原号原文。
+function approvalWriter(api: ApprovalMethods) {
+  let original: Command;
+  const other = sendOnce<Command, Receipt>(api.submit);
+  const submit = personnelCommand<Command, Receipt>(
+    (input) => {
+      original = input;
+      return api.submit(input);
+    },
+    (requestId) => approvalResult(api.preview, original, requestId),
+  );
+  return (input: Command) =>
+    ['SUBMIT', 'WITHDRAW'].includes(input.action ?? '')
+      ? submit(input)
+      : other(input);
+}
+
 // 预览失败不是写入超时，允许再次核对。
-export function approvalFlow(api: Pick<Methods, 'preview' | 'submit'>) {
-  const write = sendOnce<Command, Receipt>(api.submit);
+export function approvalFlow(api: ApprovalMethods) {
+  const write = approvalWriter(api);
   let replay: (() => Promise<Receipt>) | undefined;
   // 只用本次预览给出的凭据。
   async function approve(input: Command) {

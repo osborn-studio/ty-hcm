@@ -1,7 +1,7 @@
 // 图46保存草稿与图47确认送审。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { draftWorkflow, voidOnce } from './workflow';
+import { approvalFlow, draftWorkflow, voidOnce } from './workflow';
 
 // 使用实际的请求号和回查状态机，只固定生成的标识。
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -12,12 +12,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
 });
-
-// 请求号由公共方法注入，此处检查重试时的请求边界。
-vi.mock('../personnel-entry/session', () => ({
-  sendOnce: (write: (x: object) => unknown) => (x: object) =>
-    write({ ...x, requestId: '同一次' }),
-}));
 
 // 只使用合成员工及回执。
 const input = {
@@ -102,17 +96,54 @@ it('没有有效预览时不写入，保留已存稿', async () => {
   expect(flow.current()).toMatchObject(row);
 });
 
-// 结果未知只查原命令，不再次预览。
+// 原单送审成功后的只读回执。
+const receipt = {
+  caseId: row.caseId,
+  resultAction: 'SUBMIT',
+  state: 'PENDING',
+};
+
+// 结果未知只读回执，不重新签发凭据或发送确认。
 it('提交超时重查原回执，已保存的内容不重办', async () => {
   const api = calls();
   api.submit.mockRejectedValueOnce({ code: 503 });
   const flow = draftWorkflow(api);
   await flow.save(input);
   await expect(flow.submit()).rejects.toMatchObject({ code: 503 });
-  await flow.lookup();
-  expect(api.preview).toHaveBeenCalledTimes(1);
+  api.preview.mockResolvedValueOnce(receipt);
+  expect(await flow.lookup()).toEqual(receipt);
+  expect(api.preview.mock.calls).toEqual([
+    [expectedPreview],
+    [resultQuery('SUBMIT')],
+  ]);
   expect(api.issue).toHaveBeenCalledTimes(1);
-  expect(api.submit.mock.calls[0]).toEqual(api.submit.mock.calls[1]);
+  expect(api.submit).toHaveBeenCalledTimes(1);
+  expect(api.submit.mock.calls[0]?.[0].requestId).toBe('同一次');
+});
+
+// 只查询原单原动作，不能携带预览凭据、代次或修订内容。
+function resultQuery(action: string) {
+  return { caseId: row.caseId, action, resultOnly: true, requestId: '同一次' };
+}
+
+// 不将错单或错动作的回执判作本次成功。
+it('撤回超时，回执动作和单据均吻合才能结束核对', async () => {
+  const api = calls();
+  api.submit.mockRejectedValueOnce({ code: 503 });
+  const flow = approvalFlow(api);
+  await expect(
+    flow.approve({ ...expectedPreview, action: 'WITHDRAW' }),
+  ).rejects.toMatchObject({ code: 503 });
+  const reply = { caseId: row.caseId, resultAction: 'WITHDRAW' };
+  api.preview
+    .mockResolvedValueOnce({ ...reply, caseId: '999' })
+    .mockResolvedValueOnce({ ...reply, resultAction: 'SUBMIT' })
+    .mockResolvedValueOnce(reply);
+  await expect(flow.lookup()).rejects.toMatchObject({ code: 503 });
+  await expect(flow.lookup()).rejects.toMatchObject({ code: 503 });
+  expect(await flow.lookup()).toEqual(reply);
+  expect(api.submit).toHaveBeenCalledTimes(1);
+  expect(api.preview).toHaveBeenLastCalledWith(resultQuery('WITHDRAW'));
 });
 
 // 首次创建不含原单定位，查不到明确回执就继续只读。
