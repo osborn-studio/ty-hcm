@@ -20,7 +20,7 @@ function signature(rows: FieldColumn[], mode: string) {
   return JSON.stringify({ rows, mode });
 }
 
-// 每次保存均沿用预览请求号，冲突后作废旧凭证并保留草稿。
+// 同次保存重试沿用请求号，冲突后作废旧凭证并保留草稿。
 export class FieldSession {
   private readonly api: FieldsApi; // 已验收的资料权限接口
   private previewSignature = ''; // 本次预览对应的草稿指纹
@@ -31,7 +31,7 @@ export class FieldSession {
   mode = 'INHERIT'; // 沿用或独立设置
   previewData?: FieldPreview; // 差异、影响范围和保存凭证
   reason = ''; // 修改原因，失败时保留
-  requestKey = ''; // 同一次预览保存的请求号
+  requestKey = ''; // 草稿对应的保存请求号
   saveMessage = ''; // 只保留统一人事入口的本地化提示
   source?: FieldPreview; // 最近一次读取的服务端设置
 
@@ -69,9 +69,6 @@ export class FieldSession {
       companyVersion: this.source?.companyVersion,
       storeVersion: this.source?.storeVersion,
       updateMask: independent ? 'data,mode' : 'mode',
-      requestKey: this.requestKey,
-      reason: this.reason.trim(),
-      proof: undefined,
     };
   }
 
@@ -138,7 +135,13 @@ export class FieldSession {
     const ticket = ++this.sequence;
     this.busy = true;
     try {
-      const change = { ...this.payload(scope), proof: this.proof };
+      // 只有正式保存携带请求号、原因和预览凭证。
+      const change = {
+        ...this.payload(scope),
+        requestKey: this.requestKey,
+        reason: this.reason.trim(),
+        proof: this.proof,
+      };
       const result = await this.api.SaveFieldMatrix(change);
       if (ticket === this.sequence) this.accept(result);
     } catch (error) {

@@ -105,8 +105,10 @@ function hint(category: string, key: string) {
                   v-bind="sources[row.category]!"
                   :label="materialName(entryLabel(row.category), 1)"
                 />
+                <!-- 首次上传归单后重新生成该行上传表单，显示重拍或替换。 -->
                 <PersonnelUpload
                   v-if="!summary && send && row.editable"
+                  :key="row.present ? 'replace' : 'upload'"
                   :label="
                     row.present
                       ? entryLabel(row.required ? 'retake' : 'replace')

@@ -43,9 +43,14 @@ func (q ProfileWorkQuery) openingUses(tx *ent.Tx, subject string, jobs []*ent.Hc
 		if r.SecretID == nil || *r.SecretID <= 0 || r.Edition <= 0 {
 			return nil, roles.ErrConflict
 		}
-		plan := ProfileAdoption{Tenant: q.Tenant, Person: q.Person, Secret: *r.SecretID, Field: r.FieldCode, At: q.At}
+		plan := ProfileAdoption{Tenant: q.Tenant, Person: q.Person, Secret: *r.SecretID, Field: r.FieldCode}
 		// 每家公司只关联自己的工作，不能复用其他账套的用途。
 		for _, job := range jobs {
+			// 业务日决定资料版本，实际创建工作的时刻决定用途起点，不能早于资料启用。
+			plan.At = job.CreatedAt
+			if r.ActiveFrom.After(plan.At) {
+				plan.At = r.ActiveFrom
+			}
 			use := ProfileUse{Book: job.OriginBookID, Company: job.EmployerKey, Work: job.ID, Until: job.ValidUntil}
 			bulk = append(bulk, plan.profileUse(tx, r.ID, use).SetSubjectKey(subject))
 		}

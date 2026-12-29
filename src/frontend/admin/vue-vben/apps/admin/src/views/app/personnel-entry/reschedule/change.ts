@@ -32,6 +32,7 @@ export function phase(value: string | undefined, change: boolean) {
     APPLIED: change ? 'effective' : 'APPLIED',
     BLOCKED: change ? 'blockedChange' : 'BLOCKED',
     READY: change ? 'pendingChange' : 'ready',
+    PENDING: change ? 'approving' : 'unknown',
     APPROVING: 'approving',
     SUBMITTED: 'approving',
     RETURNED: 'returned',

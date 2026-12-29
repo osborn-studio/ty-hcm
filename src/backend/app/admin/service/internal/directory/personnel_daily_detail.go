@@ -3,6 +3,7 @@ package directory
 
 import (
 	"encoding/json"
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -10,28 +11,20 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// detailFields 待入职不能借同人在职工作的查看资格。
-func (r *dailyRead) detailFields(item *api.DailyRosterLine, w per.DailyWork) error {
-	if w.Kind == "ENTRY" {
-		return nil
-	}
-	k := dailyIdentity(w)
-	a, j := r.rows[k], r.jobs[w.Segment]
-	v, ok := r.versions.Resolve(a.Company, a.Org)
-	if !ok || j == nil {
-		return roles.ErrForbidden
-	}
-	// 证件号仅在当前业务日、在职工作和完整字段授权下读取。
-	if a.Request.State == "ACTIVE" && r.span.From == r.basis.Today && a.detailReadable(w.Root, v.Matrix, "identity.number") {
-		if err := r.detailNumber(item, j); err != nil {
+// currentDetails 在职工作已核权，单项用途未登记或被拒时不返回该项，也不标示缺件。
+func (d pageDetail) currentDetails() error {
+	// 不借用其他工作的资料，密文损坏、查阅留痕失败等错误仍须回滚。
+	for _, read := range []func() error{d.currentIdentity, d.currentBank, d.currentPhone} {
+		if err := read(); err != nil && !errors.Is(err, roles.ErrForbidden) {
 			return err
 		}
 	}
-	// 已离职或历史查询不能回退到现用卡。
-	if a.Request.State != "ACTIVE" || r.span.From != r.basis.Today {
-		return nil
-	}
-	return r.detailBank(item, j, a.bankFields(w.Root, v.Matrix))
+	return nil
+}
+
+// currentBank 按本工作获权的卡片字段查阅工资卡。
+func (d pageDetail) currentBank() error {
+	return d.detailBank(d.item, d.job, d.row.bankFields(d.row.Work.Root, d.matrix))
 }
 
 // detailBank 只有获准的卡字段才读取同一工作的整卡。

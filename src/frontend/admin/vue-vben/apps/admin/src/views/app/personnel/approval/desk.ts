@@ -138,7 +138,8 @@ export function commands(tab: Tab, row: Ticket, ready: boolean) {
     mine: ['WITHDRAW'],
     pending: ['RETURN', 'APPROVE'],
     handled:
-      row.executionVersion && registration(row)?.key === 'MERGE'
+      row.executionVersion &&
+      ['MERGE', 'SPLIT'].includes(registration(row)?.key ?? '')
         ? ['DISPATCH']
         : [],
     blocked: [] as string[], // 受阻面板独立处理

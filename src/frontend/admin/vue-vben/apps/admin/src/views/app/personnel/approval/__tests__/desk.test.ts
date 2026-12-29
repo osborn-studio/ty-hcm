@@ -244,3 +244,13 @@ it('确认合并必须预览原件和执行版本', async () => {
     requestId: 'request',
   });
 });
+
+// 拆回沿用同样的独立资格和执行版本要求。
+it('撤销误合并只有本人已办的获权原单可确认生效', () => {
+  const row = { ...approvedPair, kind: 'SPLIT' };
+  expect(commands('handled', row, false)).toEqual(['DISPATCH']);
+  expect(commands('handled', { ...row, actions: [] }, false)).toEqual([]);
+  expect(
+    commands('handled', { ...row, executionVersion: undefined }, false),
+  ).toEqual([]);
+});

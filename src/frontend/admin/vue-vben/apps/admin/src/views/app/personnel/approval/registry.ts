@@ -29,6 +29,14 @@ const blockedPanel: Registration = {
   ),
 };
 
+// 四种申请共用离职详情和原单路由，按具体事项独立查询。
+const exitMatters = [
+  { key: 'RESCHEDULE_EXIT', title: '改离职日期' },
+  { key: 'CANCEL_EXIT', title: '取消离职' },
+  { key: 'RESTORE_EXIT', title: '离职日期延后' },
+  { key: 'REVOKE_EXIT', title: '撤销离职' },
+];
+
 // 普通单据保持原有登记方式。
 export const panels: Registration[] = [
   {
@@ -56,16 +64,13 @@ export const panels: Registration[] = [
     title: '员工离职',
     route: 'PersonnelExit',
     panel: comparePanel,
-    kinds: [
-      'EXIT_DATE',
-      'EXIT_CANCEL',
-      'EXIT_CORRECT',
-      'EXIT_REPLACE',
-      'RESTORE_EXIT',
-      'CANCEL_EXIT',
-      'RESCHEDULE_EXIT',
-    ],
+    kinds: ['EXIT_DATE', 'EXIT_CANCEL', 'EXIT_CORRECT', 'EXIT_REPLACE'],
   },
+  ...exitMatters.map((entry) => ({
+    ...entry,
+    route: 'PersonnelExit',
+    panel: comparePanel,
+  })),
   {
     key: 'ENTRY_DATE',
     title: '改入职日期',
@@ -105,17 +110,49 @@ export const panels: Registration[] = [
     key: 'MERGE',
     title: '合并档案',
     panel: comparePanel,
-    kinds: ['RESOLUTION', 'SPLIT'],
+    kinds: ['RESOLUTION'],
+  },
+  { key: 'SPLIT', title: '撤销误合并', panel: comparePanel },
+  {
+    key: 'END_SUPPORT',
+    title: '支援提前结束',
+    panel: comparePanel,
+    route: 'PersonnelMove',
   },
 ];
 
+// 同属员工离职时优先取本次申请类型，旧版工作台只返回中文事项。
+function exitMatter(row: Ticket) {
+  const match = (kind?: string) =>
+    exitMatters.find((item) => item.key === kind)?.key;
+  if (row.kind && row.kind !== 'EXIT' && !match(row.kind)) return;
+  // 受阻时 CORRECT_EXIT 是处置分类，撤销和只补历史的延后都可能返回它。
+  if (!row.kind || row.documentKind === 'CORRECT_EXIT')
+    return exitMatters.find((item) => item.title === row.title)?.key;
+  return match(row.documentKind) ?? match(row.kind);
+}
+
+// 合拆使用相同路由，支援提前结束仍回到异动列表。
+export function specificMatter(row: Ticket) {
+  if (row.kind === 'RESOLUTION' && row.documentKind === 'SPLIT') return 'SPLIT';
+  if (row.kind === 'RESOLUTION' && row.documentKind === 'MERGE') return 'MERGE';
+  if (row.kind === 'MOVE' && row.documentKind === 'END_SUPPORT')
+    return 'END_SUPPORT';
+  if (row.kind === 'MOVE' && row.title === '员工异动') return 'MOVE';
+  if (row.kind === 'SPLIT' || row.kind === 'END_SUPPORT') return row.kind;
+  if (!row.kind && row.title === '撤销误合并') return 'SPLIT';
+  if (!row.kind && row.title === '支援提前结束') return 'END_SUPPORT';
+  return exitMatter(row);
+}
+
 // 新契约优先使用稳定类型，旧单据沿用工作台事项。
 export function registration(row: Ticket) {
+  const kind = specificMatter(row) ?? row.kind;
   return (
     panels.find((item) => item.action && row.actions?.includes(item.action)) ??
     panels.find((item) =>
-      row.kind
-        ? item.key === row.kind || item.kinds?.includes(row.kind)
+      kind
+        ? item.key === kind || item.kinds?.includes(kind)
         : item.title === row.title,
     )
   );

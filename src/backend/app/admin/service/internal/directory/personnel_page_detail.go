@@ -40,9 +40,6 @@ func (r *dailyRead) loadSelected(item *api.DailyRosterLine, w per.DailyWork, opt
 	if err := r.showCompanies(item, options, snapshot); err != nil {
 		return err
 	}
-	if err := r.detailFields(item, w); err != nil {
-		return err
-	}
 	return r.expandDetail(item, w)
 }
 
@@ -100,7 +97,7 @@ func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) err
 	}
 	a := r.rows[dailyIdentity(w)]
 	v, ok := r.versions.Resolve(a.Company, a.Org)
-	if !ok {
+	if !ok || r.jobs[w.Segment] == nil {
 		return roles.ErrForbidden
 	}
 	// 与当次名册共用查询业务日。

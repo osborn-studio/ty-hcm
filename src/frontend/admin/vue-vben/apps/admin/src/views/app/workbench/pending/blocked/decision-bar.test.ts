@@ -144,7 +144,7 @@ it('终止核对原因和依据，明确失败时保留草稿', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('personnel.busy'));
   expect(host.querySelector('textarea')?.value).toBe('岗位撤销');
   expect(api.ChangePersonnelApproval.mock.calls[0]?.[0].reason).toBe(
-    '岗位撤销\n核实记录',
+    '岗位撤销｜核实记录',
   );
   app.unmount();
 });
