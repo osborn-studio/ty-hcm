@@ -24,6 +24,8 @@ const perHTTPPrefix = "/admin/v1/enterprise-personnel/"
 
 // perHTTPActions 以真实注册路径映射生成常量中的 RPC 方法名，拒绝请求自由文本。
 var perHTTPActions = map[string]string{
+	// 审批详情仅登记固定动作。
+	"/admin/v1/enterprise-personnel/approvals/compare": path.Base(admin.OperationPersonnelPageCompareReadPersonnelPageCompare),
 	// 首次发单只记录固定方法名，草稿和登记内容不进入日志。
 	"/admin/v1/enterprise-personnel/drafts/issue": path.Base(admin.OperationPersonnelIssueIssuePersonnelEntry),
 	// 专号纠错仅记录固定动作，证件、账号和依据不进入日志。

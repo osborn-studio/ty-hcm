@@ -5270,6 +5270,144 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 当前待办的变动对照。
+export interface PersonnelPageCompare {
+  ReadPersonnelPageCompare(
+    request: hcmservicev1_PersonnelCompareQuery,
+  ): Promise<hcmservicev1_PersonnelCompareReply>;
+}
+
+export function createPersonnelPageCompareClient(
+  transport: ClientTransport,
+): PersonnelPageCompare {
+  return {
+    ReadPersonnelPageCompare(request) {
+      const path = `/admin/v1/enterprise-personnel/approvals/compare`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageCompare',
+        method: 'ReadPersonnelPageCompare',
+      }) as Promise<hcmservicev1_PersonnelCompareReply>;
+    },
+  };
+}
+// 工作台选中的当前待办，编号和版本均为十进制文本。
+export type hcmservicev1_PersonnelCompareQuery = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 接收时只有前四项，终审另外按资料权限返回详情。
+export type hcmservicev1_PersonnelCompareReply = {
+  comparison?: hcmservicev1_PersonnelComparison;
+  date?: string;
+  name?: string;
+  position?: string;
+  staffNo?: string;
+};
+
+// 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
+export type hcmservicev1_PersonnelComparison = {
+  after: { [key: string]: string } | undefined;
+  before: { [key: string]: string } | undefined;
+  cardCheck?: string;
+  checks: { [key: string]: string } | undefined;
+  explanation?: string;
+  handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
+  kind: string | undefined;
+  lockCheck?: string;
+  numberCheck?: string;
+  originalCaseId?: string;
+  pair?: hcmservicev1_RecordPairInventory;
+  payComparison?: boolean;
+  posts: hcmservicev1_PersonnelComparePost[] | undefined;
+  reason?: string;
+  records: hcmservicev1_PersonnelCompareHistory[] | undefined;
+  restore?: boolean;
+  selected?: string;
+};
+
+// 末日均含当天，无自然止日的岗位省略对应项。
+export type hcmservicev1_PersonnelComparePost = {
+  available?: number;
+  capacity?: number;
+  change?: string;
+  first?: string;
+  held?: number;
+  kind: string | undefined;
+  last?: string;
+  originalLast?: string;
+  position?: string;
+  proposedLast?: string;
+  segmentNo?: string;
+  shortage?: number;
+  store?: string;
+  used?: number;
+};
+
+// 仅展示流程事件的白名单字段。
+export type hcmservicev1_PersonnelCompareHistory = {
+  action: string | undefined;
+  actor: string | undefined;
+  at: string | undefined;
+  opinion?: string;
+};
+
+// 系统核查与自填交接分别列示。
+export type hcmservicev1_PersonnelCompareHandover = {
+  kind: string | undefined;
+  note?: string;
+  owner: string | undefined;
+  state: string | undefined;
+  title?: string;
+};
+
+// 只列当次核对所需引用，不包含可还原的证件或账号。
+export type hcmservicev1_RecordPairInventory = {
+  basis: string | undefined;
+  companies: hcmservicev1_RecordPairCompany[] | undefined;
+  fromArchive: hcmservicev1_RecordPairArchive | undefined;
+  fromNumber: string | undefined;
+  fromUse: string | undefined;
+  items: hcmservicev1_RecordPairItem[] | undefined;
+  kind: string | undefined;
+  toArchive: hcmservicev1_RecordPairArchive | undefined;
+  toNumber: string | undefined;
+  toUse: string | undefined;
+};
+
+// 拆回时每项只能归回已批准的原档。
+export type hcmservicev1_RecordPairItem = {
+  category: string | undefined;
+  recipient: string | undefined;
+  reference: string | undefined;
+};
+
+// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+export type hcmservicev1_RecordPairCompany = {
+  company: string | undefined;
+  staffNumber: string | undefined;
+};
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+export type hcmservicev1_RecordPairArchive = {
+  activeBindings: string[] | undefined;
+  endingBindings: string[] | undefined;
+  jobs: hcmservicev1_RecordPairJob[] | undefined;
+  name: string | undefined;
+};
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+export type hcmservicev1_RecordPairJob = {
+  active: boolean | undefined;
+  company: string | undefined;
+  staffNumber: string | undefined;
+  stores: string[] | undefined;
+  validFrom: string | undefined;
+  validUntil: string | undefined;
+};
+
 // 在职共用资料的独立管理端入口。
 export interface PersonnelProfile {
   ReadProfileBasis(
@@ -5744,51 +5882,6 @@ export type hcmservicev1_RecordPairRequest = {
 export type hcmservicev1_RecordPairTarget = {
   caseId: string | undefined;
   revisionId: string | undefined;
-};
-
-// 只列当次核对所需引用，不包含可还原的证件或账号。
-export type hcmservicev1_RecordPairInventory = {
-  basis: string | undefined;
-  companies: hcmservicev1_RecordPairCompany[] | undefined;
-  fromArchive: hcmservicev1_RecordPairArchive | undefined;
-  fromNumber: string | undefined;
-  fromUse: string | undefined;
-  items: hcmservicev1_RecordPairItem[] | undefined;
-  kind: string | undefined;
-  toArchive: hcmservicev1_RecordPairArchive | undefined;
-  toNumber: string | undefined;
-  toUse: string | undefined;
-};
-
-// 拆回时每项只能归回已批准的原档。
-export type hcmservicev1_RecordPairItem = {
-  category: string | undefined;
-  recipient: string | undefined;
-  reference: string | undefined;
-};
-
-// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
-export type hcmservicev1_RecordPairCompany = {
-  company: string | undefined;
-  staffNumber: string | undefined;
-};
-
-// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
-export type hcmservicev1_RecordPairArchive = {
-  activeBindings: string[] | undefined;
-  endingBindings: string[] | undefined;
-  jobs: hcmservicev1_RecordPairJob[] | undefined;
-  name: string | undefined;
-};
-
-// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
-export type hcmservicev1_RecordPairJob = {
-  active: boolean | undefined;
-  company: string | undefined;
-  staffNumber: string | undefined;
-  stores: string[] | undefined;
-  validFrom: string | undefined;
-  validUntil: string | undefined;
 };
 
 // 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
@@ -6542,6 +6635,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPageCompare?: PersonnelPageCompare;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
@@ -6643,6 +6737,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPageCompare(): PersonnelPageCompare {
+    return this._personnelPageCompare ??= createPersonnelPageCompareClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

@@ -1,0 +1,83 @@
+// 审批处理页按当前步骤返回资料，金额另走调薪查阅。
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel_records.proto";
+
+// 只读审批详情，不签发动作凭据。
+service PersonnelPageCompare {
+  rpc ReadPersonnelPageCompare(PersonnelCompareQuery) returns (PersonnelCompareReply);
+}
+
+// 工作台选中的当前待办，编号和版本均为十进制文本。
+message PersonnelCompareQuery {
+  string case_id = 1; // 单据号
+  string revision_no = 2; // 修订序号
+  string expected_version = 3; // 修订版本
+}
+
+// 接收时只有前四项，终审另外按资料权限返回详情。
+message PersonnelCompareReply {
+  optional string name = 1; // 员工姓名
+  optional string staff_no = 2; // 本次工号
+  optional string date = 3; // 业务日期
+  optional string position = 4; // 岗位名称
+  optional PersonnelComparison comparison = 5; // 仅终审可见的对照
+}
+
+// 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
+message PersonnelComparison {
+  string kind = 1; // 异动类型、关联动作或合拆类型
+  map<string,string> before = 2; // 原安排，按授权裁剪
+  map<string,string> after = 3; // 拟用安排
+  repeated PersonnelComparePost posts = 4; // 逐岗编制及起止
+  repeated PersonnelCompareHistory records = 5; // 本单审批记录
+  repeated PersonnelCompareHandover handovers = 6; // 离职交接
+  optional string reason = 7; // 本次申请原因
+  optional string explanation = 8; // 离职说明
+  optional string original_case_id = 9; // 原单编号
+  optional RecordPairInventory pair = 10; // 双份档案及归属影响
+  optional string number_check = 11; // 调入工号沿用或预留结果
+  optional string lock_check = 12; // 异动锁期复查结果
+  optional string card_check = 13; // 仅核查状态
+  optional bool pay_comparison = 14; // 可另取调薪对照
+  optional bool restore = 15; // 本次是否拟恢复
+  optional string selected = 16; // 合拆选用的归属
+  map<string,string> checks = 17; // 已核实的分项结论
+}
+
+// 末日均含当天，无自然止日的岗位省略对应项。
+message PersonnelComparePost {
+  string kind = 1; // 主岗、兼岗或支援
+  optional string store = 2; // 门店
+  optional string position = 3; // 岗位
+  optional string first = 4; // 交集首日
+  optional string last = 5; // 交集末日
+  optional string original_last = 6; // 原末日
+  optional string proposed_last = 7; // 拟末日
+  optional string change = 8; // 编制增减、沿用或免占
+  optional int32 shortage = 9; // 尚缺名额，已预占为零
+  optional int32 capacity = 10; // 核准上限
+  optional int32 used = 11; // 当日实占
+  optional int32 held = 12; // 当日审批预留
+  optional int32 available = 13; // 当日可用
+  optional string segment_no = 14; // 段号
+}
+
+// 仅展示流程事件的白名单字段。
+message PersonnelCompareHistory {
+  string action = 1; // 已发生的办理动作
+  string at = 2; // 时间
+  string actor = 3; // 办理人
+  optional string opinion = 4; // 获权意见
+}
+
+// 系统核查与自填交接分别列示。
+message PersonnelCompareHandover {
+  string kind = 1; // 事项类别
+  string state = 2; // 核实进度
+  string owner = 3; // 负责人
+  optional string title = 4; // 事项
+  optional string note = 5; // 说明
+}

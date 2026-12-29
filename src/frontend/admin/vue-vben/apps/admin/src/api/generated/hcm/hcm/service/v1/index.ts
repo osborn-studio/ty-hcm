@@ -2834,6 +2834,194 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
+export type RecordPairRequest = {
+  fromNumber: string | undefined;
+  kind: string | undefined;
+  mergeRevisionId: string | undefined;
+  objectId: string | undefined;
+  reason: string | undefined;
+  requestId: string | undefined;
+  toNumber: string | undefined;
+};
+
+// 按当前原单和修订取逐项核对清单。
+export type RecordPairTarget = {
+  caseId: string | undefined;
+  revisionId: string | undefined;
+};
+
+// 只列当次核对所需引用，不包含可还原的证件或账号。
+export type RecordPairInventory = {
+  basis: string | undefined;
+  companies: RecordPairCompany[] | undefined;
+  fromArchive: RecordPairArchive | undefined;
+  fromNumber: string | undefined;
+  fromUse: string | undefined;
+  items: RecordPairItem[] | undefined;
+  kind: string | undefined;
+  toArchive: RecordPairArchive | undefined;
+  toNumber: string | undefined;
+  toUse: string | undefined;
+};
+
+// 拆回时每项只能归回已批准的原档。
+export type RecordPairItem = {
+  category: string | undefined;
+  recipient: string | undefined;
+  reference: string | undefined;
+};
+
+// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
+export type RecordPairCompany = {
+  company: string | undefined;
+  staffNumber: string | undefined;
+};
+
+// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
+export type RecordPairArchive = {
+  activeBindings: string[] | undefined;
+  endingBindings: string[] | undefined;
+  jobs: RecordPairJob[] | undefined;
+  name: string | undefined;
+};
+
+// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
+export type RecordPairJob = {
+  active: boolean | undefined;
+  company: string | undefined;
+  staffNumber: string | undefined;
+  stores: string[] | undefined;
+  validFrom: string | undefined;
+  validUntil: string | undefined;
+};
+
+// 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
+export type RecordSideProof = {
+  changeProof: boolean | undefined;
+  changed: boolean | undefined;
+  correct: boolean | undefined;
+  history: boolean | undefined;
+  linkProof: boolean | undefined;
+  register: boolean | undefined;
+  verified: boolean | undefined;
+};
+
+// 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
+export type RecordIdentityView = {
+  fromIdentity: string | undefined;
+  fromReceipt: string | undefined;
+  toIdentity: string | undefined;
+  toReceipt: string | undefined;
+};
+
+// 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
+export type RecordPairReview = {
+  action: PersonnelApprovalAction | undefined;
+  basis: string | undefined;
+  documentKind: string | undefined;
+  from: RecordSideProof | undefined;
+  // 仅实际存在合法可用原号时逐份确认已展示的回执。
+  fromReceipt: string | undefined;
+  items: RecordPairItem[] | undefined;
+  selected: string | undefined;
+  temporaryNumber: string | undefined;
+  to: RecordSideProof | undefined;
+  toReceipt: string | undefined;
+};
+
+// 从两份已建档人员开始，办理端不得指定审批人、来源政策或批准结果。
+export interface PersonnelRecords {
+}
+
+export function createPersonnelRecordsClient(
+  transport: ClientTransport,
+): PersonnelRecords {
+  return {
+  };
+}
+// 工作台选中的当前待办，编号和版本均为十进制文本。
+export type PersonnelCompareQuery = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 接收时只有前四项，终审另外按资料权限返回详情。
+export type PersonnelCompareReply = {
+  comparison?: PersonnelComparison;
+  date?: string;
+  name?: string;
+  position?: string;
+  staffNo?: string;
+};
+
+// 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
+export type PersonnelComparison = {
+  after: { [key: string]: string } | undefined;
+  before: { [key: string]: string } | undefined;
+  cardCheck?: string;
+  checks: { [key: string]: string } | undefined;
+  explanation?: string;
+  handovers: PersonnelCompareHandover[] | undefined;
+  kind: string | undefined;
+  lockCheck?: string;
+  numberCheck?: string;
+  originalCaseId?: string;
+  pair?: RecordPairInventory;
+  payComparison?: boolean;
+  posts: PersonnelComparePost[] | undefined;
+  reason?: string;
+  records: PersonnelCompareHistory[] | undefined;
+  restore?: boolean;
+  selected?: string;
+};
+
+// 末日均含当天，无自然止日的岗位省略对应项。
+export type PersonnelComparePost = {
+  available?: number;
+  capacity?: number;
+  change?: string;
+  first?: string;
+  held?: number;
+  kind: string | undefined;
+  last?: string;
+  originalLast?: string;
+  position?: string;
+  proposedLast?: string;
+  segmentNo?: string;
+  shortage?: number;
+  store?: string;
+  used?: number;
+};
+
+// 仅展示流程事件的白名单字段。
+export type PersonnelCompareHistory = {
+  action: string | undefined;
+  actor: string | undefined;
+  at: string | undefined;
+  opinion?: string;
+};
+
+// 系统核查与自填交接分别列示。
+export type PersonnelCompareHandover = {
+  kind: string | undefined;
+  note?: string;
+  owner: string | undefined;
+  state: string | undefined;
+  title?: string;
+};
+
+// 只读审批详情，不签发动作凭据。
+export interface PersonnelPageCompare {
+}
+
+export function createPersonnelPageCompareClient(
+  transport: ClientTransport,
+): PersonnelPageCompare {
+  return {
+  };
+}
 // 预取只指定当前人员和字段，企业账套从会话取得。
 export type ProfileBasisRequest = {
   field: string | undefined;
@@ -3104,112 +3292,6 @@ export interface PersonnelProfile {
 export function createPersonnelProfileClient(
   transport: ClientTransport,
 ): PersonnelProfile {
-  return {
-  };
-}
-// 合并时指定转出、保留档案，撤销时按原方向反向指定并提供合并修订号。
-export type RecordPairRequest = {
-  fromNumber: string | undefined;
-  kind: string | undefined;
-  mergeRevisionId: string | undefined;
-  objectId: string | undefined;
-  reason: string | undefined;
-  requestId: string | undefined;
-  toNumber: string | undefined;
-};
-
-// 按当前原单和修订取逐项核对清单。
-export type RecordPairTarget = {
-  caseId: string | undefined;
-  revisionId: string | undefined;
-};
-
-// 只列当次核对所需引用，不包含可还原的证件或账号。
-export type RecordPairInventory = {
-  basis: string | undefined;
-  companies: RecordPairCompany[] | undefined;
-  fromArchive: RecordPairArchive | undefined;
-  fromNumber: string | undefined;
-  fromUse: string | undefined;
-  items: RecordPairItem[] | undefined;
-  kind: string | undefined;
-  toArchive: RecordPairArchive | undefined;
-  toNumber: string | undefined;
-  toUse: string | undefined;
-};
-
-// 拆回时每项只能归回已批准的原档。
-export type RecordPairItem = {
-  category: string | undefined;
-  recipient: string | undefined;
-  reference: string | undefined;
-};
-
-// 工作主号始终保留，以下为合并后每家公司优先使用的工号。
-export type RecordPairCompany = {
-  company: string | undefined;
-  staffNumber: string | undefined;
-};
-
-// 两方分别展示已授权的姓名和全部原工作，只以绑定记录指示本次账号去向。
-export type RecordPairArchive = {
-  activeBindings: string[] | undefined;
-  endingBindings: string[] | undefined;
-  jobs: RecordPairJob[] | undefined;
-  name: string | undefined;
-};
-
-// 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
-export type RecordPairJob = {
-  active: boolean | undefined;
-  company: string | undefined;
-  staffNumber: string | undefined;
-  stores: string[] | undefined;
-  validFrom: string | undefined;
-  validUntil: string | undefined;
-};
-
-// 核对结论只记类别，不能以文字说明代替核对标记或原件核看。
-export type RecordSideProof = {
-  changeProof: boolean | undefined;
-  changed: boolean | undefined;
-  correct: boolean | undefined;
-  history: boolean | undefined;
-  linkProof: boolean | undefined;
-  register: boolean | undefined;
-  verified: boolean | undefined;
-};
-
-// 按已核准权限单独交付原号码和单次展示回执，不进通常审批和工作台回执。
-export type RecordIdentityView = {
-  fromIdentity: string | undefined;
-  fromReceipt: string | undefined;
-  toIdentity: string | undefined;
-  toReceipt: string | undefined;
-};
-
-// 经办与审批人分别核对，临时出示的证件号仅供本次当面比对。
-export type RecordPairReview = {
-  action: PersonnelApprovalAction | undefined;
-  basis: string | undefined;
-  documentKind: string | undefined;
-  from: RecordSideProof | undefined;
-  // 仅实际存在合法可用原号时逐份确认已展示的回执。
-  fromReceipt: string | undefined;
-  items: RecordPairItem[] | undefined;
-  selected: string | undefined;
-  temporaryNumber: string | undefined;
-  to: RecordSideProof | undefined;
-  toReceipt: string | undefined;
-};
-
-// 从两份已建档人员开始，办理端不得指定审批人、来源政策或批准结果。
-export interface PersonnelRecords {
-}
-
-export function createPersonnelRecordsClient(
-  transport: ClientTransport,
-): PersonnelRecords {
   return {
   };
 }
@@ -3624,6 +3706,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPageCompare?: PersonnelPageCompare;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelRelation?: PersonnelRelation;
@@ -3672,6 +3755,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPageCompare(): PersonnelPageCompare {
+    return this._personnelPageCompare ??= createPersonnelPageCompareClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

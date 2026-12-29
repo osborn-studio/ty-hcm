@@ -2061,6 +2061,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/compare:
+        post:
+            tags:
+                - PersonnelPageCompare
+            operationId: PersonnelPageCompare_ReadPersonnelPageCompare
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelCompareQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelCompareReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/desk:
         post:
             tags:
@@ -8366,6 +8390,143 @@ components:
                 until:
                     type: string
             description: 单一核准来源覆盖的操作和目录对象，失效时刻不含端点。
+        PersonnelCompareHandover:
+            type: object
+            properties:
+                kind:
+                    type: string
+                state:
+                    type: string
+                owner:
+                    type: string
+                title:
+                    type: string
+                note:
+                    type: string
+            description: 系统核查与自填交接分别列示。
+        PersonnelCompareHistory:
+            type: object
+            properties:
+                action:
+                    type: string
+                at:
+                    type: string
+                actor:
+                    type: string
+                opinion:
+                    type: string
+            description: 仅展示流程事件的白名单字段。
+        PersonnelComparePost:
+            type: object
+            properties:
+                kind:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                first:
+                    type: string
+                last:
+                    type: string
+                originalLast:
+                    type: string
+                proposedLast:
+                    type: string
+                change:
+                    type: string
+                shortage:
+                    type: integer
+                    format: int32
+                capacity:
+                    type: integer
+                    format: int32
+                used:
+                    type: integer
+                    format: int32
+                held:
+                    type: integer
+                    format: int32
+                available:
+                    type: integer
+                    format: int32
+                segmentNo:
+                    type: string
+            description: 末日均含当天，无自然止日的岗位省略对应项。
+        PersonnelCompareQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionNo:
+                    type: string
+                expectedVersion:
+                    type: string
+            description: 工作台选中的当前待办，编号和版本均为十进制文本。
+        PersonnelCompareReply:
+            type: object
+            properties:
+                name:
+                    type: string
+                staffNo:
+                    type: string
+                date:
+                    type: string
+                position:
+                    type: string
+                comparison:
+                    $ref: '#/components/schemas/PersonnelComparison'
+            description: 接收时只有前四项，终审另外按资料权限返回详情。
+        PersonnelComparison:
+            type: object
+            properties:
+                kind:
+                    type: string
+                before:
+                    type: object
+                    additionalProperties:
+                        type: string
+                after:
+                    type: object
+                    additionalProperties:
+                        type: string
+                posts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelComparePost'
+                records:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelCompareHistory'
+                handovers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelCompareHandover'
+                reason:
+                    type: string
+                explanation:
+                    type: string
+                originalCaseId:
+                    type: string
+                pair:
+                    $ref: '#/components/schemas/RecordPairInventory'
+                numberCheck:
+                    type: string
+                lockCheck:
+                    type: string
+                cardCheck:
+                    type: string
+                payComparison:
+                    type: boolean
+                restore:
+                    type: boolean
+                selected:
+                    type: string
+                checks:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
             properties:
@@ -11031,6 +11192,8 @@ tags:
       description: 直接登记工作异动，禁止按旧批准来源建单。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
+    - name: PersonnelPageCompare
+      description: 当前待办的变动对照。
     - name: PersonnelProfile
       description: 在职共用资料的独立管理端入口。
     - name: PersonnelRecords

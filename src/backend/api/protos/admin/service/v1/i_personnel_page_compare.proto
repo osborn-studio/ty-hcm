@@ -1,0 +1,14 @@
+// 审批处理页只读入口。
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_page_compare.proto";
+
+// 当前待办的变动对照。
+service PersonnelPageCompare {
+  rpc ReadPersonnelPageCompare(hcm.service.v1.PersonnelCompareQuery) returns (hcm.service.v1.PersonnelCompareReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/compare" body: "*" };
+  }
+}

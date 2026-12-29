@@ -18,6 +18,7 @@ import (
 // actions66 独立固定已合入的增量服务、动作及唯一路径。
 func actions66() map[string]map[string]string {
 	out := baseActions66()
+	out["PersonnelPageCompare"] = map[string]string{"approvals/compare": "ReadPersonnelPageCompare"}
 	maps.Copy(out, addedActions66())
 	maps.Copy(out, map[string]map[string]string{
 		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},
@@ -103,10 +104,11 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
-	"PersonnelMove":       {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
-	"PersonnelAssignment": {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
-	"PersonnelRelation":   {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
-	"PersonnelExit":       {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
+	"PersonnelPageCompare": {admin.File_admin_service_v1_i_personnel_page_compare_proto, perRoutesPrefix},
+	"PersonnelMove":        {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
+	"PersonnelAssignment":  {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
+	"PersonnelRelation":    {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
+	"PersonnelExit":        {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
 
 	"PersonnelReschedule": {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
 	"PersonnelProfile":    {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
@@ -199,7 +201,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 94 || len(perRoutesIndex(extra)) != 94 {
+	if len(extra) != 95 || len(perRoutesIndex(extra)) != 95 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra
