@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
@@ -64,6 +65,10 @@ func pageReferences(rows []*PageRead, tenant int64) ([]int64, error) {
 		if d.TenantID != tenant || d.Kind != "ENTRY" || json.Unmarshal(d.Form, &p.form) != nil {
 			return nil, roles.ErrConflict
 		}
+		if d.Stage == "DRAFT" {
+			p.loadDraftRef()
+		}
+		// 只按授权获取该单的姓名和安排。
 		if id := p.form.Fields["name"].Ref; p.Name && id > 0 {
 			ids = append(ids, id)
 		}
@@ -135,10 +140,46 @@ func (p *PageRead) readArrangement(r SecretRepo, row *ent.HcmPerSecret) error {
 	if err != nil {
 		return err
 	}
+	if p.Doc.Stage == "DRAFT" {
+		return p.draftValues(raw)
+	}
 	v, err := decodeOffer(raw)
 	if err != nil {
 		return err
 	}
 	p.Position, p.Relation = v.Arrangement.Position, v.Arrangement.Relation
+	return nil
+}
+
+// loadDraftRef 待发起稿姓名和用工安排共用一个临时密文。
+func (p *PageRead) loadDraftRef() {
+	var ref struct {
+		Content int64 `json:"pageContent,string"` // 唯一有效临时引用
+	}
+	if json.Unmarshal(p.Doc.Form, &ref) == nil {
+		p.form.Offer = ref.Content
+		p.Offer = p.Offer || p.Name
+	}
+}
+
+// draftValues 只解码可列示的草稿字段，不解析工资或登录名。
+func (p *PageRead) draftValues(raw []byte) error {
+	var v struct {
+		Name  string // 草稿员工姓名
+		Terms struct {
+			Store      string // 已选门店
+			Company    string // 已选公司
+			Position   string // 暂存岗位
+			Employment string // 暂存用工类型
+		} // 未发出的安排
+	}
+	if json.Unmarshal(raw, &v) != nil || v.Terms.Store != fmt.Sprint(p.Doc.OrgID) || v.Terms.Company != p.Doc.CompanyKey {
+		return roles.ErrConflict
+	}
+	// 仅本次允许显示的姓名参与完整匹配。
+	if p.Name {
+		p.Employee = v.Name
+	}
+	p.Position, p.Relation = v.Terms.Position, v.Terms.Employment
 	return nil
 }

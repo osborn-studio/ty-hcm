@@ -175,6 +175,8 @@ type PersonnelPageRow struct {
 	Generation        string                 `protobuf:"bytes,24,opt,name=generation,proto3" json:"generation,omitempty"`                                                // 待办代次
 	ExecutionVersion  string                 `protobuf:"bytes,25,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"`            // 执行版本
 	DocketVersion     string                 `protobuf:"bytes,26,opt,name=docket_version,json=docketVersion,proto3" json:"docket_version,omitempty"`                     // 登记版本
+	RevisionId        string                 `protobuf:"bytes,27,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                              // 实际修订编号
+	DraftTarget       *PersonnelDraftRequest `protobuf:"bytes,28,opt,name=draft_target,json=draftTarget,proto3" json:"draft_target,omitempty"`                           // 待发起原经办人的继续填写与删除定位
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -391,6 +393,20 @@ func (x *PersonnelPageRow) GetDocketVersion() string {
 	return ""
 }
 
+func (x *PersonnelPageRow) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *PersonnelPageRow) GetDraftTarget() *PersonnelDraftRequest {
+	if x != nil {
+		return x.DraftTarget
+	}
+	return nil
+}
+
 // 件数为十进制文本。
 type PersonnelPageReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -480,7 +496,7 @@ var File_hcm_service_v1_personnel_pages_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\n" +
-	"$hcm/service/v1/personnel_pages.proto\x12\x0ehcm.service.v1\"\xa4\x02\n" +
+	"$hcm/service/v1/personnel_pages.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xa4\x02\n" +
 	"\x12PersonnelPageQuery\x12\x10\n" +
 	"\x03tab\x18\x01 \x01(\tR\x03tab\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\x05R\x04page\x12\x1b\n" +
@@ -494,7 +510,7 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\tmove_type\x18\t \x01(\tR\bmoveType\x12\x12\n" +
 	"\x04from\x18\n" +
 	" \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\v \x01(\tR\x02to\"\xd3\b\n" +
+	"\x02to\x18\v \x01(\tR\x02to\"\xbe\t\n" +
 	"\x10PersonnelPageRow\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
@@ -528,7 +544,10 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"generation\x18\x18 \x01(\tR\n" +
 	"generation\x12+\n" +
 	"\x11execution_version\x18\x19 \x01(\tR\x10executionVersion\x12%\n" +
-	"\x0edocket_version\x18\x1a \x01(\tR\rdocketVersionB\x10\n" +
+	"\x0edocket_version\x18\x1a \x01(\tR\rdocketVersion\x12\x1f\n" +
+	"\vrevision_id\x18\x1b \x01(\tR\n" +
+	"revisionId\x12H\n" +
+	"\fdraft_target\x18\x1c \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\vdraftTargetB\x10\n" +
 	"\x0e_employee_nameB\v\n" +
 	"\t_staff_noB\r\n" +
 	"\v_store_nameB\x10\n" +
@@ -574,25 +593,27 @@ func file_hcm_service_v1_personnel_pages_proto_rawDescGZIP() []byte {
 
 var file_hcm_service_v1_personnel_pages_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_hcm_service_v1_personnel_pages_proto_goTypes = []any{
-	(*PersonnelPageQuery)(nil), // 0: hcm.service.v1.PersonnelPageQuery
-	(*PersonnelPageRow)(nil),   // 1: hcm.service.v1.PersonnelPageRow
-	(*PersonnelPageReply)(nil), // 2: hcm.service.v1.PersonnelPageReply
-	nil,                        // 3: hcm.service.v1.PersonnelPageReply.CountsEntry
+	(*PersonnelPageQuery)(nil),    // 0: hcm.service.v1.PersonnelPageQuery
+	(*PersonnelPageRow)(nil),      // 1: hcm.service.v1.PersonnelPageRow
+	(*PersonnelPageReply)(nil),    // 2: hcm.service.v1.PersonnelPageReply
+	nil,                           // 3: hcm.service.v1.PersonnelPageReply.CountsEntry
+	(*PersonnelDraftRequest)(nil), // 4: hcm.service.v1.PersonnelDraftRequest
 }
 var file_hcm_service_v1_personnel_pages_proto_depIdxs = []int32{
-	1, // 0: hcm.service.v1.PersonnelPageReply.items:type_name -> hcm.service.v1.PersonnelPageRow
-	3, // 1: hcm.service.v1.PersonnelPageReply.counts:type_name -> hcm.service.v1.PersonnelPageReply.CountsEntry
-	0, // 2: hcm.service.v1.PersonnelPages.ListPersonnelEntries:input_type -> hcm.service.v1.PersonnelPageQuery
-	0, // 3: hcm.service.v1.PersonnelPages.ListPersonnelMoves:input_type -> hcm.service.v1.PersonnelPageQuery
-	0, // 4: hcm.service.v1.PersonnelPages.ListPersonnelExits:input_type -> hcm.service.v1.PersonnelPageQuery
-	2, // 5: hcm.service.v1.PersonnelPages.ListPersonnelEntries:output_type -> hcm.service.v1.PersonnelPageReply
-	2, // 6: hcm.service.v1.PersonnelPages.ListPersonnelMoves:output_type -> hcm.service.v1.PersonnelPageReply
-	2, // 7: hcm.service.v1.PersonnelPages.ListPersonnelExits:output_type -> hcm.service.v1.PersonnelPageReply
-	5, // [5:8] is the sub-list for method output_type
-	2, // [2:5] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 0: hcm.service.v1.PersonnelPageRow.draft_target:type_name -> hcm.service.v1.PersonnelDraftRequest
+	1, // 1: hcm.service.v1.PersonnelPageReply.items:type_name -> hcm.service.v1.PersonnelPageRow
+	3, // 2: hcm.service.v1.PersonnelPageReply.counts:type_name -> hcm.service.v1.PersonnelPageReply.CountsEntry
+	0, // 3: hcm.service.v1.PersonnelPages.ListPersonnelEntries:input_type -> hcm.service.v1.PersonnelPageQuery
+	0, // 4: hcm.service.v1.PersonnelPages.ListPersonnelMoves:input_type -> hcm.service.v1.PersonnelPageQuery
+	0, // 5: hcm.service.v1.PersonnelPages.ListPersonnelExits:input_type -> hcm.service.v1.PersonnelPageQuery
+	2, // 6: hcm.service.v1.PersonnelPages.ListPersonnelEntries:output_type -> hcm.service.v1.PersonnelPageReply
+	2, // 7: hcm.service.v1.PersonnelPages.ListPersonnelMoves:output_type -> hcm.service.v1.PersonnelPageReply
+	2, // 8: hcm.service.v1.PersonnelPages.ListPersonnelExits:output_type -> hcm.service.v1.PersonnelPageReply
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_pages_proto_init() }
@@ -600,6 +621,7 @@ func file_hcm_service_v1_personnel_pages_proto_init() {
 	if File_hcm_service_v1_personnel_pages_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_proto_init()
 	file_hcm_service_v1_personnel_pages_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

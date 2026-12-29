@@ -517,7 +517,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
 | <a id="msg-personnelpagequery"></a>`PersonnelPageQuery` | `page int32`、`pageSize int32`、`tab`、`snapshot`、`keyword`、`storeId`、`from`、`to`、`companyKey`、`waiting`、`moveType` |
 | <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32` |
-| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`generation`、`executionVersion`、`docketId`、`docketVersion`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`。按授权和单据类型追加 `employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName` |
+| <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionId`、`revisionNo`、`version`、`generation`、`executionVersion`、`docketId`、`docketVersion`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`。按授权和单据类型追加 `employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`draftTarget PersonnelDraftRequest` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`matter`、`storeId`、`from`、`to` |
 | <a id="msg-directoryitem"></a>`DirectoryItem` | `id uint32`、`name`、`code`、`type`、`status`、`description`、`parentId uint32`、`leaderId uint32`、`orgUnitId uint32`、`sortOrder uint32`、`headcount uint32`、`path`、`leaderName`、`orgUnitName`、`version`、`isLegalEntity boolean`、`registrationNumber`、`taxId`、`address`、`phone`、`email`、`username`、`realname`、`password`、`orgUnitIds uint32[]`、`positionIds uint32[]`、`roleIds uint32[]`、`permissionIds uint32[]`、`memberIds uint32[]`、`protected boolean`、`primaryPositionId uint32` |
 | <a id="msg-directorylist"></a>`DirectoryList` | `items DirectoryItem[]`、`total`、`rootCount` |
@@ -784,12 +784,14 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 ### 页面菜单（227752）
 
-`GET /admin/v1/routes` 仅在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回页面分组。无头、版本 1、版本 2 及重复头保留原约定。普通会话按当前账套有效资格显示工作台三页、员工关系（花名册、员工入职、员工异动、员工离职）及资料权限，员工详情由花名册内打开。本人有在办或可查状态的入职单时追加我的入职，专用会话仅返回该页。失效会话须重新登录（401）。菜单不授予办理权。
+`GET /admin/v1/routes` 仅在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回页面分组。无头、版本 1、版本 2 及重复头保留原约定。普通会话按当前账套有效资格显示工作台三页、员工关系（花名册、员工入职、员工异动、员工离职）及角色管理下的资料权限，员工详情由花名册内打开。本人有在办或可查状态的入职单时追加我的入职，专用会话仅返回该页。失效会话须重新登录（401）。菜单不授予办理权。
 
 ### 三类单据列表（227752）
 
 POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
 
 `tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 PER_CONFLICT“名单已更新，请回到第一页”时清空旧快照重查。400 PER_INVALID 请检查筛选和页码，401 请重新登录，403 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
+
+待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
 
 工作台沿用 POST `/admin/v1/enterprise-personnel/approvals/desk`，`tab` 取 pending、mine、handled 或 blocked。可用完整姓名或工号 `keyword`、中文事项 `matter`、门店编号 `storeId`、提交日期 `from` 与 `to` 过滤。已办理按处理日期查询。提交、处理和受阻时间使用 RFC3339，卡住时长按 `blockedSince` 计算。新字段只随当前授权和业务阶段返回。翻页沿用名单版本及上述错误提示。

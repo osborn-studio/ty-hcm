@@ -39,7 +39,7 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 	}
 	rows := make([]*pageTicket, 0, len(all))
 	for _, t := range all {
-		if t.owners == nil || t.owners.docket.Kind != kind || !t.matchesDocket(t.owners.docket) {
+		if t.Value.State == "VOID" || t.owners == nil || t.owners.docket.Kind != kind || !t.matchesDocket(t.owners.docket) {
 			continue
 		}
 		p := t.pageScope(w)
@@ -81,17 +81,20 @@ func (x *workSession) storeApprovals(kind string, stores []int64) ([]*approvalTi
 	}
 	// 使用登记的门店与另一门店索引，不读取无关账套。
 	a := x.Actor
-	var ids []int64
-	err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(a.TenantID)), d.BookID(a.BookID), d.Kind(kind),
-		d.Or(d.OrgIDIn(stores...), d.OtherOrgIDIn(stores...))).Select(d.FieldCaseID).Scan(x.ctx, &ids)
-	if err != nil || len(ids) == 0 {
+	docs, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(a.TenantID)), d.BookID(a.BookID), d.Kind(kind),
+		d.Or(d.OrgIDIn(stores...), d.OtherOrgIDIn(stores...))).Select(d.FieldCaseID, d.FieldKind, d.FieldStage, d.FieldWriterRef).All(x.ctx)
+	if err != nil || len(docs) == 0 {
 		return nil, err
 	}
-	return x.pageCases(ids)
+	return x.pageCases(docs)
 }
 
 // pageCases 使用工作流既有批量还原，跳过不属于人事的对象。
-func (x *workSession) pageCases(ids []int64) ([]*approvalTicket, error) {
+func (x *workSession) pageCases(docs []*ent.HcmPerDocket) ([]*approvalTicket, error) {
+	var ids []int64
+	for _, doc := range docs {
+		ids = append(ids, doc.CaseID)
+	}
 	rows, err := x.Tx.HcmCase.Query().Where(c.TenantID(int64(x.Actor.TenantID)), c.BookID(x.Actor.BookID), c.BusinessCode("PER"), c.IDIn(ids...)).All(x.ctx)
 	if err != nil {
 		return nil, err
@@ -100,7 +103,7 @@ func (x *workSession) pageCases(ids []int64) ([]*approvalTicket, error) {
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
-	return x.approvalRows(ids, byID)
+	return x.pageRevisions(docs, byID)
 }
 
 // pageScope 只以同一侧的完整授权判断该侧，实际办理仍需要原动作的全部门店。

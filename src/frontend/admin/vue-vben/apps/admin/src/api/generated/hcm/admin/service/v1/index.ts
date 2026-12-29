@@ -5387,6 +5387,7 @@ export type hcmservicev1_PersonnelPageRow = {
   content?: string;
   docketId: string | undefined;
   docketVersion: string | undefined;
+  draftTarget: hcmservicev1_PersonnelDraftRequest | undefined;
   effectiveOn: string | undefined;
   employeeName?: string;
   executionVersion: string | undefined;
@@ -5401,6 +5402,7 @@ export type hcmservicev1_PersonnelPageRow = {
   positionName?: string;
   progress: string | undefined;
   relationName?: string;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
   situation: string | undefined;
   staffNo?: string;

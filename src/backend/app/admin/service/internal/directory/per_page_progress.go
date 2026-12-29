@@ -18,7 +18,7 @@ import (
 func (p *pageTicket) initRow() {
 	i, d, t := p.item, p.doc, p.t
 	p.row = &api.PersonnelPageRow{CaseId: fmt.Sprint(d.CaseID), DocketId: fmt.Sprint(d.ID), DocketVersion: fmt.Sprint(d.Version),
-		RevisionNo: fmt.Sprint(i.Revision), Version: fmt.Sprint(i.Version), Generation: fmt.Sprint(i.Generation), ExecutionVersion: fmt.Sprint(i.ExecutionVersion)}
+		RevisionId: fmt.Sprint(t.row.ID), RevisionNo: fmt.Sprint(i.Revision), Version: fmt.Sprint(i.Version), Generation: fmt.Sprint(i.Generation), ExecutionVersion: fmt.Sprint(i.ExecutionVersion)}
 	p.facts = per.DeskCase{Tenant: d.TenantID, Business: "PER", Kind: d.Kind, Subject: t.partyRoot(d.SubjectKey), Stage: p.pageStage(), ByHR: d.FillMode == "PROXY", Unknown: i.Execution == "CHECKING"}
 	p.access = deskAccess(t, i)
 	// 现经办身份被回收后仍允许具备接手权的人查找。
@@ -27,7 +27,14 @@ func (p *pageTicket) initRow() {
 	if m != nil && m.BindingID == d.OwnerBindingID {
 		p.row.Owner = proto.String(m.Name)
 	}
-	// 根据本次实时复验后的候选池标记审批状态。
+	p.poolFacts()
+	p.draftLocation()
+	p.pageDates()
+}
+
+// poolFacts 根据本次实时复验后的候选池标记审批状态。
+func (p *pageTicket) poolFacts() {
+	t := p.t
 	if t.pool != nil && t.pool.task != nil {
 		p.facts.Pool.Checked = true
 		if t.pool.live {
@@ -37,7 +44,6 @@ func (p *pageTicket) initRow() {
 			p.facts.Pool.New = 1
 		}
 	}
-	p.pageDates()
 }
 
 // pageStage 审批以后按指令结果区分批准、待办、受阻和已执行。

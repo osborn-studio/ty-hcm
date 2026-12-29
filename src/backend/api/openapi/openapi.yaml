@@ -9435,6 +9435,10 @@ components:
                     type: string
                 docketVersion:
                     type: string
+                revisionId:
+                    type: string
+                draftTarget:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
             description: 只返回有权的字段，按单据类型选列。
         PersonnelPayrollQuery:
             type: object

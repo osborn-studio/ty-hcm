@@ -2873,6 +2873,7 @@ export type PersonnelPageRow = {
   content?: string;
   docketId: string | undefined;
   docketVersion: string | undefined;
+  draftTarget: PersonnelDraftRequest | undefined;
   effectiveOn: string | undefined;
   employeeName?: string;
   executionVersion: string | undefined;
@@ -2887,6 +2888,7 @@ export type PersonnelPageRow = {
   positionName?: string;
   progress: string | undefined;
   relationName?: string;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
   situation: string | undefined;
   staffNo?: string;
