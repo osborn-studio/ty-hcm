@@ -84,7 +84,9 @@ func docketPageStage(stage string) string {
 
 // pageDates 离职最后工作日不等于指令次日的生效日期。
 func (p *pageTicket) pageDates() {
-	if p.doc.EffectiveOn != nil {
+	if p.t.entryPlanDay != "" {
+		p.row.EffectiveOn = p.t.entryPlanDay
+	} else if p.doc.EffectiveOn != nil {
 		p.row.EffectiveOn = p.doc.EffectiveOn.Format(time.DateOnly)
 	} else if p.doc.Kind == "ENTRY" {
 		// 尚未登记生效日的入职单沿用当前获权修订的计划日期，与跨账套冲突提示一致。
@@ -286,11 +288,11 @@ func (p *pageTicket) inspectButtons(e *entryExecution) {
 	if e.entryOperator("DISPATCH") {
 		a.Allowed = append(a.Allowed, "MISMATCH")
 		if !p.facts.ByHR || p.facts.Response == "CONFIRMED" || p.facts.Response == "WITNESSED" {
-			// 提前来的可查验并按实改期，只有按原日期办理需要等到计划日。
+			// 提前来的可查验并按实改期，按计划办理须等当前计划日。
 			if e.rescheduleArrivalPermit() {
 				a.Allowed = append(a.Allowed, "ACTUAL_DATE", "CHANGE_PLAN")
 			}
-			if !e.Now.Before(e.current.DueAt) {
+			if e.entryDue() {
 				a.Allowed = append(a.Allowed, "ARRIVED")
 			}
 		}

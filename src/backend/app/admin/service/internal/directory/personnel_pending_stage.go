@@ -53,7 +53,7 @@ func (x *pendingRecords) populate(r *DailyAssignment, v *ent.HcmPerDocket, rev *
 	// 由送审日开始计数，计划日期只用于展示。
 	r.Work = rosterEntry(r.Work, fields)
 	r.Work.Reentry = v.PersonID != nil
-	r.Work.Progress, r.Work.Entry = progress, day.Format(time.DateOnly)
+	r.Work.Progress, r.Work.Entry = progress, firstText(x.planDays[rev.ID], day.Format(time.DateOnly))
 	r.Work.From = rev.SubmittedAt.In(x.zone).Format(time.DateOnly)
 	fields["date"] = r.Work.Entry
 	return r.stage() && r.Work.Fields["name"] != ""
@@ -134,13 +134,13 @@ func rosterApproval(v *ent.HcmPerDocket, r *ent.HcmRevision, a *ent.HcmTask) str
 // rosterArrival 与 0063 的原入职步骤同步，改期只改变进度，不能提前生成正式任职。
 func rosterArrival(stage string) string {
 	switch stage {
-	case "ARRIVAL_PLAN", "ARRIVAL", "DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
+	case "ARRIVAL_PLAN", "ARRIVAL", "DATE_APPROVED", "DATE_RETURNED", "DATE_WITHDRAWN", "DATE_STOPPED":
 		return "PENDING_ARRIVAL"
 	case "ARRIVAL_LOCKED":
 		return "BLOCKED"
-	case "DATE_PENDING":
+	case "DATE_PENDING", "DATE_APPROVING":
 		return "RESCHEDULING"
-	case "DATE_FAILED":
+	case "DATE_FAILED", "DATE_BLOCKED":
 		return "RESCHEDULE_BLOCKED"
 	case "FAILED":
 		return "FAILED"
