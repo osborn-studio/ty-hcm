@@ -131,9 +131,8 @@ export async function filterHandled(page: Page, matter: string, kind: string) {
   expect(
     items.map((item: { documentKind: string }) => item.documentKind),
   ).toEqual([kind]);
-  await expect(
-    page.locator('tr[rowid]').filter({ hasText: matter }).first(),
-  ).toBeVisible();
+  const matches = page.locator('tr[rowid]').filter({ hasText: matter });
+  await expect(matches.first()).toBeVisible();
   await shot(page, `28-已办筛选-${matter}`);
 }
 
