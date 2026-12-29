@@ -119,7 +119,7 @@ const cancelTarget = computed(() => ({
   caseId: props.caseId,
   revisionNo: view.value?.revisionNo,
   version: view.value?.expectedVersion,
-  generation: view.value?.generation,
+  generation: view.value?.generation?.toString(),
 }));
 </script>
 <template>

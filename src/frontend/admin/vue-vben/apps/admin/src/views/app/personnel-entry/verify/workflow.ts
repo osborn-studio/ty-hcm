@@ -299,7 +299,12 @@ function retryReading(state: Slot, write: Write) {
 // 区分仅保存通过项和确认整批退回。
 function selectedRows(state: Slot, write: Write, back: boolean) {
   const { valid, selected, returns } = currentSummary(state);
-  if (!valid || !selected.length || state.saving.value || state.conflict.value)
+  if (
+    !valid ||
+    selected.length === 0 ||
+    state.saving.value ||
+    state.conflict.value
+  )
     return false;
   if (!back && returns === selected.length) return false;
   return processRows(state, write, selected, back);

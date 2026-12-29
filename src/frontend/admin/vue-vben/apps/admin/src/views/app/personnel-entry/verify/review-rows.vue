@@ -245,19 +245,20 @@ function owner(data: Decision, value: Decision['owner']) {
   >
     <p>{{ advice(override.item, override.data) }}</p>
     <dl class="bg-muted grid grid-cols-[8rem_1fr] gap-2 rounded-md p-3">
-      <template v-if="override.value"
-        ><dt>
+      <template v-if="override.value">
+        <dt>
           {{ label(view.mode === 'PROXY' ? 'proxyEntered' : 'entered') }}
         </dt>
-        <dd class="m-0 break-all">{{ override.value }}</dd></template
-      >
+        <dd class="m-0 break-all">{{ override.value }}</dd>
+      </template>
       <dt>{{ label('recognized') }}</dt>
       <dd class="m-0 break-all">{{ override.recognized || override.text }}</dd>
       <template
         v-if="override.key === 'identity.expiry' && view.arrangement?.date"
-        ><dt>{{ label('date') }}</dt>
-        <dd class="m-0">{{ view.arrangement.date }}</dd></template
       >
+        <dt>{{ label('date') }}</dt>
+        <dd class="m-0">{{ view.arrangement.date }}</dd>
+      </template>
     </dl>
     <div class="my-2">{{ label('reason') }}</div>
     <a-input
