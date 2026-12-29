@@ -55,7 +55,7 @@ it('原稿不变时复用定位，按保存回执预览后送审', async () => {
   expect(api.save).not.toHaveBeenCalled();
   expect(api.preview).toHaveBeenCalledWith(expectedPreview);
   expect(api.submit).toHaveBeenCalledWith({
-    ...api.preview.mock.calls[0]![0],
+    ...api.preview.mock.calls[0]?.[0],
     proof: '本次预览',
     requestId: '同一次',
   });
@@ -75,7 +75,7 @@ it('继续填写只提交原修订定位，内层带请求号', async () => {
   });
   expect(api.issue).not.toHaveBeenCalled();
   await flow.submit();
-  expect(api.preview.mock.calls[0]![0].expectedVersion).toBe(
+  expect(api.preview.mock.calls[0]?.[0].expectedVersion).toBe(
     '9007199254740994',
   );
 });

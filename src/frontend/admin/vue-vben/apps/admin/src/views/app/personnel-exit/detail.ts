@@ -1,7 +1,8 @@
-// 图45、46把服务端的在办编号、清除期限与草稿映射为办理内容。
-import type { PersonnelGroups, PersonnelResult } from '#/api';
 import type { Draft, Employee } from './issue';
 import type { RawRow, Row } from './list';
+
+// 图45、46把服务端的在办编号、清除期限与草稿映射为办理内容。
+import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import { copyDraft } from './draft';
 import { revisionTarget } from './issue';
@@ -13,10 +14,10 @@ type Body = Parameters<PersonnelGroups['exit']['IssuePersonnelExit']>[0];
 type Compare = PersonnelResult<
   PersonnelGroups['approval']['ReadPersonnelPageCompare']
 >;
-type Reply = Partial<Omit<Compare, 'draft' | 'employee'>> & {
-  employee?: Employee; // 原单获权工作
+type Reply = {
   draft?: { exit?: Body }; // 经办获权原稿
-};
+  employee?: Employee; // 原单获权工作
+} & Partial<Omit<Compare, 'draft' | 'employee'>>;
 export interface Editing {
   original: Draft; // 本次回读
   person: Employee; // 重新核验的工作
@@ -84,7 +85,8 @@ export async function latestDraft(
   reload: () => Promise<Row[]>,
   read: (query: Query) => Promise<Reply>,
 ) {
-  const fresh = (await reload()).find((item) => item.caseId === row.caseId);
+  const rows = await reload();
+  const fresh = rows.find((item) => item.caseId === row.caseId);
   if (!fresh?.actions?.includes('EDIT')) stale();
   const detail = await read(revisionTarget(fresh));
   return { row: fresh, ...resume(detail) };

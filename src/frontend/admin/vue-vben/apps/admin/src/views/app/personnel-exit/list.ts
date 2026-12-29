@@ -6,27 +6,27 @@ import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 type List = PersonnelGroups['exit']['ListPersonnelExits'];
 export type Filters = Parameters<List>[0];
 type BaseRow = Partial<NonNullable<PersonnelResult<List>['items']>[number]>;
-export type Link = Omit<BaseRow, 'linked'> & {
+export type Link = {
   active?: boolean; // 仍在办理
   execution?: string; // 执行进度
-  state?: string; // 审批状态
   kind?: string; // 关联业务
   lastDay?: string; // 拟截止日
-};
-export type RawRow = Omit<BaseRow, 'linked'> & {
-  linked?: Link[]; // 历次变动
-  businessDay?: string; // 公司日期
-  purgeOn?: string; // 预计清除
-  purgeHold?: string; // 暂缓原因
-  handledBy?: string; // 实际处置人
+  state?: string; // 审批状态
+} & Omit<BaseRow, 'linked'>;
+export type RawRow = {
   blockedReason?: string; // 已核阻碍
-};
-export type Row = Omit<RawRow, 'linked'> & {
-  history?: Link[]; // 原单和关联申请
-  today?: string; // 公司办理当天
-  linked?: Row; // 关联申请的办理定位
+  businessDay?: string; // 公司日期
+  handledBy?: string; // 实际处置人
+  linked?: Link[]; // 历次变动
+  purgeHold?: string; // 暂缓原因
+  purgeOn?: string; // 预计清除
+} & Omit<BaseRow, 'linked'>;
+export type Row = {
   changePending?: boolean; // 已发起改动未办完
-};
+  history?: Link[]; // 原单和关联申请
+  linked?: Row; // 关联申请的办理定位
+  today?: string; // 公司办理当天
+} & Omit<RawRow, 'linked'>;
 
 // 七种办理进度及全部。
 export function exitTabs(counts: Record<string, string> = {}) {
@@ -49,7 +49,7 @@ function conflict(row: Row, action: string) {
     row.situation === zh.overdue || row.actions?.includes('CONFIRM_EXIT');
   if (action === 'CONFIRM_EXIT') return row.changePending;
   if (
-    ['RESCHEDULE_EXIT', 'CANCEL_EXIT', 'EXIT_REPLACE', 'RESTORE_EXIT'].includes(
+    ['CANCEL_EXIT', 'EXIT_REPLACE', 'RESCHEDULE_EXIT', 'RESTORE_EXIT'].includes(
       action,
     )
   ) {
@@ -62,7 +62,7 @@ function conflict(row: Row, action: string) {
 export function actionsFor(row: Row) {
   const result = new Set<string>();
   for (const action of row.actions ?? []) {
-    if (row.progress === zh.checking && !['VIEW', 'QUERY'].includes(action))
+    if (row.progress === zh.checking && !['QUERY', 'VIEW'].includes(action))
       continue;
     if (
       conflict(row, action) ||
@@ -95,13 +95,18 @@ export const widths = {
 // 只取本页至少一行可见的列。
 export function fieldsFor(rows: Row[]) {
   return (Object.keys(widths) as (keyof typeof widths)[]).filter((field) =>
-    rows.some((row) =>
-      field === 'situation' &&
-      (row.purgeOn || row.purgeHold || row.blockedReason || row.history?.length)
-        ? true
-        : field === 'actions'
-          ? actionsFor(row).length > 0
-          : row[field] !== undefined,
-    ),
+    rows.some((row) => {
+      if (
+        field === 'situation' &&
+        (row.purgeOn ||
+          row.purgeHold ||
+          row.blockedReason ||
+          row.history?.length)
+      )
+        return true;
+      return field === 'actions'
+        ? actionsFor(row).length > 0
+        : row[field] !== undefined;
+    }),
   );
 }

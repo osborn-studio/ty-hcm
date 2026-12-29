@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// 图45按授权查询，保留页签、筛选及列表快照。
-import type { PaginationQuery } from '#/api';
 import type { Filters, Row } from './list';
 
+// 图45按授权查询，保留页签、筛选及列表快照。
+import type { PaginationQuery } from '#/api';
+
 import { computed, ref, shallowRef } from 'vue';
+
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -26,11 +28,11 @@ import { latestList } from '../personnel/roster-daily';
 import { entryFilters, pageRequest } from '../personnel-entry/list';
 import { directoryChoices } from '../personnel-entry/scopes';
 import { rowFor } from './detail';
-import Situation from './situation.vue';
 import { actionsFor, exitTabs } from './list';
 import { columns, schema, t } from './presentation';
+import Situation from './situation.vue';
 
-const emit = defineEmits<{ open: [action: string, row?: Row]; clear: [] }>(); // 本页授权操作
+const emit = defineEmits<{ clear: []; open: [action: string, row?: Row] }>(); // 本页授权操作
 const api = usePersonnel(clear); // 清场同步关闭办理
 const counts = shallowRef<Record<string, string>>({}); // 本次筛选统计
 const active = ref<string>(exitTabs()[0]!.key); // 当前页签
@@ -81,7 +83,7 @@ function render(
 ) {
   snapshot = reply.snapshot ?? '';
   counts.value = reply.counts ?? {};
-  const items = (reply.items ?? []).map(rowFor);
+  const items = (reply.items ?? []).map((x) => rowFor(x));
   pageRows = items;
   grid.setGridOptions({ columns: columns(items) });
   return { items, total: Number(reply.total ?? 0) };
@@ -153,19 +155,16 @@ defineExpose({ reload });
     </template>
     <Grid :table-title="t('title')">
       <template #toolbar-tools>
-        <a-button
-          v-if="canStart"
-          type="primary"
-          @click="emit('open', 'start')"
-          >{{ t('start') }}</a-button
-        >
+        <a-button v-if="canStart" type="primary" @click="emit('open', 'start')">
+          {{ t('start') }}
+        </a-button>
       </template>
-      <template #progress="{ row }"
-        ><PersonnelTag :value="row.progress"
-      /></template>
-      <template #exitReason="{ row }">{{
-        row.exitReason && personnelLabel('exitReason', row.exitReason)
-      }}</template>
+      <template #progress="{ row }">
+        <PersonnelTag :value="row.progress" />
+      </template>
+      <template #exitReason="{ row }">
+        {{ row.exitReason && personnelLabel('exitReason', row.exitReason) }}
+      </template>
       <template #situation="{ row }"><Situation :row="row" /></template>
       <!-- 操作按当前授权提供，禁止将未识别值作为文案。 -->
       <template #actions="{ row }">
@@ -176,8 +175,9 @@ defineExpose({ reload });
           type="link"
           :danger="action === 'DELETE'"
           @click="emit('open', action, row)"
-          >{{ t(action) }}</a-button
         >
+          {{ t(action) }}
+        </a-button>
       </template>
       <template #empty>
         <PersonnelState

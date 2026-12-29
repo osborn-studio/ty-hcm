@@ -18,7 +18,7 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
-import { PersonnelTag, PersonnelCompare } from '#/views/app/personnel/shared';
+import { PersonnelCompare, PersonnelTag } from '#/views/app/personnel/shared';
 
 import Assignments from './assignments.vue';
 import Checklist from './checklist.vue';
@@ -32,10 +32,10 @@ import { draftWorkflow } from './workflow';
 
 const props = defineProps<{
   initial?: string; // 花名册行键
-  row?: Row; // 获权原单
   original?: Draft; // 已存内容
   person?: Employee; // 同一工作
   reload: () => Promise<Row[]>; // 回读原单
+  row?: Row; // 获权原单
 }>();
 const emit = defineEmits<{
   close: [];
@@ -144,7 +144,8 @@ async function select(value?: Employee) {
 // 确认前读回最新输入。补办日期按公司锁期和最近变动核实。
 async function prepare(submit: boolean) {
   if (busy.value || checking.value || conflict.value) return;
-  if (!(await form.validate()).valid || !employee.value) return;
+  const checked = await form.validate();
+  if (!checked.valid || !employee.value) return;
   sync(await form.getValues());
   const problem = issueProblem(employee.value, data.value);
   if (problem) {
@@ -187,8 +188,8 @@ async function run(submit: boolean) {
     emit('refresh');
     if (submitting) emit('close');
     else notification.success({ message: t('saved') });
-  } catch (e) {
-    failed(e);
+  } catch (error_) {
+    failed(error_);
   } finally {
     busy.value = false;
     confirm.close();
@@ -246,8 +247,8 @@ async function latest() {
       props.reload,
       api.approval.ReadPersonnelPageCompare,
     );
-  } catch (e) {
-    error.value = personnelMessage(e);
+  } catch (error_) {
+    error.value = personnelMessage(error_);
   }
 }
 
@@ -261,11 +262,12 @@ async function close() {
 <template>
   <Page auto-content-height content-class="flex flex-col gap-3 overflow-auto">
     <section class="bg-card flex items-center gap-3 rounded-md p-3">
-      <a-button type="link" :disabled="busy || checking" @click="close"
-        >‹ {{ t('return') }}</a-button
-      >
-      <a-divider type="vertical" /><strong>{{ t('start') }}</strong
-      ><PersonnelTag value="DRAFT" />
+      <a-button type="link" :disabled="busy || checking" @click="close">
+        ‹ {{ t('return') }}
+      </a-button>
+      <a-divider type="vertical" />
+      <strong>{{ t('start') }}</strong>
+      <PersonnelTag value="DRAFT" />
     </section>
     <div :inert="checking || busy || conflict" class="flex flex-col gap-3">
       <a-card :title="t('info')">
@@ -282,7 +284,7 @@ async function close() {
         </Form>
       </a-card>
       <!-- 只展示当前工作获权字段和受影响的兼职支援。 -->
-      <a-card v-if="job.length" :title="t('current')">
+      <a-card v-if="job.length > 0" :title="t('current')">
         <dl class="grid gap-5 md:grid-cols-3">
           <div v-for="field in job" :key="field.key" class="flex gap-3">
             <dt class="w-24 text-right font-medium">{{ t(field.key) }}</dt>
@@ -311,27 +313,28 @@ async function close() {
           v-if="router.hasRoute('PersonnelMove')"
           type="link"
           @click="router.push({ name: 'PersonnelMove' })"
-          >{{ t('goMove') }}</a-button
         >
+          {{ t('goMove') }}
+        </a-button>
       </template>
     </section>
     <section v-if="fresh" class="bg-card p-4">
       <PersonnelCompare conflict :rows="comparison" />
-      <a-button class="mt-3" @click="emit('reopen', fresh)">{{
-        t('useLatest')
-      }}</a-button>
+      <a-button class="mt-3" @click="emit('reopen', fresh)">
+        {{ t('useLatest') }}
+      </a-button>
     </section>
     <a-space v-if="!conflict">
-      <a-button v-if="checking" :loading="busy" @click="run(false)">{{
-        t('QUERY')
-      }}</a-button>
+      <a-button v-if="checking" :loading="busy" @click="run(false)">
+        {{ t('QUERY') }}
+      </a-button>
       <template v-else>
-        <a-button :disabled="busy" @click="prepare(false)">{{
-          t('saveDraft')
-        }}</a-button>
-        <a-button type="primary" :loading="busy" @click="prepare(true)">{{
-          t('SUBMIT')
-        }}</a-button>
+        <a-button :disabled="busy" @click="prepare(false)">
+          {{ t('saveDraft') }}
+        </a-button>
+        <a-button type="primary" :loading="busy" @click="prepare(true)">
+          {{ t('SUBMIT') }}
+        </a-button>
         <span v-if="dirty" class="text-orange-600">{{ t('unsaved') }}</span>
       </template>
     </a-space>

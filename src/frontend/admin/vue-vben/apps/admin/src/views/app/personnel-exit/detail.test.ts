@@ -1,15 +1,15 @@
 // 图45关联申请、清除日期与图46原稿回读。
 import { expect, it, vi } from 'vitest';
 
-import { actionsFor } from './list';
 import {
+  latestDraft,
   prepareEmployee,
   responsibleChoices,
   resume,
-  rowFor,
   retention,
-  latestDraft,
+  rowFor,
 } from './detail';
+import { actionsFor } from './list';
 
 const row = {
   caseId: '004',

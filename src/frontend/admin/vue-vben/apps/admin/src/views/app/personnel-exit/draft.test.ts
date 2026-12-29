@@ -22,7 +22,9 @@ it('已完成保存后锁住原条目，不可删改', () => {
   expect(sameDraft(source, mine)).toBe(true);
   expect(protectedItem(source, 0)).toBe(true);
   expect(protectedItem(source, 1)).toBe(false);
-  mine.handovers[0]!.completed = false;
+  const copy = mine.handovers[0];
+  if (!copy) throw new Error('缺少原交接项');
+  copy.completed = false;
   expect(sameDraft(source, mine)).toBe(false);
   expect(source.handovers[0]?.completed).toBe(true);
 });

@@ -52,8 +52,8 @@ async function read() {
     });
     items.value = reply.items ?? [];
     notes.value = reply.notes ?? [];
-  } catch (e) {
-    error.value = personnelMessage(e);
+  } catch (error_) {
+    error.value = personnelMessage(error_);
   } finally {
     loading.value = false;
   }
@@ -80,7 +80,7 @@ onMounted(read);
     :message="error"
     @retry="read"
   >
-    <PersonnelHandover v-if="rows.length" :rows="rows">
+    <PersonnelHandover v-if="rows.length > 0" :rows="rows">
       <template #actions="{ index }">
         <a-tag v-if="items[index]?.superseded">{{ t('prior') }}</a-tag>
         <a-tag v-if="items[index]?.priorId">{{ t('correction') }}</a-tag>
@@ -90,8 +90,9 @@ onMounted(read);
           type="link"
           size="small"
           @click="open(index, action)"
-          >{{ t(action) }}</a-button
         >
+          {{ t(action) }}
+        </a-button>
       </template>
     </PersonnelHandover>
     <p v-else>{{ t('noResult') }}</p>

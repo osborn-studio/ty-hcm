@@ -25,7 +25,7 @@ const [Drawer, drawer] = useVbenDrawer({
 });
 const fields = computed(() =>
   fieldsFor([props.row]).filter(
-    (x) => !['progress', 'situation', 'actions'].includes(x),
+    (x) => !['actions', 'progress', 'situation'].includes(x),
   ),
 );
 const handover = computed(() => actionsFor(props.row).includes('FOLLOWUP'));

@@ -65,10 +65,10 @@ it('未完成只补记说明，办结使用同一条的版次', async () => {
   await sendFollowup(api, { ...open, action: 'NOTE' }, values);
   await sendFollowup(api, { ...open, action: 'CLOSE' }, values);
   expect(note).toHaveBeenCalledWith({
-    ...close.mock.calls[0]![0],
+    ...close.mock.calls[0]?.[0],
     noteKey: '同一次',
   });
-  expect(close.mock.calls[0]![0]).toMatchObject({
+  expect(close.mock.calls[0]?.[0]).toMatchObject({
     followupId: '002',
     expectedEdition: '3',
     proofRef: '合成说明',
@@ -95,7 +95,7 @@ it('改派只传获选成员，未授权或错误候选不发送', async () => {
   await expect(call('05')).rejects.toMatchObject({ code: 400 });
   await call('04');
   expect(reassign).toHaveBeenCalledTimes(1);
-  expect(reassign.mock.calls[0]![0]).toMatchObject({
+  expect(reassign.mock.calls[0]?.[0]).toMatchObject({
     ownerMemberId: '04',
     expectedVersion: item.version,
   });
@@ -128,10 +128,10 @@ it('核对与结果沿用事项版本，不对未知结果猜回执', async () =
   await expect(call('CLOSED')).rejects.toMatchObject({ code: 400 });
   await call('UNRESOLVED');
   expect(record).toHaveBeenCalledWith({
-    ...check.mock.calls[0]![0],
+    ...check.mock.calls[0]?.[0],
     result: 'UNRESOLVED',
   });
-  expect(record.mock.calls[0]![0]).toEqual({
+  expect(record.mock.calls[0]?.[0]).toEqual({
     caseId: '01',
     followupId: '002',
     expectedVersion: item.version,

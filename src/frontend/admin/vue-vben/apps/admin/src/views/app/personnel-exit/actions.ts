@@ -13,7 +13,7 @@ export interface Values {
 }
 export const dateActions = ['RESTORE_EXIT', 'RESCHEDULE_EXIT'];
 export const changes = [...dateActions, 'CANCEL_EXIT', 'REVOKE_EXIT'];
-const original = ['CONFIRM_EXIT', 'EXIT_REPLACE'];
+const original = new Set(['CONFIRM_EXIT', 'EXIT_REPLACE']);
 
 // 提交资格在服务端复核，日期规则在用户填写时即时说明。
 export function changeProblem(row: Row, action: string, values: Values) {
@@ -38,7 +38,7 @@ function ordinary(row: Row, action: string, values: Values): Command {
   if (action === 'WITHDRAW_CHANGE') {
     return actionPayload({ row: row.linked ?? {}, action: 'WITHDRAW' });
   }
-  if (['RECHECK_EXIT', 'SUBMIT', 'REVISE'].includes(action))
+  if (['RECHECK_EXIT', 'REVISE', 'SUBMIT'].includes(action))
     return identity(row, action);
   return actionPayload({
     row,
@@ -62,7 +62,7 @@ function identity(row: Row, action: string) {
 
 // 改期和更正共用日期结构，撤销和延后互斥。
 function amendment(action: string, values: Values): Command {
-  if (original.includes(action)) return { action };
+  if (original.has(action)) return { action };
   const reason = values.reason?.trim();
   if (action === 'CANCEL_EXIT') return { action, reason };
   const revoke = action === 'REVOKE_EXIT';
@@ -82,7 +82,7 @@ export function actionBody(row: Row, action: string, values: Values): Command {
   const problem = changeProblem(row, action, values);
   if (problem || !caseId || !revisionNo || !expectedVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
-  if (!changes.includes(action) && !original.includes(action))
+  if (!changes.includes(action) && !original.has(action))
     return ordinary(row, action, values);
   if (!row.executionVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
