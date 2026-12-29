@@ -191,8 +191,10 @@ function labelKey(group: PersonnelLabelGroup, value: string) {
 
 // 未知值只记录字段分类，禁止写入接口原文。
 export function personnelLabel(group: PersonnelLabelGroup, value: string) {
+  // 入职办理记录已有中文动作，作为普通文本保留后台原文。
+  if (group === 'action' && /\p{Script=Han}/u.test(value)) return value;
   const key = labelKey(group, value);
-  if (key) return $t('personnel.' + key);
+  if (key) return $t(`personnel.${key}`);
   console.warn('[人事] 名称未设置', group);
   return $t('personnel.unset');
 }
@@ -208,6 +210,7 @@ export function personnelTone(group: PersonnelLabelGroup, value: string) {
   )
     return 'orange';
   if (/_(?:ARRIVAL|MOVE|SUPPORT|PROMOTE)$/.test(key)) return 'purple';
+  // 已办成和正式在职统一使用绿色。
   if (
     /_(?:APPLIED|ENTERED|COMPLETED|REGULAR|CLOSED)$/.test(key) ||
     key === 'move_PROBATION'

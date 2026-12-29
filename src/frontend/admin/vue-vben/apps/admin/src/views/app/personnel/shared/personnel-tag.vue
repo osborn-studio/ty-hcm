@@ -6,10 +6,10 @@ import { personnelLabel, personnelTone } from '../../../../api';
 
 withDefaults(
   defineProps<{
-    value?: string; // 接口状态
     group?: PersonnelLabelGroup; // 默认办理进度
+    value?: string; // 接口状态
   }>(),
-  { group: 'progress' },
+  { group: 'progress', value: '' },
 );
 </script>
 

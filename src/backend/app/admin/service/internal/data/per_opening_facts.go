@@ -167,11 +167,11 @@ func (q OpeningFactQuery) profileRef(row *ent.HcmPerProfile, secret *ent.HcmPerS
 	}
 	switch row.FieldCode {
 	case "ID":
-		// 证件引用直接复用写入时保存的企业匹配标记。
+		// 补录须兼容入职发单与启用模板的居民身份证类型。
 		if secret.Marker == nil || *secret.Marker == "" {
 			return "", roles.ErrConflict
 		}
-		return *secret.Marker, nil
+		return q.openingDocumentRef(*secret.Marker, plain)
 	case "CARD":
 		// 银行卡按开户行和卡号规范化比较。
 		return q.cardRef(plain)
@@ -509,4 +509,17 @@ func workMatter(root string, job *ent.HcmPerEmployment) per.Matter {
 	}
 	period := orgfacts.Period{From: job.ValidFrom.Format(time.DateOnly), Until: until}
 	return per.Matter{Tenant: job.TenantID, Subject: root, ID: job.ID, Kind: "WORK", Stage: "EFFECTIVE", Company: job.EmployerKey, Period: period}
+}
+
+// openingDocumentRef 只对确认属于入职居民身份证的现值换算模板比对标记，不改历史原件。
+func (q OpeningFactQuery) openingDocumentRef(stored string, plain []byte) (string, error) {
+	marker, err := q.Keys.DocumentMarker("CN_ID", plain)
+	if err != nil {
+		return "", roles.ErrConflict
+	}
+	// 护照、其他证件及原启用记录始终沿用各自的原标记。
+	if stored != marker {
+		return stored, nil
+	}
+	return q.Keys.DocumentMarker("ID", plain)
 }

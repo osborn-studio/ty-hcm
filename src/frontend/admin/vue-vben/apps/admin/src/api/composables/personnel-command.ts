@@ -56,7 +56,7 @@ function requestTicket(ticket: Ticket | undefined, input: object): Ticket {
 
 // 按动作持有实例，在原组件失权后禁止重用旧闭包。
 export function personnelCommand<T extends object, R>(
-  write: (input: T & { requestId: string }) => Promise<R>,
+  write: (input: { requestId: string } & T) => Promise<R>,
   read: (id: string) => Promise<QueryResult<R>>,
 ) {
   const check = personnelGuard();
@@ -67,12 +67,19 @@ export function personnelCommand<T extends object, R>(
     check();
     if (pending) return pending;
     ticket = requestTicket(ticket, input);
-    pending = execute(ticket, input, { write, read }).finally(() => {
+    const result = execute(ticket, input, { write, read });
+    pending = checkedResult(result, check).finally(() => {
       pending = undefined;
-      check();
     });
     return pending;
   };
+}
+
+// 只在写回成功结果前复核。鉴权失败由调用层清理并保留当次错误。
+async function checkedResult<R>(result: Promise<R>, check: () => void) {
+  const value = await result;
+  check();
+  return value;
 }
 
 // 新提交和回查使用同一标识。
@@ -80,8 +87,8 @@ function execute<T extends object, R>(
   ticket: Ticket,
   input: T,
   actions: {
-    write: (input: T & { requestId: string }) => Promise<R>; // 提交
     read: (id: string) => Promise<QueryResult<R>>; // 回查
+    write: (input: { requestId: string } & T) => Promise<R>; // 提交
   },
 ) {
   if (ticket.unknown) return lookup(ticket, actions.read);
@@ -106,7 +113,7 @@ export function personnelPatch<T extends object>(
 
 // 输入只能是服务端带时区时刻和企业时区。
 export function companyDay(instant: string, timeZone: string) {
-  if (!timeZone || !/(Z|[+-]\d{2}:\d{2})$/.test(instant))
+  if (!timeZone || !/(?:Z|[+-]\d{2}:\d{2})$/.test(instant))
     throw new RangeError('PER_INVALID');
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone,
@@ -121,6 +128,7 @@ export function personnelMessage(error: unknown) {
   const code = personnelFailure(error);
   if (code === 'cancelled') return '';
   if (code === 403 || code === 404) return $t('personnel.denied');
+  // 服务端提供秒数时明确提示等待时间。
   if (code === 429) {
     const seconds = Number(
       error && typeof error === 'object' && Reflect.get(error, 'retryAfter'),
@@ -130,5 +138,5 @@ export function personnelMessage(error: unknown) {
       : $t('personnel.busy');
   }
   if (code === 'network' || code === 503) return $t('personnel.unknown');
-  return $t('personnel.error' + code);
+  return $t(`personnel.error${code}`);
 }

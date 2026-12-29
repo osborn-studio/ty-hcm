@@ -151,5 +151,7 @@
   "failed": "加载失败，请重试。这不代表没有数据。",
   "empty": "没有符合条件的员工",
   "loading": "正在加载",
-  "retry": "重试"
+  "retry": "重试",
+  "reason": "原因",
+  "reasonRequired": "请填写原因"
 }
