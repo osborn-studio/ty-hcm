@@ -142,7 +142,10 @@ async function load() {
       const reply = await readRevision(
         props.row,
         api.approval.ReadPersonnelPageCompare,
-        api.move.ReadPersonnelMovePay,
+        action === 'SUBMIT' ||
+          (action === 'VIEW' && !props.row.executionVersion)
+          ? api.move.ReadPersonnelMovePay
+          : undefined,
       );
       if (valid()) data.value = reply;
     }

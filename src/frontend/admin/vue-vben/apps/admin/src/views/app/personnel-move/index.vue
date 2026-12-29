@@ -11,6 +11,7 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
+  personnelApi,
   personnelFailure,
   personnelMessage,
   personnelPaging,
@@ -79,10 +80,20 @@ function clear() {
   void grid.grid.remove?.();
 }
 
+// 只读发起资格是可选项。没有发起权时仍须按列表返回的执行权办理。
+async function startActions() {
+  try {
+    const caps = await personnelApi.PersonnelCapabilities();
+    return caps.items?.map((item) => item.action) ?? [];
+  } catch (error) {
+    if (personnelFailure(error) === 403) return [];
+    throw error;
+  }
+}
+
 // 同一次读取取得经办动作和门店名称。
 async function tools() {
-  const caps = await api.roster.PersonnelCapabilities({});
-  const actions = caps.items?.map((item) => item.action) ?? [];
+  const actions = await startActions();
   const allowed = kinds.some((kind) => actions.includes(choices[kind][0]));
   const scopes = allowed
     ? await api.entry.ListEntryPosts({ scopesOnly: true })
@@ -208,71 +219,74 @@ watch(
 );
 </script>
 <template>
-  <PersonnelList
-    v-show="!editing"
-    :active="active"
-    :tabs="tabs"
-    @update:active="switchTab"
-  >
-    <template #query>
-      <PersonnelQuery
-        :key="JSON.stringify(stores)"
-        :schema="schema(stores)"
-        @search="search"
-      />
-    </template>
-    <Grid :table-title="t('title')">
-      <template #toolbar-tools>
-        <a-button v-if="canStart" type="primary" @click="editing = true">
-          {{ t('start') }}
-        </a-button>
-      </template>
-      <template #empty>
-        <PersonnelState
-          :state="failure ? 'failed' : 'empty'"
-          :message="failure"
-          :empty-text="t('empty')"
-          @retry="grid.reload()"
+  <div class="h-full">
+    <!-- 路由清除员工定位时需要单一根节点完成页面切换。 -->
+    <PersonnelList
+      v-show="!editing"
+      :active="active"
+      :tabs="tabs"
+      @update:active="switchTab"
+    >
+      <template #query>
+        <PersonnelQuery
+          :key="JSON.stringify(stores)"
+          :schema="schema(stores)"
+          @search="search"
         />
       </template>
-      <!-- 类型和状态共用人事词典。 -->
-      <template #moveType="{ row }">
-        <PersonnelTag group="move" :value="row.moveType" />
-      </template>
-      <template #progress="{ row }">
-        <PersonnelTag :value="row.progress" />
-      </template>
-      <template #actions="{ row }">
-        <a-button
-          v-for="action in actionsFor(row)"
-          :key="action"
-          size="small"
-          type="link"
-          :danger="action === 'DELETE'"
-          @click="open(action, row)"
-        >
-          {{ t(action === 'EDIT' && firstDraft(row) ? 'resume' : action) }}
-        </a-button>
-      </template>
-    </Grid>
-  </PersonnelList>
-  <Editor
-    v-if="editing"
-    :key="initial ?? selected?.row.caseId"
-    :row="selected?.row"
-    :initial="initial"
-    :regularize="route.query.kind === 'regularize'"
-    @close="close"
-    @refresh="refresh"
-    @done="completed"
-  />
-  <Action
-    v-else-if="selected"
-    :key="selected.action"
-    @verify="verify"
-    v-bind="selected"
-    @close="close"
-    @done="completed"
-    @refresh="refresh"
-  />
+      <Grid :table-title="t('title')">
+        <template #toolbar-tools>
+          <a-button v-if="canStart" type="primary" @click="editing = true">
+            {{ t('start') }}
+          </a-button>
+        </template>
+        <template #empty>
+          <PersonnelState
+            :state="failure ? 'failed' : 'empty'"
+            :message="failure"
+            :empty-text="t('empty')"
+            @retry="grid.reload()"
+          />
+        </template>
+        <!-- 类型和状态共用人事词典。 -->
+        <template #moveType="{ row }">
+          <PersonnelTag group="move" :value="row.moveType" />
+        </template>
+        <template #progress="{ row }">
+          <PersonnelTag :value="row.progress" />
+        </template>
+        <template #actions="{ row }">
+          <a-button
+            v-for="action in actionsFor(row)"
+            :key="action"
+            size="small"
+            type="link"
+            :danger="action === 'DELETE'"
+            @click="open(action, row)"
+          >
+            {{ t(action === 'EDIT' && firstDraft(row) ? 'resume' : action) }}
+          </a-button>
+        </template>
+      </Grid>
+    </PersonnelList>
+    <Editor
+      v-if="editing"
+      :key="initial ?? selected?.row.caseId"
+      :row="selected?.row"
+      :initial="initial"
+      :regularize="route.query.kind === 'regularize'"
+      @close="close"
+      @refresh="refresh"
+      @done="completed"
+    />
+    <Action
+      v-else-if="selected"
+      :key="selected.action"
+      @verify="verify"
+      v-bind="selected"
+      @close="close"
+      @done="completed"
+      @refresh="refresh"
+    />
+  </div>
 </template>
