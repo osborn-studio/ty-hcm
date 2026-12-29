@@ -13,7 +13,7 @@ import {
 } from '#/api';
 
 import { materialSlot } from '../proxy/permissions';
-import { classify, decide, summarize } from './decision';
+import { classify, decide, proofSlots, summarize } from './decision';
 
 type Verify = PersonnelGroups['verify'];
 type Method = 'ResolveEntryDispute' | 'VerifyEntryItem';
@@ -345,6 +345,21 @@ function dispute(state: Slot, write: Write) {
   };
 }
 
+// 逐项保存会递增版本，中间版只读下一笔写入依赖的原件。
+function originals(state: Slot, row: View) {
+  const files = row.originals ?? [];
+  if (!state.saving.value) return files;
+  const { selected } = currentSummary(state);
+  const pass = selected.find(
+    (field) => state.draft.value[field.item ?? '']?.choice === 'pass',
+  );
+  const next = pass ? [pass] : selected;
+  const slots = new Set(
+    next.flatMap((field) => proofSlots(field, state.seen.value)),
+  );
+  return files.filter((file) => slots.has(materialSlot(file.category ?? '')));
+}
+
 // 受控读写与当前抽屉同生效、同清空。
 function reads(state: Slot, verify: Verify, read: Read, reload: Refresh) {
   const load = (id: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
@@ -354,9 +369,9 @@ function reads(state: Slot, verify: Verify, read: Read, reload: Refresh) {
   const lookup = () => run(state, () => reload());
   const photos = computed(() => {
     const row = state.view.value;
-    return (
-      row?.originals?.map((file) => preview(state, verify, row, file)) ?? []
-    );
+    return row
+      ? originals(state, row).map((file) => preview(state, verify, row, file))
+      : [];
   });
   return { load, lookup, photos };
 }

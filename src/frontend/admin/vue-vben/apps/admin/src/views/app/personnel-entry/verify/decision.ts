@@ -38,21 +38,25 @@ export function classify(rows: Item[] = []) {
   };
 }
 
-// 证件整件需要两面均已展示，单项只认对应面。
-function identity(key: string, seen: Evidence) {
-  if ('ID_INFO' in seen) return seen.ID_INFO;
-  if ('ID_BOTH' in seen) return seen.ID_BOTH;
-  if (key === 'identity.expiry') return seen.ID_BACK;
-  if (key === 'identity.photo' && !seen.ID_BACK) return;
-  return seen.ID_FRONT;
+// 按当前授权的原件类型选取核验依据，证件整件需要两面。
+export function proofSlots(row: Item, seen: Evidence): string[] {
+  const key = row.item ?? '';
+  if (key.startsWith('bank.')) return ['BANK_CARD'];
+  if (key === 'name' || key.startsWith('identity.')) {
+    if ('ID_INFO' in seen) return ['ID_INFO'];
+    if ('ID_BOTH' in seen) return ['ID_BOTH'];
+    if (key === 'identity.expiry') return ['ID_BACK'];
+    return key === 'identity.photo' ? ['ID_FRONT', 'ID_BACK'] : ['ID_FRONT'];
+  }
+  const slot = forms[key];
+  return slot ? [slot] : [];
 }
 
-// 只按已知项目选择凭据，不给未知项猜测来源。
+// 完整展示全部所需原件后才可使用该项凭据。
 export function evidence(row: Item, seen: Evidence) {
-  const key = row.item ?? '';
-  if (key.startsWith('bank.')) return seen.BANK_CARD;
-  if (key === 'name' || key.startsWith('identity.')) return identity(key, seen);
-  if (forms[key]) return seen[forms[key]];
+  const slots = proofSlots(row, seen);
+  const first = slots[0];
+  if (first && slots.every((key) => seen[key])) return seen[first];
 }
 
 // 无电子原件的登记表和其他材料由经办人填写核对说明。

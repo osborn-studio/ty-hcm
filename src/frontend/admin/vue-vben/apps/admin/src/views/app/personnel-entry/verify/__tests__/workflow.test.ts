@@ -318,3 +318,54 @@ it('退回冲突后如已失去该项退回资格，清除选择和原因', asyn
   expect(flow.draft.value).not.toHaveProperty('phone');
   expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
 });
+
+// 姓名保存后，第二项必须使用下一版依据。
+function afterName(row: typeof view, nextItem: typeof item) {
+  const next = { ...target, version: '04' };
+  const items = [{ ...item, state: 'PASSED' }, nextItem];
+  verify.VerifyEntryItem.mockResolvedValueOnce({ target: next });
+  verify.ReadEntryVerification.mockResolvedValueOnce({
+    ...row,
+    items,
+    target: next,
+  });
+  return next;
+}
+
+// 姓名和手机连续保存时，中间版尚未展示就会被下一笔写入换掉。
+it('下一项是仅需说明的手机时，不发起中间版原件请求', async () => {
+  const phone = { ...item, item: 'phone' };
+  const items = [item, phone];
+  verify.ReadEntryVerification.mockResolvedValue({ ...view, items });
+  const flow = await open();
+  flow.draft.value.phone = { choice: 'pass', note: '已当面确认' };
+  afterName(view, phone);
+  let requested = -1;
+  verify.VerifyEntryItem.mockImplementationOnce(() => {
+    requested = flow.photos.value.length;
+    return Promise.resolve({ target });
+  });
+  expect(await flow.save()).toBe(true);
+  expect(requested).toBe(0);
+  expect(flow.photos.value).toHaveLength(1);
+});
+
+// 核验姓名后只看新版本银行卡，不能让无关的证件回执与卡号保存竞争。
+it('保存中间版本只为下一项读取关联原件', async () => {
+  const bank = { ...item, item: 'bank.number' };
+  const originals = [photo, { ...photo, assetId: '06', category: 'BANK_CARD' }];
+  const row = { ...view, originals, items: [item, bank] };
+  verify.ReadEntryVerification.mockResolvedValue(row);
+  const flow = await open();
+  await flow.photos.value[1]?.shown('首次卡片');
+  flow.draft.value['bank.number'] = { choice: 'pass' };
+  const next = afterName(row, bank);
+  verify.VerifyEntryItem.mockResolvedValueOnce({ target });
+  const saved = flow.save();
+  await vi.waitFor(() => expect(flow.view.value?.target).toEqual(next));
+  const photos = flow.photos.value;
+  await photos.find((file) => file.key === 'BANK_CARD')?.shown('新版卡片');
+  expect(await saved).toBe(true);
+  expect(photos.map((file) => file.key)).toEqual(['BANK_CARD']);
+  expect(flow.photos.value).toHaveLength(2);
+});

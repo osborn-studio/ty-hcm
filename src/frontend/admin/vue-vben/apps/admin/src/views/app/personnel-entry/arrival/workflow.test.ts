@@ -1,6 +1,7 @@
 // 到岗的每个写入步骤独立受理，失去响应只查当次结果。
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { photoAccess } from './arrival';
 import { useArrival } from './workflow';
 
 // 请求和办理结果均用合成数据。
@@ -295,4 +296,53 @@ it('已知失败保留输入，版本冲突先重读', async () => {
   expect(flow.guard.conflict.value).toBe(true);
   await flow.confirm();
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+// 控制合成网络请求的结束时刻。
+function delayed() {
+  let finish = () => {};
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  return { finish, pending };
+}
+
+// 本人实物查验与电子原件回执分别记录，不让报到抢先把回执版本改掉。
+it('证件展示回执尚在传送时不能报到，回执结束后恢复现场查验', async () => {
+  const flow = await open();
+  const { finish, pending: receipt } = delayed();
+  const photo = photoAccess(
+    () => true,
+    async () => ({}),
+    () => receipt,
+    flow.trackPhoto,
+  );
+  const sending = photo.shown('合成查阅凭据');
+  expect(flow.options.value.arrive).toBe(false);
+  expect(api.arrival.ReportPersonnelArrival).not.toHaveBeenCalled();
+  finish();
+  await sending;
+  expect(flow.options.value.arrive).toBe(true);
+});
+
+// 同时读取多面证件，单个失败不能提前放行或永久锁住现场办理。
+it('两面原件都结束传送后才解除暂缓，电子件失败不伪造已看记录', async () => {
+  const flow = await open();
+  const shown = vi.fn();
+  const read = vi.fn().mockRejectedValue(new Error('读取失败'));
+  const { finish, pending } = delayed();
+  const front = photoAccess(() => true, read, shown, flow.trackPhoto);
+  const back = photoAccess(
+    () => true,
+    () => pending,
+    shown,
+    flow.trackPhoto,
+  );
+  const waiting = back.read();
+  await expect(front.read()).rejects.toThrow('读取失败');
+  expect(flow.options.value.arrive).toBe(false);
+  finish();
+  await waiting;
+  expect(flow.options.value.arrive).toBe(true);
+  expect(shown).not.toHaveBeenCalled();
 });

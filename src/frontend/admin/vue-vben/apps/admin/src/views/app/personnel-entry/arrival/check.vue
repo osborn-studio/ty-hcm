@@ -37,7 +37,13 @@ const photos = computed(() => {
     const source = photoAccess(
       () => options.value.inspect && view.value === current,
       () => api.verify.ViewEntryMaterial(request),
-      (readKey) => api.verify.AckEntryMaterialView({ ...request, readKey }),
+      (readKey) => {
+        // 报到已开始时，不给迟到的旧画布签发新回执。
+        if (guard.busy.value)
+          throw new DOMException('查验已结束', 'AbortError');
+        return api.verify.AckEntryMaterialView({ ...request, readKey });
+      },
+      props.flow.trackPhoto,
     );
     return { assetId, label: entryLabel(category ?? ''), ...source };
   });
@@ -100,7 +106,11 @@ defineExpose({ validate: () => fields.value?.validate() });
       </template>
     </section>
     <!-- 关闭或失权即卸载画布。 -->
-    <aside v-if="photos.length > 0" class="grid gap-3">
+    <aside
+      v-if="photos.length > 0"
+      :inert="guard.busy.value"
+      class="grid gap-3"
+    >
       <PersonnelPhoto
         v-for="photo in photos"
         :key="photo.assetId"

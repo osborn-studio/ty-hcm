@@ -22,6 +22,7 @@ function initial(row: EntryRow) {
   return {
     row, // 列表原单
     api: usePersonnel(), // 获权调用组
+    photoRequests: ref(0), // 当前查验窗口在途的原件读取与展示回执
     guard: operationGuard(), // 当前命令
     form: reactive({ day: '', source: '', matched: false }), // 现场填写
     view: shallowRef<Entry>({}), // 到岗专用投影
@@ -220,6 +221,8 @@ function options(state: State) {
     const hidden = guard.pending.value || guard.conflict.value || result.value;
     return choices(row, hidden ? {} : view.value, hidden ? {} : detail.value, {
       ...form,
+      // 报到会递增单据版本，先让在途查阅落账。现场查验仍须人工勾选。
+      matched: form.matched && !state.photoRequests.value,
       today: detail.value.businessDay,
     });
   });
@@ -246,6 +249,18 @@ function confirmation(state: State, available: ReturnType<typeof options>) {
   };
 }
 
+// 只在网络请求未结束时暂缓报到，未提供电子照片不影响现场查验。
+function trackOriginal(state: State) {
+  return async <T>(request: () => Promise<T>) => {
+    state.photoRequests.value++;
+    try {
+      return await request();
+    } finally {
+      state.photoRequests.value--;
+    }
+  };
+}
+
 // 入职列表每次打开新建一个窗口。
 export function useArrival(row: EntryRow) {
   const state = initial(row);
@@ -253,6 +268,7 @@ export function useArrival(row: EntryRow) {
   return {
     ...state,
     options: available,
+    trackPhoto: trackOriginal(state),
     ...confirmation(state, available),
     load: () => state.guard.reload(() => load(state)),
     refresh: () => refresh(state),

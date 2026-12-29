@@ -154,8 +154,19 @@ async function submitForApproval(page: Page) {
   await expect(entryRow(page)).toContainText('审批中');
 }
 
+// 只记录原件请求的状态，保存成功也不能掩盖中间版本的读取错误。
+function trackMaterials(page: Page) {
+  const failures: number[] = [];
+  page.on('response', (r) => {
+    if (!r.ok() && r.url().includes('/enterprise-personnel-verify/material/'))
+      failures.push(r.status());
+  });
+  return failures;
+}
+
 // 将员工提交的这张入职单交给独立审批人。
 test('新同事逐项核验送审', async ({ page }) => {
+  const errors = trackMaterials(page);
   await login(page);
   await openPage(page, 'personnel/entry');
   await entryRow(page)
@@ -167,6 +178,7 @@ test('新同事逐项核验送审', async ({ page }) => {
   await shot(page, '13-main');
   await verify(page);
   await submitForApproval(page);
+  expect(errors).toEqual([]);
 });
 
 // 只能由独立审批人对这张新单确认同意。
@@ -191,16 +203,48 @@ test('新同事独立审批', async ({ page }) => {
   await expect(entryRow(page)).toHaveCount(0);
 });
 
+// 暂缓实际发送，不替换回执响应。
+async function pauseRequest(page: Page, endpoint: string) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(endpoint, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+// 先让证件真正展示，回执还在途中时不允许报到。
+async function holdDisplay(page: Page) {
+  const endpoint = '**/enterprise-personnel-verify/material/shown';
+  const release = await pauseRequest(page, endpoint);
+  const request = page.waitForRequest(endpoint);
+  return async () => {
+    try {
+      await request;
+      await expect(button(page, '已到岗')).toBeDisabled();
+    } finally {
+      release();
+    }
+    const response = await page.waitForResponse(endpoint);
+    expect(response.status()).toBe(200);
+  };
+}
+
 // 原经办 HR 查验本人与证件后登记当日出勤。
 test('新同事确认到岗并进入花名册', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/entry');
+  const acknowledge = await holdDisplay(page);
   await entryRow(page).getByRole('button', { name: '确认到岗' }).click();
   await expect(page.getByText('实际到岗日期')).toBeVisible();
   await page
     .locator('[role=dialog]:visible input.ant-input:visible')
     .fill('31');
   await page.getByRole('checkbox', { name: /本人、证件/ }).check();
+  await acknowledge();
   await shot(page, '18-main');
   await button(page, '已到岗').click();
   await expect(page.getByRole('heading', { name: '已入职' })).toBeVisible();
