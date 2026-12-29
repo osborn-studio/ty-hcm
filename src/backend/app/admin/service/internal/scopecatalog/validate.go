@@ -44,6 +44,10 @@ func validateCatalog(catalog Catalog) error {
 	if err := validateManagers(catalog.Managers); err != nil {
 		return err
 	}
+	// 工资组与工作地点各自唯一，旧文件可省略。
+	if !validLabels(catalog.PayGroups) || !validLabels(catalog.Worksites) {
+		return ErrInvalid
+	}
 	return validateItems(catalog.Items)
 }
 
@@ -92,4 +96,17 @@ func validateObjects(objects []Object) error {
 		ids[object.ID], conditions[condition] = true, true
 	}
 	return nil
+}
+
+// validLabels 检查编号存在，禁止同类编号重复。
+func validLabels(rows []Label) bool {
+	seen := map[string]bool{}
+	// 同一账套下逐个检查，不覆盖重复项。
+	for _, v := range rows {
+		if seen[v.ID] || !validText(v.ID, 128) || !validText(v.Name, 128) {
+			return false
+		}
+		seen[v.ID] = true
+	}
+	return true
 }
