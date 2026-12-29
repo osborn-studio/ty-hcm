@@ -51,11 +51,25 @@ test('图03、04 待入职员工仅办理自己的单据', async ({ page }) => {
   expect(ordinary).toEqual([]);
 });
 
+// 尚未填写的原单仍需让获准经办人按发单姓名辨认。
+test('图10 待填写单展示发单时的姓名', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const row = page
+    .locator('tr.vxe-body--row')
+    .filter({ hasText: '合成填报员' });
+  await expect(row).toContainText('待填写');
+});
+
 // 核验单和到岗单均为本人提交，不依赖其他浏览器用例成功。
 test('图13 经办人逐项核验', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/entry');
-  await button(page, '核验').click();
+  await page
+    .locator('tr.vxe-body--row')
+    .filter({ hasText: '合成核验员' })
+    .getByRole('button', { name: /^核\s*验$/ })
+    .click();
   await inspect(page, '13', '核验资料');
   await expect(page.getByText('核验结果', { exact: true })).toBeVisible();
 });

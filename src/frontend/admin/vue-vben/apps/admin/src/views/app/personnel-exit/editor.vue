@@ -107,6 +107,8 @@ const [Form, form] = useVbenForm({
           !!employee.value &&
           !!dateProblem(employee.value, day.format('YYYY-MM-DD')),
       },
+      // 说明另起一行，避免窄屏下最后工作日被压到只剩年份。
+      wrapperClass: 'flex-col items-start gap-1',
       description: t('dateTip'),
     },
     {
