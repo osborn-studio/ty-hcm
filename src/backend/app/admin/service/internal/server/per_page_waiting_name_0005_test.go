@@ -28,7 +28,8 @@ func TestPERPage0005WaitingName(t *testing.T) {
 func (x *formal0037) noPageName(t *testing.T) {
 	tx, err := x.db.Client.Tx(x.ctx)
 	require.NoError(t, err)
-	defer tx.Rollback()
+	// 回读仅核权限，回滚失败时不能认定测试事务已隔离。
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	d := tx.HcmPerDocket.Query().Where(doc.Kind("ENTRY")).OnlyX(x.ctx)
 	read := &data.PageRead{Doc: d, Name: false}
 	require.NoError(t, (data.SecretRepo{}).PageEntries(x.ctx, tx, []*data.PageRead{read}))
