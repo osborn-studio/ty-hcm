@@ -69,7 +69,7 @@ export const panels: Registration[] = [
   },
   {
     key: 'CARD',
-    title: '核对银行卡',
+    title: '银行卡核对',
     action: 'CHECK_CARD',
     panel: defineAsyncComponent(() => import('./card-panel.vue')),
     review: true,

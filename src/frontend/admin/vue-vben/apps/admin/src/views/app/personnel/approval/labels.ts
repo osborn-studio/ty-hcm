@@ -8,6 +8,31 @@ export function t(key: string) {
   return $t(`personnelDesk.${key}`);
 }
 
+// 枚举字段与自由文本分开处理。
+const enums = new Set([
+  'candidatePhotoState',
+  'CARD_BANK',
+  'CARD_HOLDER',
+  'CARD_NUMBER',
+  'change',
+  'comparison',
+  'confirmation',
+  'documentType',
+  'lockCheck',
+  'materials',
+  'mode',
+  'numberCheck',
+  'proxyReason',
+  'recheck',
+  'registration',
+  'replacement',
+  'seat',
+  'selected',
+  'state',
+  'subjectPhotoState',
+  'verdict',
+]);
+
 // 仅翻译约定的业务枚举，姓名、工号、说明等原样显示。
 export function display(
   key: string,
@@ -15,33 +40,7 @@ export function display(
 ) {
   if (value === true) return t('verified');
   if (value === false || value === undefined || value === '') return '';
-  if (
-    typeof value !== 'string' ||
-    ![
-      'candidatePhotoState',
-      'CARD_BANK',
-      'CARD_HOLDER',
-      'CARD_NUMBER',
-      'change',
-      'comparison',
-      'confirmation',
-      'documentType',
-      'lockCheck',
-      'materials',
-      'mode',
-      'numberCheck',
-      'proxyReason',
-      'recheck',
-      'registration',
-      'replacement',
-      'seat',
-      'selected',
-      'state',
-      'subjectPhotoState',
-      'verdict',
-    ].includes(key)
-  )
-    return String(value);
+  if (typeof value !== 'string' || !enums.has(key)) return String(value);
   if (Object.hasOwn(zh, value)) return t(value);
   return /^[A-Z_]+$/.test(value) ? '' : value;
 }
