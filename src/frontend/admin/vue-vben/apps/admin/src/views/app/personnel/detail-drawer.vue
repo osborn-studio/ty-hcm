@@ -2,7 +2,14 @@
 // 从花名册抽屉内查看员工，每次打开或切换均按原快照重新核对。
 import type { DailyQuery, DailyRow } from './roster-daily';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useVbenDrawer } from '@vben/common-ui';
@@ -27,6 +34,9 @@ import {
 import NotePanel from './detail/note-panel.vue';
 import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
+import { mergeActions } from './merge/display';
+import { localEntry } from './profile/entry';
+import { readEntry } from './profile/read';
 import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
@@ -38,6 +48,13 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; refresh: [] }>();
 const t = (key: string) => $t(`personnelDetail.${key}`); // 详情文案
 const router = useRouter();
+// 在当前详情内按需挂载，避免跳转丢失本次查询与快照。
+const ProfilePanel = defineAsyncComponent(() => import('./profile/panel.vue'));
+const editing = ref<ReturnType<typeof localEntry>>(); // 资料更正
+const MergePanel = defineAsyncComponent(() => import('./merge/panel.vue'));
+const active = shallowRef<Awaited<ReturnType<typeof readEntry>>>(); // 原详情重读结果
+const merging = ref(''); // 原详情下的合拆办理
+
 const source = shallowRef(props.query); // 本次选中公司的定位
 const failure = ref(''); // 详情读取失败
 const changed = ref(false); // 快照不再可用
@@ -68,7 +85,7 @@ const edits = computed(() =>
   row.value ? profileActions(row.value, current.value) : [],
 ); // 资料动作
 const more = computed(() =>
-  ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
+  row.value ? mergeActions(row.value, current.value) : [],
 ); // 仅展示可用合并入口
 
 // 两家公司共用一组资料，单公司按线稿分开显示。
@@ -101,6 +118,10 @@ async function read(query = source.value): Promise<DailyRow> {
 async function load(key?: string) {
   if (!key) return;
   const query = selectCompany(props.query, key);
+  // 工作切换时一并卸载原办理窗口。
+  editing.value = undefined;
+  merging.value = '';
+  active.value = undefined;
   source.value = query;
   changed.value = false;
   try {
@@ -129,13 +150,36 @@ function retry() {
 function navigate(kind: string) {
   const selected = row.value;
   if (!selected?.key) return;
+  rememberDaily(kind, source.value, selected.key);
+  if (more.value.includes(kind) || localEntry(kind, selected))
+    return handleEntry(kind, selected.key);
   const target =
     kind === 'move' || kind === 'regularize' || kind === 'exit'
       ? rosterTarget(kind, selected.key)
       : profileTarget(selected, kind);
-  rememberDaily(kind, source.value, selected.key);
   close();
   void router.push(target);
+}
+
+// 一次性消费与跨页入口相同的名册定位，防止旧详情直接进入办理。
+async function handleEntry(kind: string, key: string) {
+  const original = source.value;
+  try {
+    const data = await readEntry(kind, key, roster.DetailDaily);
+    if (original !== source.value || !row.value) return;
+    active.value = data;
+    editing.value = localEntry(kind, data.row);
+    if (mergeActions(data.row, current.value).includes(kind))
+      merging.value = kind;
+    if (!editing.value && !merging.value)
+      failure.value = $t('personnelProfile.transfer');
+  } catch (error) {
+    if (original !== source.value) return;
+    changed.value = personnelFailure(error) === 409;
+    failure.value = $t(
+      changed.value ? 'personnelMerge.reselect' : 'personnelProfile.transfer',
+    );
+  }
 }
 
 onMounted(() => {
@@ -169,6 +213,35 @@ onBeforeUnmount(() => reader.clear());
       @retry="retry"
     >
       <div v-if="row" :key="row.key" class="space-y-6 p-2">
+        <!-- 只向本次获权窗口传递当前工作。 -->
+        <MergePanel
+          v-if="merging && active"
+          :row="active.row"
+          :split="merging === 'undoMerge'"
+          @close="
+            merging = '';
+            active = undefined;
+          "
+          @refresh="
+            changed = true;
+            retry();
+          "
+        />
+        <ProfilePanel
+          v-if="editing && active"
+          :entry="editing"
+          :row="active.row"
+          :today="today"
+          :read="active.reload"
+          @close="
+            editing = undefined;
+            active = undefined;
+          "
+          @refresh="
+            changed = true;
+            retry();
+          "
+        />
         <header class="flex items-center gap-3">
           <div
             v-if="row.fields?.name"
@@ -242,6 +315,19 @@ onBeforeUnmount(() => reader.clear());
         <section v-if="!multiple && hasPay">
           <div class="heading">
             <h3>{{ t('pay') }}</h3>
+            <a-popconfirm
+              v-if="
+                row.actions?.includes('pay_change') && row.salary && current
+              "
+              :title="$t('personnelProfile.salaryHint')"
+              :ok-text="$t('personnelProfile.raise')"
+              :cancel-text="t('close')"
+              @confirm="navigate('move')"
+            >
+              <a-button type="link">
+                {{ $t('personnelProfile.salary') }}
+              </a-button>
+            </a-popconfirm>
             <a-button
               v-if="edits.includes('card')"
               type="link"
