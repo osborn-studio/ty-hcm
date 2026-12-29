@@ -139,7 +139,7 @@ async function load() {
   try {
     const data = await read(props.row);
     if (!valid()) return;
-    const original = resume(data.reply);
+    const original = resume(data.reply, data.pay);
     person.value = original.employee;
     kind.value = original.kind;
     day.value = original.day;
