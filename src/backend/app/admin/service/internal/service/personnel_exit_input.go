@@ -1,4 +1,4 @@
-// 保留原始 JSON 严格校验，单独识别离职改动中明确提交的两个标量默认值。
+// 离职改动沿用通用默认值处理，另外检查适用动作和必填内容。
 package service
 
 import (
@@ -16,15 +16,6 @@ func canonicalExitChange(in proto.Message, raw map[string]any) bool {
 		return false
 	}
 	v, ok := raw["exitChange"].(map[string]any)
-	// 严格比较布尔和文本类型，拒绝 null、别名和类型转换。
-	if !ok {
-		return false
-	}
-	if v["lastDay"] == "" && q.ExitChange.Revoke {
-		delete(v, "lastDay")
-	}
-	if v["revoke"] == false && q.ExitChange.LastDay != "" {
-		delete(v, "revoke")
-	}
-	return len(v) != 0
+	// 撤销与改期都必须保留有效变更内容。
+	return ok && draftFields(v, q.ExitChange.ProtoReflect().Descriptor()) && len(v) != 0
 }

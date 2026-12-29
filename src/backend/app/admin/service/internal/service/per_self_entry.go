@@ -234,6 +234,10 @@ func (r selfSubmitRun) intent() []any {
 	mask := slices.Clone(in.Mask)
 	slices.Sort(mask)
 	edit := EntryEdit{Values: maps.Clone(in.Values)}
+	// 仅声明时，空集合与未传必须沿用相同的受理摘要，否则同号重试会被当作修改。
+	if len(mask) == 0 && len(edit.Values) == 0 {
+		mask, edit.Values = nil, nil
+	}
 	for key, val := range in.Values {
 		if !edit.clean(key, val) {
 			edit.Values[key] = val
