@@ -7,16 +7,16 @@ import { computed } from 'vue';
 import { endings } from './issue';
 import { t } from './presentation';
 
-const props = defineProps<{ employee: Employee; day: string }>(); // 申请中的末日
+const props = defineProps<{ day: string; employee: Employee }>(); // 申请中的末日
 const rows = computed(() => endings(props.employee, props.day));
 </script>
 <template>
-  <section v-if="rows.length" class="bg-muted mt-3 rounded-md p-3">
+  <section v-if="rows.length > 0" class="bg-muted mt-3 rounded-md p-3">
     <h3 class="font-medium">{{ t('assignments') }}</h3>
     <p class="text-muted-foreground my-1">{{ t('endsHint') }}</p>
     <p v-for="(row, i) in rows" :key="i" class="flex gap-3">
-      <span>{{ t(row.kind) }}</span
-      ><span>{{ row.name }}</span>
+      <span>{{ t(row.kind) }}</span>
+      <span>{{ row.name }}</span>
       <span>{{ t('until', { day: row.until }) }}</span>
     </p>
   </section>

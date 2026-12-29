@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// 图45按授权查询，保留页签、筛选及列表快照。
-import type { PaginationQuery } from '#/api';
 import type { Filters, Row } from './list';
 
+// 图45按授权查询，保留页签、筛选及列表快照。
+import type { PaginationQuery } from '#/api';
+
 import { computed, ref, shallowRef } from 'vue';
+
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -26,11 +28,11 @@ import { latestList } from '../personnel/roster-daily';
 import { entryFilters, pageRequest } from '../personnel-entry/list';
 import { directoryChoices } from '../personnel-entry/scopes';
 import { rowFor } from './detail';
-import Situation from './situation.vue';
 import { actionsFor, exitTabs } from './list';
 import { columns, schema, t } from './presentation';
+import Situation from './situation.vue';
 
-const emit = defineEmits<{ open: [action: string, row?: Row]; clear: [] }>(); // 本页授权操作
+const emit = defineEmits<{ clear: []; open: [action: string, row?: Row] }>(); // 本页授权操作
 const api = usePersonnel(clear); // 清场同步关闭办理
 const counts = shallowRef<Record<string, string>>({}); // 本次筛选统计
 const active = ref<string>(exitTabs()[0]!.key); // 当前页签
@@ -66,13 +68,20 @@ function clear() {
   emit('clear');
 }
 
-// 入口仅按后端返回，员工详情还须重验对应的工作。
-async function toolbar() {
-  const caps = await api.roster.PersonnelCapabilities({});
-  const allowed = caps.items?.some((x) => x.action === 'exit') ?? false;
-  if (!allowed) return { allowed, choices: directoryChoices() };
-  const reply = await api.entry.ListEntryPosts({ scopesOnly: true });
-  return { allowed, choices: directoryChoices(reply.scopes) };
+// 公司和门店随离职列表响应提供，不额外请求入职目录。
+type ExitPage = {
+  scopes?: Parameters<typeof directoryChoices>[0]; // 原列表授权目录
+} & Awaited<ReturnType<typeof api.exit.ListPersonnelExits>>;
+
+// 行、计数与快照均来自同一次读取。
+function render(reply: ExitPage) {
+  directory.value = directoryChoices(reply.scopes);
+  snapshot = reply.snapshot ?? '';
+  counts.value = reply.counts ?? {};
+  const items = (reply.items ?? []).map((x) => rowFor(x));
+  pageRows = items;
+  grid.setGridOptions({ columns: columns(items) });
+  return { items, total: Number(reply.total ?? 0) };
 }
 
 // 同页的数据、计数和授权一起切换。
@@ -84,17 +93,11 @@ async function load(query: PaginationQuery) {
     const request = pageRequest(filters, active.value, paging, snapshot);
     const [reply, tools] = await Promise.all([
       api.exit.ListPersonnelExits(request),
-      toolbar(),
+      api.roster.PersonnelCapabilities({}),
     ]);
     if (id !== ticket) return { items: [], total: 0 };
-    canStart.value = tools.allowed;
-    directory.value = tools.choices;
-    snapshot = reply.snapshot ?? '';
-    counts.value = reply.counts ?? {};
-    const items = (reply.items ?? []).map(rowFor);
-    pageRows = items;
-    grid.setGridOptions({ columns: columns(items) });
-    return { items, total: Number(reply.total ?? 0) };
+    canStart.value = tools.items?.some((x) => x.action === 'exit') ?? false;
+    return render(reply);
   } catch (error) {
     if (id === ticket) failed(error, paging.page);
     return { items: [], total: 0 };
@@ -133,6 +136,11 @@ async function reload() {
   await grid.query();
   return pageRows;
 }
+// 结果未知时重新读取整页，不再发起任何命令。
+function open(action: string, row: Row) {
+  if (action === 'QUERY') return reload();
+  emit('open', action, row);
+}
 defineExpose({ reload });
 </script>
 <template>
@@ -146,19 +154,16 @@ defineExpose({ reload });
     </template>
     <Grid :table-title="t('title')">
       <template #toolbar-tools>
-        <a-button
-          v-if="canStart"
-          type="primary"
-          @click="emit('open', 'start')"
-          >{{ t('start') }}</a-button
-        >
+        <a-button v-if="canStart" type="primary" @click="emit('open', 'start')">
+          {{ t('start') }}
+        </a-button>
       </template>
-      <template #progress="{ row }"
-        ><PersonnelTag :value="row.progress"
-      /></template>
-      <template #exitReason="{ row }">{{
-        row.exitReason && personnelLabel('exitReason', row.exitReason)
-      }}</template>
+      <template #progress="{ row }">
+        <PersonnelTag :value="row.progress" />
+      </template>
+      <template #exitReason="{ row }">
+        {{ row.exitReason && personnelLabel('exitReason', row.exitReason) }}
+      </template>
       <template #situation="{ row }"><Situation :row="row" /></template>
       <!-- 操作按当前授权提供，禁止将未识别值作为文案。 -->
       <template #actions="{ row }">
@@ -168,9 +173,10 @@ defineExpose({ reload });
           size="small"
           type="link"
           :danger="action === 'DELETE'"
-          @click="emit('open', action, row)"
-          >{{ t(action) }}</a-button
+          @click="open(action, row)"
         >
+          {{ t(action) }}
+        </a-button>
       </template>
       <template #empty>
         <PersonnelState

@@ -8,10 +8,11 @@ import { useRouter } from 'vue-router';
 import { personnelLabel } from '#/api';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
+import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 import { retention } from './detail';
 import { t } from './presentation';
 
-const props = defineProps<{ row: Row; full?: boolean }>(); // 详情展示历史
+const props = defineProps<{ full?: boolean; row: Row }>(); // 详情展示历史
 const router = useRouter();
 const removal = computed(() => retention(props.row));
 const links = computed(() =>
@@ -20,9 +21,9 @@ const links = computed(() =>
 const stuck = computed(
   () =>
     props.row.blockedReason ||
-    [t('blocked'), t('failed')].includes(props.row.tab ?? '') ||
+    [zh.blocked, zh.failed].includes(props.row.tab ?? '') ||
     props.row.actions?.some((x) =>
-      ['TERMINATE', 'CONTINUE', 'REASSIGN', 'VERIFY_EXIT_REPLACEMENT'].includes(
+      ['CONTINUE', 'REASSIGN', 'TERMINATE', 'VERIFY_EXIT_REPLACEMENT'].includes(
         x,
       ),
     ),
@@ -36,7 +37,7 @@ const kinds: Record<string, string> = {
 <template>
   <div class="space-y-1 whitespace-normal break-words">
     <p>{{ row.situation }}</p>
-    <p v-if="removal">{{ t(removal.key) }}　{{ removal.value }}</p>
+    <p v-if="removal">{{ t(removal.key) }} {{ removal.value }}</p>
     <p v-if="row.blockedReason" class="text-destructive">
       {{ row.blockedReason }}
     </p>
@@ -45,8 +46,8 @@ const kinds: Record<string, string> = {
       <span v-if="link.kind">{{
         personnelLabel('matter', kinds[link.kind] ?? link.kind)
       }}</span>
-      <span>{{ link.lastDay }}</span
-      ><PersonnelTag :value="link.execution || link.state" />
+      <span>{{ link.lastDay }}</span>
+      <PersonnelTag :value="link.execution || link.state" />
     </p>
     <p v-if="full && row.changePending" class="text-orange-600">
       {{ t('waiting') }}
@@ -58,7 +59,8 @@ const kinds: Record<string, string> = {
       @click="
         router.push({ name: 'PersonnelPending', query: { tab: 'blocked' } })
       "
-      >{{ t('stuck') }}</a-button
     >
+      {{ t('stuck') }}
+    </a-button>
   </div>
 </template>

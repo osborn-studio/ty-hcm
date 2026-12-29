@@ -18,8 +18,8 @@ import { employeeLabel, initialEmployee } from './employee';
 import { t } from './presentation';
 
 const props = defineProps<{
-  initial?: string;
   employee?: Employee;
+  initial?: string;
   locked: boolean;
 }>(); // 原始名册入口
 const emit = defineEmits<{ select: [employee?: Employee] }>(); // 仅返回已核验的工作
@@ -47,26 +47,31 @@ function option(row: DailyRow) {
   return row.key && label ? [{ label, value: row.key }] : [];
 }
 
+// 原快照与公司日期随翻页传回。
+function requestFor(search: string, page: number) {
+  const paging = personnelPaging({ page, pageSize: 20 }, 'size');
+  return dailyRequest(
+    { search, day: query.day },
+    'ACTIVE',
+    paging,
+    query.snapshot,
+  );
+}
+
 // 首次与翻页使用同一套列表规则。
 async function load(search = '', page = 1) {
   const current = session.start();
   busy.value = true;
   try {
-    const paging = personnelPaging({ page, pageSize: 20 }, 'size');
-    const req = dailyRequest(
-      { search, day: query.day },
-      'ACTIVE',
-      paging,
-      query.snapshot,
-    );
+    const req = requestFor(search, page);
     const reply = await api.roster.ListDaily(req);
     if (!current()) return;
     const { items, total } = dailyPage(reply, query.snapshot);
     query = dayQuery(req, reply);
-    choices.value = [...choices.value, ...items.flatMap(option)];
+    choices.value = [...choices.value, ...items.flatMap((x) => option(x))];
     more.value = page * 20 < total;
-  } catch (e) {
-    if (current()) error.value = personnelMessage(e);
+  } catch (error_) {
+    if (current()) error.value = personnelMessage(error_);
   } finally {
     if (current()) busy.value = false;
   }
@@ -77,6 +82,13 @@ function search(text: string) {
   reset();
   error.value = '';
   timer = setTimeout(() => void load(text), 280);
+}
+
+// 名册入口失效时直接提示回原页重选。
+function failure(reason: unknown) {
+  return props.initial === undefined
+    ? personnelMessage(reason)
+    : t('chooseAgain');
 }
 
 // 仅处理当前选择，返回失效的入口不代选他人。
@@ -92,10 +104,8 @@ async function select(key?: string) {
       props.initial === undefined ? () => ({ ...query, key }) : takeDaily;
     const employee = await initialEmployee(key, source, api.roster.DetailDaily);
     if (current()) emit('select', employee);
-  } catch (e) {
-    if (current())
-      error.value =
-        props.initial === undefined ? personnelMessage(e) : t('chooseAgain');
+  } catch (error_) {
+    if (current()) error.value = failure(error_);
   } finally {
     if (current()) busy.value = false;
   }
@@ -135,8 +145,9 @@ onBeforeUnmount(reset);
       type="link"
       :disabled="busy"
       @click="load(query.search, (query.page ?? 1) + 1)"
-      >{{ t('more') }}</a-button
     >
+      {{ t('more') }}
+    </a-button>
     <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
   </div>
 </template>

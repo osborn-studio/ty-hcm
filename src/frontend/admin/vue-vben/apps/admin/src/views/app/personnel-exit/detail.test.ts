@@ -1,15 +1,15 @@
 // 图45关联申请、清除日期与图46原稿回读。
 import { expect, it, vi } from 'vitest';
 
-import { actionsFor } from './list';
 import {
+  latestDraft,
   prepareEmployee,
   responsibleChoices,
   resume,
-  rowFor,
   retention,
-  latestDraft,
+  rowFor,
 } from './detail';
+import { actionsFor } from './list';
 
 const row = {
   caseId: '004',
@@ -83,14 +83,15 @@ it('并发修改时先看最新版本和正文', async () => {
   expect(read).toHaveBeenCalledTimes(1);
 });
 
+// 在办的改期。
+const active = {
+  caseId: '0045',
+  kind: 'RESCHEDULE_EXIT',
+  active: true,
+  actions: ['WITHDRAW'],
+};
 // 只对本次在途修改提供撤回。
 it('在办关联申请锁定原单，历史行没有第二次撤回入口', () => {
-  const active = {
-    caseId: '0045',
-    kind: 'RESCHEDULE_EXIT',
-    active: true,
-    actions: ['WITHDRAW'],
-  };
   const raw = {
     ...row,
     businessDay: '2026-12-25',

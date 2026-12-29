@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// 图47、48只允许办理原单当前授权的动作，所有申请均先预览。
-import type { VbenFormSchema } from '#/adapter/form';
 import type { Values } from './actions';
 import type { Employee } from './issue';
 import type { Row } from './list';
+
+// 图47、48只允许办理原单当前授权的动作，所有申请均先预览。
+import type { VbenFormSchema } from '#/adapter/form';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -21,6 +22,7 @@ import {
   changeProblem,
   changes,
   dateActions,
+  locationFor,
   resultHint,
 } from './actions';
 import Assignments from './assignments.vue';
@@ -28,7 +30,7 @@ import { revisionTarget } from './issue';
 import { t } from './presentation';
 import { approvalFlow } from './workflow';
 
-const props = defineProps<{ action: string; row: Row; employee?: Employee }>(); // 获权原单
+const props = defineProps<{ action: string; employee?: Employee; row: Row }>(); // 获权原单
 const emit = defineEmits<{ close: []; done: []; refresh: [] }>(); // 写入后回读
 const api = usePersonnel();
 const { row, action } = props;
@@ -39,7 +41,7 @@ const error = ref(''); // 安全文字
 const values = ref<Values>({});
 const fields = ref<InstanceType<typeof EntryFields>>();
 const { data: members, next } = takeover(
-  row,
+  locationFor(row),
   api.approval.ListReassignmentCandidates,
 );
 const date = dateActions.includes(action); // 改日期或延后
@@ -65,17 +67,26 @@ const [Modal, modal] = useVbenModal({
   },
 });
 
+// 原因和新日期沿用注册控件内置必填校验。
+const newDay: VbenFormSchema = {
+  fieldName: 'lastDay',
+  component: 'DatePicker',
+  rules: 'required',
+  label: t('newDay'),
+  componentProps: { valueFormat: 'YYYY-MM-DD' },
+};
+const reason: VbenFormSchema = {
+  fieldName: 'reason',
+  component: 'Textarea',
+  rules: 'required',
+  label: t('reason'),
+  componentProps: { rows: 3, maxlength: 500 },
+};
+
 // 接手和修改申请都保留原因，改期与延后另需日期。
 const schema = computed(() => {
   const list: VbenFormSchema[] = [];
-  if (date)
-    list.push({
-      fieldName: 'lastDay',
-      component: 'DatePicker',
-      rules: 'required',
-      label: t('newDay'),
-      componentProps: { valueFormat: 'YYYY-MM-DD' },
-    });
+  if (date) list.push(newDay);
   if (action === 'TAKE_OVER')
     list.push({
       fieldName: 'member',
@@ -84,14 +95,7 @@ const schema = computed(() => {
       label: t('member'),
       componentProps: { options: [...members.items] },
     });
-  if (change || action === 'TAKE_OVER')
-    list.push({
-      fieldName: 'reason',
-      component: 'Textarea',
-      rules: 'required',
-      label: t('reason'),
-      componentProps: { rows: 3, maxlength: 500 },
-    });
+  if (change || action === 'TAKE_OVER') list.push(reason);
   return list;
 });
 
@@ -100,9 +104,9 @@ async function candidates() {
   members.loading = true;
   try {
     await next();
-  } catch (e) {
+  } catch (error_) {
     members.more = true;
-    error.value = personnelMessage(e);
+    error.value = personnelMessage(error_);
   } finally {
     members.loading = false;
   }
@@ -127,8 +131,8 @@ async function confirm() {
     const hint = resultHint(result);
     notification.info({ message: t(hint) });
     emit('done');
-  } catch (e) {
-    failed(e);
+  } catch (error_) {
+    failed(error_);
   } finally {
     busy.value = false;
   }
@@ -178,11 +182,11 @@ onMounted(() => {
     "
   >
     <p class="mb-3">
-      {{ t(date ? 'original' : 'effectiveOn') }}　{{ row.effectiveOn }}
+      {{ t(date ? 'original' : 'effectiveOn') }} {{ row.effectiveOn }}
     </p>
     <div :inert="checking || busy || conflict">
       <EntryFields
-        v-if="schema.length"
+        v-if="schema.length > 0"
         ref="fields"
         :schema="schema"
         :values="{ ...values }"
@@ -193,8 +197,9 @@ onMounted(() => {
         type="link"
         :loading="members.loading"
         @click="candidates"
-        >{{ t('more') }}</a-button
       >
+        {{ t('more') }}
+      </a-button>
     </div>
     <!-- 改期以新日期预览支援截止，获批前保持原截止。 -->
     <Assignments
@@ -203,7 +208,7 @@ onMounted(() => {
       :day="values.lastDay"
     />
     <p class="my-3">
-      {{ t(action + '_hint', { day: row.effectiveOn ?? '' }) }}
+      {{ t(`${action}_hint`, { day: row.effectiveOn ?? '' }) }}
     </p>
     <p v-if="change">{{ t('restoreTip') }}</p>
     <p v-if="action === 'RESTORE_EXIT' || action === 'REVOKE_EXIT'">

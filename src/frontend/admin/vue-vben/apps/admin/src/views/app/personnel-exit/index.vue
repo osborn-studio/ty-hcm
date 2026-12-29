@@ -22,8 +22,8 @@ const route = useRoute(); // 名册入口的随机键
 const router = useRouter();
 const api = usePersonnel(clear);
 const list = ref<InstanceType<typeof ExitList>>();
-const editing = shallowRef<Partial<Editing> & { initial?: string }>();
-const selected = shallowRef<{ row: Row; action: string }>();
+const editing = shallowRef<{ initial?: string } & Partial<Editing>>();
+const selected = shallowRef<{ action: string; row: Row }>();
 const detail = shallowRef<Row>();
 const epoch = ref(0); // 失效时取消原单读取
 
@@ -97,7 +97,7 @@ function open(action: string, row?: Row) {
     (action === 'SUBMIT' && row.actions?.includes('EDIT'))
   )
     return edit(row);
-  if (['VIEW', 'FOLLOWUP', 'QUERY'].includes(action)) {
+  if (['FOLLOWUP', 'QUERY', 'VIEW'].includes(action)) {
     detail.value = row;
     return;
   }

@@ -34,7 +34,7 @@ export function columns(rows: Row[]) {
     title: t(field),
     minWidth: widths[field],
     showOverflow: false,
-    slots: ['progress', 'actions', 'situation', 'exitReason'].includes(field)
+    slots: ['actions', 'exitReason', 'progress', 'situation'].includes(field)
       ? { default: field }
       : undefined,
   }));

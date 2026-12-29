@@ -4,13 +4,13 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 type Exit = PersonnelGroups['exit'];
 type Reply = PersonnelResult<Exit['ReadPersonnelFollowups']>;
 type Source = Partial<NonNullable<Reply['items']>[number]>;
-export type Item = Omit<Source, 'candidates'> & {
-  title?: string; // HR 填写的事项
-  ownerName?: string; // 当前获权姓名
+export type Item = {
   actions?: string[]; // 本项可办动作
   candidates?: { memberId?: string; name?: string }[]; // 改派候选
   note?: string; // 可见说明
-};
+  ownerName?: string; // 当前获权姓名
+  title?: string; // HR 填写的事项
+} & Omit<Source, 'candidates'>;
 export interface Task {
   item: Item; // 原项
   caseId: string; // 原单
@@ -31,21 +31,20 @@ export const results = [
   'CLOSED',
   'REJECTED',
 ];
-const actions = [
-  'REASSIGN',
+const actions = new Set([
   'CLOSE',
   'CORRECT',
-  'NOTE',
   'MANUAL_CHECK',
   'MANUAL_RESULT',
-];
+  'NOTE',
+  'REASSIGN',
+]);
 
 // 完成后不能反向更新，前件只读。
 export function followupActions(item: Item) {
   if (item.superseded) return [];
   return (item.actions ?? []).filter(
-    (key) =>
-      actions.includes(key) && !(key === 'CLOSE' && item.status === 'CLOSED'),
+    (key) => actions.has(key) && !(key === 'CLOSE' && item.status === 'CLOSED'),
   );
 }
 
@@ -55,7 +54,7 @@ function state(item: Item) {
     return item.status;
   if (item.kind === 'CUSTOM' && item.status === 'PENDING') return 'PENDING';
   const result = item.deliveryState ?? item.status ?? '';
-  return [...results, 'CHECKING', 'MANUAL'].includes(result)
+  return ['CHECKING', 'MANUAL', ...results].includes(result)
     ? result
     : 'UNKNOWN';
 }
@@ -85,7 +84,7 @@ function invalid(): never {
 
 // 已明确结果要求业务回执，未查清不能携带旧回执。
 export function terminal(value?: string) {
-  return !!value && ['CLOSED', 'REJECTED', 'ACCEPTED'].includes(value);
+  return !!value && ['ACCEPTED', 'CLOSED', 'REJECTED'].includes(value);
 }
 
 // 人工核查按本次结论只登记必要凭据。
@@ -116,10 +115,10 @@ function required<T>(method: T | undefined): T {
 // 完成、补记、更正和改派共用原事项依据。
 type Base = {
   caseId: string;
-  followupId: string;
   expectedVersion: string;
-  requestId: string;
+  followupId: string;
   proofRef: string;
+  requestId: string;
 };
 function update(api: Partial<Exit>, task: Task, values: Evidence, base: Base) {
   const { item, action } = task;
@@ -135,6 +134,16 @@ function update(api: Partial<Exit>, task: Task, values: Evidence, base: Base) {
     const ownerMemberId = candidate(item, values.ownerMemberId);
     return required(api.ReassignPersonnelFollowup)({ ...input, ownerMemberId });
   }
+  return correction(api, item, values, input);
+}
+
+// 根据原事项是否已有下游投递决定差异凭证。
+function correction(
+  api: Partial<Exit>,
+  item: Item,
+  values: Evidence,
+  input: { expectedEdition: string } & Base,
+) {
   // 无下游的人工更正不夹带差异依据。
   const difference =
     item.routing === 'MANUAL'
@@ -143,16 +152,12 @@ function update(api: Partial<Exit>, task: Task, values: Evidence, base: Base) {
   return required(api.CorrectPersonnelFollowup)({
     ...input,
     ...difference,
-    correctionKey: base.requestId,
+    correctionKey: input.requestId,
   });
 }
 
-// 每个动作使用它自己的请求号。人工核对仍然使用事项版本。
-export async function sendFollowup(
-  api: Partial<Exit>,
-  task: Task,
-  values: Evidence & { requestId: string },
-) {
+// 只核验本次动作原事项的授权，投递和交接的版次不得混用。
+function target(task: Task, values: { requestId: string } & Evidence): Base {
   const { caseId, item, action } = task;
   if (
     !caseId ||
@@ -161,16 +166,25 @@ export async function sendFollowup(
     !followupActions(item).includes(action)
   )
     invalid();
-  const base = {
+  return {
     caseId,
     followupId: item.id,
     expectedVersion: item.version,
     requestId: values.requestId,
     proofRef: evidence(values.proofRef),
   };
-  if (action === 'MANUAL_CHECK')
+}
+
+// 每个动作使用它自己的请求号。人工核对仍然使用事项版本。
+export async function sendFollowup(
+  api: Partial<Exit>,
+  task: Task,
+  values: { requestId: string } & Evidence,
+) {
+  const base = target(task, values);
+  if (task.action === 'MANUAL_CHECK')
     return required(api.ManualCheckPersonnelFollowup)(base);
-  if (action === 'MANUAL_RESULT')
+  if (task.action === 'MANUAL_RESULT')
     return required(api.RecordPersonnelFollowupDelivery)({
       ...base,
       ...delivery(values),

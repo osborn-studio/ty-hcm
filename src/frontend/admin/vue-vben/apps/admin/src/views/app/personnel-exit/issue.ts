@@ -1,23 +1,24 @@
-// 图46离职申请只使用当前工作定位和获权的交接信息。
-import type { PersonnelGroups } from '#/api';
 import type { DailyRow } from '../personnel/roster-daily';
 import type { Row } from './list';
 
+// 图46离职申请只使用当前工作定位和获权的交接信息。
+import type { PersonnelGroups } from '#/api';
+
 type Post = Partial<NonNullable<DailyRow['posts']>[number]>;
-export type Employee = Omit<DailyRow, 'posts' | 'events'> & {
+export type Employee = {
+  actionObjects?: Record<string, string>; // 详情授权的发起依据
+  employmentVersion?: string; // 原工作版本
+  events?: Post[]; // 历次安排
   exitOptions?: {
     businessDay?: string; // 公司当天
     latestChange?: string; // 最近变动
     lockedThrough?: string; // 已锁至
     owners?: { name?: string; owner?: string }[]; // 可选负责人
   };
-  employmentVersion?: string; // 原工作版本
-  actionObjects?: Record<string, string>; // 详情授权的发起依据
   latestChange?: string; // 最近变动生效日期
   locks?: { from: string; to: string }[]; // 已锁期间
   posts?: Post[]; // 当前工作
-  events?: Post[]; // 历次安排
-};
+} & Omit<DailyRow, 'events' | 'exitOptions' | 'posts'>;
 
 type Issue = Parameters<PersonnelGroups['exit']['IssuePersonnelExit']>[0];
 export type Handover = NonNullable<Issue['handovers']>[number];
@@ -38,7 +39,7 @@ export const reasons = [
 // 公历校验仅做日期文本往返，不使用浏览器当天。
 export function validDay(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-  const date = new Date(day + 'T00:00:00Z');
+  const date = new Date(`${day}T00:00:00Z`);
   return (
     Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day
   );
@@ -48,7 +49,7 @@ export function validDay(day: string) {
 export function dateProblem(employee: Employee, day: string) {
   if (!validDay(day)) return 'badDate';
   const starts = (employee.events ?? []).filter((e) =>
-    ['SECONDMENT', 'PART_TIME'].includes(e.kind ?? ''),
+    ['PART_TIME', 'SECONDMENT'].includes(e.kind ?? ''),
   );
   if (
     (employee.latestChange ?? '') > day ||
@@ -77,6 +78,13 @@ export function endings(employee: Employee, day: string) {
   });
 }
 
+// 完成和未完成都必须由经办明确填写。
+function incomplete(x: Handover) {
+  return (
+    !x.title?.trim() || !x.note?.trim() || !x.owner || x.completed === undefined
+  );
+}
+
 // 未完成的交接仍可送审，每项由 HR 指定责任人。
 export function issueProblem(employee: Employee, draft: Draft) {
   if (
@@ -88,16 +96,7 @@ export function issueProblem(employee: Employee, draft: Draft) {
     return 'chooseAgain';
   if (!reasons.includes(draft.reason) || !draft.explanation.trim())
     return 'required';
-  if (
-    draft.handovers.some(
-      (x) =>
-        !x.title?.trim() ||
-        !x.note?.trim() ||
-        !x.owner ||
-        x.completed === undefined,
-    )
-  )
-    return 'missingItem';
+  if (draft.handovers.some((x) => incomplete(x))) return 'missingItem';
   return dateProblem(employee, draft.lastDay);
 }
 
@@ -120,7 +119,9 @@ export function draftBody(employee: Employee, draft: Draft) {
 }
 
 // 修订定位不同于原工作和办理登记。
-export function revisionTarget(row: Row) {
+export function revisionTarget(
+  row: Pick<Row, 'caseId' | 'revisionId' | 'revisionNo' | 'version'>,
+) {
   const { caseId, revisionId, revisionNo, version: expectedVersion } = row;
   if (!caseId || !revisionId || !revisionNo || !expectedVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });

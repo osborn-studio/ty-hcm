@@ -16,18 +16,18 @@ function add() {
 }
 </script>
 <template>
-  <a-card v-if="owners.length || items.length">
+  <a-card v-if="owners.length > 0 || items.length > 0">
     <template #title>
       {{ t('tasks') }}
       <span class="text-muted-foreground ml-2 text-sm font-normal">{{
         t('taskHint')
       }}</span>
     </template>
-    <template #extra
-      ><a-button v-if="owners.length" type="link" @click="add">{{
-        t('add')
-      }}</a-button></template
-    >
+    <template #extra>
+      <a-button v-if="owners.length > 0" type="link" @click="add">
+        {{ t('add') }}
+      </a-button>
+    </template>
     <div class="overflow-auto">
       <table class="w-full min-w-[780px] text-left">
         <thead class="bg-muted">
@@ -68,7 +68,7 @@ function add() {
               />
             </td>
             <td class="w-56 p-2">
-              <a-radio-group
+              <ARadioGroup
                 v-model:value="item.completed"
                 :disabled="protectedItem(saved, i)"
                 :options="[

@@ -13,7 +13,7 @@ export interface Values {
 }
 export const dateActions = ['RESTORE_EXIT', 'RESCHEDULE_EXIT'];
 export const changes = [...dateActions, 'CANCEL_EXIT', 'REVOKE_EXIT'];
-const original = ['CONFIRM_EXIT', 'EXIT_REPLACE'];
+const original = new Set(['CONFIRM_EXIT', 'EXIT_REPLACE']);
 
 // 提交资格在服务端复核，日期规则在用户填写时即时说明。
 export function changeProblem(row: Row, action: string, values: Values) {
@@ -33,32 +33,45 @@ export function changeProblem(row: Row, action: string, values: Values) {
   }
 }
 
+// 交给共用审批动作时只提供单据定位，关联申请不随原单传递。
+export function locationFor(row: Row) {
+  const { caseId, revisionNo, version, generation } = row;
+  return { caseId, revisionNo, version, generation };
+}
+
 // 接手候选与撤回定位沿用工作台统一格式。
 function ordinary(row: Row, action: string, values: Values): Command {
   if (action === 'WITHDRAW_CHANGE') {
-    return actionPayload({ row: row.linked ?? {}, action: 'WITHDRAW' });
+    return actionPayload({
+      row: locationFor(row.linked ?? {}),
+      action: 'WITHDRAW',
+    });
   }
-  if (action === 'RECHECK_EXIT' || action === 'SUBMIT' || action === 'REVISE') {
-    const { caseId, revisionNo, version: expectedVersion } = row;
-    return {
-      caseId,
-      revisionNo,
-      expectedVersion,
-      action,
-      generation: Number(row.generation ?? 0),
-    };
-  }
+  if (['RECHECK_EXIT', 'REVISE', 'SUBMIT'].includes(action))
+    return identity(row, action);
   return actionPayload({
-    row,
+    row: locationFor(row),
     action,
     reason: values.reason,
     member: values.member,
   });
 }
 
+// 只传修订定位，不携带办理登记或其他业务内容。
+function identity(row: Row, action: string) {
+  const { caseId, revisionNo, version: expectedVersion } = row;
+  return {
+    caseId,
+    revisionNo,
+    expectedVersion,
+    action,
+    generation: Number(row.generation ?? 0),
+  };
+}
+
 // 改期和更正共用日期结构，撤销和延后互斥。
 function amendment(action: string, values: Values): Command {
-  if (original.includes(action)) return { action };
+  if (original.has(action)) return { action };
   const reason = values.reason?.trim();
   if (action === 'CANCEL_EXIT') return { action, reason };
   const revoke = action === 'REVOKE_EXIT';
@@ -74,25 +87,17 @@ function amendment(action: string, values: Values): Command {
 
 // 确认和替代只传原定位，不给调用方改写申请的机会。
 export function actionBody(row: Row, action: string, values: Values): Command {
-  const {
-    caseId,
-    revisionNo,
-    version: expectedVersion,
-    executionVersion,
-  } = row;
+  const { caseId, revisionNo, expectedVersion } = identity(row, action);
   const problem = changeProblem(row, action, values);
   if (problem || !caseId || !revisionNo || !expectedVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
-  if (!changes.includes(action) && !original.includes(action))
+  if (!changes.includes(action) && !original.has(action))
     return ordinary(row, action, values);
-  if (!executionVersion)
+  if (!row.executionVersion)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return {
-    caseId,
-    revisionNo,
-    expectedVersion,
-    executionVersion,
-    generation: Number(row.generation ?? 0),
+    ...identity(row, action),
+    executionVersion: row.executionVersion,
     ...amendment(action, values),
   };
 }

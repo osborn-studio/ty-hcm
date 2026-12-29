@@ -1,5 +1,6 @@
 // 图45、46的列表与办理页面切换，网络只使用合成的原稿。
 import { createApp, nextTick, reactive } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import ExitPage from './index.vue';
@@ -58,7 +59,7 @@ it('花名册带入一次性原行，失权后关闭办理', async () => {
   app.mount(host);
   await nextTick();
   expect(host.textContent).toContain('办理opaque');
-  port.clear.mock.calls.at(-1)![0]();
+  port.clear.mock.calls.at(-1)?.[0]();
   await nextTick();
   expect(host.textContent).not.toContain('办理');
   app.unmount();
@@ -75,7 +76,7 @@ it('继续填写用原修订定位取稿，页面回填获权说明', async () =
   const host = document.createElement('div');
   const app = createApp(ExitPage);
   app.mount(host);
-  host.querySelector('button')!.click();
+  host.querySelector('button')?.click();
   await vi.waitFor(() => expect(host.textContent).toContain('办理合成原因'));
   expect(port.read).toHaveBeenCalledWith({
     caseId: '1',

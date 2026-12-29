@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { Evidence, Task } from './followup';
+
 // 图47逐项补记、完成、更正、改派或核对。说明随本次命令提交。
 import type { VbenFormSchema } from '#/adapter/form';
-import type { Evidence, Task } from './followup';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -19,7 +20,7 @@ import { sendOnce } from '../personnel-entry/session';
 import { followupActions, results, sendFollowup, terminal } from './followup';
 import { t } from './presentation';
 
-const props = defineProps<{ task: Task; name?: string }>(); // 当前获权事项
+const props = defineProps<{ name?: string; task: Task }>(); // 当前获权事项
 const emit = defineEmits<{ close: []; done: [] }>(); // 写入后重新取原单
 const api = usePersonnel();
 const { item, action } = props.task;
@@ -28,11 +29,12 @@ const checking = ref(false); // 回查锁
 const failed = ref(false); // 必须重读的冲突
 const error = ref('');
 const fields = ref<InstanceType<typeof EntryFields>>();
-const values = ref<Evidence & { completed?: boolean }>({ completed: true });
+const values = ref<{ completed?: boolean } & Evidence>({ completed: true });
 const canNote = action === 'CLOSE' && followupActions(item).includes('NOTE');
 const title = item.title || personnelLabel('item', item.kind ?? '');
-const send = sendOnce(
-  (input: Evidence & { requestId: string; operation: string }) => {
+type Submit = { operation: string } & Evidence;
+const send = sendOnce<Submit, Awaited<ReturnType<typeof sendFollowup>>>(
+  (input: { operation: string; requestId: string } & Evidence) => {
     const { operation, ...body } = input;
     return sendFollowup(api.exit, { ...props.task, action: operation }, body);
   },
@@ -65,39 +67,44 @@ function text(fieldName: string, label = fieldName): VbenFormSchema {
   };
 }
 
+// 只有可以补记的未完成项提供双向选择。
+const completion: VbenFormSchema = {
+  component: 'RadioGroup',
+  fieldName: 'completed',
+  label: t('completed'),
+  componentProps: {
+    options: [
+      { label: t('done'), value: true },
+      { label: t('open'), value: false },
+    ],
+  },
+};
+
+// 人工结果与改派负责人使用各自候选。
+const owner: VbenFormSchema = {
+  component: 'Select',
+  fieldName: 'ownerMemberId',
+  label: t('newOwner'),
+  componentProps: { options: candidates },
+  rules: 'selectRequired',
+};
+const result: VbenFormSchema = {
+  component: 'Select',
+  fieldName: 'result',
+  label: t('result'),
+  componentProps: { options: outcomes },
+  rules: 'selectRequired',
+};
+
 // 不同办理动作只显示对应字段。
 const schema = computed(() => {
   const list: VbenFormSchema[] = [];
-  if (canNote)
-    list.push({
-      component: 'RadioGroup',
-      fieldName: 'completed',
-      label: t('completed'),
-      componentProps: {
-        options: [
-          { label: t('done'), value: true },
-          { label: t('open'), value: false },
-        ],
-      },
-    });
-  if (action === 'REASSIGN')
-    list.push({
-      component: 'Select',
-      fieldName: 'ownerMemberId',
-      label: t('newOwner'),
-      componentProps: { options: candidates },
-      rules: 'selectRequired',
-    });
+  if (canNote) list.push(completion);
+  if (action === 'REASSIGN') list.push(owner);
   if (action === 'CORRECT' && item.routing !== 'MANUAL')
     list.push(text('differenceRef', 'difference'));
   if (action === 'MANUAL_RESULT') {
-    list.push({
-      component: 'Select',
-      fieldName: 'result',
-      label: t('result'),
-      componentProps: { options: outcomes },
-      rules: 'selectRequired',
-    });
+    list.push(result);
     if (terminal(values.value.result))
       list.push(text('receiptKey'), text('receiptRef'));
   }
@@ -105,21 +112,29 @@ const schema = computed(() => {
   return list;
 });
 
+// 未知结果只能查原命令，版本已变先回读原项。
+function failure(reason: unknown) {
+  const code = personnelFailure(reason);
+  checking.value = code === 'network' || code === 503;
+  failed.value = code === 409;
+  error.value = code === 400 ? t('itemMissing') : personnelMessage(reason);
+}
+
 // 选择未完成时仅补记，不修改原核对结果。
 async function save() {
   if (failed.value) return emit('done');
   if (busy.value) return;
   busy.value = true;
   try {
-    if (!checking.value && !(await fields.value?.validate())?.valid) return;
+    const checked = checking.value
+      ? { valid: true }
+      : await fields.value?.validate();
+    if (!checked?.valid) return;
     const operation = canNote && !values.value.completed ? 'NOTE' : action;
     await send({ ...values.value, operation });
     emit('done');
-  } catch (e) {
-    const code = personnelFailure(e);
-    checking.value = code === 'network' || code === 503;
-    failed.value = code === 409;
-    error.value = code === 400 ? t('itemMissing') : personnelMessage(e);
+  } catch (error_) {
+    failure(error_);
   } finally {
     busy.value = false;
   }
@@ -133,7 +148,7 @@ onMounted(() => modal.open());
     :confirm-loading="busy"
   >
     <p v-if="item.ownerName" class="mb-3">
-      {{ t('responsible') }}　{{ item.ownerName }}
+      {{ t('responsible') }} {{ item.ownerName }}
     </p>
     <div :inert="checking || failed || busy">
       <EntryFields
