@@ -46,21 +46,36 @@ type FirstWork struct {
 	At         time.Time // 办理时刻
 }
 
-// Install 首份工作在插入后重新核实全部工作，仅为本人新档安装首版，避免覆盖其他公司的现值。
+// Install 新工作建成后重核在职范围，仅独立采集的资料可安装新版本。
 func (a *IssuedProfile) Install(ctx context.Context, tx *ent.Tx, w FirstWork) ([]*ent.HcmPerProfile, error) {
 	d := a.reader.form.row
-	uses, err := LockProfileWorks(ctx, tx, ProfileWorkQuery{Tenant: d.TenantID, Person: w.Person, At: w.At})
+	q := ProfileWorkQuery{Tenant: d.TenantID, Person: w.Person, At: w.At}
+	uses, err := LockProfileWorks(ctx, tx, q)
 	if err != nil {
 		return nil, err
+	}
+	plan := ProfileAdoption{Keys: a.reader.store.Keys, Tenant: d.TenantID, Person: w.Person, Revision: &d.RevisionID, Command: w.Command, At: w.At, Uses: uses}
+	// 原人加工作必须核实本人及本单核准的新工作。
+	if d.PersonID != nil {
+		return a.existingWork(ctx, tx, plan, w.Employment)
 	}
 	if len(uses) != 1 || uses[0].Work != w.Employment || uses[0].Company != d.CompanyKey || uses[0].Book != d.BookID {
 		return nil, roles.ErrConflict
 	}
-	plan := ProfileAdoption{Keys: a.reader.store.Keys, Tenant: d.TenantID, Person: w.Person, Revision: &d.RevisionID, Command: w.Command, At: w.At, Uses: uses}
+	return a.installFields(ctx, tx, plan, nil)
+}
+
+// installFields 首次建档安装首版，复聘按锁内旧版换版，仅新工作采用本次核准值。
+func (a *IssuedProfile) installFields(ctx context.Context, tx *ent.Tx, plan ProfileAdoption, prior map[string]*ent.HcmPerProfile) ([]*ent.HcmPerProfile, error) {
 	var out []*ent.HcmPerProfile
 	// 个人现值与入职单用途分开留存，原单清除不提前收回工作用途。
 	for _, key := range []string{"name", "phone", "identity.number", "bank.name"} {
-		row, err := a.installField(ctx, tx, plan, key)
+		field := plan
+		_, field.Field = entrySecretScope(key)
+		if old := prior[field.Field]; old != nil {
+			field.Previous, field.Expected = old.ID, old.Version
+		}
+		row, err := a.installField(ctx, tx, field, key)
 		if err != nil {
 			return nil, err
 		}
@@ -76,7 +91,6 @@ func (a *IssuedProfile) installField(ctx context.Context, tx *ent.Tx, p ProfileA
 	if err != nil {
 		return nil, err
 	}
-	_, p.Field = entrySecretScope(key)
 	ref, err := a.personalCopy(ctx, tx, p, raw)
 	if err != nil {
 		return nil, err
