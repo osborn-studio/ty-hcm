@@ -68,6 +68,7 @@
   "handler": "HR contact",
   "back": "Back to my onboarding",
   "empty": "You have no pending onboarding forms. New forms will appear here. Contact HR with any questions.",
+  "uploadDenied": "This file could not be uploaded. Check the document requirements and try again.",
   "loadError": "Could not load your form. Try again. Your saved details are safe.",
   "denied": "This form is unavailable. Contact HR.",
   "fill": "Enter details",

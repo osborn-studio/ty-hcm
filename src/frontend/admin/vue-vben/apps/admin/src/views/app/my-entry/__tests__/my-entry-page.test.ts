@@ -147,7 +147,8 @@ it('下一步先保存本人草稿，失败保留输入，成功才展示上传�
   await click('myEntry.startFill');
   const input = root.querySelector<HTMLInputElement>(
     '[data-entry="name"] input',
-  )!;
+  );
+  if (!input) throw new Error('缺少本人姓名输入框');
   input.value = '合成填报员';
   input.dispatchEvent(new Event('input'));
   self.SaveMyEntry.mockRejectedValueOnce({ code: 400 });
