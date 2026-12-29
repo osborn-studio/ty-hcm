@@ -193,25 +193,22 @@ export default function InterviewRoom({event,candidate:initialCandidate,candidat
     return()=>window.clearTimeout(timer);
   },[latestAnswer,frequency,step,isPersonalMeeting,isAiInterview,role,prompt,previousEvaluations]);
 
-  // 由调用处使用自带示例总结。
-  const requestSummary=async(_transcript:{role:string;text:string}[]):Promise<null>=>null;
-
+  // 完成面试后保存本地模拟报告。
   const generateAiReportAfterFinish=async()=>{
     if(!event?.id)return evaluation||null;
     const current=readStorage<InterviewEvaluation[]>(INTERVIEW_EVALUATIONS_STORAGE_KEY,[]);
     const existing=current.find(item=>item.eventId===evaluationKey);
     if(existing?.aiReportGeneratedAt){setEvaluation(existing);return existing;}
-    const transcript=isAiInterview
-      ? aiTranscript
-      : (humanTranscript.length?humanTranscript.map(item=>({role:item.role,text:item.text})):[{role:'candidate',text:latestAnswer.trim()||'候选人已完成本轮回答。'},{role:'assistant',text:aiHint}]);
-    const serverEval=await requestSummary(transcript);const finalAiScore=Number(serverEval?.overallScore)||aiScore;const now=new Date().toISOString();
+    // 沿用原型的过程分与示例评语，不向外传输面试回答。
+    const finalAiScore=aiScore;
+    const now=new Date().toISOString();
     const entry:InterviewEvaluation={
       ...(existing||{}),eventId:evaluationKey||event.id,candidateId:candidate?.id||event.candidateId||'',aiScore:finalAiScore,
-      aiEvaluation:serverEval?.reportText||`AI 已根据${round}面试过程自动生成面试总结，完成岗位能力证据、回答结构、项目贡献与风险点分析。`,
-      aiStrengths:Array.isArray(serverEval?.pros)?serverEval.pros:['表达结构清晰','能够回应岗位核心问题','具备一定结果证据'],
-      aiRisks:Array.isArray(serverEval?.cons)?serverEval.cons:['关键成果归因与部分细节建议结合人工评价确认'],
+      aiEvaluation:`模拟报告 · ${round}面试，以下为演示用的预设评价。`,
+      aiStrengths:['表达结构清晰','能够回应岗位核心问题','具备一定结果证据'],
+      aiRisks:['关键成果归因与部分细节建议结合人工评价确认'],
       processScore,processNotes:processNotes.trim()||undefined,combinedScore:finalAiScore,
-      combinedEvaluation:serverEval?.reportText||'当前为 AI 面试总结；人工面试只需确认通过或不通过。',
+      combinedEvaluation:'当前为模拟面试总结，人工面试请确认通过或不通过。',
       aiReportGeneratedAt:now,updatedAt:now
     };
     const next=[entry,...current.filter(item=>item.eventId!==evaluationKey)];writeStorage(INTERVIEW_EVALUATIONS_STORAGE_KEY,next);setEvaluation(entry);return entry;
