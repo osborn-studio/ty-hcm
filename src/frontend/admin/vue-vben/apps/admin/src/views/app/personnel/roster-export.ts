@@ -119,3 +119,19 @@ export async function readExport(
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   return api.download(exportTicket(row, fresh));
 }
+
+// 文件生成和失效时刻按公司时区显示到分钟，不接受无时区输入。
+export function exportTime(value?: string, timeZone?: string) {
+  if (!value || !timeZone || !/(?:Z|[+-]\d\d:\d\d)$/.test(value)) return '—';
+  const at = Date.parse(value);
+  if (!Number.isFinite(at)) return '—';
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
+}

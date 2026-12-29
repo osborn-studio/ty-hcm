@@ -152,3 +152,16 @@ it('选列为空、部分授权或缺少快照均不能生成', async () => {
     fields: ['name'],
   });
 });
+
+// 时间显示必须以账套时区为准，不能隐式使用浏览器本地时间。
+it('导出记录按公司时区显示，跨日时使用正确日期', async () => {
+  const { exportTime } = await import('../roster-export');
+  expect(exportTime('2026-12-28T16:01:23.325Z', 'Asia/Shanghai')).toBe(
+    '2026-12-29 00:01',
+  );
+  expect(exportTime('2026-12-28T16:01:23Z', 'America/Los_Angeles')).toBe(
+    '2026-12-28 08:01',
+  );
+  expect(exportTime(undefined, 'Asia/Shanghai')).toBe('—');
+  expect(exportTime('invalid', 'Asia/Shanghai')).toBe('—');
+});

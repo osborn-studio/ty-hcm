@@ -22,6 +22,7 @@ import {
   exportInput,
   exportPreview,
   exportState,
+  exportTime,
   readExport,
 } from './roster-export';
 import { PersonnelState } from './shared';
@@ -46,6 +47,7 @@ const blocked = computed(() =>
 ); // 部分门店不可用
 const busy = ref(false); // 防止重复操作
 const unknown = ref(false); // 只可回查
+const timeZone = ref<string>(); // 账套时区由本人历史记录下发
 const now = ref(Date.now()); // 仅用于文件有效期
 const tones = {
   ready: 'green',
@@ -91,6 +93,7 @@ function clear() {
   command = undefined;
   unknown.value = false;
   history.value = [];
+  timeZone.value = undefined;
   selected.value = [];
   toggle(false);
   drawer.close();
@@ -189,13 +192,6 @@ function save(reply: ExportReply, tab: string) {
     { ...reply, tab },
     ...history.value.filter((row) => row.requestId !== reply.requestId),
   ];
-}
-
-// 显示带时区的服务端时刻，不用浏览器本地时区计算业务日期。
-function time(value?: string) {
-  return value
-    ? value.replace('T', ' ').replace(/(\d{2}:\d{2}):\d{2}(?:\.\d+)?/, '$1')
-    : '—';
 }
 
 // 下载按钮只在文件仍有效时显示。
@@ -360,7 +356,7 @@ function downloadBytes(content: string) {
             </thead>
             <tbody>
               <tr v-for="row in history" :key="row.requestId">
-                <td>{{ time(row.generatedAt) }}</td>
+                <td>{{ exportTime(row.generatedAt, timeZone) }}</td>
                 <td>{{ t('title') }} · {{ t(row.tab) }}</td>
                 <td>{{ row.rows ?? '—' }}</td>
                 <td>
@@ -369,7 +365,11 @@ function downloadBytes(content: string) {
                   }}</a-tag>
                 </td>
                 <td>
-                  {{ state(row) === 'ready' ? time(row.expiresAt) : '—' }}
+                  {{
+                    state(row) === 'ready'
+                      ? exportTime(row.expiresAt, timeZone)
+                      : '—'
+                  }}
                 </td>
                 <td>
                   <a-button
