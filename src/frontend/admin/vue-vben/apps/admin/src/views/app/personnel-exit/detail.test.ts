@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import {
   canSubmit,
   latestDraft,
+  linkProgress,
   prepareEmployee,
   responsibleChoices,
   resume,
@@ -131,4 +132,18 @@ it('已有草稿获权修改不等于可以送审', () => {
 // 当日工作不可读时不得从原稿自行补全员工资料。
 it('草稿缺少当日工作时停止回填', () => {
   expect(() => resume({ draft: { exit } })).toThrow();
+});
+
+// 同根的离职原单不等于本次在办的修改申请。
+it('区分关联原单和在办改期，分别展示审批和执行进度', () => {
+  const source = { ...active, kind: 'EXIT', caseId: '002' };
+  const current = rowFor({ ...row, linked: [source, active] });
+  expect(current.linked?.caseId).toBe('0045');
+  expect(current.history).toEqual([source, active]);
+  expect(rowFor({ ...row, linked: [source] }).changePending).toBe(false);
+  expect(linkProgress({ state: 'APPROVED', execution: 'BLOCKED' })).toEqual([
+    'APPROVED',
+    'BLOCKED',
+  ]);
+  expect(linkProgress({ state: 'PENDING' })).toEqual(['PENDING']);
 });
