@@ -22,6 +22,7 @@ import (
 
 // rosterSession 只在本次操作有效，身份和选账均由平台提供。
 type rosterSession struct {
+	focus        *detailLocator        // 仅检查已打开的员工，普通名册不限制
 	binding      int64                 // 当前自然人绑定代次，受理域只使用本次复核结果。
 	visibleLoans map[string]bool       // 只在全部筛选和授权通过后核验父段
 	shares       []orgfacts.Assignment // 正式任职的获权交集

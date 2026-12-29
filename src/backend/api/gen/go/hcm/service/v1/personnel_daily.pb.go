@@ -616,8 +616,10 @@ type DailyRosterReply struct {
 	// 所有命中行共同获准的导出列。
 	ExportFields        []string `protobuf:"bytes,11,rep,name=export_fields,json=exportFields,proto3" json:"export_fields,omitempty"`
 	PartialExportFields []string `protobuf:"bytes,12,rep,name=partial_export_fields,json=partialExportFields,proto3" json:"partial_export_fields,omitempty"` // 整个筛选结果中只有部分行可导出的列
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// 普通详情和权限检查共用的不透明权限版本。
+	AccessVersion string `protobuf:"bytes,13,opt,name=access_version,json=accessVersion,proto3" json:"access_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DailyRosterReply) Reset() {
@@ -732,6 +734,13 @@ func (x *DailyRosterReply) GetPartialExportFields() []string {
 		return x.PartialExportFields
 	}
 	return nil
+}
+
+func (x *DailyRosterReply) GetAccessVersion() string {
+	if x != nil {
+		return x.AccessVersion
+	}
+	return ""
 }
 
 // 仅包含可选编号与对应中文名称。
@@ -973,7 +982,7 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x19\n" +
 	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x18\n" +
 	"\aedition\x18\x03 \x01(\tR\aedition\x12\x1a\n" +
-	"\bcategory\x18\x04 \x01(\tR\bcategory\"\xf5\x03\n" +
+	"\bcategory\x18\x04 \x01(\tR\bcategory\"\x9c\x04\n" +
 	"\x10DailyRosterReply\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\tR\bsnapshot\x125\n" +
 	"\x05items\x18\x02 \x03(\v2\x1f.hcm.service.v1.DailyRosterLineR\x05items\x12\x14\n" +
@@ -987,7 +996,8 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\afilters\x18\n" +
 	" \x03(\v2-.hcm.service.v1.DailyRosterReply.FiltersEntryR\afilters\x12#\n" +
 	"\rexport_fields\x18\v \x03(\tR\fexportFields\x122\n" +
-	"\x15partial_export_fields\x18\f \x03(\tR\x13partialExportFields\x1aX\n" +
+	"\x15partial_export_fields\x18\f \x03(\tR\x13partialExportFields\x12%\n" +
+	"\x0eaccess_version\x18\r \x01(\tR\raccessVersion\x1aX\n" +
 	"\fFiltersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.hcm.service.v1.DailyOptionsR\x05value:\x028\x01\"\x8f\x01\n" +

@@ -33,6 +33,13 @@ func (s *Platform) dailyCall(ctx context.Context, in *api.DailyRosterRequest, de
 		if (in.Key != "") != detail || in.RequestId != "" || len(in.Fields) > 0 {
 			return nil, roles.ErrInvalid
 		}
+		// 检查不构造资料仓储，也不接收列表请求。
+		if in.AccessOnly {
+			if !detail || in.Snapshot == "" {
+				return nil, roles.ErrInvalid
+			}
+			return a.Daily(ctx, in, data.SecretRepo{})
+		}
 		return a.Daily(ctx, in, s.dailyVault(a))
 	})
 }
@@ -40,7 +47,7 @@ func (s *Platform) dailyCall(ctx context.Context, in *api.DailyRosterRequest, de
 // ExportDaily 只接受同一名册快照的原筛选和明确选择的列。
 func (s *Platform) ExportDaily(ctx context.Context, in *api.DailyRosterRequest) (*api.PersonnelExportReply, error) {
 	return exportCall(ctx, s, in, func(a directory.SelfAccess) (*api.PersonnelExportReply, error) {
-		if in.Key != "" || in.RequestId == "" || in.Snapshot == "" {
+		if in.AccessOnly || in.Key != "" || in.RequestId == "" || in.Snapshot == "" {
 			return nil, roles.ErrInvalid
 		}
 		e := directory.DailyExport{Query: directory.DailyRequest(in), Fields: in.Fields}

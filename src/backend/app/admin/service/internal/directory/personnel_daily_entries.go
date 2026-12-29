@@ -16,8 +16,12 @@ import (
 // dailyEntries 仅取当前账号实际覆盖的送审单。
 func (r *dailyRead) dailyEntries() error {
 	a := r.access.q
-	rows, err := r.Tx.HcmRevision.Query().Where(v.TenantID(a.Tenant), v.BookID(a.Book), v.FormKey("entry"), v.SubmittedAtNotNil(),
-		v.SubjectKeyIn(slices.Collect(maps.Keys(r.stores))...), v.ApprovalStateIn("APPROVED", "PENDING", "BLOCKED")).All(r.ctx)
+	query := r.Tx.HcmRevision.Query().Where(v.TenantID(a.Tenant), v.BookID(a.Book), v.FormKey("entry"), v.SubmittedAtNotNil(),
+		v.SubjectKeyIn(slices.Collect(maps.Keys(r.stores))...), v.ApprovalStateIn("APPROVED", "PENDING", "BLOCKED"))
+	if r.focus != nil {
+		query.Where(v.ID(r.focus.revision))
+	}
+	rows, err := query.All(r.ctx)
 	if err != nil || len(rows) == 0 {
 		return err
 	}
