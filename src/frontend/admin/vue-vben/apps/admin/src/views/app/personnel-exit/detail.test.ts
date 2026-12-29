@@ -147,3 +147,22 @@ it('区分关联原单和在办改期，分别展示审批和执行进度', () =
   ]);
   expect(linkProgress({ state: 'PENDING' })).toEqual(['PENDING']);
 });
+
+// 退回生成新修订后，继续填写只接受该修订的离职正文。
+it('退回原稿回填末日、原因和交接内容，重新读取当日可选负责人', () => {
+  const handovers = [
+    { title: '交钥匙', note: '待归还', owner: '0012', completed: false },
+  ];
+  const draft = { exit: { ...exit, handovers } };
+  const { original, person } = resume({ draft, employee, day: '2026-12-21' });
+  expect(original).toEqual({
+    lastDay: exit.lastDay,
+    reason: exit.reason,
+    explanation: exit.explanation,
+    handovers,
+  });
+  expect(responsibleChoices(person)).toEqual([
+    { label: '合成同事', value: '0012' },
+  ]);
+  expect(original.handovers[0]).not.toBe(handovers[0]);
+});
