@@ -50,10 +50,11 @@ function arrangementNames(names: Record<string, string>) {
     'relation',
     'payGroup',
   ];
-  const fields = named.map((key) => [
-    key === 'position' ? 'post' : key === 'relation' ? 'employment' : key,
-    names[key],
-  ]);
+  const titles: Record<string, string> = {
+    position: 'post',
+    relation: 'employment',
+  };
+  const fields = named.map((key) => [titles[key] ?? key, names[key]]);
 
   return fields;
 }

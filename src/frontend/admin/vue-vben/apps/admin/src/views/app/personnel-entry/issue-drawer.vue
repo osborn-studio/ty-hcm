@@ -157,8 +157,8 @@ onMounted(() => {
           <a-button type="link" @click="drawer.close()">
             ‹ {{ label('back') }}
           </a-button>
-          <strong>{{ title }}</strong
-          ><PersonnelTag :value="row.progress ?? 'DRAFT'" />
+          <strong>{{ title }}</strong>
+          <PersonnelTag :value="row.progress ?? 'DRAFT'" />
         </section>
         <PersonnelSteps :current="0" />
         <!-- 顶部问题摘要，点击直达对应控件。 -->
@@ -199,8 +199,9 @@ onMounted(() => {
               <small
                 v-if="section.name === 'job'"
                 class="text-muted-foreground ml-3 font-normal"
-                >{{ label('jobHint') }}</small
               >
+                {{ label('jobHint') }}
+              </small>
             </template>
             <EntryFields
               ref="fields"
@@ -256,8 +257,9 @@ onMounted(() => {
                 {{ label('balance') }}
                 <strong
                   :class="post.free > 0 ? 'text-green-700' : 'text-red-600'"
-                  >{{ label('free', { free: post.free }) }}</strong
                 >
+                  {{ label('free', { free: post.free }) }}
+                </strong>
                 <span
                   v-if="
                     post.limit !== undefined &&

@@ -114,16 +114,6 @@ function approve(reason?: string) {
   );
 }
 
-// 原请求回查只核对签署完成的请求，不能再次预览或改正文。
-async function execute(reason?: string) {
-  const { action } = props;
-  if (checking.value && replay) return replay();
-  const prepare = commands[action];
-  if (!prepare) return approve(reason);
-  replay = await prepare(reason ?? '');
-  return replay();
-}
-
 // 切换填写人之前只取最新目标。
 async function switchFiller() {
   const { target } = await api.verify.ReadEntryVerification({
@@ -143,6 +133,16 @@ const commands: Record<string, (reason: string) => Command | Promise<Command>> =
     BY_HR: switchFiller,
     BY_SELF: switchFiller,
   };
+
+// 原请求回查只核对签署完成的请求，不能再次预览或改正文。
+async function execute(reason?: string) {
+  const { action } = props;
+  if (checking.value && replay) return replay();
+  const prepare = commands[action];
+  if (!prepare) return approve(reason);
+  replay = await prepare(reason ?? '');
+  return replay();
+}
 
 // 核对回执后再通知列表。
 function accepted(result: unknown) {

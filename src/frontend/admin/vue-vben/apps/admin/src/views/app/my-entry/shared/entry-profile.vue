@@ -11,9 +11,9 @@ import { entryLabel, entryValue } from './labels';
 
 const props = defineProps<{
   data: EntryData; // 草稿和开放字段
-  summary?: boolean; // 确认页仅展示
-  original?: Record<string, string>; // 退回时保留原值
   errors?: string[]; // 定位必填项
+  original?: Record<string, string>; // 退回时保留原值
+  summary?: boolean; // 确认页仅展示
 }>();
 defineEmits<{ change: [key: string, value: string] }>();
 const rows = computed(() => entryFields(props.data));
@@ -36,7 +36,7 @@ const documents = computed(() =>
 
 <template>
   <a-card
-    v-if="summary && rows.length"
+    v-if="summary && rows.length > 0"
     :title="$t('myEntry.personalBank')"
     :bordered="false"
   >
@@ -58,14 +58,15 @@ const documents = computed(() =>
       :key="group"
       :bordered="false"
     >
-      <template #title
-        >{{ entryLabel(group) }}
+      <template #title>
+        {{ entryLabel(group) }}
         <small
           v-if="fields.some((row) => row.editable)"
           class="text-muted-foreground ml-2 font-normal"
-          >{{ entryLabel(group, 'Note') }}</small
-        ></template
-      >
+        >
+          {{ entryLabel(group, 'Note') }}
+        </small>
+      </template>
       <!-- 证件和卡号均为文本，保留前导零。 -->
       <div class="grid gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
         <div
@@ -75,11 +76,9 @@ const documents = computed(() =>
           class="grid grid-cols-[6rem_1fr] items-start gap-2"
           :class="{ 'xl:col-start-1': row.key === 'identity.kind' }"
         >
-          <label
-            class="pt-1 text-right font-medium"
-            :for="'entry-' + row.key"
-            >{{ entryLabel(row.key) }}</label
-          >
+          <label class="pt-1 text-right font-medium" :for="`entry-${row.key}`">
+            {{ entryLabel(row.key) }}
+          </label>
           <div class="min-w-0">
             <p
               v-if="data.reasons?.[row.key]"
@@ -96,7 +95,7 @@ const documents = computed(() =>
             </div>
             <a-select
               v-else-if="row.key === 'identity.kind'"
-              :id="'entry-' + row.key"
+              :id="`entry-${row.key}`"
               class="w-full"
               :options="documents"
               :value="row.value || undefined"
@@ -105,7 +104,7 @@ const documents = computed(() =>
             />
             <a-input
               v-else
-              :id="'entry-' + row.key"
+              :id="`entry-${row.key}`"
               autocomplete="off"
               :value="row.value"
               :status="errors?.includes(row.key) ? 'error' : undefined"
@@ -125,8 +124,8 @@ const documents = computed(() =>
           </div>
         </div>
         <div v-if="group === 'bank' && data.values.name" class="pt-1">
-          <b class="mr-2">{{ $t('myEntry.holder') }}</b
-          >{{ data.values.name }}
+          <b class="mr-2">{{ $t('myEntry.holder') }}</b>
+          <span>{{ data.values.name }}</span>
           <div class="text-muted-foreground mt-2 text-xs">
             {{ $t('myEntry.sameName') }}
           </div>
