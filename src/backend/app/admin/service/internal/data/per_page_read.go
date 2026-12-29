@@ -19,6 +19,10 @@ type PageRead struct {
 	Employee string            // 仅供本次完整匹配
 	Position string            // 原岗位
 	Relation string            // 用工类型
+	Commands map[int64]int64   // 本修订实际退回命令
+	Visible  map[string]bool   // 允许展示缺项的字段
+	Missing  []string          // 当前原单缺项键
+	Notes    map[string]string // 按核验命令还原的退回说明
 	form     FormContent       // 本单填写版
 }
 
@@ -36,11 +40,11 @@ func (r SecretRepo) PageEntries(ctx context.Context, tx *ent.Tx, rows []*PageRea
 		return errSecretFault
 	}
 	// 已清除或已撤用的密文不参与检索。
-	records, err := tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.IDIn(ids...), s.ItemIn("NAME", "OFFER"), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForShare().All(ctx)
+	records, err := tx.HcmPerSecret.Query().Where(s.TenantID(tenant), s.IDIn(ids...), s.ItemIn("NAME", "OFFER", "REASON"), s.EraseState("OPEN"), s.PurgedAtIsNil(), s.EraseEpoch(0), s.CipherNotNil()).Order(s.ByID()).ForShare().All(ctx)
 	if err != nil || len(records) == 0 {
 		return err
 	}
-	batch, err := r.pageUses(ctx, tx, records)
+	batch, err := r.pageNoteUses(ctx, tx, records)
 	if err != nil {
 		return err
 	}
@@ -65,6 +69,7 @@ func pageReferences(rows []*PageRead, tenant int64) ([]int64, error) {
 		if d.TenantID != tenant || d.Kind != "ENTRY" || json.Unmarshal(d.Form, &p.form) != nil {
 			return nil, roles.ErrConflict
 		}
+		ids = append(ids, p.questionRefs()...)
 		if d.Stage == "DRAFT" {
 			p.loadDraftRef()
 		}
@@ -106,6 +111,9 @@ func (r SecretRepo) pageUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPer
 
 // readPage 复用单项解封的姓名与原单用途核对。共用档案值由正式档案投影。
 func (p *PageRead) readPage(tx *ent.Tx, r SecretRepo, batch map[int64]unsealBatch) error {
+	if err := p.notes(r, batch); err != nil {
+		return err
+	}
 	id := p.form.Fields["name"].Ref
 	if b, ok := batch[id]; ok && p.Name && viewID(b.byID[id].CaseID, p.Doc.CaseID) {
 		b.query = EntryUnsealQuery{Docket: p.Doc, Form: EntryForm{Content: p.form}}

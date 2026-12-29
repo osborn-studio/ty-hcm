@@ -16,6 +16,10 @@ import (
 
 // EntryPage 附加投影不接受客户端自报的身份或角色。
 type EntryPage struct {
+	Materials   []*api.MyEntryMaterial // 本人当前件
+	Hints       map[string]string      // 本人识别结论
+	ProxyAt     *string                // 代录提交时间
+	AnswerState *string                // 本人异议状态
 	Names       map[string]string      // 获权安排名称
 	Records     []*api.EntryPageRecord // 白名单记录
 	Handler     string                 // 核准经办人

@@ -84,7 +84,7 @@ func EntryCorrected(item string, changed []string) bool {
 
 // EntryWritable 发单和切换填写方式都按门店本人填写矩阵确定初始业务范围。
 func (m FieldMatrix) EntryWritable() []string {
-	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"}
+	fields := []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo", "registration", "materials"}
 	var out []string
 	for _, field := range fields {
 		if m.Allows("selfFill", field, true) {

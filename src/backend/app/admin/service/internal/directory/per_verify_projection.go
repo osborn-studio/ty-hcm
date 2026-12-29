@@ -165,6 +165,7 @@ func (x *VerifyWork) pageField(purpose, key string) bool {
 // include 代录重认只列可核对字段，核验原件按当前页资料类别逐件筛选。
 func (p *EntryReviewPage) include(x *VerifyWork, purpose string, q data.EntryUnsealQuery) {
 	if purpose == "PROXY" {
+		p.Files = x.proxyFiles(q.Form.Content)
 		p.Checked = map[string]int64{}
 		// 只向具备安排读取权的代录人提供当前只读安排版次。
 		if q.Form.Content.ArrangementConfirmation("arrangement") && x.Fields.Matrix.Allows("arrange", "salary", false) {

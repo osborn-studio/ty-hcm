@@ -146,7 +146,7 @@ func (r ViewRepo) Returned(ctx context.Context, t per.ViewTicket) error {
 // Shown 审批核看与逐件核验分别签各自的展示回执，普通预览和同名核对不签发。
 func (r ViewRepo) Shown(ctx context.Context, t per.ViewTicket) error {
 	switch t.Request.Route.Purpose {
-	case "APPROVAL", "VERIFY", "DETAIL":
+	case "APPROVAL", "VERIFY", "DETAIL", "SELF":
 	default:
 		return errSecret
 	}
