@@ -44,6 +44,15 @@ function fieldsFor(
   };
 }
 
+// 独立核对仅允许使用当前候选人查询重新核准的动作。
+function reviewDetail(row: Ticket) {
+  return {
+    ticket: { ...row, actions: [] },
+    fields: fieldsFor({}),
+    records: [],
+  };
+}
+
 // 当前处置详情重新核实人员回避和能否终止，列表不预授终止资格。
 export async function loadDetail(
   api: Pick<Api, 'ReadPersonnelPageCompare'>,
@@ -51,11 +60,7 @@ export async function loadDetail(
 ) {
   // 四类独立核对的授权来自名单，禁止打开普通审批详情。
   if (reviewKind(row) && row.actions?.includes('REVIEW_CANDIDATES'))
-    return {
-      ticket: { ...row, actions: [] },
-      fields: fieldsFor({}),
-      records: [],
-    };
+    return reviewDetail(row);
   const query = { ...target(row), blocked: true };
   const reply = await api.ReadPersonnelPageCompare(query);
   const { comparison } = reply;

@@ -89,14 +89,18 @@
     "RETURN_NAME": "Return the name check",
     "RETURN_CARD": "Return the payroll card review",
     "RETURN_OLD_STAFF": "Return the former staff number review",
-    "RETURN_OPENING": "Return this group"
+    "RETURN_OPENING": "Return this group",
+    "endArrival": "Stop original onboarding",
+    "restoreCheck": "Resume verification"
   },
   "confirm": {
     "REASSIGN": "Send to all eligible approvers?",
     "SUSPEND": "Confirm there is no approver for this step?",
     "RESTORE": "Resume this request?",
     "TERMINATE": "Stop processing this request?",
-    "EXCEPTION_RETURN": "Stop this approval?"
+    "EXCEPTION_RETURN": "Stop this approval?",
+    "endArrival": "Stop the original onboarding request?",
+    "restoreCheck": "Resume arrival verification and resubmit the actual arrival date?"
   },
   "effect": {
     "REASSIGN": "All eligible reviewers receive the request. The first decision counts. Previous approvals and reserved positions remain in place.",

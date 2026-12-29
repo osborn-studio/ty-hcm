@@ -134,3 +134,21 @@ export function reasonFor(action: string, reason = '', evidence = '') {
   if (!basis || changeOfMind(basis)) return;
   return [fact, basis].join('\n');
 }
+
+// 未提供到岗记录时不展示已完成的查验勾选。
+export function stepsFor(row: Ticket, arrived: boolean) {
+  const reason = disposition(row);
+  if (documentType(row) !== 'ENTRY')
+    return { keys: ['processing'], current: 0 };
+  const keys = ['verify', 'approve', 'arrive'];
+  if (reason === 'approval') return { keys, current: 1 };
+  if (!arrived || reason === 'arrivalLock') return { keys, current: 2 };
+  return { keys: [...keys, 'join'], current: 3 };
+}
+
+// 实际日期被锁的原入职恢复后必须重新查验。
+export function actionLabel(row: Ticket, action: Action) {
+  if (disposition(row) !== 'arrivalLock') return action;
+  if (action === 'TERMINATE') return 'endArrival';
+  return action === 'RESTORE' ? 'restoreCheck' : action;
+}

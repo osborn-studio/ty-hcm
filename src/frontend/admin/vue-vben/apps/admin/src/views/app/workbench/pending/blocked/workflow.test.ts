@@ -245,24 +245,26 @@ it.each(['NAME', 'CARD', 'OLD_STAFF', 'OPENING'])(
   },
 );
 
+// 只放入一名合成的当前合格核对人。
+function available(actions: string[]) {
+  api.ListReassignmentCandidates.mockResolvedValue({
+    total: '1',
+    items: [{ name: '合成甲', canApprove: true }],
+    actions,
+  });
+}
+
 // 同名和换卡都按名单授权，不手工指定接手人。
 it.each(['NAME', 'CARD'] as const)(
   '%s 有合格人重新分派，原因必填且不回传候选',
   async (kind) => {
     const action = `REASSIGN_${kind}` as const;
     const source = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
-    api.ListReassignmentCandidates.mockResolvedValue({
-      total: '1',
-      items: [{ name: '合成甲', canApprove: true }],
-      actions: [action, `RETURN_${kind}`],
-    });
+    available([action, `RETURN_${kind}`]);
     const page = await candidates(api, source);
     expect(page.actions).toEqual([action]);
-    const send = resolution(
-      api,
-      { ...source, actions: page.actions },
-      page.pool,
-    );
+    const ticket = { ...source, actions: page.actions };
+    const send = resolution(api, ticket, page.pool);
     await expect(send({ action, reason: ' ' })).rejects.toMatchObject({
       code: 400,
     });

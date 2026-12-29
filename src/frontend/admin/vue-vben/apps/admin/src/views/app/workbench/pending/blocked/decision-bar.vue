@@ -11,7 +11,13 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
 import { PersonnelReason } from '../../../personnel/shared';
-import { allowed, consequence, disposition, reasonFor } from './actions';
+import {
+  actionLabel,
+  allowed,
+  consequence,
+  disposition,
+  reasonFor,
+} from './actions';
 import { blockedText as b } from './labels';
 import { reviewKind } from './reviews';
 import { outcome, PreviewFailure, resolution } from './workflow';
@@ -192,7 +198,7 @@ async function saveReview(value: string) {
         :type="isEnding(value) ? 'default' : 'primary'"
         @click="confirm(value)"
       >
-        {{ b(`action.${value}`) }}
+        {{ b(`action.${actionLabel(ticket, value)}`) }}
       </a-button>
     </template>
   </footer>
@@ -207,14 +213,18 @@ async function saveReview(value: string) {
   <a-modal
     v-else
     v-model:open="dialog"
-    :title="b(`confirm.${action}`)"
+    :title="b(`confirm.${actionLabel(ticket, action)}`)"
     :mask-closable="false"
     :closable="!busy"
     :keyboard="!busy"
     :confirm-loading="busy"
     :cancel-button-props="{ disabled: busy }"
     :ok-button-props="{ danger: ending }"
-    :ok-text="action === 'REASSIGN' ? b('ok') : b(`action.${action}`)"
+    :ok-text="
+      action === 'REASSIGN'
+        ? b('ok')
+        : b(`action.${actionLabel(ticket, action)}`)
+    "
     :cancel-text="b('cancel')"
     @ok="submit"
   >

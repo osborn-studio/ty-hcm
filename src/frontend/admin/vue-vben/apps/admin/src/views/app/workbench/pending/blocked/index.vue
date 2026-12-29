@@ -15,7 +15,7 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../../../personnel/shared';
-import { allowed, disposition, instructions } from './actions';
+import { allowed, disposition, instructions, stepsFor } from './actions';
 import DecisionBar from './decision-bar.vue';
 import { blockedText as b } from './labels';
 import { reviewKind } from './reviews';
@@ -52,17 +52,20 @@ const options = computed(() => allowed(ticket.value, page.value?.pool));
 const entry = computed(() => ticket.value.kind === 'ENTRY');
 const approvalStep = computed(() => situation.value === 'approval');
 const self = computed(() => ticket.value.mine && options.value.length === 0);
-const steps = computed(() => {
-  // 只显示能从当前单据确认的步骤。
-  if (!entry.value) return [ticket.value.blockedStep || b('processing')];
-  if (approvalStep.value) return [b('verify'), b('approve'), b('arrive')];
-  return [b('verify'), b('approve'), b('arrive'), b('join')];
-});
-const current = computed(() => {
-  if (!entry.value) return 0;
-  if (approvalStep.value) return 1;
-  return situation.value === 'arrivalLock' ? 2 : 3;
-});
+// 仅根据办理记录确认已到岗，不从审批通过推断入职完成。
+const flow = computed(() =>
+  stepsFor(
+    ticket.value,
+    detail.value?.records.some((item) => item.action === 'ARRIVED') ?? false,
+  ),
+);
+const steps = computed(() =>
+  flow.value.keys.map((key) =>
+    key === 'processing' && ticket.value.blockedStep
+      ? ticket.value.blockedStep
+      : b(key),
+  ),
+);
 const history = computed(
   () =>
     detail.value?.records.map((record) => ({
@@ -70,6 +73,16 @@ const history = computed(
       at: deskTime(record.at, props.zone),
     })) ?? [],
 );
+
+// 不生成未返回范围的空列。
+const columns = computed(() => {
+  const scope = page.value?.people.some((person) => person.scopes?.length);
+  return [
+    { title: b('name'), dataIndex: 'name' },
+    ...(scope ? [{ title: b('scope'), key: 'scope' }] : []),
+    { title: b(review.value ? 'canCheck' : 'eligible'), key: 'eligible' },
+  ];
+});
 
 // 只在本步需要查新候选时请求名单，不给用户选一个人。
 async function readCandidates(next: number) {
@@ -122,7 +135,7 @@ onMounted(() => load());
     @retry="load()"
   >
     <template v-if="detail">
-      <PersonnelSteps :current="current" :steps="steps" />
+      <PersonnelSteps :current="flow.current" :steps="steps" />
       <!-- 核查中的单据不能复办，原因直接使用本单的获权文字。 -->
       <a-alert
         show-icon
@@ -154,11 +167,7 @@ onMounted(() => load());
           :data-source="page.people"
           :loading="busy"
           :row-key="(_: unknown, i: number) => i"
-          :columns="[
-            { title: b('name'), dataIndex: 'name' },
-            { title: b('scope'), key: 'scope' },
-            { title: b(review ? 'canCheck' : 'eligible'), key: 'eligible' },
-          ]"
+          :columns="columns"
         >
           <template #bodyCell="{ column, record }">
             <span v-if="column.key === 'scope'">{{

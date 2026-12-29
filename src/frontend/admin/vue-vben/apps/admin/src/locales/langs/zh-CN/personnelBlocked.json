@@ -89,14 +89,18 @@
     "RETURN_NAME": "退回同名核对",
     "RETURN_CARD": "退回工资卡核对",
     "RETURN_OLD_STAFF": "退回原工号核对",
-    "RETURN_OPENING": "退回这组名单"
+    "RETURN_OPENING": "退回这组名单",
+    "endArrival": "终止原入职",
+    "restoreCheck": "恢复查验"
   },
   "confirm": {
     "REASSIGN": "交给现在能审批的人？",
     "SUSPEND": "确认这一步已没人能审批？",
     "RESTORE": "继续办理这张单据？",
     "TERMINATE": "终止办理这张单据？",
-    "EXCEPTION_RETURN": "终止这次审批？"
+    "EXCEPTION_RETURN": "终止这次审批？",
+    "endArrival": "终止原入职单？",
+    "restoreCheck": "恢复到岗查验，按实际日期重新送审？"
   },
   "effect": {
     "REASSIGN": "现在符合条件的人都会收到待办，谁先处理就算谁的。前面已经同意的步骤不用重来，编制继续留着。",
