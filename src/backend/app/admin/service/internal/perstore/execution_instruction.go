@@ -90,6 +90,11 @@ func (s *ExecutionRecord) confirmed(first, last *ent.HcmPerArrival) bool {
 	return first.ID == v.ArrivalID && last.ID == *v.InspectionID && s.sameVisit(first, last)
 }
 
+// RecheckPair 按期到岗的未派发受阻单只核对现有事实，不能在恢复时签发执行确认。
+func (s *ExecutionRecord) RecheckPair(report, visit *ent.HcmPerArrival) bool {
+	return report != nil && visit != nil && s.newInspection(visit) && s.sameVisit(report, visit)
+}
+
 // sameVisit 首次确认和已确认回读核对同一报到和当代生效日。
 func (s *ExecutionRecord) sameVisit(first, last *ent.HcmPerArrival) bool {
 	return first.Kind == "REPORT" && last.Kind == "INSPECT" && first.FactNo < last.FactNo &&
