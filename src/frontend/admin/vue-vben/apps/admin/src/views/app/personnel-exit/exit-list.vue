@@ -182,6 +182,7 @@ defineExpose({ reload });
         <PersonnelState
           :state="failure ? 'failed' : 'empty'"
           :message="failure"
+          :empty-text="t('empty')"
           @retry="grid.reload()"
         />
       </template>
