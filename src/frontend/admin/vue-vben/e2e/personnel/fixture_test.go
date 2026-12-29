@@ -296,7 +296,7 @@ func browserWait(t *testing.T, x *formal0037, root string, done <-chan error) {
 	}
 }
 
-// browserCommand 控制文件只支持停止、推进业务日和本次主线账号的激活，无外部管理路由。
+// browserCommand 只响应本次隔离目录的操作，无外部管理路由。
 func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	if _, err := os.Stat(filepath.Join(root, "stop")); err == nil {
 		return true
@@ -306,6 +306,9 @@ func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	}
 	if branchEnabled() {
 		branchCommand(t, x, root)
+	}
+	if intakeEnabled() && os.Getenv("PER_CHECK_ACCESS") == "1" {
+		browserApprovalAccess(t, root)
 	}
 	target := filepath.Join(root, "activate")
 	if _, err := os.Stat(target); os.IsNotExist(err) {

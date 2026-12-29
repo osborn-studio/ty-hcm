@@ -1,11 +1,14 @@
 // 0018 · 分离发起与处置账号，只按本次受阻详情办理。
 import type { Page } from '@playwright/test';
 
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
+import { review } from './personnel/rehire';
 
 desktop();
 test.skip(process.env.PER_INTAKE_FIXTURE !== '1', '需启用受阻样本');
@@ -174,3 +177,92 @@ for (const [name, expected, figure] of [
     await historyFor(page, expected, records?.length ?? 0);
   });
 }
+
+// 恢复后的到岗原单只能办成一次。先核对在职内没有该人，完成后重新读取。
+test('受阻补验-恢复后办成一份入职', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel');
+  await expect(button(page, '合成上级')).toBeVisible();
+  await expect(button(page, '合成报到员')).toHaveCount(0);
+  await openPage(page, 'personnel/entry');
+  await page
+    .locator('tr[rowid]')
+    .filter({ hasText: '合成报到员' })
+    .getByRole('button', { name: '确认到岗' })
+    .click();
+  await expect(page.getByText('实际到岗日期')).toBeVisible();
+  await shot(page, '31-恢复后再次办理');
+  await completeArrival(page);
+  await page.reload();
+  await openPage(page, 'personnel');
+  await expect(button(page, '合成报到员')).toHaveCount(1);
+  await shot(page, '31-恢复后入册');
+});
+
+// 首次查验已登记，原单没有输入项时沿用原始事实。
+async function completeArrival(page: Page) {
+  await expect(page.getByLabel(/实际到岗日期/)).toBeDisabled();
+  await page.getByRole('checkbox', { name: /本人、证件/ }).check();
+  await button(page, '已到岗').click();
+  await expect(page.getByRole('heading', { name: '已入职' })).toBeVisible();
+  await button(page, '返回').click();
+  const row = page.locator('tr[rowid]').filter({ hasText: '合成报到员' });
+  await expect(row).toContainText('已入职');
+  await expect(row.getByRole('button', { name: '确认到岗' })).toHaveCount(0);
+}
+
+// 仅向隔离账套发出预定义的目录变更，等待新版本已发布。
+async function approvalAccess(action: 'restore' | 'revoke') {
+  const root = process.env.PER_RUN;
+  if (!root || !/^\/tmp\/per0018\.\w+$/.test(root))
+    throw new Error('缺少隔离环境');
+  const marker = join(root, action);
+  await writeFile(marker, '', { flag: 'wx' });
+  await expect
+    .poll(() => readFile(`${marker}.done`, 'utf8').catch(() => undefined))
+    .toBe('');
+}
+
+// 只核对本次审批预览或确认的权限响应，再检查刷新后的待办。
+async function rejectedApproval(page: Page) {
+  const result = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/approvals/change') ||
+      r.url().endsWith('/approvals/preview'),
+  );
+  await page.locator('.ant-popover:visible .ant-btn-primary').click();
+  const response = await result;
+  expect(response.status()).toBe(403);
+  await page.reload();
+  await expect(
+    page.getByText('我的待办', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByText('合成审批员', { exact: true })).toHaveCount(0);
+}
+
+// 审批人打开原单后失去证件原件用途，已打开的办理页同样不能批准。
+if (process.env.PER_CHECK_ACCESS === '1') {
+  test('撤权后已打开的审批不能继续', async ({ page }) => {
+    await review(page, '合成审批员');
+    await button(page, '同意').click();
+    await approvalAccess('revoke');
+    try {
+      await rejectedApproval(page);
+    } finally {
+      await approvalAccess('restore');
+    }
+  });
+}
+
+// 重派后独立审批人有办理资格，提交人只回看同一员工进度。
+test('受阻补验-换人后继续审批', async ({ page }) => {
+  await review(page, '合成审批员');
+  await button(page, '同意').click();
+  await page.locator('.ant-popover:visible .ant-btn-primary').click();
+  await expect(button(page, '同意')).toHaveCount(0);
+  await openPage(page, 'workbench/handled');
+  await expect(
+    page.locator('tr[rowid]').filter({ hasText: '合成审批员' }).first(),
+  ).toContainText('同意');
+  await shot(page, '30-重派同意');
+});

@@ -128,3 +128,15 @@ func browserIntakeTen(t *testing.T, x *formal0037, sheet []perfile.Sheet) {
 	ensure(t, err)
 	ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "first-ten.xlsx"), raw, 0600))
 }
+
+// browserApprovalAccess 通过原有审批目录发布流程临时收回或恢复证件原件用途。
+func browserApprovalAccess(t *testing.T, root string) {
+	for _, action := range []string{"revoke", "restore"} {
+		file := filepath.Join(root, action)
+		if _, err := os.Stat(file); os.IsNotExist(err) {
+			continue
+		}
+		originalUse0015(t, action == "restore")
+		ensure(t, os.Rename(file, file+".done"))
+	}
+}
