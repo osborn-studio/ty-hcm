@@ -198,7 +198,14 @@ func (e SelfEntry) EntryDates(ctx context.Context, tx *ent.Tx, sealed string) (s
 	if doc.EffectiveOn == nil {
 		return "", sealed, nil
 	}
-	day := doc.EffectiveOn.Format(time.DateOnly)
+	day, err := e.amendedStart(ctx, tx)
+	if err != nil {
+		return "", "", err
+	}
+	// 未落实改期时沿用原单登记日。
+	if day == "" {
+		day = doc.EffectiveOn.Format(time.DateOnly)
+	}
 	if day != sealed {
 		return sealed, day, nil
 	}

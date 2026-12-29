@@ -52,7 +52,7 @@ cleanup() {
   fi
   # 仅保留临时目录下主动遮挡后的截图。
   rm -rf "$root/db" "$TMPDIR" "$root/server" "$root/results" "$root/"*.log \
-    "$root"/{activate,active,applicant,overlay.json,stop,vite}
+    "$root"/{activate,active,advanced,applicant,next-day,overlay.json,stop,vite}
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP

@@ -1,6 +1,10 @@
 // 第二组经办、独立审批和回读步骤。
 import type { Page, Response } from '@playwright/test';
 
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import process from 'node:process';
+
 import { expect } from '@playwright/test';
 
 import { button, login, openPage, shot } from './browser';
@@ -39,8 +43,12 @@ async function submittedMove(
 }
 
 // 普通列和固定操作列分区渲染，使用同一行标识匹配处理按钮。
-export async function pending(page: Page, name: string) {
-  await login(page, 'independent_checker');
+export async function pending(
+  page: Page,
+  name: string,
+  role = 'independent_checker',
+) {
+  await login(page, role);
   await openPage(page, 'workbench/pending');
   const row = page.locator('tr[rowid]').filter({ hasText: name }).first();
   await expect(row).toBeVisible();
@@ -64,4 +72,86 @@ export async function approve(page: Page, name: string, figure: string) {
   const row = page.locator('tr').filter({ hasText: name }).first();
   await expect(row).toContainText('同意');
   await shot(page, `${figure}-handled`);
+}
+
+// 用隔离服务自己的公司时钟推进一天，不动浏览器或操作系统时钟。
+export async function nextDay() {
+  const root = process.env.PER_RUN;
+  if (!root || !/^\/tmp\/per0018\.\w+$/.test(root))
+    throw new Error('缺少隔离环境');
+  const complete = () =>
+    readFile(join(root, 'advanced'), 'utf8').catch(() => undefined);
+  if ((await complete()) === '') return;
+  await writeFile(join(root, 'next-day'), '', { flag: 'wx' });
+  await expect.poll(complete).toBe('');
+}
+
+// 合并和撤销合并均须由获准执行者回读并确认本人最新已办。
+export async function executePair(page: Page, title = '合并档案') {
+  await login(page, 'independent_checker');
+  await openPage(page, 'workbench/handled');
+  const row = page.locator('tr[rowid]').filter({ hasText: title }).first();
+  const id = await row.getAttribute('rowid');
+  await page
+    .locator(`tr[rowid="${id}"]`)
+    .getByRole('button', { name: /查\s*看/ })
+    .first()
+    .click();
+  await applyPair(page);
+}
+
+// 两种单据都需核对本次确认的实际落地回执。
+async function applyPair(page: Page) {
+  await button(page, '确认生效').click();
+  const done = page.waitForResponse((r) =>
+    r.url().endsWith('/approvals/change'),
+  );
+  await page.locator('.ant-popover:visible .ant-btn-primary').click();
+  const response = await done;
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.execution).toBe('APPLIED');
+  await expect(button(page, '确认生效')).toHaveCount(0);
+}
+
+// 事项筛选传中文标题，核对同路由下的具体单据方向，不能混入其他事项。
+export async function filterHandled(page: Page, matter: string, kind: string) {
+  await login(page, 'independent_checker');
+  await openPage(page, 'workbench/handled');
+  await chooseMatter(page, matter);
+  const filtered = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/approvals/desk') &&
+      r.request().postDataJSON()?.matter === matter,
+  );
+  await button(page, '搜索').click();
+  const response = await filtered;
+  expect(response.status()).toBe(200);
+  const { items } = await response.json();
+  expect(
+    items.map((item: { documentKind: string }) => item.documentKind),
+  ).toEqual([kind]);
+  const matches = page.locator('tr[rowid]').filter({ hasText: matter });
+  await expect(matches.first()).toBeVisible();
+  await shot(page, `28-已办筛选-${matter}`);
+}
+
+// 先等已办首屏稳定，在查询区选择事项。末尾选项通过滚动虚拟列表显示。
+async function chooseMatter(page: Page, matter: string) {
+  await page.locator('tr[rowid]').filter({ hasText: matter }).first().waitFor();
+  const query = page
+    .locator('section')
+    .filter({ has: button(page, '搜索') })
+    .last();
+  await query.locator('.ant-select:visible').first().click();
+  const list = page.locator('.ant-select-dropdown:visible');
+  await expect(list).toBeVisible();
+  const target = list
+    .locator('.ant-select-item-option')
+    .getByText(matter, { exact: true });
+  if (!(await target.isVisible())) {
+    await list.hover();
+    await page.mouse.wheel(0, 500);
+  }
+  await target.click();
 }

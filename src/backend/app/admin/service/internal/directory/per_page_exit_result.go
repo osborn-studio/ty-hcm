@@ -108,7 +108,7 @@ func (p *pageTicket) exitReceipts(rows []*ent.HcmPerEvidence, v exitResult) {
 		}
 	}
 	// 预计清除日不代表已清除，不读取待清除资料本身。
-	if p.item.Execution == "APPLIED" && p.read("handover") && p.cut != nil && p.cut.State == "CONFIRMED" {
+	if p.item.Execution == "APPLIED" && p.read("handover") && p.currentExit() {
 		p.purgeDate(v)
 	}
 }

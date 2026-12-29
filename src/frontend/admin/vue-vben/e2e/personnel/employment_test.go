@@ -20,7 +20,10 @@ func employmentCatalog(rows []object) []object {
 			fields["exitReason"] = []string{"read"}
 		}
 	}
-	return formalExitCatalog52(pairCatalog29(moveCatalog44(rows)))
+	if matrixEnabled() {
+		return formalExitCatalog52(pairCatalog29(matrixCatalog(rows)))
+	}
+	return browserExitCatalog(formalExitCatalog52(pairCatalog29(moveCatalog44(rows))))
 }
 
 // employmentSetup 建立同店、跨店和独立确认业务资格。
@@ -29,6 +32,9 @@ func employmentSetup(t *testing.T, x *formal0037, second *fixture) {
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day, officer: second}
 	employmentGrants(t, a)
+	if matrixEnabled() {
+		matrixRoles(t, a)
+	}
 }
 
 // employmentGrants 经办、接收、终审和生效分别使用独立人员。
@@ -50,6 +56,7 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 	a.grant7(t, a.officer, "confirm_exit", "a")
 	a.rule7(t, "term", "")
 	a.publishExitRule52(t, "co1")
+	browserExitGrants(t, a)
 }
 
 // employmentStaff 独立走完送审、核验报到和生效，双方各自有原始入职修订。
@@ -58,12 +65,16 @@ func employmentStaff(t *testing.T, x *formal0037) {
 	x.employ0037(t, formalApplicant0037{Name: "合成归档甲", Card: "000012345678"})
 	x.employ0037(t, formalApplicant0037{Name: "合成归档乙", Company: "co2", Card: "000012345678"})
 	x.employ0037(t, formalApplicant0037{Name: "合成异动员"})
+	if matrixEnabled() {
+		matrixEmployees(t, x)
+		return
+	}
 	x.employ0037(t, formalApplicant0037{Name: "合成离职员"})
 }
 
 // employmentOffice 两家公司都在一店任职，二店作为临时接收门店。
 func employmentOffice(t *testing.T, x *formal0037) *formalMove7 {
-	if os.Getenv("PER_LIFECYCLE") != "1" {
+	if os.Getenv("PER_LIFECYCLE") != "1" && !branchEnabled() {
 		return openingOtherShop(t, x, "co2")
 	}
 	day, err := time.Parse(time.DateOnly, x.day)
@@ -83,6 +94,7 @@ func employmentClock(t *testing.T, x *formal0037, root string) {
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day}
 	a.nextDayStart7(t)
+	browserExitCut(t, x)
 	ensure(t, os.Rename(marker, filepath.Join(root, "advanced")))
 }
 

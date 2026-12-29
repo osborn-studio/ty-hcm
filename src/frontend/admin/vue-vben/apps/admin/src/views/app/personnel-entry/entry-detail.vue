@@ -17,6 +17,7 @@ import {
 import { unitText } from './issue-schema';
 import { returnNotes } from './list';
 import { label } from './presentation';
+import { verificationTime } from './verify/display';
 
 const props = defineProps<{ row: EntryRow }>(); // 只用原单定位
 const emit = defineEmits<{ close: [] }>();
@@ -33,7 +34,8 @@ const notes = computed(() => returnNotes(result.value.reasons)); // 仅当前可
 const records = computed(
   () =>
     result.value.records?.map((record) => ({
-      at: record.at,
+      // 经办详情和核验页使用同一份公司时区与分钟格式。
+      at: verificationTime(record.at, result.value.zone),
       actor: record.handler,
       action: record.action,
     })) ?? [],

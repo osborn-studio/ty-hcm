@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
@@ -105,6 +106,11 @@ func (x *transferChange) receiveSegment(log *entryChanges) (int64, error) {
 	// 旧雇佣关闭成功后才创建接收关系。
 	emp, segment, err := r.Insert(x.ctx, x.Tx)
 	if err != nil {
+		return 0, err
+	}
+	// 同一修订只新建一份接收工作，不能沿用调出公司的资料用途。
+	q := data.ProfileWorkQuery{Tenant: r.Tenant, Person: r.PersonID, At: x.Now}
+	if err := q.ShareOpening(x.ctx, x.Tx, r.Revision, 1); err != nil {
 		return 0, err
 	}
 	log.add("EMPLOYMENT", emp, 1)

@@ -111,13 +111,31 @@ func (f *rosterFacts) newDailyWork(s *ent.HcmPerSegment, j *ent.HcmPerEmployment
 	if err != nil {
 		return w, err
 	}
-	w.Fields = map[string]string{"name": "", "staffNo": "", "company": j.EmployerKey, "store": fmt.Sprint(s.OrgID), "position": s.PositionKey, "department": dep, "relation": j.RelationKind, "date": w.Entry, "payGroup": s.PayGroup}
+	w.Fields = map[string]string{"name": "", "staffNo": "", "company": j.EmployerKey, "store": fmt.Sprint(s.OrgID), "position": s.PositionKey, "department": dep, "date": w.Entry, "payGroup": s.PayGroup}
 	err = f.dayValues(&w, j, day)
 	return w, err
 }
 
 // dayValues 各项期间只能有一个有效值，不使用上一日缺省值。
 func (f *rosterFacts) dayValues(w *per.DailyWork, j *ent.HcmPerEmployment, day string) error {
+	// 在职只取查询日，离职仅取最后工作日，均已裁剪至次日。
+	parts, err := f.relationPeriods(j, orgfacts.Period{From: day, Until: w.Until})
+	if err != nil || len(parts) != 1 {
+		return roles.ErrConflict
+	}
+	w.Fields["relation"] = parts[0].value
+	if err := f.dailyStatusAt(w, j, day); err != nil {
+		return err
+	}
+	// 已批准的离职安排在末日仍计在职，原试用或正式状态不因待审批单改变。
+	if cut, ok := f.exits[j.ID]; ok && day >= cut.From && day <= cut.LastDay {
+		w.Fields["status"] = "待离职"
+	}
+	return nil
+}
+
+// dailyStatusAt 试用和正式按独立状态期间判定。
+func (f *rosterFacts) dailyStatusAt(w *per.DailyWork, j *ent.HcmPerEmployment, day string) error {
 	for _, v := range f.states[j.ID] {
 		if atDay(day, rosterSpan(v.ValidFrom, v.ValidUntil)) {
 			if w.Fields["status"] != "" {
@@ -149,8 +167,16 @@ func (f *rosterFacts) dailyPeople() error {
 
 // segmentDepartment 优先使用已核准岗位段的部门，旧段再按当日组织路径回查。
 func (f *rosterFacts) segmentDepartment(s *ent.HcmPerSegment, day string) (string, error) {
-	if s.DepartmentID != nil && *s.DepartmentID > 0 {
-		return fmt.Sprint(*s.DepartmentID), nil
+	if id := segmentDepartmentID(s); id != "" {
+		return id, nil
 	}
 	return f.department(uint32(s.OrgID), day)
+}
+
+// segmentDepartmentID 两种名册优先使用核准任职段上的部门。
+func segmentDepartmentID(s *ent.HcmPerSegment) string {
+	if s.DepartmentID != nil && *s.DepartmentID > 0 {
+		return fmt.Sprint(*s.DepartmentID)
+	}
+	return ""
 }

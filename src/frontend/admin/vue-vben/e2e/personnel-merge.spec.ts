@@ -6,7 +6,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
-import { approve, pending } from './personnel/lifecycle';
+import { approve, executePair, pending } from './personnel/lifecycle';
 
 desktop();
 test.skip(process.env.PER_LIFECYCLE !== '1', '需要第二组跨公司同卡样本');
@@ -79,25 +79,7 @@ test('第二组独立审批合并档案', async ({ page }) => {
 
 // 独立审批人收到本次合并的执行授权后，从已办查看并确认。
 test('第二组已办确认合并生效', async ({ page }) => {
-  await login(page, 'independent_checker');
-  await openPage(page, 'workbench/handled');
-  const row = page.locator('tr[rowid]').filter({ hasText: '合并档案' }).first();
-  const id = await row.getAttribute('rowid');
-  await page
-    .locator(`tr[rowid="${id}"]`)
-    .getByRole('button', { name: /查\s*看/ })
-    .first()
-    .click();
-  await button(page, '确认生效').click();
-  const done = page.waitForResponse((r) =>
-    r.url().endsWith('/approvals/change'),
-  );
-  await page.locator('.ant-popover:visible .ant-btn-primary').click();
-  const response = await done;
-  expect(response.status()).toBe(200);
-  const result = await response.json();
-  expect(result.execution).toBe('APPLIED');
-  await expect(button(page, '确认生效')).toHaveCount(0);
+  await executePair(page);
 });
 
 // 两份工作都保留，详情提供原单拆回入口。
