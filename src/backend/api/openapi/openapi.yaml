@@ -9574,6 +9574,15 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                generation:
+                    type: integer
+                    format: int32
+                proof:
+                    $ref: '#/components/schemas/EntryOriginalRef'
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -12241,6 +12250,14 @@ components:
                     type: string
                 canConfigure:
                     type: boolean
+                stores:
+                    type: object
+                    additionalProperties:
+                        type: string
+                openingObjects:
+                    type: array
+                    items:
+                        type: string
             description: 固定表单、待办与计数使用统一获权快照。
         WorkDetail:
             type: object
@@ -12385,6 +12402,12 @@ components:
                 blockedSince:
                     type: string
                 situation:
+                    type: string
+                kind:
+                    type: string
+                revisionId:
+                    type: string
+                personId:
                     type: string
             description: 同一条原单最多一条当前记录，历史单独回读。
         WorkPreview:
