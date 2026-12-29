@@ -1,5 +1,5 @@
 // 0018 · 从平台登录进入真实发单页面，不替换路由和人员接口。
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
@@ -88,18 +88,55 @@ async function verify(page: Page) {
   const notes = page.locator('tr:has(input[value="pass"]) input.ant-input');
   for (const note of await notes.all()) await note.fill('已当面核对合成材料');
   await shot(page, '13-reviewed');
-  await button(page, '保存核验结果').click();
-  await page.waitForLoadState('networkidle');
+  await saveReview(page);
+}
+
+// 每通过一项都会回读，只取全部通过的最终版本。
+async function allPassed(response: Response) {
+  if (!response.url().endsWith('/enterprise-personnel-verify/read'))
+    return false;
+  const body = await response.json();
+  const { items } = body.data ?? body;
+  return (
+    items?.length === 10 &&
+    items.every((item: { state: string }) => item.state === 'PASSED')
+  );
+}
+
+// 核验完成后的回读只取时区和核验时刻，逐项核对显示值。
+async function saveReview(page: Page) {
+  const [response] = await Promise.all([
+    page.waitForResponse(allPassed, { timeout: 45_000 }),
+    button(page, '保存核验结果').click(),
+  ]);
   await expect(button(page, '核验通过，提交审批')).toBeEnabled({
     timeout: 20_000,
   });
-  // 十项已通过的核验时间均显示为年月日和时分。
-  await expect(
-    page
-      .locator('tbody td:last-child')
-      .filter({ hasText: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/ }),
-  ).toHaveCount(10);
+  const body = await response.json();
+  const { zone, items } = body.data ?? body;
+  expect(zone).toBeTruthy();
+  await checkTimes(page, localTimes(items, zone));
   await shot(page, '13-saved');
+}
+
+// 用原单账套时区换算，不使用运行 Playwright 的机器时区。
+function localTimes(items: { decidedAt: string }[], zone: string) {
+  const format = new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: zone,
+  });
+  return items.map((item) => format.format(new Date(item.decidedAt)));
+}
+
+// 只读时间列，服务端的项目顺序可与展示顺序不同。
+async function checkTimes(page: Page, times: string[]) {
+  const cells = page
+    .locator('tbody td:last-child')
+    .filter({ hasText: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/ });
+  await expect(cells).toHaveCount(10);
+  const displayed = await cells.allTextContents();
+  expect(displayed.toSorted()).toEqual(times.toSorted());
 }
 
 // 等待审批中详情回读完毕，再返回入职列表核对同一张单。
