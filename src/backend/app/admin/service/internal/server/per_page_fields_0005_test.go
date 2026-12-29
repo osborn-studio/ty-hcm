@@ -17,6 +17,7 @@ func TestPERPage0005Stewards(t *testing.T) {
 	scope := object{"companyKey": "A"}
 	l.reader.call(t, path, scope, 403)
 	saved := l.appoint13(t)
+	// 一次整组申请同时包含指定和取消，记录只列差异。
 	next := object{"companyKey": "A", "memberIds": []uint32{l.third, l.ids[1]}, "reason": "合成更换", "requestKey": rand.Text(), "updateMask": "memberIds", "expectedVersion": saved["version"]}
 	l.call(t, fieldsPath13+"stewards/set", next, 200)
 	out := l.call(t, path, scope, 200)
@@ -65,6 +66,7 @@ func TestPERPage0005Matrix(t *testing.T) {
 	require.Equal(t, "A", company["companyKey"])
 	require.NotEmpty(t, company["name"])
 	require.Contains(t, company["stores"], object{"orgId": float64(4001), "name": "一店"})
+	// 从目录进入真实公司，再校验保存后的修改人。
 	scope := object{"companyKey": "A"}
 	checkCells5(t, l.reader.call(t, path, scope, 200))
 	l.initMatrix13(t)

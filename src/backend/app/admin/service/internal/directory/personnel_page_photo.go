@@ -52,6 +52,11 @@ func (d pageDetail) photoRows() ([]dailyOriginal, error) {
 	if len(fields) == 0 {
 		return nil, nil
 	}
+	return d.currentPhotos(fields)
+}
+
+// currentPhotos 用途未过期且仍是当前资料版的原件才能展示。
+func (d pageDetail) currentPhotos(fields []string) ([]dailyOriginal, error) {
 	j := d.job
 	uses, err := d.Tx.HcmPerRetention.Query().Where(u.TenantID(j.TenantID), u.BookID(j.OriginBookID), u.CompanyKey(j.EmployerKey), u.EmploymentID(j.ID), u.ProfileIDNotNil(), u.State("OPEN"), u.ClosedAtIsNil(), u.FromAtLTE(d.Now), u.Or(u.UseUntilIsNil(), u.UseUntilGT(d.Now)), u.Or(u.DueAtIsNil(), u.DueAtGT(d.Now))).All(d.ctx)
 	if err != nil {
@@ -61,6 +66,7 @@ func (d pageDetail) photoRows() ([]dailyOriginal, error) {
 	for _, v := range uses {
 		ids = append(ids, *v.ProfileID)
 	}
+	// 原工作用途不允许横跨其他人员或引用已替代的资料版。
 	profiles, err := d.Tx.HcmPerProfile.Query().Where(p.TenantID(j.TenantID), p.IDIn(ids...), p.PersonID(j.PersonID), p.FieldCodeIn(fields...), p.RevisionIDNotNil(), p.ActiveUntilIsNil()).All(d.ctx)
 	if err != nil {
 		return nil, err
@@ -107,6 +113,7 @@ func dailyPictures(doc *ent.HcmPerDocket, fields []string) []per.Original {
 			}
 		}
 	}
+	// 新版可能同时保留正反面，旧版只有一张卡照。
 	if slices.Contains(fields, "CARD") {
 		if len(f.Cards) > 0 {
 			out = append(out, f.Cards...)
@@ -131,6 +138,7 @@ func (d pageDetail) availablePhotos(files map[int64]dailyOriginal) ([]dailyOrigi
 	if err != nil {
 		return nil, err
 	}
+	// 原件可用仍需与当前单据和图片用途一致。
 	var allowed []int64
 	for _, v := range uses {
 		f := files[v.SecretID]

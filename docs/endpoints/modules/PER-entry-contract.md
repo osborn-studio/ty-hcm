@@ -587,7 +587,7 @@ DetailDaily 的 fields 按权限提供 phone、identity.kind、identity.number�
 
 保存时将 noteTarget 原样放入 SavePersonnelNote.daily，不传旧 target，另传 requestId、expectedVersion（noteVersion）、updateMask=note 和 note 或 clear、confirm。冲突时以原详情重读，快照失效则重查列表。photoTargets 逐件给出 caseId、assetId、edition、category。ViewEntryMaterial 与 AckEntryMaterialView 都传前三个编号和 daily（原详情查询含 snapshot、key），已展示再回传 readKey。普通读取没有原件权。
 
-ListDaily 返回实际查询日 day、当前页签获权选项 filters[company/store/department/position/status].options（编号到中文名，编号原样传回）和全部命中行可导出的列 exportFields。行 actions 中 DETAIL 打开详情，VIEW_ENTRY 按 caseId 查看原入职单，REHIRE 重新入职。names.status 为状态中文名。
+ListDaily 返回实际查询日 day、当前页签获权选项 filters[company/store/department/position/status].options（编号到中文名，编号原样传回）和全部命中行可导出的列 exportFields。partialExportFields 只列相同筛选和快照下部分行有权的列，不返回行数或对应门店。缩小筛选再查，整批受理仍要求每行有权。行 actions 中 DETAIL 打开详情，VIEW_ENTRY 按 caseId 查看原入职单，REHIRE 重新入职。names.status 为状态中文名。
 
 `POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用原请求、编号和错误。DailyRosterLine 的 `names` 只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
 
@@ -665,7 +665,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
 | <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo` |
 | <a id="msg-dailyoptions"></a>`DailyOptions` | `options map<string>` |
-| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]` |
+| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`matter`、`storeId`、`from`、`to` |
 | <a id="msg-directoryitem"></a>`DirectoryItem` | `id uint32`、`name`、`code`、`type`、`status`、`description`、`parentId uint32`、`leaderId uint32`、`orgUnitId uint32`、`sortOrder uint32`、`headcount uint32`、`path`、`leaderName`、`orgUnitName`、`version`、`isLegalEntity boolean`、`registrationNumber`、`taxId`、`address`、`phone`、`email`、`username`、`realname`、`password`、`orgUnitIds uint32[]`、`positionIds uint32[]`、`roleIds uint32[]`、`permissionIds uint32[]`、`memberIds uint32[]`、`protected boolean`、`primaryPositionId uint32` |

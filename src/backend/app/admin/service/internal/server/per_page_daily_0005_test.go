@@ -64,6 +64,7 @@ func TestPERPage0005PartialExport(t *testing.T) {
 	q := object{"day": x.day, "tab": "ALL", "page": 1, "size": 1}
 	require.NotContains(t, x.reader.call(t, dailyPath61+"list", q, 200), "partialExportFields")
 	perDirect(t, x.fixture, x.maker.User.UserID, "export")
+	// 换授权后重新查询，不能沿用未授权快照。
 	page := x.reader.call(t, dailyPath61+"list", q, 200)
 	require.Equal(t, float64(2), page["total"])
 	require.Len(t, page["items"], 1)

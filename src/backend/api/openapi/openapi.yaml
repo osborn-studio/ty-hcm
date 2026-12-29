@@ -6513,6 +6513,10 @@ components:
                     items:
                         type: string
                     description: 所有命中行共同获准的导出列。
+                partialExportFields:
+                    type: array
+                    items:
+                        type: string
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object

@@ -28,6 +28,7 @@ func (x *rosterSession) exportHistory(self SelfAccess) (*api.PersonnelExportRepl
 	if err != nil {
 		return nil, err
 	}
+	// 空历史仍需账套时区，以便显示时间筛选。
 	page := &api.PersonnelExportReply{TimeZone: q.At.Location().String()}
 	if len(rows) == 0 {
 		return page, nil
@@ -50,6 +51,7 @@ func (x *rosterSession) historyExports(rows []*ent.HcmPerBatch, binding int64, p
 		batches = append(batches, v.ID)
 	}
 	q := x.access.q
+	// 同一账号重新登录后仍必须匹配原成员及自然人绑定。
 	var commands []historyCommand
 	err := x.Tx.HcmCommand.Query().Where(c.IDIn(ids...), c.TenantID(q.Tenant), c.BookID(q.Book), c.ActorKey(accessPrincipal(x.Actor)), c.ActionCode("PER_EXPORT"), c.ObjectKey(x.exportObject(binding))).Select(c.FieldID, c.FieldRequestKey, c.FieldRequestDigest).Modify(joinExportTab).Scan(x.ctx, &commands)
 	if err != nil {
@@ -77,6 +79,7 @@ func (x *rosterSession) historyArtifacts(ids []int64, index exportIndex) error {
 		if json.Unmarshal(v.Manifest, &m) != nil || m.Version != 1 {
 			return roles.ErrConflict
 		}
+		// 受理清单和正式文件共用冻结人数，只有成品可下载。
 		index.counts[v.BatchID] = m.Count
 		if v.Kind == "ROSTER" {
 			if index.files[v.BatchID] != nil {
@@ -95,6 +98,7 @@ func (index exportIndex) appendRows(out *api.PersonnelExportReply, rows []*ent.H
 		if cmd.ID == 0 || cmd.RequestDigest != b.Digest {
 			continue
 		}
+		// 处理中和失败的批次不能带下载凭据。
 		var file *ent.HcmPerArtifact
 		if b.State == "COMPLETED" {
 			file = index.files[b.ID]

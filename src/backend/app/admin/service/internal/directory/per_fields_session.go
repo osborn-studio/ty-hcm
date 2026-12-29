@@ -172,6 +172,7 @@ func (q fieldTarget) authorize(x *workSession, w Workflow) (*fieldSession, error
 		return nil, ErrForbidden
 	}
 
+	// 范围查询不能借空公司键获得单家公司写权限。
 	s := &fieldSession{workSession: x, fieldTarget: q}
 	if q.catalog {
 		return s, s.fieldCatalog()

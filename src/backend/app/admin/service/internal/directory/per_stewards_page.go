@@ -37,14 +37,8 @@ func (s *fieldSession) stewardPage() (*api.StewardList, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids := slices.Collect(maps.Keys(s.people))
-	var refs []int64
-	for _, row := range records {
-		ids = append(ids, row.actor)
-		ids = append(ids, row.Receipt.Before...)
-		ids = append(ids, row.Receipt.After...)
-		refs = append(refs, row.Receipt.ReasonRef)
-	}
+	ids, refs := s.auditMembers(records)
+	// 历史人员即使已经停用也要能显示原记录。
 	people, err := s.memberLabels(ids)
 	if err != nil {
 		return nil, err
@@ -69,6 +63,7 @@ func (s *fieldSession) stewardEvents() ([]stewardAudit, error) {
 		if row.CommandID == nil || json.Unmarshal(row.Details, v) != nil || v.Receipt.CompanyKey != s.company {
 			return nil, ErrConflict
 		}
+		// 操作人必须取自原始审计身份。
 		if n, err := fmt.Sscanf(row.ActorKey, "u:%d:m:%d:b:%d", &v.user, &v.actor, &binding); err != nil || n != 3 {
 			return nil, ErrConflict
 		}
@@ -133,6 +128,7 @@ func (s *fieldSession) memberLabels(ids []uint32) (memberLabels, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 门店名称采用当期组织树，不回传组织外信息。
 	labels := memberLabels{}
 	for _, row := range rows {
 		if row.OrgUnitID != nil {
@@ -169,4 +165,17 @@ func (p memberLabels) except(ids, ignore []uint32) []*api.StewardMember {
 		}
 	}
 	return out
+}
+
+// auditMembers 将合资格人选和历史涉及成员并成一次查询。
+func (s *fieldSession) auditMembers(records []stewardAudit) ([]uint32, []int64) {
+	ids := slices.Collect(maps.Keys(s.people))
+	var refs []int64
+	for _, row := range records {
+		ids = append(ids, row.actor)
+		ids = append(ids, row.Receipt.Before...)
+		ids = append(ids, row.Receipt.After...)
+		refs = append(refs, row.Receipt.ReasonRef)
+	}
+	return ids, refs
 }

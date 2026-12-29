@@ -119,6 +119,7 @@ func (s *fieldSession) historyLabels(page *api.FieldHistoryPage) error {
 	if len(ids) == 0 {
 		return nil
 	}
+	// 不为授权外记录解析姓名。
 	people, err := s.memberLabels(ids)
 	if err != nil {
 		return err

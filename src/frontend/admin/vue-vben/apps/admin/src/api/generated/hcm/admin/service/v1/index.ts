@@ -4315,6 +4315,7 @@ export type hcmservicev1_DailyRosterReply = {
   items: hcmservicev1_DailyRosterLine[] | undefined;
   jobs: number | undefined;
   page: number | undefined;
+  partialExportFields: string[] | undefined;
   reset: boolean | undefined;
   segments: number | undefined;
   snapshot: string | undefined;

@@ -17,13 +17,11 @@ func (s *fieldSession) fieldCatalog() error {
 		return err
 	}
 	keys := slices.Sorted(maps.Keys(units))
-	if err = s.loadFieldPeople(keys); err != nil {
-		return err
-	}
 	terms, err := s.catalogTerms(keys)
 	if err != nil {
 		return err
 	}
+	// 门店归属和公司任期必须同时成立。
 	for _, key := range keys {
 		if s.maySetCompany(key, terms[key]) {
 			s.companies = append(s.companies, s.companyChoice(key, units[key]))
@@ -37,6 +35,9 @@ func (s *fieldSession) fieldCatalog() error {
 
 // catalogTerms 指定入口只验管理员资格，设置入口批量读取同公司现任名单以核对归并去重。
 func (s *fieldSession) catalogTerms(keys []string) (map[string][]*ent.HcmPerStewardship, error) {
+	if err := s.loadFieldPeople(keys); err != nil {
+		return nil, err
+	}
 	if s.admin {
 		return nil, nil
 	}

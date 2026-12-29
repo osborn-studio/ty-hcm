@@ -159,6 +159,7 @@ func FieldOptions(column, key string) ([]string, string) {
 				allowed = append(allowed, v)
 			}
 		}
+		// 唯一允许的状态由系统固定，页面不再开放切换。
 		if len(allowed) == 1 {
 			return allowed, lockedField(allowed[0])
 		}
