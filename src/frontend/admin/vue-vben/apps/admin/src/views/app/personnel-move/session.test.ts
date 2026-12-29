@@ -1,7 +1,7 @@
 // 结果未知只查原单，已知失败复用本次操作请求号。
 import { expect, it, vi } from 'vitest';
 
-import { operation, submission } from './session';
+import { confirmation, operation, submission, verification } from './session';
 
 // 复用真实命令处理，只替换界面入口。
 vi.mock('#/api', async () => ({
@@ -58,4 +58,26 @@ it('回读有权送审且无冲突才能打开确认', () => {
   expect(
     submission(row, { actions: ['SUBMIT'], posts: [{ shortage: 0 }] }),
   ).toBe(true);
+});
+
+// 锁期时经办只能查看和使用服务端授予的核查动作。
+it('锁期阻止确认生效及确认取消，转核查按原单动作显示', () => {
+  const row = { actions: ['VIEW', 'APPLY', 'CONFIRM_CANCEL', 'BLOCK'] };
+  const detail = { lockCheck: '锁定期冲突' };
+  expect(confirmation(row, 'APPLY', detail)).toBe(false);
+  expect(confirmation(row, 'CONFIRM_CANCEL', detail)).toBe(false);
+  expect(verification(row, detail)).toBe('BLOCK');
+  expect(verification({ actions: ['VIEW'] }, detail)).toBeUndefined();
+});
+
+// 无对照不可确认，缺额阻断生效但允许解除预占。
+it('仅当前获准的原单可确认，缺额不阻断取消', () => {
+  const row = { actions: ['APPLY', 'CONFIRM_CANCEL'] };
+  expect(confirmation(row, 'APPLY')).toBe(false);
+  expect(confirmation(row, 'APPLY', { posts: [{ shortage: 2 }] })).toBe(false);
+  expect(
+    confirmation(row, 'CONFIRM_CANCEL', { posts: [{ shortage: 2 }] }),
+  ).toBe(true);
+  expect(confirmation({ actions: ['VIEW'] }, 'APPLY', {})).toBe(false);
+  expect(confirmation(row, 'APPLY', {})).toBe(true);
 });

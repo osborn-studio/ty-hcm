@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 图44提交、生效和图41的原单动作。更改当前单据前再次核查。
-import type { PersonnelGroups } from '#/api';
 import type { Row } from './list';
+
+import type { PersonnelGroups } from '#/api';
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
@@ -21,10 +22,15 @@ import { actionBody, commit, prepare, voidBody } from './commands';
 import { actionsFor } from './list';
 import { t } from './presentation';
 import { freshRow, readRevision } from './revision';
-import { operation, submission } from './session';
+import { confirmation, operation, submission, verification } from './session';
 
-const props = defineProps<{ row: Row; action: string }>(); // 选中行和获准动作
-const emit = defineEmits<{ close: []; done: []; refresh: [] }>();
+const props = defineProps<{ action: string; row: Row }>(); // 选中行和获准动作
+const emit = defineEmits<{
+  close: [];
+  done: [];
+  refresh: [];
+  verify: [name: string];
+}>();
 const api = usePersonnel(clear);
 const session = dailySession();
 const data = shallowRef<Awaited<ReturnType<typeof readRevision>>>();
@@ -35,7 +41,7 @@ const busy = ref(false);
 const loaded = ref(false);
 const error = ref('');
 const latest = shallowRef<Row>(); // 409或待查时只展示最新资料
-const needsReason = ['TAKE_OVER', 'REQUEST_CANCEL', 'CONFIRM_CANCEL'].includes(
+const needsReason = ['CONFIRM_CANCEL', 'REQUEST_CANCEL', 'TAKE_OVER'].includes(
   props.action,
 );
 const action = props.action;
@@ -49,21 +55,21 @@ const change = operation(
 const remove = operation(api.move.VoidPersonnelPageRevision, lookup);
 const task = action === 'DELETE' ? remove : change;
 const unknown = computed(() => task.unknown.value);
+const stale = ref(false);
 const blocked = computed(
   () => task.conflict.value || stale.value || unknown.value,
 );
-const stale = ref(false);
 const detail = computed(() => data.value?.reply.comparison);
-const title = computed(() =>
-  action === 'SUBMIT'
-    ? t('confirm')
-    : action === 'APPLY'
-      ? t('confirmEffect', {
-          employee: props.row.employeeName ?? '',
-          kind: props.row.moveType ?? '',
-        })
-      : t(action),
-);
+const verifyAction = computed(() => verification(props.row, detail.value));
+// 确认生效时明确员工和异动类别。
+const title = computed(() => {
+  if (action === 'SUBMIT') return t('confirm');
+  if (action !== 'APPLY') return t(action);
+  return t('confirmEffect', {
+    employee: props.row.employeeName ?? '',
+    kind: props.row.moveType ?? '',
+  });
+});
 const hint = computed(() =>
   t(`${action === 'RECHECK' ? 'BLOCK' : action}_hint`),
 );
@@ -76,6 +82,8 @@ const allowed = computed(() => {
     action === 'VIEW'
   )
     return false;
+  if (action === 'APPLY' || action === 'CONFIRM_CANCEL')
+    return confirmation(props.row, action, detail.value);
   if (action === 'SUBMIT') return submission(props.row, detail.value);
   if (action === 'TAKE_OVER') return Boolean(member.value);
   return true;
@@ -106,7 +114,7 @@ async function load() {
   error.value = '';
   try {
     if (action === 'TAKE_OVER') await members.next();
-    if (['VIEW', 'SUBMIT', 'APPLY', 'CONFIRM_CANCEL'].includes(action)) {
+    if (['APPLY', 'CONFIRM_CANCEL', 'SUBMIT', 'VIEW'].includes(action)) {
       const reply = await readRevision(
         props.row,
         api.approval.ReadPersonnelPageCompare,
@@ -115,15 +123,15 @@ async function load() {
       if (valid()) data.value = reply;
     }
     if (valid()) loaded.value = true;
-  } catch (e) {
-    if (valid()) failed(e);
+  } catch (error_) {
+    if (valid()) failed(error_);
   }
 }
 
 // 409 后必须看最新内容，不能覆盖原版本。
-function failed(e: unknown) {
-  if (personnelFailure(e) === 409) stale.value = true;
-  error.value = personnelMessage(e);
+function failed(error_: unknown) {
+  if (personnelFailure(error_) === 409) stale.value = true;
+  error.value = personnelMessage(error_);
   if (blocked.value) reason.value?.close();
 }
 
@@ -148,9 +156,9 @@ async function confirm(text?: string) {
       message: t(action === 'REQUEST_CANCEL' ? 'other' : 'done'),
     });
     emit('done');
-  } catch (e) {
-    if (valid()) failed(e);
-    if (needsReason) throw e;
+  } catch (error_) {
+    if (valid()) failed(error_);
+    if (needsReason) throw error_;
   } finally {
     busy.value = false;
   }
@@ -161,8 +169,8 @@ async function check() {
   busy.value = true;
   try {
     await lookup();
-  } catch (e) {
-    failed(e);
+  } catch (error_) {
+    failed(error_);
   } finally {
     busy.value = false;
   }
@@ -170,7 +178,6 @@ async function check() {
 onMounted(load);
 onBeforeUnmount(clear);
 </script>
-
 <template>
   <AModal
     open
@@ -188,8 +195,12 @@ onBeforeUnmount(clear);
             .join(' · ')
         }}
       </p>
-      <p v-if="row.content">{{ row.content }}</p>
-      <p v-if="row.situation">{{ row.situation }}</p>
+      <p v-if="row.content">
+        {{ row.content }}
+      </p>
+      <p v-if="row.situation">
+        {{ row.situation }}
+      </p>
       <PersonnelState
         v-if="!blocked"
         :state="loaded ? 'ready' : error ? 'failed' : 'loading'"
@@ -221,11 +232,13 @@ onBeforeUnmount(clear);
             :options="members.data.items"
             :placeholder="t('takeover')"
           />
-          <a-button v-if="members.data.more" type="link" @click="load">{{
-            t('more')
-          }}</a-button>
+          <a-button v-if="members.data.more" type="link" @click="load">
+            {{ t('more') }}
+          </a-button>
         </template>
-        <p v-if="action !== 'VIEW'">{{ hint }}</p>
+        <p v-if="action !== 'VIEW'">
+          {{ hint }}
+        </p>
       </PersonnelState>
       <AAlert
         v-if="blocked || (error && loaded)"
@@ -236,7 +249,9 @@ onBeforeUnmount(clear);
         "
       />
       <div v-if="latest">
-        <strong>{{ t('latest') }}</strong>
+        <strong>
+          {{ t('latest') }}
+        </strong>
         <PersonnelTag :value="latest.progress" />
         <p>
           {{
@@ -248,20 +263,29 @@ onBeforeUnmount(clear);
       </div>
     </div>
     <template #footer>
-      <a-button :disabled="busy" @click="emit('close')">{{
-        t(action === 'VIEW' ? 'close' : 'cancel')
-      }}</a-button>
-      <a-button v-if="blocked" type="primary" :loading="busy" @click="check">{{
-        t(unknown ? 'QUERY' : 'look')
-      }}</a-button>
+      <a-button :disabled="busy" @click="emit('close')">
+        {{ t(action === 'VIEW' ? 'close' : 'cancel') }}
+      </a-button>
+      <!-- 日期锁定时仅引导到已授权的核查入口。 -->
+      <a-button
+        v-if="!blocked && verifyAction"
+        type="primary"
+        @click="emit('verify', verifyAction)"
+      >
+        {{ t(verifyAction) }}
+      </a-button>
+      <a-button v-if="blocked" type="primary" :loading="busy" @click="check">
+        {{ t(unknown ? 'QUERY' : 'look') }}
+      </a-button>
       <a-button
         v-else-if="loaded && allowed"
         type="primary"
         :danger="action === 'DELETE'"
         :loading="busy"
         @click="needsReason ? reason?.open() : confirm()"
-        >{{ t(action === 'SUBMIT' ? 'proceed' : action) }}</a-button
       >
+        {{ t(action === 'SUBMIT' ? 'proceed' : action) }}
+      </a-button>
     </template>
   </AModal>
   <PersonnelReason

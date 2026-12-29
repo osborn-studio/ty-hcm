@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 图41以入职同款表格保留筛选和页签，办理时暂时隐藏列表。
-import type { PaginationQuery } from '#/api';
 import type { Filters, Row } from './list';
+
+import type { PaginationQuery } from '#/api';
 
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -107,8 +108,8 @@ async function load(query: PaginationQuery) {
     canStart.value = toolbar.allowed;
     stores.value = toolbar.stores;
     return renderPage(reply);
-  } catch (e) {
-    if (id === ticket) failed(e, paging.page);
+  } catch (error) {
+    if (id === ticket) failed(error, paging.page);
     return { items: [], total: 0 };
   }
 }
@@ -174,6 +175,11 @@ function open(action: string, row: Row) {
   editing.value = action === 'EDIT';
 }
 
+// 从锁期核对切换到原行获准的转请核查。
+function verify(action: string) {
+  if (selected.value) open(action, selected.value.row);
+}
+
 // 完成动作后回读当前条件，不根据弹窗结果变造列表。
 function refresh() {
   snapshot = '';
@@ -194,14 +200,13 @@ watch(
       if (route.query.caseId !== id) return;
       const action = String(route.query.action ?? 'VIEW');
       open(actionsFor(row).includes(action) ? action : 'VIEW', row);
-    } catch (e) {
-      notification.warning({ message: personnelMessage(e) });
+    } catch (error) {
+      notification.warning({ message: personnelMessage(error) });
     }
   },
   { immediate: true },
 );
 </script>
-
 <template>
   <PersonnelList
     v-show="!editing"
@@ -218,9 +223,9 @@ watch(
     </template>
     <Grid :table-title="t('title')">
       <template #toolbar-tools>
-        <a-button v-if="canStart" type="primary" @click="editing = true">{{
-          t('start')
-        }}</a-button>
+        <a-button v-if="canStart" type="primary" @click="editing = true">
+          {{ t('start') }}
+        </a-button>
       </template>
       <template #empty>
         <PersonnelState
@@ -231,12 +236,12 @@ watch(
         />
       </template>
       <!-- 类型和状态共用人事词典。 -->
-      <template #moveType="{ row }"
-        ><PersonnelTag group="move" :value="row.moveType"
-      /></template>
-      <template #progress="{ row }"
-        ><PersonnelTag :value="row.progress"
-      /></template>
+      <template #moveType="{ row }">
+        <PersonnelTag group="move" :value="row.moveType" />
+      </template>
+      <template #progress="{ row }">
+        <PersonnelTag :value="row.progress" />
+      </template>
       <template #actions="{ row }">
         <a-button
           v-for="action in actionsFor(row)"
@@ -263,6 +268,8 @@ watch(
   />
   <Action
     v-else-if="selected"
+    :key="selected.action"
+    @verify="verify"
     v-bind="selected"
     @close="close"
     @done="completed"
