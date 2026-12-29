@@ -1,5 +1,5 @@
 // 0018 补充入职分支。仅在本轮的本机合成账套运行。
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -153,6 +153,36 @@ test('补图54 资料权限修改记录有明细', async ({ page }) => {
     '不显示',
   ])
     await expect(change).toContainText(text);
+});
+
+// 逐格计算文字实际占用的行数，避免按字符数推测列宽。
+async function wrappedCells(cells: Locator) {
+  return cells.evaluateAll((nodes) =>
+    nodes.flatMap((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return new Set([...range.getClientRects()].map((box) => box.top)).size > 1
+        ? [cell.textContent]
+        : [];
+    }),
+  );
+}
+
+// 已有真实记录时，桌面八列表头和短权限值应像线稿一样横向阅读。
+test('补图54 记录表头和权限值不折行', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'roles/personnel-fields');
+  await button(page, '合成甲公司').click();
+  await page.getByText('修改记录', { exact: true }).first().click();
+  const table = page.locator('.ant-table:visible');
+  await expect(table).toContainText('门店不再查看未入职的原因');
+  const cells = table.locator(
+    'thead th, tbody tr:visible td:nth-child(6), tbody tr:visible td:nth-child(7)',
+  );
+  await expect(cells).toHaveCount(10);
+  const wrapped = await wrappedCells(cells);
+  await shot(page, '54-columns');
+  expect(wrapped).toEqual([]);
 });
 
 // 只允许本次本机验收进程切换营业条件，写入的文件不含个人信息。
