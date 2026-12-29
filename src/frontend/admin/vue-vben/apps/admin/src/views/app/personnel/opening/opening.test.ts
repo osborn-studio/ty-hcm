@@ -1,4 +1,5 @@
 // 图35启用名单按人办理，不在页面另判资料权限或推断同一人。
+import { computed } from 'vue';
 import { expect, it, vi } from 'vitest';
 
 import { openingBatch, returnedQuery, returnedRows } from './opening';
@@ -159,3 +160,22 @@ function endpoint(reply: object) {
     ReviewOpening: vi.fn(),
   };
 }
+
+// 模板在预检返回之前已渲染，人数变化必须使按钮立即出现。
+it('异步预检后可送人数更新，409 必须重新展示版本后才可继续', async () => {
+  const api = endpoint(checked);
+  const batch = openingBatch(api, scope, content);
+  const available = computed(() => batch.remaining);
+  expect(available.value).toBe(0);
+  await batch.preview();
+  expect(available.value).toBe(1);
+  api.SubmitOpening.mockRejectedValueOnce({ code: 409 });
+  await expect(batch.submit()).rejects.toMatchObject({ code: 409 });
+  await batch.submit();
+  expect(api.SubmitOpening).toHaveBeenCalledTimes(1);
+  api.PreviewOpening.mockResolvedValue({ ...checked, snapshot: '重读版' });
+  await batch.preview();
+  await batch.submit();
+  expect(api.SubmitOpening.mock.calls[1]![0].snapshot).toBe('重读版');
+  expect(available.value).toBe(0);
+});

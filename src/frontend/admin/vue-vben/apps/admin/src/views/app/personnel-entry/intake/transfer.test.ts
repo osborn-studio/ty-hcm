@@ -98,3 +98,22 @@ function endpoint() {
     ConfirmIntake: vi.fn(),
   };
 }
+
+// 预检断网时已上传完毕，不应重新申报文件。
+it('预检失败后继续只查原文件，部分失败不误报全部成功', async () => {
+  const api = endpoint();
+  const task = createBatch(api, scope);
+  const file = sheet();
+  api.PreviewIntake.mockRejectedValueOnce({ code: 503 });
+  await expect(task.upload(file)).rejects.toMatchObject({ code: 503 });
+  await task.upload(file);
+  expect(api.BeginIntake).toHaveBeenCalledTimes(1);
+  api.ConfirmIntake.mockResolvedValue({
+    lines: [{ key: '合成', state: 'FAILED' }],
+  });
+  await task.submit();
+  expect(task.state.confirmed).toBe(0);
+  expect(task.state.unknown).toBe(false);
+  expect(task.state.result?.lines?.[0]?.state).toBe('FAILED');
+  expect(task.state.result?.snapshot).toBeUndefined();
+});

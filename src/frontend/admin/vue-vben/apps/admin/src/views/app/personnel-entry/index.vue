@@ -54,8 +54,12 @@ const verifyPage = import.meta.glob<Component>('./*/index.ts', {
   import: 'EntryVerifyDrawer',
 })['./verify/index.ts'];
 const VerifyDrawer = verifyPage ? defineAsyncComponent(verifyPage) : undefined;
-const route=useRoute(); // 花名册只传行键
-const rehireKey=computed(()=>route.name==='PersonnelEntry'&&route.query.kind==='rehire'?String(route.query.key??''):undefined);
+const route = useRoute(); // 花名册只传行键
+const rehireKey = computed(() =>
+  route.name === 'PersonnelEntry' && route.query.kind === 'rehire'
+    ? String(route.query.key ?? '')
+    : undefined,
+);
 const scopes = shallowRef(directoryChoices()); // 当前账套已核准的公司和门店
 // 发起仅选用本次有可填项的公司门店，筛选区仍保留全部可见范围。
 const directory = computed(() => {
@@ -210,9 +214,9 @@ function open(action: string, row: EntryRow = {}) {
   selected.value = { action, row };
 }
 // 导入完成后按员工入职已有页签重查。
-function showWaiting(){
-  selected.value=undefined;
-  switchTab(entryTabs().find(item=>item.name==='employee')!.key);
+function showWaiting() {
+  selected.value = undefined;
+  switchTab(entryTabs().find((item) => item.name === 'employee')!.key);
 }
 // 核验关窗保留原页码，主动更新快照。
 function verified() {
@@ -323,7 +327,13 @@ function completed(id?: string) {
       </template>
     </Grid>
     <template #overlays>
-      <Rehire v-if="rehireKey!==undefined && abilities.includes('entry')" :key="rehireKey" :row-key="rehireKey" :directory="directory" @done="completed"/>
+      <Rehire
+        v-if="rehireKey !== undefined && abilities.includes('entry')"
+        :key="rehireKey"
+        :row-key="rehireKey"
+        :directory="directory"
+        @done="completed"
+      />
       <IssueDrawer
         v-if="
           selected && ['issue', 'EDIT', 'EDIT_JOB'].includes(selected.action)

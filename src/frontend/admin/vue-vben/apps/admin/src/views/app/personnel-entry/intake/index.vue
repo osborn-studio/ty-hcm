@@ -178,7 +178,12 @@ function submit() {
   step.value = 2;
   void run(async () => {
     await task.value?.submit();
-    if (!state.value?.unknown && state.value?.confirmed) success.open();
+    if (
+      !state.value?.unknown &&
+      state.value?.confirmed &&
+      result.value?.snapshot
+    )
+      success.open();
   });
 }
 

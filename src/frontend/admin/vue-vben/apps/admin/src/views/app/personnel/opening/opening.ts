@@ -50,6 +50,7 @@ class Batch {
   private rows: number[] = []; // 合格的首行
   private pending?: Promise<void>; // 合并并发提交
   readonly state = shallowReactive({
+    count: 0, // 本次整组首行总数
     sent: 0, // 已取得真实受理回执
     unknown: false, // 原样回查
     conflict: false, // 重新预检
@@ -81,6 +82,7 @@ class Batch {
     const sent = this.rows.slice(0, this.state.sent);
     const done = new Set(sent);
     this.rows = [...sent, ...rows.filter((row) => !done.has(row))];
+    this.state.count = this.rows.length;
     this.state.result = result;
     this.state.conflict = false;
   }
@@ -124,7 +126,7 @@ class Batch {
 
   // 每次重查后只列目前还能提交的人数。
   get remaining() {
-    return this.rows.length - this.state.sent;
+    return this.state.count - this.state.sent;
   }
 }
 

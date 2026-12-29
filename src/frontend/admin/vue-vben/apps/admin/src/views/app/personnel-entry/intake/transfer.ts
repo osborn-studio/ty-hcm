@@ -4,7 +4,7 @@ import type { Issue, Line } from './selection';
 
 import { shallowReactive } from 'vue';
 
-import { confirmBody, splitLines } from './selection';
+import { confirmBody } from './selection';
 import { uploadSource } from './workbook';
 
 type Entry = Pick<
@@ -67,6 +67,7 @@ export function expired(deadline?: string) {
 // 一个实例只绑定一个文件和一次操作。
 class Transfer {
   private source?: Awaited<ReturnType<typeof uploadSource>>; // 仅在传输中持有
+  private sent = false; // 已传完后仅回查预检
   private verified: string[] = []; // 上次预检通过的核实记录
   private pending: string[] = []; // 待回查的组
   private readonly id: string; // 原办理请求
@@ -103,6 +104,7 @@ class Transfer {
 
   // 把文件发给原受理门店，成功后立即释放。
   async upload(file: File) {
+    if (this.sent) return this.preview();
     if (this.source?.file !== file) this.source = await uploadSource(file);
     const { header, send } = this.source;
     await send(
@@ -119,6 +121,7 @@ class Transfer {
         await this.api.PartIntake({ ...this.request(), ...part });
       },
     );
+    this.sent = true;
     this.source = undefined;
     await this.preview();
   }
@@ -144,13 +147,23 @@ class Transfer {
 
   // 缺少明确结果时保留查询入口，不因一时没有结果而重办。
   private receipt(reply: Preview) {
-    const accepted = new Set(
-      splitLines(reply.lines).accepted.map((row) => row.key),
+    const decisions = new Map(
+      reply.lines?.map((line) => [line.key, line.state]),
     );
-    this.state.confirmed = this.pending.filter((key) =>
-      accepted.has(key),
+    const states = this.pending.map((key) => decisions.get(key));
+    this.state.confirmed = states.filter(
+      (state) => state === 'ACCEPTED',
     ).length;
-    this.state.unknown = this.state.confirmed !== this.pending.length;
+    this.state.unknown = states.some(
+      (state) => state !== 'ACCEPTED' && state !== 'FAILED',
+    );
+    // 明确失败的行保留原行号，要求更正后重传。
+    if (this.state.unknown || !states.includes('FAILED')) return;
+    const lines = this.state.result?.lines?.map((line) => ({
+      ...line,
+      state: decisions.get(line.key) ?? line.state,
+    }));
+    this.state.result = { lines };
   }
 
   // 确认丢失回执只做原批次预检。
