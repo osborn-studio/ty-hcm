@@ -119,6 +119,8 @@ async function submit() {
     finish(outcome(last.action, result));
   } catch (error) {
     failed(error);
+    // 明确的核对保存失败交回原因弹窗，保留原错误和重试提示。
+    if (review.value && !unknown.value && message.value) return error;
   } finally {
     busy.value = false;
     emit('locked', unknown.value);
@@ -144,9 +146,9 @@ function prepare() {
 // 仅明确失败时保留核对原因弹窗，未知结果转为原号查询。
 async function saveReview(value: string) {
   draft.reason = value;
-  await submit();
-  if (!unknown.value && message.value)
-    throw Object.assign(new Error('PER_INVALID'), { code: 400 });
+  message.value = '';
+  const error = await submit();
+  if (error) throw error;
 }
 </script>
 

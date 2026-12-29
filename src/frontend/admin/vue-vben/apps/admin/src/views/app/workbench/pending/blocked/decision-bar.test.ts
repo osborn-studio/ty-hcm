@@ -2,6 +2,7 @@
 import { createApp, nextTick } from 'vue';
 
 import { flushPromises } from '@vue/test-utils';
+import { notification } from 'ant-design-vue';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import DecisionBar from './decision-bar.vue';
@@ -10,6 +11,7 @@ import DecisionBar from './decision-bar.vue';
 const api = vi.hoisted(() => ({
   PreviewPersonnelApproval: vi.fn(), // 预览和结果
   ChangePersonnelApproval: vi.fn(), // 实际变更
+  saveFailure: vi.fn(), // 公共原因弹窗收到的保存错误
 }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({
@@ -31,7 +33,9 @@ vi.mock('../../../personnel/shared', () => ({
         this.visible = true;
       },
     },
-    template: `<button class="reason" v-if="visible" @click="save('交独立人员复核')">确认核对</button>`,
+    // 和公共原因弹窗一样，记录失败并保留原输入。
+    setup: () => ({ saveFailure: api.saveFailure }),
+    template: `<button class="reason" v-if="visible" @click="save('交独立人员复核').catch(saveFailure)">确认核对</button>`,
   },
 }));
 
@@ -152,18 +156,20 @@ it('详情返回空授权时只有关闭按钮', () => {
   app.unmount();
 });
 
+// 核对重派完成后原单仍须核对。
+const reassigned = {
+  caseId: base.caseId, // 原单
+  resultAction: 'REASSIGN_NAME', // 同名重派
+  state: 'REASSIGNED', // 已分派
+};
+
 // 单独核对的同名重派必须经过原因弹窗，不走提交审批。
 it('请人核对同名需要确认原因，提交只使用核对动作', async () => {
   const { host, app } = mount(['REASSIGN_NAME'], 'BLOCKED', true);
   expect(host.textContent).toContain('action.REASSIGN_NAME');
   await click(host);
   expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
-  // 核对重派完成后原单仍须核对。
-  api.ChangePersonnelApproval.mockResolvedValue({
-    caseId: base.caseId,
-    resultAction: 'REASSIGN_NAME',
-    state: 'REASSIGNED',
-  });
+  api.ChangePersonnelApproval.mockResolvedValue(reassigned);
   await click(host, '.reason');
   await vi.waitFor(() =>
     expect(api.ChangePersonnelApproval).toHaveBeenCalledOnce(),
@@ -172,6 +178,28 @@ it('请人核对同名需要确认原因，提交只使用核对动作', async (
     reason: '交独立人员复核',
     action: 'REASSIGN_NAME',
   });
+  app.unmount();
+});
+
+// 失败后重试保留原始错误类别，同一原因和请求号成功后不再提示失败。
+it('核对重派限流后原号重试，成功时只报告已重派', async () => {
+  const { host, app } = mount(['REASSIGN_NAME'], 'BLOCKED', true);
+  api.ChangePersonnelApproval.mockRejectedValueOnce({
+    code: 429,
+  }).mockResolvedValueOnce(reassigned);
+  await click(host);
+  await click(host, '.reason');
+  await flushPromises();
+  expect(api.saveFailure).toHaveBeenCalledWith({ code: 429 });
+  // 继续使用同一份原因和请求号。
+  await click(host, '.reason');
+  await flushPromises();
+  const [first, second] = api.ChangePersonnelApproval.mock.calls;
+  expect(second).toEqual(first);
+  expect(api.saveFailure).toHaveBeenCalledTimes(1);
+  expect(notification.success).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'personnelBlocked.reassigned' }),
+  );
   app.unmount();
 });
 

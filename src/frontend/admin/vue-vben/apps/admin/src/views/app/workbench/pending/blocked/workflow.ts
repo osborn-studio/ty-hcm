@@ -153,10 +153,7 @@ function matchesReceipt(
     (value.caseId !== row.caseId || value.resultAction !== action)
   )
     return false;
-  if (outcome(action, value) === 'checking') return false;
-  if (!review) return true;
-  const state = action.startsWith('RETURN_') ? 'RETURNED' : 'REASSIGNED';
-  return value.state === state;
+  return outcome(action, value) !== 'checking';
 }
 
 // 查询必须匹配原单和动作，不把单据从列表消失当作成功。
@@ -226,6 +223,11 @@ function checked(send: (input: Decision) => Promise<PreviewFailure | Receipt>) {
 // 仅凭明确回执认定终止，恢复到原步骤不代表入职或异动已经生效。
 export function outcome(action: Action, receipt: Partial<Receipt>) {
   if (receipt.execution === 'CHECKING') return 'checking';
+  // 独立核对只能重派或退回，不能表示核对已通过。
+  if (action.startsWith('REASSIGN_'))
+    return receipt.state === 'REASSIGNED' ? 'reassigned' : 'checking';
+  if (action.startsWith('RETURN_'))
+    return receipt.state === 'RETURNED' ? 'returned' : 'checking';
   if (action === 'TERMINATE')
     return receipt.execution === 'TERMINATED' ? 'terminated' : 'checking';
   if (action === 'EXCEPTION_RETURN')

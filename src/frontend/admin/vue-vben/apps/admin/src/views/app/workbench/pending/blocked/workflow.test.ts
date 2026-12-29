@@ -4,7 +4,7 @@ import type { Ticket } from '../../../personnel/approval/desk';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { allowed, consequence, stepsFor } from './actions';
-import { candidates, loadDetail, resolution } from './workflow';
+import { candidates, loadDetail, outcome, resolution } from './workflow';
 
 // 使用共用的并发锁、请求号和错误分类。
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -257,8 +257,7 @@ it('预览断线保留输入，重试后只写一次', async () => {
 });
 
 // 受理不等于办成。仍有阻碍或结果未明时不能宣告生效。
-it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', async () => {
-  const { outcome } = await import('./workflow');
+it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', () => {
   expect(outcome('RESTORE', { execution: 'BLOCKED' })).toBe('stillBlocked');
   expect(outcome('RESTORE', { execution: 'CHECKING' })).toBe('checking');
   expect(outcome('RESTORE', { execution: 'READY' })).toBe('restored');
@@ -380,6 +379,13 @@ const reviewCases = [
   ['OLD_STAFF', 'RETURN_OLD_STAFF', 'RETURNED'],
   ['OPENING', 'RETURN_OPENING', 'RETURNED'],
 ] as const;
+
+// 处置结果只表示换人或无人退回，不显示成通过核对。
+it.each(reviewCases)('%s 的 %s 以 %s 区分重派与退回', (_, action, state) => {
+  expect(outcome(action, { state })).toBe(
+    state === 'REASSIGNED' ? 'reassigned' : 'returned',
+  );
+});
 
 // 单据类型与核对事项分开返回。
 const reviewRow = {
