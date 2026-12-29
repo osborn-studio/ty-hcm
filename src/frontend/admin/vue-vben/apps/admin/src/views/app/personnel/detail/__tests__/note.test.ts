@@ -49,3 +49,19 @@ it('冲突后保留草稿并阻止直接保存，选用新版本后才可重试'
   editor.cancel();
   expect(editor.draft).toBe('最新备注');
 });
+
+// 丢失响应不能直接重办，回读不同备注视为需要核对而非自动成功。
+it('只允许依据新版本和完全相同的原文确认保存结果', async () => {
+  const { noteResult } = await import('../note');
+  const input = { expectedVersion: '0002', note: '已核对' };
+  expect(noteResult(input, { noteVersion: '0002', note: '已核对' })).toEqual({
+    done: false,
+  });
+  expect(noteResult(input, { noteVersion: '0003', note: '别人写的' })).toEqual({
+    done: false,
+  });
+  expect(noteResult(input, { noteVersion: '0003', note: '已核对' })).toEqual({
+    done: true,
+    value: { version: '0003' },
+  });
+});

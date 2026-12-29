@@ -1,9 +1,11 @@
 // 详情按查看日和选中公司重新取值，字段缺失时不生成标题或占位。
-import type { DailyRow } from '../roster-daily';
+import type { DailyQuery, DailyRow } from '../roster-daily';
 
 import { shallowRef } from 'vue';
 
 import { dailySession, screenValue } from '../roster-daily';
+
+import { rosterRoutes } from '../roster-routes';
 
 const person = ['name', 'phone', 'identity.type', 'identity.number']; // 自然人资料
 const employment = ['relation', 'date', 'probationEnd', 'payGroup', 'status']; // 当前公司工作
@@ -114,4 +116,52 @@ export function detailReader(close: () => void) {
     if (current()) row.value = next;
   }
   return { row, load, clear };
+}
+
+// 选中公司时只允许替换快照内的定位键。
+export function selectCompany(query: DailyQuery, key: string) {
+  return { ...query, key };
+}
+
+// 名单变动时禁止将相邻工作误作当前员工。
+export function selectedDetail(
+  query: DailyQuery,
+  data: { snapshot?: string; reset?: boolean; items?: DailyRow[] },
+) {
+  const row = data.items?.[0];
+  if (
+    !query.key ||
+    !query.snapshot ||
+    data.reset ||
+    data.snapshot !== query.snapshot ||
+    data.items?.length !== 1 ||
+    !row ||
+    row.key !== query.key
+  )
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
+  return row;
+}
+
+// 资料修改和档案合并都从花名册内打开，禁止传入资料原文。
+export function profileTarget(row: DailyRow, kind: string) {
+  return { name: rosterRoutes.profile, query: { kind, key: row.key } };
+}
+
+export type Post = Partial<NonNullable<DailyRow['posts']>[number]>;
+
+// 只在日期授权下展示起止日期。
+export function postColumns(rows: Post[]) {
+  const keys = ['kind', 'store', 'department', 'position', 'from', 'lastDay'];
+  return keys.filter((key) =>
+    rows.some((row) => {
+      if (key === 'kind') return row.kind;
+      if (key === 'from' || key === 'lastDay') return row.from;
+      return row.fields?.[key] !== undefined;
+    }),
+  );
+}
+
+// 岗位历史沿用各自日期下的名称。
+export function postValue(row: Post, key: string, unset: string) {
+  return screenValue(row, key, unset);
 }

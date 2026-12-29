@@ -82,3 +82,53 @@ it('切换公司立即清除前一家公司资料和照片，迟到响应无效'
   reader.clear();
   expect(reader.row.value).toBeUndefined();
 });
+
+// 同名、相同工号均不能代替名册返回的定位。
+it('不同公司或失效快照不能显示为所选详情', async () => {
+  const { selectedDetail, selectCompany, profileTarget } = await import(
+    '../model'
+  );
+  const query = {
+    key: 'k1',
+    snapshot: 's',
+    day: '2026-12-28',
+    page: 2,
+    size: 20,
+    filters: { store: '09' },
+  };
+  const item = { key: 'k2', fields: { name: '示例甲' } };
+  const next = selectCompany(query, 'k2');
+  expect(next).toEqual({ ...query, key: 'k2' });
+  expect(selectedDetail(next, { snapshot: 's', items: [item] })).toEqual(item);
+  expect(() =>
+    selectedDetail(query, { snapshot: 's', items: [item] }),
+  ).toThrow();
+  expect(() =>
+    selectedDetail(next, { snapshot: 'changed', items: [item] }),
+  ).toThrow();
+  expect(profileTarget(item, 'phone')).toEqual({
+    name: 'PersonnelRoster',
+    query: { kind: 'phone', key: 'k2' },
+  });
+});
+
+// 岗位只使用当前授权名称，历史保留各自日期和经办人。
+it('岗位按获权字段显示，无日期不推算结束日', async () => {
+  const { postColumns, postValue } = await import('../model');
+  const post = {
+    kind: 'PRIMARY',
+    fields: { store: '01', department: '20' },
+    names: { store: '示例店' },
+  };
+  expect(postColumns([post])).toEqual(['kind', 'store', 'department']);
+  expect(postColumns([{ ...post, from: '2026-12-28' }])).toEqual([
+    'kind',
+    'store',
+    'department',
+    'from',
+    'lastDay',
+  ]);
+  expect(postValue(post, 'department', '未设置')).toBe('未设置');
+  expect(postValue(post, 'store', '未设置')).toBe('示例店');
+  expect(postValue(post, 'position', '未设置')).toBe('');
+});

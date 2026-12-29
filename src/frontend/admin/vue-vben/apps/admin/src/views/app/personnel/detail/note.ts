@@ -70,3 +70,18 @@ class Editor {
 export function noteEditor(row: Note) {
   return reactive(new Editor(row));
 }
+
+// 响应丢失后回读同一工作，只用较新且与本次原文一致的结果确认。
+export function noteResult(
+  input: { expectedVersion: string; note: string },
+  row: Note,
+) {
+  const version = row.noteVersion;
+  if (
+    !version ||
+    version === input.expectedVersion ||
+    (row.note ?? '') !== input.note
+  )
+    return { done: false as const };
+  return { done: true as const, value: { version } };
+}
