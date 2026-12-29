@@ -129,5 +129,21 @@
   "headcount": "Headcount",
   "reasonTitle": "Reason for change",
   "conflicts": "Conflicting requests",
-  "reviewAgain": "Review required"
+  "reviewAgain": "Review required",
+  "BLOCK": "Request verification",
+  "CONTINUE": "Recheck",
+  "APPLY_hint": "Apply the change from the original effective date and update the roster.",
+  "DELETE_hint": "Delete this unsubmitted draft permanently.",
+  "WITHDRAW_hint": "Return to draft and keep the decision history.",
+  "REQUEST_CANCEL_hint": "Give a reason. Cancellation requires a different authorized reviewer.",
+  "CONFIRM_CANCEL_hint": "Review the reason and enter your decision. You cannot confirm your own request.",
+  "TAKE_OVER_hint": "Choose the next handler and give a reason. The request must be checked again.",
+  "BLOCK_hint": "Ask an authorized reviewer to check the locked dates. The effective date will not change.",
+  "CONTINUE_hint": "Recheck the original dates and eligibility. Application still requires confirmation.",
+  "takeover": "New handler",
+  "done": "Recorded. Check the updated progress.",
+  "look": "View latest details",
+  "close": "Close",
+  "review": "Review change",
+  "other": "Ask a different authorized reviewer to confirm cancellation."
 }

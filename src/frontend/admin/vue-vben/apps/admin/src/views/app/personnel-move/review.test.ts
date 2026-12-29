@@ -39,16 +39,14 @@ it('按本单单独读取调薪对照，保留前后单位、币种及金额原�
     before: { company: '甲' },
     after: { company: '乙' },
   };
-  const pay = vi
-    .fn()
-    .mockResolvedValue({
-      before: '018.50',
-      after: '3600.00',
-      unit: 'HOUR',
-      currency: 'CNY',
-      afterUnit: 'MONTH',
-      afterCurrency: 'USD',
-    });
+  const pay = vi.fn().mockResolvedValue({
+    before: '018.50',
+    after: '3600.00',
+    unit: 'HOUR',
+    currency: 'CNY',
+    afterUnit: 'MONTH',
+    afterCurrency: 'USD',
+  });
   const data = await review(
     row,
     vi.fn().mockResolvedValue({ comparison }),

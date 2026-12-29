@@ -129,5 +129,21 @@
   "headcount": "编制",
   "reasonTitle": "变动原因",
   "conflicts": "冲突单据",
-  "reviewAgain": "需要重新核对"
+  "reviewAgain": "需要重新核对",
+  "BLOCK": "转请核查",
+  "CONTINUE": "重新核查",
+  "APPLY_hint": "确认后按原定日期生效，花名册将同步更新。",
+  "DELETE_hint": "仅删除这份尚未提交的草稿，删除后不能恢复。",
+  "WITHDRAW_hint": "撤回后回到待提交，原意见和办理记录保留。",
+  "REQUEST_CANCEL_hint": "请写明原因。须由另一位有权办理的同事确认，提出后还没有取消。",
+  "CONFIRM_CANCEL_hint": "请复核取消原因并填写意见。不能确认自己提出的取消。",
+  "TAKE_OVER_hint": "请选择接手人并说明原因，接手后需要重新核实原单。",
+  "BLOCK_hint": "请有权办理的同事核查锁定日期，不会自动顺延。",
+  "CONTINUE_hint": "重新检查原日期和办理资格，恢复后仍需确认生效。",
+  "takeover": "接手人",
+  "done": "已办理，请查看最新进度",
+  "look": "查看最新内容",
+  "close": "关闭",
+  "review": "核对变动内容",
+  "other": "请另一位有权办理的同事确认取消。"
 }
