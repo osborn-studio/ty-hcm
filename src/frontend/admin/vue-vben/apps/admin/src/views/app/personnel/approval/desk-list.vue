@@ -35,6 +35,7 @@ const props = defineProps<{ tab: Tab }>();
 const { approval } = usePersonnel(clear);
 const router = useRouter();
 const page = deskPage(); // 当前查询
+const opening = shallowRef<Ticket>(); // 本次工作台告知的名单核对范围
 const total = ref(0); // 授权总数
 const zone = ref(''); // 账套时区
 const error = ref(''); // 加载失败
@@ -61,7 +62,9 @@ const schema: VbenFormSchema[] = [
     componentProps: {
       allowClear: true,
       placeholder: t('choose'),
-      options: panels.map((p) => ({ value: p.title, label: t(p.key) })),
+      options: panels
+        .filter((p) => p.key !== 'OPENING')
+        .map((p) => ({ value: p.title, label: t(p.key) })),
     },
   },
   {
@@ -128,6 +131,11 @@ async function load({ paging }: PaginationQuery) {
         zone.value = data.zone ?? '';
         total.value = Number(data.total ?? 0);
         stores.value = storeChoices(data.stores);
+        const objectId = data.openingObjects?.[0];
+        opening.value =
+          objectId && props.tab === 'pending'
+            ? { objectId, kind: 'OPENING', title: t('OPENING') }
+            : undefined;
         grid.setGridOptions({
           columns: columnsFor(props.tab, data.items ?? []).map((field) =>
             column(field),
@@ -148,6 +156,7 @@ function clear() {
   drawer.value?.close();
   filters.value = {};
   stores.value = [];
+  opening.value = undefined;
   total.value = 0;
   error.value = $t('personnel.denied');
   void form.value?.api.resetForm();
@@ -201,6 +210,12 @@ function resume(row: Ticket, action: string) {
         <span v-if="!error" class="text-muted-foreground ml-3 text-sm">{{
           $t('personnelDesk.total', { count: total })
         }}</span>
+      </template>
+      <!-- 独立名单按批次分页，不能与审批行的总数相加。 -->
+      <template #toolbar-tools>
+        <a-button v-if="opening" type="link" @click="drawer?.open(opening)">
+          {{ t('OPENING') }}
+        </a-button>
       </template>
       <!-- 事项、审批进度和处理意见按菜单分列。 -->
       <template #title="{ row }">

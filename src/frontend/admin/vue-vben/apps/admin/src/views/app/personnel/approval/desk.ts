@@ -6,6 +6,7 @@ type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
 export type Tab = 'handled' | 'mine' | 'pending';
 export type Ticket = {
   kind?: string; // 服务端单据类型
+  objectId?: string; // 在职名单当前可用范围
   personId?: string; // 核卡本人定位
   revisionId?: string; // 合并核对使用当前修订定位
 } & Partial<NonNullable<WorkDesk['items']>[number]>;
@@ -154,8 +155,8 @@ export function entryFields(data: Entry) {
   return {
     employeeName: data.employeeName,
     phone: data.phone,
-    documentType: data.values?.documentType,
-    documentNo: data.values?.documentNo,
+    documentType: data.values?.['identity.kind'] ?? data.values?.documentType,
+    documentNo: data.values?.['identity.number'] ?? data.values?.documentNo,
     mode: data.mode,
     confirmation: data.confirmation,
     handler: data.handler,

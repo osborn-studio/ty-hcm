@@ -46,7 +46,22 @@ function conclusion(side: Side) {
   };
 }
 
-// 预览与确认均核对归属清单；仅写请求带请求号。
+// 只提交审核清单和独立核对凭据，不复制用途和人员信息。
+function pairRequest(pair: Pair) {
+  return {
+    basis: pair.basis,
+    items: pair.items,
+    selected: pair.selected,
+    documentKind: pair.documentKind,
+    temporaryNumber: pair.temporaryNumber,
+    fromReceipt: pair.fromReceipt,
+    toReceipt: pair.toReceipt,
+    from: conclusion(pair.from),
+    to: conclusion(pair.to),
+  };
+}
+
+// 预览与确认均核对归属清单，只有写请求带请求号。
 export async function reviewPair(
   send: Review,
   row: Ticket,
@@ -55,31 +70,13 @@ export async function reviewPair(
 ) {
   if (!pairReady(pair) || !row.actions?.includes('APPROVE'))
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
-  const {
-    basis,
-    items,
-    selected,
-    documentKind,
-    temporaryNumber,
-    fromReceipt,
-    toReceipt,
-  } = pair;
+  const input = pairRequest(pair);
+  // 生成客户端要求嵌套对象的可省略键，预览时必须省略请求号和依据。
   const action = {
     ...target(row),
     generation: row.generation,
     action: 'APPROVE',
-  };
-  const input = {
-    basis,
-    items,
-    selected,
-    documentKind,
-    temporaryNumber,
-    fromReceipt,
-    toReceipt,
-    from: conclusion(pair.from),
-    to: conclusion(pair.to),
-  };
+  } as NonNullable<Request['action']>;
   const { proof } = await send({ ...input, action });
   if (!proof) throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return send({ ...input, action: { ...action, proof, requestId } });
