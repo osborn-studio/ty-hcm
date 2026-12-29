@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	o "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 	"testing"
@@ -14,16 +15,52 @@ import (
 
 // TestPER0051FormalRehire 离职已确认后允许申请恢复，同公司复聘办理中及生效后均不再允许。
 func TestPER0051FormalRehire(t *testing.T) {
-	a, done := confirmedRehire51(t)
+	catalog := func(rows []object) []object { return detailCatalog5(formalExitCatalog52(rows)) }
+	a, done := confirmedRehireWith51(t, catalog)
 	a.reader.call(t, approvalPath+"preview", correction53(done, ""), 200)
 	// 复聘当天重新发单，沿用本人的账号与核验后的人员根。
 	a.prepareApplicant0037(t, formalApplicant0037{Existing: a.job.PersonID, Entry: a.today0037()})
 	d := a.register0037(t)
 	a.reader.call(t, approvalPath+"preview", correction53(done, ""), 409)
-	v, ap := a.approveRehire51(t, d)
+	current := (formalApplicant0037{Phone: "+8613900000399", Card: "000009876543"}).applicant0037(1)
+	v, ap := a.approveRehire51(t, d, current)
 	a.rejoin51(t, v, ap)
 	a.reader.call(t, approvalPath+"preview", correction53(done, ""), 409)
 	a.rehireNumber51(t, d.RevisionID)
+	a.rehireDetail51(t, current, d.RevisionID)
+}
+
+// rehireDetail51 复聘重新采集的手机、工资卡及原件不能从旧版回读。
+func (a *formalExit52) rehireDetail51(t *testing.T, current formalApplicant0037, revision int64) {
+	t.Helper()
+	// 原工号沿用时，详情也须按复聘后生效的新工作读取。
+	a.grant52(t, a.maker.User.UserID, "handle")
+	q, item := detailRow5(t, a.formal0037, "ST00001")
+	fields := item["fields"].(object)
+	require.Equal(t, "ST00001", fields["staffNo"])
+	require.Equal(t, a.today0037(), fields["date"])
+	require.True(t, fields["identity.number"] == current.Identity)
+	require.True(t, fields["phone"] == current.Phone)
+	require.True(t, fields["bank.number"] == current.Card)
+	a.oldRehireDetail51(t, q, revision)
+}
+
+// oldRehireDetail51 旧版已生效复聘没有资料用途，不得自动沿用已离职工作。
+func (a *formalExit52) oldRehireDetail51(t *testing.T, q object, revision int64) {
+	t.Helper()
+	db := a.db.Client
+	id := db.HcmPerEmployment.Query().Where(j.RevisionID(revision)).OnlyIDX(a.ctx)
+	// 只有一项用途缺失时仍按异常拒绝，不能当成整份工作漏登。
+	uses := db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ScopeKey(fmt.Sprintf("profile:%d:ID", id)))
+	require.Equal(t, 1, uses.ExecX(a.ctx))
+	a.reader.call(t, dailyPath61+"detail", q, 403)
+	require.Equal(t, 3, db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ProfileIDNotNil()).ExecX(a.ctx))
+	// 整份旧工作未登记时只能看已获权的工作资料。
+	item := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
+	require.Equal(t, "ST00001", item["fields"].(object)["staffNo"])
+	for _, field := range []string{"identity.number", "identity.missing", "phone", "bank.number", "bank.missing"} {
+		require.NotContains(t, item["fields"], field)
+	}
 }
 
 // rejoin51 本人重新报到并亲验，不套用新人尚无公司号的前置条件。
@@ -65,10 +102,16 @@ func (a *formalExit52) rehireNumber51(t *testing.T, revision int64) {
 // confirmedRehire51 按隔离账套日期补办，实际时钟和本人入口均已跨过截止。
 func confirmedRehire51(t *testing.T) (*formalExit52, object) {
 	t.Helper()
+	return confirmedRehireWith51(t, formalExitCatalog52)
+}
+
+// confirmedRehireWith51 可在同一套正式流程中附加名册查阅职责。
+func confirmedRehireWith51(t *testing.T, catalog func([]object) []object) (*formalExit52, object) {
+	t.Helper()
 	zone, err := time.LoadLocation("Asia/Shanghai")
 	ensure(t, err)
 	yesterday := time.Now().In(zone).AddDate(0, 0, -1).Format(time.DateOnly)
-	x := startFormalWith0037(t, formalOptions0037{Extend: formalExitCatalog52, Entry: yesterday})
+	x := startFormalWith0037(t, formalOptions0037{Extend: catalog, Entry: yesterday})
 	a := x.prepareExit52(t, x.employ0037(t, formalApplicant0037{}))
 	a.grant52(t, a.account, "confirm_exit")
 	a.grant52(t, a.maker.User.UserID, "restore_exit")
@@ -80,13 +123,13 @@ func confirmedRehire51(t *testing.T) (*formalExit52, object) {
 	return a, done
 }
 
-// approveRehire51 已无在职工作，由本人重新填报原资料、重拍并交独立核验。
-func (a *formalExit52) approveRehire51(t *testing.T, d *ent.HcmPerDocket) (*intake0035, object) {
+// approveRehire51 已无在职工作，由本人重新填报资料、重拍并交独立核验。
+func (a *formalExit52) approveRehire51(t *testing.T, d *ent.HcmPerDocket, current formalApplicant0037) (*intake0035, object) {
 	t.Helper()
 	v, f := a.selfOpen0035(t, d)
 	view := v.selfRead0037(t, f)
 	require.Contains(t, view["allowed"], "phone")
-	v.selfSave0037(t, f, (formalApplicant0037{}).applicant0037(1).details0037())
+	v.selfSave0037(t, f, current.details0037())
 	v.retake51(t, f)
 	v.selfDeclare0037(t, f, v.selfRead0037(t, f))
 	v.readDraft0037(t)
