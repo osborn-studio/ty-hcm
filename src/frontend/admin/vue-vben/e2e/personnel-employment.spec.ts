@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
 import { approve, nextDay, pending, submit } from './personnel/lifecycle';
+import { actionOn } from './personnel/moves';
 
 desktop();
 
@@ -82,8 +83,10 @@ async function confirmEffect(page: Page) {
     if (request.url().endsWith('/moves/pay')) payReads++;
   });
   await shot(page, '44-ready');
-  await button(page, '确认生效').first().click();
+  // 同一天可有多份调薪，按该员工所在行和确认弹窗双重核对。
+  await actionOn(page, { kind: '调薪', person: '异动' }, '确认生效');
   const modal = page.getByRole('dialog').last();
+  await expect(modal).toContainText('合成异动员');
   const confirm = modal.getByRole('button', { exact: true, name: '确认生效' });
   await expect(confirm).toBeEnabled();
   expect(payReads).toBe(0);
