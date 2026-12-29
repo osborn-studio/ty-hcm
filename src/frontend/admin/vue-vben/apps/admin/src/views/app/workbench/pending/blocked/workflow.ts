@@ -7,7 +7,7 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 import { personnelCommand, personnelFailure, personnelPaging } from '#/api';
 
 import { target } from '../../../personnel/approval/desk';
-import { allowed, reasonFor } from './actions';
+import { allowed, documentType, reasonFor } from './actions';
 import { reviewKind, reviewOptions } from './reviews';
 
 type Api = PersonnelGroups['approval'];
@@ -30,7 +30,10 @@ export type Page = Awaited<ReturnType<typeof candidates>>;
 function fieldsFor(
   row: Partial<PersonnelResult<Api['ReadPersonnelPageCompare']>>,
   data: Record<string, string> = {},
+  kind?: string,
 ) {
+  // 原入职按线稿用入职日期，其他单据仍显示生效日期。
+  const date = data.date || row.date;
   return {
     employeeName: row.name, // 员工姓名
     staffNo: row.staffNo, // 工号
@@ -38,7 +41,7 @@ function fieldsFor(
     company: data.company, // 公司
     store: data.store, // 门店
     position: data.position || row.position, // 岗位
-    effectiveOn: data.date || row.date, // 生效日期
+    ...(kind === 'ENTRY' ? { date } : { effectiveOn: date }), // 业务日期
     payGroup: data.payGroup, // 工资组
     seat: data.seat, // 编制占用
   };
@@ -65,11 +68,13 @@ export async function loadDetail(
   const reply = await api.ReadPersonnelPageCompare(query);
   const { comparison } = reply;
   if (!comparison) invalid(409);
-  const { actions = [], records = [] } = comparison;
+  const { actions = [], records = [], kind } = comparison;
   const generation = comparison.generation ?? row.generation;
+  // 改期落实后以本次处置详情的整单类型为准。
+  const documentKind = kind || documentType(row);
   return {
-    ticket: { ...row, actions, generation }, // 本次处置对象
-    fields: fieldsFor(reply, comparison.after), // 已获准字段
+    ticket: { ...row, actions, generation, documentKind }, // 本次处置对象
+    fields: fieldsFor(reply, comparison.after, documentKind), // 已获准字段
     records, // 仅当前范围的办理历史
   };
 }

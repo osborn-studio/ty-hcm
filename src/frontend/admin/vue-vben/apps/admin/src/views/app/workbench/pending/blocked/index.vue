@@ -14,11 +14,17 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../../../personnel/shared';
-import { allowed, disposition, instructions, stepsFor } from './actions';
+import {
+  allowed,
+  disposition,
+  documentType,
+  instructions,
+  stepsFor,
+} from './actions';
 import DecisionBar from './decision-bar.vue';
 import { blockedText as b } from './labels';
 import { historyRow } from './list';
-import { reviewKind } from './reviews';
+import { reviewHint, reviewKind } from './reviews';
 import { candidates, loadDetail } from './workflow';
 
 const props = defineProps<{
@@ -49,7 +55,12 @@ const ticket = computed(() => {
 });
 const situation = computed(() => disposition(ticket.value));
 const options = computed(() => allowed(ticket.value, page.value?.pool));
-const entry = computed(() => ticket.value.kind === 'ENTRY');
+const entry = computed(() => documentType(ticket.value) === 'ENTRY');
+// 只有没有处置按钮时才补充动态分派或暂停的提示。
+const hint = computed(() => {
+  if (review.value && page.value && !options.value.length)
+    return reviewHint(ticket.value, page.value.pool);
+});
 const approvalStep = computed(() => situation.value === 'approval');
 const self = computed(() => ticket.value.mine && options.value.length === 0);
 // 仅根据办理记录确认已到岗，不从审批通过推断入职完成。
@@ -187,11 +198,7 @@ onMounted(() => load());
           @change="load"
         />
       </section>
-      <a-alert
-        v-if="review && page && options.length === 0"
-        type="info"
-        :message="b(page.pool === 'some' ? 'automatic' : 'paused')"
-      />
+      <a-alert v-if="hint" type="info" :message="b(hint)" />
       <a-alert
         v-if="self"
         type="info"

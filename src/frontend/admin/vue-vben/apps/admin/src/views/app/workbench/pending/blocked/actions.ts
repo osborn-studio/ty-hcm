@@ -145,10 +145,12 @@ export function reasonFor(action: string, reason = '', evidence = '') {
 // 未提供到岗记录时不展示已完成的查验勾选。
 export function stepsFor(row: Ticket, arrived: boolean) {
   const reason = disposition(row);
-  if (documentType(row) !== 'ENTRY')
+  if (reviewKind(row) || documentType(row) !== 'ENTRY')
     return { keys: ['processing'], current: 0 };
   const keys = ['verify', 'approve', 'arrive'];
-  if (reason === 'approval') return { keys, current: 1 };
+  // 发号待核可能发生在审批中，此时不能把审批标为已完成。
+  if (reason === 'approval' || row.state !== 'APPROVED')
+    return { keys, current: 1 };
   if (!arrived || reason === 'arrivalLock') return { keys, current: 2 };
   return { keys: [...keys, 'join'], current: 3 };
 }

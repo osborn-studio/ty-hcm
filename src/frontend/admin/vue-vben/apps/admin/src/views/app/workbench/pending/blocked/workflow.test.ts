@@ -3,6 +3,7 @@ import type { Ticket } from '../../../personnel/approval/desk';
 
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { allowed, consequence, stepsFor } from './actions';
 import { candidates, loadDetail, resolution } from './workflow';
 
 // 使用共用的并发锁、请求号和错误分类。
@@ -32,6 +33,17 @@ const row: Ticket = {
 };
 const target = { caseId: row.caseId, revisionNo: '3', expectedVersion: '0002' };
 
+// 处置对照按资料版给出公司、门店、岗位、用工类型、日期、工资组和编制。
+const arrangement = {
+  company: '合成公司', // 公司
+  store: '合成门店', // 门店
+  position: '合成岗位', // 岗位
+  relation: '全职', // 用工类型
+  date: '2026-12-30', // 公司所在地入职日
+  payGroup: '合成工资组', // 工资组
+  seat: '免占编制', // 编制情况
+};
+
 // 每次办理取最新预览。
 beforeEach(() => {
   vi.resetAllMocks();
@@ -59,6 +71,63 @@ it('详情可补查实终止，收回的继续办理不再出现', async () => {
   expect(detail.ticket.actions).toEqual(['TERMINATE']);
   expect(detail.fields.company).toBe('合成公司');
   expect(JSON.stringify(detail.fields)).not.toContain('禁显');
+});
+
+// 改期落实后详情交付的是整单。
+const comparison = {
+  kind: 'ENTRY', // 处置对象
+  after: { ...arrangement, salary: '禁显' }, // 入职资料
+  records: [{ action: 'BLOCK', actor: '合成甲', at: '2026-12-30T00:00:00Z' }], // 受阻记录
+  generation: 6, // 当前代次
+  actions: ['TERMINATE'], // 允许终止
+};
+
+// 整单终止必须用详情确认的实际处置对象。
+it('处置详情按最新整单投影入职信息与记录，已落实改期不再按改动终止', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValue({
+    name: '合成乙',
+    staffNo: '0009',
+    comparison,
+  });
+  const old = { ...row, kind: 'ENTRY_DATE', documentKind: 'ENTRY_DATE' };
+  const detail = await loadDetail(api, old);
+  // 详情代次、处置对象及结果说明均采用本次返回。
+  expect(detail.ticket.generation).toBe(6);
+  expect(consequence(detail.ticket, 'TERMINATE')).toBe('entryEnded');
+  expect(detail.fields).toEqual({
+    employeeName: '合成乙',
+    staffNo: '0009',
+    ...arrangement,
+  });
+  expect(detail.records).toEqual(comparison.records);
+});
+
+// 只读入口不提供办理动作。
+const waiting = {
+  ...row,
+  blockedKind: 'NUMBER_PENDING', // 号段仍待核
+  actions: ['VIEW_BLOCKED'], // 只查详情
+};
+
+// 受阻原因不能代替审批阶段，也不能为只读详情补发动作。
+it('发号待核仍在审批时不勾选审批通过，解除阻碍后按详情恢复', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValueOnce({
+    comparison: { kind: 'ENTRY' },
+  });
+  const first = await loadDetail(api, {
+    ...waiting,
+    state: 'PENDING',
+    execution: '',
+  });
+  expect(stepsFor(first.ticket, false).current).toBe(1);
+  expect(allowed(first.ticket)).toEqual([]);
+  // 最新复核允许恢复时只开放恢复，不按原因猜测是否能终止。
+  api.ReadPersonnelPageCompare.mockResolvedValueOnce({
+    comparison: { actions: ['RESTORE'] },
+  });
+  const next = await loadDetail(api, waiting);
+  expect(allowed(next.ticket)).toEqual(['RESTORE']);
+  expect(api.ListReassignmentCandidates).not.toHaveBeenCalled();
 });
 
 // 审批人名单分页仅列本步合格人员。
@@ -319,6 +388,19 @@ const reviewRow = {
   state: 'BLOCKED', // 核对受阻
   actions: ['REVIEW_CANDIDATES'], // 只允许查名单
 };
+
+// 核对行的原单可能是入职，当前步骤只显示核对本身。
+it.each(['NAME', 'CARD', 'OLD_STAFF', 'OPENING'])(
+  '%s 不把核对显示成已审批待到岗',
+  async (kind) => {
+    const detail = await loadDetail(api, { ...reviewRow, kind });
+    expect(stepsFor(detail.ticket, false)).toEqual({
+      keys: ['processing'],
+      current: 0,
+    });
+    expect(api.ReadPersonnelPageCompare).not.toHaveBeenCalled();
+  },
+);
 
 // 使用工作台原始核对行查名单，确认时只用最新资格。
 async function reviewCommand(kind: string, action: string) {

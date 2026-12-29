@@ -204,9 +204,7 @@ it('恢复确认仍在核对时保留原号，反复查询不重复办理', asyn
   const result = { ...pending, resultAction: 'RESTORE' };
   await checkPending(host, result);
   await checkPending(host, { ...result, execution: 'READY' });
-  await vi.waitFor(() =>
-    expect(host.textContent).not.toContain('personnelBlocked.lookup'),
-  );
+  expect(host.textContent).not.toContain('personnelBlocked.lookup');
   expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
   app.unmount();
 });
