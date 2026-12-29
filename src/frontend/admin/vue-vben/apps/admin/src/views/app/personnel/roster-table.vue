@@ -11,7 +11,7 @@ import type { VbenFormSchema } from '#/adapter/form';
 import type { PaginationQuery } from '#/api';
 
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { $t } from '@vben/locales';
 
@@ -20,6 +20,7 @@ import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 
 import DetailDrawer from './detail-drawer.vue';
 import ExportDrawer from './export-drawer.vue';
+import Opening from './opening/index.vue';
 import { rememberDaily } from './roster-context';
 import {
   dailyColumns,
@@ -59,6 +60,7 @@ const failure = ref(''); // 加载失败与名单变化分开
 const selected = shallowRef<DailyQuery>(); // 当前详情
 const exporter = ref<InstanceType<typeof ExportDrawer>>(); // 导出面板
 const form = ref<InstanceType<typeof PersonnelQuery>>(); // 查询区
+const route=useRoute(); // 在职录入在名册内办理
 const router = useRouter();
 const session = dailySession();
 const expiry = rosterExpiry(clear); // 授权截止提醒
@@ -359,6 +361,7 @@ function open(row: DailyRow, action: string) {
       </template>
     </Grid>
     <template #overlays>
+      <Opening v-if="route.name==='PersonnelRoster' && route.query.kind==='enroll' && actions.includes('enroll_submit')" @close="router.replace({name:'PersonnelRoster'})" />
       <DetailDrawer
         v-if="selected"
         :query="selected"
