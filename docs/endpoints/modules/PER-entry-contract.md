@@ -40,7 +40,7 @@
 | 操作 | 请求 | 200 响应 | 调用条件和结果 |
 | --- | --- | --- | --- |
 | `POST /admin/v1/my-entry/read` | [MyEntryViewQuery](#msg-myentryviewquery) | [MyEntryView](#msg-myentryview) | 读取用工安排、可修改项、补交原因和确认依据 |
-| `POST /admin/v1/my-entry/save` | [MyEntryChange](#msg-myentrychange) | [MyEntryReceipt](#msg-myentryreceipt) | mask 为修改字段名数组，values 仅含相应键。成功后采用新 version |
+| `POST /admin/v1/my-entry/save` | [MyEntryChange](#msg-myentrychange) | [MyEntryReceipt](#msg-myentryreceipt) | mask 只列实际修改的字段，values 仅含对应键。本人填写时，开户行与卡号、证件类型与号码各成一对。初填无原值须成对提供，已有值时可只改一项，另一项由服务端从本单当前版本取值并校验。改开户行或卡号后整卡及照片重新核验，改证件后重新核验相关项。退回补交仍限点名项。成功后采用新 version |
 | `POST /admin/v1/my-entry/photo` | [MyEntryUpload](#msg-myentryupload) | [MyEntryUploadReply](#msg-myentryuploadreply) | BEGIN、PART、ATTACH 依次声明、传块和归单。合件后取 assetId 和 assetEdition。选交 ENTRY_FORM、OTHER 与照片同格式限额，sequence=1。VIEW 携带本人当前 caseId、revision、version、epoch、assetId、edition 返回 content、extension 和 readKey，展示后 SHOWN 加同一 readKey 回执。每次重验本人专用会话与当前授权 |
 | `POST /admin/v1/my-entry/declare` | [MyEntryChange](#msg-myentrychange) | [MyEntryReceipt](#msg-myentryreceipt) | 提交声明须 truth=true。缺件返回 400，提交后重读阶段与待办 |
 | `POST /admin/v1/my-entry/answer` | [MyEntryAnswer](#msg-myentryanswer) | [MyEntryAnswerReply](#msg-myentryanswerreply) | CONFIRM 认可代录。DISPUTE 同时提供 fields 和 reason，核实后重新确认 |
