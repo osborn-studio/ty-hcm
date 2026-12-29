@@ -16,18 +16,19 @@ desktop();
 
 // 就绪后截图，即使断言不通过也保留带遮挡的比对证据。
 async function inspect(page: Page, figure: string, title: string) {
-  await page
-    .getByText(title, { exact: false })
-    .first()
-    .waitFor({ timeout: 4000 })
-    .catch(() => undefined);
+  // 固定列及非活动页签会保留隐藏副本，只验当前可见区域。
+  const content = page
+    .locator(':visible')
+    .and(page.getByText(title, { exact: false }))
+    .first();
+  await content.waitFor({ timeout: 4000 }).catch(() => undefined);
   await page
     .getByText('正在加载', { exact: true })
     .first()
     .waitFor({ state: 'hidden' });
   await page.waitForLoadState('networkidle');
   await shot(page, figure);
-  await expect(page.getByText(title, { exact: false }).first()).toBeVisible();
+  await expect(content).toBeVisible();
 }
 
 // 员工本人首页与本人资料。
@@ -75,8 +76,8 @@ test('图22、24 独立审批人的待办', async ({ page }) => {
   await openPage(page, 'workbench/pending');
   await inspect(page, '22', '合成审批员');
   await button(page, '处理').first().click();
-  await inspect(page, '24', '处理单据');
   await expect(button(page, '同意')).toBeVisible();
+  await inspect(page, '24', '处理单据');
 });
 
 // 同一 HR 可在两种工作台之间切换。
@@ -120,7 +121,15 @@ test('图51、52、54 资料负责人查看公司及门店设置', async ({ page
   await login(page);
   await openPage(page, 'roles/personnel-fields');
   await inspect(page, '51', '给哪里设置');
-  // 正式矩阵的职责和资料均需有可辨认的业务名称。
+  await matrixLabels(page);
+  await page.getByText('一店', { exact: true }).first().click();
+  await inspect(page, '52', '沿用公司设置');
+  await page.getByText('修改记录', { exact: true }).first().click();
+  await inspect(page, '54', '修改人');
+});
+
+// 正式矩阵的职责和资料均需有可辨认的业务名称。
+async function matrixLabels(page: Page) {
   for (const role of [
     '经办 HR',
     '审批人',
@@ -136,8 +145,35 @@ test('图51、52、54 资料负责人查看公司及门店设置', async ({ page
   await expect(
     page.locator('th[scope=row]').filter({ hasText: '证件号码' }),
   ).toBeVisible();
-  await page.getByText('一店', { exact: true }).first().click();
-  await inspect(page, '52', '沿用公司设置');
-  await page.getByText('修改记录', { exact: true }).first().click();
-  await inspect(page, '54', '修改人');
+}
+
+// 门店负责人只能查看到岗所需的资料，不能看到员工银行卡。
+test('图18 门店负责人能查验一店员工的证件', async ({ page }) => {
+  await login(page, 'reviewer_store');
+  await openPage(page, 'personnel/entry');
+  await button(page, '确认到岗').click();
+  await inspect(page, '18-store', '实际到岗日期');
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByText('身份证两面')).toBeVisible();
+  await expect(panel.getByText(/银行卡|工资金额/)).toHaveCount(0);
+});
+
+// 另一名 HR 和接收店负责人均未获分配这张待审批原单。
+for (const user of ['reviewer_second', 'reviewer_receiver']) {
+  test(`图22 ${user} 的待办不含他人审批任务`, async ({ page }) => {
+    await login(page, user);
+    await openPage(page, 'workbench/pending');
+    await inspect(page, `22-${user}`, '我的待办');
+    await expect(page.getByText('合成审批员')).toHaveCount(0);
+    await expect(button(page, '处理')).toHaveCount(0);
+  });
+}
+
+// 无授权账号停留在平台选账页，不能出现人事菜单。
+test('无权账号不显示员工关系或人员资料', async ({ page }) => {
+  await login(page, 'reviewer_plain');
+  await inspect(page, 'no-access', '选择账套');
+  await expect(
+    page.getByText(/员工关系|员工入职|花名册|合成核验员/),
+  ).toHaveCount(0);
 });
