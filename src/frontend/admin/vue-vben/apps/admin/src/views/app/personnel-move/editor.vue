@@ -21,12 +21,7 @@ import {
   notification,
 } from 'ant-design-vue';
 
-import {
-  personnelFailure,
-  personnelLabel,
-  personnelMessage,
-  usePersonnel,
-} from '#/api';
+import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
 import { dailySession } from '../personnel/roster-daily';
 import {
@@ -127,17 +122,22 @@ watch(
   { deep: true, flush: 'sync' },
 );
 
+// 读取办理页投影，原工资始终独立授权。
+function read(source: Row) {
+  return readRevision(
+    source,
+    api.approval.ReadPersonnelPageCompare,
+    api.move.ReadPersonnelMovePay,
+  );
+}
+
 // 退回、撤回或已保存的单据必须绑定原工作。
 async function load() {
   if (!props.row) return;
   const valid = session.start();
   error.value = '';
   try {
-    const data = await readRevision(
-      props.row,
-      api.approval.ReadPersonnelPageCompare,
-      api.move.ReadPersonnelMovePay,
-    );
+    const data = await read(props.row);
     if (!valid()) return;
     const original = resume(data.reply);
     person.value = original.employee;
@@ -165,11 +165,7 @@ async function lookup() {
   }
   const current = await freshRow(row.value.caseId, api.move.ListPersonnelMoves);
   found.value = [current];
-  latest.value = await readRevision(
-    current,
-    api.approval.ReadPersonnelPageCompare,
-    api.move.ReadPersonnelMovePay,
-  );
+  latest.value = await read(current);
 }
 
 // 保存成功用原单最新版本，后续只保存新修改。
@@ -184,7 +180,7 @@ async function persist(value: Draft) {
 }
 
 // 重新读回允许动作；不从保存成功推断拥有送审权。
-async function confirmSubmit() {
+async function reloadSaved(submit: boolean) {
   if (!row.value?.caseId) return;
   const current = await freshRow(row.value.caseId, api.move.ListPersonnelMoves);
   if (
@@ -195,6 +191,7 @@ async function confirmSubmit() {
     return;
   }
   row.value = current;
+  if (!submit) return;
   if (actionsFor(current).includes('SUBMIT')) review.value = current;
   else error.value = t('notFound');
 }
@@ -211,39 +208,34 @@ async function act(submit = false) {
   try {
     if (locked.value) return await lookup();
     await persist(draft.value);
-    if (submit && valid()) await confirmSubmit();
+    if (valid()) await reloadSaved(submit);
   } catch (e) {
-    if (valid()) {
-      if (personnelFailure(e) === 409) task.conflict.value = true;
-      error.value = personnelMessage(e);
-    }
+    if (valid()) failed(e);
   } finally {
     busy.value = false;
   }
 }
 
+// 已保存但回读失败时也不能直接重建申请。
+function failed(e: unknown) {
+  if (personnelFailure(e) === 409) task.conflict.value = true;
+  error.value = personnelMessage(e);
+}
+
 // 版本冲突保留可见的双方差异，不重新提交。
+function field(key: string, before?: string, after?: string) {
+  return { label: t(key), before, after };
+}
 const differences = computed(() => {
   const current = latest.value?.reply;
   const mine = draft.value;
   if (!current || !mine) return [];
+  const detail = current.comparison;
   return [
-    { label: t('effectiveOn'), before: current.date, after: mine.day },
-    {
-      label: t('reason'),
-      before: current.comparison?.reason,
-      after: mine.reason,
-    },
-    {
-      label: t('position'),
-      before: current.comparison?.after?.position,
-      after: mine.post?.positionName,
-    },
-    {
-      label: t('payGroup'),
-      before: current.comparison?.after?.payGroup,
-      after: mine.group?.name,
-    },
+    field('effectiveOn', current.date, mine.day),
+    field('reason', detail?.reason, mine.reason),
+    field('position', detail?.after?.position, mine.post?.positionName),
+    field('payGroup', detail?.after?.payGroup, mine.group?.name),
   ];
 });
 onMounted(load);
