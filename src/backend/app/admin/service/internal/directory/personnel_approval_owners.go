@@ -122,8 +122,8 @@ func (x *workSession) registerCreators(owners map[int64]*caseOwners, roots map[i
 	if err != nil {
 		return err
 	}
-	byCase := map[int64]int64{}
-	var cases []int64
+	// 同根历史修订只查回避所需的绑定。
+	byCase, cases := map[int64]int64{}, make([]int64, 0, len(rows))
 	for _, row := range rows {
 		cases = append(cases, row.CaseID)
 		byCase[row.CaseID] = row.RootCaseID

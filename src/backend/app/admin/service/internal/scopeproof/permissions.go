@@ -64,11 +64,11 @@ func (s *reader) projection() (map[projection]bool, error) {
 		ids = append(ids, uint32(a.RoleID))
 	}
 	rows, err := s.db.RolePermission.Query().Where(rolepermission.TenantID(s.k.TenantID), rolepermission.RoleIDIn(ids...),
-		rolepermission.StatusEQ(rolepermission.StatusOn), rolepermission.PermissionIDGT(0), rolepermission.EffectEQ(rolepermission.EffectAllow),
-		rolepermission.DeletedAtIsNil()).All(s.ctx)
+		rolepermission.StatusEQ(rolepermission.StatusOn), rolepermission.PermissionIDGT(0), rolepermission.EffectEQ(rolepermission.EffectAllow), rolepermission.DeletedAtIsNil()).All(s.ctx)
 	if err != nil {
 		return nil, err
 	}
+	// 以角色和权限组成的有序对检测实际关联。
 	links := make(map[projection]bool)
 	for _, v := range rows {
 		links[projection{int64(*v.RoleID), int64(*v.PermissionID)}] = true

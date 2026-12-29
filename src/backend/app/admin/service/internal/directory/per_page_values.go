@@ -58,6 +58,7 @@ func (x *workSession) pagePeople(rows []*pageTicket, ids []int64) error {
 	if err != nil {
 		return err
 	}
+	// 只把本次查得的档案名称交给可读该字段的单据。
 	names := map[int64]string{}
 	for _, v := range people {
 		names[v.ID] = v.DisplayName
@@ -130,6 +131,7 @@ func pagePositionKeys(rows []*pageTicket) ([]int64, []int64) {
 			continue
 		}
 		jobs = append(jobs, *p.doc.EmploymentID)
+		// 同店多份工作共用一个门店筛选条件。
 		if !seen[p.doc.OrgID] {
 			stores = append(stores, p.doc.OrgID)
 			seen[p.doc.OrgID] = true
@@ -169,16 +171,16 @@ func (x *workSession) pageNumbers(rows []*pageTicket, jobs []int64) error {
 	if len(jobs) == 0 {
 		return nil
 	}
-	tenant := int64(x.Actor.TenantID)
-	uses, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(tenant), use.EmploymentIDIn(jobs...), use.Role("WORK"), use.ReplacedByIsNil()).Order(ent.Asc(use.FieldValidFrom)).All(x.ctx)
+	uses, err := x.Tx.HcmPerStaffUse.Query().Where(use.TenantID(int64(x.Actor.TenantID)), use.EmploymentIDIn(jobs...), use.Role("WORK"), use.ReplacedByIsNil()).Order(ent.Asc(use.FieldValidFrom)).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	var ids []int64
+	// 工号归属只从当前工作用途反查。
+	ids := make([]int64, 0, len(uses))
 	for _, v := range uses {
 		ids = append(ids, valueOf(v.IdentifierID))
 	}
-	records, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(tenant), id.IDIn(ids...), id.Kind("STAFF")).All(x.ctx)
+	records, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(int64(x.Actor.TenantID)), id.IDIn(ids...), id.Kind("STAFF")).All(x.ctx)
 	if err != nil {
 		return err
 	}

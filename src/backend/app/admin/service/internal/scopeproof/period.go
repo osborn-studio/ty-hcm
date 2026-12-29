@@ -37,6 +37,7 @@ func (s *reader) bookZone() *time.Location {
 	if s.zone != nil && s.zone.String() == name {
 		return s.zone
 	}
+	// 账套时区有变时重新验证，不能沿用旧日历。
 	loc, err := time.LoadLocation(name)
 	if err != nil {
 		return nil

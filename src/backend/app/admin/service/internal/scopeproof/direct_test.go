@@ -23,8 +23,8 @@ func TestPERPage0004Identity(t *testing.T) {
 			return next.Query(ctx, q)
 		})
 	}))
-	// 身份、绑定、直授和成员角色各一批。
-	if s, err := principal(f.ctx, f.db, f.key); err != nil || s == nil || n > 4 {
+	// 身份和绑定同查，直授及角色分别核验。
+	if s, err := principal(f.ctx, f.db, f.key); err != nil || s == nil || n > 3 {
 		t.Fatalf("身份读取次数 %d，错误 %v", n, err)
 	}
 	f.key.Epoch++
@@ -38,6 +38,7 @@ func TestPERPage0004Direct(t *testing.T) {
 	f.direct(f.grant(f.role), "ALLOW")
 	f.db.MembershipRole.Delete().ExecX(f.ctx)
 	f.db.HcmAssignment.Delete().ExecX(f.ctx)
+	// 安装拦截器前先清空实际角色和分配。
 	reject := ent.InterceptFunc(func(next ent.Querier) ent.Querier {
 		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
 			t.Errorf("无角色分配仍查询 %T", q)

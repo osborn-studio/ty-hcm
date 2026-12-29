@@ -21,10 +21,10 @@ func (x *workSession) approvalDelegates() error {
 	if x.delegationIDs != nil {
 		return nil
 	}
-	a := x.Actor
-	rows, err := x.Tx.HcmDelegation.Query().Where(grantbasis.Allowed(grantbasis.Delegation, x.Now), hcmdelegation.TenantID(int64(a.TenantID)), hcmdelegation.BookID(a.BookID),
+	q := x.Tx.HcmDelegation.Query().Where(hcmdelegation.TenantID(int64(x.Actor.TenantID)), hcmdelegation.BookID(x.Actor.BookID),
 		hcmdelegation.BusinessCode("PER"), hcmdelegation.ValidFromLTE(x.Now), hcmdelegation.ValidUntilGT(x.Now),
-		hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(x.Now))).All(x.ctx)
+		hcmdelegation.Or(hcmdelegation.RevokedAtIsNil(), hcmdelegation.RevokedAtGT(x.Now)))
+	rows, err := grantbasis.Delegates(x.ctx, q, x.Now)
 	if err != nil {
 		return err
 	}
