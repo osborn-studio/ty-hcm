@@ -133,17 +133,13 @@ test('图51、52、54 资料负责人查看公司及门店设置', async ({ page
 
 // 正式矩阵的职责和资料均需有可辨认的业务名称。
 async function matrixLabels(page: Page) {
-  for (const role of [
+  await expect(page.locator('thead th div')).toHaveText([
     '经办 HR',
     '审批人',
     '门店负责人',
     '到岗确认人',
     '员工本人',
-  ]) {
-    await expect(
-      page.locator('thead th').filter({ hasText: role }),
-    ).toBeVisible();
-  }
+  ]);
   await expect(page.getByText('资料名称待核对')).toHaveCount(0);
   await expect(
     page.locator('th[scope=row]').filter({ hasText: '证件号码' }),
