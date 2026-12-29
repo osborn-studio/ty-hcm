@@ -74,8 +74,8 @@ export function queryFields(companies: Choice[], stores: Choice[]): VbenFormSche
       label: label('keyword'),
       componentProps: { allowClear: true },
     },
-    selector('companyKey', companies),
-    selector('storeId', stores),
+    ...(companies.length ? [selector('companyKey', companies)] : []),
+    ...(stores.length ? [selector('storeId', stores)] : []),
     selector('waiting', waiting),
     {
       fieldName: 'dates',
@@ -103,24 +103,29 @@ function selector(fieldName: string, options: Choice[]): VbenFormSchema {
 
 // 按服务端返回字段控制整列。长情况说明和按钮允许换行。
 export function columns(rows: EntryRow[]) {
-  const widths = {
-    employeeName: 98,
-    position: 150,
-    relationName: 84,
-    effectiveOn: 112,
-    progress: 100,
-    waiting: 95,
-    situation: 205,
-    filledBy: 114,
-    owner: 100,
-    actions: 204,
-  };
-  const custom = new Set(['position', 'progress', 'waiting', 'filledBy', 'actions']);
-  return visibleFields(rows).map((field) => ({
+  return visibleFields(rows).map((field) => column(field));
+}
+
+// 各列宽度及自定义单元格。
+const widths = {
+  employeeName: 98,
+  position: 150,
+  relationName: 84,
+  effectiveOn: 112,
+  progress: 100,
+  waiting: 95,
+  situation: 205,
+  filledBy: 114,
+  owner: 100,
+  actions: 204,
+};
+const custom = new Set(['position', 'progress', 'waiting', 'filledBy', 'actions']);
+function column(field: keyof typeof widths) {
+  return {
     field,
     title: label(field),
     minWidth: widths[field],
     showOverflow: false,
     slots: custom.has(field) ? { default: field } : undefined,
-  }));
+  };
 }

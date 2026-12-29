@@ -65,3 +65,54 @@ it('保留草稿直至明确选择，再使用新版定位保存', async () => {
     expect.objectContaining({ target: latest, content: expect.objectContaining({ name: '小桥' }) }),
   );
 });
+
+// 首次发单时无须登记号，只有核对成功且点击确认才执行发单。
+it('无空缺仍可核对开通账号，确认后向员工发出整份安排', async () => {
+  const done = vi.fn();
+  const allowed = [
+    ...props.directory.allowed,
+    'position',
+    'supervisor',
+    'payGroup',
+    'amount',
+    'start',
+    'employment',
+    'noProbation',
+  ];
+  const editor = useIssue({ ...props, directory: { allowed } }, done);
+  await editor.read();
+  editor.change({ company: '甲', name: '小乔', login: 'example' });
+  const post = { position: 'A', free: 0, supervisor: '0005', suggested: ['0005'] };
+  entry.ListEntryPosts.mockResolvedValue({ items: [post], groups: [{ group: '月薪', unit: 'MONTH' }], total: 1 });
+  editor.change({ store: '0001', start: '2027-01-03', employment: 'FULL_TIME' });
+  await vi.waitFor(() => expect(editor.posts.value).toHaveLength(1));
+  editor.change({ position: 'A', payGroup: '月薪', amount: '100.20', noProbation: true });
+  entry.CheckEntryLogin.mockResolvedValue({ state: 'NONE' });
+  expect(await editor.prepare()).toBe(true);
+  expect(entry.IssuePersonnelEntry).not.toHaveBeenCalled();
+  entry.IssuePersonnelEntry.mockResolvedValue({ caseId: '0006', state: 'FILL' });
+  await editor.save(false);
+  expect(entry.IssuePersonnelEntry).toHaveBeenCalledWith(
+    expect.objectContaining({
+      mode: 'SELF',
+      name: '小乔',
+      confirmed: true,
+      terms: expect.objectContaining({ supervisor: '0005', amount: '100.20', noProbation: true, seat: 'COUNT' }),
+    }),
+  );
+  expect(done).toHaveBeenCalledTimes(1);
+});
+
+// 草稿保存失败后不得使用旧版本发起。
+it('请求结果未知时不允许填入新的工资或改为另一个业务动作', async () => {
+  const editor = useIssue(props, vi.fn());
+  editor.change({ ...terms, name: '小乔' });
+  entry.CreateEntryPageDraft.mockRejectedValueOnce({ code: 503 });
+  await editor.save(true);
+  expect(editor.checking.value).toBe(true);
+  editor.change({ name: '小桥' });
+  expect(editor.values.value.name).toBe('小乔');
+  await editor.save(false);
+  expect(entry.IssuePersonnelEntry).not.toHaveBeenCalled();
+  expect(entry.CreateEntryPageDraft).toHaveBeenCalledTimes(1);
+});

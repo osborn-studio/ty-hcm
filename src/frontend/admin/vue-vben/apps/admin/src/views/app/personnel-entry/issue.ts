@@ -14,9 +14,9 @@ export type Field = keyof Values;
 export type Detail = PersonnelResult<PersonnelGroups['verify']['ReadEntryVerification']>;
 
 // 内容只含契约字段，没有选择的项不传。
-export function issueContent(data: Values): Content {
+function employmentTerms(data: Values): Terms {
   const { company, store, position, start, employment, supervisor, payGroup, seat } = data;
-  const terms: Terms = {
+  return {
     company,
     store,
     position,
@@ -30,7 +30,11 @@ export function issueContent(data: Values): Content {
     probationEnd: data.probationEnd || undefined,
     noProbation: data.noProbation || undefined,
   };
-  // 代录原因只在 HR 代录时发送。
+}
+
+// 代录原因只在 HR 代录时发送。
+export function issueContent(data: Values): Content {
+  const terms = employmentTerms(data);
   const proxy = data.mode === 'PROXY';
   return {
     terms,

@@ -123,15 +123,15 @@ export function unitText(group?: PayGroup) {
 }
 
 // 用工条件和工资的可见字段。
-export function payFields(options: Options) {
-  const { values, groups } = options;
+function workFields(options: Options) {
+  const { values } = options;
   const kinds = ['FULL_TIME', 'PART_TIME', 'INTERN', 'LABOR'].map((value) => ({
     value,
     label: personnelLabel('relation', value),
   }));
-  const choices = groups.flatMap((g) => (g.group && g.name ? [{ value: g.group, label: g.name }] : []));
+
   const full = values.employment === 'FULL_TIME';
-  const fields = [
+  return [
     select('employment', kinds),
     field(
       'probationEnd',
@@ -141,7 +141,14 @@ export function payFields(options: Options) {
     ),
     ...seats(options),
   ];
-  if (full) fields.push(field('noProbation', 'Checkbox', {}, false));
+}
+
+// 计薪字段跟随工资组候选，免试用只对全职开放。
+export function payFields(options: Options) {
+  const { values, groups } = options;
+  const fields = workFields(options);
+  const choices = groups.flatMap((g) => (g.group && g.name ? [{ value: g.group, label: g.name }] : []));
+  if (values.employment === 'FULL_TIME') fields.push(field('noProbation', 'Checkbox', {}, false));
   if (values.seat === 'EXEMPT') fields.push(field('exemptReason', 'Textarea', { maxlength: 500 }));
   // 输入框保留小数原文。
   const unit = unitText(groups.find((item) => item.group === values.payGroup));

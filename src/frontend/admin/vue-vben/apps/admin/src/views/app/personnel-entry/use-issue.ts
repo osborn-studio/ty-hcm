@@ -223,7 +223,8 @@ class Editor {
   }
 
   // 本次失败的填写保留，核对时锁住原动作。
-  async save(draftOnly: boolean) {
+  async save(draftOnly: boolean, replay = false) {
+    if (this.checking !== replay || (replay && this.draftOnly !== draftOnly)) return;
     if (this.busy || this.conflict || this.notice?.refresh) return;
     if (draftOnly && !this.validDraft()) return;
     this.draftOnly = draftOnly;
@@ -370,6 +371,6 @@ export function useIssue(input: Input, done: (id?: string) => void) {
     save: (draft: boolean) => editor.save(draft),
     resolve: (keep: boolean) => editor.resolve(keep),
     refresh: () => editor.refresh(),
-    recheck: () => editor.save(editor.draftOnly),
+    recheck: () => editor.save(editor.draftOnly, true),
   };
 }
