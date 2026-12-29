@@ -6403,6 +6403,10 @@ components:
                         type: string
                 handler:
                     type: string
+                segmentNo:
+                    type: string
+                fte:
+                    type: string
             description: 当日岗位和获权的岗位变动，不提供隐藏记录总数。
         DailyRecordDraft:
             type: object
@@ -6505,6 +6509,12 @@ components:
                 recordObjectId:
                     type: string
                 splitRevisions:
+                    type: object
+                    additionalProperties:
+                        type: string
+                employmentVersion:
+                    type: string
+                actionObjects:
                     type: object
                     additionalProperties:
                         type: string
@@ -7265,6 +7275,10 @@ components:
                 editable:
                     type: array
                     items:
+                        type: string
+                scopeObjects:
+                    type: object
+                    additionalProperties:
                         type: string
             description: 授权后分页。
         EntryPostQuery:
@@ -9794,6 +9808,8 @@ components:
                     type: string
                 expectedVersion:
                     type: string
+                revisionId:
+                    type: string
             description: 工作台选中的当前待办，编号和版本均为十进制文本。
         PersonnelCompareReply:
             type: object
@@ -9808,6 +9824,12 @@ components:
                     type: string
                 comparison:
                     $ref: '#/components/schemas/PersonnelComparison'
+                draft:
+                    $ref: '#/components/schemas/PageRevisionRequest'
+                day:
+                    type: string
+                employee:
+                    $ref: '#/components/schemas/DailyRosterLine'
             description: 接收时只有前四项，终审另外按资料权限返回详情。
         PersonnelComparison:
             type: object

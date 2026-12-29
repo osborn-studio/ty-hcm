@@ -156,6 +156,12 @@ func (p *pageTicket) progress() bool {
 // currentActions 以当前工作流实时授权为准。
 func (p *pageTicket) currentActions() {
 	r := p.row
+	if p.doc.Kind != "ENTRY" {
+		if r.Progress == "审批卡住" {
+			r.Tab = r.Progress
+		}
+		p.draftActions()
+	}
 	// 处置与撤回沿用当前任务实时授权，关联改期时不重复发起。
 	if p.doc.Kind == "EXIT" {
 		p.exitActions()
@@ -348,4 +354,17 @@ func (source *approvalTicket) hasPageApprover() bool {
 	// 按实际门店决定是否还需要接收步骤。
 	t.useNodes(nodes)
 	return t.preparePool() == nil && t.pool.plan.CanSubmit(t.Value, workActor(t.me))
+}
+
+// draftActions 删除复用编辑时的原单范围、当前经办和实际原单版本校验。
+func (p *pageTicket) draftActions() {
+	if p.item.State != "DRAFT" {
+		return
+	}
+	r := p.row
+	q := &api.PageRevisionRequest{RevisionId: r.RevisionId, RevisionNo: r.RevisionNo}
+	check := pageRevision{approvalTicket: p.t, q: q}
+	if check.currentPage() == nil {
+		r.Actions = append(r.Actions, "DELETE")
+	}
 }

@@ -228,12 +228,12 @@ func (c *comparison) appendPost(p *comparePost, old, next string) error {
 		return ErrForbidden
 	}
 	p.fields = f.Matrix
-	if !p.fields.Allows("approvalView", "position", false) {
+	if !p.fields.Allows(c.duty(), "position", false) {
 		return nil
 	}
 	// 岗位获权也须独立核对日期。
 	p.row = &api.PersonnelComparePost{Kind: p.need.Kind, SegmentNo: compareText(p.need.Job)}
-	if p.fields.Allows("approvalView", "date", false) {
+	if p.fields.Allows(c.duty(), "date", false) {
 		p.row.First, p.row.Last = compareText(p.need.Period.From), compareText(lastDayOf(p.need.Period.Until))
 		p.row.OriginalLast, p.row.ProposedLast = compareText(old), compareText(next)
 	}
@@ -257,7 +257,7 @@ func (c *comparison) finishPosts() error {
 	}
 	for i, p := range c.posts {
 		p.row.Position = &names[i].Position
-		if p.fields.Allows("approvalView", "store", false) {
+		if p.fields.Allows(c.duty(), "store", false) {
 			p.row.Store = &names[i].Store
 		}
 		c.detail.Posts = append(c.detail.Posts, p.row)

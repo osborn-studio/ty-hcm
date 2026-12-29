@@ -4345,6 +4345,7 @@ export type hcmservicev1_DailyRosterReply = {
 
 // 没有权限的字段不提供键。
 export type hcmservicev1_DailyRosterLine = {
+  actionObjects: { [key: string]: string } | undefined;
   actions: string[] | undefined;
   // 待入职的入职单号。
   caseId: string | undefined;
@@ -4352,6 +4353,7 @@ export type hcmservicev1_DailyRosterLine = {
   currency: string | undefined;
   // 办理异动、离职所需的雇佣号。
   employmentNo: string | undefined;
+  employmentVersion?: string;
   events: hcmservicev1_DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -4386,10 +4388,12 @@ export type hcmservicev1_DailyRosterLine = {
 export type hcmservicev1_DailyPost = {
   fields: { [key: string]: string } | undefined;
   from: string | undefined;
+  fte?: string;
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
   names: { [key: string]: string } | undefined;
+  segmentNo?: string;
 };
 
 // 仅获权时给出受控查看定位。
@@ -5745,6 +5749,7 @@ export function createPersonnelPageCompareClient(
 export type hcmservicev1_PersonnelCompareQuery = {
   caseId: string | undefined;
   expectedVersion: string | undefined;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
 };
 
@@ -5752,6 +5757,9 @@ export type hcmservicev1_PersonnelCompareQuery = {
 export type hcmservicev1_PersonnelCompareReply = {
   comparison?: hcmservicev1_PersonnelComparison;
   date?: string;
+  day?: string;
+  draft?: hcmservicev1_PageRevisionRequest;
+  employee?: hcmservicev1_DailyRosterLine;
   name?: string;
   position?: string;
   staffNo?: string;
@@ -5876,6 +5884,35 @@ export type hcmservicev1_EntryOriginalRef = {
   sequence: number | undefined;
 };
 
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type hcmservicev1_PageRevisionRequest = {
+  assignment?: hcmservicev1_PersonnelAssignmentRequest;
+  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: hcmservicev1_PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: hcmservicev1_PersonnelMoveRequest;
+  relation?: hcmservicev1_PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
 // 人事页面的待发起和待提交修订。
 export interface PersonnelPageDraft {
   SavePersonnelPageRevision(
@@ -5941,35 +5978,6 @@ export function createPersonnelPageDraftClient(
     },
   };
 }
-// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
-export type hcmservicev1_PageRevisionRequest = {
-  assignment?: hcmservicev1_PersonnelAssignmentRequest;
-  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
-  caseId: string | undefined;
-  confirm: boolean | undefined;
-  exit?: hcmservicev1_PersonnelExitIssue;
-  expectedVersion: string | undefined;
-  move?: hcmservicev1_PersonnelMoveRequest;
-  relation?: hcmservicev1_PersonnelRelationRequest;
-  requestId: string | undefined;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type hcmservicev1_PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
 // 保存为整稿替换，读取只需定位。
 export type hcmservicev1_EntryPageDraftRequest = {
   content: hcmservicev1_EntryPageContent | undefined;
@@ -6180,6 +6188,7 @@ export type hcmservicev1_EntryPostPage = {
   items: hcmservicev1_EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopeObjects: { [key: string]: string } | undefined;
   scopes: hcmservicev1_EntryScopeOption[] | undefined;
   total: number | undefined;
 };
