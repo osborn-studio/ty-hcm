@@ -59,6 +59,7 @@ message RecordPairJob {
   string valid_until = 4;
   repeated string stores = 5;
   bool active = 6;
+  string reference = 7; // 原工作与影响项关联
 }
 
 // 拆回时每项只能归回已批准的原档。
@@ -66,6 +67,11 @@ message RecordPairItem {
   string category = 1;
   string reference = 2;
   string recipient = 3;
+  optional string original = 4; // 原属档案号
+  optional string name = 5; // 对应档案姓名
+  optional string staff_number = 6; // 工作或任职的原工号
+  optional string valid_from = 7; // 首日
+  optional string valid_until = 8; // 首个失效日
 }
 
 // 工作主号始终保留，以下为合并后每家公司优先使用的工号。

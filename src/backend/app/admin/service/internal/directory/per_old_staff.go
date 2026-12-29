@@ -274,7 +274,11 @@ func (a OldStaffAccess) ListOldStaff(ctx context.Context, q *api.OldStaffQuery) 
 		if err != nil {
 			return nil, err
 		}
-		return s.page(docs, q)
+		out, err := s.page(docs, q)
+		if err != nil || out.Total == 0 {
+			return out, err
+		}
+		return out, s.oldNames(out)
 	})
 }
 
@@ -305,3 +309,24 @@ func (s *oldStaffSession) page(docs []*ent.HcmPerDocket, q *api.OldStaffQuery) (
 
 // period 原任职截止按首个失效日处理。
 func (f oldStaffForm) period() orgfacts.Period { return orgfacts.Period{From: f.From, Until: f.Until} }
+
+// oldNames 按实际获权行批量加载名称，不查无权人员或原册证明。
+func (s *oldStaffSession) oldNames(page *api.OldStaffPage) error {
+	day, err := time.Parse(time.DateOnly, s.day)
+	if err != nil {
+		return err
+	}
+	q := data.NameBatch{Tenant: s.User.TenantID, Book: s.User.BookID, Day: day}
+	for _, row := range page.Items {
+		q.Rows = append(q.Rows, data.NameKeys{Company: row.Company, Store: row.Store})
+	}
+	// 名称缺失沿用统一目录提示，不丢失核对原号。
+	names, err := data.LoadPersonnelNames(s.ctx, s.tx.Client(), q)
+	if err != nil {
+		return err
+	}
+	for i, v := range names {
+		page.Items[i].CompanyName, page.Items[i].StoreName = v.Company, v.Store
+	}
+	return nil
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 )
 
 // detailCatalog5 独立增加备注写入和证件查看。
@@ -115,4 +116,35 @@ func TestPERPage0005Actions(t *testing.T) {
 	_, item := detailRow5(t, x, "合成上级")
 	require.Equal(t, fmt.Sprint(job.PersonID), item["personId"])
 	require.ElementsMatch(t, []any{"changePhone", "MERGE"}, item["actions"])
+	// 档案合并使用永久号和授权对象，不能把人员主键当成档案号。
+	require.Equal(t, x.db.Client.HcmPerPerson.GetX(x.ctx, job.PersonID).PersonNo, item["personNo"])
+	require.Equal(t, "a", item["recordObjectId"])
+}
+
+// TestPERPage0005Split 已合并工作只提供可办理的反向档案和最近有效修订。
+func TestPERPage0005Split(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: func(rows []object) []object { return detailCatalog5(pairCatalog29(rows)) }})
+	a, b := pairPeople29(t, x)
+	pairOffice29(t, x)
+	perDirect(t, x.fixture, x.maker.User.UserID, "handle")
+	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成合并", "requestId": rand.Text()}
+	merged := pairApply29(t, x, q)
+	x.supervisorNumber5(t)
+	// 合并后的主档必须与拆回方向一致。
+	_, row := detailRow5(t, x, b.DisplayName)
+	require.Contains(t, row["actions"], "SPLIT")
+	require.Equal(t, b.PersonNo, row["personNo"])
+	require.Equal(t, object{a.PersonNo: merged["revisionId"]}, row["splitRevisions"])
+}
+
+// supervisorNumber5 补齐双公司夹具中仅用于主管签核的第二份工作的工号。
+func (x *formal0037) supervisorNumber5(t *testing.T) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	j := db.HcmPerEmployment.Query().Where(emp.EmploymentNo("SUP-CO2")).OnlyX(ctx)
+	p := db.HcmPerPerson.GetX(ctx, j.PersonID)
+	// 主管支撑段只给岗位，日名册另要求连续的在职状态。
+	db.HcmPerTerm.Create().SetTenantID(j.TenantID).SetOriginBookID(j.OriginBookID).SetRevisionID(j.RevisionID).SetEmploymentID(j.ID).SetAxis("STATUS").SetValueKey("REGULAR").SetProofRef(j.RelationProof).SetValidFrom(j.ValidFrom).ExecX(ctx)
+	o := db.HcmPerStaffOwner.Create().SetTenantID(j.TenantID).SetCompanyKey(j.EmployerKey).SetSubjectKey(p.PersonKey).SetStaffNo("SUP05").SetProofKey("history").SetRevisionID(j.RevisionID).SaveX(ctx)
+	db.HcmPerStaffUse.Create().SetTenantID(j.TenantID).SetOriginBookID(j.OriginBookID).SetCompanyKey(j.EmployerKey).SetPersonID(p.ID).SetOwnerID(o.ID).SetRole("WORK").SetEmploymentID(j.ID).SetRevisionID(j.RevisionID).SetValidFrom(j.ValidFrom).ExecX(ctx)
 }

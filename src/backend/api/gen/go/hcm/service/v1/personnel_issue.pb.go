@@ -1082,23 +1082,25 @@ func (x *OldStaffDecision) GetNumber() bool {
 // 工号核对页只读回本次授权所需资料。
 type OldStaffReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"` // 本案修订
-	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`                         // 当前版本
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                             // 当前状态
-	Proof         string                 `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"`                             // 核准凭据
-	Registration  string                 `protobuf:"bytes,5,opt,name=registration,proto3" json:"registration,omitempty"`               // 本次登记
-	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`                               // 姓名
-	FormerName    string                 `protobuf:"bytes,7,opt,name=former_name,json=formerName,proto3" json:"former_name,omitempty"` // 原姓名
-	Company       string                 `protobuf:"bytes,8,opt,name=company,proto3" json:"company,omitempty"`                         // 公司
-	Store         string                 `protobuf:"bytes,9,opt,name=store,proto3" json:"store,omitempty"`                             // 原门店
-	From          string                 `protobuf:"bytes,10,opt,name=from,proto3" json:"from,omitempty"`                              // 原任职首日
-	Until         string                 `protobuf:"bytes,11,opt,name=until,proto3" json:"until,omitempty"`                            // 首个失效日
-	Number        string                 `protobuf:"bytes,12,opt,name=number,proto3" json:"number,omitempty"`                          // 原工号
-	Note          string                 `protobuf:"bytes,13,opt,name=note,proto3" json:"note,omitempty"`                              // 本人核实说明
-	ReadKey       string                 `protobuf:"bytes,14,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`         // 本次查阅键
-	Content       []byte                 `protobuf:"bytes,15,opt,name=content,proto3" json:"content,omitempty"`                        // 已核准返回的证明
-	Extension     string                 `protobuf:"bytes,16,opt,name=extension,proto3" json:"extension,omitempty"`                    // 证明格式
-	Issue         *OldStaffOriginal      `protobuf:"bytes,17,opt,name=issue,proto3,oneof" json:"issue,omitempty"`                      // 经办本人按原请求续办
+	RevisionId    string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`     // 本案修订
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`                             // 当前版本
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`                                 // 当前状态
+	Proof         string                 `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"`                                 // 核准凭据
+	Registration  string                 `protobuf:"bytes,5,opt,name=registration,proto3" json:"registration,omitempty"`                   // 本次登记
+	Name          string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`                                   // 姓名
+	FormerName    string                 `protobuf:"bytes,7,opt,name=former_name,json=formerName,proto3" json:"former_name,omitempty"`     // 原姓名
+	Company       string                 `protobuf:"bytes,8,opt,name=company,proto3" json:"company,omitempty"`                             // 公司
+	Store         string                 `protobuf:"bytes,9,opt,name=store,proto3" json:"store,omitempty"`                                 // 原门店
+	From          string                 `protobuf:"bytes,10,opt,name=from,proto3" json:"from,omitempty"`                                  // 原任职首日
+	Until         string                 `protobuf:"bytes,11,opt,name=until,proto3" json:"until,omitempty"`                                // 首个失效日
+	Number        string                 `protobuf:"bytes,12,opt,name=number,proto3" json:"number,omitempty"`                              // 原工号
+	Note          string                 `protobuf:"bytes,13,opt,name=note,proto3" json:"note,omitempty"`                                  // 本人核实说明
+	ReadKey       string                 `protobuf:"bytes,14,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`             // 本次查阅键
+	Content       []byte                 `protobuf:"bytes,15,opt,name=content,proto3" json:"content,omitempty"`                            // 已核准返回的证明
+	Extension     string                 `protobuf:"bytes,16,opt,name=extension,proto3" json:"extension,omitempty"`                        // 证明格式
+	CompanyName   string                 `protobuf:"bytes,17,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"` // 原公司名
+	StoreName     string                 `protobuf:"bytes,18,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`       // 原门店名
+	Issue         *OldStaffOriginal      `protobuf:"bytes,19,opt,name=issue,proto3,oneof" json:"issue,omitempty"`                          // 经办本人按原请求续办
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1241,6 +1243,20 @@ func (x *OldStaffReply) GetContent() []byte {
 func (x *OldStaffReply) GetExtension() string {
 	if x != nil {
 		return x.Extension
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetCompanyName() string {
+	if x != nil {
+		return x.CompanyName
+	}
+	return ""
+}
+
+func (x *OldStaffReply) GetStoreName() string {
+	if x != nil {
+		return x.StoreName
 	}
 	return ""
 }
@@ -1682,7 +1698,7 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\x06person\x18\x06 \x01(\bR\x06person\x12\x18\n" +
 	"\acompany\x18\a \x01(\bR\acompany\x12\x18\n" +
 	"\ahistory\x18\b \x01(\bR\ahistory\x12\x16\n" +
-	"\x06number\x18\t \x01(\bR\x06number\"\xef\x03\n" +
+	"\x06number\x18\t \x01(\bR\x06number\"\xb1\x04\n" +
 	"\rOldStaffReply\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12\x18\n" +
@@ -1702,8 +1718,11 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\x04note\x18\r \x01(\tR\x04note\x12\x19\n" +
 	"\bread_key\x18\x0e \x01(\tR\areadKey\x12\x18\n" +
 	"\acontent\x18\x0f \x01(\fR\acontent\x12\x1c\n" +
-	"\textension\x18\x10 \x01(\tR\textension\x12;\n" +
-	"\x05issue\x18\x11 \x01(\v2 .hcm.service.v1.OldStaffOriginalH\x00R\x05issue\x88\x01\x01B\b\n" +
+	"\textension\x18\x10 \x01(\tR\textension\x12!\n" +
+	"\fcompany_name\x18\x11 \x01(\tR\vcompanyName\x12\x1d\n" +
+	"\n" +
+	"store_name\x18\x12 \x01(\tR\tstoreName\x12;\n" +
+	"\x05issue\x18\x13 \x01(\v2 .hcm.service.v1.OldStaffOriginalH\x00R\x05issue\x88\x01\x01B\b\n" +
 	"\x06_issue\"Y\n" +
 	"\fOldStaffPage\x123\n" +
 	"\x05items\x18\x01 \x03(\v2\x1d.hcm.service.v1.OldStaffReplyR\x05items\x12\x14\n" +

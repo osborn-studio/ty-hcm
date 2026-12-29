@@ -3,6 +3,7 @@ package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 import "hcm/service/v1/name_review.proto";
+import "hcm/service/v1/personnel_verify.proto";
 
 // 在职共用资料预取与手机号直接更正。
 service PersonnelProfile {
@@ -32,6 +33,7 @@ message ProfileBasisReply {
   string person_id = 1;
   string field = 2;
   string basis = 3;
+  repeated EntryOriginalRef materials = 4; // 当前经办的已归单槽位
 }
 
 // 手机号请求只允许区号、本地号码、原因及预取版本。
@@ -69,6 +71,7 @@ message CardBasisReply {
   string photo_id = 8;
   int64 photo_edition = 9;
   bool pending = 10;
+  repeated EntryOriginalRef materials = 11; // 当前办理稿的已归单卡照
 }
 
 // 换卡提交由获权 HR 填写新卡、原因和本人照片。

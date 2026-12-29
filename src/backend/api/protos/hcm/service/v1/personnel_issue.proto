@@ -148,7 +148,9 @@ message OldStaffReply {
   string read_key = 14; // 本次查阅键
   bytes content = 15; // 已核准返回的证明
   string extension = 16; // 证明格式
-  optional OldStaffOriginal issue = 17; // 经办本人按原请求续办
+  string company_name = 17; // 原公司名
+  string store_name = 18; // 原门店名
+  optional OldStaffOriginal issue = 19; // 经办本人按原请求续办
 }
 
 // 先授权再分页。

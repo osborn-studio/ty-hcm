@@ -212,5 +212,8 @@
   "summary": "{checked} reviewed, {returned} to be returned",
   "batchSubmit": "Add {passed} to roster",
   "batchConfirm": "Add {passed} to the active roster and apply headcount changes? Return {returned} for correction.",
-  "unconfirmed": "The outcome is still unclear. Check again later."
+  "unconfirmed": "The outcome is still unclear. Check again later.",
+  "NO_COMPUTER": "Unable to use a computer",
+  "NO_LOGIN": "Unable to sign in",
+  "OTHER": "Other"
 }

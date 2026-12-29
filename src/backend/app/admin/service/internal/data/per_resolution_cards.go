@@ -110,8 +110,11 @@ func samePairCards(rows []*ent.HcmPerSecret, keys *SecretKeys) error {
 		return err
 	}
 	defer clear(b)
-	if len(a) == 0 || !bytes.Equal(a, b) {
+	if len(a) == 0 || len(b) == 0 {
 		return roles.ErrConflict
+	}
+	if !bytes.Equal(a, b) {
+		return ErrDifferentCards
 	}
 	return nil
 }
