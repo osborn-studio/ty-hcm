@@ -1,0 +1,207 @@
+<script setup lang="ts">
+// 图42只从当日花名册按完整姓名、工号或详情带入的行查找。
+import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
+import type { Kind } from './list';
+
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+
+import {
+  personnelLabel,
+  personnelMessage,
+  personnelPaging,
+  usePersonnel,
+} from '#/api';
+
+import { selectedDetail } from '../personnel/detail/model';
+import {
+  dailyPage,
+  dailyRequest,
+  dailySession,
+  dayQuery,
+} from '../personnel/roster-daily';
+import { kindsFor } from './list';
+import { t } from './presentation';
+
+const props = defineProps<{
+  initial?: string;
+  regularize?: boolean;
+  locked?: boolean;
+}>(); // 名册入口
+const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
+const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
+const date = defineModel<string>('date'); // 公司日期原文
+const employee = shallowRef<DailyRow>(); // 已复核详情
+const options = shallowRef<{ label: string; value: string }[]>([]); // 仅保留获权姓名和工号
+const available = computed(() => kindsFor(employee.value ?? {}));
+const session = dailySession(); // 隔离迟到响应
+const api = usePersonnel(reset);
+const error = ref(''); // 安全错误
+const busy = ref(false);
+const more = ref(false); // 同一筛选还有下一页
+let query: DailyQuery = {}; // 上次查询的时间和快照
+let lookup: ReturnType<typeof setTimeout>;
+
+// 清理候选或更换上下文时丢弃原填写。
+function reset() {
+  clearTimeout(lookup);
+  session.clear();
+  options.value = [];
+  query = {};
+  busy.value = more.value = false;
+  clearEmployee();
+}
+
+// 当前人失效时下游表单也清空。
+function clearEmployee() {
+  employee.value = undefined;
+  kind.value = undefined;
+  date.value = undefined;
+  error.value = '';
+  emit('select');
+}
+
+// 不用内部键填补姓名。
+function option(row: DailyRow) {
+  const label = [
+    row.fields?.name,
+    row.fields?.staffNo,
+    row.names?.store,
+    row.names?.company,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return row.key && label ? [{ value: row.key, label }] : [];
+}
+
+// 开始检索后旧候选不能再选。
+function search(text: string) {
+  clearTimeout(lookup);
+  session.clear();
+  options.value = employee.value ? option(employee.value) : [];
+  more.value = false;
+  lookup = setTimeout(() => void load(text), 280);
+}
+
+// 翻页沿用当前名册快照。
+async function load(text = '', page = 1) {
+  const valid = session.start();
+  busy.value = true;
+  error.value = '';
+  try {
+    const paging = personnelPaging({ page, pageSize: 20 }, 'size');
+    const req = dailyRequest(
+      { search: text, day: page > 1 ? query.day : undefined },
+      'ACTIVE',
+      paging,
+      page > 1 ? query.snapshot : undefined,
+    );
+    const reply = await api.roster.ListDaily(req);
+    if (!valid()) return;
+    const result = dailyPage(reply, req.snapshot);
+    query = dayQuery(req, reply);
+    options.value = [
+      ...(page > 1 ? options.value : []),
+      ...result.items.flatMap(option),
+    ];
+    more.value = page * 20 < result.total;
+  } catch (e) {
+    if (valid()) error.value = personnelMessage(e);
+  } finally {
+    if (valid()) busy.value = false;
+  }
+}
+
+// 详情定位以完整快照为准，失效绝不选相邻人员。
+async function select(key?: string) {
+  clearTimeout(lookup);
+  const valid = session.start();
+  clearEmployee();
+  if (!key) return;
+  const req = { ...query, key };
+  busy.value = true;
+  try {
+    const data = await api.roster.DetailDaily(req);
+    if (!valid()) return;
+    employee.value = selectedDetail(req, data);
+    emit('select', employee.value, query.day);
+    if (props.regularize && available.value.includes('PROBATION'))
+      kind.value = 'PROBATION';
+  } catch (e) {
+    if (valid()) error.value = personnelMessage(e);
+  } finally {
+    if (valid()) busy.value = false;
+  }
+}
+
+// 路由只提供不透明行键，不在地址中传姓名和工号。
+onMounted(async () => {
+  await load();
+  if (!props.initial || error.value) return;
+  if (options.value.some((o) => o.value === props.initial))
+    await select(props.initial);
+  else error.value = t('noMatch');
+});
+onBeforeUnmount(() => {
+  clearTimeout(lookup);
+  session.clear();
+});
+</script>
+
+<template>
+  <a-card :title="t('select')" size="small">
+    <a-form
+      layout="horizontal"
+      :label-col="{ style: { width: '116px' } }"
+      :disabled="locked"
+    >
+      <div class="grid gap-4 md:grid-cols-3">
+        <a-form-item required :label="t('employee')">
+          <a-select
+            show-search
+            allow-clear
+            :value="employee?.key"
+            :options="options"
+            :loading="busy"
+            :placeholder="t('search')"
+            :filter-option="false"
+            @search="search"
+            @change="select"
+          />
+          <a-button
+            v-if="more"
+            type="link"
+            :disabled="busy"
+            @click="load(query.search, (query.page ?? 1) + 1)"
+            >{{ t('more') }}</a-button
+          >
+        </a-form-item>
+        <a-form-item required :label="t('effectiveOn')">
+          <a-date-picker
+            v-model:value="date"
+            class="w-full"
+            value-format="YYYY-MM-DD"
+          />
+        </a-form-item>
+      </div>
+      <!-- 只展示员工当前获准的类型。 -->
+      <a-form-item
+        v-if="available.length"
+        required
+        :label="t('moveType')"
+        class="mb-0"
+      >
+        <a-radio-group v-model:value="kind">
+          <a-radio v-for="value in available" :key="value" :value="value">{{
+            personnelLabel('move', value)
+          }}</a-radio>
+        </a-radio-group>
+      </a-form-item>
+      <a-alert
+        v-if="error || (employee && !available.length)"
+        show-icon
+        type="warning"
+        :message="error || t('noMatch')"
+      />
+    </a-form>
+  </a-card>
+</template>
