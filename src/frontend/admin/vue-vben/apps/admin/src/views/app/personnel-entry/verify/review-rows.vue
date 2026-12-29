@@ -43,11 +43,21 @@ const supplement = computed(() =>
   pending.value.some((row) => row.item.previousReason),
 );
 const reviewers = computed(() => passed.value.some((row) => row.item.reviewer));
+const manual = computed(() => Boolean(props.view.recognitionMessage));
 const headers = computed(() => {
   const normal = props.view.mode === 'PROXY' ? 'proxyEntered' : 'entered';
   const start = supplement.value ? ['changed', 'after'] : ['item', normal];
   const reason = supplement.value ? ['previousReason'] : [];
-  return [...start, 'recognized', 'compare', ...reason, 'decision', 'note'];
+  const details = manual.value ? ['manualSource'] : [];
+  return [
+    ...start,
+    'recognized',
+    'compare',
+    ...details,
+    ...reason,
+    'decision',
+    'note',
+  ];
 });
 const passedHeaders = computed(() => [
   'item',
@@ -102,7 +112,7 @@ function owner(data: Decision, value: Decision['owner']) {
             class="max-w-56 break-all"
             :class="{ 'text-destructive': row.color === 'red' }"
           >
-            {{ row.reading }}
+            {{ manual ? row.recognized || label('noReading') : row.reading }}
           </td>
           <td>
             <a-tag :color="row.color">{{ row.text }}</a-tag>
@@ -121,6 +131,7 @@ function owner(data: Decision, value: Decision['owner']) {
               {{ label('retryRecognition') }}
             </a-button>
           </td>
+          <td v-if="manual">{{ row.source }}</td>
           <td v-if="supplement" class="max-w-48 break-words">
             {{ row.item.previousReason }}
           </td>

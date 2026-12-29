@@ -66,6 +66,8 @@ export function comparison(row: Item, view: Partial<View>) {
   return {
     text: label(skip ? 'skip' : hint),
     reading: value || manual(key, view),
+    recognized: value,
+    source: manual(key, view),
     color: tone(code),
   };
 }

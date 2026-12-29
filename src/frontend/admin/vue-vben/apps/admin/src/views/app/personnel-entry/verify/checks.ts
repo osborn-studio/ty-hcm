@@ -114,6 +114,16 @@ const matches: Record<string, Match['kind']> = {
   CONFLICT: 'restricted',
 };
 
+// 免占单即使没有空缺也不占编制，不显示预留承诺。
+function seat(view: Partial<View>) {
+  if (view.arrangement?.balance === 'EXEMPT') return;
+  const count = view.positionFree;
+  return vacancy(
+    view.names ?? {},
+    count === undefined ? undefined : String(Math.max(0, count)),
+  );
+}
+
 // 只用后端核准的结论。门店岗位仅取本单名称，绝不组装对方信息。
 export function preflight(view: Partial<View>) {
   const number = staff(results[view.numberStatus ?? '']);
@@ -121,7 +131,7 @@ export function preflight(view: Partial<View>) {
   const match = view.duplicate
     ? duplicate({ kind: kind ?? 'failure' })
     : undefined;
-  const capacity = vacancy(view.names ?? {}, view.positionFree?.toString());
+  const capacity = seat(view);
   const blockers = view.blockers ?? [];
   const issues = blockers.flatMap((code) => {
     if (code === 'APPROVER') return ['noApprover'];

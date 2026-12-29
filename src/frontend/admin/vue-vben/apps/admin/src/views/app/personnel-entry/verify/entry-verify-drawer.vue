@@ -37,7 +37,7 @@ const ui = useReviewDrawer(close);
 const view = computed(() => ui.view);
 const wrong = ref(false); // 经办核实异议结果
 const reason = ref<InstanceType<typeof PersonnelReason>>();
-const cancelling = ref(false); // 复用原列表取消流程
+const extra = ref<'CANCEL' | 'PAUSE'>(); // 复用原列表取消流程
 const [Drawer, drawer] = useVbenDrawer({
   closeOnClickModal: false,
   onBeforeClose: () => !ui.busy,
@@ -55,7 +55,7 @@ function close() {
 }
 function open() {
   ui.clear();
-  cancelling.value = false;
+  extra.value = undefined;
   void ui.load(props.caseId);
 }
 onMounted(() => {
@@ -167,7 +167,7 @@ const cancelTarget = computed(() => ({
             v-if="ui.can('CANCEL')"
             danger
             :disabled="ui.blocked"
-            @click="cancelling = true"
+            @click="extra = 'CANCEL'"
           >
             {{ label('cancelCase') }}
           </a-button>
@@ -242,6 +242,7 @@ const cancelTarget = computed(() => ({
           :view="view"
           :busy="ui.blocked"
           @action="action"
+          @pause="extra = 'PAUSE'"
           @reload="open"
         />
         <footer
@@ -318,10 +319,10 @@ const cancelTarget = computed(() => ({
           </template>
         </AModal>
         <EntryAction
-          v-if="cancelling"
+          v-if="extra"
           :row="cancelTarget"
-          action="CANCEL"
-          @close="cancelling = false"
+          :action="extra"
+          @close="extra = undefined"
           @done="close"
           @refresh="open"
         />

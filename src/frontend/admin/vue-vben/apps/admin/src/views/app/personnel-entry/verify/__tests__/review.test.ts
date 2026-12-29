@@ -110,3 +110,12 @@ it('补交表显示上次退回原因，已通过项显示核验人和核验时�
   expect(root.querySelectorAll('input[value="pass"]')).toHaveLength(1);
   app.unmount();
 });
+it('人工核对将原件提示与缺少读数分列，避免把照片名当作读数', () => {
+  const { root, app } = render([{ ...row, recognitionHint: 'MANUAL' }], {
+    recognitionMessage: '请人工核对',
+  });
+  expect(root.textContent).toContain('personnel-verify.manualSource');
+  expect(root.textContent).toContain('personnel-verify.noReading');
+  expect(root.textContent).toContain('myEntry.ID_FRONT');
+  app.unmount();
+});

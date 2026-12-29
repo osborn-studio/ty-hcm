@@ -32,7 +32,7 @@ vi.mock('@vben/common-ui', () => ({
   ],
 }));
 vi.mock('../../entry-action.vue', () => ({
-  default: { template: '<section/>' },
+  default: { props: ['action'], template: '<section>{{action}}</section>' },
 }));
 vi.mock('ant-design-vue', () => ({
   Alert: { props: ['message'], template: '<p>{{message}}<slot/></p>' },
@@ -191,4 +191,35 @@ it('代录未确认展示风险，预览后才送审批，审批中按详情动�
     caseId: '001',
     purpose: 'DETAIL',
   });
+});
+it.each([
+  ['REHIRE', 'byRehire'],
+  ['EXISTING', 'byRecord'],
+])('仅后端允许 %s 时转专号核实，不直接合并账号', async (duplicate, key) => {
+  const { root, button } = await render({
+    duplicate,
+    duplicateActions: [duplicate],
+    actions: ['VERIFY'],
+  });
+  button(key)?.click();
+  await nextTick();
+  expect(root.textContent).toContain('PAUSE');
+  expect(root.textContent).toContain('personnel-verify.ownership');
+  expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
+});
+it('已经绑定原档案直接继续核验，无重复入口和旧档案内容', async () => {
+  const { root, button } = await render({
+    duplicate: 'REHIRE',
+    actions: ['VERIFY'],
+  });
+  expect(button('byRehire')).toBeUndefined();
+  expect(root.textContent).toContain('personnel-verify.linked');
+});
+it('免占编制不提示占住或余量用尽', async () => {
+  const { root } = await render({
+    positionFree: 0,
+    arrangement: { balance: 'EXEMPT', exemptReason: '劳务免占' },
+  });
+  expect(root.textContent).toContain('劳务免占');
+  expect(root.textContent).not.toContain('noVacancy');
 });

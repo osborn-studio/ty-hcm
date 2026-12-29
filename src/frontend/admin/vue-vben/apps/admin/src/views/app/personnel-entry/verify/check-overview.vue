@@ -20,7 +20,15 @@ const props = defineProps<{
 defineEmits<{
   action: [name: 'EDIT_JOB' | 'EDIT_PROXY' | 'TAKEOVER'];
   reload: [];
+  pause: [];
 }>();
+// 已绑定原档案时继续本单，需转回原账号的专号走独立核实。
+const record = computed(() => {
+  const { duplicate, duplicateActions } = props.view;
+  if (!duplicate || !['REHIRE', 'EXISTING'].includes(duplicate)) return;
+  if (!duplicateActions?.includes(duplicate)) return 'linked';
+  return duplicate === 'REHIRE' ? 'byRehire' : 'byRecord';
+});
 const check = computed(() => preflight(props.view));
 const terms = computed(() => arrangement(props.view));
 const can = (key: string) => props.view.actions?.includes(key);
@@ -71,14 +79,20 @@ const history = computed(
       v-if="check.match"
       show-icon
       :type="check.match.word === 'clear' ? 'success' : 'info'"
-      :message="label(check.match.word)"
+      :message="label(record === 'linked' ? 'linked' : check.match.word)"
     />
-    <div
-      v-if="can('TAKE_OVER') || can('TAKEOVER') || can('EDIT_PROXY')"
-      class="flex gap-2"
+    <section
+      v-if="record && record !== 'linked'"
+      class="bg-card rounded-md p-4"
     >
+      <p>{{ label('ownership') }}</p>
+      <a-button type="primary" :disabled="busy" @click="$emit('pause')">{{
+        label(record)
+      }}</a-button>
+    </section>
+    <div v-if="can('TAKE_OVER') || can('EDIT_PROXY')" class="flex gap-2">
       <a-button
-        v-if="can('TAKE_OVER') || can('TAKEOVER')"
+        v-if="can('TAKE_OVER')"
         :disabled="busy"
         @click="$emit('action', 'TAKEOVER')"
       >

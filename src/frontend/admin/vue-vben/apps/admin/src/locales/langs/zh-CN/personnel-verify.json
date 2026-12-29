@@ -141,5 +141,11 @@
   "variant": "已更新",
   "proxyReview": "本人确认情况",
   "saving": "正在保存，请保持原件打开。",
-  "history": "办理记录"
+  "history": "办理记录",
+  "byRehire": "按重新入职办理",
+  "byRecord": "沿用现有档案",
+  "ownership": "需先暂停本次入职专号。请用户管理人员独立核实账号归属，复核转回原账号后再核验。",
+  "linked": "已关联原员工档案，可继续核验。",
+  "manualSource": "人工对照什么",
+  "noReading": "没有识别"
 }

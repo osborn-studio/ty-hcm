@@ -141,5 +141,11 @@
   "variant": "Updated",
   "proxyReview": "Employee confirmation",
   "saving": "Saving. Keep the originals open.",
-  "history": "History"
+  "history": "History",
+  "byRehire": "Process as a rehire",
+  "byRecord": "Use the existing record",
+  "ownership": "Pause this onboarding account first. An account administrator must independently verify ownership and transfer it back before review.",
+  "linked": "Existing employee record linked. Continue verification.",
+  "manualSource": "Check against",
+  "noReading": "No reading"
 }
