@@ -36,6 +36,7 @@ import {
   screenValue,
   visibleActions,
 } from './roster-daily';
+import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import {
   personnelGrid,
@@ -237,7 +238,11 @@ function rejectPage(error: unknown) {
 function open(row: DailyRow, action: string) {
   if (!visibleActions(row, tab.value).includes(action)) return;
   if (action === 'detail') selected.value = { ...query.value, key: row.key };
-  else void router.push(entryTarget(row, action));
+  else {
+    // 再次入职沿用原工作查询，待入职查看仍按单据打开。
+    if (action === 'rehire') rememberDaily(action, query.value, row.key);
+    void router.push(entryTarget(row, action));
+  }
 }
 </script>
 
