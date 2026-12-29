@@ -54,3 +54,11 @@ it('离职审批只翻译原申请的离职原因，保留异动和改期说明'
     applicationReason({ kind: 'EXIT' }, undefined, translate),
   ).toBeUndefined();
 });
+
+// 关联改期、取消和更正使用发起人填写的说明，不按原离职枚举翻译。
+it('离职关联单即使仍归员工离职也保留本次申请原因', () => {
+  const row = { kind: 'EXIT', documentKind: 'CANCEL_EXIT' };
+  expect(applicationReason(row, '本人决定留下', () => '其他')).toBe(
+    '本人决定留下',
+  );
+});

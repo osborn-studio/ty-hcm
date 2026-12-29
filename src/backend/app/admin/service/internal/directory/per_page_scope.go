@@ -62,7 +62,7 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 		return nil, err
 	}
 	attachExitLinks(rows, all)
-	return x.completePages(rows, q.Waiting)
+	return x.completePages(rows, q)
 }
 
 // pageApprovals 按原店、接收店并集过滤。当前办理授权在装载修订后再次核准。
@@ -185,7 +185,8 @@ func (p *pageTicket) selected(q *api.PersonnelPageQuery) bool {
 	if q.MoveType != "" && p.row.GetMoveType() != q.MoveType {
 		return false
 	}
-	return (pageFilter{from: q.From, to: q.To}).contains(p.row.EffectiveOn)
+	// 离职末日会被已批准的改期或历史更正替换，批量读取现行截止后再筛选。
+	return p.doc.Kind == "EXIT" || (pageFilter{from: q.From, to: q.To}).contains(p.row.EffectiveOn)
 }
 
 // seesStore 任一有权门店均可命中，同一张单仍只返回一次。
@@ -194,7 +195,7 @@ func (p *pageTicket) seesStore(id string) bool {
 }
 
 // completePages 名单以日期和原单号稳定排序，密文只交给本次可见记录。
-func (x *workSession) completePages(rows []*pageTicket, waiting string) ([]*pageTicket, error) {
+func (x *workSession) completePages(rows []*pageTicket, q *api.PersonnelPageQuery) ([]*pageTicket, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
@@ -206,7 +207,10 @@ func (x *workSession) completePages(rows []*pageTicket, waiting string) ([]*page
 	}
 	// 先筛出本次有实际办理权的行，再读取资料和汇总。
 	rows = slices.DeleteFunc(rows, func(p *pageTicket) bool {
-		return !p.moveVisible() || !p.progress() || waiting != "" && waiting != p.row.Waiting
+		if p.doc.Kind == "EXIT" && !(pageFilter{from: q.From, to: q.To}).contains(p.row.EffectiveOn) {
+			return true
+		}
+		return !p.moveVisible() || !p.progress() || q.Waiting != "" && q.Waiting != p.row.Waiting
 	})
 	if err := x.pageValues(rows); err != nil {
 		return nil, err

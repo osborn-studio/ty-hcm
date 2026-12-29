@@ -3,35 +3,46 @@ package directory
 
 import (
 	"encoding/json"
+	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	job "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	use "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// detailFields 待入职不能借同人在职工作的查看资格。
-func (r *dailyRead) detailFields(item *api.DailyRosterLine, w per.DailyWork) error {
-	if w.Kind == "ENTRY" {
-		return nil
+// unregisteredTransfer 旧版跨公司调入可能整份工作从未登记共用资料用途。
+func (d pageDetail) unregisteredTransfer() (bool, error) {
+	j := d.job
+	// 曾经登记过的工作仍走逐项核验，不能把撤权、过期或损坏当成旧版漏登。
+	found, err := d.Tx.HcmPerRetention.Query().Where(use.TenantID(j.TenantID), use.EmploymentID(j.ID), use.ProfileIDNotNil()).Exist(d.ctx)
+	if err != nil || found {
+		return false, err
 	}
-	k := dailyIdentity(w)
-	a, j := r.rows[k], r.jobs[w.Segment]
-	v, ok := r.versions.Resolve(a.Company, a.Org)
-	if !ok || j == nil {
-		return roles.ErrForbidden
+	// 只核实同人、同次修订、同日交割，不读取原公司的资料或用途。
+	ref := fmt.Sprintf("PER-TRANSFER-%d", j.RevisionID)
+	return d.Tx.HcmPerEmployment.Query().Where(job.TenantID(j.TenantID), job.PersonID(j.PersonID),
+		job.EmployerKeyNEQ(j.EmployerKey), job.ValidUntil(j.ValidFrom), job.ExitRef(ref)).Exist(d.ctx)
+}
+
+// currentDetails 已确认当日在职后，逐项按选中的工作核验资料。
+func (d pageDetail) currentDetails() error {
+	gap, err := d.unregisteredTransfer()
+	if err != nil || gap {
+		return err
 	}
-	// 证件号仅在当前业务日、在职工作和完整字段授权下读取。
-	if a.Request.State == "ACTIVE" && r.span.From == r.basis.Today && a.detailReadable(w.Root, v.Matrix, "identity.number") {
-		if err := r.detailNumber(item, j); err != nil {
+	if d.readable("identity.number") {
+		if err := d.detailNumber(d.item, d.job); err != nil {
 			return err
 		}
 	}
-	// 已离职或历史查询不能回退到现用卡。
-	if a.Request.State != "ACTIVE" || r.span.From != r.basis.Today {
-		return nil
+	// 无本工作用途时不借用原公司资料，也不把未获授权显示为缺件。
+	if err := d.detailBank(d.item, d.job, d.row.bankFields(d.row.Work.Root, d.matrix)); err != nil {
+		return err
 	}
-	return r.detailBank(item, j, a.bankFields(w.Root, v.Matrix))
+	return d.currentContact()
 }
 
 // detailBank 只有获准的卡字段才读取同一工作的整卡。

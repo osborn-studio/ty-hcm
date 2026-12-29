@@ -84,6 +84,12 @@ func beginMove7(t *testing.T, opts formalApplicant0037) *formalMove7 {
 func beginMoveWithCatalog45(t *testing.T, opts formalApplicant0037, extend func([]object) []object) *formalMove7 {
 	t.Helper()
 	x := startFormalWith0037(t, formalOptions0037{Extend: extend})
+	return x.beginFormalMove45(t, opts)
+}
+
+// beginFormalMove45 在指定到岗日的正式入职环境下独立授予异动办理权限。
+func (x *formal0037) beginFormalMove45(t *testing.T, opts formalApplicant0037) *formalMove7 {
+	t.Helper()
 	job := x.employ0037(t, opts)
 	a := &formalMove7{formal0037: x, job: job, entry: job.ValidFrom}
 	// 新开户时还没有任何业务权限。真实授予后重新登录，取得有选账资格的会话。
