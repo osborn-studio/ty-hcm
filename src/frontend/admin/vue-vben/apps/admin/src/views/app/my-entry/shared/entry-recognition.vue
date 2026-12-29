@@ -6,7 +6,7 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { entryWarnings, entryMaterials, entryFields } from './fields';
+import { entryFields, entryMaterials, entryWarnings } from './fields';
 import { entryLabel } from './labels';
 
 const props = defineProps<{ data: EntryData }>(); // 仅传本次有权查看的结果
@@ -23,7 +23,7 @@ const hints = computed(() => {
 
 <template>
   <section
-    v-if="warnings.length || hints.length"
+    v-if="warnings.length > 0 || hints.length > 0"
     role="status"
     class="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950"
   >
@@ -44,8 +44,9 @@ const hints = computed(() => {
         v-if="data.allowed.includes(row.key)"
         type="link"
         @click="$emit('edit', row.key)"
-        >{{ $t('myEntry.edit') }}</a-button
       >
+        {{ $t('myEntry.edit') }}
+      </a-button>
     </div>
     <div>{{ $t('myEntry.advisory') }}</div>
   </section>

@@ -32,16 +32,13 @@ function field(
   props: Record<string, unknown> = {},
   required = true,
 ): VbenFormSchema {
+  const rule = component === 'Select' ? 'selectRequired' : 'required';
   return {
     fieldName,
     component,
     componentProps: { id: `entry-${fieldName}`, ...props },
     label: label(fieldName === 'position' ? 'post' : fieldName),
-    rules: required
-      ? component === 'Select'
-        ? 'selectRequired'
-        : 'required'
-      : undefined,
+    rules: required ? rule : undefined,
   };
 }
 

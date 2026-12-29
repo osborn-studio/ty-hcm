@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { PhotoSource } from '../personnel/shared/photo-viewer';
+import type { EntryData } from './shared/fields';
+
 // 补交页按退回与通过分区，未受影响的项目不重新填写。
 import type { MaterialPart } from '#/api';
-import type { EntryData } from './shared/fields';
-import type { PhotoSource } from '../personnel/shared/photo-viewer';
 
 import { computed } from 'vue';
 
@@ -14,12 +15,12 @@ import { EntryMaterials, EntryProfile, materialKey } from './shared';
 
 const props = defineProps<{
   data: EntryData; // 草稿
+  errors: string[]; // 待补齐的项目
   original?: Record<string, string>; // 退回时的内容
   send: (category: string, part: MaterialPart) => Promise<unknown>; // 传输材料
   sources?: Record<string, PhotoSource>; // 当前可查看的照片
-  errors: string[]; // 待补齐的项目
 }>();
-defineEmits<{ change: [key: string, value: string]; both: [value: boolean] }>();
+defineEmits<{ both: [value: boolean]; change: [key: string, value: string] }>();
 // 补交控件只展示退回项及只读重认项，不重复展示通过项。
 const returned = computed(() => {
   const { data } = props;

@@ -1,7 +1,8 @@
 // 只输出获准的检查结论，不把检查载荷、内部号码拼进提示。
 import { expect, it, vi } from 'vitest';
-import { arrangement, duplicate, staff, vacancy } from '../checks';
+
 import zh from '../../../../../locales/langs/zh-CN/personnel-verify.json';
+import { arrangement, duplicate, staff, vacancy } from '../checks';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 

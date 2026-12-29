@@ -19,8 +19,7 @@ const open = ref(false); // 凭据与结果共用显示窗口
 // 只在当面发放得到首次回执时才展示凭据。
 async function show(issuance: boolean) {
   open.value = true;
-  if (issuance) await issue(props.userId);
-  else await read(props.userId);
+  await (issuance ? issue(props.userId) : read(props.userId));
 }
 
 // 关闭后不保留凭据。
@@ -33,12 +32,12 @@ onScopeDispose(close);
 
 <template>
   <div class="mb-4 flex flex-wrap gap-2">
-    <a-button :disabled="busy" @click="show(false)">{{
-      $t('myEntry.queryActivation')
-    }}</a-button>
+    <a-button :disabled="busy" @click="show(false)">
+      {{ $t('myEntry.queryActivation') }}
+    </a-button>
   </div>
   <!-- 凭据绝不放进弹窗标题、通知或日志。 -->
-  <a-modal
+  <AModal
     :open="open"
     :title="$t('myEntry.activationTitle')"
     :footer="null"
@@ -59,7 +58,7 @@ onScopeDispose(close);
     <template v-if="result">
       <p>
         {{ $t('myEntry.activationResult') }} ·
-        {{ $t('myEntry.' + activationState(result)) }}
+        {{ $t(`myEntry.${activationState(result)}`) }}
       </p>
       <p v-if="result.issueNo">
         {{ $t('myEntry.issueNo') }} · {{ result.issueNo }}
@@ -76,16 +75,16 @@ onScopeDispose(close);
         :cancel-text="$t('myEntry.cancel')"
         @confirm="show(true)"
       >
-        <a-button type="primary" :disabled="busy" class="mr-2">{{
-          $t('myEntry.issue')
-        }}</a-button>
+        <a-button type="primary" :disabled="busy" class="mr-2">
+          {{ $t('myEntry.issue') }}
+        </a-button>
       </a-popconfirm>
     </template>
-    <a-button v-if="pending" :disabled="busy" @click="show(false)">{{
-      $t('myEntry.query')
-    }}</a-button>
-    <a-button :disabled="busy" @click="close">{{
-      $t('myEntry.close')
-    }}</a-button>
-  </a-modal>
+    <a-button v-if="pending" :disabled="busy" @click="show(false)">
+      {{ $t('myEntry.query') }}
+    </a-button>
+    <a-button :disabled="busy" @click="close">
+      {{ $t('myEntry.close') }}
+    </a-button>
+  </AModal>
 </template>

@@ -1,6 +1,7 @@
+import type { EntryData } from './shared/fields';
+
 // 本人单据的读取、补交、回查与幂等提交，只保留本页内存。
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
-import type { EntryData } from './shared/fields';
 
 import { computed, ref, shallowRef } from 'vue';
 
@@ -19,19 +20,19 @@ import {
   materialSources,
   outcome,
   readingHints,
-  uploadedSlots,
   uploadCode,
+  uploadedSlots,
 } from './material-view';
 import { entryFields, entryMaterials, missingEntry } from './shared/fields';
 
 type Self = PersonnelGroups['self'];
 export type Entry = PersonnelResult<Self['ReadMyEntry']>;
 type Command = {
-  method: 'AnswerMyEntry' | 'DeclareMyEntry' | 'SaveMyEntry'; // 办理方式
   body: Parameters<Self['AnswerMyEntry']>[0] &
     Parameters<Self['SaveMyEntry']>[0]; // 当前办理参数
+  method: 'AnswerMyEntry' | 'DeclareMyEntry' | 'SaveMyEntry'; // 办理方式
 };
-type Diff = { key: string; before?: string; after?: string }; // 最新值和待提交内容
+type Diff = { after?: string; before?: string; key: string }; // 最新值和待提交内容
 
 // 三个写操作都必须绑定同一张单和当前填写代次。
 function target({ caseId, epoch, revision, version }: Entry) {
@@ -98,11 +99,18 @@ function changes(draft: Draft) {
   const keys = entryFields(draft.data.value)
     .filter((row) => row.editable)
     .map((row) => row.key);
-  return personnelPatch(
+  const { mask } = personnelPatch(
     draft.view.value?.values ?? {},
     draft.values.value,
     keys,
   );
+  // 掩码只包含有定义的输入，避免发送未授权的空字段。
+  const values: Record<string, string> = {};
+  for (const key of mask) {
+    const value = draft.values.value[key];
+    if (value !== undefined) values[key] = value;
+  }
+  return { mask, values };
 }
 
 // 读取序号和在途状态与授权一并释放。
@@ -125,7 +133,7 @@ function confirmations(draft: Draft) {
   const ready = computed(
     () =>
       draft.truth.value &&
-      !missingEntry(draft.data.value).length &&
+      missingEntry(draft.data.value).length === 0 &&
       confirmKeys.value.every((key) => draft.checked.value.includes(key)),
   );
   return { confirmKeys, ready };
@@ -236,7 +244,7 @@ function refresh(state: State, self: Self) {
     if (reason === 'lookup' && unchanged(latest, old)) return false;
     // 只在明确确认保存后舍弃草稿。
     const patch = reason === 'saved' ? {} : changes(state).values;
-    replace(state, latest, patch as Record<string, string>);
+    replace(state, latest, patch);
     state.pending.value = false;
     state.failure.value = '';
     if (reason === 'lookup' || reason === 'conflict') compare(state);
@@ -251,7 +259,7 @@ function compare(state: State) {
     before: state.view.value?.values?.[key],
     after: state.values.value[key],
   }));
-  if (!state.conflict.value.length)
+  if (state.conflict.value.length === 0)
     state.failure.value = $t('myEntry.submitAgain');
 }
 
@@ -269,8 +277,8 @@ async function writeError(
   if (code !== 409) return;
   try {
     await reload('conflict');
-  } catch (cause) {
-    readError(state, cause);
+  } catch (error_) {
+    readError(state, error_);
   }
 }
 
@@ -341,7 +349,7 @@ function response(state: State, write: ReturnType<typeof writer>) {
     const row = state.view.value;
     const action = fields ? 'DISPUTE' : 'CONFIRM';
     if (!row || !state.can(action)) return false;
-    if (fields && (!fields.length || !reason?.trim())) return false;
+    if (fields && (fields.length === 0 || !reason?.trim())) return false;
     const issue = fields ? { fields, reason: reason?.trim() } : {};
     return write({
       method: 'AnswerMyEntry',
@@ -390,7 +398,7 @@ async function attached(
   category: string,
   reload: ReturnType<typeof refresh>,
 ) {
-  state.uploaded.value = [...new Set([...state.uploaded.value, category])];
+  state.uploaded.value = [...new Set([category, ...state.uploaded.value])];
   state.pending.value = true;
   await reload('upload');
 }

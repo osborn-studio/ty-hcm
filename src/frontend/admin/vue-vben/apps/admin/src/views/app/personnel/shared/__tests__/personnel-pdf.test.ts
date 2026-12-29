@@ -1,6 +1,8 @@
 // 只用合成文件头验证浏览器预览的生命周期。
 import { effectScope } from 'vue';
+
 import { afterEach, expect, it, vi } from 'vitest';
+
 import { clearPersonnel } from '../../../../../stores/personnel';
 import { photoViewer } from '../photo-viewer';
 

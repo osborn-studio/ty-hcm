@@ -1,22 +1,26 @@
+import type { Drafts, Evidence, Item, Original, View } from './decision';
+
 // 核验抽屉只持有本次单据与本次授权读取的材料凭据。
 import type { PersonnelGroups } from '#/api';
-import type { Drafts, Evidence, Original, View } from './decision';
 
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
+
 import {
   personnelCommand,
   personnelFailure,
   personnelMessage,
   usePersonnel,
 } from '#/api';
+
 import { classify, decide, summarize } from './decision';
 
 type Verify = PersonnelGroups['verify'];
 type Method = 'ResolveEntryDispute' | 'VerifyEntryItem';
 type Request = {
+  body: Parameters<Verify['ResolveEntryDispute']>[0] &
+    Parameters<Verify['VerifyEntryItem']>[0];
+  finish?: boolean; // 退回后无权再读核验页
   method: Method;
-  body: Parameters<Verify['VerifyEntryItem']>[0] &
-    Parameters<Verify['ResolveEntryDispute']>[0];
 }; // 受理操作
 type Receipt = Awaited<ReturnType<Verify['VerifyEntryItem']>>;
 type Slot = ReturnType<typeof blank>;
@@ -34,6 +38,7 @@ function blank() {
     view: shallowRef<View>(), // 本次投影
     seen: ref<Evidence>({}), // 当前版展示凭据
     draft: ref<Drafts>({}), // 未受理的选择
+    saving: ref(false), // 等待新版本在页面上实际展示
     busy: ref(false), // 阻止重复点击
     pending: ref(false), // 未知结果只允许查询
     conflict: ref(false), // 版本变化需重新确认
@@ -105,6 +110,7 @@ function replace(state: Slot, row?: View) {
 function reset(state: Slot) {
   state.epoch.value++;
   state.busy.value = false;
+  state.saving.value = false;
   replace(state);
 }
 
@@ -167,7 +173,11 @@ function sender(verify: Verify) {
 }
 
 // 版本冲突先重读，未知状态禁止重发。
-async function writeFailure(state: Slot, error: unknown, reload: Refresh) {
+async function writeFailure(
+  state: Slot,
+  error: unknown,
+  reload: Refresh,
+): Promise<never> {
   const code = personnelFailure(error);
   state.pending.value = code === 409 || code === 503 || code === 'network';
   if (code === 409) await reload(true);
@@ -189,6 +199,7 @@ function writer(state: Slot, verify: Verify, reload: Refresh) {
         return writeFailure(state, error, reload);
       });
       if (state.view.value !== row) stale();
+      if (request.finish) return replace(state);
       state.pending.value = true;
       await reload(false, receipt.target?.version);
     });
@@ -197,7 +208,81 @@ function writer(state: Slot, verify: Verify, reload: Refresh) {
 
 type Write = ReturnType<typeof writer>;
 
-// 无完整人工说明不送出决定。
+// 只等待本次受理的剩余项目，切换或草稿失效立即停止。
+function waitForDisplay(state: Slot, ready: () => boolean) {
+  if (ready()) return Promise.resolve(true);
+  const stamp = state.epoch.value;
+  return new Promise<boolean>((resolve) => {
+    let timer: number;
+    let stop: () => void;
+    function finish(valid: boolean) {
+      stop();
+      window.clearTimeout(timer);
+      resolve(valid);
+    }
+    stop = watch([ready, state.epoch], ([shown, epoch]) => {
+      if (epoch !== stamp || shown) finish(shown && epoch === stamp);
+    });
+    timer = window.setTimeout(() => finish(false), 30_000);
+  });
+}
+
+// 当前项必须仍然是本次选择通过的项目。
+async function passOne(state: Slot, write: Write, row: Item) {
+  const data = state.draft.value[row.item ?? ''];
+  if (data?.choice !== 'pass') return false;
+  const input = () => decide(row, data, state.seen.value);
+  if (!(await waitForDisplay(state, () => Boolean(input())))) return false;
+  const result = input();
+  if (!result || state.conflict.value) return false;
+  return write({
+    method: 'VerifyEntryItem',
+    body: { target: state.view.value?.target, ...result },
+  });
+}
+
+// 按当前版本重新选取全部退回项，理由只含员工可见内容。
+async function returnAll(state: Slot, write: Write, rows: Item[]) {
+  const read = () =>
+    rows.map((row) =>
+      decide(row, state.draft.value[row.item ?? ''] ?? {}, state.seen.value),
+    );
+  const ready = () => read().every((item) => item?.pass === false);
+  if (rows.length === 0 || !(await waitForDisplay(state, ready))) return false;
+  const returns = read().flatMap((item) => {
+    if (!item || item.pass) return [];
+    const { generation, readKey, explanation, otherOwner } = item;
+    return [{ item: item.item, generation, readKey, explanation, otherOwner }];
+  });
+  if (returns.length !== rows.length) return false;
+  const body = { target: state.view.value?.target, returns };
+  return write({ method: 'VerifyEntryItem', body, finish: true });
+}
+
+// 先保存通过项，再按确认内容整批退回。
+async function processRows(
+  state: Slot,
+  write: Write,
+  selected: Item[],
+  back: boolean,
+) {
+  const stamp = state.epoch.value;
+  state.saving.value = true;
+  const pass = (row: Item) =>
+    state.draft.value[row.item ?? '']?.choice === 'pass';
+  const returns = selected.filter((row) => !pass(row));
+  try {
+    for (const row of selected.filter((row) => pass(row))) {
+      if (!(await passOne(state, write, row)) || state.conflict.value)
+        return false;
+    }
+    return back ? await returnAll(state, write, returns) : true;
+  } finally {
+    if (stamp === state.epoch.value) state.saving.value = false;
+  }
+}
+
+// 仅重试识别，不能把人工结论一并提交。
 function decisions(state: Slot, write: Write) {
   const summary = computed(() =>
     summarize(
@@ -206,22 +291,33 @@ function decisions(state: Slot, write: Write) {
       state.seen.value,
     ),
   );
-  async function save() {
-    const { valid, selected } = summary.value;
-    const row = selected[0];
-    if (!valid || !row) return false;
-    const item = decide(
-      row,
-      state.draft.value[row.item ?? ''] ?? {},
-      state.seen.value,
-    );
-    if (!item) return false;
-    return write({
-      method: 'VerifyEntryItem',
-      body: { target: state.view.value?.target, ...item },
-    });
-  }
-  return { summary, save };
+  const submit = (back: boolean) => {
+    const { valid, selected, returns } = summary.value;
+    if (
+      !valid ||
+      selected.length === 0 ||
+      state.saving.value ||
+      state.conflict.value
+    )
+      return false;
+    if (!back && returns === selected.length) return false;
+    return processRows(state, write, selected, back);
+  };
+  const retry = ({ item, generation }: Item) => {
+    const body = {
+      target: state.view.value?.target,
+      item,
+      generation,
+      retryRecognition: true,
+    };
+    return write({ method: 'VerifyEntryItem', body });
+  };
+  return {
+    summary,
+    retry,
+    save: () => submit(false),
+    sendBack: () => submit(true),
+  };
 }
 
 // 只有明确确认核实结果并给出说明才允许解决异议。

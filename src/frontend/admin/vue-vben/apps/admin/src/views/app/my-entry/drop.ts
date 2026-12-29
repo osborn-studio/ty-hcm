@@ -31,7 +31,8 @@ type Drop = ReturnType<typeof selection>;
 
 // 每个分块收到回执后才推进进度，归单前最多显示百分之九十九。
 function transfer(state: Drop, send: Send, category: string) {
-  const file = state.file.value!;
+  const file = state.file.value;
+  if (!file) throw new DOMException('已取消上传', 'AbortError');
   return materialUpload(file, async (part) => {
     const result = await send(category, part);
     if (file === state.file.value && part.ordinal) {

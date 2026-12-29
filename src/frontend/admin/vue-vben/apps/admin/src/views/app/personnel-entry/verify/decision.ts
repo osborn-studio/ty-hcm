@@ -7,8 +7,6 @@ export type View = PersonnelResult<
 export type Item = Partial<NonNullable<View['items']>[number]>;
 export type Original = NonNullable<View['originals']>[number];
 export type Evidence = Record<string, string>; // 本版原件展示凭据，空串为还没展示
-export type Drafts = Record<string, Decision>; // 未保存的核验结果，按字段分开
-
 export interface Decision {
   choice?: 'pass' | 'return'; // 经办人手工选择
   note?: string; // 核验说明或员工可见的退回原因
@@ -16,7 +14,9 @@ export interface Decision {
   owner?: 'other' | 'self'; // 人工确认卡片归属
 }
 
-const doubtful = new Set(['BLURRED', 'EXPIRED', 'DIFFERENCE', 'UNNAMED']);
+export type Drafts = Record<string, Decision>; // 未保存的核验结果，按字段分开
+
+const doubtful = new Set(['BLURRED', 'DIFFERENCE', 'EXPIRED', 'UNNAMED']);
 const forms: Record<string, string> = {
   registration: 'REGISTRATION',
   materials: 'MATERIALS',
@@ -27,7 +27,7 @@ export function classify(rows: Item[] = []) {
   const pending = rows.filter((row) => row.item && row.state === 'PENDING');
   const passed = rows.filter((row) => row.item && row.state === 'PASSED');
   const issue = (row: Item) => doubtful.has(row.recognitionHint ?? '');
-  const first = pending.filter(issue);
+  const first = pending.filter((row) => issue(row));
   return {
     pending: [...first, ...pending.filter((row) => !issue(row))],
     passed,

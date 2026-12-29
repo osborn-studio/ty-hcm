@@ -1,5 +1,6 @@
 // 核验仅在本次打开的单据和原件版本上受理。
 import { beforeEach, expect, it, vi } from 'vitest';
+
 import { useVerification } from '../workflow';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -166,4 +167,86 @@ it('核实异议带上当前目标和非空说明，不提交空原因', async (
   expect(verify.ResolveEntryDispute).toHaveBeenCalledWith(
     expect.objectContaining({ target, reason: '已核对原件', wrong: false }),
   );
+});
+// 每一份通行凭据只认本次核验依据，换版后必须真实重看。
+it('两项通过逐个保存，后一项等待新版照片真正展示', async () => {
+  const items = [item, { ...item, item: 'identity.number' }];
+  verify.ReadEntryVerification.mockResolvedValue({ ...view, items });
+  const flow = await open();
+  flow.draft.value['identity.number'] = { choice: 'pass' };
+  const next = { ...target, version: '04' };
+  const last = { ...target, version: '05' };
+  verify.VerifyEntryItem.mockResolvedValueOnce({
+    target: next,
+  }).mockResolvedValueOnce({ target: last });
+  verify.ReadEntryVerification.mockResolvedValueOnce({
+    ...view,
+    target: next,
+    items: [{ ...item, state: 'PASSED' }, items[1]],
+  }).mockResolvedValueOnce({
+    ...view,
+    target: last,
+    items: items.map((row) => ({ ...row, state: 'PASSED' })),
+  });
+  const saved = flow.save();
+  await vi.waitFor(() => expect(flow.view.value?.target?.version).toBe('04'));
+  expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
+  await flow.photos.value[0]?.shown('新版展示');
+  expect(await saved).toBe(true);
+  expect(verify.VerifyEntryItem.mock.lastCall?.[0]).toMatchObject({
+    target: next,
+    item: 'identity.number',
+    readKey: '新版展示',
+  });
+  expect(flow.view.value?.target?.version).toBe('05');
+});
+
+it('退回需单独确认，整批一次提交，不把退回当保存', async () => {
+  const items = [item, { ...item, item: 'identity.number' }];
+  verify.ReadEntryVerification.mockResolvedValue({ ...view, items });
+  const flow = await open();
+  flow.draft.value.name = { choice: 'return', note: '请核对姓名' };
+  flow.draft.value['identity.number'] = {
+    choice: 'return',
+    note: '请核对号码',
+  };
+  verify.VerifyEntryItem.mockResolvedValue({ target, stage: 'SUPPLEMENT' });
+  await flow.save();
+  expect(verify.VerifyEntryItem).not.toHaveBeenCalled();
+  await flow.sendBack();
+  expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
+  expect(verify.VerifyEntryItem.mock.lastCall?.[0]).toMatchObject({
+    target,
+    returns: [
+      {
+        item: 'name',
+        generation: 3,
+        readKey: '虚构回执',
+        explanation: '请核对姓名',
+        otherOwner: false,
+      },
+      {
+        item: 'identity.number',
+        generation: 3,
+        readKey: '虚构回执',
+        explanation: '请核对号码',
+        otherOwner: false,
+      },
+    ],
+  });
+  expect(flow.view.value).toBeUndefined();
+});
+
+it('重新识别复用当前项和代次，不代替核验结论', async () => {
+  const flow = await open();
+  verify.VerifyEntryItem.mockResolvedValue({ target, stage: 'VERIFY' });
+  await flow.retry(item);
+  const body = verify.VerifyEntryItem.mock.lastCall?.[0];
+  expect(body).toMatchObject({
+    target,
+    item: 'name',
+    generation: 3,
+    retryRecognition: true,
+  });
+  expect(body).not.toHaveProperty('pass');
 });

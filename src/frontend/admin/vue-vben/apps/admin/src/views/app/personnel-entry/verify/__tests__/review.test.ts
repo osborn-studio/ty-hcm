@@ -1,6 +1,8 @@
 // 挂载核验表，检查三方对照、按钮限制和敏感文字的显示范围。
 import { createApp, nextTick, reactive } from 'vue';
+
 import { expect, it, vi } from 'vitest';
+
 import ReviewRows from '../review-rows.vue';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));

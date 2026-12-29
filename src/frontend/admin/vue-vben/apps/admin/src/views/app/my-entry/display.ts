@@ -12,8 +12,8 @@ function pay(offer: Offer) {
   if (!offer.amount) return;
   const unit = offer.unit?.toLowerCase().replace(/ly$/, '');
   const period =
-    unit && ['month', 'day', 'hour'].includes(unit)
-      ? '/' + entryLabel(unit)
+    unit && ['day', 'hour', 'month'].includes(unit)
+      ? `/${entryLabel(unit)}`
       : '';
   return [offer.amount, offer.currency].filter(Boolean).join(' ') + period;
 }
@@ -47,16 +47,16 @@ export function entryProgress(stage = '') {
     return 3;
   if (
     [
-      'PENDING',
-      'APPROVING',
       'APPROVAL_BLOCKED',
-      'DATE_PENDING',
+      'APPROVING',
       'DATE_APPROVING',
+      'DATE_PENDING',
+      'PENDING',
       'RESULT_UNKNOWN',
     ].includes(stage)
   )
     return 2;
-  return ['VERIFY', 'RETURNED'].includes(stage) ? 1 : 0;
+  return ['RETURNED', 'VERIFY'].includes(stage) ? 1 : 0;
 }
 
 // 分面缺件指向上传，其余资料指向本人填写。

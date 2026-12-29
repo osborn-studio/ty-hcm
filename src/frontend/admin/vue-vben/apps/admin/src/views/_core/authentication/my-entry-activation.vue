@@ -18,7 +18,7 @@ const [Form, form] = useVbenForm({
   wrapperClass: 'grid-cols-1',
   schema: ['issueNo', 'credential', 'password', 'repeat'].map((fieldName) => ({
     fieldName,
-    label: $t('myEntry.' + fieldName),
+    label: $t(`myEntry.${fieldName}`),
     rules: 'required',
     component: fieldName === 'issueNo' ? 'Input' : 'InputPassword',
     componentProps: {
@@ -37,7 +37,9 @@ onScopeDispose(close);
 
 // 密码只用于当次设密，通过后返回原登录页。
 async function submit() {
-  if (busy.value || pending.value || !(await form.validate()).valid) return;
+  if (busy.value || pending.value) return;
+  const { valid } = await form.validate();
+  if (!valid) return;
   const values = await form.getValues();
   const ok = await consume({
     issueNo: String(values.issueNo),
@@ -52,10 +54,10 @@ async function submit() {
 </script>
 
 <template>
-  <a-button block type="link" @click="open = true">{{
-    $t('myEntry.activate')
-  }}</a-button>
-  <a-modal
+  <a-button block type="link" @click="open = true">
+    {{ $t('myEntry.activate') }}
+  </a-button>
+  <AModal
     :open="open"
     :title="$t('myEntry.activate')"
     :confirm-loading="busy"
@@ -73,5 +75,5 @@ async function submit() {
     <p v-if="failure || pending" role="alert" class="text-destructive">
       {{ failure || $t('myEntry.activationUnknown') }}
     </p>
-  </a-modal>
+  </AModal>
 </template>

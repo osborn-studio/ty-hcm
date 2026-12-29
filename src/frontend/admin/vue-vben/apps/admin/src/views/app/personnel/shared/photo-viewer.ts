@@ -59,10 +59,10 @@ function cleanup(clear: () => void) {
 
 // 控制器仅保留当前画布，不保存读取正文。
 class Viewer {
-  readonly pdf = ref(''); // 内存中当前文档的预览地址
-  private pending = ''; // 等待原生加载完成的回执
   private active?: HTMLCanvasElement; // 本次显示的画布
   private generation = 0; // 单次查看代次
+  private pending = ''; // 等待原生加载完成的回执
+  readonly pdf = ref(''); // 内存中当前文档的预览地址
   readonly visible = ref(false); // 当前画布有内容
 
   // 同次读取与回执使用一致的用途和材料版本。
@@ -97,7 +97,18 @@ class Viewer {
       throw new Error('PER_INVALID');
     const file = new Blob([bytes], { type: 'application/pdf' });
     this.pending = key;
-    this.pdf.value = URL.createObjectURL(file) + '#toolbar=0&navpanes=0';
+    this.pdf.value = `${URL.createObjectURL(file)}#toolbar=0&navpanes=0`;
+  }
+
+  // 将画布宽度置零同时清除像素和绘图状态。
+  clear() {
+    this.generation++;
+    if (this.pdf.value) URL.revokeObjectURL(this.pdf.value.split('#')[0] ?? '');
+    this.pdf.value = '';
+    this.pending = '';
+    if (this.active) this.active.width = 0;
+    this.active = undefined;
+    this.visible.value = false;
   }
 
   // 只接受本次文档的首次加载完成事件。
@@ -113,17 +124,6 @@ class Viewer {
       this.clear();
       throw error;
     }
-  }
-
-  // 将画布宽度置零同时清除像素和绘图状态。
-  clear() {
-    this.generation++;
-    if (this.pdf.value) URL.revokeObjectURL(this.pdf.value.split('#')[0] ?? '');
-    this.pdf.value = '';
-    this.pending = '';
-    if (this.active) this.active.width = 0;
-    this.active = undefined;
-    this.visible.value = false;
   }
 
   // 每次打开都重新取原件，旧回执失败不能影响新的查看。

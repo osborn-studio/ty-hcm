@@ -1,6 +1,5 @@
 // 离开前先等待本人决定；关闭弹窗和保存失败都留在原页。
 import type { Ref } from 'vue';
-
 import { ref } from 'vue';
 
 export function leaveDecision(

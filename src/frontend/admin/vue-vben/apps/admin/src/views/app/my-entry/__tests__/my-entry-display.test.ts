@@ -1,7 +1,7 @@
 // 核对本人视角下的用工安排和流程，不把内部代号或审批信息带到页面。
 import { expect, it, vi } from 'vitest';
 
-import { entryProgress, offerRows, stepFor, displayTime } from '../display';
+import { displayTime, entryProgress, offerRows, stepFor } from '../display';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 

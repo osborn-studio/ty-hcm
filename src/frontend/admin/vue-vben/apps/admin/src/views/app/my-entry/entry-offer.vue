@@ -5,18 +5,18 @@ import { $t } from '@vben/locales';
 import { entryLabel } from './shared/labels';
 
 defineProps<{
-  rows: { key: string; value: string }[]; // 本单的可见安排
   handler?: string; // 经办人名称
+  rows: { key: string; value: string }[]; // 本单的可见安排
 }>();
 </script>
 
 <template>
-  <a-card v-if="rows.length" :bordered="false">
+  <a-card v-if="rows.length > 0" :bordered="false">
     <template #title>
       {{ $t('myEntry.offer') }}
-      <small class="text-muted-foreground ml-2 font-normal"
-        >{{ $t('myEntry.offerNote') }} {{ handler }}</small
-      >
+      <small class="text-muted-foreground ml-2 font-normal">
+        {{ $t('myEntry.offerNote') }} {{ handler }}
+      </small>
     </template>
     <dl class="offer">
       <div v-for="row in rows" :key="row.key">
