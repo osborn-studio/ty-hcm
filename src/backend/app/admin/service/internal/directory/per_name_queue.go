@@ -177,7 +177,10 @@ func (x *workSession) nameTaskFiles(p *ent.HcmPerTaskPool, out *api.NameTask) er
 	if detail.Roster != nil {
 		applyRosterDetail(out, detail.Roster)
 	}
-	return nil
+	if detail.DocumentRequired {
+		return nil
+	}
+	return x.nameFields(out, packet.Repo.Store, res)
 }
 
 // nameOriginalRefs 不向页面输出密文号、保存路径和后台用途定位。

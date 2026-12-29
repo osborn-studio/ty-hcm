@@ -18,6 +18,7 @@ import (
 
 // nameReviewResult 一次同名核对所需的重建组、候选和原件访问。
 type nameReviewResult struct {
+	Docket    *ent.HcmPerDocket  // 已重建来源的当版原单
 	Review    NameReview         // 核对命令
 	Candidate perstore.Candidate // 当前候选
 	Originals OriginalAccess     // 公共原件访问
@@ -244,7 +245,7 @@ func (x *workSession) buildNameReview(in nameReviewBuild) nameReviewResult {
 		Review: NameReview{Query: in.query, Operator: data.EntryOperator{Actor: x.Actor, Binding: in.p.BindingID, Person: in.p.ActorKey, At: x.Now},
 			Source:  data.ReviewSource{Pool: in.p.ID, Version: in.p.Version, Key: in.p.SourceKey, Basis: in.p.BasisDigest},
 			Command: data.NameCommand{Set: in.built, Check: check, Review: in.r.ID, Expected: in.r.Version, Generation: in.r.Generation, At: x.Now}},
-		Candidate: in.cand,
+		Candidate: in.cand, Docket: in.bind.Docket,
 		Originals: in.bind.Access,
 	}
 }

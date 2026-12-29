@@ -805,7 +805,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-nameoriginalref"></a>`NameOriginalRef` | `assetId`、`edition`、`category`、`candidate boolean` |
 | <a id="msg-namerosterdetail"></a>`NameRosterDetail` | `source`、`sourceRevision`、`comparison`、`history NameEmployment[]`、`subjectPhotoState`、`candidatePhotoState` |
 | <a id="msg-namesupplement"></a>`NameSupplement` | `reviewId`、`expected`、`generation int32`、`basis` |
-| <a id="msg-nametask"></a>`NameTask` | `reviewId`、`caseId`、`revisionId`、`generation int32`、`state`、`candidateId`、`verdict`、`version`、`candidates NameCandidate[]`、`originals NameOriginalRef[]`、`roster NameRosterDetail`、`supplementReason`、`supplementBasis`、`documentRequired boolean` |
+| <a id="msg-nametask"></a>`NameTask` | `reviewId`、`caseId`、`revisionId`、`generation int32`、`state`、`candidateId`、`verdict`、`version`、`candidates NameCandidate[]`、`originals NameOriginalRef[]`、`roster NameRosterDetail`、`supplementReason`、`supplementBasis`、`documentRequired boolean`、`subjectFields / candidateFields map<string,string>`（仅详情按本人和当前候选分别返回 `name` 及仍获准读取的 `identity.number`） |
 | <a id="msg-nametaskpage"></a>`NameTaskPage` | `items NameTask[]`、`caseId`、`revisionNo`、`version`、`generation int32` |
 | <a id="msg-nametaskquery"></a>`NameTaskQuery` | `reviewId`、`supplementCaseId`、`supplementGroupId` |
 
