@@ -1,5 +1,5 @@
 // 0018 · 分离发起与处置账号，只按本次受阻详情办理。
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -268,6 +268,58 @@ test('受阻补验-换人后继续审批', async ({ page }) => {
   await shot(page, '30-重派同意');
 });
 
+// 只在串行用例的内存里比较核验签署，不输出或保存人员资料。
+interface Signature {
+  decidedAt?: string; // 原核验时刻
+  item: string; // 核验项
+  reviewer?: string; // 原核验人
+  state: string; // 本次核验状态
+}
+const originalReviews = new Map<
+  string,
+  Pick<Signature, 'decidedAt' | 'reviewer'>
+>();
+
+// 每通过一项都会回读，捕获送审前最后一次十项全通过的版本。
+async function allSigned(response: Response) {
+  if (!response.url().endsWith('/enterprise-personnel-verify/read'))
+    return false;
+  const { items } = await response.json();
+  return (
+    items?.length === 10 && items.every((v: Signature) => v.state === 'PASSED')
+  );
+}
+
+// 在本次核验提交前记录原核验人和核验时刻。
+async function signedBeforeSubmit(page: Page) {
+  originalReviews.clear();
+  const [response] = await Promise.all([
+    page.waitForResponse(allSigned, { timeout: 45_000 }),
+    verifyAgain(page),
+  ]);
+  const { items } = await response.json();
+  for (const { decidedAt, item, reviewer } of items) {
+    expect(Boolean(reviewer && decidedAt)).toBe(true);
+    originalReviews.set(item, { decidedAt, reviewer });
+  }
+  expect(originalReviews.size).toBe(10);
+}
+
+// 用项目名配对，不依赖补交前后的展示顺序。
+function sameSignatures(items: Signature[], changed = false) {
+  const retained = items.filter((row) => !changed || row.item !== 'phone');
+  expect(new Set(retained.map((row) => row.item)).size).toBe(changed ? 9 : 10);
+  for (const { decidedAt, item, reviewer } of retained) {
+    const prior = originalReviews.get(item);
+    expect(
+      Boolean(
+        prior && prior.reviewer === reviewer && prior.decidedAt === decidedAt,
+      ),
+      item,
+    ).toBe(true);
+  }
+}
+
 // 提交后立即撤回，没有变更用工安排和本人资料。
 async function withdrawVerified(page: Page) {
   await button(page, '撤回审批').click();
@@ -277,31 +329,35 @@ async function withdrawVerified(page: Page) {
   await button(page, '确定撤回').click();
   const result = await saved;
   const data = await result.json();
+  sameSignatures(data.items);
   expect(data.items.map((item: { state: string }) => item.state)).toEqual(
     Array.from({ length: 10 }, () => 'PASSED'),
   );
 }
 
-// 核对十项原结果和列表进度，不把待核验状态当作结果保留。
-test('受阻补验-核验送审再撤回', async ({ page }) => {
+// 原经办每次重新从列表定位同一笔本人稿。
+async function verificationRow(page: Page) {
   await login(page);
   await openPage(page, 'personnel/entry');
-  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+  return page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+}
+
+// 核对十项原结果和列表进度，不把待核验状态当作结果保留。
+async function submitAndWithdraw(page: Page) {
+  const source = await verificationRow(page);
   await source.getByRole('button', { name: /^核\s*验$/ }).click();
-  await verifyAgain(page);
+  await signedBeforeSubmit(page);
   await button(page, '核验通过，提交审批').click();
   await button(page, '确定提交').click();
   await withdrawVerified(page);
   await shot(page, '15-撤回保留核验');
   await page.getByText('返回员工入职').click();
   await expect(source).toContainText('待核验');
-});
+}
 
 // 撤回后的本人稿，只点名已通过的手机号补交。
-test('撤回后退回本人补交手机号', async ({ page }) => {
-  await login(page);
-  await openPage(page, 'personnel/entry');
-  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+async function returnPhone(page: Page) {
+  const source = await verificationRow(page);
   await source.getByRole('button', { name: /^核\s*验$/ }).click();
   const phone = page.locator('tr').filter({
     has: page.getByRole('rowheader', { exact: true, name: '手机号' }),
@@ -312,10 +368,10 @@ test('撤回后退回本人补交手机号', async ({ page }) => {
   await button(page, '退回本人补交 1 项').click();
   await button(page, '确定退回').click();
   await expect(source).toContainText('补交');
-});
+}
 
 // 本人专号只修改退回项，其他已通过资料不重填。
-test('撤回后本人仅更改手机号', async ({ page }) => {
+async function changePhone(page: Page) {
   const root = process.env.PER_RUN;
   if (!root || !/^\/tmp\/per0018\.\w+$/.test(root))
     throw new Error('缺少隔离环境');
@@ -333,7 +389,7 @@ test('撤回后本人仅更改手机号', async ({ page }) => {
   await button(page, '提交补交内容').click();
   await button(page, '确定提交').click();
   await expect(page.getByText('HR 正在核对你的资料')).toBeVisible();
-});
+}
 
 // 只断言项目名称及状态，不在失败消息内带入提交内容。
 function verifyPhoneOnly(items: { item: string; state: string }[]) {
@@ -344,10 +400,8 @@ function verifyPhoneOnly(items: { item: string; state: string }[]) {
 }
 
 // 原单重开后仅手机为待核验，其他九项继续展示原结论。
-test('撤回后只重核手机号', async ({ page }) => {
-  await login(page);
-  await openPage(page, 'personnel/entry');
-  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+async function readPhone(page: Page) {
+  const source = await verificationRow(page);
   const read = page.waitForResponse((r) =>
     r.url().endsWith('/enterprise-personnel-verify/read'),
   );
@@ -355,6 +409,7 @@ test('撤回后只重核手机号', async ({ page }) => {
   const response = await read;
   const { items } = await response.json();
   verifyPhoneOnly(items);
+  sameSignatures(items, true);
   await expect(
     page.getByRole('radio', { exact: true, name: '通过' }),
   ).toHaveCount(1);
@@ -362,4 +417,49 @@ test('撤回后只重核手机号', async ({ page }) => {
     '手机号',
   );
   await shot(page, '15-只重核手机号');
+}
+
+// 四步共用同一笔原单及内存中的核验记录，前一步未完成时停止。
+test.describe('撤回补交', () => {
+  test.describe.configure({ mode: 'serial' });
+  test('受阻补验-核验送审再撤回', async ({ page }) => submitAndWithdraw(page));
+  test('撤回后退回本人补交手机号', async ({ page }) => returnPhone(page));
+  test('撤回后本人仅更改手机号', async ({ page }) => changePhone(page));
+  test('撤回后只重核手机号', async ({ page }) => readPhone(page));
 });
+
+// 发单后本人从未填报，取消后仍按原发单姓名核实原单。
+test('图10 已取消的未填单按发单姓名搜索', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const name = '合成填报员';
+  const row = page.locator('tr.vxe-body--row').filter({ hasText: name });
+  await expect(row).toContainText('待填写');
+  await row.getByRole('button', { name: '取消办理' }).click();
+  await page.locator('textarea:visible').fill('本人已确认不再办理本次入职');
+  await button(page, '确定取消合成填报员的入职吗？').click();
+  await expect(row).toContainText('已取消');
+  await page.reload();
+  await expect(row).toContainText('已取消');
+  await findCancelled(page, name);
+  await expect(row).toContainText('已取消');
+  await shot(page, '10-按发单姓名查取消单');
+});
+
+// 同时核对原列表显示、实际关键词和接口筛选结果。
+async function findCancelled(page: Page, name: string) {
+  await page.locator('input.ant-input').first().fill(name);
+  const filtered = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/enterprise-personnel/entries/list') &&
+      r.request().postDataJSON()?.keyword === name,
+    { timeout: 12_000 },
+  );
+  await button(page, '搜索').click();
+  const response = await filtered;
+  expect(response.status()).toBe(200);
+  const { items } = await response.json();
+  expect(items.length).toBe(1);
+  expect(items[0].employeeName === name).toBe(true);
+  expect(items[0].progress).toBe('已取消');
+}
