@@ -140,3 +140,37 @@ it('拆回时还须逐条核实已解除的绑定、任职段和任职原主', (
     label: '示例乙店 · 收银',
   });
 });
+
+// 核对清单拒绝不同的在用卡，不能根据客户端卡号自行判断。
+it('只有后台授权返回的在用卡冲突才提示先换卡', async () => {
+  const { pairIssue } = await import('../pair');
+  const reason = 'PER_RECORD_CARD_MISMATCH';
+  expect(pairIssue(409, { reason }, true)).toBe('cards');
+  expect(pairIssue(403, { reason }, false)).toBe('transfer');
+  expect(pairIssue(409, {}, true)).toBe('expired');
+});
+
+// 记录的真实归属在 original，不能把目标号当原工号。
+it('撤销遵守清单原属，无权判断时不猜原档', () => {
+  const item = {
+    category: 'SEGMENT',
+    reference: 'part',
+    name: '示例甲店',
+    original: 'P1',
+    recipient: 'P2',
+    staffNumber: '0007',
+  };
+  const base = { ...pair, kind: 'SPLIT', fromNumber: 'P1', toNumber: 'P2' };
+  expect(originalRows({ ...base, items: [item] }).at(-1)).toMatchObject({
+    side: 'FROM',
+    staff: '0007',
+  });
+  const unknown = originalRows({
+    ...base,
+    items: [{ ...item, original: 'P3' }],
+  });
+  const assigned = Object.fromEntries(
+    unknown.map((row) => [row.key, row.side]),
+  );
+  expect(ownerProblem(unknown, assigned)).toEqual({ missing: true });
+});

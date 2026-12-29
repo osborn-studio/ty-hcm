@@ -8,6 +8,7 @@ import type { Current } from './flow';
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useVbenModal } from '@vben/common-ui';
 import { $t } from '@vben/locales';
+import { notification } from 'ant-design-vue';
 import { useVbenForm } from '#/adapter/form';
 import { personnelCommand, personnelFailure, usePersonnel } from '#/api';
 import { PersonnelCompare, PersonnelState, PersonnelUpload } from '../shared';
@@ -37,6 +38,7 @@ const current = shallowRef<Current>(); // 当前范围和原值
 const draft = ref<Draft>({}); // 只在窗口内保留
 const busy = ref(false); // 点击锁
 const error = ref(''); // 安全提示
+const duplicate = ref(''); // 重复号码只在本次输入期间比对
 const reloaded = ref(false); // 冲突后是否成功获取最新版本
 const conflict = ref(false); // 冲突等待确认
 const unknown = ref(false); // 未知时只能查
@@ -93,6 +95,10 @@ function sync(values: Draft) {
   if (values.kind && draft.value.kind && draft.value.kind !== values.kind)
     assets.value = {};
   draft.value = { ...draft.value, ...values };
+  if (duplicate.value && duplicate.value !== draft.value.value?.trim()) {
+    duplicate.value = '';
+    error.value = '';
+  }
 }
 
 // 版本以重读回执为准，不恢复照片和原文。
@@ -127,7 +133,13 @@ async function load(latest = false) {
 // 限于当前人和动作的安全提示。
 function issue(cause: unknown) {
   const code = personnelFailure(cause);
-  return profileIssue({ code: typeof code === 'number' ? code : undefined });
+  const reason =
+    cause && typeof cause === 'object' && Reflect.get(cause, 'reason');
+  if (code === 403) notification.error({ message: t('transfer') });
+  return profileIssue({
+    code: typeof code === 'number' ? code : undefined,
+    reason,
+  });
 }
 
 // 权限变化不再保留旧资料。
@@ -143,6 +155,7 @@ async function choose(next: Field) {
   if (busy.value || next === field.value || !choices.includes(next)) return;
   busy.value = true;
   field.value = next;
+  duplicate.value = '';
   current.value = undefined;
   await form.resetForm();
   await reason.resetForm();
@@ -239,6 +252,10 @@ async function failed(cause: unknown) {
   const code = personnelFailure(cause);
   unknown.value = code === 'network' || code === 503;
   error.value = unknown.value ? 'unknown' : issue(cause);
+  if (error.value === 'duplicate') {
+    duplicate.value = draft.value.value?.trim() ?? '';
+    return;
+  }
   if (code !== 409) return;
   conflict.value = true;
   await load(true);
@@ -259,7 +276,7 @@ async function submit() {
   busy.value = true;
   try {
     const input = await collect();
-    if (!input) return;
+    if (!input || duplicate.value) return;
     await send(input);
     done.value = status();
     draft.value = {};
@@ -342,8 +359,7 @@ onMounted(() => {
             class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
           >
             {{ t(error) }}
-            <p v-if="conflict && field === 'ID'">{{ t('duplicate') }}</p>
-            <p v-else-if="conflict">{{ t('conflict') }}</p>
+            <p v-if="conflict">{{ t('conflict') }}</p>
           </div>
         </div>
       </template>
@@ -371,9 +387,14 @@ onMounted(() => {
           "
           >{{ t('continue') }}</a-button
         >
-        <a-button v-else type="primary" :loading="busy" @click="submit">{{
-          t(button)
-        }}</a-button>
+        <a-button
+          v-else
+          type="primary"
+          :loading="busy"
+          :disabled="!!duplicate"
+          @click="submit"
+          >{{ t(button) }}</a-button
+        >
       </template>
     </template>
   </Modal>

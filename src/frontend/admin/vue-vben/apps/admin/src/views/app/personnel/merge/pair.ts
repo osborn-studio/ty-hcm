@@ -127,11 +127,13 @@ function represented(item: Item, archive?: Archive) {
 
 // 重复的工作和账号只核一次，任职段与已结束绑定单独核。
 function additional(pair: Pair, item: Item, index: number): Original[] {
-  const side = item.recipient === pair.toNumber ? 'TO' : 'FROM';
+  const owner = item.original || item.recipient;
+  const side = owner === pair.toNumber ? 'TO' : 'FROM';
   const archive = side === 'TO' ? pair.toArchive : pair.fromArchive;
   const job = archive?.jobs?.[0];
   if (represented(item, archive)) return [];
-  const staff = item.staffNumber || job?.staffNumber;
+  const known = owner && [pair.fromNumber, pair.toNumber].includes(owner);
+  const staff = known ? item.staffNumber || job?.staffNumber : undefined;
   return [
     {
       key: 'extra-' + index,
@@ -214,4 +216,18 @@ export async function withTemporary<R>(
   } finally {
     input.temporaryNumber = '';
   }
+}
+
+// 先处理失权，再区分已获准核对的工资卡冲突和普通版本变化。
+export function pairIssue(
+  code: number | string,
+  cause: unknown,
+  opened: boolean,
+) {
+  if (code === 403 || code === 404) return 'transfer';
+  if (code !== 409) return 'failed';
+  const reason =
+    cause && typeof cause === 'object' && Reflect.get(cause, 'reason');
+  if (reason === 'PER_RECORD_CARD_MISMATCH') return 'cards';
+  return opened ? 'expired' : 'blocked';
 }

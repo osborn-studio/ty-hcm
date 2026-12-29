@@ -5,7 +5,7 @@ import type { Choice, Context, Receipt } from './review';
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
 import { $t } from '@vben/locales';
-import { Radio as ARadio } from 'ant-design-vue';
+import { Radio as ARadio, notification } from 'ant-design-vue';
 import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 import { PersonnelTag } from '../shared';
@@ -19,6 +19,7 @@ import {
   openInput,
   originalRows,
   ownerProblem,
+  pairIssue,
   proof,
 } from './pair';
 import { inspect, review } from './review';
@@ -224,8 +225,9 @@ async function run(action: () => Promise<void>) {
       (action === send || (action === open && !receipt.value)) &&
       (code === 'network' || code === 503);
     if (code === 409 && receipt.value) clear();
-    error.value =
-      code === 409 ? (receipt.value ? 'expired' : 'blocked') : 'failed';
+    error.value = pairIssue(code, cause, !!receipt.value);
+    if (error.value === 'transfer')
+      notification.error({ message: $t('personnelProfile.transfer') });
   } finally {
     busy.value = false;
   }
@@ -332,7 +334,9 @@ onMounted(() => panel.open());
           class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
           role="alert"
         >
-          {{ t(error) }}
+          {{
+            error === 'transfer' ? $t('personnelProfile.transfer') : t(error)
+          }}
         </p>
       </template>
     </div>

@@ -97,3 +97,11 @@ it('补证缺任何一面或证明时不能提交，护照只取资料页', () =
     changeInput('NAME', target, { value: '示例乙', reason }),
   ).toBeUndefined();
 });
+
+// 证件重复必须指向合并，不把普通冲突说成另一人的档案。
+it('只区分后台确认的重复证件，无权时不暴露冲突类型', () => {
+  const reason = 'PER_DOCUMENT_DUPLICATE';
+  expect(profileIssue({ code: 409, reason })).toBe('duplicate');
+  expect(profileIssue({ code: 409, reason: 'PER_CONFLICT' })).toBe('changed');
+  expect(profileIssue({ code: 403, reason })).toBe('transfer');
+});

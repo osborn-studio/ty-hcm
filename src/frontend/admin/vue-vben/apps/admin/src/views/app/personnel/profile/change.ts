@@ -64,8 +64,14 @@ export function materialSlots(field: Field, missing?: boolean, kind?: string) {
 }
 
 // 所有失败只映射安全文案。
-export function profileIssue(error: { code?: number }) {
+export function profileIssue(error: {
+  code?: number;
+  reason?: unknown;
+  message?: string;
+}) {
   if ([401, 403, 404].includes(error.code ?? 0)) return 'transfer';
+  if (error.code === 409 && error.reason === 'PER_DOCUMENT_DUPLICATE')
+    return 'duplicate';
   return error.code === 409 ? 'changed' : 'failed';
 }
 
