@@ -1,5 +1,5 @@
 // 第二组经办、独立审批和回读步骤。
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 import { expect } from '@playwright/test';
 
@@ -13,11 +13,29 @@ export async function submit(page: Page, figure: string) {
   const preview = page.waitForResponse((r) =>
     r.url().endsWith('/approvals/preview'),
   );
+  const submitted = page.waitForResponse((r) =>
+    r.url().endsWith('/approvals/change'),
+  );
   await button(page, '确定提交').click();
-  const response = await preview;
+  await submittedMove(page, await preview, await submitted);
+}
+
+// 独立核对两次请求和列表进度，避免仅凭弹窗关闭判定成功。
+async function submittedMove(
+  page: Page,
+  response: Response,
+  changed: Response,
+) {
   expect(response.status()).toBe(200);
+  expect(changed.status()).toBe(200);
+  const receipt = await changed.json();
+  expect(receipt.state).toBe('PENDING');
   await expect(button(page, '确定提交')).toHaveCount(0);
-  await expect(page.getByText('审批中', { exact: true }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/personnel\/move$/);
+  await expect(
+    page.locator('tr').filter({ hasText: '合成异动员' }).first(),
+  ).toContainText('审批中');
+  await shot(page, '41-after');
 }
 
 // 普通列和固定操作列分区渲染，使用同一行标识匹配处理按钮。

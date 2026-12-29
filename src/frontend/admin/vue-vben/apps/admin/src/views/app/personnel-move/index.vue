@@ -11,6 +11,7 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
+  personnelApi,
   personnelFailure,
   personnelMessage,
   personnelPaging,
@@ -79,10 +80,20 @@ function clear() {
   void grid.grid.remove?.();
 }
 
+// 只读发起资格是可选项。没有发起权时仍须按列表返回的执行权办理。
+async function startActions() {
+  try {
+    const caps = await personnelApi.PersonnelCapabilities();
+    return caps.items?.map((item) => item.action) ?? [];
+  } catch (error) {
+    if (personnelFailure(error) === 403) return [];
+    throw error;
+  }
+}
+
 // 同一次读取取得经办动作和门店名称。
 async function tools() {
-  const caps = await api.roster.PersonnelCapabilities({});
-  const actions = caps.items?.map((item) => item.action) ?? [];
+  const actions = await startActions();
   const allowed = kinds.some((kind) => actions.includes(choices[kind][0]));
   const scopes = allowed
     ? await api.entry.ListEntryPosts({ scopesOnly: true })
