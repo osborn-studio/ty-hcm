@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -76,7 +77,14 @@ func (p *pageTicket) rowDetails(edit bool) (EntryReviewPage, error) {
 	if edit {
 		return p.jobDetails(out)
 	}
-	return p.briefDetails(out)
+	page, err := p.briefDetails(out)
+	if err != nil {
+		return page, err
+	}
+	page.Controls = &api.EntryVerificationView{}
+	p.t.approvalLocator(page.Controls)
+	p.initRow()
+	return page, p.loadControls(page.Controls)
 }
 
 // jobDetails 仅返回授权安排和写入定位。

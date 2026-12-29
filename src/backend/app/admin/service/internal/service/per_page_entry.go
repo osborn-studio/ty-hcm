@@ -55,6 +55,9 @@ func clearedLabels(dates map[string]string) map[string]string {
 // entryDetailView 只回传原稿定位和办理进度，不加载核验项目。
 func entryDetailView(page directory.EntryReviewPage) *api.EntryVerificationView {
 	v := &api.EntryVerificationView{Target: verifyTargetView(page.State), Stage: page.State.Stage, Mode: page.State.Mode}
+	if c := page.Controls; c != nil {
+		v.RevisionNo, v.ExpectedVersion, v.Generation, v.Actions = c.RevisionNo, c.ExpectedVersion, c.Generation, c.Actions
+	}
 	applyReviewInfo(v, page.Page)
 	return v
 }
