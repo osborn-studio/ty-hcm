@@ -20,6 +20,9 @@ func employmentCatalog(rows []object) []object {
 			fields["exitReason"] = []string{"read"}
 		}
 	}
+	if matrixEnabled() {
+		return formalExitCatalog52(pairCatalog29(matrixCatalog(rows)))
+	}
 	return formalExitCatalog52(pairCatalog29(moveCatalog44(rows)))
 }
 
@@ -29,6 +32,9 @@ func employmentSetup(t *testing.T, x *formal0037, second *fixture) {
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day, officer: second}
 	employmentGrants(t, a)
+	if matrixEnabled() {
+		matrixRoles(t, a)
+	}
 }
 
 // employmentGrants 经办、接收、终审和生效分别使用独立人员。
@@ -58,6 +64,10 @@ func employmentStaff(t *testing.T, x *formal0037) {
 	x.employ0037(t, formalApplicant0037{Name: "合成归档甲", Card: "000012345678"})
 	x.employ0037(t, formalApplicant0037{Name: "合成归档乙", Company: "co2", Card: "000012345678"})
 	x.employ0037(t, formalApplicant0037{Name: "合成异动员"})
+	if matrixEnabled() {
+		matrixEmployees(t, x)
+		return
+	}
 	x.employ0037(t, formalApplicant0037{Name: "合成离职员"})
 }
 
