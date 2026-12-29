@@ -9,7 +9,7 @@ import { columnField, issueRows, splitLines } from './selection';
 import SummaryCards from './summary-cards.vue';
 
 const props = defineProps<{ result: Preview }>();
-defineEmits<{ verify: [value: string]; report: [] }>();
+defineEmits<{ report: []; verify: [value: string] }>();
 const expanded = ref(false); // 默认只显示前四行
 const lines = computed(() => props.result.lines ?? []);
 const summary = computed(() => splitLines(lines.value));
@@ -77,17 +77,17 @@ const showName = computed(() => problems.value.some((row) => row.name));
     :eligible="summary.ready.length"
     :invalid="issueCount"
   />
-  <p v-if="summary.accepted.length">
+  <p v-if="summary.accepted.length > 0">
     {{ t('success', { n: summary.accepted.length }) }} · {{ t('original') }}
   </p>
-  <div v-if="problems.length || result.state === 'FAILED'" class="mb-5">
+  <div v-if="problems.length > 0 || result.state === 'FAILED'" class="mb-5">
     <header class="flex items-center justify-between">
       <strong>{{ t('issues', { n: issueCount }) }}</strong>
-      <a-button v-if="result.content" type="link" @click="$emit('report')">{{
-        t('report')
-      }}</a-button>
+      <a-button v-if="result.content" type="link" @click="$emit('report')">
+        {{ t('report') }}
+      </a-button>
     </header>
-    <table v-if="problems.length">
+    <table v-if="problems.length > 0">
       <thead>
         <tr>
           <th>{{ t('row') }}</th>
@@ -122,7 +122,7 @@ const showName = computed(() => problems.value.some((row) => row.name));
       </tbody>
     </table>
   </div>
-  <template v-if="ready.length">
+  <template v-if="ready.length > 0">
     <strong>{{ t('ready', { n: summary.ready.length }) }}</strong>
     <table>
       <thead>
@@ -140,9 +140,9 @@ const showName = computed(() => problems.value.some((row) => row.name));
           <td>{{ t('rowNo', { n: line.row ?? '' }) }}</td>
           <td v-for="field in columns" :key="field">{{ line[field] }}</td>
           <td>
-            <a-tag v-if="line.shortage" color="orange">{{
-              t('shortage')
-            }}</a-tag>
+            <a-tag v-if="line.shortage" color="orange">
+              {{ t('shortage') }}
+            </a-tag>
             <div v-if="line.needSupervisor">{{ t('manager') }}</div>
           </td>
         </tr>
@@ -152,8 +152,9 @@ const showName = computed(() => problems.value.some((row) => row.name));
       v-if="!expanded && ready.length > 4"
       type="link"
       @click="expanded = true"
-      >{{ t('show', { n: ready.length - 4 }) }}</a-button
     >
+      {{ t('show', { n: ready.length - 4 }) }}
+    </a-button>
   </template>
 </template>
 <style scoped>

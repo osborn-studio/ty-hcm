@@ -56,7 +56,7 @@ const [Form, form] = useVbenForm({
       label: t('count'),
       rules: 'required',
       defaultValue: 1,
-      componentProps: { min: 1, max: 10000, precision: 0 },
+      componentProps: { min: 1, max: 10_000, precision: 0 },
     },
   ],
 });
@@ -97,7 +97,7 @@ async function read() {
       (b) => b.requestId && !expired(b.deadline),
     );
     if (options.value.length === 1) choice.value = options.value[0];
-    loading.value = options.value.length ? 'ready' : 'empty';
+    loading.value = options.value.length > 0 ? 'ready' : 'empty';
   } catch (error) {
     message.value = personnelMessage(error);
     loading.value = 'failed';
@@ -124,7 +124,9 @@ async function run(action: () => Promise<void>) {
 // 预发登记只能由实际模板生成。
 async function template() {
   const scope = choice.value;
-  if (!scope || !(await form.validate()).valid) return;
+  if (!scope) return;
+  const { valid } = await form.validate();
+  if (!valid) return;
   const { objectId, templateKey } = scope;
   const { count } = await form.getValues();
   const reply = await requestTemplate({ objectId, templateKey, count });
@@ -219,24 +221,21 @@ onMounted(() => {
             class="mb-3 rounded-md border p-3"
           >
             {{ t('file') }} · {{ t('expires', { date: batch.deadline ?? '' }) }}
-            <a-button type="link" @click="run(() => resume(batch))">{{
-              t('resume')
-            }}</a-button>
+            <a-button type="link" @click="run(() => resume(batch))">
+              {{ t('resume') }}
+            </a-button>
           </div>
           <h3>{{ t('intro') }}</h3>
           <p>{{ t('required') }}</p>
           <p>{{ t('login') }}</p>
           <Form />
           <a-space>
-            <a-button
-              type="primary"
-              :disabled="!choice"
-              @click="run(template)"
-              >{{ t('template') }}</a-button
-            >
-            <a-button :disabled="!choice" @click="changeFile">{{
-              t('other')
-            }}</a-button>
+            <a-button type="primary" :disabled="!choice" @click="run(template)">
+              {{ t('template') }}
+            </a-button>
+            <a-button :disabled="!choice" @click="changeFile">
+              {{ t('other') }}
+            </a-button>
           </a-space>
           <p class="text-muted-foreground mt-5">{{ t('notice') }}</p>
         </div>
@@ -253,20 +252,20 @@ onMounted(() => {
           </p>
           <template v-if="step === 1">
             <SheetUpload @file="(value) => run(() => upload(value))" />
-            <a-button v-if="file" @click="run(() => upload(file!))">{{
-              t('retry')
-            }}</a-button>
-            <a-button type="link" @click="step = 0">{{
-              t('template')
-            }}</a-button>
+            <a-button v-if="file" @click="run(() => upload(file!))">
+              {{ t('retry') }}
+            </a-button>
+            <a-button type="link" @click="step = 0">
+              {{ t('template') }}
+            </a-button>
           </template>
-          <template v-else-if="state?.unknown"
-            ><p>{{ t('pending') }}</p></template
-          >
+          <template v-else-if="state?.unknown">
+            <p>{{ t('pending') }}</p>
+          </template>
           <template v-else>
-            <a-button type="link" @click="changeFile">{{
-              t('again')
-            }}</a-button>
+            <a-button type="link" @click="changeFile">
+              {{ t('again') }}
+            </a-button>
             <p v-if="expired(state?.deadline)" role="alert">
               {{ t('expired') }}
             </p>
@@ -288,20 +287,21 @@ onMounted(() => {
       </section>
     </PersonnelState>
     <template #footer>
-      <a-button :disabled="busy" @click="drawer.close()">{{
-        t('cancel')
-      }}</a-button>
+      <a-button :disabled="busy" @click="drawer.close()">
+        {{ t('cancel') }}
+      </a-button>
       <a-button
         v-if="state?.unknown"
         type="primary"
         :loading="busy"
         @click="submit"
-        >{{ t('query') }}</a-button
       >
+        {{ t('query') }}
+      </a-button>
       <a-button
         v-else-if="
           step === 2 &&
-          groups.ready.length &&
+          groups.ready.length > 0 &&
           !conflict &&
           !expired(state?.deadline) &&
           result?.snapshot
@@ -314,7 +314,7 @@ onMounted(() => {
         "
       >
         {{
-          groups.problems.length
+          groups.problems.length > 0
             ? t('first', { n: groups.ready.length })
             : t('confirm')
         }}
@@ -325,7 +325,7 @@ onMounted(() => {
       :confirm-text="t('accept')"
     >
       <p>{{ t('explain', { n: groups.ready.length }) }}</p>
-      <p v-if="groups.problems.length">
+      <p v-if="groups.problems.length > 0">
         {{ t('skip', { n: groups.problems.length }) }}
       </p>
       <p v-if="state?.deadline">{{ t('expires', { date: state.deadline }) }}</p>
@@ -335,12 +335,12 @@ onMounted(() => {
       <p v-if="groups.ready.some((line) => line.shortage)">
         {{ t('shortage') }}
       </p>
-      <a-space
-        ><a-button @click="finish(false)">{{ t('close') }}</a-button
-        ><a-button type="primary" @click="finish(true)">{{
-          t('waiting')
-        }}</a-button></a-space
-      >
+      <a-space>
+        <a-button @click="finish(false)">{{ t('close') }}</a-button>
+        <a-button type="primary" @click="finish(true)">
+          {{ t('waiting') }}
+        </a-button>
+      </a-space>
     </Success>
   </Drawer>
 </template>

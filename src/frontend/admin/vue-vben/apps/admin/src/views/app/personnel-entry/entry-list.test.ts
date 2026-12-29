@@ -131,6 +131,7 @@ it('从花名册重新入职进来自动打开所选员工的发起抽屉', asyn
     snapshot: query.snapshot,
     items: [{ key, employmentNo: '0007' }],
   });
+  // 授权到达后应自动带入原工作，不能先显示空白抽屉。
   const page = mount();
   expect(page.host.querySelector('.finish')).toBeNull();
   await page.load(1);

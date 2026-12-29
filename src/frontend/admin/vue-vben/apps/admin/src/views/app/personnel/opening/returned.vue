@@ -18,8 +18,8 @@ import { t } from '#/views/app/personnel-entry/intake/labels';
 import { personnelGrid, PersonnelState } from '../shared';
 import { returnedQuery, returnedRows } from './opening';
 
-const props = defineProps<{ objectId: string; batchKey?: string }>();
-defineEmits<{ open: [key: string]; back: []; correct: [] }>();
+const props = defineProps<{ batchKey?: string; objectId: string }>();
+defineEmits<{ back: []; correct: []; open: [key: string] }>();
 const { roster } = usePersonnel();
 const failure = ref(''); // 仅显示安全消息
 const version = shallowRef<string>(); // 每个列表或详情单独持有版本
@@ -71,31 +71,32 @@ async function load(query: PaginationQuery) {
   <div class="h-[430px]">
     <Grid :table-title="t('returnedList')">
       <template #toolbar-tools>
-        <a-button @click="$emit('back')">{{
-          t(batchKey ? 'returnTable' : 'goBack')
-        }}</a-button>
-        <a-button v-if="batchKey" type="primary" @click="$emit('correct')">{{
-          t('resubmit')
-        }}</a-button>
+        <a-button @click="$emit('back')">
+          {{ t(batchKey ? 'returnTable' : 'goBack') }}
+        </a-button>
+        <a-button v-if="batchKey" type="primary" @click="$emit('correct')">
+          {{ t('resubmit') }}
+        </a-button>
       </template>
-      <template #actions="{ row }"
-        ><a-button
+      <template #actions="{ row }">
+        <a-button
           v-if="row.batchKey"
           type="link"
           @click="$emit('open', row.batchKey)"
-          >{{ t('view') }}</a-button
-        ></template
-      >
-      <template #company="{ row }"
-        ><div v-for="(item, i) in returnedRows(row)" :key="i">
+        >
+          {{ t('view') }}
+        </a-button>
+      </template>
+      <template #company="{ row }">
+        <div v-for="(item, i) in returnedRows(row)" :key="i">
           {{ item.companyName }}
-        </div></template
-      >
-      <template #number="{ row }"
-        ><div v-for="(item, i) in returnedRows(row)" :key="i">
+        </div>
+      </template>
+      <template #number="{ row }">
+        <div v-for="(item, i) in returnedRows(row)" :key="i">
           {{ item.staffNo }}
-        </div></template
-      >
+        </div>
+      </template>
       <template #empty>
         <PersonnelState
           :state="failure ? 'failed' : 'empty'"

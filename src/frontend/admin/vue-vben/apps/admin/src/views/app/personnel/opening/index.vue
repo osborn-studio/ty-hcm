@@ -69,7 +69,7 @@ async function read() {
     const data = await intakeOptions(entry, 'HISTORY');
     options.value = data.options;
     if (options.value.length === 1) choice.value = options.value[0];
-    status.value = options.value.length ? 'ready' : 'empty';
+    status.value = options.value.length > 0 ? 'ready' : 'empty';
   } catch (error) {
     status.value = 'failed';
     errorText.value = personnelMessage(error);
@@ -85,12 +85,9 @@ async function run(action: () => Promise<void>) {
     await action();
   } catch (error) {
     const code = personnelFailure(error);
-    errorText.value =
-      code === 400
-        ? t('bad')
-        : code === 409
-          ? t('conflict')
-          : personnelMessage(error);
+    if (code === 400) errorText.value = t('bad');
+    else if (code === 409) errorText.value = t('conflict');
+    else errorText.value = personnelMessage(error);
     if (errorText.value) notification.error({ message: errorText.value });
   } finally {
     busy.value = false;
@@ -159,15 +156,12 @@ onMounted(() => {
           <h3>{{ t('openIntro') }}</h3>
           <p>{{ t('openText') }}</p>
           <a-space class="my-3">
-            <a-button :disabled="!choice" @click="run(template)">{{
-              t('template')
-            }}</a-button>
-            <a-button
-              type="link"
-              :disabled="!choice"
-              @click="returned = true"
-              >{{ t('returnedList') }}</a-button
-            >
+            <a-button :disabled="!choice" @click="run(template)">
+              {{ t('template') }}
+            </a-button>
+            <a-button type="link" :disabled="!choice" @click="returned = true">
+              {{ t('returnedList') }}
+            </a-button>
           </a-space>
           <SheetUpload
             v-if="choice"
@@ -175,9 +169,9 @@ onMounted(() => {
           />
           <p class="mt-4">{{ t('openShared') }}</p>
           <p>{{ t('openFill') }}</p>
-          <a-button v-if="task" @click="run(() => task!.preview())">{{
-            t('read')
-          }}</a-button>
+          <a-button v-if="task" @click="run(() => task!.preview())">
+            {{ t('read') }}
+          </a-button>
         </template>
         <template v-else>
           <h3>{{ t('check') }}</h3>
@@ -212,9 +206,9 @@ onMounted(() => {
           >
             {{ t('sentCount', { n: state.sent }) }}
           </div>
-          <a-button v-if="!state?.unknown" @click="reset">{{
-            t(remaining || result.invalid ? 'again' : 'openAgain')
-          }}</a-button>
+          <a-button v-if="!state?.unknown" @click="reset">
+            {{ t(remaining || result.invalid ? 'again' : 'openAgain') }}
+          </a-button>
           <p v-if="state?.unknown" role="alert">{{ t('pending') }}</p>
         </template>
         <p class="text-muted-foreground mt-4">{{ t('openReview') }}</p>
@@ -224,16 +218,17 @@ onMounted(() => {
       </div>
     </PersonnelState>
     <template #footer>
-      <a-button :disabled="busy" @click="drawer.close()">{{
-        t(state?.sent ? 'close' : 'cancel')
-      }}</a-button>
+      <a-button :disabled="busy" @click="drawer.close()">
+        {{ t(state?.sent ? 'close' : 'cancel') }}
+      </a-button>
       <a-button
         v-if="state?.conflict"
         type="primary"
         :loading="busy"
         @click="run(() => task!.preview())"
-        >{{ t('read') }}</a-button
       >
+        {{ t('read') }}
+      </a-button>
       <a-button
         v-else-if="remaining"
         type="primary"

@@ -91,24 +91,41 @@ async function start(row?: Old) {
   emit('lock', true);
 }
 
-// 表单校验后锁定姓名、经历和工号。
-async function attach() {
-  if (!issue.value || !(await fields.value?.validate())?.valid) return;
-  const { store, formerName, number, note, from, lastDay } = data.value;
-  const period = formerPeriod(from!, lastDay!, issue.value.terms?.start ?? '');
-  if (!period) {
-    message.value = t('oldDates');
-    return;
-  }
-  message.value = '';
-  send.value = proofTransfer(entry, issue.value, {
+// 只取本次表单的原任职字段，起止日期与新安排核对。
+function previousJob(start = '') {
+  const {
+    store,
+    formerName,
+    number,
+    note,
+    from = '',
+    lastDay = '',
+  } = data.value;
+  const period = formerPeriod(from, lastDay, start);
+  if (!period) return;
+  return {
     ...period,
     store,
     formerName,
     number,
     note,
     previousId: previous.value,
-  });
+  };
+}
+
+// 表单校验后锁定姓名、经历和工号。
+async function attach() {
+  if (!issue.value) return;
+  const result = await fields.value?.validate();
+  // 异步校验期间可能已撤销当前办理。
+  if (!result?.valid || !issue.value) return;
+  const job = previousJob(issue.value.terms?.start);
+  if (!job) {
+    message.value = t('oldDates');
+    return;
+  }
+  message.value = '';
+  send.value = proofTransfer(entry, issue.value, job);
 }
 
 // 无敏感资料的安全提示。
@@ -202,17 +219,17 @@ async function complete(row: Old) {
       />
       <a-space>
         <a-button @click="reset">{{ t('cancel') }}</a-button>
-        <a-button v-if="!send" type="primary" @click="attach">{{
-          t('attach')
-        }}</a-button>
+        <a-button v-if="!send" type="primary" @click="attach">
+          {{ t('attach') }}
+        </a-button>
       </a-space>
     </template>
     <template v-else>
       <a-space>
         <a-button @click="start()">{{ t('prepareProof') }}</a-button>
-        <a-button :loading="busy" @click="progress(1)">{{
-          t('progress')
-        }}</a-button>
+        <a-button :loading="busy" @click="progress(1)">
+          {{ t('progress') }}
+        </a-button>
       </a-space>
       <p v-if="rows?.length === 0">{{ t('listEmpty') }}</p>
       <div
@@ -220,8 +237,8 @@ async function complete(row: Old) {
         :key="item.revisionId"
         class="flex items-center gap-4 border-b py-3"
       >
-        <strong>{{ item.name }}</strong
-        >{{ item.formerName }} {{ item.number }}
+        <strong>{{ item.name }}</strong>
+        <span>{{ item.formerName }} {{ item.number }}</span>
         <a-tag v-if="item.state === 'PENDING'">{{ t('pendingOld') }}</a-tag>
         <template v-if="item.state === 'PASS'">
           <a-tag color="green">{{ t('passed') }}</a-tag>
@@ -231,18 +248,18 @@ async function complete(row: Old) {
         </template>
         <template v-if="item.state === 'RETURNED'">
           <a-tag color="orange">{{ t('returned') }}</a-tag>
-          <a-button :disabled="busy" @click="retrieve(item)">{{
-            t('supplement')
-          }}</a-button>
+          <a-button :disabled="busy" @click="retrieve(item)">
+            {{ t('supplement') }}
+          </a-button>
         </template>
       </div>
       <a-space v-if="total > 20">
-        <a-button :disabled="page === 1" @click="progress(page - 1)">{{
-          t('prev')
-        }}</a-button>
-        <a-button :disabled="page * 20 >= total" @click="progress(page + 1)">{{
-          t('next')
-        }}</a-button>
+        <a-button :disabled="page === 1" @click="progress(page - 1)">
+          {{ t('prev') }}
+        </a-button>
+        <a-button :disabled="page * 20 >= total" @click="progress(page + 1)">
+          {{ t('next') }}
+        </a-button>
       </a-space>
     </template>
   </a-card>

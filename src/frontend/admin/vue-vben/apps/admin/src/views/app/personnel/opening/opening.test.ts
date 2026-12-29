@@ -32,7 +32,7 @@ it('多公司共同资料不一致，整个人都不能送核，其余人按首�
   await Promise.all([group.submit(), group.submit()]);
   expect(api.SubmitOpening).toHaveBeenCalledTimes(1);
   expect(api.SubmitOpening).toHaveBeenCalledWith({
-    ...api.PreviewOpening.mock.calls[0]![0],
+    ...api.PreviewOpening.mock.calls[0]?.[0],
     snapshot: '原快照',
     firstRow: 4,
   });
@@ -69,7 +69,7 @@ it('已有工资和卡号不可覆盖，补缺只原样回传预检正文、版�
   const batch = openingBatch(api, scope, content);
   await batch.preview();
   await batch.submit();
-  expect(api.SubmitOpening.mock.calls[0]![0]).toEqual({
+  expect(api.SubmitOpening.mock.calls[0]?.[0]).toEqual({
     ...scope,
     content,
     requestId: expect.any(String),
@@ -92,6 +92,13 @@ it('快照或人组首行不全时不提交', async () => {
     expect(api.SubmitOpening).not.toHaveBeenCalled();
   }
 });
+
+// 固定的合成回执。
+const receipt = {
+  state: 'PENDING',
+  groupId: '9007199254740993',
+  snapshot: '整组版本',
+};
 
 // 已入队人员不得重复提交。未知回执只能用原请求号、原行查证。
 const threePeople = {
@@ -136,8 +143,9 @@ it('经办退回页独立翻页版本，跨公司工号前零不丢，重交换�
   const api = endpoint(checked);
   await openingBatch(api, scope, content).preview();
   await openingBatch(api, scope, content).preview();
-  expect(api.PreviewOpening.mock.calls[0]![0].requestId).not.toBe(
-    api.PreviewOpening.mock.calls[1]![0].requestId,
+  expect(api.PreviewOpening).toHaveBeenCalledTimes(2);
+  expect(api.PreviewOpening.mock.calls[0]?.[0].requestId).not.toBe(
+    api.PreviewOpening.mock.calls[1]?.[0].requestId,
   );
 });
 // 验证两家公司整组退回时的信息边界。
@@ -155,12 +163,7 @@ function checkReturned() {
   ]);
 }
 
-// 固定的合成回执。
-const receipt = {
-  state: 'PENDING',
-  groupId: '9007199254740993',
-  snapshot: '整组版本',
-};
+// 模拟受理和预检回包。
 function endpoint(reply: object) {
   return {
     PreviewOpening: vi.fn().mockResolvedValue(reply),
@@ -184,6 +187,6 @@ it('异步预检后可送人数更新，409 必须重新展示版本后才可继
   api.PreviewOpening.mockResolvedValue({ ...checked, snapshot: '重读版' });
   await batch.preview();
   await batch.submit();
-  expect(api.SubmitOpening.mock.calls[1]![0].snapshot).toBe('重读版');
+  expect(api.SubmitOpening.mock.calls[1]?.[0].snapshot).toBe('重读版');
   expect(available.value).toBe(0);
 });

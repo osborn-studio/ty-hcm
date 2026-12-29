@@ -5,10 +5,10 @@ const signature = [80, 75, 3, 4]; // XLSX 文件头
 // 客户端只查容器，模板、工作表和总行数由后端验证。
 async function checked(file: File) {
   if (file.size > 20 * 1024 * 1024)
-    throw Object.assign(new Error(), { code: 413 });
+    throw Object.assign(new Error('PER_FILE_SIZE'), { code: 413 });
   const data = new Uint8Array(await file.arrayBuffer());
   if (!/\.xlsx$/i.test(file.name) || !signature.every((b, i) => data[i] === b))
-    throw Object.assign(new Error(), { code: 400 });
+    throw Object.assign(new Error('PER_WORKBOOK'), { code: 400 });
   return data;
 }
 
@@ -74,17 +74,17 @@ function chunks(bytes: Uint8Array) {
 // 仅下载后端返回的模板或专用脱敏问题清单。
 export function downloadReport(reply: { content?: string }, title: string) {
   const { content } = reply;
-  if (!content) throw Object.assign(new Error(), { code: 400 });
-  const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0)!);
+  if (!content) throw Object.assign(new Error('PER_WORKBOOK'), { code: 400 });
+  const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0) ?? 0);
   if (!signature.every((b, i) => bytes[i] === b))
-    throw Object.assign(new Error(), { code: 400 });
+    throw Object.assign(new Error('PER_WORKBOOK'), { code: 400 });
   const anchor = document.createElement('a');
   anchor.href = URL.createObjectURL(
     new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
   );
-  anchor.download = title + '.xlsx';
+  anchor.download = `${title}.xlsx`;
   try {
     anchor.click();
   } finally {

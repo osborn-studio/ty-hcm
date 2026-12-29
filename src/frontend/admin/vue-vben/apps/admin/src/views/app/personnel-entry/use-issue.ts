@@ -306,23 +306,6 @@ class Editor {
     return this.rehireAccount(result);
   }
 
-  // 对照原账号办理方式。
-  rehireAccount(result: { state?: string; binding?: string }) {
-    // 返聘只接受本人原工作核实后的账号处置，不创建多余登记号。
-    const action = accountAction(result);
-    this.login = action ?? 'taken';
-    this.notice = action ? undefined : { message: t('recheck') };
-    return !!action;
-  }
-
-  // 保持发起、草稿和正式发单使用相同的工作定位。
-  get binding() {
-    return sourceBinding(
-      this.input.former?.employmentNo,
-      this.baseline.draft?.content,
-    );
-  }
-
   // 正式发起和修改均按审批前条件核验。
   async prepare() {
     const group = this.groups.find(
@@ -364,6 +347,15 @@ class Editor {
     } catch (error) {
       this.notice = { message: personnelMessage(error), refresh: true };
     }
+  }
+
+  // 对照原账号办理方式。
+  rehireAccount(result: { binding?: string; state?: string }) {
+    // 返聘只接受本人原工作核实后的账号处置，不创建多余登记号。
+    const action = accountAction(result);
+    this.login = action ?? 'taken';
+    this.notice = action ? undefined : { message: t('recheck') };
+    return !!action;
   }
 
   // 变更本人信息或重新读取冲突稿后取消上次选择。
@@ -481,6 +473,14 @@ class Editor {
     return stores
       ? scopeFields(stores, this.values)
       : (this.input.directory.allowed ?? []);
+  }
+
+  // 保持发起、草稿和正式发单使用相同的工作定位。
+  get binding() {
+    return sourceBinding(
+      this.input.former?.employmentNo,
+      this.baseline.draft?.content,
+    );
   }
 
   get dirty() {

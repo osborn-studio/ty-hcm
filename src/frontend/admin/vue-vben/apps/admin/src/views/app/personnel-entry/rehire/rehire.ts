@@ -14,7 +14,7 @@ export type Old = Partial<PersonnelResult<Entry['PrepareOldStaff']>> &
   Pick<Preparation, 'issue'>;
 export type Source = Pick<
   Preparation,
-  'formerName' | 'from' | 'number' | 'store' | 'until' | 'previousId' | 'note'
+  'formerName' | 'from' | 'note' | 'number' | 'previousId' | 'store' | 'until'
 >;
 type Issue = NonNullable<Preparation['issue']>;
 type ProofApi = Pick<Entry, 'PrepareOldStaff' | 'UploadOldStaff'>;
@@ -92,7 +92,7 @@ export function proofTransfer(api: ProofApi, issue: Issue, source: Source) {
     }
     const { revisionId, version: expectedVersion } = prior;
     if (!revisionId || !expectedVersion)
-      throw Object.assign(new Error(), { code: 409 });
+      throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
     const data = phase === 'PART' ? { ordinal, partDigest, content } : {};
     return api.UploadOldStaff({ revisionId, expectedVersion, phase, ...data });
   };

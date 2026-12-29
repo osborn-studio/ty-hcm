@@ -11,7 +11,7 @@ const row = { row: 3, key: '合成', state: 'ELIGIBLE' };
 it('分块传输中断续传使用原请求、摘要、序号和首次截止时间', async () => {
   const api = endpoint();
   const batch = createBatch(api, scope);
-  api.PartIntake.mockRejectedValueOnce(new Error());
+  api.PartIntake.mockRejectedValueOnce(new Error('网络中断'));
   const file = sheet();
   await expect(batch.upload(file)).rejects.toThrow();
   await batch.upload(file);
@@ -19,7 +19,7 @@ it('分块传输中断续传使用原请求、摘要、序号和首次截止时�
   const parts = api.PartIntake.mock.calls.map(([part]) => part);
   expect(parts[0]).toEqual(parts[1]);
   expect(parts.map((p) => p.ordinal)).toEqual([1, 1, 2]);
-  expect(parts[2].requestId).toBe(api.BeginIntake.mock.calls[0]![0].requestId);
+  expect(parts[2].requestId).toBe(api.BeginIntake.mock.calls[0]?.[0].requestId);
   expect(batch.state.deadline).toBe('2099-01-02T01:23:00Z');
   expect(JSON.stringify(api.BeginIntake.mock.calls)).not.toContain(
     '合成原文件',
@@ -32,9 +32,9 @@ it('同名核实重新预检，确认断网后只查原批次', async () => {
   const batch = createBatch(api, scope);
   await batch.upload(sheet());
   await batch.verify('0009');
-  api.ConfirmIntake.mockRejectedValueOnce(new Error());
+  api.ConfirmIntake.mockRejectedValueOnce(new Error('网络中断'));
   await expect(batch.submit()).rejects.toThrow();
-  expect(api.ConfirmIntake.mock.calls[0]![0]).toMatchObject({
+  expect(api.ConfirmIntake.mock.calls[0]?.[0]).toMatchObject({
     verifiedNewRegistrations: ['0009'],
     keys: ['合成'],
   });
@@ -46,6 +46,19 @@ it('同名核实重新预检，确认断网后只查原批次', async () => {
   await batch.submit();
   expect(api.ConfirmIntake).toHaveBeenCalledTimes(1);
   expect(batch.state.unknown).toBe(false);
+});
+
+// 重复核实不重排此前已通过的登记。
+it('多人核实沿用首次确认的顺序并去重', async () => {
+  const api = endpoint();
+  const batch = createBatch(api, scope);
+  await batch.upload(sheet());
+  await batch.verify('0009');
+  await batch.verify('0002');
+  await batch.verify('0002');
+  expect(api.PreviewIntake).toHaveBeenLastCalledWith(
+    expect.objectContaining({ verifiedNewRegistrations: ['0009', '0002'] }),
+  );
 });
 
 // 恢复批次不能跨模板借用门店。
@@ -70,16 +83,16 @@ it('拒绝伪装和过大文件，整本编码无截断', async () => {
   await expect(workbook(new File(['坏表'], '表.xlsx'))).rejects.toMatchObject({
     code: 400,
   });
-  await expect(workbook({ size: 20971521 } as File)).rejects.toMatchObject({
+  await expect(workbook({ size: 20_971_521 } as File)).rejects.toMatchObject({
     code: 413,
   });
-  expect(atob(await workbook(sheet()))).toHaveLength(40964);
+  expect(atob(await workbook(sheet()))).toHaveLength(40_964);
 });
 
 // 固定头与跨块末尾。
 function sheet() {
   return new File(
-    [new Uint8Array([80, 75, 3, 4]), new Uint8Array(40960)],
+    [new Uint8Array([80, 75, 3, 4]), new Uint8Array(40_960)],
     '合成原文件.xlsx',
   );
 }
