@@ -79,6 +79,8 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 	if svc.Directory() != nil && svc.BooksEnabled() {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
 		admin.RegisterPersonnelMoveHTTPServer(s, svc)
+		// 变动对照仅在人员服务已启用时注册。
+		admin.RegisterPersonnelPageCompareHTTPServer(s, svc)
 		admin.RegisterPersonnelRelationHTTPServer(s, svc)
 		admin.RegisterPersonnelAssignmentHTTPServer(s, svc)
 		admin.RegisterPersonnelExitHTTPServer(s, svc)

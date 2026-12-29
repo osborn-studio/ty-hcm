@@ -1,6 +1,6 @@
 # 员工与任职 · HTTP 接口与字段
 
-[134 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
+[135 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
 
 适用后端 `49391ec2`，同版 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地读取。独立选账服务只使用合成资料，真实写入关闭。下列分场景说明保留[第 4～6 批联合验收](../../../plans/756044/handover/0075-0077-acceptance.md)的 77 个人员操作和查用户、登录、组织发布 3 个平台操作。逐口表只统计人员操作。
 
@@ -191,7 +191,7 @@
 
 <a id="http-0070"></a>
 
-## 134 个操作与实测请求
+## 135 个操作与实测请求
 
 [本人入口与账号](#ops-1) · [发单、归属与原号](#ops-2) · [核验与代录](#ops-3) · [到岗与改期](#ops-4) · [逐日交接](#ops-5) · [共用资料和换卡](#ops-6) · [档案合拆](#ops-7) · [异动与离职](#ops-8) · [审批与待办](#ops-9) · [名册、工作和文件](#ops-10) · [办理人与字段矩阵](#ops-11) · [新员工导入与名单启用](#ops-12) · [存量批次、草稿与回查](#ops-13) · [切换后停用的 17 个操作](#ops-14)
 
@@ -360,6 +360,7 @@ TestPER0063FormalDesk、TestPER0054Replay。
 | --- | --- | --- | --- | --- | --- |
 | `PersonnelApprovalDesk` | `/admin/v1/enterprise-personnel/approvals/desk` POST | [DeskQuery](#msg-deskquery) → [WorkDesk](#msg-workdesk) | 本人可见的待办、发起或已办 | `{}` | 200 空集合 |
 | `PersonnelRules` | `/admin/v1/enterprise-personnel/approvals/rules` POST | [Empty](#msg-empty) → [WorkRules](#msg-workrules) | 规则管理权限 | `{}` | 403 `PER_FORBIDDEN` |
+| `ReadPersonnelPageCompare` | `/admin/v1/enterprise-personnel/approvals/compare` POST | [PersonnelCompareQuery](#msg-personnelcomparequery) → [PersonnelCompareReply](#msg-personnelcomparereply) | 本单当前待办人，按接收或终审步骤重验 | `{"caseId":"1","revisionNo":"1","expectedVersion":"2"}` | 200，非当前待办人 403 `PER_FORBIDDEN` |
 | `PreviewPersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/preview` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 该单当前步骤及动作，按版本预览 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1"}` | 404 `PER_NOT_FOUND` |
 | `ChangePersonnelApproval` | `/admin/v1/enterprise-personnel/approvals/change` POST | [PersonnelApprovalAction](#msg-personnelapprovalaction) → [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 同一动作复核版本和证明，执行另验权 | `{"action":"APPROVE","caseId":"999999","revisionNo":"1","expectedVersion":"1","requestId":"r","proof":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}` | 404 `PER_NOT_FOUND` |
 
@@ -699,6 +700,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | <a id="msg-personnelmatchrequest"></a>`PersonnelMatchRequest` | `sourceKey`、`sourceVersion`、`objectId`、`traceId` |
 | <a id="msg-personnelmaterial"></a>`PersonnelMaterial` | `fileId`、`fileVersion`、`digest`、`extension` |
 | <a id="msg-personnelmaterialbody"></a>`PersonnelMaterialBody` | `content bytes`、`mediaType`、`extension` |
+| <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | 当前待办的 `caseId`、`revisionNo`、`expectedVersion` 均为正十进制文字，非法输入 400，找不到 404，版本失效 409 时刷新待办 |
+| <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | 接收店只得 `name`、`staffNo`、`date`（YYYY-MM-DD）、`position`（岗位名称），不含审批意见和其他资料 |
 | <a id="msg-personnelmovepayquery"></a>`PersonnelMovePayQuery` | `requestId`、`caseId` |
 | <a id="msg-personnelmovepayreply"></a>`PersonnelMovePayReply` | `before`、`after`、`unit`、`currency`、`payGroup`、`afterUnit`、`afterCurrency`、`afterPayGroup` |
 | <a id="msg-personnelmoverequest"></a>`PersonnelMoveRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`kind`、`reason`、`amount`、`targetKey`、`targetVersion`、`payPolicyKey`、`target PersonnelMoveTarget` |
@@ -838,3 +841,14 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 `POST /admin/v1/enterprise-personnel-verify/read` 使用原 caseId 和 purpose。VERIFY、PROXY、APPROVAL 按本次职责和字段授权回读 arrangement、names、records、progress、waiting、handler。arrangement 中 company、store、department、position、worksite、supervisor、relation、payGroup 保留业务编码，组织号用十进制文本，date 和 probationEnd 用 YYYY-MM-DD，salary 为十进制金额文本，unit、currency 为单位和币种。审批页 bankVerification 只显示“已核验”，不提供卡号、卡照片或识别内容，登记表和其他材料仅保留通过状态。records 可另含 handler，不传审计原文。未授权目的仍返回 403。
 
 经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。
+
+### 审批页变动对照
+
+在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
+
+- `kind` 为冻结申请类型，`before` 和 `after` 显示变动前后安排，名称缺失显示“名称未设置”。`reason` 为获权申请原因，`records` 按办理顺序给出动作、时间和办理人，关联申请只归集本单对应的事件。
+- `posts` 按岗给出期间 `first/last`、原止日 `originalLast` 与拟止日 `proposedLast`。末日含当天，无限期省略。编制 `change` 为 ADD 新占、KEEP 沿用、RELEASE 释放或 NONE 不占。容量、实占、预留、可用数分别为 `capacity/used/held/available`，`shortage` 为整段缺额。已预占的本单不重复扣减，同岗换组只列 KEEP。没有核准容量的历史岗退占只列影响，未完成补核的更正显示 RECHECK。
+- `lockCheck` 为锁期结果，`numberCheck` 为调入号额结论。获准的 `payComparison` 提示另走 `ReadPersonnelMovePay`，原金额与新金额均按该口十进制文本和相应单位显示。此处不提供金额、照片地址或卡号。
+- 离职按 `before.lastDay` 与 `after.lastDay` 对照。首次离职只有拟截止，取消和撤销不提供拟截止。关联申请以 `originalCaseId` 指向原单，`restore` 表示更正拟恢复在职。`handovers` 按原顺序返回类别、状态、负责人和获准的自填事项及说明，`explanation` 单独按离职说明授权。`checks.recheck` 提示须经办补核，`cardCheck` 仅在本次核验有效且有权时给出“已核验”。离职改期按原、拟两个截止日取受影响的兼职和支援，各岗截止均不晚于其自然止日。
+- 入职改期的 `kind` 为 ENTRY_DATE，`before.date` 为当前指令的入职日，`after.date` 为拟入职日，`posts` 只列新增或退回的期间。入职审批核验的 `kind` 为 ENTRY，`cardCheck` 仅在本代核验有效时返回“已核验”，`checks.registration` 和 `checks.materials` 只给核验结果。查阅身份证明仍走原审批核验接口。
+- 合并的 `pair` 沿用双档清单，给出双方工作、保留工号和归属变化，`selected` 为 FROM、TO 或 RECORD_ONLY，`checks` 按方向显示已核验项。核对凭据仍由原双档核对接口签发。
