@@ -3,9 +3,14 @@ import { createApp, nextTick } from 'vue';
 
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { rememberDaily } from '#/views/app/personnel/roster-context';
+
 import EntryList from './index.vue';
 
 const port = vi.hoisted(() => ({
+  route: { name: 'PersonnelEntry', query: {} },
+  detail: vi.fn(),
+  daily: vi.fn(),
   query: vi.fn(),
   scopes: vi.fn(),
   caps: vi.fn(),
@@ -16,13 +21,19 @@ const port = vi.hoisted(() => ({
   remove: vi.fn(),
   notice: vi.fn(),
 }));
+// 每次挂载前设置入口，普通列表和名册转入使用同一套路由。
+vi.mock('vue-router', () => ({
+  useRoute: () => port.route,
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 vi.mock('ant-design-vue', () => ({ notification: { info: port.notice } }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('./entry-action.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./entry-detail.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./issue-drawer.vue', () => ({
   default: {
-    template: `<button class="finish" @click="$emit('done','002')" />`,
+    props: ['former'],
+    template: `<button class="finish" @click="$emit('done','002')">{{ former?.employmentNo }}</button>`,
   },
 }));
 vi.mock('./proxy/index.vue', () => ({
@@ -46,11 +57,16 @@ vi.mock('#/adapter/vxe-table', () => ({
   },
 }));
 vi.mock('#/api', () => ({
+  onPersonnelClear: vi.fn(),
   usePersonnel: (clear: () => void) => {
     port.clear(clear);
     return {
       entry: { ListPersonnelEntries: port.query, ListEntryPosts: port.scopes },
-      roster: { PersonnelCapabilities: port.caps },
+      roster: {
+        PersonnelCapabilities: port.caps,
+        DetailDaily: port.detail,
+        ListDaily: port.daily,
+      },
     };
   },
   personnelFailure: (error: { code: number }) => error.code,
@@ -72,6 +88,7 @@ vi.mock('#/views/app/personnel/shared', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  port.route.query = {};
   port.caps.mockResolvedValue({ items: [{ action: 'entry' }] });
   port.scopes.mockResolvedValue({
     scopes: [
@@ -101,6 +118,28 @@ function mount() {
     load: (page: number) => load({ paging: { page, pageSize: 20 } }),
   };
 }
+
+// 使用真实花名册定位和返聘组件，只在网络及抽屉边界替换实现。
+it('从花名册重新入职进来自动打开所选员工的发起抽屉', async () => {
+  const key = '原行';
+  const query = { day: '2026-12-01', snapshot: '原快照' };
+  rememberDaily('rehire', query, key);
+  port.route.query = { kind: 'rehire', key };
+  port.query.mockResolvedValueOnce({ items: [] });
+  port.daily.mockResolvedValueOnce({ day: '2026-12-12' });
+  port.detail.mockResolvedValueOnce({
+    snapshot: query.snapshot,
+    items: [{ key, employmentNo: '0007' }],
+  });
+  const page = mount();
+  expect(page.host.querySelector('.finish')).toBeNull();
+  await page.load(1);
+  await vi.waitFor(() => {
+    expect(page.host.querySelector('.finish')?.textContent).toBe('0007');
+  });
+  expect(port.detail).toHaveBeenCalledWith({ ...query, key });
+  page.app.unmount();
+});
 
 // 范围切换阻止迟到响应重新展示操作。
 it('获权显示发起，清场后迟到的结果不重新显示', async () => {
