@@ -55,6 +55,9 @@ func validMove(in *api.PersonnelMoveRequest) bool {
 
 // validMoveTarget 新办不接受以旧来源代填整笔异动。
 func validMoveTarget(in *api.PersonnelMoveRequest) bool {
+	if in.Promotion && in.Kind != "TRANSFER" {
+		return false
+	}
 	if !validMoveAmount(in) || in.TargetKey != "" || in.TargetVersion != "" {
 		return false
 	}
@@ -115,7 +118,7 @@ func (t *approvalTicket) setMoveTarget(in *api.PersonnelMoveRequest) {
 	p.Target = &perstore.TransferTarget{Object: s.ObjectId, Occupancy: rand.Text(), SeatExempt: !s.GetOccupy()}
 	d := p.Target
 	d.Company, d.Store, d.Position, d.Relation, d.PayGroup, d.Segment = s.Company, t.entryStore(s.ObjectId), s.Position, s.Relation, s.PayGroup, rand.Text()
-	t.body.Selection = &moveSelection{Department: s.DepartmentId, Kind: s.TransferType, PayrollKey: in.PayPolicyKey}
+	t.body.Selection = &moveSelection{Promotion: in.Promotion, Department: s.DepartmentId, Kind: s.TransferType, PayrollKey: in.PayPolicyKey}
 	if in.PayPolicyKey != "" || in.Amount != nil {
 		t.body.Payroll = &movePayroll{Key: in.PayPolicyKey, NewAmount: in.Amount != nil}
 	}

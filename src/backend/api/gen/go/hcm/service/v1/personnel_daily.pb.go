@@ -652,6 +652,7 @@ type DailyPost struct {
 	Handler       string                 `protobuf:"bytes,6,opt,name=handler,proto3" json:"handler,omitempty"`
 	SegmentNo     *string                `protobuf:"bytes,7,opt,name=segment_no,json=segmentNo,proto3,oneof" json:"segment_no,omitempty"` // 当前可办任职段
 	Fte           *string                `protobuf:"bytes,8,opt,name=fte,proto3,oneof" json:"fte,omitempty"`                              // 该段核准的计量份额
+	MoveType      *string                `protobuf:"bytes,9,opt,name=move_type,json=moveType,proto3,oneof" json:"move_type,omitempty"`    // 历史任职变动名称
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -738,6 +739,13 @@ func (x *DailyPost) GetSegmentNo() string {
 func (x *DailyPost) GetFte() string {
 	if x != nil && x.Fte != nil {
 		return *x.Fte
+	}
+	return ""
+}
+
+func (x *DailyPost) GetMoveType() string {
+	if x != nil && x.MoveType != nil {
+		return *x.MoveType
 	}
 	return ""
 }
@@ -837,7 +845,7 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\aoptions\x18\x01 \x03(\v2).hcm.service.v1.DailyOptions.OptionsEntryR\aoptions\x1a:\n" +
 	"\fOptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xaa\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xda\x03\n" +
 	"\tDailyPost\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x19\n" +
@@ -847,7 +855,8 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\ahandler\x18\x06 \x01(\tR\ahandler\x12\"\n" +
 	"\n" +
 	"segment_no\x18\a \x01(\tH\x00R\tsegmentNo\x88\x01\x01\x12\x15\n" +
-	"\x03fte\x18\b \x01(\tH\x01R\x03fte\x88\x01\x01\x1a9\n" +
+	"\x03fte\x18\b \x01(\tH\x01R\x03fte\x88\x01\x01\x12 \n" +
+	"\tmove_type\x18\t \x01(\tH\x02R\bmoveType\x88\x01\x01\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
@@ -856,7 +865,9 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
 	"\v_segment_noB\x06\n" +
-	"\x04_fte2\x91\x02\n" +
+	"\x04_fteB\f\n" +
+	"\n" +
+	"_move_type2\x91\x02\n" +
 	"\x0ePersonnelDaily\x12Q\n" +
 	"\tListDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\x12S\n" +
 	"\vDetailDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\x12W\n" +

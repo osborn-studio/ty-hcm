@@ -4399,6 +4399,7 @@ export type hcmservicev1_DailyPost = {
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
+  moveType?: string;
   names: { [key: string]: string } | undefined;
   segmentNo?: string;
 };
@@ -5511,6 +5512,7 @@ export type hcmservicev1_PersonnelMoveRequest = {
   kind: string | undefined;
   objectId: string | undefined;
   payPolicyKey: string | undefined;
+  promotion: boolean | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   target: hcmservicev1_PersonnelMoveTarget | undefined;
@@ -5786,6 +5788,7 @@ export type hcmservicev1_PersonnelComparison = {
   handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;
   pair?: hcmservicev1_RecordPairInventory;
@@ -5909,6 +5912,7 @@ export type hcmservicev1_PageRevisionRequest = {
 
 // 公司、工作地、原任职和审批依据由服务端核实。
 export type hcmservicev1_PersonnelRelationRequest = {
+  amount?: string;
   effectiveOn: string | undefined;
   employmentNo: string | undefined;
   exemptReason: string | undefined;
@@ -5916,6 +5920,8 @@ export type hcmservicev1_PersonnelRelationRequest = {
   expectedVersion: string | undefined;
   objectId: string | undefined;
   occupy?: boolean;
+  payGroup: string | undefined;
+  payPolicyKey: string | undefined;
   reason: string | undefined;
   relation: string | undefined;
   requestId: string | undefined;

@@ -225,6 +225,7 @@ type PersonnelComparison struct {
 	Generation     int32                       `protobuf:"varint,19,opt,name=generation,proto3" json:"generation,omitempty"`                                                                  // 当前办理代次
 	Proof          *EntryOriginalRef           `protobuf:"bytes,20,opt,name=proof,proto3,oneof" json:"proof,omitempty"`                                                                       // 资料更正归单证明，取件与展示须另验
 	ChangedFields  []string                    `protobuf:"bytes,21,rep,name=changed_fields,json=changedFields,proto3" json:"changed_fields,omitempty"`                                        // 上次送审后获权字段的差异
+	MoveType       *string                     `protobuf:"bytes,22,opt,name=move_type,json=moveType,proto3,oneof" json:"move_type,omitempty"`                                                 // 异动显示名，含晋升换岗
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -404,6 +405,13 @@ func (x *PersonnelComparison) GetChangedFields() []string {
 		return x.ChangedFields
 	}
 	return nil
+}
+
+func (x *PersonnelComparison) GetMoveType() string {
+	if x != nil && x.MoveType != nil {
+		return *x.MoveType
+	}
+	return ""
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。
@@ -732,7 +740,7 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\v_comparisonB\b\n" +
 	"\x06_draftB\x06\n" +
 	"\x04_dayB\v\n" +
-	"\t_employee\"\xc1\n" +
+	"\t_employee\"\xf1\n" +
 	"\n" +
 	"\x13PersonnelComparison\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12G\n" +
@@ -761,7 +769,8 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"generation\x12;\n" +
 	"\x05proof\x18\x14 \x01(\v2 .hcm.service.v1.EntryOriginalRefH\n" +
 	"R\x05proof\x88\x01\x01\x12%\n" +
-	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x1a9\n" +
+	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x12 \n" +
+	"\tmove_type\x18\x16 \x01(\tH\vR\bmoveType\x88\x01\x01\x1a9\n" +
 	"\vBeforeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
@@ -783,7 +792,9 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
 	"\b_restoreB\v\n" +
 	"\t_selectedB\b\n" +
-	"\x06_proof\"\xe8\x04\n" +
+	"\x06_proofB\f\n" +
+	"\n" +
+	"_move_type\"\xe8\x04\n" +
 	"\x14PersonnelComparePost\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
 	"\x05store\x18\x02 \x01(\tH\x00R\x05store\x88\x01\x01\x12\x1f\n" +

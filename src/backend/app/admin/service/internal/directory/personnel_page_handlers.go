@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -63,11 +64,12 @@ func (d pageDetail) historyNames(ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := d.Tx.HcmRevision.Query().Where(rev.TenantID(d.job.TenantID), rev.IDIn(ids...)).Select(rev.FieldID, rev.FieldSubmitterBindingID).All(d.ctx)
+	rows, err := d.Tx.HcmRevision.Query().Where(rev.TenantID(d.job.TenantID), rev.IDIn(ids...)).Select(rev.FieldID, rev.FieldSubmitterBindingID, rev.FieldPayload).All(d.ctx)
 	if err != nil {
 		return err
 	}
 	owner, bindings := historyOwners(rows)
+	labels := historyMoves(rows)
 	names, err := pageHandlers(d.ctx, d.Tx, d.Actor.TenantID, bindings)
 	if err != nil {
 		return err
@@ -75,6 +77,7 @@ func (d pageDetail) historyNames(ids []int64) error {
 	// 用原段序列回填，不按提交人重新排序。
 	for i, id := range ids {
 		d.item.Events[i].Handler = handlerLabel(names, owner[id])
+		d.item.Events[i].MoveType = compareText(labels[id])
 	}
 	return nil
 }
@@ -90,4 +93,16 @@ func historyOwners(rows []*ent.HcmRevision) (map[int64]int64, []int64) {
 		}
 	}
 	return owner, bindings
+}
+
+// historyMoves 只用原任职已获权的修订，还原晋升等本次变动名称。
+func historyMoves(rows []*ent.HcmRevision) map[int64]string {
+	out := map[int64]string{}
+	for _, r := range rows {
+		var p entryPayload
+		if json.Unmarshal(r.Payload, &p) == nil {
+			out[r.ID] = p.moveLabel()
+		}
+	}
+	return out
 }

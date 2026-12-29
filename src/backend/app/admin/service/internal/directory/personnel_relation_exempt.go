@@ -19,7 +19,7 @@ type relationExemption struct {
 
 // validRelation 非劳务或明示全部占编不能带入免占资料。
 func validRelation(in *api.PersonnelRelationRequest) bool {
-	if in == nil || in.Occupy == nil || !per.IsKnownRelation(in.Relation) || !validIntent(in, in.EffectiveOn, "") {
+	if in == nil || !validRelationPay(in) || in.Occupy == nil || !per.IsKnownRelation(in.Relation) || !validIntent(in, in.EffectiveOn, "") {
 		return false
 	}
 	if in.GetOccupy() {
@@ -41,6 +41,11 @@ func validRelation(in *api.PersonnelRelationRequest) bool {
 
 // sealRelation 使用本人的受控原因，禁止外传明文或引用其他工作。
 func (t *approvalTicket) sealRelation(job *ent.HcmPerEmployment, q *api.PersonnelRelationRequest) error {
+	if q.Amount != nil {
+		if err := t.sealMoveSalary(job, q.GetAmount()); err != nil {
+			return err
+		}
+	}
 	if q.GetOccupy() {
 		return nil
 	}

@@ -28,6 +28,7 @@ type relationRange struct {
 
 // relationWork 当前事务读取的全部用工、岗位和名额差额，禁止从客户端复用。
 type relationWork struct {
+	group       *termChange       // 与原用工轴分开的同单待遇轴
 	*termChange                   // 当前异动
 	status      *ent.HcmPerTerm   // 原状态和计划试用期间
 	history     []*ent.HcmPerTerm // 已生效的用工类型
@@ -38,7 +39,7 @@ type relationWork struct {
 	order       data.SeatOrder    // 当前修订的整组受理
 }
 
-// CreateRelation 转全职必须明确占用，禁止夹带另设试用、工资或直接修改工号。
+// CreateRelation 转全职必须明确占用，不另设试用或修改工号，换组复用调岗待遇审核。
 func (w Workflow) CreateRelation(ctx context.Context, in *api.PersonnelRelationRequest) (*api.PersonnelApprovalReceipt, error) {
 	if !validRelation(in) {
 		return nil, ErrInvalid
@@ -96,7 +97,7 @@ func (t *approvalTicket) readRelation(q perstore.Lookup) (*termChange, error) {
 	if err := w.readPeriods(); err != nil {
 		return nil, err
 	}
-	if err := w.positions(); err != nil {
+	if err := w.positionsAndGroup(); err != nil {
 		return nil, err
 	}
 	// 草稿不抢额，实际送审后复验必须恰好沿用该修订持有的差额。

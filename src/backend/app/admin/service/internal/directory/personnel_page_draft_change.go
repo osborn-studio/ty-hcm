@@ -26,7 +26,15 @@ func (x *workSession) pageAssignment(in *api.PersonnelAssignmentRequest) (*appro
 // pageRelation 变更用工类型仍按实际期间确定涉及的全部岗位。
 func (x *workSession) pageRelation(in *api.PersonnelRelationRequest) (*approvalTicket, error) {
 	p := &perstore.TermProof{Axis: "RELATION", Day: in.EffectiveOn, Job: in.EmploymentNo, Service: "PER_MOVE", Value: in.Relation}
-	return x.localTicket(in.ObjectId, in.ExpectedVersion, p)
+	t, err := x.localTicket(in.ObjectId, in.ExpectedVersion, p)
+	if err != nil || in.PayGroup == "" {
+		return t, err
+	}
+	t.body.Payroll = &movePayroll{Key: in.PayPolicyKey, Group: in.PayGroup, NewAmount: in.Amount != nil}
+	if !t.moveOriginAllowed() {
+		return nil, ErrForbidden
+	}
+	return t, nil
 }
 
 // newPageTicket 只接收正式建单支持的选择。

@@ -57,6 +57,7 @@ message PersonnelComparison {
   int32 generation = 19; // 当前办理代次
   optional EntryOriginalRef proof = 20; // 资料更正归单证明，取件与展示须另验
   repeated string changed_fields = 21; // 上次送审后获权字段的差异
+  optional string move_type = 22; // 异动显示名，含晋升换岗
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。
