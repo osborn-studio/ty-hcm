@@ -110,8 +110,17 @@ function renderPage(
   snapshot = result.snapshot ?? '';
   counts.value = result.counts ?? {};
   const items = result.items ?? [];
+  updateProxy(items);
   grid.setGridOptions({ columns: columns(items) });
   return { items, total: Number(result.total ?? 0) };
+}
+
+// 发起后列表回读若仍在本页，给代录页带入该单最新可见动作。
+function updateProxy(rows: EntryRow[]) {
+  const current = selected.value;
+  if (current?.action !== 'ENTER' || !current.row.caseId) return;
+  const row = rows.find((item) => item.caseId === current.row.caseId);
+  if (row) selected.value = { action: current.action, row };
 }
 
 // 由 VxeGrid 分页代理统一调用。

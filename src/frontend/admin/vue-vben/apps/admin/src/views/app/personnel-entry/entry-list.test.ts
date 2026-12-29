@@ -20,8 +20,17 @@ vi.mock('ant-design-vue', () => ({ notification: { info: port.notice } }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('./entry-action.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./entry-detail.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('./issue-drawer.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('./proxy/index.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./issue-drawer.vue', () => ({
+  default: {
+    template: `<button class="finish" @click="$emit('done','002')" />`,
+  },
+}));
+vi.mock('./proxy/index.vue', () => ({
+  default: {
+    props: ['row'],
+    template: '<div>{{row.employeeName}} {{row.actions}}</div>',
+  },
+}));
 // 保留页面实际调用的查询函数和可选字段。
 vi.mock('#/adapter/vxe-table', () => ({
   useVbenVxeGrid: (options: object) => {
@@ -127,5 +136,26 @@ it('查询失败不允许继续使用上一批发起入口', async () => {
   await page.load(1);
   await nextTick();
   expect(page.host.textContent).not.toContain('personnelEntry.issue');
+  page.app.unmount();
+});
+
+// 发起后立即代录，改工资和改回本人按钮仍须来自最新一行。
+it('发起后代录接收原单最新开放动作，不借用相邻员工权限', async () => {
+  const page = mount();
+  port.query.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({
+    items: [
+      { caseId: '001', employeeName: '甲', actions: ['EDIT_JOB'] },
+      { caseId: '002', employeeName: '乙', actions: ['BY_SELF'] },
+    ],
+  });
+  await page.load(1);
+  page.host.querySelector('button')?.click();
+  await nextTick();
+  page.host.querySelector<HTMLButtonElement>('.finish')?.click();
+  await page.load(1);
+  await nextTick();
+  expect(page.host.textContent).toContain('BY_SELF');
+  expect(page.host.textContent).not.toContain('EDIT_JOB');
+  expect(page.host.textContent).toContain('乙');
   page.app.unmount();
 });
