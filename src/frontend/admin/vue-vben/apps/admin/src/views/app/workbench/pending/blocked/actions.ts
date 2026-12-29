@@ -1,0 +1,109 @@
+// 按当前返回的受阻原因和动作选择处理方式，不从账号或角色推算权限。
+import type { Ticket } from '../../../personnel/approval/desk';
+
+export type Pool = 'none' | 'some';
+export type Action =
+  | 'EXCEPTION_RETURN'
+  | 'REASSIGN'
+  | 'REDISPATCH'
+  | 'RESTORE'
+  | 'SUSPEND'
+  | 'TERMINATE';
+
+// 只有核实无人时才能例外退回，换人必须已经重查出符合规则的人。
+function approvalOptions(actions: string[], pool?: Pool): Action[] {
+  if (actions.includes('SUSPEND')) return ['SUSPEND'];
+  if (pool === 'some' && actions.includes('REASSIGN')) return ['REASSIGN'];
+  if (pool === 'none' && actions.includes('EXCEPTION_RETURN'))
+    return ['EXCEPTION_RETURN'];
+  return [];
+}
+
+// 只按目前可办的阶段显示按钮，不能把回查转换为再次执行。
+export function allowed(row: Ticket, pool?: Pool): Action[] {
+  const { actions = [], execution, kind, state } = row;
+  if (row.pending || row.mine || disposition(row) === 'checking') return [];
+  if (actions.includes('REDISPATCH')) return ['REDISPATCH'];
+  if (state === 'PENDING' || state === 'BLOCKED')
+    return approvalOptions(actions, pool);
+  if (execution !== 'BLOCKED' || state !== 'APPROVED') return [];
+  const result: Action[] = [];
+  // 原离职由原单处理，不能用异常终止代替取消。
+  if (kind !== 'EXIT' && actions.includes('TERMINATE'))
+    result.push('TERMINATE');
+  if (actions.includes('RESTORE')) result.push('RESTORE');
+  return result;
+}
+
+// 细分实际受阻事由，审批未完成和获批后失败分别处理。
+export function disposition(row: Ticket) {
+  const { actions = [], execution, issue, kind } = row;
+  if (execution === 'CHECKING' || actions.includes('CHECK')) return 'checking';
+  if (actions.includes('REDISPATCH')) return 'nameCheck';
+  if (row.state === 'PENDING' || row.state === 'BLOCKED') return 'approval';
+  if (issue === 'PER_NUMBER_EXHAUSTED') return 'exhausted';
+  if (issue === 'PER_PERIOD_LOCK' && kind === 'MOVE') return 'moveLock';
+  if (kind === 'ENTRY_DATE' && row.blockedKind !== 'ENTRY') return 'dateChange';
+  if (issue === 'PER_PERIOD_LOCK' && kind === 'ENTRY') return 'arrivalLock';
+  if (
+    kind === 'EXIT' &&
+    ['PER_IDENTITY_LOST', 'PER_INITIATOR'].includes(issue ?? '')
+  )
+    return 'exitOwner';
+  return 'failed';
+}
+
+// 原离职的改期、取消和替代从离职清单办理。
+export function instructions(row: Ticket) {
+  return row.kind === 'EXIT' &&
+    row.state === 'APPROVED' &&
+    disposition(row) !== 'checking'
+    ? 'exitOptions'
+    : disposition(row);
+}
+
+// 改动未落实时不释放原安排或原编制。
+const linked: Record<string, string> = {
+  ENTRY_DATE: 'entryOriginal', // 入职改期
+  EXIT_DATE: 'exitOriginal', // 离职改期
+  RESCHEDULE_EXIT: 'exitOriginal', // 延后工作日
+  EXIT_CANCEL: 'exitOriginal', // 取消离职
+  CANCEL_EXIT: 'exitOriginal', // 取消离职
+  EXIT_REPLACE: 'replacement', // 原提交人失权后的替代申请
+  EXIT_CORRECT: 'correction', // 已确认后更正
+  RESTORE_EXIT: 'restoration', // 恢复在职
+  RESOLUTION: 'ownership', // 档案归属
+  MERGE: 'ownership', // 合并
+  SPLIT: 'ownership', // 拆回
+};
+
+// 两种终止分别说明原单会怎样、如何再办。
+export function consequence(row: Ticket, action: Action) {
+  if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return action;
+  const kind = row.blockedKind === 'ENTRY' ? 'ENTRY' : (row.kind ?? '');
+  if (Object.hasOwn(linked, kind)) return linked[kind]!;
+  if (action === 'EXCEPTION_RETURN')
+    return kind === 'ENTRY' ? 'entryReturned' : 'draft';
+  if (kind === 'EXIT') return 'exitOptions';
+  if (kind === 'MOVE') return 'moveEnded';
+  if (kind !== 'ENTRY') return 'ended';
+  return disposition(row) === 'arrivalLock' ? 'arrivalEnded' : 'entryEnded';
+}
+
+// 不能把改变主意写成查实无法办理的客观事实。
+function changeOfMind(text: string) {
+  const plain = text.replaceAll(/[\p{P}\s]/gu, '').toLowerCase();
+  return /不想(再|继续)?办|不办了|改(变)?主意|不愿(再|继续)?办|changedmymind|dontwantto/.test(
+    plain,
+  );
+}
+
+// 终止将两项分行写入同一个原因字段，不透传其他草稿。
+export function reasonFor(action: string, reason = '', evidence = '') {
+  const fact = reason.trim();
+  const basis = evidence.trim();
+  if (!fact || changeOfMind(fact)) return;
+  if (action === 'REASSIGN') return fact;
+  if (!basis || changeOfMind(basis)) return;
+  return [fact, basis].join('\n');
+}
