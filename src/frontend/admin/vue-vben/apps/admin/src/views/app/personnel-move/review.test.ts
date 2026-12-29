@@ -2,7 +2,28 @@
 import { expect, it, vi } from 'vitest';
 
 import { registration } from '../personnel/approval/registry';
+import { t } from './presentation';
 import { comparisonRows, review } from './review';
+
+// 对照的列名和周期来自异动页，人民币名称复用入职工资词条。
+vi.mock('@vben/locales', async () => {
+  const { default: entry } = await import(
+    '../../../locales/langs/zh-CN/personnelEntry.json'
+  );
+  const { default: move } = await import(
+    '../../../locales/langs/zh-CN/personnelMove.json'
+  );
+  const labels: Record<string, Record<string, string>> = {
+    personnelEntry: entry,
+    personnelMove: move,
+  };
+  return {
+    $t: (key: string) => {
+      const [page, name] = key.split('.');
+      return labels[page ?? '']?.[name ?? ''] ?? key;
+    },
+  };
+});
 
 const row = {
   kind: 'MOVE',
@@ -61,11 +82,11 @@ it('按本单单独读取调薪对照，保留前后单位、币种及金额原�
     caseId: row.caseId,
     requestId: expect.any(String),
   });
-  expect(comparisonRows(comparison, data.pay, (k) => k)).toEqual([
-    { label: 'company', before: '甲', after: '乙' },
-    { label: 'salary', before: '018.50 CNY/hour', after: '3600.00 USD/month' },
+  expect(comparisonRows(comparison, data.pay, t)).toEqual([
+    { label: '公司', before: '甲', after: '乙' },
+    { label: '工资金额', before: '018.50 元/小时', after: '3600.00 USD/月' },
   ]);
-  expect(comparisonRows({}, data.pay, (k) => k)).toEqual([]);
+  expect(comparisonRows({}, data.pay, t)).toEqual([]);
 });
 
 // 缺工资明细不能确认已核对。
