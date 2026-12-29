@@ -1427,6 +1427,7 @@ type EntryVerificationView struct {
 	Phone              *string            `protobuf:"bytes,24,opt,name=phone,proto3,oneof" json:"phone,omitempty"`                                                                                 // 审批授权及当前资料矩阵均允许的手机号
 	IdentityNumber     *string            `protobuf:"bytes,40,opt,name=identity_number,json=identityNumber,proto3,oneof" json:"identity_number,omitempty"`                                         // 仅当前获权审批人读取，按原文留痕
 	IdentityKind       *string            `protobuf:"bytes,41,opt,name=identity_kind,json=identityKind,proto3,oneof" json:"identity_kind,omitempty"`                                               // 证件类别单项授权
+	Zone               *string            `protobuf:"bytes,42,opt,name=zone,proto3,oneof" json:"zone,omitempty"`                                                                                   // 原单账套时区，用于核验结论、交件和办理记录
 	ProxyReason        string             `protobuf:"bytes,11,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`                                                        // 已签署的代录原因类别
 	Editable           []string           `protobuf:"bytes,25,rep,name=editable,proto3" json:"editable,omitempty"`                                                                                 // 代录可编辑键，values 缺值表示未填
 	Categories         []string           `protobuf:"bytes,26,rep,name=categories,proto3" json:"categories,omitempty"`                                                                             // 当前可上传的材料类别
@@ -1648,6 +1649,13 @@ func (x *EntryVerificationView) GetIdentityNumber() string {
 func (x *EntryVerificationView) GetIdentityKind() string {
 	if x != nil && x.IdentityKind != nil {
 		return *x.IdentityKind
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetZone() string {
+	if x != nil && x.Zone != nil {
+		return *x.Zone
 	}
 	return ""
 }
@@ -2120,7 +2128,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	" \x01(\tH\x01R\x0epreviousReason\x88\x01\x01\x12)\n" +
 	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHintB\v\n" +
 	"\t_reviewerB\x12\n" +
-	"\x10_previous_reason\"\xc4\x15\n" +
+	"\x10_previous_reason\"\xe6\x15\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -2147,26 +2155,27 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\remployee_name\x18\x17 \x01(\tH\x05R\femployeeName\x88\x01\x01\x12\x19\n" +
 	"\x05phone\x18\x18 \x01(\tH\x06R\x05phone\x88\x01\x01\x12,\n" +
 	"\x0fidentity_number\x18( \x01(\tH\aR\x0eidentityNumber\x88\x01\x01\x12(\n" +
-	"\ridentity_kind\x18) \x01(\tH\bR\fidentityKind\x88\x01\x01\x12!\n" +
+	"\ridentity_kind\x18) \x01(\tH\bR\fidentityKind\x88\x01\x01\x12\x17\n" +
+	"\x04zone\x18* \x01(\tH\tR\x04zone\x88\x01\x01\x12!\n" +
 	"\fproxy_reason\x18\v \x01(\tR\vproxyReason\x12\x1a\n" +
 	"\beditable\x18\x19 \x03(\tR\beditable\x12\x1e\n" +
 	"\n" +
 	"categories\x18\x1a \x03(\tR\n" +
 	"categories\x12&\n" +
-	"\fproxy_detail\x18\x1b \x01(\tH\tR\vproxyDetail\x88\x01\x01\x12$\n" +
-	"\vrevision_no\x18\x1d \x01(\tH\n" +
-	"R\n" +
+	"\fproxy_detail\x18\x1b \x01(\tH\n" +
+	"R\vproxyDetail\x88\x01\x01\x12$\n" +
+	"\vrevision_no\x18\x1d \x01(\tH\vR\n" +
 	"revisionNo\x88\x01\x01\x12.\n" +
-	"\x10expected_version\x18\x1e \x01(\tH\vR\x0fexpectedVersion\x88\x01\x01\x12\x18\n" +
+	"\x10expected_version\x18\x1e \x01(\tH\fR\x0fexpectedVersion\x88\x01\x01\x12\x18\n" +
 	"\aactions\x18\x1f \x03(\tR\aactions\x12&\n" +
-	"\fsubmitted_at\x18  \x01(\tH\fR\vsubmittedAt\x88\x01\x01\x12(\n" +
-	"\rposition_free\x18! \x01(\x05H\rR\fpositionFree\x88\x01\x01\x12,\n" +
-	"\x0fapproval_reason\x18\" \x01(\tH\x0eR\x0eapprovalReason\x88\x01\x01\x12!\n" +
-	"\tduplicate\x18# \x01(\tH\x0fR\tduplicate\x88\x01\x01\x12+\n" +
+	"\fsubmitted_at\x18  \x01(\tH\rR\vsubmittedAt\x88\x01\x01\x12(\n" +
+	"\rposition_free\x18! \x01(\x05H\x0eR\fpositionFree\x88\x01\x01\x12,\n" +
+	"\x0fapproval_reason\x18\" \x01(\tH\x0fR\x0eapprovalReason\x88\x01\x01\x12!\n" +
+	"\tduplicate\x18# \x01(\tH\x10R\tduplicate\x88\x01\x01\x12+\n" +
 	"\x11duplicate_actions\x18$ \x03(\tR\x10duplicateActions\x12(\n" +
-	"\rnumber_status\x18% \x01(\tH\x10R\fnumberStatus\x88\x01\x01\x12#\n" +
+	"\rnumber_status\x18% \x01(\tH\x11R\fnumberStatus\x88\x01\x01\x12#\n" +
 	"\n" +
-	"generation\x18' \x01(\x05H\x11R\n" +
+	"generation\x18' \x01(\x05H\x12R\n" +
 	"generation\x88\x01\x01\x12\x1a\n" +
 	"\bblockers\x18& \x03(\tR\bblockers\x12F\n" +
 	"\x05hints\x18\x1c \x03(\v20.hcm.service.v1.EntryVerificationView.HintsEntryR\x05hints\x1a9\n" +
@@ -2206,7 +2215,8 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\x0e_employee_nameB\b\n" +
 	"\x06_phoneB\x12\n" +
 	"\x10_identity_numberB\x10\n" +
-	"\x0e_identity_kindB\x0f\n" +
+	"\x0e_identity_kindB\a\n" +
+	"\x05_zoneB\x0f\n" +
 	"\r_proxy_detailB\x0e\n" +
 	"\f_revision_noB\x13\n" +
 	"\x11_expected_versionB\x0f\n" +
