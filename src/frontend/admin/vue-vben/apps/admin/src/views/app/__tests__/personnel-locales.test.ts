@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 // 涵盖共用组件和单据页，排除测试文件及测试数据。
 const pages = import.meta.glob<string>(
   [
+    '../permission/role/steward-panel.vue',
     '../{personnel*,my-entry,workbench/pending,workbench/handled,workbench/mine,roles/personnel-fields}/**/*.{ts,vue}',
     '!../**/*.test.ts',
     '!../**/__tests__/**',
@@ -123,4 +124,58 @@ it('动态词条的中英文目录一致', () => {
     }
   }
   expect([...missing]).toEqual([]);
+});
+
+// 只查展示值，跳过 JSON 键、枚举定义、控件标识和源码注释。
+const jargon =
+  /PER_[A-Z0-9_]+|\/admin\/v\d+\/|(?:^|\W)(?:[A-Z]+_)+[A-Z]+\b|\b(?:HTTP|RPC|API|JSON|SQL|UUID|URL|DTO|ID|(?:40[01349]|413|429|50[03])(?!\s*字))\b|服务端|客户端|前端|后端|请求号|请求标识|请求参数|快照|鉴权|权限码|令牌|接口|字段|枚举|幂等|回滚|回调|路由|版本号|错误码|布尔值|数据库/;
+
+// 递归检查嵌套词条，输出名称，不输出数据。
+function scanBook(key: string, value: unknown): string[] {
+  if (typeof value === 'string') return jargon.test(value) ? [key] : [];
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([part, item]) =>
+    scanBook(`${key}.${part}`, item),
+  );
+}
+
+// 页面正文、静态标题和含中文的脚本文案均进入扫描。
+function visibleCopy(source: string) {
+  const content = source.replaceAll(/<!--[\s\S]*?-->/g, '');
+  const template = content.split('<template>').slice(1).join('\n');
+  const nodes = [
+    ...template.matchAll(
+      />([^<>{}\n]+)<|(?<![:\w-])(?:title|label|placeholder|aria-label|alt)="([^"]+)"/g,
+    ),
+  ];
+  const literals = [
+    ...content.matchAll(/['"\u0060]([^'"\u0060\n]+)['"\u0060]/g),
+  ].filter(([, value]) => value && /[\u4E00-\u9FFF]/u.test(value));
+  return [...nodes, ...literals].some((row) =>
+    jargon.test(row[1] ?? row[2] ?? ''),
+  );
+}
+
+// 区别展示文案和技术标识，防止把合法限制数字及翻译键误判为界面提示。
+it('代码仅出现在属性标识和翻译键时不误报', () => {
+  expect(
+    visibleCopy(
+      '<template><div data-id="PER_DENIED">最多 500 字</div></template>',
+    ),
+  ).toBe(false);
+  expect(visibleCopy('<template><div>PER_DENIED</div></template>')).toBe(true);
+  expect(
+    visibleCopy('<template><span title="服务端出错"></span></template>'),
+  ).toBe(true);
+});
+
+it('人事中文词条与页面展示文案不含接口代码和技术词', () => {
+  const messages = Object.entries(books).filter(([path]) =>
+    /\/zh-CN\/(?:personnel[^/]*|myEntry)\.json$/.test(path),
+  );
+  expect(messages.length).toBeGreaterThan(0);
+  const errors = messages.flatMap(([path, book]) => scanBook(path, book));
+  for (const [file, source] of Object.entries(pages))
+    if (visibleCopy(source)) errors.push(file);
+  expect(errors).toEqual([]);
 });

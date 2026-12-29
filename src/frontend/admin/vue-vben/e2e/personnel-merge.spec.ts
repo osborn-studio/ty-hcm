@@ -105,3 +105,31 @@ test('第二组确认合并后花名册与详情', async ({ page }) => {
   ).toBeVisible();
   await shot(page, '39-other');
 });
+
+// 两个工号使用同一条件查询，检查本次请求结束后的唯一结果。
+async function findMerged(page: Page, number: string) {
+  const search = page.getByPlaceholder('请输入姓名或工号');
+  await search.fill(number);
+  const done = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/enterprise-personnel-daily/list') &&
+      r.request().postDataJSON().search === number,
+  );
+  await button(page, '搜索').click();
+  const result = await done;
+  expect(result.status()).toBe(200);
+  await expect(page.getByText('在职 1 人', { exact: true })).toBeVisible();
+  await expect(button(page, '合成归档乙')).toHaveCount(1);
+  await expect(button(page, '合成归档甲')).toHaveCount(0);
+  await shot(page, `37-${number}`);
+}
+
+// 现档需同时接受两家原工号检索，不能仅在无筛选的详情内切换。
+test('两份原工号都能查到合并后的现档', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel');
+  await expect(button(page, '合成归档乙')).toHaveCount(1);
+  for (const number of ['ST00001', 'NT00001']) {
+    await findMerged(page, number);
+  }
+});
