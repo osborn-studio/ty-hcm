@@ -19,7 +19,7 @@ function documentNumber(sequence: string) {
 }
 
 // 即使填表失败也不回显资料。
-async function input(page: Page, field: string, value: string) {
+export async function input(page: Page, field: string, value: string) {
   await page
     .locator(`[id="entry-${field}"]`)
     .fill(value)
@@ -108,7 +108,7 @@ export async function material(page: Page, slot: string) {
 }
 
 // 上传完成后逐步确认。
-async function upload(page: Page) {
+export async function upload(page: Page) {
   await page.getByRole('checkbox', { name: /一份文件/ }).check();
   await shot(page, '05');
   await material(page, 'ID_BOTH');
