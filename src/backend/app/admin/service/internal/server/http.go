@@ -80,8 +80,8 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterEnterprisePersonnelHTTPServer(s, svc)
 		admin.RegisterPersonnelPagesHTTPServer(s, svc)
 		admin.RegisterPersonnelMoveHTTPServer(s, svc)
-		// 变动对照仅在人员服务已启用时注册。
-		admin.RegisterPersonnelPageCompareHTTPServer(s, svc)
+		// 审批读取仅在人员服务已启用时注册。
+		registerApprovalPages(s, svc)
 		admin.RegisterPersonnelRelationHTTPServer(s, svc)
 		admin.RegisterPersonnelAssignmentHTTPServer(s, svc)
 		admin.RegisterPersonnelExitHTTPServer(s, svc)
@@ -97,6 +97,12 @@ func registerPersonnel(s *http.Server, svc *service.Platform) {
 		admin.RegisterPersonnelProfileHTTPServer(s, svc)
 		registerEntryServices(s, svc)
 	}
+}
+
+// registerApprovalPages 审批对照和处置名单分别由本人步骤授权。
+func registerApprovalPages(s *http.Server, svc *service.Platform) {
+	admin.RegisterPersonnelPageCompareHTTPServer(s, svc)
+	admin.RegisterPersonnelReassignmentHTTPServer(s, svc)
 }
 
 // registerEntryServices 在选账模式下装配入职办理、报到、跟进和核验入口。

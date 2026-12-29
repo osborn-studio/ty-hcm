@@ -1,0 +1,36 @@
+// 卡住单据的当前审批资格，仅供查看。
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 换审批人不允许手选，确认仍走原审批动作。
+service PersonnelReassignment {
+  rpc ListReassignmentCandidates(PersonnelReassignmentQuery) returns (PersonnelReassignmentReply);
+}
+
+// 工作台当前单据和任务代次。
+message PersonnelReassignmentQuery {
+  string case_id = 1; // 单据号，十进制文字
+  string revision_no = 2; // 修订序号，十进制文字
+  string expected_version = 3; // 版本，十进制文字
+  int32 generation = 4; // 当前任务代次
+  int32 page = 5; // 页码从 1 起
+  int32 page_size = 6; // 默认 20，最多 100
+  string snapshot = 7; // 翻页时回传
+}
+
+// 只列出本步独立合格的实际人。
+message ReassignmentCandidate {
+  string name = 1; // 姓名
+  repeated string scopes = 2; // 本次负责范围
+  bool can_approve = 3; // 当前能否审批
+}
+
+// 按人去重计数后分页。
+message PersonnelReassignmentReply {
+  repeated ReassignmentCandidate items = 1; // 本页人员
+  string total = 2; // 授权总数
+  int32 page = 3; // 当前页码
+  int32 page_size = 4; // 实际页长
+  string snapshot = 5; // 本次名单版本
+}

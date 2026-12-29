@@ -20,12 +20,9 @@ func actions66() map[string]map[string]string {
 	out := baseActions66()
 	// 选账后的人事准备操作。
 	out["PersonnelPageDraft"] = pageDraftActions66()
-	out["PersonnelPreparation"] = map[string]string{
-		"drafts/arrange": "ChangeEntryArrangement",
-		"drafts/posts":   "ListEntryPosts",
-		"drafts/login":   "CheckEntryLogin",
-	}
+	out["PersonnelPreparation"] = map[string]string{"drafts/arrange": "ChangeEntryArrangement", "drafts/posts": "ListEntryPosts", "drafts/login": "CheckEntryLogin"}
 	// 其余人事增量动作保留原契约。
+	out["PersonnelReassignment"] = map[string]string{"approvals/candidates": "ListReassignmentCandidates"}
 	out["PersonnelPageCompare"] = map[string]string{"approvals/compare": "ReadPersonnelPageCompare"}
 	maps.Copy(out, addedActions66())
 	maps.Copy(out, map[string]map[string]string{
@@ -124,14 +121,15 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
-	"PersonnelPages":       {admin.File_admin_service_v1_i_personnel_pages_proto, perRoutesPrefix},
-	"PersonnelPageDraft":   {admin.File_admin_service_v1_i_personnel_page_draft_proto, "/admin/v1/enterprise-personnel/"},
-	"PersonnelPreparation": {admin.File_admin_service_v1_i_personnel_preparation_proto, "/admin/v1/enterprise-personnel/"},
-	"PersonnelPageCompare": {admin.File_admin_service_v1_i_personnel_page_compare_proto, perRoutesPrefix},
-	"PersonnelMove":        {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
-	"PersonnelAssignment":  {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
-	"PersonnelRelation":    {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
-	"PersonnelExit":        {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
+	"PersonnelPages":        {admin.File_admin_service_v1_i_personnel_pages_proto, perRoutesPrefix},
+	"PersonnelPageDraft":    {admin.File_admin_service_v1_i_personnel_page_draft_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelPreparation":  {admin.File_admin_service_v1_i_personnel_preparation_proto, "/admin/v1/enterprise-personnel/"},
+	"PersonnelReassignment": {admin.File_admin_service_v1_i_personnel_candidates_proto, perRoutesPrefix},
+	"PersonnelPageCompare":  {admin.File_admin_service_v1_i_personnel_page_compare_proto, perRoutesPrefix},
+	"PersonnelMove":         {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
+	"PersonnelAssignment":   {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
+	"PersonnelRelation":     {admin.File_admin_service_v1_i_personnel_relation_proto, perRoutesPrefix},
+	"PersonnelExit":         {admin.File_admin_service_v1_i_personnel_exit_proto, perRoutesPrefix},
 
 	"PersonnelReschedule": {admin.File_admin_service_v1_i_personnel_reschedule_proto, "/admin/v1/enterprise-personnel-reschedule/"},
 	"PersonnelProfile":    {admin.File_admin_service_v1_i_personnel_profile_proto, "/admin/v1/enterprise-personnel-profile/"},
@@ -224,7 +222,7 @@ func allAdded66(t *testing.T) []perRouteRow {
 	for name, actions := range actions66() {
 		extra = append(extra, added66(t, name, actions)...)
 	}
-	if len(extra) != 106 || len(perRoutesIndex(extra)) != 106 {
+	if len(extra) != 107 || len(perRoutesIndex(extra)) != 107 {
 		t.Fatal("增量清单不完整或路径重复")
 	}
 	return extra

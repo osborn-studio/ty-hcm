@@ -101,7 +101,7 @@ func checkAcceptanceCounts(t *testing.T, count, added, work map[string]int) {
 	}
 }
 
-// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 71 条路径都只能得到认证拒绝。
+// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 72 条路径都只能得到认证拒绝。
 func TestPERAcceptanceDenialStaleSession(t *testing.T) {
 	e := acceptanceSetup(t)
 	routes := acceptanceRoutes(t, e.specs)

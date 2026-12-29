@@ -6,10 +6,11 @@ package perlog
 // 生成物新增或改名方法时须重新生成并复核本表，这里只登记方法名，不登记路径和参数。
 var allowedActions = map[string]struct{}{
 	// 审批详情不记录单据和变动内容。
-	"ReadPersonnelPageCompare": {},
-	"ListPersonnelEntries":     {},
-	"ListPersonnelMoves":       {},
-	"ListPersonnelExits":       {},
+	"ReadPersonnelPageCompare":   {},
+	"ListReassignmentCandidates": {},
+	"ListPersonnelEntries":       {},
+	"ListPersonnelMoves":         {},
+	"ListPersonnelExits":         {},
 	// 误开专号的办理入口。
 	"HandleEntryOwnership": {},
 	// 固定动作覆盖导入、导出、审批、清理及未细分的人事后台任务。

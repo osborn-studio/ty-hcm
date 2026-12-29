@@ -1,0 +1,14 @@
+// 换审批人前按当前权限查询。
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_candidates.proto";
+
+// 卡住单据的独立处置人可查。
+service PersonnelReassignment {
+  rpc ListReassignmentCandidates(hcm.service.v1.PersonnelReassignmentQuery) returns (hcm.service.v1.PersonnelReassignmentReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/approvals/candidates" body: "*" };
+  }
+}
