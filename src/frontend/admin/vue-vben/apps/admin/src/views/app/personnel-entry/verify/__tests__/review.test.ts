@@ -1,0 +1,92 @@
+// 挂载核验表，检查三方对照、按钮限制和敏感文字的显示范围。
+import { createApp, nextTick, reactive } from 'vue';
+import { expect, it, vi } from 'vitest';
+import ReviewRows from '../review-rows.vue';
+
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+const row = {
+  item: 'name',
+  state: 'PENDING',
+  generation: 1,
+  recognitionHint: 'DIFFERENCE',
+};
+
+// 保留真实的选择组件，只替换页面全局输入和标签。
+function render(items: object[], options: object = {}) {
+  const seen = reactive<Record<string, string>>({});
+  const draft = reactive({ name: {}, 'bank.holder': {} });
+  const view = {
+    items,
+    values: { name: '虚构甲' },
+    recognizedValues: { name: '虚构乙' },
+    ...options,
+  };
+  const app = createApp(ReviewRows, { view, draft, seen });
+  app.component('a-tag', { template: '<span><slot /></span>' });
+  app.component('a-input', { template: '<input />' });
+  const root = document.createElement('div');
+  app.mount(root);
+  return { root, seen, draft, app };
+}
+
+it('填写和识别分列展示，展示回执前禁用通过，不生成无权栏目', async () => {
+  const { root, seen, app } = render([row]);
+  const radio = root.querySelector<HTMLInputElement>('input[value="pass"]');
+  expect(radio?.disabled).toBe(true);
+  expect(root.textContent).toContain('虚构甲');
+  expect(root.textContent).toContain('虚构乙');
+  expect(root.textContent).not.toContain('myEntry.bank');
+  seen.ID_FRONT = '已展示';
+  await nextTick();
+  expect(radio?.disabled).toBe(false);
+  app.unmount();
+});
+
+it('非居民证件逐项指向信息页，电话和登记表给出人工提示', () => {
+  const items = ['name', 'phone', 'registration'].map((item) => ({
+    ...row,
+    item,
+    recognitionHint: 'MANUAL',
+  }));
+  const { root, app } = render(items, {
+    values: { 'identity.kind': 'PASSPORT' },
+  });
+  expect(root.textContent).toContain('myEntry.ID_INFO');
+  expect(root.textContent).toContain('personnel-verify.call');
+  expect(root.textContent).toContain('personnel-verify.checkForm');
+  expect(root.textContent).not.toContain('myEntry.ID_FRONT');
+  app.unmount();
+});
+
+it('选择真实异人卡强制退回并清空原通过说明', async () => {
+  const { root, seen, draft, app } = render([{ ...row, item: 'bank.holder' }]);
+  seen.BANK_CARD = '已展示';
+  Object.assign(draft['bank.holder'], {
+    choice: 'pass',
+    owner: 'self',
+    note: '仅经办人可见',
+  });
+  await nextTick();
+  root
+    .querySelector<HTMLInputElement>('input[value="other"]')
+    ?.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  expect(draft['bank.holder']).toMatchObject({
+    owner: 'other',
+    choice: 'return',
+    note: '',
+  });
+  expect(
+    root.querySelector<HTMLInputElement>('input[value="pass"]')?.disabled,
+  ).toBe(true);
+  app.unmount();
+});
+
+it('通过结果不再提供选择，显示核验时间', () => {
+  const { root, app } = render([
+    { ...row, state: 'PASSED', decidedAt: '2026-12-26T02:20:00+08:00' },
+  ]);
+  expect(root.querySelectorAll('input')).toHaveLength(0);
+  expect(root.textContent).toContain('2026-12-26');
+  app.unmount();
+});

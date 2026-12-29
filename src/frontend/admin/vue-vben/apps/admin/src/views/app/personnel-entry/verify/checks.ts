@@ -1,0 +1,96 @@
+// 提交前的检查只取授权摘要，不展示内部编号或拟发工号。
+import type { View } from './decision';
+import { label } from './display';
+
+type Names = Record<string, string>;
+const notices = {
+  clear: 'clear',
+  former: 'rehire',
+  active: 'reuse',
+  sameCompany: 'transfer',
+  name: 'sameName',
+  restricted: 'contact',
+  failure: 'checkAgain',
+};
+
+interface Match {
+  kind: keyof typeof notices; // 后端核定的查重结论
+  name?: string; // 可见的档案姓名
+  store?: string; // 可见门店
+  position?: string; // 可见岗位
+  lastDay?: string; // 最后工作日
+}
+
+// 身份不可信或无权时直接返回固定指引，不保留候选信息。
+export function duplicate(match: Match) {
+  const word = notices[match.kind];
+  if (!['former', 'active', 'sameCompany'].includes(match.kind))
+    return { word, details: [] };
+  const details = [
+    match.name,
+    match.store,
+    match.position,
+    match.lastDay,
+  ].filter(Boolean);
+  return { word, details };
+}
+
+// 只映射核准的五种提示，未知结果绝不视为可申请。
+export function staff(result?: string) {
+  const words: Record<string, string> = {
+    沿用: 'staffKeep',
+    可申请: 'staffApply',
+    暂无余量: 'staffFull',
+    待核实: 'staffCheck',
+    已用尽: 'staffUsed',
+  };
+  const word = result ? words[result] : undefined;
+  if (!word) return;
+  return { word, ready: result === '沿用' || result === '可申请' };
+}
+
+// 门店和岗位仅按获准名称显示。
+function place(names: Names) {
+  return [names.store, names.position].filter(Boolean).join(' · ');
+}
+
+// 余量属于预检结果，不覆盖已保存的核验项。
+export function vacancy(names: Names, count?: string) {
+  if (!count || !/^\d+$/.test(count)) return;
+  return {
+    word: count === '0' ? 'noVacancy' : 'available',
+    place: place(names),
+    count,
+  };
+}
+
+// 是否占编与剩余编制分开显示。
+function balance(terms: Names) {
+  if (terms.balance === 'COUNT') return label('count');
+  if (terms.balance === 'EXEMPT')
+    return [label('exempt'), terms.exemptReason].filter(Boolean).join(' · ');
+}
+
+// 工资、币种和单位沿用原文，姓名和门店按字典名称显示。
+export function arrangement(view: Partial<View>) {
+  const names = view.names ?? {};
+  const terms = view.arrangement ?? {};
+  const rows = {
+    company: names.company,
+    place: place(names),
+    department: names.department,
+    relation: names.relation,
+    date: terms.date,
+    probationEnd: terms.probationEnd,
+    payGroup: names.payGroup,
+    salary:
+      terms.salary &&
+      [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' '),
+    supervisor: names.supervisor,
+    balance: balance(terms),
+    worksite: names.worksite,
+  };
+  return Object.entries(rows).flatMap(([key, value]) =>
+    value ? [{ key, value }] : [],
+  );
+}
