@@ -16,9 +16,9 @@ import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
 import {
+  companyName,
   drafts,
   precheck,
-  companyName,
   splitTarget,
   text as t,
 } from './display';
@@ -71,7 +71,7 @@ const to = computed(
 const rows = computed(() => originalRows(context.value?.pair ?? {}));
 const blocked = computed(() => {
   if (context.value) return blocker(context.value.pair);
-  if (!props.split) return precheck(props.row, other.value);
+  return props.split ? undefined : precheck(props.row, other.value);
 });
 const ready = computed(() => {
   const item = context.value;
@@ -157,8 +157,10 @@ function resume(draft: ReturnType<typeof drafts>[number]) {
 
 // 使用原合并修订或选中档案，不从工号推算方向。
 async function open() {
-  if (blocked.value || !(await form.validate()).valid) return;
-  reason.value = String((await form.getValues()).reason ?? '').trim();
+  const validation = await form.validate();
+  if (blocked.value || !validation.valid) return;
+  const values = await form.getValues();
+  reason.value = String(values.reason ?? '').trim();
   const data =
     mode.value &&
     other.value &&
@@ -240,14 +242,14 @@ async function run(action: () => Promise<void>) {
   busy.value = true;
   try {
     await action();
-  } catch (cause) {
-    const code = personnelFailure(cause);
+  } catch (error_) {
+    const code = personnelFailure(error_);
     unknown.value ||=
-      !isPreview(cause) &&
+      !isPreview(error_) &&
       (action === send || (action === open && !receipt.value)) &&
       (code === 'network' || code === 503);
     if (code === 409 && receipt.value) clear();
-    error.value = pairIssue(code, cause, !!receipt.value);
+    error.value = pairIssue(code, error_, !!receipt.value);
     if (error.value === 'transfer')
       notification.error({ message: $t('personnelProfile.transfer') });
   } finally {
@@ -276,14 +278,15 @@ onMounted(() => panel.open());
           :key="draft.receipt.caseId"
           type="link"
           @click="resume(draft)"
-          >{{ t('wait') }} {{ index + 1 }} · {{ t('continue') }}</a-button
         >
+          {{ t('wait') }} {{ index + 1 }} · {{ t('continue') }}
+        </a-button>
         <Search v-if="!split && !receipt" :here="row" @select="select" />
         <template v-if="other && !split">
           <Comparison :here="row" :other="other" :context="context" />
           <div class="flex flex-wrap gap-3">
             <strong>{{ t('keep') }}</strong>
-            <a-radio
+            <ARadio
               v-for="side in ['keepHere', 'keepOther'] as const"
               :key="side"
               :checked="mode === side"
@@ -296,7 +299,7 @@ onMounted(() => panel.open());
                   ? row.fields?.staffNo
                   : other.fields?.staffNo || (mode === 'keepHere' ? from : to)
               }}
-            </a-radio>
+            </ARadio>
           </div>
         </template>
         <Ownership
@@ -366,16 +369,21 @@ onMounted(() => panel.open());
       </template>
     </div>
     <template #footer>
-      <a-button :disabled="busy" @click="panel.close()">{{
-        $t(submitted || waiting ? 'personnelDetail.close' : 'personnel.cancel')
-      }}</a-button>
+      <a-button :disabled="busy" @click="panel.close()">
+        {{
+          $t(
+            submitted || waiting ? 'personnelDetail.close' : 'personnel.cancel',
+          )
+        }}
+      </a-button>
       <a-button
         v-if="unknown"
         type="primary"
         :loading="busy"
         @click="run(check)"
-        >{{ $t('personnelProfile.check') }}</a-button
       >
+        {{ $t('personnelProfile.check') }}
+      </a-button>
       <template v-else-if="!submitted">
         <a-button
           v-if="!receipt"
@@ -383,26 +391,29 @@ onMounted(() => panel.open());
           :loading="busy"
           :disabled="!!blocked"
           @click="run(open)"
-          >{{ t('open') }}</a-button
         >
+          {{ t('open') }}
+        </a-button>
         <a-button
           v-else-if="!context"
           type="primary"
           :loading="busy"
           @click="run(reload)"
-          >{{ t('continue') }}</a-button
         >
+          {{ t('continue') }}
+        </a-button>
         <template v-else-if="!blocked">
-          <a-button :disabled="busy" @click="waitForProof">{{
-            t('wait')
-          }}</a-button>
+          <a-button :disabled="busy" @click="waitForProof">
+            {{ t('wait') }}
+          </a-button>
           <a-button
             type="primary"
             :loading="busy"
             :disabled="!ready"
             @click="split ? run(send) : confirm.open()"
-            >{{ $t('personnelProfile.submit') }}</a-button
           >
+            {{ $t('personnelProfile.submit') }}
+          </a-button>
         </template>
       </template>
     </template>
@@ -427,6 +438,7 @@ td,
 th {
   padding: 10px 8px;
 }
+
 td:first-child {
   width: 130px;
 }

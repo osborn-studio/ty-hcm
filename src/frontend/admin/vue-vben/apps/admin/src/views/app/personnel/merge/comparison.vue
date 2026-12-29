@@ -9,9 +9,9 @@ import { PersonnelTag } from '../shared';
 import { comparison, text as t } from './display';
 
 const props = defineProps<{
+  context?: Context; // 仅草稿建好后提供受控原件
   here: RecordLine; // 从详情打开
   other: RecordLine; // 名册中选择
-  context?: Context; // 仅草稿建好后提供受控原件
 }>();
 const rows = computed(() => comparison(props.here, props.other, props.context));
 </script>

@@ -54,8 +54,8 @@ async function search(page = 1) {
     );
     count.value = data.total;
     state.value = rows.value.length > 0 ? 'ready' : 'empty';
-  } catch (cause) {
-    fail(ticket, cause);
+  } catch (error_) {
+    fail(ticket, error_);
   }
 }
 
@@ -75,8 +75,8 @@ async function select(row: DailyRow) {
     input.value = [data.fields?.name, data.fields?.staffNo].join(' ');
     state.value = 'ready';
     emit('select', data);
-  } catch (cause) {
-    fail(ticket, cause);
+  } catch (error_) {
+    fail(ticket, error_);
   }
 }
 
@@ -116,13 +116,14 @@ function fail(ticket: number, cause: unknown) {
     </a-button>
   </PersonnelState>
   <a-space v-if="count > 20 && query.page">
-    <a-button :disabled="query.page <= 1" @click="search(query.page - 1)">{{
-      t('back')
-    }}</a-button>
+    <a-button :disabled="query.page <= 1" @click="search(query.page - 1)">
+      {{ t('back') }}
+    </a-button>
     <a-button
       :disabled="query.page * 20 >= count"
       @click="search(query.page + 1)"
-      >{{ t('more') }}</a-button
     >
+      {{ t('more') }}
+    </a-button>
   </a-space>
 </template>

@@ -80,9 +80,11 @@ it('无请求号先预览，拿到证明后才由经办送审', async () => {
   await expect(review(call, context, input, 'original')).resolves.toMatchObject(
     { state: 'PENDING' },
   );
-  expect(call.mock.calls[0]![0].action.requestId).toBeUndefined();
-  expect(call.mock.calls[1]![0].action).toMatchObject(expectedAction);
-  expect(call.mock.calls[1]![0].basis).toBe(pair.basis);
+  const [preview, submit] = call.mock.calls;
+  if (!preview || !submit) throw new Error('缺少预览或送审');
+  expect(preview[0].action.requestId).toBeUndefined();
+  expect(submit[0].action).toMatchObject(expectedAction);
+  expect(submit[0].basis).toBe(pair.basis);
   expect(input.temporaryNumber).toBe('');
   expect(JSON.stringify(call.mock.calls)).not.toContain('000001');
 });

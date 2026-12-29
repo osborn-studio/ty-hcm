@@ -4,6 +4,7 @@ import { createApp } from 'vue';
 import { expect, it, vi } from 'vitest';
 
 import Panel from '../panel.vue';
+
 const open = vi.hoisted(() => vi.fn()); // 合拆草稿
 const inspect = vi.hoisted(() => vi.fn()); // 原归属
 const review = vi.hoisted(() => vi.fn()); // 预览或提交
@@ -54,7 +55,7 @@ function mount() {
   const tags =
     'button space select input input-search textarea tag switch popconfirm input-group';
   for (const tag of tags.split(' '))
-    app.component('a-' + tag, {
+    app.component(`a-${tag}`, {
       template:
         tag === 'button' ? '<button><slot/></button>' : '<div><slot/></div>',
     });

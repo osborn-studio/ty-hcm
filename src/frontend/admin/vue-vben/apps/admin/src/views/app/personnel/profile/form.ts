@@ -1,7 +1,7 @@
+import type { Field, Target } from './change';
+
 // 资料更正只挂载当前申请需要的控件。
 import type { VbenFormSchema } from '#/adapter/form';
-
-import type { Field, Target } from './change';
 
 import { $t } from '@vben/locales';
 
@@ -12,8 +12,8 @@ export function label(key: string) {
 
 // 原件类型采用业务名称。
 export function documentName(kind?: string) {
-  return ['CN_ID', 'PASSPORT'].includes(kind ?? '')
-    ? label(kind!)
+  return kind === 'CN_ID' || kind === 'PASSPORT'
+    ? label(kind)
     : $t('personnelDetail.otherDocument');
 }
 

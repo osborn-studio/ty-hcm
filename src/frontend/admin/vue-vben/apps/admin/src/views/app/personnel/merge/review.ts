@@ -1,7 +1,7 @@
+import type { Job, Pair, Proof, Roster } from './pair';
+
 // 原单受控读取与两阶段送审，明文原件不进入办理记录。
 import type { PersonnelResult } from '#/api';
-
-import type { Job, Pair, Proof, Roster } from './pair';
 
 import { decide, needsProof, withTemporary } from './pair';
 
@@ -115,8 +115,8 @@ function evidence(context: Context, choice: Choice) {
 async function previewPair(call: Call, input: Parameters<Call>[0]) {
   try {
     return await call(input);
-  } catch (cause) {
-    const value = cause && typeof cause === 'object' ? cause : {};
+  } catch (error) {
+    const value = error && typeof error === 'object' ? error : {};
     const code = Reflect.get(value, 'code');
     const reason = Reflect.get(value, 'reason');
     throw Object.assign(new Error('PER_PREVIEW'), {

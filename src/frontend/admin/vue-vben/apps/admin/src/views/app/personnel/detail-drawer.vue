@@ -3,8 +3,8 @@
 import type { DailyQuery, DailyRow } from './roster-daily';
 
 import {
-  defineAsyncComponent,
   computed,
+  defineAsyncComponent,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -173,9 +173,9 @@ async function handleEntry(kind: string, key: string) {
       merging.value = kind;
     if (!editing.value && !merging.value)
       failure.value = $t('personnelProfile.transfer');
-  } catch (cause) {
+  } catch (error) {
     if (original !== source.value) return;
-    changed.value = personnelFailure(cause) === 409;
+    changed.value = personnelFailure(error) === 409;
     failure.value = $t(
       changed.value ? 'personnelMerge.reselect' : 'personnelProfile.transfer',
     );
@@ -324,9 +324,9 @@ onBeforeUnmount(() => reader.clear());
               :cancel-text="t('close')"
               @confirm="navigate('move')"
             >
-              <a-button type="link">{{
-                $t('personnelProfile.salary')
-              }}</a-button>
+              <a-button type="link">
+                {{ $t('personnelProfile.salary') }}
+              </a-button>
             </a-popconfirm>
             <a-button
               v-if="edits.includes('card')"

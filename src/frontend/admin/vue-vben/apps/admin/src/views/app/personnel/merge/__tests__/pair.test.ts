@@ -73,7 +73,9 @@ it('撤销须逐条选择，选错时给出原工号，少选不能提交', () =
   expect(ownerProblem(rows, {})).toEqual({ missing: true });
   const chosen = Object.fromEntries(rows.map((row) => [row.key, row.side]));
   expect(ownerProblem(rows, chosen)).toBeUndefined();
-  chosen[rows[0]!.key] = 'TO';
+  const first = rows[0];
+  if (!first) throw new Error('缺少原记录');
+  chosen[first.key] = 'TO';
   expect(ownerProblem(rows, chosen)).toMatchObject({ staff: '0007' });
 });
 
@@ -102,8 +104,9 @@ it.each([true, false])('临时号码核对结束清空，成功状态 %s', async
     return 'done';
   });
   expect(input.temporaryNumber).toBe('');
-  if (ok) await expect(call).resolves.toBe('done');
-  else await expect(call).rejects.toThrow('conflict');
+  await (ok
+    ? expect(call).resolves.toBe('done')
+    : expect(call).rejects.toThrow('conflict'));
   expect(outgoing?.temporaryNumber).toBe('');
 });
 
@@ -151,16 +154,19 @@ it('只有后台授权返回的在用卡冲突才提示先换卡', async () => {
   expect(pairIssue(409, {}, true)).toBe('expired');
 });
 
+// 撤销清单的合成任职段。
+const segment = {
+  category: 'SEGMENT',
+  reference: 'part',
+  name: '示例甲店',
+  original: 'P1',
+  recipient: 'P2',
+  staffNumber: '0007',
+};
+
 // 记录的真实归属在 original，不能把目标号当原工号。
 it('撤销遵守清单原属，无权判断时不猜原档', () => {
-  const item = {
-    category: 'SEGMENT',
-    reference: 'part',
-    name: '示例甲店',
-    original: 'P1',
-    recipient: 'P2',
-    staffNumber: '0007',
-  };
+  const item = segment;
   const base = { ...pair, kind: 'SPLIT', fromNumber: 'P1', toNumber: 'P2' };
   expect(originalRows({ ...base, items: [item] }).at(-1)).toMatchObject({
     side: 'FROM',

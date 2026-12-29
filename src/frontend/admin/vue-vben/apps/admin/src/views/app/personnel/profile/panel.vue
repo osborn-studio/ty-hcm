@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// 详情内办理，关闭即释放草稿和上传引用。
-import type { MaterialPart } from '#/api';
-
 import type { DailyRow } from '../roster-daily';
 import type { Assets, Draft, Entry, Field } from './change';
 import type { Current } from './flow';
+
+// 详情内办理，关闭即释放草稿和上传引用。
+import type { MaterialPart } from '#/api';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
@@ -25,20 +25,22 @@ import {
   profileIssue,
 } from './change';
 import { loadBasis, materialInput, saveChange } from './flow';
-import { documentName, label as t, reasonSchema, schemaFor } from './form';
+import { documentName, reasonSchema, schemaFor, label as t } from './form';
 
 const props = defineProps<{
-  row: DailyRow; // 当前获权工作
-  today?: string; // 业务日期
   entry: Entry; // 修改入口
   read: () => Promise<DailyRow>; // 原工作重读
+  row: DailyRow; // 当前获权工作
+  today?: string; // 业务日期
 }>();
 const emit = defineEmits<{ close: []; refresh: [] }>();
 const { roster } = usePersonnel();
 const choices = fieldsFor(props.row.actions ?? [], props.entry); // 可申请资料
 const preferred =
   props.row.fields?.['identity.missing'] === 'true' && choices.includes('ID');
-const field = ref<Field>(preferred ? 'ID' : choices[0]!); // 先处理补证
+const first = choices[0];
+if (!first) throw new Error('PER_FORBIDDEN');
+const field = ref<Field>(preferred ? 'ID' : first); // 先处理补证
 const current = shallowRef<Current>(); // 当前范围和原值
 const draft = ref<Draft>({}); // 只在窗口内保留
 const busy = ref(false); // 点击锁
@@ -56,20 +58,16 @@ const slots = computed(() =>
 const title = computed(() =>
   $t(`personnelProfile.${props.entry}`, { name: props.row.fields?.name ?? '' }),
 );
-const hint = computed(() =>
-  current.value?.missing
-    ? field.value === 'CARD'
-      ? 'missingCard'
-      : 'missingId'
-    : `${props.entry}Hint`,
-);
-const button = computed(() =>
-  field.value === 'CARD'
-    ? 'verify'
-    : field.value === 'PHONE'
-      ? 'save'
-      : 'submit',
-);
+// 缺件时区分卡片和证件。
+const hint = computed(() => {
+  if (!current.value?.missing) return `${props.entry}Hint`;
+  return field.value === 'CARD' ? 'missingCard' : 'missingId';
+});
+// 按本次办理方式标明下一步。
+const button = computed(() => {
+  if (field.value === 'CARD') return 'verify';
+  return field.value === 'PHONE' ? 'save' : 'submit';
+});
 const [Modal, modal] = useVbenModal({
   onBeforeClose: () => !busy.value,
   onOpenChange(open) {
@@ -129,8 +127,8 @@ async function load(latest = false) {
     reloaded.value = latest;
     error.value = latest ? 'changed' : '';
     if (!latest) draft.value = { kind: target.kind || 'CN_ID' };
-  } catch (cause) {
-    error.value = issue(cause);
+  } catch (error_) {
+    error.value = issue(error_);
     if (error.value === 'transfer') deny();
   }
 }
@@ -180,9 +178,8 @@ async function upload(category: string, part: MaterialPart) {
   const id = `${field.value}/${category}`;
   delete assets.value[category];
   const slot = { field: field.value, category, edition: versions.get(id) };
-  return roster.UploadProfileMaterial(
-    materialInput(current.value!, slot, part),
-  );
+  if (!current.value) throw new Error('PER_FORBIDDEN');
+  return roster.UploadProfileMaterial(materialInput(current.value, slot, part));
 }
 
 // 仅接收归单后的定位，不保留文件或原名。
@@ -217,11 +214,11 @@ const rows = computed(() => {
 // 未确认时只重读当前依据，不能用待核状态代替本次提交成功。
 async function check() {
   await load(true);
-  error.value = current.value?.pending
-    ? current.value.missing
-      ? 'missingCard'
-      : 'pending'
-    : 'unknown';
+  if (!current.value?.pending) {
+    error.value = 'unknown';
+    return;
+  }
+  error.value = current.value.missing ? 'missingCard' : 'pending';
 }
 
 type Request = NonNullable<ReturnType<typeof changeInput>>;
@@ -232,12 +229,12 @@ const send = personnelCommand<Request, { state?: string }>(
 
 // 立即读取最新输入，避免表单防抖遗漏最后修改。
 async function collect() {
-  if (!(await form.validate()).valid || !(await reason.validate()).valid)
-    return;
+  const [body, why] = await Promise.all([form.validate(), reason.validate()]);
+  if (!body.valid || !why.valid || !current.value) return;
   sync({ ...(await form.getValues()), ...(await reason.getValues()) });
   const input = changeInput(
     field.value,
-    current.value!,
+    current.value,
     draft.value,
     assets.value,
   );
@@ -286,8 +283,8 @@ async function submit() {
     done.value = status();
     draft.value = {};
     assets.value = {};
-  } catch (cause) {
-    await failed(cause);
+  } catch (error_) {
+    await failed(error_);
   } finally {
     busy.value = false;
   }
@@ -335,8 +332,8 @@ onMounted(() => {
             :conflict="conflict"
           />
           <p v-else-if="rows[0]?.before" class="pl-6">
-            <strong class="mr-3">{{ rows[0].label }}</strong
-            >{{ rows[0].before }}
+            <strong class="mr-3">{{ rows[0].label }}</strong>
+            <span>{{ rows[0].before }}</span>
           </p>
           <div :inert="busy || unknown || conflict">
             <Form />
@@ -351,9 +348,9 @@ onMounted(() => {
                 :send="(part) => upload(slot, part)"
                 @uploaded="attached(slot, $event)"
               />
-              <a-tag v-if="assets[slot]" color="green">{{
-                t('uploaded')
-              }}</a-tag>
+              <a-tag v-if="assets[slot]" color="green">
+                {{ t('uploaded') }}
+              </a-tag>
             </div>
             <Reason />
           </div>
@@ -370,19 +367,20 @@ onMounted(() => {
       </template>
     </PersonnelState>
     <template #footer>
-      <a-button :disabled="busy" @click="modal.close()">{{
-        $t(done ? 'personnelDetail.close' : 'personnel.cancel')
-      }}</a-button>
-      <a-button v-if="unknown" type="primary" @click="check">{{
-        t('check')
-      }}</a-button>
+      <a-button :disabled="busy" @click="modal.close()">
+        {{ $t(done ? 'personnelDetail.close' : 'personnel.cancel') }}
+      </a-button>
+      <a-button v-if="unknown" type="primary" @click="check">
+        {{ t('check') }}
+      </a-button>
       <template v-else-if="current && !current.pending && !done">
         <a-button
           v-if="conflict && !reloaded"
           type="primary"
           @click="load(true)"
-          >{{ $t('personnel.retry') }}</a-button
         >
+          {{ $t('personnel.retry') }}
+        </a-button>
         <a-button
           v-else-if="conflict"
           type="primary"
@@ -390,16 +388,18 @@ onMounted(() => {
             conflict = false;
             error = '';
           "
-          >{{ t('continue') }}</a-button
         >
+          {{ t('continue') }}
+        </a-button>
         <a-button
           v-else
           type="primary"
           :loading="busy"
           :disabled="!!duplicate"
           @click="submit"
-          >{{ t(button) }}</a-button
         >
+          {{ t(button) }}
+        </a-button>
       </template>
     </template>
   </Modal>

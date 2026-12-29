@@ -9,7 +9,7 @@ import { Radio as ARadio } from 'ant-design-vue';
 import { text as t } from './display';
 import { workPeriod } from './review';
 
-defineProps<{ rows: Original[]; pair: Pair }>();
+defineProps<{ pair: Pair; rows: Original[] }>();
 const chosen = defineModel<Record<string, string>>({ required: true }); // 逐项人工勾选
 
 // 只显示原工号，不以不透明定位作为标题。
@@ -36,10 +36,10 @@ function numbers(rows: Original[], side: string) {
       <tr v-for="(row, i) in rows" :key="row.key">
         <td>
           <template v-if="row.label">{{ row.label }}</template>
-          <template v-else
-            >{{ row.account ? t('account') : t('job') }}
-            {{ row.account || i + 1 }}</template
-          >
+          <template v-else>
+            {{ row.account ? t('account') : t('job') }}
+            {{ row.account || i + 1 }}
+          </template>
           <p
             v-if="chosen[row.key] && chosen[row.key] !== row.side"
             role="alert"
@@ -52,7 +52,7 @@ function numbers(rows: Original[], side: string) {
           {{ row.job && workPeriod(row.job, $t('personnelDetail.present')) }}
         </td>
         <td v-for="side in ['FROM', 'TO']" :key="side">
-          <a-radio
+          <ARadio
             :name="row.key"
             :checked="chosen[row.key] === side"
             :aria-label="t('owner') + numbers(rows, side)"

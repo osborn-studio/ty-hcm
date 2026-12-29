@@ -114,7 +114,8 @@ export function drafts(row: RecordLine, split: boolean) {
       return [];
     const from = row.personNo === fromNumber;
     if (!from && row.personNo !== toNumber) return [];
-    const mode: Mode = split ? 'split' : from ? 'keepOther' : 'keepHere';
+    const keep = from ? 'keepOther' : 'keepHere';
+    const mode: Mode = split ? 'split' : keep;
     const other = { personNo: from ? toNumber : fromNumber };
     return [{ mode, receipt, other }];
   });
@@ -126,8 +127,15 @@ export function precheck(here: RecordLine, other?: RecordLine) {
   const rows = [here, other];
   if (rows.some((row) => Object.keys(row.splitRevisions ?? {}).length > 0))
     return 'merged';
-  const active = ['REGULAR', 'PROBATION', 'ACTIVE', '正式', '试用期', '在职'];
-  if (!rows.every((row) => active.includes(row.fields?.status ?? ''))) return;
+  const active = new Set([
+    'ACTIVE',
+    'PROBATION',
+    'REGULAR',
+    '在职',
+    '正式',
+    '试用期',
+  ]);
+  if (!rows.every((row) => active.has(row.fields?.status ?? ''))) return;
   const company = here.fields?.company;
   if (company && company === other.fields?.company) return 'sameCompany';
 }

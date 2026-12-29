@@ -24,7 +24,8 @@ it('办理只消费一次工作定位，缺上下文时不读资料', async () =
   const row = { key: 'current', actions: ['changePhone'], personId: '01' };
   const read = vi.fn(async () => ({ snapshot: 'fixed', items: [row] }));
   rememberDaily('phone', query, row.key);
-  expect((await readEntry('phone', row.key, read)).row).toEqual(row);
+  const selection = await readEntry('phone', row.key, read);
+  expect(selection.row).toEqual(row);
   await expect(readEntry('phone', row.key, read)).rejects.toMatchObject({
     code: 409,
   });

@@ -8,14 +8,14 @@ const actions = {
 export type Field = keyof typeof actions;
 export type Entry = 'card' | 'identity' | 'phone';
 export type Draft = {
-  reason?: string; // 申请原因
-  phone?: string; // 新手机
-  number?: string; // 银行卡号
   bank?: string; // 开户银行
-  kind?: string; // 证件种类
-  value?: string; // 姓名或证件号码
   expiry?: string; // 有效期至
   expiryNote?: string; // 过期说明
+  kind?: string; // 证件种类
+  number?: string; // 银行卡号
+  phone?: string; // 新手机
+  reason?: string; // 申请原因
+  value?: string; // 姓名或证件号码
   verified?: boolean; // 补证核实
 };
 export interface Target {
@@ -32,8 +32,8 @@ export interface Target {
 export type Assets = Record<
   string,
   {
-    assetId?: string; // 原件定位
     assetEdition?: string; // 当前版本
+    assetId?: string; // 原件定位
   }
 >;
 
@@ -66,8 +66,8 @@ export function materialSlots(field: Field, missing?: boolean, kind?: string) {
 // 所有失败只映射安全文案。
 export function profileIssue(error: {
   code?: number;
-  reason?: unknown;
   message?: string;
+  reason?: unknown;
 }) {
   if ([401, 403, 404].includes(error.code ?? 0)) return 'transfer';
   if (error.code === 409 && error.reason === 'PER_DOCUMENT_DUPLICATE')

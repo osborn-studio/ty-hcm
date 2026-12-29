@@ -1,8 +1,8 @@
-// 资料办理按本次工作重新取依据，不用草稿的原值覆盖当前详情。
-import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
-
 import type { DailyRow } from '../roster-daily';
 import type { Assets, Field, Target } from './change';
+
+// 资料办理按本次工作重新取依据，不用草稿的原值覆盖当前详情。
+import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
 type Roster = PersonnelGroups['roster'];
 // 仅恢复经办人本次获权的已归单版本。
@@ -12,17 +12,17 @@ interface Material {
   assetId?: string; // 原件引用
   edition?: string; // 当前版本
 }
-type Basis = Partial<PersonnelResult<Roster['ReadCardBasis']>> & {
+type Basis = {
   materials?: Material[];
-};
+} & Partial<PersonnelResult<Roster['ReadCardBasis']>>;
 type Reader = {
+  ReadCardBasis: (input: { personId: string }) => Promise<Basis>; // 卡依据
   ReadProfileBasis: (input: {
     field: string;
     personId: string;
   }) => Promise<Basis>; // 资料依据
-  ReadCardBasis: (input: { personId: string }) => Promise<Basis>; // 卡依据
 };
-export type Current = Target & { pending: boolean; assets: Assets }; // 待核状态
+export type Current = { assets: Assets; pending: boolean } & Target; // 待核状态
 
 // 每种用途只读本表单中第一个槽位，不能从其他业务恢复。
 function attached(field: Field, materials: Material[] = []) {

@@ -69,18 +69,18 @@ function option(value: string) {
         :key="side.key"
         class="space-y-2 rounded-md border p-3"
       >
-        <strong
-          >{{ side.archive?.name }} · {{ t('staffNo') }}
-          {{ side.archive?.jobs?.[0]?.staffNumber }}</strong
-        >
+        <strong>
+          {{ side.archive?.name }} · {{ t('staffNo') }}
+          {{ side.archive?.jobs?.[0]?.staffNumber }}
+        </strong>
         <p v-if="!side.available">{{ $t('personnelProfile.missing') }}</p>
         <p v-else-if="pair.kind === 'SPLIT'">
           {{ option(side.key.toUpperCase()) }}
         </p>
-        <label class="block"
-          ><a-switch v-model:checked="choice[side.key].verified" size="small" />
-          {{ t('verified') }}</label
-        >
+        <label class="block">
+          <a-switch v-model:checked="choice[side.key].verified" size="small" />
+          {{ t('verified') }}
+        </label>
         <template v-if="temporary">
           <label v-for="check in checks" :key="check" class="block">
             <a-switch v-model:checked="choice[side.key][check]" size="small" />
@@ -102,14 +102,14 @@ function option(value: string) {
     </div>
     <template v-if="pair.kind === 'MERGE'">
       <strong>{{ t('correct') }}</strong>
-      <a-radio
+      <ARadio
         v-for="value in selection(context)"
         :key="value"
         :checked="choice.selected === value"
         @change="choice.selected = value"
       >
         {{ option(value) }}
-      </a-radio>
+      </ARadio>
       <p v-if="choice.selected === 'RECORD_ONLY'">{{ t('onlyHint') }}</p>
     </template>
   </section>
