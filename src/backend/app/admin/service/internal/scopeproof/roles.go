@@ -65,6 +65,10 @@ func (s *reader) loadProfiles(rows []*ent.Role) error {
 
 // currentAssignments 分配必须锁定本次人员关联和所属企业成员。
 func (s *reader) currentAssignments() ([]*ent.HcmAssignment, error) {
+	// 只有直授时不生成空的角色集合查询。
+	if len(s.roleNames) == 0 {
+		return nil, nil
+	}
 	ids := make([]int64, 0, len(s.roleNames))
 	for id := range s.roleNames {
 		ids = append(ids, id)

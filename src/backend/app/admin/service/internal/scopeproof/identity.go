@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -35,6 +36,7 @@ type reader struct {
 	k             Key                          // 账号与成员
 	binding       int64                        // 当前人员关联
 	end           time.Time                    // 身份最早失效时刻
+	expiry        *time.Time                   // 同次复核取得的企业失效时刻
 	book          *ent.HcmBook                 // 唯一有效账套
 	zone          *time.Location               // 当前读取期间核过的账套时区
 	roleNames     map[int64]string             // 已启用角色
@@ -69,9 +71,6 @@ func principal(ctx context.Context, db *ent.Client, k Key) (*reader, error) {
 		return nil, nil
 	}
 	s := &reader{ctx: ctx, db: db, k: k}
-	if ok, err := s.verifyAccount(); err != nil || !ok {
-		return nil, err
-	}
 	if ok, err := s.verifyMember(); err != nil || !ok {
 		return nil, err
 	}
@@ -88,35 +87,39 @@ func principal(ctx context.Context, db *ent.Client, k Key) (*reader, error) {
 	return s, nil
 }
 
-// verifyAccount 核对账号状态及原会话代次。
-func (s *reader) verifyAccount() (bool, error) {
-	k := s.k
-	ok, err := s.db.User.Query().Where(user.ID(k.UserID), user.TenantID(k.TenantID), user.DeletedAtIsNil(),
-		user.StatusEQ(user.StatusNormal), user.Or(user.LockedUntilIsNil(), user.LockedUntilLTE(k.At))).Exist(s.ctx)
-	if err != nil || !ok {
-		return false, err
-	}
-	// 不允许在换绑后继续使用原登录代次。
-	return s.db.HcmAccountEpoch.Query().Where(hcmaccountepoch.ID(int64(k.UserID)), hcmaccountepoch.Version(k.Epoch)).Exist(s.ctx)
+// accountFacts 同一条成员查询内核实账号、代次和企业，登录与办理事务分别执行。
+func (s *reader) accountFacts(q *sql.Selector) {
+	u, e, t := sql.Table(user.Table), sql.Table(hcmaccountepoch.Table), sql.Table(tenant.Table)
+	q.Join(u).On(q.C(membership.FieldUserID), u.C(user.FieldID))
+	q.Join(e).On(e.C(hcmaccountepoch.FieldID), u.C(user.FieldID))
+	q.Join(t).On(t.C(tenant.FieldID), q.C(membership.FieldTenantID))
+	q.Where(sql.And(sql.EQ(u.C(user.FieldTenantID), s.k.TenantID), sql.IsNull(u.C(user.FieldDeletedAt)),
+		sql.EQ(u.C(user.FieldStatus), user.StatusNormal), sql.EQ(e.C(hcmaccountepoch.FieldVersion), s.k.Epoch),
+		sql.Or(sql.IsNull(u.C(user.FieldLockedUntil)), sql.LTE(u.C(user.FieldLockedUntil), s.k.At))))
+	q.Where(sql.And(sql.EQ(t.C(tenant.FieldStatus), tenant.StatusOn), sql.IsNull(t.C(tenant.FieldDeletedAt)),
+		sql.Or(sql.IsNull(t.C(tenant.FieldExpiredAt)), sql.GT(t.C(tenant.FieldExpiredAt), s.k.At))))
+	q.AppendSelect(t.C(tenant.FieldExpiredAt))
 }
 
 // verifyMember 复核企业和唯一有效成员，保留最早结束时间。
 func (s *reader) verifyMember() (bool, error) {
 	k := s.k
-	companies, err := s.db.Tenant.Query().Where(tenant.ID(k.TenantID), tenant.StatusEQ(tenant.StatusOn), tenant.DeletedAtIsNil(),
-		tenant.Or(tenant.ExpiredAtIsNil(), tenant.ExpiredAtGT(k.At))).All(s.ctx)
-	if err != nil || len(companies) != 1 {
-		return false, err
+	var members []struct {
+		ID        uint32     // 成员编号
+		EndAt     *time.Time `json:"end_at"`     // 成员失效时刻
+		ExpiredAt *time.Time `json:"expired_at"` // 企业失效时刻
 	}
 	// 不接受同一账号在企业内有多条有效成员记录。
-	members, err := s.db.Membership.Query().Where(membership.TenantID(k.TenantID), membership.UserID(k.UserID),
+	err := s.db.Membership.Query().Where(membership.TenantID(k.TenantID), membership.UserID(k.UserID),
 		membership.StatusEQ(membership.StatusActive), membership.DeletedAtIsNil(),
 		membership.Or(membership.StartAtIsNil(), membership.StartAtLTE(k.At)),
-		membership.Or(membership.EndAtIsNil(), membership.EndAtGT(k.At))).Limit(2).All(s.ctx)
+		membership.Or(membership.EndAtIsNil(), membership.EndAtGT(k.At))).Limit(2).
+		Select(membership.FieldID, membership.FieldEndAt).Modify(s.accountFacts).Scan(s.ctx, &members)
 	if err != nil || len(members) != 1 || members[0].ID != k.MembershipID {
 		return false, err
 	}
-	s.end = earliest(time.Time{}, members[0].EndAt, companies[0].ExpiredAt)
+	s.expiry = members[0].ExpiredAt
+	s.end = earliest(time.Time{}, members[0].EndAt, s.expiry)
 	return true, nil
 }
 

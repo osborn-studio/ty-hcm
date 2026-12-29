@@ -48,12 +48,21 @@ func (m *Manager) enter(ctx context.Context, a Actor, b BookOption) (Actor, erro
 	a.BookID, a.ManagementBookName, a.Admin = b.ID, b.Name, b.Admin
 	a.ManagementState = "ACTIVE"
 	a.restrictAdmin()
+	// 初核未留下任何角色，选账后的交集也只能为空，直授仍须在业务层另验。
+	if len(a.Roles) == 0 {
+		a.Roles = nil
+		return a, nil
+	}
+	return m.retainBookRoles(ctx, a)
+}
+
+// retainBookRoles 仅保留原有双重核验通过且账套匹配的启用角色。
+func (m *Manager) retainBookRoles(ctx context.Context, a Actor) (Actor, error) {
 	ids, err := m.granted(ctx, a)
 	if err != nil {
 		return Actor{}, ErrBookUnavailable
 	}
 	var codes []string
-	// 仅保留原有双重核验通过且账套匹配的启用角色。
 	err = m.db.Role.Query().Where(role.TenantIDEQ(a.TenantID), role.IDIn(ids...), role.CodeIn(a.Roles...)).
 		Select(role.FieldCode).Scan(ctx, &codes)
 	if err != nil {

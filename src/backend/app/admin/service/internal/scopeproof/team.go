@@ -5,11 +5,9 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/role"
-	"go-wind-admin/app/admin/service/internal/data/ent/tenant"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	"go-wind-admin/pkg/entgo/viewer"
-	"time"
 )
 
 // Colleague 已核验的唯一账号、成员与有效绑定。个人授予不产生角色。
@@ -40,7 +38,6 @@ type teamReader struct {
 	accounts map[uint32]*ent.User             // 有效账号
 	epochs   map[uint32]int64                 // 当前代次
 	bindings map[uint32]*ent.HcmPersonBinding // 当前绑定
-	expiry   *time.Time                       // 企业截止时刻
 }
 
 // TeamAt 只供事务内按固定规则计算可办范围，不切换当前账号。
@@ -63,18 +60,11 @@ func TeamAt(ctx context.Context, db *ent.Client, k Key) (Team, error) {
 // source 先复核原登录、账套和企业，再读核准名单。
 func (x *teamReader) source() error {
 	k := x.k
-	if ok, err := x.verifyAccount(); err != nil || !ok {
-		return roles.ErrForbidden
-	}
 	if ok, err := x.verifyMember(); err != nil || !ok {
 		return roles.ErrForbidden
 	}
 	// 核实企业配置后才允许使用该企业的组织范围。
-	org, err := x.db.Tenant.Query().Where(tenant.ID(k.TenantID)).Only(x.ctx)
-	if err != nil {
-		return err
-	}
-	x.expiry = org.ExpiredAt
+	var err error
 	x.book, err = x.db.HcmBook.Query().Where(hcmbook.TenantID(int64(k.TenantID)), hcmbook.ID(k.BookID), hcmbook.Status("ENABLED")).Only(x.ctx)
 	if err != nil {
 		return err

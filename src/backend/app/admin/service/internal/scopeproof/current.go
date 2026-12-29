@@ -115,6 +115,9 @@ func (s *reader) row(sc *ent.HcmMemberScope, p permission) (Row, bool) {
 
 // scopeRows 在当前事务中批量取有效的成员范围，调用者逐项核对所属账套。
 func (s *reader) scopeRows(books ...int64) ([]*ent.HcmMemberScope, error) {
+	if len(s.assignments) == 0 {
+		return nil, nil
+	}
 	ids := make([]int64, 0, len(s.assignments))
 	for id := range s.assignments {
 		ids = append(ids, id)

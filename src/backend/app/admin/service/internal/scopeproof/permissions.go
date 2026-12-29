@@ -56,6 +56,9 @@ func (s *reader) directory(cat scopecatalog.Catalog) (references, error) {
 
 // projection 只加载已启用且未删除的角色权限关联。
 func (s *reader) projection() (map[projection]bool, error) {
+	if len(s.assignments) == 0 {
+		return nil, nil
+	}
 	ids := make([]uint32, 0, len(s.assignments))
 	for _, a := range s.assignments {
 		ids = append(ids, uint32(a.RoleID))
@@ -66,7 +69,6 @@ func (s *reader) projection() (map[projection]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 按角色和权限的完整组合建立索引。
 	links := make(map[projection]bool)
 	for _, v := range rows {
 		links[projection{int64(*v.RoleID), int64(*v.PermissionID)}] = true
@@ -76,6 +78,9 @@ func (s *reader) projection() (map[projection]bool, error) {
 
 // currentGrants 仅以本成员实际有效分配涉及的角色为候选。
 func (s *reader) currentGrants(books ...int64) ([]*ent.HcmGrant, error) {
+	if len(s.assignments) == 0 {
+		return nil, nil
+	}
 	ids := make([]int64, 0, len(s.assignments))
 	for _, a := range s.assignments {
 		ids = append(ids, a.RoleID)

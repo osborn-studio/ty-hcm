@@ -75,6 +75,11 @@ func (x *workSession) approvalTickets(id int64) ([]*approvalTicket, error) {
 
 // approvalRows 审批只允许明确的人事表单和版本。
 func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
+	return x.approvalBatch(ids, byID, nil)
+}
+
+// approvalBatch 列表混有未发起稿时，两类修订共用本次按账套核实的经办链。
+func (x *workSession) approvalBatch(ids []int64, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners) ([]*approvalTicket, error) {
 	if x.me == nil {
 		return nil, ErrForbidden
 	}
@@ -83,15 +88,17 @@ func (x *workSession) approvalRows(ids []int64, byID map[int64]*ent.HcmCase) ([]
 	if err != nil {
 		return nil, err
 	}
-	return x.currentApprovals(rows, byID)
+	if owners == nil {
+		owners, err = x.caseOwners(byID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return x.currentApprovals(rows, byID, owners)
 }
 
 // currentApprovals 历史修订不参与当前指派。
-func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*ent.HcmCase) ([]*approvalTicket, error) {
-	owners, err := x.caseOwners(byID)
-	if err != nil {
-		return nil, err
-	}
+func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners) ([]*approvalTicket, error) {
 	var out []*approvalTicket
 	for _, r := range rows {
 		c := byID[r.CaseID]
