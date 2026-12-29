@@ -25,7 +25,7 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
-import { companion } from './companion';
+import { companion, verificationAction } from './companion';
 import EntryAction from './entry-action.vue';
 import EntryDetail from './entry-detail.vue';
 import EntryProxy from './proxy/index.vue';
@@ -49,6 +49,11 @@ const pages = import.meta.glob<Component>(
     import: 'default',
   },
 );
+// 核验卡提供的具名抽屉，独立交付前不创建替身。
+const verifyPage = import.meta.glob<Component>('./*/index.ts', {
+  import: 'EntryVerifyDrawer',
+})['./verify/index.ts'];
+const VerifyDrawer = verifyPage ? defineAsyncComponent(verifyPage) : undefined;
 const scopes = shallowRef(directoryChoices()); // 当前账套已核准的公司和门店
 const directory = computed(() => ({ ...props, ...scopes.value }));
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
@@ -160,6 +165,7 @@ function switchTab(key: string) {
 // 其他卡提供组件，核验与查验分别读取自己的授权投影。
 function componentFor(action: string) {
   const name = companion(action);
+  if (name === 'verify') return VerifyDrawer;
   const page =
     pages['./' + name + '/index.vue'] ??
     pages['../workbench/pending/' + name + '/index.vue'];
@@ -186,6 +192,21 @@ function open(action: string, row: EntryRow = {}) {
   }
   selected.value = { action, row };
 }
+// 核验关窗保留原页码，主动更新快照。
+function verified() {
+  if (companion(selected.value?.action ?? '') !== 'verify') return;
+  selected.value = undefined;
+  snapshot = '';
+  void grid.query();
+}
+
+// 核验只传动作和原单定位，不在页面之间复制敏感资料。
+function fromVerify(action: string, caseId: string) {
+  if (!selected.value) return;
+  const next = verificationAction(selected.value.row, action, caseId);
+  if (next) open(next.action, next.row);
+}
+
 // 完成代录后复用核验页，操作权限仍由详情端点复验。
 function reviewed(row: EntryRow) {
   completed();
@@ -325,6 +346,16 @@ function completed(id?: string) {
         @close="selected = undefined"
         @done="completed"
         @refresh="grid.query()"
+      />
+      <component
+        :is="VerifyDrawer"
+        v-else-if="
+          selected && VerifyDrawer && companion(selected.action) === 'verify'
+        "
+        :key="instance"
+        :case-id="selected.row.caseId"
+        @action="fromVerify"
+        @done="verified"
       />
       <component
         :is="companionPage"

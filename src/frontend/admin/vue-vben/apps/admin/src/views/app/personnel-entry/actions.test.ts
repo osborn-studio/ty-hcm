@@ -167,3 +167,20 @@ it('暂停专号必须有办理说明和上一回执，不能借接手动作', a
   expect(() => pauseLogin(row, current, ' ')).toThrow();
   expect(() => pauseLogin(row, {}, '归属待核')).toThrow();
 });
+
+// 从核验返回时只允许本单三种办理动作，接手沿用行版本。
+it('核验联动只使用当前入职单，接手动作转为列表动作', async () => {
+  const { verificationAction } = await import('./companion');
+  expect(verificationAction(row, 'TAKEOVER', row.caseId)).toEqual({
+    row,
+    action: 'TAKE_OVER',
+  });
+  for (const action of ['EDIT_JOB', 'EDIT_PROXY']) {
+    expect(verificationAction(row, action, row.caseId)).toEqual({
+      row,
+      action,
+    });
+  }
+  expect(verificationAction(row, 'TAKEOVER', '另一单')).toBeUndefined();
+  expect(verificationAction(row, 'DELETE', row.caseId)).toBeUndefined();
+});
