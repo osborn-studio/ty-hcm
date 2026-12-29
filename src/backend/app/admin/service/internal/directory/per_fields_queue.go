@@ -47,7 +47,7 @@ func (p *fieldPlan) recount() (string, error) {
 func (x *fieldQueue) bookProofs(rows []*ent.HcmPerDocket) (string, error) {
 	batches := map[int64][]*ent.HcmPerDocket{}
 	for _, row := range rows {
-		if !docketFinished(row, x.roots[row.CaseID], x.docketRefs.versions[row.RevisionID], x.actions[row.RevisionID]) {
+		if !fieldDocketFinished(row, x.roots[row.CaseID], x.docketRefs.versions[row.RevisionID], x.actions[row.RevisionID]) {
 			batches[row.BookID] = append(batches[row.BookID], row)
 		}
 	}
@@ -71,7 +71,7 @@ func (x *fieldQueue) openDockets() ([]*ent.HcmPerDocket, error) {
 	}
 	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant),
 		d.Or(d.And(d.CompanyKey(x.company), d.OrgIDIn(orgs...)), d.OtherOrgIDIn(orgs...))).Order(ent.Asc(d.FieldID)).
-		Select(d.FieldCompanyKey, d.FieldKind,
+		Select(d.FieldCompanyKey, d.FieldKind, d.FieldRootCaseID,
 			d.FieldID, d.FieldBookID, d.FieldTenantID, d.FieldVersion, d.FieldCaseID, d.FieldRevisionID, d.FieldStage, d.FieldFillMode, d.FieldSubjectKey,
 			d.FieldOwnerMember, d.FieldOwnerBindingID, d.FieldOrgID, d.FieldOtherOrgID, d.FieldAllowedFields, d.FieldEffectiveOn, d.FieldBasisDigest).All(x.ctx)
 	if err != nil || len(rows) == 0 {
@@ -137,4 +137,16 @@ func (x *fieldQueue) count(row *ent.HcmPerDocket) string {
 	}
 	x.preview.Eligible += uint32(len(people))
 	return orgDigest(row, root, rev, x.actions[row.RevisionID], slices.Sorted(maps.Keys(people)))
+}
+
+// fieldDocketFinished 资料权限只为在办单据重算候选，取消办理保留原入职草稿供重新发起。
+func fieldDocketFinished(d *ent.HcmPerDocket, c *ent.HcmCase, r *ent.HcmRevision, e *ent.HcmExecution) bool {
+	// 已送审的取消、未入职和异常终止都须核正式执行凭据。
+	if docketFinished(d, c, r, e) {
+		return true
+	}
+	if e != nil || d.Kind != "ENTRY" || d.Stage != "CANCELLED" || d.CaseID != d.RootCaseID {
+		return false
+	}
+	return docketRevisionMatches(d, c, r) && r.FormKey == "entry" && r.ApprovalState == "DRAFT" && r.SubmittedAt == nil
 }

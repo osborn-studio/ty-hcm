@@ -114,11 +114,11 @@ func (q fieldTarget) related(tenant uint32) func(context.Context, *ent.Tx) ([]ui
 		members := tx.Membership.Query().Where(membership.TenantID(tenant), membership.UserIDGT(0))
 		// 接收雇主保存在修订中。账号锁先覆盖双侧登记，企业锁内再按雇主和门店精确核对。
 		rows, err := tx.HcmPerDocket.Query().Where(d.TenantID(int64(tenant)), d.Or(d.CompanyKey(q.company), d.OtherOrgIDNotNil())).
-			Select(d.FieldTenantID, d.FieldBookID, d.FieldCaseID, d.FieldRevisionID).All(ctx)
+			Select(d.FieldTenantID, d.FieldBookID, d.FieldCaseID, d.FieldRevisionID, d.FieldRootCaseID, d.FieldKind, d.FieldStage).All(ctx)
 		if err != nil {
 			return nil, err
 		}
-		open, err := CandidateDockets(ctx, tx, int64(tenant))(rows)
+		open, err := (personnelImpact{tenant: int64(tenant), tx: tx}).inProgress(ctx, rows, fieldDocketFinished)
 		if err != nil {
 			return nil, err
 		}
