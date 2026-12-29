@@ -53,7 +53,7 @@ it('代录保存只发送改过且可改的值，提交时附已确认依据', (
 it('重传绑定原槽位，分块不重置请求号和照片版本', () => {
   const part = {
     ordinal: 2,
-    requestId: '同号',
+    requestId: crypto.randomUUID(),
     phase: 'PART' as const,
     size: '18',
     extension: 'jpg',

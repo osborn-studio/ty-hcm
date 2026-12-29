@@ -116,7 +116,7 @@ function approve(reason?: string) {
 
 // 原请求回查只核对签署完成的请求，不能再次预览或改正文。
 async function execute(reason?: string) {
-  const { action, row } = props;
+  const { action } = props;
   if (checking.value && replay) return replay();
   const prepare = commands[action];
   if (!prepare) return approve(reason);
