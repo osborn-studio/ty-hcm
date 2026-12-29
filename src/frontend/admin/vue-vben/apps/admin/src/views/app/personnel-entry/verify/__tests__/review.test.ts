@@ -25,6 +25,7 @@ function render(items: object[], options: object = {}) {
   };
   const app = createApp(ReviewRows, { view, draft, seen });
   app.component('a-tag', { template: '<span><slot /></span>' });
+  app.component('a-button', { template: '<button><slot /></button>' });
   app.component('a-input', { template: '<input />' });
   const root = document.createElement('div');
   app.mount(root);
@@ -90,5 +91,22 @@ it('通过结果不再提供选择，显示核验时间', () => {
   ]);
   expect(root.querySelectorAll('input')).toHaveLength(0);
   expect(root.textContent).toContain('2026-12-26');
+  app.unmount();
+});
+it('补交表显示上次退回原因，已通过项显示核验人和核验时间', () => {
+  const { root, app } = render([
+    { ...row, previousReason: '缺角请重拍' },
+    {
+      ...row,
+      item: 'phone',
+      state: 'PASSED',
+      reviewer: '虚构核验人',
+      decidedAt: '2026-12-20T10:15:00+08:00',
+    },
+  ]);
+  expect(root.textContent).toContain('缺角请重拍');
+  expect(root.textContent).toContain('虚构核验人');
+  expect(root.textContent).toContain('2026-12-20');
+  expect(root.querySelectorAll('input[value="pass"]')).toHaveLength(1);
   app.unmount();
 });

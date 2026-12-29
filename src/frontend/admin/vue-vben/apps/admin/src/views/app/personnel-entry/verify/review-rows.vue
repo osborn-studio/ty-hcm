@@ -22,6 +22,7 @@ const props = defineProps<{
   seen: Evidence; // 原件展示回执
   view: Partial<View>; // 本次核验投影
 }>();
+const emit = defineEmits<{ retry: [row: Item] }>();
 const rows = computed(() => classify(props.view.items));
 // 行内复用本次核验草稿，保留原始编号文字。
 function project(item: Item) {
@@ -36,6 +37,25 @@ function project(item: Item) {
 }
 const pending = computed(() => rows.value.pending.map((row) => project(row)));
 const passed = computed(() => rows.value.passed.map((row) => project(row)));
+
+// 只有返回了上次原因或核验人时才显示相应的列。
+const supplement = computed(() =>
+  pending.value.some((row) => row.item.previousReason),
+);
+const reviewers = computed(() => passed.value.some((row) => row.item.reviewer));
+const headers = computed(() => {
+  const normal = props.view.mode === 'PROXY' ? 'proxyEntered' : 'entered';
+  const start = supplement.value ? ['changed', 'after'] : ['item', normal];
+  const reason = supplement.value ? ['previousReason'] : [];
+  return [...start, 'recognized', 'compare', ...reason, 'decision', 'note'];
+});
+const passedHeaders = computed(() => [
+  'item',
+  'content',
+  'compare',
+  ...(reviewers.value ? ['reviewer'] : []),
+  'reviewedAt',
+]);
 
 // 改为退回时不把内部说明带给员工。
 function choose(data: Decision, value: Decision['choice']) {
@@ -55,7 +75,11 @@ function owner(data: Decision, value: Decision['owner']) {
     class="bg-card overflow-x-auto rounded-md p-5"
   >
     <h3 class="mb-4 font-semibold">
-      {{ label('verify') }}
+      {{
+        supplement
+          ? label('supplement', { count: pending.length })
+          : label('verify')
+      }}
       <small class="text-muted-foreground ml-3 font-normal">{{
         label('intro')
       }}</small>
@@ -63,18 +87,7 @@ function owner(data: Decision, value: Decision['owner']) {
     <table class="w-full min-w-[960px] text-left text-sm">
       <thead class="bg-muted/50">
         <tr>
-          <th
-            v-for="header in [
-              'item',
-              view.mode === 'PROXY' ? 'proxyEntered' : 'entered',
-              'recognized',
-              'compare',
-              'decision',
-              'note',
-            ]"
-            :key="header"
-            class="p-2"
-          >
+          <th v-for="header in headers" :key="header" class="p-2">
             {{ label(header) }}
           </th>
         </tr>
@@ -93,6 +106,23 @@ function owner(data: Decision, value: Decision['owner']) {
           </td>
           <td>
             <a-tag :color="row.color">{{ row.text }}</a-tag>
+            <a-button
+              v-if="
+                view.actions?.includes('RETRY_RECOGNITION') &&
+                ['MANUAL', 'UNAVAILABLE'].includes(
+                  row.item.recognitionHint ?? '',
+                )
+              "
+              type="link"
+              size="small"
+              :disabled="busy"
+              @click="emit('retry', row.item)"
+            >
+              {{ label('retryRecognition') }}
+            </a-button>
+          </td>
+          <td v-if="supplement" class="max-w-48 break-words">
+            {{ row.item.previousReason }}
           </td>
           <!-- 持卡人以人工判断为准，过期核对以入职日为准。 -->
           <td class="min-w-44">
@@ -174,11 +204,7 @@ function owner(data: Decision, value: Decision['owner']) {
     <table class="w-full text-left">
       <thead class="bg-muted/50">
         <tr>
-          <th
-            v-for="header in ['item', 'content', 'compare', 'reviewedAt']"
-            :key="header"
-            class="p-2"
-          >
+          <th v-for="header in passedHeaders" :key="header" class="p-2">
             {{ label(header) }}
           </th>
         </tr>
@@ -188,6 +214,7 @@ function owner(data: Decision, value: Decision['owner']) {
           <th scope="row" class="p-2 font-medium">{{ field(row.key) }}</th>
           <td>{{ row.value }} {{ row.item.explanation }}</td>
           <td>{{ row.text }}</td>
+          <td v-if="reviewers">{{ row.item.reviewer }}</td>
           <td>{{ row.item.decidedAt }}</td>
         </tr>
       </tbody>

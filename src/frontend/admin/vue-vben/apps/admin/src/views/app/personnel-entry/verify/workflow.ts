@@ -12,6 +12,7 @@ import {
   usePersonnel,
 } from '#/api';
 
+import { materialSlot } from '../proxy/permissions';
 import { classify, decide, summarize } from './decision';
 
 type Verify = PersonnelGroups['verify'];
@@ -24,13 +25,6 @@ type Request = {
 }; // 受理操作
 type Receipt = Awaited<ReturnType<Verify['VerifyEntryItem']>>;
 type Slot = ReturnType<typeof blank>;
-
-// 按原件类别准备展示位置，空串仅表示尚未完成。
-function category(value?: string) {
-  if (value === 'ENTRY_FORM') return 'REGISTRATION';
-  if (value === 'OTHER') return 'MATERIALS';
-  return value ?? '';
-}
 
 // 归档、切换后不复用原单的凭据。
 function blank() {
@@ -55,7 +49,7 @@ function stale(): never {
 // 回执只在服务端确认后交给核验逻辑。
 function preview(state: Slot, verify: Verify, row: View, file: Original) {
   const { assetId, edition } = file;
-  const key = category(file.category);
+  const key = materialSlot(file.category ?? '');
   const target = { caseId: row.target?.caseId, assetId, edition };
   const current = () => {
     if (state.view.value !== row) stale();
@@ -97,7 +91,8 @@ function retained(state: Slot, row?: View) {
 // 每次换版重新取得原件展示回执，禁止沿用上一版。
 function replace(state: Slot, row?: View) {
   const files: Evidence = {};
-  for (const file of row?.originals ?? []) files[category(file.category)] = '';
+  for (const file of row?.originals ?? [])
+    files[materialSlot(file.category ?? '')] = '';
   state.draft.value = retained(state, row);
   state.view.value = row;
   state.seen.value = files;
@@ -116,11 +111,11 @@ function reset(state: Slot) {
 
 // 首次加载和回查均按核验用途重新核权。
 function reader(state: Slot, verify: Verify) {
-  return async (caseId: string) => {
+  return async (caseId: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
     const stamp = state.epoch.value;
     const row = await verify.ReadEntryVerification({
       caseId,
-      purpose: 'VERIFY',
+      purpose,
     });
     if (stamp !== state.epoch.value) stale();
     if (!row.target?.caseId || caseId !== row.target.caseId) {
@@ -343,9 +338,9 @@ export function useVerification() {
   const read = reader(state, verify);
   const reload = refresh(state, read);
   const write = writer(state, verify, reload);
-  const load = (id: string) => {
+  const load = (id: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
     clear();
-    return run(state, async () => replace(state, await read(id)));
+    return run(state, async () => replace(state, await read(id, purpose)));
   };
   const lookup = () => run(state, () => reload());
   const photos = computed(() => {
