@@ -10,11 +10,14 @@ import { $t } from '@vben/locales';
 
 import { personnelFailure, usePersonnel } from '#/api';
 
+import DocumentState from './detail/document-state.vue';
 import Fields from './detail/fields.vue';
 import {
   detailActions,
   detailGroups,
   detailReader,
+  documentStatus,
+  photoRequests,
   probationDue,
   profileTarget,
   selectCompany,
@@ -22,6 +25,7 @@ import {
   profileActions,
 } from './detail/model';
 import NotePanel from './detail/note-panel.vue';
+import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
@@ -65,6 +69,27 @@ const edits = computed(() =>
 const more = computed(() =>
   ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
 ); // 仅展示可用合并入口
+
+// 两家公司共用一组资料，单公司按线稿分开显示。
+const multiple = computed(() => companies.value.length > 1);
+const identity = computed(() => documentStatus(row.value ?? {}, 'identity')); // 证件保留与补齐
+const bank = computed(() => documentStatus(row.value ?? {}, 'bank')); // 工资卡保留与补齐
+const photos = computed(() => photoRequests(row.value ?? {}, source.value)); // 不读取原件
+const hasPay = computed(() =>
+  Boolean(
+    groups.value.pay.length ||
+      bank.value ||
+      photos.value.length ||
+      edits.value.includes('card'),
+  ),
+);
+const hasBasic = computed(
+  () =>
+    groups.value.basic.length ||
+    identity.value ||
+    (multiple.value && hasPay.value) ||
+    edits.value.some((key) => ['phone', 'identity'].includes(key)),
+);
 
 // 只允许在原页、原查询、原快照内重新定位。
 async function read(query = source.value): Promise<DailyRow> {
@@ -162,7 +187,7 @@ onBeforeUnmount(() => reader.clear());
         <a-tag v-if="current && probationDue(row, today)" color="orange">{{
           t('due')
         }}</a-tag>
-        <section v-if="groups.basic.length">
+        <section v-if="hasBasic">
           <div class="heading">
             <h3>{{ t('basic') }}</h3>
             <a-space>
@@ -178,12 +203,37 @@ onBeforeUnmount(() => reader.clear());
                 @click="navigate('identity')"
                 >{{ t('changeIdentity') }}</a-button
               >
+              <a-button
+                v-if="multiple && edits.includes('card')"
+                type="link"
+                @click="navigate('card')"
+                >{{ t('changeCard') }}</a-button
+              >
             </a-space>
           </div>
-          <Fields :cells="groups.basic" :row="row" />
+          <Fields :cells="groups.basic" :row="row">
+            <DocumentState
+              v-if="identity"
+              :state="identity"
+              :complete="
+                current &&
+                !!row.actions?.includes('requestIdentity') &&
+                edits.includes('identity')
+              "
+              @open="navigate('identity')"
+            />
+            <DocumentState
+              v-if="multiple && bank"
+              bank
+              :state="bank"
+              :complete="edits.includes('card')"
+              @open="navigate('card')"
+            />
+            <Photos v-if="multiple && photos.length" :photos="photos" />
+          </Fields>
         </section>
         <!-- 只挂载有获权内容的区域。 -->
-        <section v-if="groups.pay.length">
+        <section v-if="!multiple && hasPay">
           <div class="heading">
             <h3>{{ t('pay') }}</h3>
             <a-button
@@ -193,7 +243,16 @@ onBeforeUnmount(() => reader.clear());
               >{{ t('changeCard') }}</a-button
             >
           </div>
-          <Fields :cells="groups.pay" :row="row" />
+          <Fields :cells="groups.pay" :row="row">
+            <DocumentState
+              v-if="bank"
+              bank
+              :state="bank"
+              :complete="edits.includes('card')"
+              @open="navigate('card')"
+            />
+            <Photos v-if="photos.length" :photos="photos" />
+          </Fields>
         </section>
         <section v-if="companies.length > 1">
           <h3>

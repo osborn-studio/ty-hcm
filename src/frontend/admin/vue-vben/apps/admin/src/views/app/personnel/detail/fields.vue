@@ -23,6 +23,14 @@ const units: Record<string, string> = {
   PIECE: 'piece', // 计件
 };
 
+// 证件类型使用业务名称，未知类型不显示接口代码。
+function identityKind(value: string) {
+  if (['CN_ID', 'ID', 'ID_CARD', '身份证', '居民身份证'].includes(value))
+    return t('idCard');
+  if (['PASSPORT', '护照'].includes(value)) return t('passport');
+  return t('otherDocument');
+}
+
 // 币种和计薪单位随同总金额展示。
 const fee = computed(() => {
   const currency = props.row.currency;
@@ -52,6 +60,9 @@ const fee = computed(() => {
         <template v-else-if="item.label === 'salary'"
           >{{ item.value }} {{ fee }}</template
         >
+        <template v-else-if="item.label === 'identityType'">{{
+          identityKind(item.value)
+        }}</template>
         <template v-else>{{ item.value }}</template>
       </dd>
     </div>
