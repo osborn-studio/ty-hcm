@@ -7,40 +7,40 @@ import { computed, ref, shallowRef } from 'vue';
 import { useVbenDrawer } from '@vben/common-ui';
 
 import { PersonnelTag } from '../shared';
-import { deskTime } from './desk';
 import DecisionBar from './decision-bar.vue';
+import { deskTime } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
 import { panelFor } from './registry';
 
-const props=defineProps<{tab:Tab;zone:string}>();
-const emit=defineEmits<{refresh:[]}>();
-const row=shallowRef<Ticket>(); // 仅保存本次选择
-const ready=ref(false); // 必看资料是否已齐备
-const conflict=ref(false); // 并发冲突必须重读
-const locked=ref(false); // 在途或正在回查
-const panel=computed(()=>row.value&&panelFor(props.tab,row.value));
-const [Drawer,drawer]=useVbenDrawer({
-  footer:false,
-  onBeforeClose:()=>!locked.value,
+const props = defineProps<{ tab: Tab; zone: string }>();
+const emit = defineEmits<{ refresh: [] }>();
+const row = shallowRef<Ticket>(); // 仅保存本次选择
+const ready = ref(false); // 必看资料是否已齐备
+const conflict = ref(false); // 并发冲突必须重读
+const locked = ref(false); // 在途或正在回查
+const panel = computed(() => row.value && panelFor(props.tab, row.value));
+const [Drawer, drawer] = useVbenDrawer({
+  footer: false,
+  onBeforeClose: () => !locked.value,
   onOpenChange(visible) {
-    if(!visible) row.value=undefined;
+    if (!visible) row.value = undefined;
   },
 });
 
 // 每次重新打开按本行重新授权读取。
-function open(ticket:Ticket) {
-  row.value=ticket;
-  ready.value=false;
-  conflict.value=false;
-  locked.value=false;
+function open(ticket: Ticket) {
+  row.value = ticket;
+  ready.value = false;
+  conflict.value = false;
+  locked.value = false;
   drawer.open();
 }
 
 // 撤权和离开页面立即清理。
 function close() {
-  locked.value=false;
-  row.value=undefined;
+  locked.value = false;
+  row.value = undefined;
   drawer.close();
 }
 
@@ -49,34 +49,75 @@ function refresh() {
   close();
   emit('refresh');
 }
-defineExpose({open,close});
+defineExpose({ open, close });
 </script>
 
 <template>
-  <Drawer class="w-[720px] max-w-full" :title="t(tab==='pending'?'drawer':'detail')">
+  <Drawer
+    class="w-[720px] max-w-full"
+    :title="t(tab === 'pending' ? 'drawer' : 'detail')"
+  >
     <div v-if="row" class="flex flex-col gap-6">
-      <a-alert v-if="conflict" type="warning" show-icon :message="t('conflict')">
-        <template #action><a-button type="primary" @click="refresh">{{ t('latest') }}</a-button></template>
+      <a-alert
+        v-if="conflict"
+        type="warning"
+        show-icon
+        :message="t('conflict')"
+      >
+        <template #action>
+          <a-button type="primary" @click="refresh">
+            {{ t('latest') }}
+          </a-button>
+        </template>
       </a-alert>
       <template v-else>
         <!-- 接收店只读专用面板的四项，不拼接提交人或原经办信息。 -->
         <header class="flex flex-wrap items-center gap-3">
           <h2 class="m-0 text-lg font-semibold">{{ row.title }}</h2>
           <PersonnelTag v-if="row.progress" :value="row.progress" />
-          <span v-if="row.requiredAction!==t('receive')" class="text-muted-foreground ml-auto">
-            {{ row.submitter }} {{ deskTime(row.submittedAt,zone) }}
+          <span
+            v-if="row.requiredAction !== t('receive')"
+            class="text-muted-foreground ml-auto"
+          >
+            {{ row.submitter }} {{ deskTime(row.submittedAt, zone) }}
           </span>
         </header>
-        <component :is="panel.panel" v-if="panel" :row="row" :zone="zone" @ready="ready=$event"
-          @done="refresh" @locked="locked=$event" @conflict="conflict=true" />
+        <component
+          :is="panel.panel"
+          v-if="panel"
+          :row="row"
+          :zone="zone"
+          @ready="ready = $event"
+          @done="refresh"
+          @locked="locked = $event"
+          @conflict="conflict = true"
+        />
         <!-- 经办及历史单据限于本人可见信息。 -->
-        <Fields v-else :values="{
-          employeeName:row.employeeName,staffNo:row.staffNo,store:row.storeName,position:row.positionName,content:row.content,
-          effectiveOn:row.effectiveOn,waiting:row.waiting,situation:row.situation,
-          decision:row.decision,handledAt:deskTime(row.handledAt,zone),opinion:row.opinion,
-        }" />
-        <DecisionBar v-if="tab==='mine'||(panel&&!panel.review)" :row="row" :tab="tab" :ready="ready"
-          @locked="locked=$event" @conflict="conflict=true" @done="refresh" />
+        <Fields
+          v-else
+          :values="{
+            employeeName: row.employeeName,
+            staffNo: row.staffNo,
+            store: row.storeName,
+            position: row.positionName,
+            content: row.content,
+            effectiveOn: row.effectiveOn,
+            waiting: row.waiting,
+            situation: row.situation,
+            decision: row.decision,
+            handledAt: deskTime(row.handledAt, zone),
+            opinion: row.opinion,
+          }"
+        />
+        <DecisionBar
+          v-if="tab === 'mine' || (panel && !panel.review)"
+          :row="row"
+          :tab="tab"
+          :ready="ready"
+          @locked="locked = $event"
+          @conflict="conflict = true"
+          @done="refresh"
+        />
       </template>
     </div>
   </Drawer>
