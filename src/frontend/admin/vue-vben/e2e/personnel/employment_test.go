@@ -93,7 +93,7 @@ func employmentClock(t *testing.T, x *formal0037, root string) {
 	day, err := time.Parse(time.DateOnly, x.day)
 	ensure(t, err)
 	a := &formalMove7{formal0037: x, entry: day}
-	a.nextDayStart7(t)
+	browserExitDay(t, a)
 	browserExitCut(t, x)
 	ensure(t, os.Rename(marker, filepath.Join(root, "advanced")))
 }

@@ -6,11 +6,23 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
+import {
+  approveChange,
+  confirmExit,
+  details,
+  exitRow,
+  later,
+  start,
+  submitChange,
+  submitExit,
+} from './personnel/exit';
 import { approve, nextDay, pending } from './personnel/lifecycle';
 
 desktop();
 test.skip(
-  process.env.PER_EXIT !== '1' || process.env.PER_LIFECYCLE !== '1',
+  process.env.PER_EXIT_DELAY === '1' ||
+    process.env.PER_EXIT !== '1' ||
+    process.env.PER_LIFECYCLE !== '1',
   '需要离职专用授权和独立在职员工',
 );
 const leaver = '合成离职员';
@@ -18,66 +30,6 @@ const leaver = '合成离职员';
 const changeDate = '改离职日期';
 const cancelExit = '取消离职';
 const revokeExit = '撤销离职';
-
-// 从获权员工候选中取指定工作，日期按账套入职日。
-async function start(page: Page, name: string) {
-  await login(page);
-  await openPage(page, 'personnel/exit');
-  await expect(button(page, '办理离职')).toBeVisible();
-  await shot(page, '45');
-  await button(page, '办理离职').click();
-  const input = page
-    .locator('.ant-select-selection-search-input:visible')
-    .first();
-  await input.fill(name);
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: name })
-    .click();
-  await expect(page.getByText('现在的情况')).toBeVisible();
-  await shot(page, '46-empty');
-  await expect(button(page, '添加一项')).toBeVisible();
-}
-
-// 用工安排显示本次正式入职的日期，设为最后工作日。
-async function details(page: Page) {
-  const day = await page
-    .locator('dd')
-    .filter({ hasText: /^\d{4}-\d{2}-\d{2}$/ })
-    .first()
-    .innerText();
-  await lastWorkingDay(page, day);
-  await page.locator('.ant-select-selector:visible').nth(1).click();
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: '个人原因' })
-    .click();
-  await page
-    .locator('.ant-select-dropdown:visible')
-    .first()
-    .waitFor({ state: 'hidden' });
-  await page.locator('textarea:visible').fill('本人申请离职，已核对日期');
-  await handover(page);
-  await shot(page, '46');
-}
-
-// 按公司业务日选择本月日期。
-async function lastWorkingDay(page: Page, day: string) {
-  await page.locator('.ant-picker-input input:visible').first().click();
-  await page.locator(`.ant-picker-cell-in-view[title="${day}"]`).click();
-}
-
-// 明确选择一位负责人并保存未完成的交接。
-async function handover(page: Page) {
-  await button(page, '添加一项').click();
-  await page.getByLabel('交接事项').fill('归还工作服');
-  await page.locator('td .ant-select-selector').click();
-  await page
-    .locator('.ant-select-dropdown:visible .ant-select-item-option:visible')
-    .filter({ hasText: '合成报到员' })
-    .click();
-  await page.getByLabel('说明', { exact: true }).fill('与接收人约好归还时间');
-}
 
 // 让真实写入成功后丢失回执，浏览器只能查询原号，不得再次发起。
 async function lostReceipt(page: Page) {
@@ -115,24 +67,6 @@ async function checkReceipt(page: Page, original: string) {
   await expect(button(page, '提交审批')).toBeEnabled();
 }
 
-// 离职送审须回到原列表，核对本人且只有一行。
-async function submitExit(page: Page, name: string, figure: string) {
-  await button(page, '提交审批').click();
-  await expect(button(page, '确定提交')).toBeEnabled();
-  await shot(page, figure);
-  const [preview, changed] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/approvals/preview')),
-    page.waitForResponse((r) => r.url().endsWith('/approvals/change')),
-    button(page, '确定提交').click(),
-  ]);
-  expect(preview.status()).toBe(200);
-  expect(changed.status()).toBe(200);
-  await expect(button(page, '确定提交')).toHaveCount(0);
-  const row = page.locator('tr.vxe-body--row').filter({ hasText: name });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText('审批中');
-}
-
 // 保存草稿回执丢失后回查同一单再送审。
 test('离职发单', async ({ page }) => {
   await start(page, leaver);
@@ -140,15 +74,6 @@ test('离职发单', async ({ page }) => {
   await lostReceipt(page);
   await submitExit(page, leaver, '47-submit');
 });
-
-// 以姓名锁定同一行，固定区按表格行标识核对。
-async function exitRow(page: Page, name: string, user = 'unified_member') {
-  await login(page, user);
-  await openPage(page, 'personnel/exit');
-  const row = page.locator('tr.vxe-body--row').filter({ hasText: name });
-  await expect(row).toHaveCount(1, { timeout: 15_000 });
-  return row;
-}
 
 // 审批人核对交接并同意。
 test('离职审批', async ({ page }) => {
@@ -300,47 +225,6 @@ test('离职作废', async ({ page }) => {
   await shot(page, '45-void');
 });
 
-// 先按本人待办进入抽屉，再回到已办精确筛选同一事项。
-async function approveChange(
-  page: Page,
-  name: string,
-  title: string,
-  figure: string,
-) {
-  await pending(page, name);
-  await expect(page.locator('header h2').filter({ hasText: title })).toHaveText(
-    title,
-  );
-  const [reply] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/approvals/change')),
-    approve(page, name, figure),
-  ]);
-  expect(reply.status()).toBe(200);
-  await filterHandled(page, name, title);
-}
-
-// 选项按后端中文事项筛选，不能把同一人的原离职当作改动的结果。
-async function filterHandled(page: Page, name: string, title: string) {
-  await page.locator('.ant-select-selector:visible').first().click();
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: title })
-    .click();
-  const [reply] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.url().endsWith('/approvals/desk') &&
-        r.request().postDataJSON().matter === title,
-    ),
-    button(page, '搜索').click(),
-  ]);
-  expect(reply.status()).toBe(200);
-  const row = page.locator('tr.vxe-body--row').filter({ hasText: name });
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText(title);
-  await expect(row).toContainText('同意');
-}
-
 // 另一张单改期后申请取消，原单获批前保持不变。
 const changeName = '合成归档甲';
 
@@ -356,31 +240,6 @@ test('离职更改前同意', async ({ page }) => {
   await pending(page, changeName);
   await approve(page, changeName, '47-change-approved');
 });
-
-// 只改这一张单的最后工作日，按列表上原日期加一天。
-async function later(row: Locator) {
-  const value = await row
-    .getByText(/^\d{4}-\d{2}-\d{2}$/)
-    .first()
-    .innerText();
-  const day = new Date(`${value}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + 1);
-  return day.toISOString().slice(0, 10);
-}
-
-// 关联申请必须经过新的预检和送审。
-async function submitChange(page: Page, figure: string) {
-  await page.locator('textarea:visible').last().fill('当面核实调整离职安排');
-  await shot(page, figure);
-  const [changed] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/approvals/change'), {
-      timeout: 10_000,
-    }),
-    button(page, '提交审批').last().click(),
-  ]);
-  expect(changed.status()).toBe(200);
-  await expect(page.locator('textarea:visible')).toHaveCount(0);
-}
 
 // 改期审批时原截止、申请日期及进度必须完整可见。
 async function checkSituation(row: Locator) {
@@ -458,19 +317,7 @@ test('离职次日切换', async ({ page }) => {
 
 // 无发起资格的独立确认人只获本人的办理动作。
 test('离职正式确认', async ({ page }) => {
-  const row = await exitRow(page, leaver, 'reviewer_second');
-  await expect(button(page, '办理离职')).toHaveCount(0);
-  await expect(row).toContainText('已过最后工作日，待确认');
-  await shot(page, '45-overdue');
-  await row.getByRole('button', { name: '确认离职' }).click();
-  await expect(page.getByText('确认合成离职员已经离职吗？')).toBeVisible();
-  await shot(page, '47-confirm');
-  const [changed] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/approvals/change')),
-    button(page, '确认离职').last().click(),
-  ]);
-  expect(changed.status()).toBe(200);
-  await expect(row).toHaveCount(0);
+  await confirmExit(page, leaver);
 });
 
 // 确认人办完即失去待办，原经办人仍可查看办结单。
