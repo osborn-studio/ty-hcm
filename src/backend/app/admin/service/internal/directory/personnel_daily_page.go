@@ -58,7 +58,7 @@ func (r *dailyRead) pageItems(page DailyPage, list per.DailyList, q per.DailyQue
 		r.lineButtons(row, line)
 		out.Items = append(out.Items, row)
 	}
-	out.ExportFields = r.exportChoices(list)
+	out.ExportFields, out.PartialExportFields = r.exportChoices(list)
 	return out, r.labelChoices(out, q)
 }
 

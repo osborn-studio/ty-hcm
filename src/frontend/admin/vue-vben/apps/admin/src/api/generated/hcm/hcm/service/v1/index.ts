@@ -2343,6 +2343,7 @@ export type DailyRosterReply = {
   items: DailyRosterLine[] | undefined;
   jobs: number | undefined;
   page: number | undefined;
+  partialExportFields: string[] | undefined;
   reset: boolean | undefined;
   segments: number | undefined;
   snapshot: string | undefined;
@@ -2396,6 +2397,7 @@ export function createPersonnelExitClient(
 }
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
 };
 
@@ -2411,14 +2413,51 @@ export type StewardChange = {
 
 // 实际有效的负责人，不提供员工资料。
 export type StewardList = {
+  candidates: StewardMember[] | undefined;
   commandId: string | undefined;
+  companies: FieldCompany[] | undefined;
+  current: StewardMember[] | undefined;
+  history: StewardRecord[] | undefined;
   memberIds: number[] | undefined;
   needsBackup: boolean | undefined;
   version: string | undefined;
 };
 
+// 负责人展示信息不包含账号、自然人键和手机号。
+export type StewardMember = {
+  memberId: number | undefined;
+  name: string | undefined;
+  store: string | undefined;
+};
+
+// 只读整组变更，列出本次实际增撤。
+export type StewardRecord = {
+  actorId: number | undefined;
+  actorName: string | undefined;
+  added: StewardMember[] | undefined;
+  changedAt: string | undefined;
+  companyKey: string | undefined;
+  companyName: string | undefined;
+  reason: string | undefined;
+  removed: StewardMember[] | undefined;
+};
+
+// 仅返回可操作范围，不提供企业组织树。
+export type FieldCompany = {
+  companyKey: string | undefined;
+  name: string | undefined;
+  stores: FieldStore[] | undefined;
+};
+
+// 门店或单独核算的总部。
+export type FieldStore = {
+  name: string | undefined;
+  orgId: number | undefined;
+};
+
 // 缺门店号表示公司。
 export type FieldScope = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
   orgId?: number;
 };
@@ -2455,6 +2494,7 @@ export type FieldPreview = {
   affected: number[] | undefined;
   blocked: number | undefined;
   commandId: string | undefined;
+  companies: FieldCompany[] | undefined;
   companyVersion: string | undefined;
   data: FieldColumn[] | undefined;
   differences: FieldDifference[] | undefined;
@@ -2462,9 +2502,19 @@ export type FieldPreview = {
   inProgress: number | undefined;
   mandatoryViolation: boolean | undefined;
   mode: string | undefined;
+  permissions: FieldPermission[] | undefined;
   proof: string | undefined;
   storeVersion: string | undefined;
   unchanged: number[] | undefined;
+};
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+export type FieldPermission = {
+  allowed: string[] | undefined;
+  duty: string | undefined;
+  editable: boolean | undefined;
+  field: string | undefined;
+  reason: string | undefined;
 };
 
 // 变更记录限现任负责人按公司和范围查询。
@@ -2490,6 +2540,7 @@ export type FieldRecord = {
   companyVersion: string | undefined;
   differences: FieldDifference[] | undefined;
   memberId: number | undefined;
+  memberName: string | undefined;
   mode: string | undefined;
   reason: string | undefined;
   storeVersion: string | undefined;

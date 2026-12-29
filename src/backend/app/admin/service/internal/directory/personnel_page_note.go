@@ -47,6 +47,7 @@ func (x *rosterSession) selectedPage(s SelfAccess, in *api.DailyRosterRequest, v
 	if err != nil {
 		return pageDetail{}, err
 	}
+	// 快照中的工作仍必须具备有效资料版。
 	a := r.rows[dailyIdentity(w)]
 	v, ok := r.versions.Resolve(a.Company, a.Org)
 	if !ok || r.jobs[w.Segment] == nil {

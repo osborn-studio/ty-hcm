@@ -146,3 +146,36 @@ func mandatoryField(d fieldDuty, key string) bool {
 	}
 	return false
 }
+
+// FieldOptions 每种可提交状态都由保存校验判定，只为单选项提供中文锁定原因。
+func FieldOptions(column, key string) ([]string, string) {
+	for duty, name := range matrixDuties {
+		if name != column {
+			continue
+		}
+		var allowed []string
+		for _, v := range []string{"none", "read", "write"} {
+			if matrixCellValid(duty, key, v) {
+				allowed = append(allowed, v)
+			}
+		}
+		// 唯一允许的状态由系统固定，页面不再开放切换。
+		if len(allowed) == 1 {
+			return allowed, lockedField(allowed[0])
+		}
+		return allowed, ""
+	}
+	return nil, "未知职责"
+}
+
+// lockedField 根据唯一允许的状态解释上限或下限。
+func lockedField(v string) string {
+	switch v {
+	case "none":
+		return "该职责不能查看此资料"
+	case "write":
+		return "本人必填、上传或确认权限不能关闭"
+	default:
+		return "办理必需资料必须保留查看权限，不能修改原文"
+	}
+}

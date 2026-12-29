@@ -28,7 +28,12 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 	if err = json.Unmarshal(raw, &page); err != nil {
 		return nil, err
 	}
-	// 逐行处理新增列，分页总数仍按原值传递。
+	return dailyItemsJSON(page, out)
+}
+
+// dailyItemsJSON 逐行处理新增列，分页总数仍按原值传递。
+func dailyItemsJSON(page map[string]json.RawMessage, out *api.DailyRosterReply) (json.RawMessage, error) {
+	var err error
 	var items []map[string]json.RawMessage
 	if err = json.Unmarshal(page["items"], &items); err != nil {
 		return nil, err
@@ -61,7 +66,7 @@ func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterRepl
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"noteTarget", "photoTargets", "personId", "caseId", "employmentNo", "exportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"noteTarget", "photoTargets", "personId", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)

@@ -49,6 +49,7 @@ func (s *fieldSession) fieldStores() (map[string][]uint32, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.tree = tree
 	s.orgProof = orgDigest(x.sources, day)
 	return s.visibleStores(s.fieldUnits(&x, tree, day))
 }
