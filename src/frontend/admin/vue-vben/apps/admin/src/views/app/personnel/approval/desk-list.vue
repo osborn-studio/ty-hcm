@@ -117,17 +117,31 @@ const widths: Record<string, number> = {
   opinion: 175,
   waiting: 180,
   requiredAction: 140,
-  blockedReason: 210,
-  blockedStep: 110,
-  blockedSince: 90,
   actions: 110,
+};
+
+// 图29在标准桌面同屏核实原因、时长和经办人，操作列只需容纳一个按钮。
+const blockedWidths: Record<string, number> = {
+  title: 84, // 事项
+  employeeName: 90, // 员工
+  staffNo: 78, // 工号
+  storeName: 72, // 门店
+  positionName: 80, // 岗位
+  content: 142, // 内容
+  effectiveOn: 106, // 生效日期
+  blockedStep: 100, // 卡在哪一步
+  blockedReason: 178, // 为什么卡住
+  blockedSince: 86, // 卡了多久
+  submitter: 90, // 经办人
+  actions: 64, // 处理
 };
 
 // 文字列允许展开，较窄窗口保留操作列。
 function column(field: string) {
   const title =
     active.value === 'mine' && field === 'submittedAt' ? 'createdAt' : field;
-  const minWidth = widths[field] ?? 100;
+  const sizes = active.value === 'blocked' ? blockedWidths : widths;
+  const minWidth = sizes[field] ?? 100;
   return {
     field,
     title:

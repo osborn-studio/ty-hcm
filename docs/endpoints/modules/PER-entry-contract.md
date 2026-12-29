@@ -93,7 +93,7 @@
 
 ## 代录、异议与审批核验
 
-核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。手工和批量发单均在 `records` 显示一次“发起入职”，批量按该行建单时刻和原经办人展示。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。`APPROVER` 只在审批原件齐备且按当前审批池找不到合格人时返回。逐项核验未完成不提供 `SUBMIT`，与审批人资格单独判定。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
@@ -606,7 +606,7 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 `PersonnelApprovalDesk` 独立返回 `canResolveBlocked=true`，授权空页也可打开。无处置资格省略标志。按原筛选条件调用 `tab=blocked`，使用 `blockedStep`、`blockedSince`、`blockedReason`、`nextStep`。我发起的也可读自己的受阻原因。原单类型 `documentKind` 沿用 kind，关联改动为 ENTRY_DATE、RESCHEDULE_EXIT、CANCEL_EXIT、CORRECT_EXIT、RESTORE_EXIT、REPLACE_EXIT。事由 `blockedKind` 区分 APPROVAL_EMPTY、RESULT_PENDING、EXECUTION_FAILED、ARRIVAL_LOCK、MOVE_LOCK、NUMBER_PENDING、NUMBER_EXHAUSTED、EXIT_OWNER_LOST、IDENTITY_LOST、BASIS_INVALID 和 NAME_RECHECK。
 
-`ReadPersonnelPageCompare` 带 `blocked=true` 及原 caseId、revisionNo、expectedVersion，重验处置授权和回避。comparison.after 按资料版列 company、store、position、relation、date、payGroup、seat，records 列操作、时间与办理人。执行列表的 VIEW_BLOCKED 仅打开详情。只有详情 actions 内的动作才可发起。SUSPEND 先暂停，刷新后再查 REASSIGN 或 EXCEPTION_RETURN，换人按原规则列全部合格人。RESTORE、TERMINATE 仍要按原执行版本复核，终止在 reason 填原因与依据。CHECK 仅回查，结果不明不得继续或终止。原离职从离职列表办理。
+`ReadPersonnelPageCompare` 带 `blocked=true` 及原 caseId、revisionNo、expectedVersion，重验处置授权和回避。comparison.after 按资料版列 company、store、position、relation、date、payGroup、seat，records 列操作、时间与办理人。执行列表的 VIEW_BLOCKED 仅打开详情。只有详情 actions 内的动作才可发起。SUSPEND 先暂停，刷新后再查 REASSIGN 或 EXCEPTION_RETURN，换人按原规则列全部合格人。RESTORE、TERMINATE 仍要按原执行版本复核，终止在 reason 填原因与依据。到岗日锁定期间不提供 RESTORE，撤锁并通过原单核实后才返回。按期到岗在查验后遇锁的，恢复只回待查验，每次都须重新查验才能确认到岗。CHECK 仅回查，结果不明不得继续或终止。原离职从离职列表办理。
 
 `PreviewPersonnelApproval` 仅传 `{"resultOnly":true,"caseId":"1","action":"SUSPEND","requestId":"sample-1"}` 查询本人同一绑定原回执。200 的 resultAction 表示已受理，state、execution 是当前状态。原请求不存在 404，无权 403，失效决定 409。查询不签发 proof、不交付资料、不产生办理命令。原 requestId 不能在确认入口与 resultOnly 同传。沿用原路由，操作总数不变。
 

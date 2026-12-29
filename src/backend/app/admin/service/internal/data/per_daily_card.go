@@ -60,9 +60,9 @@ func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerE
 	if err != nil || v.SecretID == nil {
 		return delivery{}, nil, roles.ErrConflict
 	}
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(j.TenantID), s.PersonID(j.PersonID), s.Item(field), s.PurgedAtIsNil(), s.EraseState("OPEN"), s.CipherNotNil()).ForShare().Only(ctx)
-	if err != nil {
-		return delivery{}, nil, roles.ErrConflict
+	row, err := dailySecret(ctx, tx, v)
+	if err != nil || row == nil {
+		return delivery{}, nil, err
 	}
 	// 同一份资料的其他工作用途即使可用，也不能替代本次授权。
 	q := SecretRead{Ref: reference(row), Book: j.OriginBookID, Scope: fmt.Sprintf("profile:%d:%s", j.ID, field)}
@@ -71,6 +71,23 @@ func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerE
 		return delivery{}, nil, roles.ErrForbidden
 	}
 	return delivery{request: q, row: row}, use, nil
+}
+
+// dailySecret 恢复在职后仅已完整清除的工资卡按待补处理，缺行、封存或载体异常仍拒绝读取。
+func dailySecret(ctx context.Context, tx *ent.Tx, v *ent.HcmPerProfile) (*ent.HcmPerSecret, error) {
+	active := s.And(s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil())
+	if v.FieldCode == "CARD" {
+		active = s.Or(active, s.And(s.EraseState("PURGED"), purgeCarrier()))
+	}
+	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(v.TenantID),
+		s.PersonID(v.PersonID), s.Item(v.FieldCode), active).ForShare().Only(ctx)
+	if err != nil {
+		return nil, roles.ErrConflict
+	}
+	if row.EraseState == "PURGED" {
+		return nil, nil
+	}
+	return row, nil
 }
 
 // DailyKind 启用录入可能没有单独标识行，只在该工作获准的原件上核实已登记的类型。

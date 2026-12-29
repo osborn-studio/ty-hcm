@@ -15,6 +15,10 @@ func TestPER0063FutureDesk(t *testing.T) {
 	x.day = time.Now().In(x.zone).AddDate(0, 0, 1).Format(time.DateOnly)
 	d := x.register0037(t)
 	v, ap := x.approve0037(t, d)
+	// 原经办尚无到岗执行权，不能提前亲验。
+	if slices.Contains(liveProgress63(t, v.reader, d.CaseID).Actions, "MISMATCH") {
+		t.Fatal("未授权经办人可查验")
+	}
 	perDirect(t, v.fixture, float64(x.maker.User.UserID), "execute")
 	checkEarlyDesk63(t, v.reader, d.CaseID)
 	reasonVault0016(t, v.reader)
@@ -32,10 +36,13 @@ func checkEarlyDesk63(t *testing.T, f *fixture, id int64) {
 	if p.Tab != "待到岗" || !slices.Contains(p.Actions, "NO_SHOW") {
 		t.Error("正式批准后可提前确认未入职", p)
 	}
-	// 未到入职日不开放亲验，更不能直接按已到岗执行。
-	for _, act := range []string{"MISMATCH", "ARRIVED", "ACTUAL_DATE", "DISPATCH"} {
+	if !slices.Contains(p.Actions, "MISMATCH") {
+		t.Error("已获执行权应能提前查验", p)
+	}
+	// 未到期不得按原计划确认或执行，未授改期权不得按实改期。
+	for _, act := range []string{"ARRIVED", "ACTUAL_DATE", "DISPATCH"} {
 		if slices.Contains(p.Actions, act) {
-			t.Error("提前开放亲验或执行", act)
+			t.Error("提前开放执行或允许越权改期", act)
 		}
 	}
 }
