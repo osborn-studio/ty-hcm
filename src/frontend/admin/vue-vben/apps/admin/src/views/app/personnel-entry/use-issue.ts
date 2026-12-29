@@ -224,6 +224,19 @@ class Editor {
     return this.login === 'activate' || this.selectedAccount;
   }
 
+  // 草稿沿用本稿登记。新建单只能使用本次核对得到的登记。
+  async lookup(login: string, store: string, company: string, name: string) {
+    const registration = this.baseline.draft?.registration;
+    const result = await this.api.entry.CheckEntryLogin({
+      login,
+      store,
+      company,
+      name,
+      registration,
+    });
+    return this.acceptLogin(result.state, registration ?? result.registration);
+  }
+
   // 无本人归属依据的账号不能因为姓名相同就复用。
   async checkLogin() {
     const { login, store, company, name } = this.values;
@@ -233,13 +246,7 @@ class Editor {
     }
     this.busy = true;
     try {
-      const result = await this.api.entry.CheckEntryLogin({
-        login: login.trim(),
-        store,
-        company,
-        name: name.trim(),
-      });
-      return this.acceptLogin(result.state, result.registration);
+      return await this.lookup(login.trim(), store, company, name.trim());
     } catch (error) {
       this.notice = { message: personnelMessage(error) };
       return false;
@@ -335,7 +342,8 @@ class Editor {
       notification.success({ message: label('changed') });
       return this.done();
     }
-    const registration = this.selectedAccount ? this.registration : undefined;
+    const selected = this.selectedAccount ? this.registration : undefined;
+    const registration = this.baseline.draft?.registration ?? selected;
     const result = await this.issue({
       ...content,
       registration,

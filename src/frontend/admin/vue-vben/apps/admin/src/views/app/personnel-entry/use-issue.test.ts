@@ -223,3 +223,34 @@ it.each(['DISABLED', 'EXISTING'])('缺少本人登记不能复用 %s', async (st
   editor.selectAccount(true);
   expect(editor.selectedAccount.value).toBe(false);
 });
+
+// 草稿登记号不能用预查的其他登记代替，新开账号也带本稿定位。
+it.each(['NONE', 'EXISTING'])(
+  '从草稿发起时核对和提交均沿用原登记 %s',
+  async (state) => {
+    const editor = useIssue(props, vi.fn());
+    const identity = { login: 'example', name: '小乔' };
+    const registration = '0000011';
+    editor.change({ ...terms, ...identity });
+    entry.CreateEntryPageDraft.mockResolvedValue({
+      registration,
+      target,
+      content: { terms, ...identity },
+    });
+    await editor.save(true);
+    entry.CheckEntryLogin.mockResolvedValue({ state });
+    await editor.checkLogin();
+    expect(entry.CheckEntryLogin).toHaveBeenCalledWith({
+      ...terms,
+      ...identity,
+      registration,
+    });
+    if (state === 'EXISTING') editor.selectAccount(true);
+    expect(await editor.checkLogin()).toBe(true);
+    entry.IssuePersonnelEntry.mockResolvedValue({ caseId: '0006' });
+    await editor.save(false);
+    expect(entry.IssuePersonnelEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ registration, draft: target }),
+    );
+  },
+);
