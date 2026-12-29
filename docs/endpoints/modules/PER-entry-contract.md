@@ -41,7 +41,7 @@
 | --- | --- | --- | --- |
 | `POST /admin/v1/my-entry/read` | [MyEntryViewQuery](#msg-myentryviewquery) | [MyEntryView](#msg-myentryview) | 读取用工安排、可修改项、补交原因和确认依据 |
 | `POST /admin/v1/my-entry/save` | [MyEntryChange](#msg-myentrychange) | [MyEntryReceipt](#msg-myentryreceipt) | mask 为修改字段名数组，values 仅含相应键。成功后采用新 version |
-| `POST /admin/v1/my-entry/photo` | [MyEntryUpload](#msg-myentryupload) | [MyEntryUploadReply](#msg-myentryuploadreply) | BEGIN、PART、ATTACH 依次声明、传块和归单。合件后取 assetId 和 assetEdition |
+| `POST /admin/v1/my-entry/photo` | [MyEntryUpload](#msg-myentryupload) | [MyEntryUploadReply](#msg-myentryuploadreply) | BEGIN、PART、ATTACH 依次声明、传块和归单。合件后取 assetId 和 assetEdition。选交 ENTRY_FORM、OTHER 与照片同格式限额，sequence=1。VIEW 携带本人当前 caseId、revision、version、epoch、assetId、edition 返回 content、extension 和 readKey，展示后 SHOWN 加同一 readKey 回执。每次重验本人专用会话与当前授权 |
 | `POST /admin/v1/my-entry/declare` | [MyEntryChange](#msg-myentrychange) | [MyEntryReceipt](#msg-myentryreceipt) | 提交声明须 truth=true。缺件返回 400，提交后重读阶段与待办 |
 | `POST /admin/v1/my-entry/answer` | [MyEntryAnswer](#msg-myentryanswer) | [MyEntryAnswerReply](#msg-myentryanswerreply) | CONFIRM 认可代录。DISPUTE 同时提供 fields 和 reason，核实后重新确认 |
 | `POST /admin/v1/enterprise-personnel-profile/current` | [ProfileCurrentRequest](#msg-profilecurrentrequest) | [ProfileCurrentReply](#msg-profilecurrentreply) | 按人员和业务日读取获准的共用资料 |
@@ -748,9 +748,10 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-myentryquery"></a>`MyEntryQuery` | `caseId` |
 | <a id="msg-myentryreceipt"></a>`MyEntryReceipt` | `caseId`、`version`、`stage` |
 | <a id="msg-myentrystatus"></a>`MyEntryStatus` | `caseId`、`accessState` |
-| <a id="msg-myentryupload"></a>`MyEntryUpload` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`phase`、`category`、`edition`、`sequence int32`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
-| <a id="msg-myentryuploadreply"></a>`MyEntryUploadReply` | `uploadId`、`commandId`、`received int32`、`state`、`assetId`、`assetEdition` |
-| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>`、`records EntryPageRecord[]`、`handler`、`mode`、`cleared map<string>` |
+| <a id="msg-myentrymaterial"></a>`MyEntryMaterial` | `category`、`sequence int32`、`edition`、`status`（SUBMITTED 已交）、`assetId` |
+| <a id="msg-myentryupload"></a>`MyEntryUpload` | `caseId`、`requestId`、`revision`、`version`、`epoch`、`phase`、`category`、`edition`、`sequence int32`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest`、`assetId`、`readKey` |
+| <a id="msg-myentryuploadreply"></a>`MyEntryUploadReply` | `uploadId`、`commandId`、`received int32`、`state`、`assetId`、`assetEdition`、`readKey`、`extension`、`content bytes` |
+| <a id="msg-myentryview"></a>`MyEntryView` | `caseId`、`revision`、`version`、`epoch`、`stage`、`message`、`next`、`actions string[]`、`staff`、`offer MyEntryOffer`、`allowed string[]`、`values map<string>`、`reasons map<string>`、`confirm map<string>`、`records EntryPageRecord[]`、`handler`、`mode`、`cleared map<string>`、`materials MyEntryMaterial[]`、`hints map<string>`（一致、不一致、看不清、不可用）、`proxyAt`（RFC3339）、`answerState`（UNCONFIRMED 待确认、CONFIRMED 已确认、DISPUTED 已报错、UPHELD 核实无误、CORRECTED 已更正、REOPEN 待重核、WITNESSED 当面核对，共用资料沿用 CHECK、ACCEPT）。本人无代录原因及说明权限 |
 | <a id="msg-myentryviewquery"></a>`MyEntryViewQuery` | `caseId` |
 
 ### N

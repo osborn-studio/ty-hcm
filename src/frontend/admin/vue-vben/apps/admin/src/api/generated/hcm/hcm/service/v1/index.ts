@@ -4028,18 +4028,31 @@ export type MyEntryOffer = {
 };
 
 // MyEntryView 当前本人可见内容及后续动作。
+export type MyEntryMaterial = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+  status: string | undefined;
+};
+
+// 本人当前单据投影。
 export type MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
+  answerState?: string;
   caseId: string | undefined;
   cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
+  materials: MyEntryMaterial[] | undefined;
   message: string | undefined;
   mode?: string;
   next: string | undefined;
   offer: MyEntryOffer | undefined;
+  proxyAt?: string;
   reasons: { [key: string]: string } | undefined;
   records: EntryPageRecord[] | undefined;
   revision: string | undefined;
@@ -4072,6 +4085,7 @@ export type MyEntryReceipt = {
 
 // MyEntryUpload 声明、分块与合件共用同一上传意图。
 export type MyEntryUpload = {
+  assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   content: string | undefined;
@@ -4082,6 +4096,7 @@ export type MyEntryUpload = {
   ordinal: number | undefined;
   partDigest: string | undefined;
   phase: string | undefined;
+  readKey: string | undefined;
   requestId: string | undefined;
   revision: string | undefined;
   sequence: number | undefined;
@@ -4094,6 +4109,9 @@ export type MyEntryUploadReply = {
   assetEdition: string | undefined;
   assetId: string | undefined;
   commandId: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  readKey: string | undefined;
   received: number | undefined;
   state: string | undefined;
   uploadId: string | undefined;

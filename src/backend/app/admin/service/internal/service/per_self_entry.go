@@ -284,11 +284,11 @@ func (s *Platform) UploadMyEntryPhoto(ctx context.Context, in *api.MyEntryUpload
 		if s.auth == nil || s.Database == nil || s.Materials == nil {
 			return nil, errSelfUnavailable()
 		}
-		if in == nil || !draftBody(ctx, in) || !selfUploadInput(in) {
+		if in == nil || !draftBody(ctx, in) {
 			return nil, roles.ErrInvalid
 		}
 		run := selfUploadRun{platform: s, ctx: viewer.NewSystemViewerContext(ctx), in: in}
-		return run.execute()
+		return run.route()
 	}))
 }
 
@@ -755,6 +755,7 @@ func projectSelfView(v SelfView) *api.MyEntryView {
 	// 取消等终态不返回任何安排字段，避免零值对象泄露可读结构。
 	if v.Offer != (SelfOffer{}) {
 		out.Records, out.Handler, out.Mode, out.Cleared = v.Page.Records, &v.Page.Handler, &v.Page.Mode, clearedLabels(v.Page.Cleared)
+		out.Materials, out.Hints, out.ProxyAt, out.AnswerState = v.Page.Materials, v.Page.Hints, v.Page.ProxyAt, v.Page.AnswerState
 		out.Offer = &api.MyEntryOffer{Names: v.Page.Names, Company: v.Offer.Company, Store: int64(v.Offer.Store), Position: v.Offer.Position,
 			Department: v.Offer.Department, Worksite: v.Offer.Worksite, Supervisor: v.Offer.Supervisor,
 			Employment: v.Offer.Employment, Start: v.Offer.Start, PreviousStart: v.Offer.PreviousStart,

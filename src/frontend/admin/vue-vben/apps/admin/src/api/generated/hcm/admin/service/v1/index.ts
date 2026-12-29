@@ -6770,19 +6770,23 @@ export type hcmservicev1_MyEntryViewQuery = {
   caseId: string | undefined;
 };
 
-// MyEntryView 当前本人可见内容及后续动作。
+// 本人当前单据投影。
 export type hcmservicev1_MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
+  answerState?: string;
   caseId: string | undefined;
   cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
+  materials: hcmservicev1_MyEntryMaterial[] | undefined;
   message: string | undefined;
   mode?: string;
   next: string | undefined;
   offer: hcmservicev1_MyEntryOffer | undefined;
+  proxyAt?: string;
   reasons: { [key: string]: string } | undefined;
   records: hcmservicev1_EntryPageRecord[] | undefined;
   revision: string | undefined;
@@ -6818,6 +6822,15 @@ export type hcmservicev1_EntryPageRecord = {
   handler: string | undefined;
 };
 
+// MyEntryView 当前本人可见内容及后续动作。
+export type hcmservicev1_MyEntryMaterial = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+  status: string | undefined;
+};
+
 // MyEntryChange 一次保存或带真实性声明的提交。
 export type hcmservicev1_MyEntryChange = {
   action: string | undefined;
@@ -6841,6 +6854,7 @@ export type hcmservicev1_MyEntryReceipt = {
 
 // MyEntryUpload 声明、分块与合件共用同一上传意图。
 export type hcmservicev1_MyEntryUpload = {
+  assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   content: string | undefined;
@@ -6851,6 +6865,7 @@ export type hcmservicev1_MyEntryUpload = {
   ordinal: number | undefined;
   partDigest: string | undefined;
   phase: string | undefined;
+  readKey: string | undefined;
   requestId: string | undefined;
   revision: string | undefined;
   sequence: number | undefined;
@@ -6863,6 +6878,9 @@ export type hcmservicev1_MyEntryUploadReply = {
   assetEdition: string | undefined;
   assetId: string | undefined;
   commandId: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  readKey: string | undefined;
   received: number | undefined;
   state: string | undefined;
   uploadId: string | undefined;

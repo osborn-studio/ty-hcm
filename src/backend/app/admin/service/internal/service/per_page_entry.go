@@ -19,7 +19,10 @@ func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
 	fields := map[string]string{"company": a.Company, "store": fmt.Sprint(a.Store), "position": a.Position, "department": a.Department, "worksite": a.Worksite, "supervisor": a.Supervisor, "relation": a.Employment}
 	page.Names, err = directory.EntryNames(r.ctx, r.tx, doc, fields)
 	f.Page = page
-	return err
+	if err != nil {
+		return err
+	}
+	return r.selfMaterials(f)
 }
 
 // applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。

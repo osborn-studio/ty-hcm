@@ -7924,6 +7924,21 @@ components:
                 truth:
                     type: boolean
             description: MyEntryChange 一次保存或带真实性声明的提交。
+        MyEntryMaterial:
+            type: object
+            properties:
+                category:
+                    type: string
+                sequence:
+                    type: integer
+                    format: int32
+                edition:
+                    type: string
+                status:
+                    type: string
+                assetId:
+                    type: string
+            description: MyEntryView 当前本人可见内容及后续动作。
         MyEntryOffer:
             type: object
             properties:
@@ -8020,6 +8035,10 @@ components:
                     format: bytes
                 partDigest:
                     type: string
+                assetId:
+                    type: string
+                readKey:
+                    type: string
             description: MyEntryUpload 声明、分块与合件共用同一上传意图。
         MyEntryUploadReply:
             type: object
@@ -8037,6 +8056,13 @@ components:
                     type: string
                 assetEdition:
                     type: string
+                readKey:
+                    type: string
+                extension:
+                    type: string
+                content:
+                    type: string
+                    format: bytes
             description: MyEntryUploadReply 只返回进度和合件后的原件定位。
         MyEntryView:
             type: object
@@ -8087,11 +8113,23 @@ components:
                     type: string
                 mode:
                     type: string
+                materials:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MyEntryMaterial'
+                hints:
+                    type: object
+                    additionalProperties:
+                        type: string
+                proxyAt:
+                    type: string
+                answerState:
+                    type: string
                 cleared:
                     type: object
                     additionalProperties:
                         type: string
-            description: MyEntryView 当前本人可见内容及后续动作。
+            description: 本人当前单据投影。
         MyEntryViewQuery:
             type: object
             properties:
