@@ -37,7 +37,7 @@ const photos = computed(() => {
 </script>
 
 <template>
-  <section v-if="photos.length" class="my-4 grid gap-3">
+  <section v-if="photos.length > 0" class="my-4 grid gap-3">
     <PersonnelPhoto v-for="file in photos" :key="file.assetId" v-bind="file" />
     <EntryFields
       :schema="schema"

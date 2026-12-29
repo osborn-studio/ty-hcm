@@ -31,6 +31,6 @@ export function field(
 export function status(value: string) {
   if (value === 'LOCKED') return t('locked');
   return t(
-    ['APPLIED', 'CANCELLED', 'BLOCKED'].includes(value) ? value : 'unknown',
+    ['APPLIED', 'BLOCKED', 'CANCELLED'].includes(value) ? value : 'unknown',
   );
 }

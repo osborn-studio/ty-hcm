@@ -16,15 +16,16 @@ const { busy, pending, conflict, error } = props.guard;
     role="alert"
   >
     {{ pending ? t('unknown') : conflict ? t('changed') : error }}
-    <a-button v-if="pending" type="link" :loading="busy" @click="guard.query">{{
-      t('query')
-    }}</a-button>
+    <a-button v-if="pending" type="link" :loading="busy" @click="guard.query">
+      {{ t('query') }}
+    </a-button>
     <a-button
       v-else-if="conflict"
       type="link"
       :loading="busy"
       @click="$emit('reload')"
-      >{{ t('latest') }}</a-button
     >
+      {{ t('latest') }}
+    </a-button>
   </div>
 </template>

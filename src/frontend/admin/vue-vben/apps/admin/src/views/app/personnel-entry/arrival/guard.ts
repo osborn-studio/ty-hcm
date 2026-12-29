@@ -45,7 +45,7 @@ async function run(state: Watch, task: Lookup, query = false) {
 // 查询只取该步结果，绝不隐式启动下一步写入。
 function track<T extends object, R>(
   state: Watch,
-  send: (input: T & { requestId: string }) => Promise<R>,
+  send: (input: { requestId: string } & T) => Promise<R>,
   read: (id: string) => Promise<R | undefined>,
 ) {
   const once = personnelCommand<T, R>(send, async (id) => {
@@ -81,7 +81,7 @@ export function operationGuard() {
   return {
     ...state,
     command: <T extends object, R>(
-      send: (input: T & { requestId: string }) => Promise<R>,
+      send: (input: { requestId: string } & T) => Promise<R>,
       read: (id: string) => Promise<R | undefined>,
     ) => track(state, send, read),
     run: (task: Lookup) => run(state, task),

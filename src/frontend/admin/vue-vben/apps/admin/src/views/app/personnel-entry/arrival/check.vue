@@ -56,9 +56,9 @@ defineExpose({ validate: () => fields.value?.validate() });
     <section>
       <a-descriptions bordered size="small" :column="2">
         <template v-for="(value, key) in values" :key="key">
-          <a-descriptions-item v-if="value" :label="t(key)">{{
-            value
-          }}</a-descriptions-item>
+          <a-descriptions-item v-if="value" :label="t(key)">
+            {{ value }}
+          </a-descriptions-item>
         </template>
       </a-descriptions>
       <!-- 查验结果与本人对代录的认可分别记录。 -->
@@ -94,12 +94,13 @@ defineExpose({ validate: () => fields.value?.validate() });
           v-if="options.confirm"
           v-model:checked="form.matched"
           :disabled="!acknowledged(view) || guard.busy.value"
-          >{{ t('matched') }}</a-checkbox
         >
+          {{ t('matched') }}
+        </a-checkbox>
       </template>
     </section>
     <!-- 关闭或失权即卸载画布。 -->
-    <aside v-if="photos.length" class="grid gap-3">
+    <aside v-if="photos.length > 0" class="grid gap-3">
       <PersonnelPhoto
         v-for="photo in photos"
         :key="photo.assetId"

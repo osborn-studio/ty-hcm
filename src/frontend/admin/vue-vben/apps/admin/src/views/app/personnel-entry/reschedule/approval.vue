@@ -33,8 +33,8 @@ async function load() {
     if (reply.comparison?.kind !== 'ENTRY_DATE') invalid(409);
     detail.value = reply.comparison;
     emit('ready', true);
-  } catch (cause) {
-    error.value = personnelMessage(cause);
+  } catch (error_) {
+    error.value = personnelMessage(error_);
   }
 }
 onMounted(load);
@@ -54,7 +54,7 @@ onMounted(load);
         ]"
       />
       <p v-if="detail.reason" class="whitespace-pre-wrap">
-        {{ t('reason') }}　{{ detail.reason }}
+        {{ t('reason') }} {{ detail.reason }}
       </p>
       <Fields
         v-for="(post, index) in detail.posts"

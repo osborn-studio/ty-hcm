@@ -31,7 +31,7 @@ export function needsCorrection(facts: Fact[]) {
       facts.some(
         (prior) =>
           prior.id === item.priorId &&
-          ['OBJECTION', 'MISMATCH'].includes(prior.kind ?? ''),
+          ['MISMATCH', 'OBJECTION'].includes(prior.kind ?? ''),
       ),
   );
 }

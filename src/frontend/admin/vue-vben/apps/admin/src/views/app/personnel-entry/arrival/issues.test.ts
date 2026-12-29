@@ -5,13 +5,6 @@ import { choices, unresolved, visited } from './arrival';
 import { lockRange, needsCorrection, useIssues } from './issues';
 import { useArrival } from './workflow';
 
-vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
-vi.mock('#/api', async () => ({
-  ...(await import('../../../../api/composables/personnel-command')),
-  ...(await import('../../../../api/composables/personnel')),
-  usePersonnel: () => api,
-}));
-
 // 经办人在店外收到消息，不能代签现场亲验。
 const api = {
   arrival: {
@@ -26,6 +19,14 @@ const api = {
   verify: { ReadEntryVerification: vi.fn() },
   approval: {},
 };
+
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../api/composables/personnel-command')),
+  ...(await import('../../../../api/composables/personnel')),
+  usePersonnel: () => api,
+}));
+
 const row = { caseId: '19', progress: '待到岗', actions: ['VERIFY_DATE'] };
 const mismatch = { kind: 'MISMATCH', id: '001', pending: true };
 const message = { kind: 'MESSAGE', id: '002', pending: true };
@@ -92,7 +93,7 @@ it('只记录收到的消息和来源，不写成实到或亲验', async () => {
   await issues.notices();
   expect(issues.changed.value).toHaveLength(1);
   await issues.message('2026-12-23', ' 乙店电话 ');
-  const body = api.arrival.RecordPersonnelArrivalMessage.mock.calls[0]![0];
+  const body = api.arrival.RecordPersonnelArrivalMessage.mock.calls[0]?.[0];
   expect(body).toMatchObject({
     reportedDay: '2026-12-23',
     sourceRef: '乙店电话',
@@ -120,7 +121,7 @@ it('无通知权限或须接手时不请求通知、不代核', async () => {
 
 // 核实结论仅指向原事实。
 function expectResolution(
-  facts: { kind: string; priorId?: string; id?: string }[],
+  facts: { id?: string; kind: string; priorId?: string }[],
 ) {
   expect(
     needsCorrection([...facts, { kind: 'VERIFY', priorId: mismatch.id }]),

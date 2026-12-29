@@ -15,10 +15,10 @@ import { lockPeriods, phase, useChange } from './change';
 import Expiry from './expiry.vue';
 
 const props = defineProps<{
-  row: EntryRow;
+  action?: string;
   actual?: string;
   caseId?: string;
-  action?: string;
+  row: EntryRow;
 }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const model = useChange(props.row, props.actual);
@@ -64,11 +64,11 @@ const hint = computed(() => {
   if (recordable.value) return 'lockedPreview';
   if (ready.value) return props.actual ? 'ACTUAL' : 'PLAN';
   return [
-    'WAIT_SEATS',
-    'RETURN_FIRST',
-    'WAIT_LOCK',
     'CHECK_EXPIRY',
     'CHECK_RESULTS',
+    'RETURN_FIRST',
+    'WAIT_LOCK',
+    'WAIT_SEATS',
   ].includes(action)
     ? action
     : 'DENY';
@@ -76,7 +76,8 @@ const hint = computed(() => {
 
 // 提交前刷新输入，变化的日期不会使用旧预览。
 async function send() {
-  if (!(await fields.value?.validate())?.valid) return;
+  const validation = await fields.value?.validate();
+  if (!validation?.valid) return;
   if (recordable.value) await model.recordLock();
   else if (ready.value) await model.submit();
 }
@@ -96,19 +97,19 @@ async function review() {
     <!-- 先读改期生效情况，再读原单执行。 -->
     <a-alert v-if="locked" show-icon type="warning" :message="t('locked')" />
     <a-descriptions v-else-if="result" bordered size="small" :column="1">
-      <a-descriptions-item :label="t('changeResult')">{{
-        t(phase(result.state, true))
-      }}</a-descriptions-item>
-      <a-descriptions-item v-if="result.day" :label="t('effectiveOn')">{{
-        result.day
-      }}</a-descriptions-item>
-      <a-descriptions-item v-if="result.entryState" :label="t('entryResult')">{{
-        t(phase(result.entryState, false))
-      }}</a-descriptions-item>
+      <a-descriptions-item :label="t('changeResult')">
+        {{ t(phase(result.state, true)) }}
+      </a-descriptions-item>
+      <a-descriptions-item v-if="result.day" :label="t('effectiveOn')">
+        {{ result.day }}
+      </a-descriptions-item>
+      <a-descriptions-item v-if="result.entryState" :label="t('entryResult')">
+        {{ t(phase(result.entryState, false)) }}
+      </a-descriptions-item>
     </a-descriptions>
     <template v-else-if="!pending">
       <p v-if="actual" class="mb-3">{{ t('checked') }}</p>
-      <p class="mb-4">{{ t('originalDay') }}　{{ row.effectiveOn }}</p>
+      <p class="mb-4">{{ t('originalDay') }} {{ row.effectiveOn }}</p>
       <EntryFields
         ref="fields"
         :schema="schema"
@@ -127,10 +128,10 @@ async function review() {
           {{ t('extra') }} {{ proposal.extraFrom }} — {{ proposal.extraUntil }}
         </p>
         <p v-if="proposal.missing?.length">
-          {{ t('missing') }}　{{ proposal.missing.join('、') }}
+          {{ t('missing') }} {{ proposal.missing.join('、') }}
         </p>
-        <p v-if="periods.length">
-          {{ t('periods') }}　{{ periods.join('、') }}
+        <p v-if="periods.length > 0">
+          {{ t('periods') }} {{ periods.join('、') }}
         </p>
         <Expiry v-if="model.check.value" :model="model" />
         <p v-if="ready" class="text-muted-foreground">
@@ -140,29 +141,28 @@ async function review() {
     </template>
     <!-- 原请求未知时不提供再次送审。 -->
     <div class="mt-5 flex flex-wrap justify-end gap-2">
-      <a-button :disabled="busy || pending" @click="modal.close()">{{
-        t(result || locked ? 'return' : 'cancel')
-      }}</a-button>
+      <a-button :disabled="busy || pending" @click="modal.close()">
+        {{ t(result || locked ? 'return' : 'cancel') }}
+      </a-button>
       <template v-if="!pending && !locked && !conflict">
         <a-button
           v-if="result || !actual || hint === 'CHECK_RESULTS'"
           :disabled="busy"
           @click="model.read"
-          >{{ t(result ? 'query' : 'latestChange') }}</a-button
         >
-        <a-button
-          v-if="!result"
-          :disabled="busy || !form.day"
-          @click="review"
-          >{{ t('preview') }}</a-button
-        >
+          {{ t(result ? 'query' : 'latestChange') }}
+        </a-button>
+        <a-button v-if="!result" :disabled="busy || !form.day" @click="review">
+          {{ t('preview') }}
+        </a-button>
         <a-button
           v-if="ready || recordable"
           type="primary"
           :loading="busy"
           @click="send"
-          >{{ t(recordable ? 'recordLock' : 'resubmit') }}</a-button
         >
+          {{ t(recordable ? 'recordLock' : 'resubmit') }}
+        </a-button>
       </template>
     </div>
   </Modal>

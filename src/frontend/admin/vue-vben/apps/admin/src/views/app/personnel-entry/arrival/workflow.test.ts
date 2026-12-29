@@ -3,13 +3,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { useArrival } from './workflow';
 
-vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
-vi.mock('#/api', async () => ({
-  ...(await import('../../../../api/composables/personnel-command')),
-  ...(await import('../../../../api/composables/personnel')),
-  usePersonnel: () => api,
-}));
-
 // 请求和办理结果均用合成数据。
 const api = {
   arrival: {
@@ -23,6 +16,14 @@ const api = {
     ChangePersonnelApproval: vi.fn(),
   },
 };
+
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../api/composables/personnel-command')),
+  ...(await import('../../../../api/composables/personnel')),
+  usePersonnel: () => api,
+}));
+
 const row = {
   actions: ['ARRIVED', 'ACTUAL_DATE', 'NO_SHOW'],
   progress: '待到岗',
@@ -162,7 +163,7 @@ it('未入职只送有理由的核准动作', async () => {
 
 // 按原号模拟未入职回执。
 function absenceReceipt() {
-  const { requestId } = api.approval.ChangePersonnelApproval.mock.calls[0]![0];
+  const { requestId } = api.approval.ChangePersonnelApproval.mock.calls[0]?.[0];
   api.arrival.ReadPersonnelArrival.mockResolvedValue({
     executionState: 'TERMINATED',
     releasedSeats: true,
@@ -194,7 +195,7 @@ it('当前动作优先于旧列表，未入职回查只看本人结果', async (
 // 仅该次请求的报到已查实。
 function reportReceipt() {
   const requestId =
-    api.arrival.ReportPersonnelArrival.mock.calls[0]![0].requestId;
+    api.arrival.ReportPersonnelArrival.mock.calls[0]?.[0].requestId;
   api.arrival.ReadPersonnelArrival.mockResolvedValue({
     ...reported,
     facts: [{ kind: 'REPORT', requestId, id: '007' }],
@@ -204,7 +205,7 @@ function reportReceipt() {
 // 收不到回执，换动作也不得写入。
 it('结果未知时只能按本人请求查事实，不重复报到', async () => {
   const flow = await open();
-  api.arrival.ReportPersonnelArrival.mockRejectedValue(new Error());
+  api.arrival.ReportPersonnelArrival.mockRejectedValue(new Error('响应中断'));
   await flow.confirm();
   expect(flow.guard.pending.value).toBe(true);
   await flow.absent('不来');
@@ -244,7 +245,7 @@ it('已查到本次亲验不得重新亲验', async () => {
   api.arrival.InspectPersonnelArrival.mockRejectedValue({ code: 503 });
   await flow.confirm();
   const requestId =
-    api.arrival.InspectPersonnelArrival.mock.calls[0]![0].requestId;
+    api.arrival.InspectPersonnelArrival.mock.calls[0]?.[0].requestId;
   api.arrival.ReadPersonnelArrival.mockResolvedValue({
     ...reported,
     state: 'INSPECTED',
@@ -266,8 +267,9 @@ it('已知失败保留输入，版本冲突先重读', async () => {
     .mockRejectedValueOnce({ code: 409 });
   await flow.confirm();
   await flow.confirm();
-  expect(send.mock.calls[0]![0].requestId).toBe(
-    send.mock.calls[1]![0].requestId,
+  expect(send.mock.calls[0]?.[0].requestId).toBeTruthy();
+  expect(send.mock.calls[0]?.[0].requestId).toBe(
+    send.mock.calls[1]?.[0].requestId,
   );
   expect(flow.form.source).toBe('门店签到簿');
   expect(flow.guard.conflict.value).toBe(true);

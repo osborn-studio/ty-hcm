@@ -14,15 +14,15 @@ import { unresolved, visited } from '../arrival/arrival';
 import { invalid, operationGuard } from '../arrival/guard';
 
 type Service = PersonnelGroups['arrival'];
-type Preview = Partial<PersonnelResult<Service['PreviewReschedule']>> & {
-  probationEnd?: string; // 按新日期复核
+type Preview = {
   noProbation?: boolean; // 无试用期
   originals?: Entry['originals']; // 复核人获准查看的证件
-};
-type Result = Partial<PersonnelResult<Service['ReadReschedule']>> & {
+  probationEnd?: string; // 按新日期复核
+} & Partial<PersonnelResult<Service['PreviewReschedule']>>;
+type Result = {
   entryState?: string; // 原单执行结果
   requestId?: string; // 本人这次提交
-};
+} & Partial<PersonnelResult<Service['ReadReschedule']>>;
 type State = ReturnType<typeof initial>;
 export type Change = ReturnType<typeof useChange>;
 
@@ -40,7 +40,9 @@ export function phase(value: string | undefined, change: boolean) {
     CANCELLED: 'CANCELLED',
     APPROVED: 'pendingChange',
   };
-  return value && Object.hasOwn(states, value) ? states[value]! : 'unknown';
+  return value && Object.hasOwn(states, value)
+    ? (states[value] ?? 'unknown')
+    : 'unknown';
 }
 
 // 只对照已授予的原入职日和新入职日。
@@ -97,10 +99,10 @@ function valid(state: State) {
   const { detail, actual, form, row } = state;
   const data = detail.value;
   if (data.executionState !== 'READY' || unresolved(data)) return false;
-  const actions = data.actions ?? row.actions;
-  if (!actual) return !!actions?.includes('CHANGE_PLAN') && !visited(data);
+  const actions = data.actions ?? row.actions ?? [];
+  if (!actual) return actions.includes('CHANGE_PLAN') && !visited(data);
   return (
-    actions?.includes('ACTUAL_DATE') &&
+    actions.includes('ACTUAL_DATE') &&
     data.state === 'INSPECTED' &&
     data.actualDay === actual &&
     form.day === actual
@@ -197,7 +199,7 @@ async function submit(
 // 不能因改了原因绕过未查询完的结果。
 function submission(state: State) {
   const send = state.guard.command<
-    ReturnType<typeof request> & { reason: string },
+    { reason: string } & ReturnType<typeof request>,
     boolean
   >(
     (body) => submit(state, body),

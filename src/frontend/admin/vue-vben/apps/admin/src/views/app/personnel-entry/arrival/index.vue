@@ -15,11 +15,11 @@ import Reschedule from '../reschedule/index.vue';
 import Check from './check.vue';
 import { status, t } from './display';
 import { useIssues } from './issues';
-import Records from './records.vue';
 import Notice from './notice.vue';
+import Records from './records.vue';
 import { useArrival } from './workflow';
 
-const props = defineProps<{ row: EntryRow; action: string; caseId?: string }>();
+const props = defineProps<{ action: string; caseId?: string; row: EntryRow }>();
 const emit = defineEmits<{ close: []; done: [] }>();
 const flow = useArrival(props.row);
 const issues = useIssues(flow);
@@ -59,12 +59,10 @@ async function load() {
 
 // 先补齐报到所需的实际日期与门店依据，再通知经办。
 async function mismatchReason() {
-  if (
-    detail.value.actions?.includes('REPORT') &&
-    options.value.actual &&
-    !(await check.value?.validate())?.valid
-  )
-    return;
+  if (detail.value.actions?.includes('REPORT') && options.value.actual) {
+    const result_ = await check.value?.validate();
+    if (!result_?.valid) return;
+  }
   mismatch.value?.open();
 }
 
@@ -89,7 +87,8 @@ async function cancelEntry(text: string) {
 }
 // 表单校验后再判断实际日期。
 async function confirm() {
-  if (!(await check.value?.validate())?.valid) return;
+  const validation = await check.value?.validate();
+  if (!validation?.valid) return;
   await flow.confirm();
   changed.value = !!detail.value.actualDay;
   if (flow.inspected.value && options.value.change && !error.value) {
@@ -132,9 +131,9 @@ const consequence = t('absentHint', {
         <template v-if="result === 'CANCELLED'">
           <p>{{ t('noShow') }}</p>
           <p v-if="receipt.confirmedBy">
-            {{ t('confirmedBy') }}　{{ receipt.confirmedBy }}
+            {{ t('confirmedBy') }} {{ receipt.confirmedBy }}
           </p>
-          <p>{{ t('reason') }}　{{ reason }}</p>
+          <p>{{ t('reason') }} {{ reason }}</p>
           <p v-if="receipt.releasedSeats">{{ t('released') }}</p>
           <p class="mt-3">{{ t('refill') }}</p>
         </template>
@@ -148,22 +147,24 @@ const consequence = t('absentHint', {
       </template>
       <!-- 过期版本需先重读，查询期间无写操作。 -->
       <div class="mt-5 flex justify-end gap-2">
-        <a-button :disabled="busy || pending" @click="modal.close()">{{
-          t(result ? 'return' : 'cancel')
-        }}</a-button>
+        <a-button :disabled="busy || pending" @click="modal.close()">
+          {{ t(result ? 'return' : 'cancel') }}
+        </a-button>
         <a-button
           v-if="options.mismatch"
           :disabled="busy"
           @click="mismatchReason"
-          >{{ t('mismatch') }}</a-button
         >
+          {{ t('mismatch') }}
+        </a-button>
         <a-button
           v-if="options.absent"
           danger
           :disabled="busy"
           @click="absent?.open()"
-          >{{ t('absent') }}</a-button
         >
+          {{ t('absent') }}
+        </a-button>
         <a-button
           v-if="options.confirm"
           type="primary"

@@ -14,11 +14,11 @@ export type Fact = {
   requestId?: string; // 仅本人的办理请求
 } & Partial<NonNullable<Detail['facts']>[number]>;
 export type Arrival = {
-  zone?: string; // 公司时区
   actions?: string[]; // 本次获准办理的事项
   businessDay?: string; // 账套当地业务日
   facts?: Fact[]; // 到店和核实记录
   takeoverRequired?: boolean; // 原经办已经失效
+  zone?: string; // 公司时区
 } & Omit<Partial<Detail>, 'facts'>;
 export interface Visit {
   day: string; // 实际日期
@@ -28,7 +28,7 @@ export interface Visit {
 
 // 仅取证件原件及线稿中的八项，排除代录原因和内部核验意见。
 export function identity(view: Entry) {
-  const categories = ['ID_FRONT', 'ID_BACK', 'ID_INFO', 'ID_BOTH'];
+  const categories = new Set(['ID_FRONT', 'ID_BACK', 'ID_INFO', 'ID_BOTH']);
   const { values, names, arrangement } = view;
   return {
     name: values?.name, // 本人
@@ -42,7 +42,7 @@ export function identity(view: Entry) {
     photos:
       view.originals?.filter(
         ({ assetId, edition, category }) =>
-          assetId && edition && categories.includes(category ?? ''),
+          assetId && edition && categories.has(category ?? ''),
       ) ?? [], // 当前版本证件照
   };
 }
@@ -93,11 +93,11 @@ export function unresolved(detail: Arrival) {
 export function visited(detail: Arrival) {
   if (
     detail.actualDay ||
-    ['REPORTED', 'INSPECTED'].includes(detail.state ?? '')
+    ['INSPECTED', 'REPORTED'].includes(detail.state ?? '')
   )
     return true;
   const facts = detail.facts ?? [];
-  if (detail.state === 'MESSAGE' && !facts.length) return true;
+  if (detail.state === 'MESSAGE' && facts.length === 0) return true;
   return facts.some((fact) => {
     if (fact.kind === 'REPORT' || fact.kind === 'INSPECT') return true;
     return (
@@ -115,7 +115,7 @@ export function acknowledged(view: Entry) {
   if (view.confirmation === '本人说有误') return false;
   return (
     view.mode === 'SELF' ||
-    ['本人已确认', '已当面核对'].includes(view.confirmation ?? '')
+    ['已当面核对', '本人已确认'].includes(view.confirmation ?? '')
   );
 }
 
@@ -125,7 +125,7 @@ export function inspectable(row: EntryRow, detail: Arrival) {
     detail.executionState === 'READY' &&
     row.progress?.startsWith('待到岗') === true &&
     (detail.actions ?? row.actions)?.some((key) =>
-      ['ACTUAL_DATE', 'MISMATCH', 'ARRIVED'].includes(key),
+      ['ACTUAL_DATE', 'ARRIVED', 'MISMATCH'].includes(key),
     ) === true
   );
 }

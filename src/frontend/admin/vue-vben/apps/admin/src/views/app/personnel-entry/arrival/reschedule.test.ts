@@ -2,14 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { registration } from '../../personnel/approval/registry';
-import { phase, changes, lockPeriods, useChange } from '../reschedule/change';
-
-vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
-vi.mock('#/api', async () => ({
-  ...(await import('../../../../api/composables/personnel-command')),
-  ...(await import('../../../../api/composables/personnel')),
-  usePersonnel: () => api,
-}));
+import { changes, lockPeriods, phase, useChange } from '../reschedule/change';
 
 // 计划和按实只由后端预览判定。
 const api = {
@@ -21,6 +14,14 @@ const api = {
     ReadPersonnelArrival: vi.fn(),
   },
 };
+
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', async () => ({
+  ...(await import('../../../../api/composables/personnel-command')),
+  ...(await import('../../../../api/composables/personnel')),
+  usePersonnel: () => api,
+}));
+
 const row = {
   caseId: '70000000000000001',
   revisionId: '003',
@@ -74,7 +75,8 @@ it('计划只提交当前预览和原因，改日、改试用期要重查', asyn
 // 已到但未亲验或预览要求改用另一种办理方式均禁止提交。
 it('员工已到不准改计划，按实只认当次实际日与实际预览', async () => {
   api.arrival.ReadPersonnelArrival.mockResolvedValue(actual);
-  expect((await preview()).ready.value).toBe(false);
+  const plan = await preview();
+  expect(plan.ready.value).toBe(false);
   const model = await preview(true);
   expect(model.ready.value).toBe(false);
   api.arrival.PreviewReschedule.mockResolvedValue({ action: 'ACTUAL' });
@@ -110,6 +112,16 @@ function expectRecheck() {
   );
 }
 
+// 后端省略核验动作时不能打开证件复核。
+it('未返回有效期复核动作时入口关闭', async () => {
+  api.arrival.PreviewReschedule.mockResolvedValue({ action: 'CHECK_EXPIRY' });
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    executionState: 'READY',
+  });
+  const model = await preview();
+  expect(model.check.value).toBe(false);
+});
+
 // 仅授权且已经看过原件的 HR 可以按本次日期追加核验。
 it('证件重核按原件展示、新日和结论办理', async () => {
   api.arrival.PreviewReschedule.mockResolvedValue({ action: 'CHECK_EXPIRY' });
@@ -144,7 +156,7 @@ it('改期未知按原号查询，改期已落实和入职失败并列', async (
   api.arrival.SubmitReschedule.mockRejectedValue({ code: 503 });
   await model.submit();
   await model.submit();
-  const requestId = api.arrival.SubmitReschedule.mock.calls[0]![0].requestId;
+  const requestId = api.arrival.SubmitReschedule.mock.calls[0]?.[0].requestId;
   api.arrival.ReadReschedule.mockResolvedValue({
     requestId,
     state: 'APPLIED',

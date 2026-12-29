@@ -44,7 +44,7 @@ it.each(['本人未确认', '本人说有误', '本人已确认', '已当面核�
   '代录%s',
   (confirmation) => {
     const view = { ...data, mode: 'PROXY', confirmation };
-    const passed = ['本人已确认', '已当面核对'].includes(confirmation);
+    const passed = ['已当面核对', '本人已确认'].includes(confirmation);
     expect(choices(row, view, detail, input).arrive).toBe(passed);
     const early = { ...input, day: '2026-12-22' };
     expect(choices(row, view, detail, early).change).toBe(passed);
@@ -64,7 +64,7 @@ it('仅保留查验字段和证件原件，照录号码前导零', () => {
     },
     originals: [
       ...data.originals,
-      { ...data.originals[0]!, category: 'BANK_CARD' },
+      { assetId: '2', edition: '2', sequence: 1, category: 'BANK_CARD' },
     ],
   });
   expect(view.number).toBe('0001');

@@ -55,7 +55,7 @@ function text(fact: Fact) {
     fact.reason,
   ]
     .filter(Boolean)
-    .join('　');
+    .join(' ');
 }
 const records = computed(() =>
   facts.value
@@ -92,7 +92,8 @@ async function resolve(note: string) {
 
 // 只写来源和消息日期，绝不当作实际日。
 async function message() {
-  if (!(await fields.value?.validate())?.valid) return;
+  const validation = await fields.value?.validate();
+  if (!validation?.valid) return;
   await props.issues.message(form.value.reportedDay, form.value.source);
   if (guard.error.value) return;
   emit('changed');
@@ -129,10 +130,10 @@ async function message() {
     />
     <template v-if="range || detail.issue === 'PER_PERIOD_LOCK'">
       <a-alert type="warning" show-icon :message="t('lockedDetails')" />
-      <p v-if="range">{{ t('periods') }}　{{ range }}</p>
+      <p v-if="range">{{ t('periods') }} {{ range }}</p>
     </template>
     <!-- 本人或经办已提交的原说明仅按原单获权文本显示。 -->
-    <p v-if="last">{{ t('notices') }}　{{ last }}</p>
+    <p v-if="last">{{ t('notices') }} {{ last }}</p>
     <PersonnelHistory :title="t('details')" :rows="records" />
     <div v-for="item in pending" :key="item.id" class="bg-muted rounded p-3">
       <p class="mb-2 whitespace-pre-wrap">{{ text(item) }}</p>
@@ -142,8 +143,9 @@ async function message() {
         class="mr-2"
         :disabled="guard.busy.value"
         @click="review(item, yes)"
-        >{{ decision(item, yes) }}</a-button
       >
+        {{ decision(item, yes) }}
+      </a-button>
     </div>
     <!-- 经办收到的消息单独登记。 -->
     <details v-if="detail.actions?.includes('MESSAGE')">
@@ -155,9 +157,9 @@ async function message() {
         :values="form"
         @change="Object.assign(form, $event)"
       />
-      <a-button :disabled="guard.busy.value" @click="message">{{
-        t('message')
-      }}</a-button>
+      <a-button :disabled="guard.busy.value" @click="message">
+        {{ t('message') }}
+      </a-button>
     </details>
   </section>
   <PersonnelReason

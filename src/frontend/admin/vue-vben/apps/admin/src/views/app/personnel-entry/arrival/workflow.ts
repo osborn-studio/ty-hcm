@@ -84,7 +84,7 @@ function acceptFact(state: State, receipt: unknown) {
 // 命令只认当前用户同一受理的事实。
 export function factCommand<T extends object>(
   state: State,
-  send: (body: T & { requestId: string }) => Promise<unknown>,
+  send: (body: { requestId: string } & T) => Promise<unknown>,
 ) {
   return state.guard.command<T, boolean>(
     async (body) => {
@@ -143,10 +143,10 @@ function inspection(state: State) {
 // 入职和未入职只读取本人该次执行结果，原件随执行立即关闭。
 async function outcome(state: State, requestId: string) {
   const request = { caseId: state.row.caseId, requestId, resultOnly: true };
-  const reply: Arrival & { confirmedBy?: string; releasedSeats?: boolean } =
+  const reply: { confirmedBy?: string; releasedSeats?: boolean } & Arrival =
     await state.api.arrival.ReadPersonnelArrival(request);
   const status = reply.executionState;
-  if (!status || ['READY', 'CHECKING', 'UNKNOWN'].includes(status)) return;
+  if (!status || ['CHECKING', 'READY', 'UNKNOWN'].includes(status)) return;
   state.receipt.value = reply;
   state.result.value =
     state.action.value === 'NO_SHOW' && status === 'TERMINATED'
@@ -170,7 +170,7 @@ function execution(state: State) {
       const reply = await state.api.approval.ChangePersonnelApproval(body);
       const status =
         reply.state === 'CANCELLED' ? 'CANCELLED' : reply.execution;
-      if (!status || ['UNKNOWN', 'CHECKING', 'READY'].includes(status))
+      if (!status || ['CHECKING', 'READY', 'UNKNOWN'].includes(status))
         invalid(503);
       state.view.value = {};
       state.result.value = status;
