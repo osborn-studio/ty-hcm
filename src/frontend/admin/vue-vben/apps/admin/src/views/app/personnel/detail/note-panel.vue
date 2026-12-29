@@ -23,7 +23,7 @@ import { noteEditor, noteResult } from './note';
 type Save = Parameters<PersonnelGroups['roster']['SavePersonnelNote']>[0];
 const props = defineProps<{
   row: DailyRow; // 本公司当前版本
-  target?: Save['target']; // 服务端核准的保存定位
+  daily?: Save['daily']; // 服务端核准的保存定位
   read: () => Promise<DailyRow>; // 原公司最新资料
 }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -64,15 +64,27 @@ async function compare() {
     conflict.value = false;
     saved.value = current.note ?? '';
   } catch (error) {
-    if (personnelFailure(error) === 409) {
-      stale.value = true;
-      return;
-    }
+    if (personnelFailure(error) === 409) return markStale();
     const message = personnelMessage(error);
     if (message) notification.error({ message });
   } finally {
     busy.value = false;
   }
+}
+
+// 名单变化时保留草稿，禁止在旧快照上再次改写。
+function markStale() {
+  stale.value = true;
+}
+
+// 清空与正文二选一，仅传日名册授权定位。
+function input(daily: Save['daily'], confirm: boolean): Save {
+  if (!unknown.value) sent.value = editor.request(confirm);
+  const patch = sent.value;
+  if (!patch) throw new Error('PER_INVALID');
+  const { expectedVersion, updateMask, note, clear } = patch;
+  const content = clear ? { clear, confirm: patch.confirm } : { note };
+  return { daily, expectedVersion, updateMask, ...content };
 }
 
 // 请求超时只允许查结果，冲突由用户选择接下来的版本。
@@ -86,12 +98,11 @@ async function failure(error: unknown) {
 
 // 保存成功后确认新版本，再关闭编辑。
 async function save(confirm = false) {
-  if (busy.value || !props.target) return;
+  if (busy.value || !props.daily) return;
   if (conflict.value) return compare();
   busy.value = true;
   try {
-    if (!unknown.value) sent.value = editor.request(confirm);
-    const reply = await command({ ...sent.value, target: props.target });
+    const reply = await command(input(props.daily, confirm));
     saved.value = editor.draft;
     editor.conflict({ note: saved.value, noteVersion: reply.version });
     unknown.value = false;
@@ -109,7 +120,7 @@ async function save(confirm = false) {
   <section>
     <div class="mb-3 flex items-center justify-between">
       <h3 class="text-base font-semibold">{{ t('note') }}</h3>
-      <a-button v-if="!editing && target" type="link" @click="editing = true">{{
+      <a-button v-if="!editing && daily" type="link" @click="editing = true">{{
         t('edit')
       }}</a-button>
     </div>

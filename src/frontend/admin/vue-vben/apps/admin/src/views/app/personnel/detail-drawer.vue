@@ -19,7 +19,7 @@ import {
   profileTarget,
   selectCompany,
   selectedDetail,
-  writable,
+  profileActions,
 } from './detail/model';
 import NotePanel from './detail/note-panel.vue';
 import Posts from './detail/posts.vue';
@@ -60,9 +60,7 @@ const footer = computed(() =>
   row.value ? detailActions(row.value, current.value) : [],
 ); // 办理按钮
 const edits = computed(() =>
-  row.value && writable(row.value, current.value)
-    ? (row.value.actions ?? [])
-    : [],
+  row.value ? profileActions(row.value, current.value) : [],
 ); // 资料动作
 const more = computed(() =>
   ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
@@ -218,6 +216,7 @@ onBeforeUnmount(() => reader.clear());
         <NotePanel
           v-if="row.noteVersion !== undefined"
           :row="row"
+          :daily="edits.includes('note') ? row.noteTarget : undefined"
           :read="read"
           @refresh="
             changed = true;
