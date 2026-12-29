@@ -781,3 +781,9 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 `POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用上表请求、编号和错误。DailyRosterLine 新增 `names`，只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
 
 授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。
+
+#### 员工详情扩展
+
+`POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行新增 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
+
+salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。

@@ -4196,16 +4196,37 @@ export type hcmservicev1_DailyRosterReply = {
 
 // 没有权限的字段不提供键。
 export type hcmservicev1_DailyRosterLine = {
+  actions: string[] | undefined;
+  companies: { [key: string]: string } | undefined;
+  currency: string | undefined;
+  events: hcmservicev1_DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
   multiple: boolean | undefined;
   // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
   names: { [key: string]: string } | undefined;
+  note: string | undefined;
+  noteVersion: string | undefined;
+  photos: string[] | undefined;
+  // 以下只在详情返回。
+  posts: hcmservicev1_DailyPost[] | undefined;
   progress: string | undefined;
   reentering: boolean | undefined;
+  salary: string | undefined;
+  salaryUnit: string | undefined;
   support: string[] | undefined;
   // 获权支援店的显示名，与 support 顺序一致。
   supportNames: string[] | undefined;
+};
+
+// 当日岗位和获权的岗位变动，不提供隐藏记录总数。
+export type hcmservicev1_DailyPost = {
+  fields: { [key: string]: string } | undefined;
+  from: string | undefined;
+  handler: string | undefined;
+  kind: string | undefined;
+  lastDay: string | undefined;
+  names: { [key: string]: string } | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。

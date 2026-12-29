@@ -19,6 +19,7 @@ import (
 
 // dailyRead 每次办理均重新绑定账号、选账、企业资料及字段版本。
 type dailyRead struct {
+	active         map[string]per.DailyWork         // 当前过滤后在职段
 	*rosterSession                                  // 本次共享读或受理事务
 	vault          data.SecretRepo                  // 当前企业的资料使用保护
 	basis          RosterBasis                      // 本次业务日完整视图

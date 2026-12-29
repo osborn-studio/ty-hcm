@@ -20,6 +20,17 @@ import (
 
 // encodeCapabilities 保持旧版能力响应只有原字段，避免默认补入空的名册专用集合。
 func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) error {
+	// 保留日名册旧字段的默认值，隐藏无权详情项。
+	if page, ok := v.(*api.DailyRosterReply); ok {
+		codec, _ := http.CodecForRequest(r, "Accept")
+		if codec.Name() == "json" {
+			raw, err := dailyJSON(page)
+			if err != nil {
+				return err
+			}
+			v = raw
+		}
+	}
 	out, ok := v.(*api.PersonnelCapabilitiesReply)
 	// 其余请求与有专用项的应答保持原编码策略。
 	if ok && len(out.RosterEntries) == 0 {

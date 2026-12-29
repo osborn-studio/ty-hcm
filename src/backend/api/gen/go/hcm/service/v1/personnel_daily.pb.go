@@ -166,7 +166,18 @@ type DailyRosterLine struct {
 	// 仅有权字段有显示名称，筛选仍使用 fields 的编号。
 	Names map[string]string `protobuf:"bytes,7,rep,name=names,proto3" json:"names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// 获权支援店的显示名，与 support 顺序一致。
-	SupportNames  []string `protobuf:"bytes,8,rep,name=support_names,json=supportNames,proto3" json:"support_names,omitempty"`
+	SupportNames []string `protobuf:"bytes,8,rep,name=support_names,json=supportNames,proto3" json:"support_names,omitempty"`
+	// 以下只在详情返回。
+	Posts         []*DailyPost      `protobuf:"bytes,9,rep,name=posts,proto3" json:"posts,omitempty"`
+	Events        []*DailyPost      `protobuf:"bytes,10,rep,name=events,proto3" json:"events,omitempty"`
+	Salary        string            `protobuf:"bytes,11,opt,name=salary,proto3" json:"salary,omitempty"`
+	SalaryUnit    string            `protobuf:"bytes,12,opt,name=salary_unit,json=salaryUnit,proto3" json:"salary_unit,omitempty"`
+	Currency      string            `protobuf:"bytes,13,opt,name=currency,proto3" json:"currency,omitempty"`
+	Photos        []string          `protobuf:"bytes,14,rep,name=photos,proto3" json:"photos,omitempty"`
+	NoteVersion   string            `protobuf:"bytes,15,opt,name=note_version,json=noteVersion,proto3" json:"note_version,omitempty"`
+	Note          string            `protobuf:"bytes,16,opt,name=note,proto3" json:"note,omitempty"`
+	Companies     map[string]string `protobuf:"bytes,17,rep,name=companies,proto3" json:"companies,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Actions       []string          `protobuf:"bytes,18,rep,name=actions,proto3" json:"actions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -253,6 +264,76 @@ func (x *DailyRosterLine) GetNames() map[string]string {
 func (x *DailyRosterLine) GetSupportNames() []string {
 	if x != nil {
 		return x.SupportNames
+	}
+	return nil
+}
+
+func (x *DailyRosterLine) GetPosts() []*DailyPost {
+	if x != nil {
+		return x.Posts
+	}
+	return nil
+}
+
+func (x *DailyRosterLine) GetEvents() []*DailyPost {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+func (x *DailyRosterLine) GetSalary() string {
+	if x != nil {
+		return x.Salary
+	}
+	return ""
+}
+
+func (x *DailyRosterLine) GetSalaryUnit() string {
+	if x != nil {
+		return x.SalaryUnit
+	}
+	return ""
+}
+
+func (x *DailyRosterLine) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *DailyRosterLine) GetPhotos() []string {
+	if x != nil {
+		return x.Photos
+	}
+	return nil
+}
+
+func (x *DailyRosterLine) GetNoteVersion() string {
+	if x != nil {
+		return x.NoteVersion
+	}
+	return ""
+}
+
+func (x *DailyRosterLine) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *DailyRosterLine) GetCompanies() map[string]string {
+	if x != nil {
+		return x.Companies
+	}
+	return nil
+}
+
+func (x *DailyRosterLine) GetActions() []string {
+	if x != nil {
+		return x.Actions
 	}
 	return nil
 }
@@ -358,6 +439,91 @@ func (x *DailyRosterReply) GetFte() string {
 	return ""
 }
 
+// 当日岗位和获权的岗位变动，不提供隐藏记录总数。
+type DailyPost struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	LastDay       string                 `protobuf:"bytes,3,opt,name=last_day,json=lastDay,proto3" json:"last_day,omitempty"`
+	Fields        map[string]string      `protobuf:"bytes,4,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Names         map[string]string      `protobuf:"bytes,5,rep,name=names,proto3" json:"names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Handler       string                 `protobuf:"bytes,6,opt,name=handler,proto3" json:"handler,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DailyPost) Reset() {
+	*x = DailyPost{}
+	mi := &file_hcm_service_v1_personnel_daily_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DailyPost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DailyPost) ProtoMessage() {}
+
+func (x *DailyPost) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_daily_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DailyPost.ProtoReflect.Descriptor instead.
+func (*DailyPost) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_daily_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *DailyPost) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DailyPost) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *DailyPost) GetLastDay() string {
+	if x != nil {
+		return x.LastDay
+	}
+	return ""
+}
+
+func (x *DailyPost) GetFields() map[string]string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *DailyPost) GetNames() map[string]string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+func (x *DailyPost) GetHandler() string {
+	if x != nil {
+		return x.Handler
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_daily_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
@@ -382,7 +548,7 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"request_id\x18\f \x01(\tR\trequestId\x1a:\n" +
 	"\fFiltersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb6\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe4\x06\n" +
 	"\x0fDailyRosterLine\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12C\n" +
 	"\x06fields\x18\x02 \x03(\v2+.hcm.service.v1.DailyRosterLine.FieldsEntryR\x06fields\x12\x1a\n" +
@@ -393,12 +559,27 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"reentering\x12\x18\n" +
 	"\asupport\x18\x06 \x03(\tR\asupport\x12@\n" +
 	"\x05names\x18\a \x03(\v2*.hcm.service.v1.DailyRosterLine.NamesEntryR\x05names\x12#\n" +
-	"\rsupport_names\x18\b \x03(\tR\fsupportNames\x1a9\n" +
+	"\rsupport_names\x18\b \x03(\tR\fsupportNames\x12/\n" +
+	"\x05posts\x18\t \x03(\v2\x19.hcm.service.v1.DailyPostR\x05posts\x121\n" +
+	"\x06events\x18\n" +
+	" \x03(\v2\x19.hcm.service.v1.DailyPostR\x06events\x12\x16\n" +
+	"\x06salary\x18\v \x01(\tR\x06salary\x12\x1f\n" +
+	"\vsalary_unit\x18\f \x01(\tR\n" +
+	"salaryUnit\x12\x1a\n" +
+	"\bcurrency\x18\r \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06photos\x18\x0e \x03(\tR\x06photos\x12!\n" +
+	"\fnote_version\x18\x0f \x01(\tR\vnoteVersion\x12\x12\n" +
+	"\x04note\x18\x10 \x01(\tR\x04note\x12L\n" +
+	"\tcompanies\x18\x11 \x03(\v2..hcm.service.v1.DailyRosterLine.CompaniesEntryR\tcompanies\x12\x18\n" +
+	"\aactions\x18\x12 \x03(\tR\aactions\x1a9\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
 	"\n" +
 	"NamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a<\n" +
+	"\x0eCompaniesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe7\x01\n" +
 	"\x10DailyRosterReply\x12\x1a\n" +
@@ -409,7 +590,21 @@ const file_hcm_service_v1_personnel_daily_proto_rawDesc = "" +
 	"\bsegments\x18\x05 \x01(\x05R\bsegments\x12\x12\n" +
 	"\x04page\x18\x06 \x01(\x05R\x04page\x12\x14\n" +
 	"\x05reset\x18\a \x01(\bR\x05reset\x12\x10\n" +
-	"\x03fte\x18\b \x01(\tR\x03fte2\x91\x02\n" +
+	"\x03fte\x18\b \x01(\tR\x03fte\"\xd8\x02\n" +
+	"\tDailyPost\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x19\n" +
+	"\blast_day\x18\x03 \x01(\tR\alastDay\x12=\n" +
+	"\x06fields\x18\x04 \x03(\v2%.hcm.service.v1.DailyPost.FieldsEntryR\x06fields\x12:\n" +
+	"\x05names\x18\x05 \x03(\v2$.hcm.service.v1.DailyPost.NamesEntryR\x05names\x12\x18\n" +
+	"\ahandler\x18\x06 \x01(\tR\ahandler\x1a9\n" +
+	"\vFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"NamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\x91\x02\n" +
 	"\x0ePersonnelDaily\x12Q\n" +
 	"\tListDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\x12S\n" +
 	"\vDetailDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\x12W\n" +
@@ -427,32 +622,41 @@ func file_hcm_service_v1_personnel_daily_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_daily_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_daily_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_hcm_service_v1_personnel_daily_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_hcm_service_v1_personnel_daily_proto_goTypes = []any{
 	(*DailyRosterRequest)(nil),   // 0: hcm.service.v1.DailyRosterRequest
 	(*DailyRosterLine)(nil),      // 1: hcm.service.v1.DailyRosterLine
 	(*DailyRosterReply)(nil),     // 2: hcm.service.v1.DailyRosterReply
-	nil,                          // 3: hcm.service.v1.DailyRosterRequest.FiltersEntry
-	nil,                          // 4: hcm.service.v1.DailyRosterLine.FieldsEntry
-	nil,                          // 5: hcm.service.v1.DailyRosterLine.NamesEntry
-	(*PersonnelExportReply)(nil), // 6: hcm.service.v1.PersonnelExportReply
+	(*DailyPost)(nil),            // 3: hcm.service.v1.DailyPost
+	nil,                          // 4: hcm.service.v1.DailyRosterRequest.FiltersEntry
+	nil,                          // 5: hcm.service.v1.DailyRosterLine.FieldsEntry
+	nil,                          // 6: hcm.service.v1.DailyRosterLine.NamesEntry
+	nil,                          // 7: hcm.service.v1.DailyRosterLine.CompaniesEntry
+	nil,                          // 8: hcm.service.v1.DailyPost.FieldsEntry
+	nil,                          // 9: hcm.service.v1.DailyPost.NamesEntry
+	(*PersonnelExportReply)(nil), // 10: hcm.service.v1.PersonnelExportReply
 }
 var file_hcm_service_v1_personnel_daily_proto_depIdxs = []int32{
-	3, // 0: hcm.service.v1.DailyRosterRequest.filters:type_name -> hcm.service.v1.DailyRosterRequest.FiltersEntry
-	4, // 1: hcm.service.v1.DailyRosterLine.fields:type_name -> hcm.service.v1.DailyRosterLine.FieldsEntry
-	5, // 2: hcm.service.v1.DailyRosterLine.names:type_name -> hcm.service.v1.DailyRosterLine.NamesEntry
-	1, // 3: hcm.service.v1.DailyRosterReply.items:type_name -> hcm.service.v1.DailyRosterLine
-	0, // 4: hcm.service.v1.PersonnelDaily.ListDaily:input_type -> hcm.service.v1.DailyRosterRequest
-	0, // 5: hcm.service.v1.PersonnelDaily.DetailDaily:input_type -> hcm.service.v1.DailyRosterRequest
-	0, // 6: hcm.service.v1.PersonnelDaily.ExportDaily:input_type -> hcm.service.v1.DailyRosterRequest
-	2, // 7: hcm.service.v1.PersonnelDaily.ListDaily:output_type -> hcm.service.v1.DailyRosterReply
-	2, // 8: hcm.service.v1.PersonnelDaily.DetailDaily:output_type -> hcm.service.v1.DailyRosterReply
-	6, // 9: hcm.service.v1.PersonnelDaily.ExportDaily:output_type -> hcm.service.v1.PersonnelExportReply
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4,  // 0: hcm.service.v1.DailyRosterRequest.filters:type_name -> hcm.service.v1.DailyRosterRequest.FiltersEntry
+	5,  // 1: hcm.service.v1.DailyRosterLine.fields:type_name -> hcm.service.v1.DailyRosterLine.FieldsEntry
+	6,  // 2: hcm.service.v1.DailyRosterLine.names:type_name -> hcm.service.v1.DailyRosterLine.NamesEntry
+	3,  // 3: hcm.service.v1.DailyRosterLine.posts:type_name -> hcm.service.v1.DailyPost
+	3,  // 4: hcm.service.v1.DailyRosterLine.events:type_name -> hcm.service.v1.DailyPost
+	7,  // 5: hcm.service.v1.DailyRosterLine.companies:type_name -> hcm.service.v1.DailyRosterLine.CompaniesEntry
+	1,  // 6: hcm.service.v1.DailyRosterReply.items:type_name -> hcm.service.v1.DailyRosterLine
+	8,  // 7: hcm.service.v1.DailyPost.fields:type_name -> hcm.service.v1.DailyPost.FieldsEntry
+	9,  // 8: hcm.service.v1.DailyPost.names:type_name -> hcm.service.v1.DailyPost.NamesEntry
+	0,  // 9: hcm.service.v1.PersonnelDaily.ListDaily:input_type -> hcm.service.v1.DailyRosterRequest
+	0,  // 10: hcm.service.v1.PersonnelDaily.DetailDaily:input_type -> hcm.service.v1.DailyRosterRequest
+	0,  // 11: hcm.service.v1.PersonnelDaily.ExportDaily:input_type -> hcm.service.v1.DailyRosterRequest
+	2,  // 12: hcm.service.v1.PersonnelDaily.ListDaily:output_type -> hcm.service.v1.DailyRosterReply
+	2,  // 13: hcm.service.v1.PersonnelDaily.DetailDaily:output_type -> hcm.service.v1.DailyRosterReply
+	10, // 14: hcm.service.v1.PersonnelDaily.ExportDaily:output_type -> hcm.service.v1.PersonnelExportReply
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_daily_proto_init() }
@@ -467,7 +671,7 @@ func file_hcm_service_v1_personnel_daily_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_daily_proto_rawDesc), len(file_hcm_service_v1_personnel_daily_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

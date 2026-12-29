@@ -1,0 +1,42 @@
+// 旧版列表保留零计数和空列表，新增详情字段未授权时不输出键。
+package server
+
+import (
+	"encoding/json"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// dailyJSON 仅裁剪详情扩展项，保留既有行默认值和旧客户端分页约定。
+func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
+	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var page map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &page); err != nil {
+		return nil, err
+	}
+	var items []map[string]json.RawMessage
+	if err = json.Unmarshal(page["items"], &items); err != nil {
+		return nil, err
+	}
+	for _, row := range items {
+		omitPrivateEmpty(row)
+	}
+	page["items"], err = json.Marshal(items)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(page)
+}
+
+// omitPrivateEmpty 不删除原有字段的零值。
+func omitPrivateEmpty(row map[string]json.RawMessage) {
+	for _, k := range []string{"posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames"} {
+		switch string(row[k]) {
+		case `""`, "[]", "{}", "null":
+			delete(row, k)
+		}
+	}
+}

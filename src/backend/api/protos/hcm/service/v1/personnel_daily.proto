@@ -39,6 +39,17 @@ message DailyRosterLine {
   map<string, string> names = 7;
   // 获权支援店的显示名，与 support 顺序一致。
   repeated string support_names = 8;
+  // 以下只在详情返回。
+  repeated DailyPost posts = 9;
+  repeated DailyPost events = 10;
+  string salary = 11;
+  string salary_unit = 12;
+  string currency = 13;
+  repeated string photos = 14;
+  string note_version = 15;
+  string note = 16;
+  map<string, string> companies = 17;
+  repeated string actions = 18;
 }
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -51,4 +62,14 @@ message DailyRosterReply {
   int32 page = 6;
   bool reset = 7;
   string fte = 8;
+}
+
+// 当日岗位和获权的岗位变动，不提供隐藏记录总数。
+message DailyPost {
+  string kind = 1;
+  string from = 2;
+  string last_day = 3;
+  map<string, string> fields = 4;
+  map<string, string> names = 5;
+  string handler = 6;
 }
