@@ -117,6 +117,21 @@ function activationConsumer(model: Model, self: Self) {
   return { consume, reset };
 }
 
+// 查到旧票不能认定新发放已完成。
+function received(model: Model, row: Result) {
+  model.result.value = row;
+  if (
+    model.pending.value &&
+    (!row.issueNo || row.issueNo === model.prior.value)
+  ) {
+    model.failure.value = $t('myEntry.issueUnknown');
+    return false;
+  }
+  model.pending.value = false;
+  model.prior.value = row.issueNo;
+  return true;
+}
+
 // 每次成功发放后结束这次请求，重发必须经本人再次核实。
 function activationIssuer(model: Model, self: Self) {
   const command = () =>
@@ -134,17 +149,7 @@ function activationIssuer(model: Model, self: Self) {
   const read = (userId: number) =>
     perform(model, 'read', async () => {
       const row = await self.ReadActivationResult({ userId });
-      model.result.value = row;
-      if (
-        model.pending.value &&
-        (!row.issueNo || row.issueNo === model.prior.value)
-      ) {
-        model.failure.value = $t('myEntry.issueUnknown');
-        return;
-      }
-      model.pending.value = false;
-      model.prior.value = row.issueNo;
-      send = command();
+      if (received(model, row)) send = command();
     });
   return { issue, read };
 }

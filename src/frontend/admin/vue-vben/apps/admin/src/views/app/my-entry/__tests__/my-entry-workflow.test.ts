@@ -284,3 +284,34 @@ it('分块期间原单被更新，旧分块不能带着新版本继续传', asyn
   ).rejects.toBeDefined();
   expect(self.UploadMyEntryPhoto).toHaveBeenCalledTimes(1);
 });
+
+// 真实传输会先广播清场，再抛出当前请求的拒绝原因。
+it('服务端拒绝并同步清场时，提示仍与非本人单据一致', async () => {
+  const page = await open();
+  await page.load('其他单据');
+  const denied = page.failure.value;
+  self.ReadMyEntry.mockImplementationOnce(async () => {
+    page.clear();
+    throw Object.assign(new Error('拒绝'), { code: 403 });
+  });
+  await page.load();
+  expect(page.failure.value).toBe(denied);
+});
+
+// 代录切换会撤销原字段的修改权，不能再沿用发生冲突的输入。
+it('409回读已经转为代录时，撤下原输入和冲突选择', async () => {
+  const page = await open();
+  page.change('name', '待提交');
+  self.SaveMyEntry.mockRejectedValueOnce({ code: 409 });
+  self.ReadMyEntry.mockResolvedValue({
+    ...current,
+    mode: 'PROXY',
+    actions: [],
+    allowed: [],
+    version: '99',
+  });
+  await page.save();
+  expect(page.data.value.values.name).toBe(current.values.name);
+  expect(page.conflict.value).toEqual([]);
+  expect(page.dirty.value).toBe(false);
+});

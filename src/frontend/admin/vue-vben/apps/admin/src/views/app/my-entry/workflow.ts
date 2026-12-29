@@ -132,14 +132,8 @@ function entryState() {
   );
   const can = (action: string) =>
     Boolean(draft.view.value?.actions?.includes(action));
-  return {
-    ...draft,
-    ...operations,
-    ...confirmations(draft),
-    dirty,
-    blocked,
-    can,
-  };
+  const actions = { dirty, blocked, can };
+  return { ...draft, ...operations, ...confirmations(draft), ...actions };
 }
 type State = ReturnType<typeof entryState>;
 
@@ -159,6 +153,14 @@ function selectEntry(
   return id ?? state.ids.value[0];
 }
 
+// 传输层先清场再抛出本次拒绝；已有新页面时不得污染后续请求。
+function rejectedHere(state: State, stamp: number, error: unknown) {
+  const code = personnelFailure(error);
+  const justCleared =
+    state.serial.value === stamp + 1 && !state.view.value && !state.busy.value;
+  return justCleared && (code === 403 || code === 404);
+}
+
 // 只从本人列表打开单据。清场、后一次选择都会废弃旧请求。
 function readers(state: State, self: Self, clear: () => void) {
   return async (id?: string, page = state.page.value) => {
@@ -167,14 +169,14 @@ function readers(state: State, self: Self, clear: () => void) {
     const current = () => stamp === state.serial.value;
     state.busy.value = true;
     try {
-      const list = await self.ListMyEntries(
-        personnelPaging({ page, pageSize: 20 }),
-      );
+      const paging = personnelPaging({ page, pageSize: 20 });
+      const list = await self.ListMyEntries(paging);
       if (!current()) return;
       const key = selectEntry(state, list, page, id);
       if (key) await readSelected(state, self, key, current);
     } catch (error) {
-      if (current()) readError(state, error);
+      if (current() || rejectedHere(state, stamp, error))
+        readError(state, error);
     } finally {
       if (current()) state.busy.value = false;
     }
@@ -381,6 +383,18 @@ async function attached(
   await reload('upload');
 }
 
+// 归单阶段结果不明或单据冲突时只允许查询。
+async function uploadError(
+  state: State,
+  reload: ReturnType<typeof refresh>,
+  part: MaterialPart,
+  error: unknown,
+) {
+  if (part.phase === 'ATTACH' || personnelFailure(error) === 409)
+    await writeError(state, error, reload);
+  throw error;
+}
+
 // 材料每次归单后回读新版本，未保存的文字不丢失。
 function uploader(
   state: State,
@@ -399,9 +413,7 @@ function uploader(
         await attached(state, category, reload);
       return receipt;
     } catch (error) {
-      if (part.phase === 'ATTACH' || personnelFailure(error) === 409)
-        await writeError(state, error, reload);
-      throw error;
+      return uploadError(state, reload, part, error);
     }
   };
 }
