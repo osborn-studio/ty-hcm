@@ -20,6 +20,13 @@ export function duration(since?: string, now = Date.now()) {
   return ['minutes', minutes] as const;
 }
 
+// 链接不能指定任意人员或单据，必须命中服务端已授权的列表项。
+function selection(tab: Tab, data: DeskResponse, caseId: unknown) {
+  return tab === 'blocked' && typeof caseId === 'string'
+    ? data.items?.find((item) => item.caseId === caseId)
+    : undefined;
+}
+
 // 入口参数只用于定位。先查普通待办，获得当前授权后再查询受阻单据。
 export async function linkedDesk(
   current: Tab,
@@ -28,11 +35,8 @@ export async function linkedDesk(
 ) {
   let tab = current;
   let data = await read(tab);
-  if (
-    current === 'pending' &&
-    link.tab === 'blocked' &&
-    data.canResolveBlocked
-  ) {
+  const requested = current === 'pending' && link.tab === 'blocked';
+  if (requested && data.canResolveBlocked) {
     tab = 'blocked';
     data = await read(tab);
   }
@@ -41,9 +45,5 @@ export async function linkedDesk(
     tab = 'pending';
     data = await read(tab);
   }
-  const selected =
-    tab === 'blocked' && typeof link.caseId === 'string'
-      ? data.items?.find((item) => item.caseId === link.caseId)
-      : undefined;
-  return { ...data, tab, selected };
+  return { ...data, tab, selected: selection(tab, data, link.caseId) };
 }

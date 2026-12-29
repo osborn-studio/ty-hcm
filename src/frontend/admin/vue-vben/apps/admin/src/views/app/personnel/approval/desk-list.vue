@@ -347,7 +347,7 @@ function resume(row: Ticket, action: string) {
         #[key]="{ row }"
       >
         {{ row[key] }}
-        <span v-if="key === 'waiting' && row.situation">{{
+        <span v-if="key === 'waiting' && row.situation" class="ml-1">{{
           row.situation
         }}</span>
       </template>

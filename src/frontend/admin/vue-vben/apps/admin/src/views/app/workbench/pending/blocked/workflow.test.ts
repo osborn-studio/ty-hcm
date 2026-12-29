@@ -145,21 +145,23 @@ it('预览失效提示冲突，重读前不提交', async () => {
   expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
 });
 
+// 仅模拟原单当前结果。
+function receipt(resultAction: string) {
+  api.PreviewPersonnelApproval.mockResolvedValueOnce({
+    caseId: row.caseId,
+    resultAction,
+  });
+}
+
 // 只认原动作和原单的回执。
 it('结果未明只按原号查，其他动作的结果不能当成功', async () => {
   const send = resolution(api, row);
   api.ChangePersonnelApproval.mockRejectedValueOnce({ code: 503 });
   const input = { action: 'RESTORE' as const };
   await expect(send(input)).rejects.toMatchObject({ code: 503 });
-  api.PreviewPersonnelApproval.mockResolvedValueOnce({
-    caseId: row.caseId,
-    resultAction: 'TERMINATE',
-  });
+  receipt('TERMINATE');
   await expect(send(input)).rejects.toMatchObject({ code: 503 });
-  api.PreviewPersonnelApproval.mockResolvedValueOnce({
-    caseId: row.caseId,
-    resultAction: 'RESTORE',
-  });
+  receipt('RESTORE');
   await expect(send(input)).resolves.toMatchObject({ resultAction: 'RESTORE' });
   expect(api.PreviewPersonnelApproval).toHaveBeenLastCalledWith({
     caseId: row.caseId,
