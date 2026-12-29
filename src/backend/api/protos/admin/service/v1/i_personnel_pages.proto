@@ -1,0 +1,19 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_pages.proto";
+
+// 按选账、门店和办理授权读取页面，不接受客户端身份。
+service PersonnelPages {
+  rpc ListPersonnelEntries(hcm.service.v1.PersonnelPageQuery) returns (hcm.service.v1.PersonnelPageReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/entries/list" body: "*" };
+  }
+  rpc ListPersonnelMoves(hcm.service.v1.PersonnelPageQuery) returns (hcm.service.v1.PersonnelPageReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/moves/list" body: "*" };
+  }
+  rpc ListPersonnelExits(hcm.service.v1.PersonnelPageQuery) returns (hcm.service.v1.PersonnelPageReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/exits/list" body: "*" };
+  }
+}

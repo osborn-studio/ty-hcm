@@ -285,6 +285,10 @@ func acceptanceSpecs() map[string]acceptanceSpec {
 	maps.Copy(all, acceptanceNameSpecs())
 	maps.Copy(all, acceptanceOwnershipSpecs())
 	maps.Copy(all, acceptanceMovementSpecs())
+	// 未获任何人事授权时，件数与列表必须同为空。
+	for _, key := range []string{"entries/list", "moves/list", "exits/list"} {
+		all[key] = acceptanceOf(acceptanceEmpty, http.StatusOK, "", acceptanceKindEmpty)
+	}
 	return all
 }
 
@@ -313,7 +317,7 @@ func acceptanceRoutes(t *testing.T, specs map[string]acceptanceSpec) []acceptanc
 	defer cleanup.Finish(file.Close)
 	routes := acceptanceScan(bufio.NewScanner(file))
 	// 路径数量必须与预期表和验收口径完全一致，新增或删除入口都要先更新预期。
-	if len(routes) != len(specs) || len(routes) != 59 {
+	if len(routes) != len(specs) || len(routes) != 62 {
 		t.Fatalf("OpenAPI 人员路径 %d 条，预期 %d 条", len(routes), len(specs))
 	}
 	acceptanceBound(t, routes, specs)
@@ -636,7 +640,7 @@ func acceptanceCheck(t *testing.T, c acceptanceClient) {
 	checkAcceptanceUndocumented(t, c)
 }
 
-// TestPERAcceptanceRoutes 以真实 OpenAPI 的 59 条人员路径逐一核对协议方法、未登录、无权和非法请求。
+// TestPERAcceptanceRoutes 以真实 OpenAPI 的 62 条人员路径逐一核对协议方法、未登录、无权和非法请求。
 func TestPERAcceptanceRoutes(t *testing.T) {
 	acceptanceCheck(t, acceptanceSetup(t).client)
 }

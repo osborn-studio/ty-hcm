@@ -121,6 +121,11 @@ message DeskQuery {
   int32 page = 2;
   int32 page_size = 3;
   string snapshot = 4;
+  string keyword = 5; // 姓名或工号
+  string matter = 6; // 人事事项
+  string store_id = 7; // 门店编号
+  string from = 8; // 提交或处理起日
+  string to = 9; // 提交或处理止日
 }
 
 // 同一条原单最多一条当前记录，历史单独回读。
@@ -145,6 +150,22 @@ message WorkItem {
   bool pending = 18;
   bool mine = 19;
   bool handled = 20;
+  optional string employee_name = 21; // 员工姓名
+  optional string staff_no = 22; // 工号
+  optional string store_name = 23; // 门店
+  optional string position_name = 24; // 岗位
+  optional string content = 25; // 授权范围内的内容
+  optional string submitter = 26; // 提交人
+  optional string submitted_at = 27; // 提交时间
+  optional string required_action = 28; // 要我做什么
+  optional string progress = 29; // 办理进度
+  optional string waiting = 30; // 当前等谁
+  optional string handled_at = 31; // 处理时间
+  optional string decision = 32; // 我的处理
+  optional string opinion = 33; // 处理意见
+  optional string blocked_step = 34; // 卡在哪一步
+  optional string blocked_since = 35; // 受阻起始时间
+  optional string situation = 36; // 当前情况
 }
 
 // 固定表单、待办与计数使用统一获权快照。

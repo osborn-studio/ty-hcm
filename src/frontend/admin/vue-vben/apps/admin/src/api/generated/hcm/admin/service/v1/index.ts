@@ -1967,10 +1967,15 @@ export type hcmservicev1_PersonnelExitChange = {
 
 // 仅对经过可见性核验的数据分页。
 export type hcmservicev1_DeskQuery = {
+  from: string | undefined;
+  keyword: string | undefined;
+  matter: string | undefined;
   page: number | undefined;
   pageSize: number | undefined;
   snapshot: string | undefined;
+  storeId: string | undefined;
   tab: string | undefined;
+  to: string | undefined;
 };
 
 // 固定表单、待办与计数使用统一获权快照。
@@ -1994,24 +1999,40 @@ export type hcmservicev1_WorkDesk = {
 export type hcmservicev1_WorkItem = {
   acceptNo: string | undefined;
   actions: string[] | undefined;
+  blockedSince?: string;
+  blockedStep?: string;
   business: string | undefined;
   caseId: string | undefined;
+  content?: string;
+  decision?: string;
   effectiveOn: string | undefined;
+  employeeName?: string;
   execution: string | undefined;
   executionVersion: string | undefined;
   generation: number | undefined;
   handled: boolean | undefined;
+  handledAt?: string;
   issue: string | undefined;
   mine: boolean | undefined;
+  opinion?: string;
   pending: boolean | undefined;
+  positionName?: string;
+  progress?: string;
   reason: string | undefined;
+  requiredAction?: string;
   resultRef: string | undefined;
   revision: number | undefined;
+  situation?: string;
+  staffNo?: string;
   state: string | undefined;
   step: number | undefined;
+  storeName?: string;
+  submittedAt?: string;
+  submitter?: string;
   title: string | undefined;
   updatedAt: string | undefined;
   version: string | undefined;
+  waiting?: string;
 };
 
 // 手工来源与对象不可变。更新掩码为英文逗号分隔的 JSON 字段名。
@@ -2821,6 +2842,31 @@ export function createEnterpriseWorkflowClient(
       if (request.snapshot) {
         queryParams.push(
           `snapshot=${encodeURIComponent(request.snapshot.toString())}`,
+        );
+      }
+      if (request.keyword) {
+        queryParams.push(
+          `keyword=${encodeURIComponent(request.keyword.toString())}`,
+        );
+      }
+      if (request.matter) {
+        queryParams.push(
+          `matter=${encodeURIComponent(request.matter.toString())}`,
+        );
+      }
+      if (request.storeId) {
+        queryParams.push(
+          `storeId=${encodeURIComponent(request.storeId.toString())}`,
+        );
+      }
+      if (request.from) {
+        queryParams.push(
+          `from=${encodeURIComponent(request.from.toString())}`,
+        );
+      }
+      if (request.to) {
+        queryParams.push(
+          `to=${encodeURIComponent(request.to.toString())}`,
         );
       }
       let uri = path;
@@ -5266,6 +5312,104 @@ export type hcmservicev1_OpeningReply = {
   state: string | undefined;
 };
 
+// 按选账、门店和办理授权读取页面，不接受客户端身份。
+export interface PersonnelPages {
+  ListPersonnelEntries(
+    request: hcmservicev1_PersonnelPageQuery,
+  ): Promise<hcmservicev1_PersonnelPageReply>;
+  ListPersonnelMoves(
+    request: hcmservicev1_PersonnelPageQuery,
+  ): Promise<hcmservicev1_PersonnelPageReply>;
+  ListPersonnelExits(
+    request: hcmservicev1_PersonnelPageQuery,
+  ): Promise<hcmservicev1_PersonnelPageReply>;
+}
+
+export function createPersonnelPagesClient(
+  transport: ClientTransport,
+): PersonnelPages {
+  return {
+    ListPersonnelEntries(request) {
+      const path = `/admin/v1/enterprise-personnel/entries/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPages',
+        method: 'ListPersonnelEntries',
+      }) as Promise<hcmservicev1_PersonnelPageReply>;
+    },
+    ListPersonnelMoves(request) {
+      const path = `/admin/v1/enterprise-personnel/moves/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPages',
+        method: 'ListPersonnelMoves',
+      }) as Promise<hcmservicev1_PersonnelPageReply>;
+    },
+    ListPersonnelExits(request) {
+      const path = `/admin/v1/enterprise-personnel/exits/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPages',
+        method: 'ListPersonnelExits',
+      }) as Promise<hcmservicev1_PersonnelPageReply>;
+    },
+  };
+}
+// 不支持姓名模糊检索。日期为闭区间，名单变化后从第一页重新查询。
+export type hcmservicev1_PersonnelPageQuery = {
+  companyKey: string | undefined;
+  from: string | undefined;
+  keyword: string | undefined;
+  moveType: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  storeId: string | undefined;
+  tab: string | undefined;
+  to: string | undefined;
+  waiting: string | undefined;
+};
+
+// 件数为十进制文本。
+export type hcmservicev1_PersonnelPageReply = {
+  counts: { [key: string]: string } | undefined;
+  items: hcmservicev1_PersonnelPageRow[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  total: string | undefined;
+};
+
+// 只返回有权的字段，按单据类型选列。
+export type hcmservicev1_PersonnelPageRow = {
+  actions: string[] | undefined;
+  caseId: string | undefined;
+  content?: string;
+  docketId: string | undefined;
+  docketVersion: string | undefined;
+  effectiveOn: string | undefined;
+  employeeName?: string;
+  executionVersion: string | undefined;
+  exitReason?: string;
+  filledBy?: string;
+  generation: string | undefined;
+  handover?: string;
+  moveType?: string;
+  otherPositionName?: string;
+  otherStoreName?: string;
+  owner?: string;
+  positionName?: string;
+  progress: string | undefined;
+  relationName?: string;
+  revisionNo: string | undefined;
+  situation: string | undefined;
+  staffNo?: string;
+  storeName?: string;
+  tab: string | undefined;
+  version: string | undefined;
+  waiting: string | undefined;
+};
+
 // 在职共用资料的独立管理端入口。
 export interface PersonnelProfile {
   ReadProfileBasis(
@@ -6538,6 +6682,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPages?: PersonnelPages;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
@@ -6639,6 +6784,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPages(): PersonnelPages {
+    return this._personnelPages ??= createPersonnelPagesClient(this._transport);
   }
 
   get personnelProfile(): PersonnelProfile {

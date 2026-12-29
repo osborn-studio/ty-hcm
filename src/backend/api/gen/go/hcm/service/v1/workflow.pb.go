@@ -952,6 +952,11 @@ type DeskQuery struct {
 	Page          int32                  `protobuf:"varint,2,opt,name=page,proto3" json:"page,omitempty"`
 	PageSize      int32                  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	Snapshot      string                 `protobuf:"bytes,4,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Keyword       string                 `protobuf:"bytes,5,opt,name=keyword,proto3" json:"keyword,omitempty"`                // 姓名或工号
+	Matter        string                 `protobuf:"bytes,6,opt,name=matter,proto3" json:"matter,omitempty"`                  // 人事事项
+	StoreId       string                 `protobuf:"bytes,7,opt,name=store_id,json=storeId,proto3" json:"store_id,omitempty"` // 门店编号
+	From          string                 `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`                      // 提交或处理起日
+	To            string                 `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`                          // 提交或处理止日
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1014,6 +1019,41 @@ func (x *DeskQuery) GetSnapshot() string {
 	return ""
 }
 
+func (x *DeskQuery) GetKeyword() string {
+	if x != nil {
+		return x.Keyword
+	}
+	return ""
+}
+
+func (x *DeskQuery) GetMatter() string {
+	if x != nil {
+		return x.Matter
+	}
+	return ""
+}
+
+func (x *DeskQuery) GetStoreId() string {
+	if x != nil {
+		return x.StoreId
+	}
+	return ""
+}
+
+func (x *DeskQuery) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *DeskQuery) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
 // 同一条原单最多一条当前记录，历史单独回读。
 type WorkItem struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -1037,6 +1077,22 @@ type WorkItem struct {
 	Pending          bool                   `protobuf:"varint,18,opt,name=pending,proto3" json:"pending,omitempty"`
 	Mine             bool                   `protobuf:"varint,19,opt,name=mine,proto3" json:"mine,omitempty"`
 	Handled          bool                   `protobuf:"varint,20,opt,name=handled,proto3" json:"handled,omitempty"`
+	EmployeeName     *string                `protobuf:"bytes,21,opt,name=employee_name,json=employeeName,proto3,oneof" json:"employee_name,omitempty"`       // 员工姓名
+	StaffNo          *string                `protobuf:"bytes,22,opt,name=staff_no,json=staffNo,proto3,oneof" json:"staff_no,omitempty"`                      // 工号
+	StoreName        *string                `protobuf:"bytes,23,opt,name=store_name,json=storeName,proto3,oneof" json:"store_name,omitempty"`                // 门店
+	PositionName     *string                `protobuf:"bytes,24,opt,name=position_name,json=positionName,proto3,oneof" json:"position_name,omitempty"`       // 岗位
+	Content          *string                `protobuf:"bytes,25,opt,name=content,proto3,oneof" json:"content,omitempty"`                                     // 授权范围内的内容
+	Submitter        *string                `protobuf:"bytes,26,opt,name=submitter,proto3,oneof" json:"submitter,omitempty"`                                 // 提交人
+	SubmittedAt      *string                `protobuf:"bytes,27,opt,name=submitted_at,json=submittedAt,proto3,oneof" json:"submitted_at,omitempty"`          // 提交时间
+	RequiredAction   *string                `protobuf:"bytes,28,opt,name=required_action,json=requiredAction,proto3,oneof" json:"required_action,omitempty"` // 要我做什么
+	Progress         *string                `protobuf:"bytes,29,opt,name=progress,proto3,oneof" json:"progress,omitempty"`                                   // 办理进度
+	Waiting          *string                `protobuf:"bytes,30,opt,name=waiting,proto3,oneof" json:"waiting,omitempty"`                                     // 当前等谁
+	HandledAt        *string                `protobuf:"bytes,31,opt,name=handled_at,json=handledAt,proto3,oneof" json:"handled_at,omitempty"`                // 处理时间
+	Decision         *string                `protobuf:"bytes,32,opt,name=decision,proto3,oneof" json:"decision,omitempty"`                                   // 我的处理
+	Opinion          *string                `protobuf:"bytes,33,opt,name=opinion,proto3,oneof" json:"opinion,omitempty"`                                     // 处理意见
+	BlockedStep      *string                `protobuf:"bytes,34,opt,name=blocked_step,json=blockedStep,proto3,oneof" json:"blocked_step,omitempty"`          // 卡在哪一步
+	BlockedSince     *string                `protobuf:"bytes,35,opt,name=blocked_since,json=blockedSince,proto3,oneof" json:"blocked_since,omitempty"`       // 受阻起始时间
+	Situation        *string                `protobuf:"bytes,36,opt,name=situation,proto3,oneof" json:"situation,omitempty"`                                 // 当前情况
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1209,6 +1265,118 @@ func (x *WorkItem) GetHandled() bool {
 		return x.Handled
 	}
 	return false
+}
+
+func (x *WorkItem) GetEmployeeName() string {
+	if x != nil && x.EmployeeName != nil {
+		return *x.EmployeeName
+	}
+	return ""
+}
+
+func (x *WorkItem) GetStaffNo() string {
+	if x != nil && x.StaffNo != nil {
+		return *x.StaffNo
+	}
+	return ""
+}
+
+func (x *WorkItem) GetStoreName() string {
+	if x != nil && x.StoreName != nil {
+		return *x.StoreName
+	}
+	return ""
+}
+
+func (x *WorkItem) GetPositionName() string {
+	if x != nil && x.PositionName != nil {
+		return *x.PositionName
+	}
+	return ""
+}
+
+func (x *WorkItem) GetContent() string {
+	if x != nil && x.Content != nil {
+		return *x.Content
+	}
+	return ""
+}
+
+func (x *WorkItem) GetSubmitter() string {
+	if x != nil && x.Submitter != nil {
+		return *x.Submitter
+	}
+	return ""
+}
+
+func (x *WorkItem) GetSubmittedAt() string {
+	if x != nil && x.SubmittedAt != nil {
+		return *x.SubmittedAt
+	}
+	return ""
+}
+
+func (x *WorkItem) GetRequiredAction() string {
+	if x != nil && x.RequiredAction != nil {
+		return *x.RequiredAction
+	}
+	return ""
+}
+
+func (x *WorkItem) GetProgress() string {
+	if x != nil && x.Progress != nil {
+		return *x.Progress
+	}
+	return ""
+}
+
+func (x *WorkItem) GetWaiting() string {
+	if x != nil && x.Waiting != nil {
+		return *x.Waiting
+	}
+	return ""
+}
+
+func (x *WorkItem) GetHandledAt() string {
+	if x != nil && x.HandledAt != nil {
+		return *x.HandledAt
+	}
+	return ""
+}
+
+func (x *WorkItem) GetDecision() string {
+	if x != nil && x.Decision != nil {
+		return *x.Decision
+	}
+	return ""
+}
+
+func (x *WorkItem) GetOpinion() string {
+	if x != nil && x.Opinion != nil {
+		return *x.Opinion
+	}
+	return ""
+}
+
+func (x *WorkItem) GetBlockedStep() string {
+	if x != nil && x.BlockedStep != nil {
+		return *x.BlockedStep
+	}
+	return ""
+}
+
+func (x *WorkItem) GetBlockedSince() string {
+	if x != nil && x.BlockedSince != nil {
+		return *x.BlockedSince
+	}
+	return ""
+}
+
+func (x *WorkItem) GetSituation() string {
+	if x != nil && x.Situation != nil {
+		return *x.Situation
+	}
+	return ""
 }
 
 // 固定表单、待办与计数使用统一获权快照。
@@ -1840,12 +2008,18 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\n" +
 	"result_ref\x18\a \x01(\tR\tresultRef\x12\x14\n" +
 	"\x05issue\x18\b \x01(\tR\x05issue\x12\x19\n" +
-	"\bevent_id\x18\t \x01(\x03R\aeventId\"j\n" +
+	"\bevent_id\x18\t \x01(\x03R\aeventId\"\xdb\x01\n" +
 	"\tDeskQuery\x12\x10\n" +
 	"\x03tab\x18\x01 \x01(\tR\x03tab\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\x05R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1a\n" +
-	"\bsnapshot\x18\x04 \x01(\tR\bsnapshot\"\xae\x04\n" +
+	"\bsnapshot\x18\x04 \x01(\tR\bsnapshot\x12\x18\n" +
+	"\akeyword\x18\x05 \x01(\tR\akeyword\x12\x16\n" +
+	"\x06matter\x18\x06 \x01(\tR\x06matter\x12\x19\n" +
+	"\bstore_id\x18\a \x01(\tR\astoreId\x12\x12\n" +
+	"\x04from\x18\b \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\t \x01(\tR\x02to\"\xe8\n" +
+	"\n" +
 	"\bWorkItem\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x18\n" +
@@ -1871,7 +2045,47 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\x06reason\x18\x11 \x01(\tR\x06reason\x12\x18\n" +
 	"\apending\x18\x12 \x01(\bR\apending\x12\x12\n" +
 	"\x04mine\x18\x13 \x01(\bR\x04mine\x12\x18\n" +
-	"\ahandled\x18\x14 \x01(\bR\ahandled\"\xc0\x03\n" +
+	"\ahandled\x18\x14 \x01(\bR\ahandled\x12(\n" +
+	"\remployee_name\x18\x15 \x01(\tH\x00R\femployeeName\x88\x01\x01\x12\x1e\n" +
+	"\bstaff_no\x18\x16 \x01(\tH\x01R\astaffNo\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"store_name\x18\x17 \x01(\tH\x02R\tstoreName\x88\x01\x01\x12(\n" +
+	"\rposition_name\x18\x18 \x01(\tH\x03R\fpositionName\x88\x01\x01\x12\x1d\n" +
+	"\acontent\x18\x19 \x01(\tH\x04R\acontent\x88\x01\x01\x12!\n" +
+	"\tsubmitter\x18\x1a \x01(\tH\x05R\tsubmitter\x88\x01\x01\x12&\n" +
+	"\fsubmitted_at\x18\x1b \x01(\tH\x06R\vsubmittedAt\x88\x01\x01\x12,\n" +
+	"\x0frequired_action\x18\x1c \x01(\tH\aR\x0erequiredAction\x88\x01\x01\x12\x1f\n" +
+	"\bprogress\x18\x1d \x01(\tH\bR\bprogress\x88\x01\x01\x12\x1d\n" +
+	"\awaiting\x18\x1e \x01(\tH\tR\awaiting\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"handled_at\x18\x1f \x01(\tH\n" +
+	"R\thandledAt\x88\x01\x01\x12\x1f\n" +
+	"\bdecision\x18  \x01(\tH\vR\bdecision\x88\x01\x01\x12\x1d\n" +
+	"\aopinion\x18! \x01(\tH\fR\aopinion\x88\x01\x01\x12&\n" +
+	"\fblocked_step\x18\" \x01(\tH\rR\vblockedStep\x88\x01\x01\x12(\n" +
+	"\rblocked_since\x18# \x01(\tH\x0eR\fblockedSince\x88\x01\x01\x12!\n" +
+	"\tsituation\x18$ \x01(\tH\x0fR\tsituation\x88\x01\x01B\x10\n" +
+	"\x0e_employee_nameB\v\n" +
+	"\t_staff_noB\r\n" +
+	"\v_store_nameB\x10\n" +
+	"\x0e_position_nameB\n" +
+	"\n" +
+	"\b_contentB\f\n" +
+	"\n" +
+	"_submitterB\x0f\n" +
+	"\r_submitted_atB\x12\n" +
+	"\x10_required_actionB\v\n" +
+	"\t_progressB\n" +
+	"\n" +
+	"\b_waitingB\r\n" +
+	"\v_handled_atB\v\n" +
+	"\t_decisionB\n" +
+	"\n" +
+	"\b_opinionB\x0f\n" +
+	"\r_blocked_stepB\x10\n" +
+	"\x0e_blocked_sinceB\f\n" +
+	"\n" +
+	"_situation\"\xc0\x03\n" +
 	"\bWorkDesk\x12\x17\n" +
 	"\abook_id\x18\x01 \x01(\tR\x06bookId\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12\x1a\n" +
@@ -1990,6 +2204,7 @@ func file_hcm_service_v1_workflow_proto_init() {
 		return
 	}
 	file_hcm_service_v1_org_history_proto_init()
+	file_hcm_service_v1_workflow_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

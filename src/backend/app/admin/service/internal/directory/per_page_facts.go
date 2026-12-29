@@ -1,0 +1,151 @@
+// 进度依赖一批原单的报到、同名、关联改动和离职当前安排。
+package directory
+
+import (
+	"fmt"
+	"go-wind-admin/app/admin/service/internal/data/ent"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
+	f "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
+	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
+	"google.golang.org/protobuf/proto"
+	"time"
+)
+
+// pageFacts 同原单的办理快照和修订事实相互隔离。
+func (x *workSession) pageFacts(rows []*pageTicket) error {
+	cases, revs, jobs := map[int64]*pageTicket{}, map[int64]*pageTicket{}, map[int64]*pageTicket{}
+	var ids, versions, work []int64
+	for _, p := range rows {
+		cases[p.doc.CaseID], revs[p.doc.RevisionID] = p, p
+		ids, versions = append(ids, p.doc.CaseID), append(versions, p.doc.RevisionID)
+		if p.doc.Kind == "EXIT" && p.doc.EmploymentID != nil {
+			jobs[*p.doc.EmploymentID] = p
+			work = append(work, *p.doc.EmploymentID)
+		}
+	}
+	// 同批独立加载，查询数不按原单增加。
+	if err := x.pageArrivals(ids, cases); err != nil {
+		return err
+	}
+	if err := x.pageReviews(versions, revs); err != nil {
+		return err
+	}
+	if err := x.pageLinks(ids, cases); err != nil {
+		return err
+	}
+	if len(work) > 0 {
+		return x.pageCuts(work, jobs)
+	}
+	return nil
+}
+
+// pageArrivals 已报到事实贯穿原单的历次改期。
+func (x *workSession) pageArrivals(ids []int64, cases map[int64]*pageTicket) error {
+	rows, err := x.Tx.HcmPerArrival.Query().Where(a.TenantID(int64(x.Actor.TenantID)), a.BookID(x.Actor.BookID), a.CaseIDIn(ids...), a.Kind("REPORT")).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range rows {
+		p := cases[v.CaseID]
+		p.facts.Reported = true
+		if v.LockID != nil && p.facts.Stage == "ARRIVAL" && v.RevisionID == p.doc.RevisionID {
+			p.facts.Stage = "ARRIVAL_LOCKED"
+		}
+	}
+	return nil
+}
+
+// pageReviews 只取当代同名原件，已核不同人不再阻挡。
+func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error {
+	rows, err := x.Tx.HcmPerReview.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.RevisionIDIn(ids...), r.Kind("NAME"), r.StateNEQ("INVALID")).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range rows {
+		p := revs[v.RevisionID]
+		if valueOf(v.MatchEpoch) == p.doc.MatchEpoch && !nameReviewPassed(v) {
+			p.facts.NameReview = true
+		}
+	}
+	return nil
+}
+
+// pageLinks 在途子单保留原申请一行，避免重复改期和取消。
+func (x *workSession) pageLinks(ids []int64, cases map[int64]*pageTicket) error {
+	rows, err := x.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(x.Actor.TenantID)), d.BookID(x.Actor.BookID), d.RootCaseIDIn(ids...), d.ParentRevisionIDNotNil(), d.StageIn("PENDING", "BLOCKED", "APPROVED", "SUBMIT")).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range rows {
+		p := cases[v.RootCaseID]
+		p.linked = true
+		if v.Stage == "PENDING" || v.Stage == "BLOCKED" {
+			p.facts.Stage = v.Stage
+			if v.Stage == "PENDING" {
+				p.facts.Pool.Live = 1
+			}
+		}
+	}
+	return nil
+}
+
+// pageCuts 最后工作日取实际生效的截止代，不把申请中的日期当作已批准。
+func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
+	tenant := int64(x.Actor.TenantID)
+	cuts, err := x.Tx.HcmPerExitCurrent.Query().Where(e.TenantID(tenant), e.BookID(x.Actor.BookID), e.EmploymentIDIn(ids...)).Order(ent.Asc(e.FieldID)).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range cuts {
+		p := jobs[v.EmploymentID]
+		if p.doc.Stage == "APPROVED" {
+			p.row.EffectiveOn = v.LastDay.Format(time.DateOnly)
+		}
+	}
+	follow, err := x.Tx.HcmPerFollowup.Query().Where(f.TenantID(tenant), f.BookID(x.Actor.BookID), f.EmploymentIDIn(ids...), f.Kind("CUSTOM"), f.SupersededAtIsNil()).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	closed := map[int64]int{}
+	for _, v := range follow {
+		if v.Status == "CLOSED" && v.ClosedAt != nil {
+			closed[valueOf(v.EmploymentID)]++
+		}
+	}
+	for id, p := range jobs {
+		p.exitFields(closed[id])
+	}
+	return nil
+}
+
+// exitFields 读取原因须有同一动作的字段授权和资料矩阵。
+func (p *pageTicket) exitFields(closed int) {
+	t := p.t
+	if t.body.Term == nil {
+		return
+	}
+	if p.read("exitReason") {
+		q := t.approvalRequest(t.me, "entry", "submit", "DRAFT")
+		q.Fields["exitReason"] = "read"
+		if t.storePermit(t.me, q, t.body.Store) {
+			label := map[string]string{"PERSONAL": "个人原因", "CONTRACT_END": "合同到期", "INTERNSHIP_END": "实习结束", "DISMISSAL": "公司辞退", "OTHER": "其他"}
+			p.row.ExitReason = proto.String(label[t.body.Term.Value])
+		}
+	}
+	if !p.read("handover") {
+		return
+	}
+	total, done := 0, 0
+	for _, v := range t.body.Term.Items {
+		if v.Kind != "CUSTOM" {
+			continue
+		}
+		total++
+		if v.State == "CONFIRMED" {
+			done++
+		}
+	}
+	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, max(done, closed)), total))
+}

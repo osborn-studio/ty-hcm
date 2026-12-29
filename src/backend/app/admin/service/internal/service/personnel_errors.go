@@ -54,6 +54,8 @@ func personnelStatus(err error) *kerr.Error {
 func personnelWorkflowStatus(err error) *kerr.Error {
 	var conflict directory.MatterConflict
 	switch {
+	case errors.Is(err, directory.ErrPageChanged):
+		return kerr.Conflict("PER_CONFLICT", directory.ErrPageChanged.Error())
 	case errors.As(err, &conflict):
 		return kerr.Conflict("PER_CONFLICT", conflict.Message())
 	case errors.Is(err, directory.ErrExitRecheck):

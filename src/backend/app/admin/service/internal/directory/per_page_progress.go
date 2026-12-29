@@ -1,0 +1,239 @@
+// 门店列表和工作台都只向统一进度投影提供已核实的原始事实。
+package directory
+
+import (
+	"fmt"
+	"slices"
+	"time"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/flowstore"
+	"go-wind-admin/app/admin/service/internal/per"
+	"google.golang.org/protobuf/proto"
+)
+
+// initRow 关联改期仍按原单编号定位。
+func (p *pageTicket) initRow() {
+	i, d, t := p.item, p.doc, p.t
+	p.row = &api.PersonnelPageRow{CaseId: fmt.Sprint(d.CaseID), DocketId: fmt.Sprint(d.ID), DocketVersion: fmt.Sprint(d.Version),
+		RevisionNo: fmt.Sprint(i.Revision), Version: fmt.Sprint(i.Version), Generation: fmt.Sprint(i.Generation), ExecutionVersion: fmt.Sprint(i.ExecutionVersion)}
+	p.facts = per.DeskCase{Tenant: d.TenantID, Business: "PER", Kind: d.Kind, Subject: t.partyRoot(d.SubjectKey), Stage: p.pageStage(), ByHR: d.FillMode == "PROXY", Unknown: i.Execution == "CHECKING"}
+	p.access = deskAccess(t, i)
+	// 现经办身份被回收后仍允许具备接手权的人查找。
+	m := t.team.Members[uint32(d.OwnerMember)]
+	p.facts.Transfer = m == nil || m.BindingID != d.OwnerBindingID || !t.permit(m, "entry", "submit", "DRAFT")
+	if m != nil && m.BindingID == d.OwnerBindingID {
+		p.row.Owner = proto.String(m.Name)
+	}
+	if t.pool != nil && t.pool.task != nil {
+		p.facts.Pool.Checked = true
+		if t.pool.live {
+			p.facts.Pool.Live = 1
+		}
+		if t.pool.fresh {
+			p.facts.Pool.New = 1
+		}
+	}
+	p.pageDates()
+}
+
+// pageStage 审批以后按指令结果区分批准、待办、受阻和已执行。
+func (p *pageTicket) pageStage() string {
+	switch p.item.Execution {
+	case "APPLIED":
+		return "APPLIED"
+	case "TERMINATED", "CANCELLED":
+		return "CANCELLED"
+	case "BLOCKED":
+		return "FAILED"
+	}
+	// 改期未落实与原入职执行失败分开。
+	switch p.doc.Stage {
+	case "SUBMIT":
+		return "DRAFT"
+	case "APPROVED":
+		return "READY"
+	case "COMPLETED":
+		return "APPLIED"
+	case "TERMINATED", "VOID":
+		return "CANCELLED"
+	case data.DateApproved:
+		return "ARRIVAL"
+	case data.DateApproving:
+		return "PENDING"
+	case data.DateBlocked:
+		return "DATE_FAILED"
+	}
+	return p.doc.Stage
+}
+
+// pageDates 离职最后工作日不等于指令次日的生效日期。
+func (p *pageTicket) pageDates() {
+	if p.doc.EffectiveOn != nil {
+		p.row.EffectiveOn = p.doc.EffectiveOn.Format(time.DateOnly)
+	}
+	if term := p.t.body.Term; term != nil {
+		p.row.EffectiveOn = term.Day
+		if p.doc.Kind == "MOVE" {
+			p.row.MoveType = proto.String(pageChanges[term.Axis])
+		}
+		if p.doc.Kind == "EXIT" {
+			p.row.EffectiveOn = term.Last
+		}
+	}
+	if p.home && p.read("store") {
+		p.keys.Store = p.t.body.Store
+	}
+	if p.other && p.t.body.Term != nil && p.t.body.Term.Target != nil {
+		v := p.t.body.Term.Target
+		if p.read("store") {
+			p.target.Store = v.Store
+		}
+		if p.read("position") {
+			p.target.Position = v.Position
+		}
+	}
+}
+
+// read 缺少当前资料版时不返回字段。
+func (p *pageTicket) read(key string) bool {
+	return p.t.pool != nil && p.t.pool.fields.Matrix.Allows(p.duty, key, false)
+}
+
+// progress 一次判定同时决定件数、逐条进度、等待人和可操作项。
+func (p *pageTicket) progress() bool {
+	p.authorizeActions()
+	progress, ok := p.facts.Progress(p.access)
+	if !ok {
+		return false
+	}
+	r := p.row
+	r.Progress, r.Tab, r.Waiting, r.Situation = progress.Label, progress.Tab, progress.Waiting, progress.Next
+	if progress.Fill != "" && p.read("confirmation") {
+		r.FilledBy = proto.String(progress.Fill)
+	}
+	r.Actions = progress.Actions
+	if !slices.Contains(r.Actions, "VIEW") {
+		r.Actions = append(r.Actions, "VIEW")
+	}
+	// 处置与撤回沿用当前任务实时授权，关联改期时不重复发起。
+	if p.doc.Kind == "EXIT" {
+		p.exitActions()
+	}
+	if p.item.State == "PENDING" || p.item.State == "BLOCKED" {
+		r.Actions = append([]string{"VIEW"}, p.item.Actions...)
+	}
+	return true
+}
+
+// authorizeActions 将工作流动作对应到统一进度的按钮名。
+func (p *pageTicket) authorizeActions() {
+	t, i := p.t, p.item
+	a := &p.access
+	if p.facts.Transfer && t.permit(t.me, "takeover", "takeover", t.Value.State) && !t.currentOwner() {
+		a.Allowed = append(a.Allowed, "TAKE_OVER")
+	}
+	if i.Mine && t.canAct("SUBMIT") && i.State == "DRAFT" {
+		if p.doc.Kind == "ENTRY" {
+			p.entryEdits()
+		} else {
+			a.Allowed = append(a.Allowed, "EDIT", "SUBMIT")
+		}
+	}
+	// 执行指令必须与本修订一致。
+	if t.execution == nil || i.State != "APPROVED" {
+		return
+	}
+	e, err := flowstore.Read(t.execution, t.Value.Owner.PersonKey)
+	if err != nil || !t.validInstruction(e) {
+		return
+	}
+	exec := &entryExecution{approvalTicket: t, current: e}
+	if p.doc.Kind == "ENTRY" {
+		p.entryArrival(exec)
+		return
+	}
+	if slices.Contains(i.Actions, "DISPATCH") {
+		a.Allowed = append(a.Allowed, "APPLY")
+	}
+	if slices.Contains(i.Actions, "CANCEL") {
+		a.Allowed = append(a.Allowed, "REQUEST_CANCEL")
+	}
+	if slices.Contains(i.Actions, "RESTORE") {
+		a.Allowed = append(a.Allowed, "CONTINUE")
+	}
+}
+
+// entryEdits 编辑原单和代录资格独立。
+func (p *pageTicket) entryEdits() {
+	a := &p.access
+	a.Allowed = append(a.Allowed, "EDIT", "DELETE", "EDIT_JOB", "CANCEL")
+	if p.read("verification") {
+		a.Allowed = append(a.Allowed, "VERIFY", "RETURN_FIELDS")
+	}
+	if p.proxyPermit() {
+		a.Allowed = append(a.Allowed, "BY_HR", "BY_SELF", "ENTER", "EDIT_PROXY")
+	}
+}
+
+// proxyPermit 核对当版目录与实际门店范围。
+func (p *pageTicket) proxyPermit() bool {
+	t := p.t
+	q := t.approvalBaseRequest(t.me, "proxyFill", "", p.doc.Stage)
+	q.Flow = ""
+	q.Fields = map[string]string{"name": "write"}
+	return p.read("name") && t.storePermit(t.me, q, t.body.Store)
+}
+
+// entryArrival 只使用本批查明的报到事实，避免逐行核查资料。
+func (p *pageTicket) entryArrival(e *entryExecution) {
+	if !data.ArrivalWindow(p.doc.Stage, "REPORT") || p.linked || e.current.State != "READY" || e.current.AttemptNo != 0 {
+		return
+	}
+	a := &p.access
+	if p.item.Mine {
+		a.Allowed = append(a.Allowed, "CHANGE_PLAN")
+	}
+	if e.entryOperator("DISPATCH") && !e.Now.Before(e.current.DueAt) {
+		a.Allowed = append(a.Allowed, "MISMATCH")
+		if !p.facts.ByHR || p.facts.Response == "CONFIRMED" || p.facts.Response == "WITNESSED" {
+			a.Allowed = append(a.Allowed, "ARRIVED", "ACTUAL_DATE", "CHANGE_PLAN")
+		}
+	}
+	if !p.facts.Reported && e.entryOperator("NO_SHOW") {
+		a.Allowed = append(a.Allowed, "NO_SHOW")
+	}
+}
+
+// exitConfirm 用独立确认资格核对授权，不调用逐单读取原因的副作用。
+func (p *pageTicket) exitConfirm() bool {
+	_, ok := (&entryExecution{approvalTicket: p.t}).confirmExitGrant()
+	return ok
+}
+
+// exitActions 按当前截止日决定允许申请的关联操作。
+func (p *pageTicket) exitActions() {
+	if p.linked || p.facts.Unknown {
+		return
+	}
+	t, r := p.t, p.row
+	if r.Tab == "已离职" && t.authorizedExit(workActor(t.me), "RESTORE_EXIT") {
+		r.Actions = append(r.Actions, "RESTORE_EXIT")
+	}
+	if r.Tab != "待离职" {
+		return
+	}
+	if r.EffectiveOn < t.Now.Format(time.DateOnly) {
+		r.Situation = "已过最后工作日，待确认"
+		if p.exitConfirm() {
+			r.Actions = append(r.Actions, "CONFIRM_EXIT")
+		}
+		return
+	}
+	for _, action := range []string{"RESCHEDULE_EXIT", "CANCEL_EXIT"} {
+		if t.authorizedExit(workActor(t.me), action) {
+			r.Actions = append(r.Actions, action)
+		}
+	}
+}
