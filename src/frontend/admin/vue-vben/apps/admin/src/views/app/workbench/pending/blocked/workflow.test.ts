@@ -219,3 +219,77 @@ it('单据详情只显示本次授权，人员和岗位取新的回读', async (
   expect(detail.fields.store).toBeUndefined();
   expect(detail.ticket.actions).toEqual([]);
 });
+
+// 四类核对是独立处置行，只查相应名单，不套用普通审批详情。
+it.each(['NAME', 'CARD', 'OLD_STAFF', 'OPENING'])(
+  '%s 查候选无人时仅按授权退回',
+  async (kind) => {
+    const ticket = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
+    const action = `RETURN_${kind}`;
+    api.ListReassignmentCandidates.mockResolvedValue({
+      total: '0',
+      actions: [action, 'TERMINATE'],
+    });
+    const detail = await loadDetail(api, ticket);
+    expect(api.ReadPersonnelPageCompare).not.toHaveBeenCalled();
+    const page = await candidates(api, ticket);
+    expect(api.ListReassignmentCandidates).toHaveBeenCalledWith({
+      ...target,
+      action: kind,
+      generation: 5,
+      page: 1,
+      pageSize: 20,
+    });
+    expect(detail.ticket.actions).toEqual([]);
+    expect(page.actions).toEqual([action]);
+  },
+);
+
+// 同名和换卡都按名单授权，不手工指定接手人。
+it.each(['NAME', 'CARD'] as const)(
+  '%s 有合格人重新分派，原因必填且不回传候选',
+  async (kind) => {
+    const action = `REASSIGN_${kind}` as const;
+    const source = { ...row, kind, actions: ['REVIEW_CANDIDATES'] };
+    api.ListReassignmentCandidates.mockResolvedValue({
+      total: '1',
+      items: [{ name: '合成甲', canApprove: true }],
+      actions: [action, `RETURN_${kind}`],
+    });
+    const page = await candidates(api, source);
+    expect(page.actions).toEqual([action]);
+    const send = resolution(
+      api,
+      { ...source, actions: page.actions },
+      page.pool,
+    );
+    await expect(send({ action, reason: ' ' })).rejects.toMatchObject({
+      code: 400,
+    });
+    await send({ action, reason: ' 需要独立复核 ' });
+    expect(api.PreviewPersonnelApproval).toHaveBeenCalledWith({
+      ...target,
+      generation: 5,
+      action,
+      reason: '需要独立复核',
+    });
+  },
+);
+
+// 动态派发不允许在前端伪造重新分派或退回。
+it.each(['OLD_STAFF', 'OPENING'])(
+  '%s 有合格人自动核对，无需另发指令',
+  async (kind) => {
+    api.ListReassignmentCandidates.mockResolvedValue({
+      items: [{ name: '合成乙', canApprove: true }],
+      total: '1',
+    });
+    const page = await candidates(api, {
+      ...row,
+      kind,
+      actions: ['REVIEW_CANDIDATES'],
+    });
+    expect(page.actions).toEqual([]);
+    expect(api.ChangePersonnelApproval).not.toHaveBeenCalled();
+  },
+);

@@ -10,8 +10,10 @@ import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
+import { PersonnelReason } from '../../../personnel/shared';
 import { allowed, consequence, disposition, reasonFor } from './actions';
 import { blockedText as b } from './labels';
+import { reviewKind } from './reviews';
 import { outcome, PreviewFailure, resolution } from './workflow';
 
 const props = defineProps<{
@@ -27,6 +29,8 @@ const emit = defineEmits<{
   locked: [value: boolean]; // 在途保护
 }>();
 const { approval } = usePersonnel();
+const review = computed(() => reviewKind(props.ticket));
+const reason = ref<InstanceType<typeof PersonnelReason>>(); // 独立核对只要求原因
 const busy = ref(false); // 提交锁
 const unknown = ref(false); // 原号待核
 const dialog = ref(false); // 二次确认
@@ -62,7 +66,8 @@ function confirm(value: Action) {
   }
   action.value = value;
   message.value = '';
-  dialog.value = true;
+  if (review.value) reason.value?.open();
+  else dialog.value = true;
 }
 
 // 已受理不代表正式生效，特别区分恢复后仍然受阻。
@@ -126,6 +131,7 @@ function prepare() {
   if (!options.value.includes(action.value)) return false;
   last = { action: action.value };
   if (action.value === 'REASSIGN') last.reason = draft.reassignment.trim();
+  if (review.value) last.reason = draft.reason;
   if (!ending.value) return true;
   const { reason, evidence } = draft;
   if (!reasonFor(last.action, reason, evidence)) {
@@ -134,6 +140,14 @@ function prepare() {
   }
   last = { ...last, reason: reason.trim(), evidence: evidence.trim() };
   return true;
+}
+
+// 仅明确失败时保留核对原因弹窗，未知结果转为原号查询。
+async function saveReview(value: string) {
+  draft.reason = value;
+  await submit();
+  if (!unknown.value && message.value)
+    throw Object.assign(new Error('PER_INVALID'), { code: 400 });
 }
 </script>
 
@@ -183,7 +197,15 @@ function prepare() {
     </template>
   </footer>
   <!-- 两个必填项适用于终止，换人只确认本步名单和原因。 -->
+  <PersonnelReason
+    v-if="review"
+    ref="reason"
+    :title="b(`action.${options[0] || action}`)"
+    :consequence="b(`effect.${options[0] || action}`)"
+    :save="saveReview"
+  />
   <a-modal
+    v-else
     v-model:open="dialog"
     :title="b(`confirm.${action}`)"
     :mask-closable="false"

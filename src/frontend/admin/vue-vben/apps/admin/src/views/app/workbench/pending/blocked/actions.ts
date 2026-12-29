@@ -1,14 +1,17 @@
 // 按当前返回的受阻原因和动作选择处理方式，不从账号或角色推算权限。
 import type { Ticket } from '../../../personnel/approval/desk';
+import type { ReviewAction } from './reviews';
+
+import { reviewKind, reviewOptions } from './reviews';
 
 export type Pool = 'none' | 'some';
 export type Action =
   | 'EXCEPTION_RETURN'
   | 'REASSIGN'
-  | 'REDISPATCH'
   | 'RESTORE'
   | 'SUSPEND'
-  | 'TERMINATE';
+  | 'TERMINATE'
+  | ReviewAction;
 
 // 只有核实无人时才能例外退回，换人必须已经重查出符合规则的人。
 function approvalOptions(actions: string[], pool?: Pool): Action[] {
@@ -23,7 +26,7 @@ function approvalOptions(actions: string[], pool?: Pool): Action[] {
 export function allowed(row: Ticket, pool?: Pool): Action[] {
   const { actions = [], execution, state } = row;
   if (row.pending || row.mine || disposition(row) === 'checking') return [];
-  if (actions.includes('REDISPATCH')) return ['REDISPATCH'];
+  if (reviewKind(row)) return reviewOptions(row, pool);
   if (state === 'PENDING' || state === 'BLOCKED')
     return approvalOptions(actions, pool);
   if (execution !== 'BLOCKED' || state !== 'APPROVED') return [];
@@ -61,7 +64,7 @@ export function disposition(row: Ticket) {
   const kind = documentType(row);
   if (execution === 'CHECKING' || actions.includes('CHECK')) return 'checking';
   if (Object.hasOwn(issues, blockedKind)) return issues[blockedKind];
-  if (actions.includes('REDISPATCH')) return 'nameCheck';
+  if (reviewKind(row)) return kind === 'NAME' ? 'nameCheck' : 'review';
   if (row.state === 'PENDING' || row.state === 'BLOCKED') return 'approval';
   if (issue === 'PER_NUMBER_EXHAUSTED') return 'exhausted';
   if (issue === 'PER_PERIOD_LOCK' && kind === 'MOVE') return 'moveLock';
@@ -127,7 +130,7 @@ export function reasonFor(action: string, reason = '', evidence = '') {
   const fact = reason.trim();
   const basis = evidence.trim();
   if (!fact || changeOfMind(fact)) return;
-  if (action === 'REASSIGN') return fact;
+  if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return fact;
   if (!basis || changeOfMind(basis)) return;
   return [fact, basis].join('\n');
 }

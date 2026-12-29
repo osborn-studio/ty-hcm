@@ -18,6 +18,7 @@ import {
 import { allowed, disposition, instructions } from './actions';
 import DecisionBar from './decision-bar.vue';
 import { blockedText as b } from './labels';
+import { reviewKind } from './reviews';
 import { candidates, loadDetail } from './workflow';
 
 const props = defineProps<{
@@ -37,7 +38,15 @@ const page = shallowRef<Page>(); // 换人名单
 const error = ref(''); // 已翻译的加载错误
 const busy = ref(false); // 拉取详情及翻页期间禁止处置
 const locked = ref(false); // 确认期间不切换候选
-const ticket = computed(() => detail.value?.ticket ?? props.row);
+// 独立核对的动作由本页最新候选查询给出。
+const review = computed(
+  () =>
+    reviewKind(props.row) && props.row.actions?.includes('REVIEW_CANDIDATES'),
+);
+const ticket = computed(() => {
+  const row = detail.value?.ticket ?? props.row;
+  return review.value ? { ...row, actions: page.value?.actions ?? [] } : row;
+});
 const situation = computed(() => disposition(ticket.value));
 const options = computed(() => allowed(ticket.value, page.value?.pool));
 const entry = computed(() => ticket.value.kind === 'ENTRY');
@@ -65,7 +74,10 @@ const history = computed(
 // 只在本步需要查新候选时请求名单，不给用户选一个人。
 async function readCandidates(next: number) {
   const row = ticket.value;
-  if (!row.actions?.some((a) => a === 'REASSIGN' || a === 'EXCEPTION_RETURN'))
+  if (
+    !review.value &&
+    !row.actions?.some((a) => a === 'REASSIGN' || a === 'EXCEPTION_RETURN')
+  )
     return;
   const snapshot = next === 1 ? undefined : page.value?.snapshot;
   page.value = await candidates(approval, row, next, snapshot);
@@ -127,10 +139,15 @@ onMounted(() => load());
           </p>
         </template>
       </a-alert>
-      <Fields :title="entry ? 'ENTRY' : undefined" :values="detail.fields" />
+      <section v-if="Object.values(detail.fields).some(Boolean)">
+        <h3 v-if="entry" class="mb-3 font-semibold">{{ b('entryInfo') }}</h3>
+        <Fields :values="detail.fields" />
+      </section>
       <!-- 只展示当前处置授权下的合格人，前后页共用名单快照。 -->
       <section v-if="page && page.people.length > 0">
-        <h3 class="mb-3 font-semibold">{{ b('action.REASSIGN') }}</h3>
+        <h3 class="mb-3 font-semibold">
+          {{ b(review ? 'reviewers' : 'action.REASSIGN') }}
+        </h3>
         <a-table
           size="small"
           :pagination="false"
@@ -140,7 +157,7 @@ onMounted(() => load());
           :columns="[
             { title: b('name'), dataIndex: 'name' },
             { title: b('scope'), key: 'scope' },
-            { title: b('eligible'), key: 'eligible' },
+            { title: b(review ? 'canCheck' : 'eligible'), key: 'eligible' },
           ]"
         >
           <template #bodyCell="{ column, record }">
@@ -163,6 +180,11 @@ onMounted(() => load());
           @change="load"
         />
       </section>
+      <a-alert
+        v-if="review && page && options.length === 0"
+        type="info"
+        :message="b(page.pool === 'some' ? 'automatic' : 'paused')"
+      />
       <a-alert
         v-if="self"
         type="info"

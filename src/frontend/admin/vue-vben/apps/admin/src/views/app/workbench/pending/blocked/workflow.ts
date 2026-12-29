@@ -8,6 +8,7 @@ import { personnelCommand, personnelFailure, personnelPaging } from '#/api';
 
 import { target } from '../../../personnel/approval/desk';
 import { allowed, reasonFor } from './actions';
+import { reviewKind, reviewOptions } from './reviews';
 
 type Api = PersonnelGroups['approval'];
 type ApprovalApi = Pick<
@@ -27,7 +28,7 @@ export type Page = Awaited<ReturnType<typeof candidates>>;
 
 // 受阻详情仅保留办理所需的非敏感字段。
 function fieldsFor(
-  row: PersonnelResult<Api['ReadPersonnelPageCompare']>,
+  row: Partial<PersonnelResult<Api['ReadPersonnelPageCompare']>>,
   data: Record<string, string> = {},
 ) {
   return {
@@ -48,21 +49,30 @@ export async function loadDetail(
   api: Pick<Api, 'ReadPersonnelPageCompare'>,
   row: Ticket,
 ) {
+  // 四类独立核对的授权来自名单，禁止打开普通审批详情。
+  if (reviewKind(row) && row.actions?.includes('REVIEW_CANDIDATES'))
+    return {
+      ticket: { ...row, actions: [] },
+      fields: fieldsFor({}),
+      records: [],
+    };
   const query = { ...target(row), blocked: true };
   const reply = await api.ReadPersonnelPageCompare(query);
   const { comparison } = reply;
   if (!comparison) invalid(409);
-  const {
-    actions = [],
-    generation = row.generation,
-    records = [],
-  } = comparison;
+  const { actions = [], records = [] } = comparison;
+  const generation = comparison.generation ?? row.generation;
   return {
     ticket: { ...row, actions, generation }, // 本次处置对象
     fields: fieldsFor(reply, comparison.after), // 已获准字段
     records, // 仅当前范围的办理历史
   };
 }
+
+// 新版核对名单在本次回读中下发可用操作。
+type CandidateReply = {
+  actions?: string[]; // 重新分派或退回
+} & PersonnelResult<Api['ListReassignmentCandidates']>;
 
 // 每次翻页重新核验旧池和本步候选，只查不指定人选。
 export async function candidates(
@@ -72,19 +82,27 @@ export async function candidates(
   snapshot?: string,
 ) {
   if (!row.generation || (page > 1 && !snapshot)) invalid(409);
-  const reply = await api.ListReassignmentCandidates({
+  const kind = reviewKind(row);
+  const reply: CandidateReply = await api.ListReassignmentCandidates({
+    ...(kind ? { action: kind } : {}),
     ...target(row),
     generation: row.generation,
     ...personnelPaging({ page, pageSize: 20 }),
     snapshot,
   });
+  return candidatePage(row, page, reply);
+}
+
+// 名单仅投影获权候选及同类操作。
+function candidatePage(row: Ticket, page: number, reply: CandidateReply) {
   const people =
     reply.items?.filter((item) => item.canApprove && item.name) ?? [];
   const total = Number(reply.total ?? 0);
   // 名单异常不能冒充无人，必须重查。
   if (total && people.length === 0) invalid(409);
   const pool: Pool = people.length > 0 ? 'some' : 'none';
-  return { page, people, total, pool, snapshot: reply.snapshot };
+  const actions = reviewOptions({ ...row, actions: reply.actions }, pool);
+  return { page, people, total, pool, actions, snapshot: reply.snapshot };
 }
 
 // 本地失效只使用固定错误分类。
@@ -97,9 +115,7 @@ function request(row: Ticket, input: Decision, pool?: Pool) {
   const { action } = input;
   if (!allowed(row, pool).includes(action)) invalid(403);
   const reason = reasonFor(action, input.reason, input.evidence);
-  const needsReason = ['EXCEPTION_RETURN', 'REASSIGN', 'TERMINATE'].includes(
-    action,
-  );
+  const needsReason = action !== 'RESTORE' && action !== 'SUSPEND';
   if (needsReason && (!reason || reason.length > 500)) invalid(400);
   const execution = action === 'RESTORE' || action === 'TERMINATE';
   if (execution && !row.executionVersion) invalid(409);
