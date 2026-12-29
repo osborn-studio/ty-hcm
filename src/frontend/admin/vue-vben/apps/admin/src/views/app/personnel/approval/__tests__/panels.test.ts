@@ -1,11 +1,14 @@
 // 单据登记规则与列表投影。
 import { expect, it, vi } from 'vitest';
 
+import en from '../../../../../locales/langs/en-US/personnelDesk.json';
+import zh from '../../../../../locales/langs/zh-CN/personnelDesk.json';
 import {
   amount,
   columnsFor,
   panelFor,
   receiptFound,
+  specificMatter,
   workFields,
 } from '../registry';
 
@@ -117,3 +120,23 @@ it.each([
   expect(registration?.key).toBe(documentKind);
   expect(registration?.title).toBe(title);
 });
+
+// 抽屉标题也使用工作台语言包，不能把中文筛选值直接当成英文界面标题。
+it.each([
+  ['RESOLUTION', 'MERGE', 'MERGE', ['合并档案', 'Merge records']],
+  ['RESOLUTION', 'SPLIT', 'SPLIT', ['撤销误合并', 'Undo mistaken merge']],
+  ['MOVE', 'TRANSFER', 'MOVE', ['员工异动', 'Job change']],
+  [
+    'MOVE',
+    'END_SUPPORT',
+    'END_SUPPORT',
+    ['支援提前结束', 'End temporary assignment early'],
+  ],
+] as const)(
+  '按 %s 的 %s 方向取审批标题',
+  (kind, documentKind, key, [title, english]) => {
+    expect(specificMatter({ kind, documentKind, title })).toBe(key);
+    expect(zh[key]).toBe(title);
+    expect(en[key]).toBe(english);
+  },
+);
