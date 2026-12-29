@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"crypto/rand"
 	"fmt"
 	"testing"
 
@@ -53,4 +54,24 @@ func TestPERPage0005Pending(t *testing.T) {
 	require.Equal(t, "待入职", row["fields"].(object)["status"])
 	require.NotContains(t, p["filters"], "department")
 	require.NotContains(t, row["fields"], "staffNo")
+}
+
+// TestPERPage0005PartialExport 页外待入职行没有手机授权，过滤后重新计算，受理不能绕过。
+func TestPERPage0005PartialExport(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: dailyCatalog61})
+	perDirect(t, x.fixture, x.maker.User.UserID, "handle")
+	x.approve0037(t, x.register0037(t))
+	q := object{"day": x.day, "tab": "ALL", "page": 1, "size": 1}
+	require.NotContains(t, x.reader.call(t, dailyPath61+"list", q, 200), "partialExportFields")
+	perDirect(t, x.fixture, x.maker.User.UserID, "export")
+	page := x.reader.call(t, dailyPath61+"list", q, 200)
+	require.Equal(t, float64(2), page["total"])
+	require.Len(t, page["items"], 1)
+	require.Contains(t, page["partialExportFields"], "phone")
+	require.NotContains(t, page["exportFields"], "phone")
+	require.Contains(t, page["exportFields"], "name")
+	require.NotContains(t, page["partialExportFields"], "bank.number")
+	require.NotContains(t, checkDaily61(t, x, "ACTIVE", 1), "partialExportFields")
+	q["snapshot"], q["requestId"], q["fields"] = page["snapshot"], rand.Text(), []string{"phone"}
+	x.reader.call(t, dailyPath61+"export", q, 403)
 }
