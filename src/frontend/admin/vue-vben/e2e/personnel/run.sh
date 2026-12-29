@@ -51,7 +51,8 @@ cleanup() {
     pg_ctl -D "$root/db" -m fast -w stop >/dev/null || return
   fi
   # 仅保留临时目录下主动遮挡后的截图。
-  rm -rf "$root/db" "$TMPDIR" "$root/server" "$root/results" "$root/"*.log
+  rm -rf "$root/db" "$TMPDIR" "$root/server" "$root/results" "$root/"*.log \
+    "$root"/{activate,active,applicant,overlay.json,stop,vite}
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
