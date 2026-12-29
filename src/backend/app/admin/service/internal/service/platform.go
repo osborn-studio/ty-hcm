@@ -193,6 +193,11 @@ func (s *Platform) Menu(ctx context.Context, _ *api.Empty) (*api.Routes, error) 
 	if s.Workspace() && personnelVersion(ctx, "3") {
 		return s.pageMenu(ctx)
 	}
+	return s.legacyMenu(ctx)
+}
+
+// legacyMenu 原版本菜单保留原始排序和路由。
+func (s *Platform) legacyMenu(ctx context.Context) (*api.Routes, error) {
 	a, err := s.auth.Resolve(ctx, token(ctx))
 	if err != nil {
 		return nil, failure(err)

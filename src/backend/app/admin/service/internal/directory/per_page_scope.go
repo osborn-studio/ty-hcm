@@ -55,6 +55,11 @@ func (x *workSession) pageApprovals(kind, store string) ([]*approvalTicket, erro
 	if x.me == nil {
 		return nil, nil
 	}
+	return x.storeApprovals(kind, x.pageStores(store))
+}
+
+// pageStores 筛选当前用户的实际门店来源。
+func (x *workSession) pageStores(store string) []int64 {
 	var stores []int64
 	for _, r := range x.me.Rows {
 		id, err := per.RecordID(r.Key)
@@ -62,6 +67,11 @@ func (x *workSession) pageApprovals(kind, store string) ([]*approvalTicket, erro
 			stores = append(stores, id)
 		}
 	}
+	return stores
+}
+
+// storeApprovals 在当前企业和账套内批量查找原单。
+func (x *workSession) storeApprovals(kind string, stores []int64) ([]*approvalTicket, error) {
 	if len(stores) == 0 {
 		return nil, nil
 	}
@@ -174,7 +184,12 @@ func (x *workSession) completePages(rows []*pageTicket, waiting string) ([]*page
 	if err := x.pageValues(rows); err != nil {
 		return nil, err
 	}
-	// 今天待办排在前面，其余按日期及原单次键。
+	x.sortPages(rows)
+	return rows, nil
+}
+
+// sortPages 今天待办排在前面，其余按日期及原单次键。
+func (x *workSession) sortPages(rows []*pageTicket) {
 	today := x.Now.Format(time.DateOnly)
 	slices.SortFunc(rows, func(a, b *pageTicket) int {
 		if (a.row.EffectiveOn == today) != (b.row.EffectiveOn == today) {
@@ -185,5 +200,4 @@ func (x *workSession) completePages(rows []*pageTicket, waiting string) ([]*page
 		}
 		return cmp.Or(cmp.Compare(b.row.EffectiveOn, a.row.EffectiveOn), cmp.Compare(b.doc.CaseID, a.doc.CaseID))
 	})
-	return rows, nil
 }

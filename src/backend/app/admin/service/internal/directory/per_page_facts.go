@@ -21,7 +21,7 @@ func (x *workSession) pageFacts(rows []*pageTicket) error {
 		cases[p.doc.CaseID], revs[p.doc.RevisionID] = p, p
 		ids, versions = append(ids, p.doc.CaseID), append(versions, p.doc.RevisionID)
 		if p.doc.Kind == "EXIT" && p.doc.EmploymentID != nil {
-			jobs[*p.doc.EmploymentID] = p
+			jobs[p.doc.RevisionID] = p
 			work = append(work, *p.doc.EmploymentID)
 		}
 	}
@@ -35,10 +35,7 @@ func (x *workSession) pageFacts(rows []*pageTicket) error {
 	if err := x.pageLinks(ids, cases); err != nil {
 		return err
 	}
-	if len(work) > 0 {
-		return x.pageCuts(work, jobs)
-	}
-	return nil
+	return x.pageCuts(work, jobs)
 }
 
 // pageArrivals 已报到事实贯穿原单的历次改期。
@@ -50,7 +47,7 @@ func (x *workSession) pageArrivals(ids []int64, cases map[int64]*pageTicket) err
 	for _, v := range rows {
 		p := cases[v.CaseID]
 		p.facts.Reported = true
-		if v.LockID != nil && p.facts.Stage == "ARRIVAL" && v.RevisionID == p.doc.RevisionID {
+		if v.RevisionID == p.doc.RevisionID && (v.LockID != nil && p.facts.Stage == "ARRIVAL" || p.item.Issue == "PER_PERIOD_LOCK" && p.item.Execution == "BLOCKED") {
 			p.facts.Stage = "ARRIVAL_LOCKED"
 		}
 	}
@@ -79,6 +76,7 @@ func (x *workSession) pageLinks(ids []int64, cases map[int64]*pageTicket) error 
 		return err
 	}
 	for _, v := range rows {
+		// 关联单审批中时沿用原单行。
 		p := cases[v.RootCaseID]
 		p.linked = true
 		if v.Stage == "PENDING" || v.Stage == "BLOCKED" {
@@ -93,29 +91,40 @@ func (x *workSession) pageLinks(ids []int64, cases map[int64]*pageTicket) error 
 
 // pageCuts 最后工作日取实际生效的截止代，不把申请中的日期当作已批准。
 func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	tenant := int64(x.Actor.TenantID)
 	cuts, err := x.Tx.HcmPerExitCurrent.Query().Where(e.TenantID(tenant), e.BookID(x.Actor.BookID), e.EmploymentIDIn(ids...)).Order(ent.Asc(e.FieldID)).All(x.ctx)
 	if err != nil {
 		return err
 	}
+	// 只匹配本单依据，不混入同工作其他申请。
 	for _, v := range cuts {
-		p := jobs[v.EmploymentID]
-		if p.doc.Stage == "APPROVED" {
+		p := jobs[v.RevisionID]
+		if p != nil && p.doc.Stage == "APPROVED" {
 			p.row.EffectiveOn = v.LastDay.Format(time.DateOnly)
 		}
 	}
+	return x.pageFollowups(ids, jobs)
+}
+
+// pageFollowups 只统计当代有效的自定义交接项。
+func (x *workSession) pageFollowups(ids []int64, jobs map[int64]*pageTicket) error {
+	tenant := int64(x.Actor.TenantID)
 	follow, err := x.Tx.HcmPerFollowup.Query().Where(f.TenantID(tenant), f.BookID(x.Actor.BookID), f.EmploymentIDIn(ids...), f.Kind("CUSTOM"), f.SupersededAtIsNil()).All(x.ctx)
 	if err != nil {
 		return err
 	}
+	// 只计算没有被后件取代的交接结果。
 	closed := map[int64]int{}
 	for _, v := range follow {
 		if v.Status == "CLOSED" && v.ClosedAt != nil {
 			closed[valueOf(v.EmploymentID)]++
 		}
 	}
-	for id, p := range jobs {
-		p.exitFields(closed[id])
+	for _, p := range jobs {
+		p.exitFields(closed[valueOf(p.doc.EmploymentID)])
 	}
 	return nil
 }
@@ -134,9 +143,16 @@ func (p *pageTicket) exitFields(closed int) {
 			p.row.ExitReason = proto.String(label[t.body.Term.Value])
 		}
 	}
+	p.pageHandover(closed)
+}
+
+// pageHandover 只返回进度数字，不包含资料和交接备注。
+func (p *pageTicket) pageHandover(closed int) {
+	t := p.t
 	if !p.read("handover") {
 		return
 	}
+	// 自定义事项以交接确认为准。
 	total, done := 0, 0
 	for _, v := range t.body.Term.Items {
 		if v.Kind != "CUSTOM" {

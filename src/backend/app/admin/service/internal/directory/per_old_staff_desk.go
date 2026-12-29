@@ -57,8 +57,7 @@ func (s *oldStaffSession) addTasks(out *api.WorkDesk, q *api.DeskQuery, docs []*
 		if !x.allowed(false) {
 			continue
 		}
-		item := &api.WorkItem{CaseId: doc.CaseID, ResultRef: fmt.Sprint(doc.RevisionID), Version: doc.Version, Pending: true,
-			Title: "核实原工号 " + x.form.Name + " " + x.form.Number, Business: "PER", State: doc.Stage, Actions: []string{"OLD_STAFF"}}
+		item := &api.WorkItem{CaseId: doc.CaseID, ResultRef: fmt.Sprint(doc.RevisionID), Version: doc.Version, Pending: true, Title: "核实原工号 " + x.form.Name + " " + x.form.Number, Business: "PER", State: doc.Stage, Actions: []string{"OLD_STAFF"}}
 		// 仅在原有姓名、原号核准通过后才允许筛选。
 		item.EmployeeName, item.StaffNo = proto.String(x.form.Name), proto.String(x.form.Number)
 		item.RequiredAction, item.Content = proto.String("核实原工号"), proto.String("核对原册")

@@ -64,6 +64,11 @@ func validPage(kind string, q *api.PersonnelPageQuery) bool {
 	if q.Tab != "" && !slices.Contains(pageTabs[kind], q.Tab) {
 		return false
 	}
+	return validPageFilters(kind, q)
+}
+
+// validPageFilters 限制各单据类型能使用的筛选项。
+func validPageFilters(kind string, q *api.PersonnelPageQuery) bool {
 	if kind != "ENTRY" && q.Waiting != "" || kind == "MOVE" && q.CompanyKey != "" || len(q.CompanyKey) > 128 || len(q.Waiting) > 120 {
 		return false
 	}
@@ -125,7 +130,12 @@ func (x *workSession) pageResult(out *api.PersonnelPageReply, q *api.PersonnelPa
 		out.Counts[tab] = fmt.Sprint(counts[tab])
 	}
 	out.Total = fmt.Sprint(len(out.Items))
-	out.Snapshot = orgDigest(x.Actor.UserID, x.Actor.BookID, kind, q.Tab, q.PageSize, q.Keyword, q.CompanyKey, q.StoreId, q.MoveType, q.Waiting, q.From, q.To, out.Counts, out.Items)
+	return x.pageSlice(out, q, kind)
+}
+
+// pageSlice 核实名单未变化后才允许截取分页。
+func (x *workSession) pageSlice(out *api.PersonnelPageReply, q *api.PersonnelPageQuery, kind string) error {
+	out.Snapshot = orgDigest(x.Actor.UserID, x.Actor.BookID, kind, q.Tab, out.PageSize, q.Keyword, q.CompanyKey, q.StoreId, q.MoveType, q.Waiting, q.From, q.To, out.Counts, out.Items)
 	if (q.Page > 1 || q.Snapshot != "") && q.Snapshot != out.Snapshot {
 		return ErrPageChanged
 	}

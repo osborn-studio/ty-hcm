@@ -83,6 +83,7 @@ func (t *approvalTicket) personnelTitle() string {
 	if t.body.History != nil {
 		return "核对在职员工名单"
 	}
+	// 常规单据以业务类型展示。
 	if t.body.Term == nil {
 		return "员工入职"
 	}

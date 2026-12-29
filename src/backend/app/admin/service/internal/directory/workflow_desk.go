@@ -18,6 +18,7 @@ func (w Workflow) Desk(ctx context.Context, q *api.DeskQuery) (*api.WorkDesk, er
 		if err != nil {
 			return err
 		}
+		// 同一次授权判断决定件数与明细。
 		for _, t := range all {
 			if t.current() && t.visible() {
 				addWork(out, q.Tab, t.item())
@@ -40,6 +41,7 @@ func (x *workSession) forms(out *api.WorkDesk) {
 		if s.Business == "CREATE" {
 			out.Parents = append(out.Parents, s)
 		}
+		// 只附加当前业务对象的附件。
 		for key, v := range x.files {
 			if v.Business == s.Business && v.Object == s.Id {
 				out.Evidence = append(out.Evidence, &api.WorkChoice{Id: key, Name: v.Title, OrgId: s.OrgId, Business: s.Business})
@@ -52,6 +54,11 @@ func (x *workSession) forms(out *api.WorkDesk) {
 // addWork 所有数量基于可见记录，不泄露其他人的单据。
 func addWork(out *api.WorkDesk, tab string, v *api.WorkItem) {
 	blocked := v.State == "BLOCKED" || v.Issue != "" || v.Execution == "BLOCKED" || v.Execution == "CHECKING"
+	addWorkStatus(out, tab, v, blocked)
+}
+
+// addWorkStatus 列表与件数使用同一条受阻可见性判断。
+func addWorkStatus(out *api.WorkDesk, tab string, v *api.WorkItem, blocked bool) {
 	if v.Mine {
 		out.Mine++
 	}
@@ -61,6 +68,7 @@ func addWork(out *api.WorkDesk, tab string, v *api.WorkItem) {
 	if v.Pending {
 		out.Pending++
 	}
+	// 受阻标签与本人任务可以交叠。
 	if blocked {
 		out.Blocked++
 	}

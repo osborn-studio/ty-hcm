@@ -53,8 +53,7 @@ func LoadPersonnelNames(ctx context.Context, db *ent.Client, q NameBatch) ([]Nam
 	if err != nil {
 		return nil, err
 	}
-	groups, sites := catalogLabels(c.PayGroups), catalogLabels(c.Worksites)
-	out := make([]NameKeys, len(q.Rows))
+	groups, sites, out := catalogLabels(c.PayGroups), catalogLabels(c.Worksites), make([]NameKeys, len(q.Rows))
 	// 仅做内存映射，不读取人员资料。
 	for i, r := range q.Rows {
 		out[i] = NameKeys{units.name(r.Company), units.name(r.Store), units.name(r.Department), jobs.name(r.Position), groups.name(r.PayGroup), sites.name(r.Worksite), relationLabels.name(strings.ToUpper(r.Relation))}

@@ -26,6 +26,7 @@ func (p *pageTicket) initRow() {
 	if m != nil && m.BindingID == d.OwnerBindingID {
 		p.row.Owner = proto.String(m.Name)
 	}
+	// 根据本次实时复验后的候选池标记审批状态。
 	if t.pool != nil && t.pool.task != nil {
 		p.facts.Pool.Checked = true
 		if t.pool.live {
@@ -49,7 +50,12 @@ func (p *pageTicket) pageStage() string {
 		return "FAILED"
 	}
 	// 改期未落实与原入职执行失败分开。
-	switch p.doc.Stage {
+	return docketPageStage(p.doc.Stage)
+}
+
+// docketPageStage 没有执行结论时只使用登记的实际阶段。
+func docketPageStage(stage string) string {
+	switch stage {
 	case "SUBMIT":
 		return "DRAFT"
 	case "APPROVED":
@@ -58,6 +64,7 @@ func (p *pageTicket) pageStage() string {
 		return "APPLIED"
 	case "TERMINATED", "VOID":
 		return "CANCELLED"
+		// 改期保留原单归属。
 	case data.DateApproved:
 		return "ARRIVAL"
 	case data.DateApproving:
@@ -65,7 +72,7 @@ func (p *pageTicket) pageStage() string {
 	case data.DateBlocked:
 		return "DATE_FAILED"
 	}
-	return p.doc.Stage
+	return stage
 }
 
 // pageDates 离职最后工作日不等于指令次日的生效日期。
@@ -82,6 +89,11 @@ func (p *pageTicket) pageDates() {
 			p.row.EffectiveOn = term.Last
 		}
 	}
+	p.pageStores()
+}
+
+// pageStores 只装载授权侧的门店和岗位。
+func (p *pageTicket) pageStores() {
 	if p.home && p.read("store") {
 		p.keys.Store = p.t.body.Store
 	}
@@ -113,10 +125,18 @@ func (p *pageTicket) progress() bool {
 	if progress.Fill != "" && p.read("confirmation") {
 		r.FilledBy = proto.String(progress.Fill)
 	}
+	// 统一进度已取实际授权交集。
 	r.Actions = progress.Actions
 	if !slices.Contains(r.Actions, "VIEW") {
 		r.Actions = append(r.Actions, "VIEW")
 	}
+	p.currentActions()
+	return true
+}
+
+// currentActions 以当前工作流实时授权为准。
+func (p *pageTicket) currentActions() {
+	r := p.row
 	// 处置与撤回沿用当前任务实时授权，关联改期时不重复发起。
 	if p.doc.Kind == "EXIT" {
 		p.exitActions()
@@ -124,7 +144,6 @@ func (p *pageTicket) progress() bool {
 	if p.item.State == "PENDING" || p.item.State == "BLOCKED" {
 		r.Actions = append([]string{"VIEW"}, p.item.Actions...)
 	}
-	return true
 }
 
 // authorizeActions 将工作流动作对应到统一进度的按钮名。
@@ -141,7 +160,12 @@ func (p *pageTicket) authorizeActions() {
 			a.Allowed = append(a.Allowed, "EDIT", "SUBMIT")
 		}
 	}
-	// 执行指令必须与本修订一致。
+	p.executionButtons()
+}
+
+// executionButtons 执行指令必须与本修订一致。
+func (p *pageTicket) executionButtons() {
+	t, i, a := p.t, p.item, &p.access
 	if t.execution == nil || i.State != "APPROVED" {
 		return
 	}
@@ -149,19 +173,25 @@ func (p *pageTicket) authorizeActions() {
 	if err != nil || !t.validInstruction(e) {
 		return
 	}
-	exec := &entryExecution{approvalTicket: t, current: e}
+	if slices.Contains(i.Actions, "RESTORE") {
+		a.Allowed = append(a.Allowed, "CONTINUE")
+	}
+	// 报到与异动使用不同执行动作。
 	if p.doc.Kind == "ENTRY" {
-		p.entryArrival(exec)
+		p.entryArrival(&entryExecution{approvalTicket: t, current: e})
 		return
 	}
+	p.moveButtons()
+}
+
+// moveButtons 映射工作台的异动生效与撤销动作。
+func (p *pageTicket) moveButtons() {
+	i, a := p.item, &p.access
 	if slices.Contains(i.Actions, "DISPATCH") {
 		a.Allowed = append(a.Allowed, "APPLY")
 	}
 	if slices.Contains(i.Actions, "CANCEL") {
 		a.Allowed = append(a.Allowed, "REQUEST_CANCEL")
-	}
-	if slices.Contains(i.Actions, "RESTORE") {
-		a.Allowed = append(a.Allowed, "CONTINUE")
 	}
 }
 
@@ -169,7 +199,7 @@ func (p *pageTicket) authorizeActions() {
 func (p *pageTicket) entryEdits() {
 	a := &p.access
 	a.Allowed = append(a.Allowed, "EDIT", "DELETE", "EDIT_JOB", "CANCEL")
-	if p.read("verification") {
+	if p.read("verification") && p.t.handlerPermit(p.t.me, "verify", p.t.verificationStep(p.doc)) {
 		a.Allowed = append(a.Allowed, "VERIFY", "RETURN_FIELDS")
 	}
 	if p.proxyPermit() {
@@ -201,6 +231,7 @@ func (p *pageTicket) entryArrival(e *entryExecution) {
 			a.Allowed = append(a.Allowed, "ARRIVED", "ACTUAL_DATE", "CHANGE_PLAN")
 		}
 	}
+	// 已报到不能释放原单。
 	if !p.facts.Reported && e.entryOperator("NO_SHOW") {
 		a.Allowed = append(a.Allowed, "NO_SHOW")
 	}
@@ -224,6 +255,7 @@ func (p *pageTicket) exitActions() {
 	if r.Tab != "待离职" {
 		return
 	}
+	// 超过截止日才显示确认。
 	if r.EffectiveOn < t.Now.Format(time.DateOnly) {
 		r.Situation = "已过最后工作日，待确认"
 		if p.exitConfirm() {
@@ -231,6 +263,12 @@ func (p *pageTicket) exitActions() {
 		}
 		return
 	}
+	p.exitChanges()
+}
+
+// exitChanges 截止日之前才允许调整安排。
+func (p *pageTicket) exitChanges() {
+	t, r := p.t, p.row
 	for _, action := range []string{"RESCHEDULE_EXIT", "CANCEL_EXIT"} {
 		if t.authorizedExit(workActor(t.me), action) {
 			r.Actions = append(r.Actions, action)

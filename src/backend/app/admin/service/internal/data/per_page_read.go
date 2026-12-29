@@ -43,8 +43,13 @@ func (r SecretRepo) PageEntries(ctx context.Context, tx *ent.Tx, rows []*PageRea
 	if err != nil {
 		return err
 	}
+	return r.readPages(tx, rows, batch)
+}
+
+// readPages 在内存按每个原单核对用途。
+func (r SecretRepo) readPages(tx *ent.Tx, rows []*PageRead, batch map[int64]unsealBatch) error {
 	for _, v := range rows {
-		if err = v.readPage(tx, r, batch); err != nil {
+		if err := v.readPage(tx, r, batch); err != nil {
 			return err
 		}
 	}
@@ -80,6 +85,7 @@ func (r SecretRepo) pageUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPer
 	for _, row := range rows {
 		out[row.ID] = unsealBatch{byID: map[int64]*ent.HcmPerSecret{row.ID: row}}
 	}
+	// 每条用途只进入对应密文的核对范围。
 	for _, u := range uses {
 		b := out[u.SecretID]
 		b.uses = append(b.uses, u)
@@ -117,17 +123,22 @@ func (p *PageRead) readTerms(r SecretRepo, b unsealBatch) error {
 		if !usable(use) || !viewID(use.CaseID, d.CaseID) || use.BookID != d.BookID || use.SubjectKey == nil || *use.SubjectKey != d.SubjectKey || use.CompanyKey == nil || *use.CompanyKey != d.CompanyKey {
 			continue
 		}
-		raw, err := r.Keys.verify(row)
-		defer clear(raw)
-		if err != nil {
-			return err
-		}
-		v, err := decodeOffer(raw)
-		if err != nil {
-			return err
-		}
-		p.Position, p.Relation = v.Arrangement.Position, v.Arrangement.Relation
-		return nil
+		return p.readArrangement(r, row)
 	}
+	return nil
+}
+
+// readArrangement 只投影两个获准的安排字段。
+func (p *PageRead) readArrangement(r SecretRepo, row *ent.HcmPerSecret) error {
+	raw, err := r.Keys.verify(row)
+	defer clear(raw)
+	if err != nil {
+		return err
+	}
+	v, err := decodeOffer(raw)
+	if err != nil {
+		return err
+	}
+	p.Position, p.Relation = v.Arrangement.Position, v.Arrangement.Relation
 	return nil
 }

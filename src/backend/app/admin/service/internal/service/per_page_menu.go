@@ -23,11 +23,7 @@ func (s *Platform) pageMenu(ctx context.Context) (*api.Routes, error) {
 	// 本人入口不能换取普通会话的菜单和账套。
 	mine := pageRoute("MyEntry", "/app/my-entry", "我的入职")
 	if err != nil {
-		if len(entries) == 0 {
-			return nil, failure(err)
-		}
-		root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: mine.Path, Children: []*api.Route{mine}, Meta: &api.RouteMeta{Title: mine.Meta.Title}}
-		return &api.Routes{Items: []*api.Route{root}}, nil
+		return entryOnlyMenu(mine, len(entries), err)
 	}
 	root, err := s.pageRoot(ctx, a)
 	if err != nil {
@@ -88,4 +84,13 @@ func addPageMenus(root *api.Route, m map[string]bool) {
 		group.Redirect = group.Children[0].Path
 		root.Children = append(root.Children, group)
 	}
+}
+
+// entryOnlyMenu 专用会话仅开放本人入口。
+func entryOnlyMenu(mine *api.Route, entries int, err error) (*api.Routes, error) {
+	if entries == 0 {
+		return nil, failure(err)
+	}
+	root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: mine.Path, Children: []*api.Route{mine}, Meta: &api.RouteMeta{Title: mine.Meta.Title}}
+	return &api.Routes{Items: []*api.Route{root}}, nil
 }

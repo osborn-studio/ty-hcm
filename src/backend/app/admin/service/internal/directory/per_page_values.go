@@ -19,15 +19,7 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	var jobs, people []int64
-	for _, p := range rows {
-		if p.doc.PersonID != nil && p.read("name") {
-			people = append(people, *p.doc.PersonID)
-		}
-		if p.doc.EmploymentID != nil {
-			jobs = append(jobs, *p.doc.EmploymentID)
-		}
-	}
+	jobs, people := pageSubjects(rows)
 	// 正式档案和待入职原单使用各自的权威来源。
 	if err := x.pagePeople(rows, people); err != nil {
 		return err
@@ -42,6 +34,19 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 		return err
 	}
 	return x.pageNames(rows)
+}
+
+// pageSubjects 先收集可见的工作以及具有姓名权限的人员。
+func pageSubjects(rows []*pageTicket) (jobs, people []int64) {
+	for _, p := range rows {
+		if p.doc.PersonID != nil && p.read("name") {
+			people = append(people, *p.doc.PersonID)
+		}
+		if p.doc.EmploymentID != nil {
+			jobs = append(jobs, *p.doc.EmploymentID)
+		}
+	}
+	return jobs, people
 }
 
 // pagePeople 正式档案仅使用本企业当前可见的显示名。
@@ -74,22 +79,27 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 		queries = append(queries, q)
 		byCase[p.doc.CaseID] = p
 	}
+	// 同一批次统一复核有效用途。
 	if err := x.profileStore.PageEntries(x.ctx, x.Tx, queries); err != nil {
 		return err
 	}
 	for _, q := range queries {
-		p := byCase[q.Doc.CaseID]
-		if q.Employee != "" {
-			p.row.EmployeeName = proto.String(q.Employee)
-		}
-		if p.read("position") {
-			p.keys.Position = q.Position
-		}
-		if p.read("relation") {
-			p.keys.Relation = q.Relation
-		}
+		byCase[q.Doc.CaseID].applyOffer(q)
 	}
 	return nil
+}
+
+// applyOffer 只填充获准显示的字段。
+func (p *pageTicket) applyOffer(q *data.PageRead) {
+	if q.Employee != "" {
+		p.row.EmployeeName = proto.String(q.Employee)
+	}
+	if p.read("position") {
+		p.keys.Position = q.Position
+	}
+	if p.read("relation") {
+		p.keys.Relation = q.Relation
+	}
 }
 
 // pageJobs 使用业务日或变动前最后一段有效主岗，不能借用其他店或另一份工作。
@@ -103,6 +113,7 @@ func (x *workSession) pageJobs(rows []*pageTicket, jobs []int64) error {
 		byJob[s.EmploymentID] = append(byJob[s.EmploymentID], s)
 	}
 	for _, p := range rows {
+		// 原店岗位按业务日取值。
 		if !p.home || !p.read("position") || p.keys.Position != "" {
 			continue
 		}
@@ -133,10 +144,17 @@ func (x *workSession) pageNumbers(rows []*pageTicket, jobs []int64) error {
 	for _, v := range uses {
 		ids = append(ids, valueOf(v.IdentifierID))
 	}
+	// 只查这些工号用途指向的编号。
 	records, err := x.Tx.HcmPerIdentifier.Query().Where(id.TenantID(tenant), id.IDIn(ids...), id.Kind("STAFF")).All(x.ctx)
 	if err != nil {
 		return err
 	}
+	assignPageNumbers(rows, uses, records)
+	return nil
+}
+
+// assignPageNumbers 同一人多份工作分开计算。
+func assignPageNumbers(rows []*pageTicket, uses []*ent.HcmPerStaffUse, records []*ent.HcmPerIdentifier) {
 	numbers := map[int64]*ent.HcmPerIdentifier{}
 	for _, v := range records {
 		numbers[v.ID] = v
@@ -148,7 +166,6 @@ func (x *workSession) pageNumbers(rows []*pageTicket, jobs []int64) error {
 	for _, p := range rows {
 		p.staffNumber(byJob[valueOf(p.doc.EmploymentID)], numbers)
 	}
-	return nil
 }
 
 // staffNumber 仅对同公司、同工作、业务日仍有权使用的工号投影。
@@ -195,6 +212,7 @@ func (p *pageTicket) labels(home, other data.NameKeys) {
 	if p.keys.Relation != "" {
 		r.RelationName = proto.String(home.Relation)
 	}
+	// 接收侧单独投影。
 	if p.target.Store != "" {
 		r.OtherStoreName = proto.String(other.Store)
 	}
@@ -207,21 +225,18 @@ func (p *pageTicket) labels(home, other data.NameKeys) {
 // description 只使用已投影的非敏感字段，调薪不携带金额。
 func (p *pageTicket) description() string {
 	r := p.row
-	home := strings.TrimSpace(r.GetStoreName() + " " + r.GetPositionName())
-	other := strings.TrimSpace(r.GetOtherStoreName() + " " + r.GetOtherPositionName())
-	if home != "" && other != "" {
-		home += " → "
-	}
+	home := p.moveStores()
 	switch p.doc.Kind {
 	case "ENTRY":
 		return strings.TrimSpace(home + " " + r.EffectiveOn + " 入职")
 	case "EXIT":
 		return "最后工作日 " + r.EffectiveOn
+		// 异动按事项标注变化内容。
 	case "MOVE":
 		if r.GetMoveType() == "转正" {
 			return "试用期 → 正式"
 		}
-		detail := strings.TrimSpace(r.GetMoveType() + " " + home + other)
+		detail := strings.TrimSpace(r.GetMoveType() + " " + home)
 		if p.t.body.Term.Last != "" {
 			detail += fmt.Sprintf("，至 %s", p.t.body.Term.Last)
 		}
@@ -233,4 +248,16 @@ func (p *pageTicket) description() string {
 // matches 只允许当前完整姓名和实际工号，不支持部分匹配。
 func (p *pageTicket) matches(keyword string, staff bool) bool {
 	return keyword == "" || keyword == p.row.GetEmployeeName() || staff && keyword == p.row.GetStaffNo()
+}
+
+// moveStores 两侧都可见时才显示变更箭头。
+func (p *pageTicket) moveStores() string {
+	r := p.row
+
+	home := strings.TrimSpace(r.GetStoreName() + " " + r.GetPositionName())
+	other := strings.TrimSpace(r.GetOtherStoreName() + " " + r.GetOtherPositionName())
+	if home != "" && other != "" {
+		home += " → "
+	}
+	return home + other
 }
