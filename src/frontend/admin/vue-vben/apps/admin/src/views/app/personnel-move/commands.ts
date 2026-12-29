@@ -46,7 +46,6 @@ const commands: Record<string, string> = {
   CONFIRM_CANCEL: 'CONFIRM_CANCEL',
   CONTINUE: 'RESTORE',
   BLOCK: 'BLOCK',
-  RECHECK: 'BLOCK',
 };
 export function actionBody(operation: Operation): Body {
   const { row, action } = operation;

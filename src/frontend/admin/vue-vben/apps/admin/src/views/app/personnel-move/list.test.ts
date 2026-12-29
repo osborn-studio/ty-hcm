@@ -87,3 +87,13 @@ it('不提供重复确认入口', () => {
     }),
   ).toEqual(['VIEW', 'QUERY']);
 });
+
+// 图41在空结果和首屏未读取时也保留七种进度。
+it('七种进度独立，转请核查只接受异动专属动作', () => {
+  expect(moveTabs().map((tab) => tab.key)).toContain('审批卡住');
+  expect(moveTabs()).toHaveLength(8);
+  expect(actionsFor({ actions: ['RECHECK', 'BLOCK', 'VIEW'] })).toEqual([
+    'BLOCK',
+    'VIEW',
+  ]);
+});

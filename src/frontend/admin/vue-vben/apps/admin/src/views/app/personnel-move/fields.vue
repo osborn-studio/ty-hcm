@@ -18,7 +18,7 @@ import { groupUnit } from '../personnel-entry/issue';
 import { original, postName } from './directory';
 import { conflict, currentPost } from './intent';
 import { t } from './presentation';
-import { payRule } from './rules';
+import { activePosts, payRule } from './rules';
 import Seats from './seats.vue';
 import Targets from './targets.vue';
 
@@ -55,13 +55,9 @@ const prior = computed(() => {
 // 提前结束只显示有效原记录及其含末日的期间。
 const endings = computed(() => {
   const { today, kind, employee } = d.value;
-  return (employee.posts ?? [])
+  return activePosts(employee.posts, today)
     .filter(
-      (p) =>
-        p.kind === (kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT') &&
-        p.segmentNo &&
-        (!p.from || p.from <= today) &&
-        (!p.lastDay || p.lastDay >= today),
+      (p) => p.kind === (kind === 'END_PART' ? 'PART_TIME' : 'SECONDMENT'),
     )
     .map((p) => ({
       value: p.segmentNo,

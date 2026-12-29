@@ -33,7 +33,6 @@
   "REQUEST_CANCEL": "Request cancellation",
   "CONFIRM_CANCEL": "Confirm cancellation",
   "APPLY": "Confirm effect",
-  "RECHECK": "Request verification",
   "empty": "No changes found",
   "refresh": "The list changed. Showing the first page.",
   "back": "Back to employee changes",

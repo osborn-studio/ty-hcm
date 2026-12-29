@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 图42只从当日花名册按完整姓名、工号或详情带入的行查找。
 import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
+import type { Employee } from './intent';
 import type { Kind } from './list';
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
@@ -21,7 +22,7 @@ import {
   usePersonnel,
 } from '#/api';
 
-import { selectedDetail } from '../personnel/detail/model';
+import { isProbation, selectedDetail } from '../personnel/detail/model';
 import { takeDaily } from '../personnel/roster-context';
 import {
   dailyPage,
@@ -31,6 +32,7 @@ import {
 } from '../personnel/roster-daily';
 import { kindsFor } from './list';
 import { t } from './presentation';
+import { activePosts } from './rules';
 
 const props = defineProps<{
   initial?: string;
@@ -47,15 +49,23 @@ const dates: Partial<Record<Kind, string>> = {
   END_PART: 'partLast',
   END_SUPPORT: 'supportEnd',
 };
+let query: DailyQuery = {}; // 上次查询的时间和快照
 const employee = shallowRef<DailyRow>(); // 已复核详情
 const options = shallowRef<{ label: string; value: string }[]>([]); // 仅保留获权姓名和工号
-const available = computed(() => kindsFor(employee.value ?? {}));
+// 已正式的员工不再办转正，未开始及已结束的工作不再受理提前结束。
+const available = computed(() => {
+  const row: Employee | undefined = employee.value;
+  if (!row) return [];
+  const posts = activePosts(row.posts, query.day);
+  return kindsFor({ actions: row.actions, posts }).filter(
+    (item) => item !== 'PROBATION' || isProbation(employee.value ?? {}),
+  );
+});
 const session = dailySession(); // 隔离迟到响应
 const api = usePersonnel(reset);
 const error = ref(''); // 安全错误
 const busy = ref(false);
 const more = ref(false); // 同一筛选还有下一页
-let query: DailyQuery = {}; // 上次查询的时间和快照
 let lookup: ReturnType<typeof setTimeout>;
 
 // 清理候选或更换上下文时丢弃原填写。

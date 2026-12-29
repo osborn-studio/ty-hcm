@@ -33,7 +33,6 @@
   "REQUEST_CANCEL": "提出取消",
   "CONFIRM_CANCEL": "确认取消",
   "APPLY": "确认生效",
-  "RECHECK": "转请核查",
   "empty": "暂无异动单",
   "refresh": "名单已更新，已回到第一页",
   "back": "返回员工异动",

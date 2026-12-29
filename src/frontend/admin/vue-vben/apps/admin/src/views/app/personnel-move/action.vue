@@ -70,9 +70,7 @@ const title = computed(() => {
     kind: props.row.moveType ?? '',
   });
 });
-const hint = computed(() =>
-  t(`${action === 'RECHECK' ? 'BLOCK' : action}_hint`),
-);
+const hint = computed(() => t(`${action}_hint`));
 
 // 对照缺失或编制冲突时保留查看与返回，不提供送审。
 const allowed = computed(() => {

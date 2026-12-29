@@ -53,6 +53,17 @@ export function amountFor(pay: ReturnType<typeof payRule>, value = '') {
   return { amount: value };
 }
 
+// 选岗和选择办理类型共用公司当日有效范围，含起止两端。
+export function activePosts(posts: Post[] = [], today?: string) {
+  if (!today) return [];
+  return posts.filter(
+    (p) =>
+      p.segmentNo &&
+      (!p.from || p.from <= today) &&
+      (!p.lastDay || p.lastDay >= today),
+  );
+}
+
 // 已生效的原止日不能通过新申请延后。
 export function datesFor(
   post: Post,
