@@ -1,0 +1,96 @@
+// 暂存允许缺项，已提供的内容仍受格式和当前公司门店资料权限约束。
+package directory
+
+import (
+	"strings"
+	"time"
+
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// pageLeaves 将页面字段映射到既有资料矩阵的最小叶子。
+var pageLeaves = map[string]string{
+	"name": "name", "login": "registration", "mode": "proxyReason", "proxyKind": "proxyReason", "proxyDetail": "proxyReason",
+	"company": "company", "store": "store", "position": "position", "start": "date", "employment": "relation",
+	"probationEnd": "date", "noProbation": "date", "supervisor": "supervisor", "seat": "exemptReason", "exemptReason": "exemptReason",
+	"payGroup": "payGroup", "amount": "salary",
+}
+
+// pageFields 权限撤回后读时裁剪，写时不能覆盖被隐藏的内容。
+func (m *pageDraft) pageFields(content *api.EntryPageContent, write bool) error {
+	for _, msg := range []protoreflect.Message{content.ProtoReflect(), content.GetTerms().ProtoReflect()} {
+		var denied bool
+		// 仅遍历实际传入的值，嵌套安排单独逐字段处理。
+		msg.Range(func(field protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+			if field.Message() != nil || m.matrix.Allows("handle", pageLeaves[field.JSONName()], write) {
+				return true
+			}
+			if write {
+				denied = true
+				return false
+			}
+			msg.Clear(field)
+			return true
+		})
+		if denied {
+			return roles.ErrForbidden
+		}
+	}
+	return nil
+}
+
+// loadMatrix 不用默认值替代缺失的已发布矩阵。
+func (m *pageDraft) loadMatrix() error {
+	versions, err := perstore.LoadFieldVersions(m.ctx, m.Tx.Client(), int64(m.Actor.TenantID), []string{m.company})
+	if err != nil {
+		return err
+	}
+	fields, ok := versions.Resolve(m.company, int64(m.org))
+	if !ok {
+		return roles.ErrForbidden
+	}
+	m.matrix = fields.Matrix
+	return nil
+}
+
+// validPageContent 草稿只检查已填内容，联动规则由发单再次完整检查。
+func validPageContent(v *api.EntryPageContent) bool {
+	t := v.GetTerms()
+	if t == nil || !matchKey(t.Company) || t.Store == "" || v.Login != "" && !validKey(v.Login) {
+		return false
+	}
+	if v.Mode != "" && v.Mode != "SELF" && v.Mode != "PROXY" || t.Seat != "" && t.Seat != "COUNT" && t.Seat != "EXEMPT" {
+		return false
+	}
+	// 工资和日历按正式输入格式检查。
+	if t.Amount != "" && !per.ValidSalaryAmount(t.Amount) || !pageDates(t) {
+		return false
+	}
+	for _, text := range []string{v.Name, v.ProxyDetail, t.ExemptReason} {
+		if text != "" && !orgText(text) {
+			return false
+		}
+	}
+	for _, key := range []string{t.Position, t.PayGroup, t.Supervisor, v.ProxyKind, t.Employment} {
+		if key != "" && (!validKey(key) || strings.TrimSpace(key) != key) {
+			return false
+		}
+	}
+	return true
+}
+
+// pageDates 不用本地时区猜测日期。
+func pageDates(t *api.PersonnelIssueTerms) bool {
+	for _, value := range []string{t.Start, t.ProbationEnd} {
+		if value != "" {
+			if _, err := time.Parse(time.DateOnly, value); err != nil {
+				return false
+			}
+		}
+	}
+	return true
+}

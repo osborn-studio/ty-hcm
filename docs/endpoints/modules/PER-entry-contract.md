@@ -783,3 +783,17 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | 动作与路径 | 请求 | 返回和提示 |
 | --- | --- | --- |
 | CheckEntryLogin · `drafts/login` | `store, login, registration?`，需该门店入职办理权，每个服务实例每账号每分钟 30 次 | 唯一字段 `state`。NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套经办本人已核登记、成员和绑定吻合才区分已有和停用。缺少核实依据按占用提示。 |
+
+### 待发起入职草稿
+
+使用 `PersonnelPageDraft`，均为 POST，前缀 `/admin/v1/enterprise-personnel/`。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。草稿由当前经办人在有入职办理权的门店操作。正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。
+
+| 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `drafts/entry/create` | `requestId, content`，最少传 `content.terms.company` 和 `content.terms.store` | `caseId, registration, target, content` |
+| `drafts/entry/save` | `requestId, target, content`，同公司同店整稿替换 | 同新建，版本推进。旧版写入返回 409，`message` 提示重新核对，并附最新授权正文和定位 |
+| `drafts/entry/read` | `target`，可用旧版本读取最新稿 | 同新建，读取登记查阅凭据 |
+| `drafts/issue` | 将 `target` 原样放入 `draft`，带原 `registration`，按正式发单提交完整安排、账号、确认和新请求号 | 复用原单和办理稿，开户后进入 FILL。失败仍可修改原稿 |
+| `drafts/void` | 在 `target` 中追加 `requestId`、`confirm=true`，直接提交该对象 | 原 VoidPersonnelDraft 的 VOID 回执。资料按原单作废计期，已发起只能取消 |
+
+`content` 可传 `login, name, mode, proxyKind, proxyDetail, terms`，与正式发单字段同义。日期 YYYY-MM-DD，工资 `amount` 用十进制文本，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号、`revisionId, revisionNo, expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。格式错误 400，越权 403。

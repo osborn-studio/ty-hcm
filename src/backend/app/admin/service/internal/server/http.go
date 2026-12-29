@@ -20,6 +20,17 @@ import (
 
 // encodeCapabilities 保持旧版能力响应只有原字段，避免默认补入空的名册专用集合。
 func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) error {
+	// 页面冲突仍按成功正文的权限投影返回最新稿，禁止补全无权字段。
+	if draft, ok := v.(*api.EntryPageDraftReply); ok {
+		raw, err := protojson.Marshal(draft)
+		if err != nil {
+			return err
+		}
+		if draft.Message != "" {
+			w.WriteHeader(stdhttp.StatusConflict)
+		}
+		return http.DefaultResponseEncoder(w, r, json.RawMessage(raw))
+	}
 	out, ok := v.(*api.PersonnelCapabilitiesReply)
 	// 其余请求与有专用项的应答保持原编码策略。
 	if ok && len(out.RosterEntries) == 0 {
@@ -95,6 +106,7 @@ func registerEntryServices(s *http.Server, svc *service.Platform) {
 	// 当面激活的三个入口共用同一登录会话和命令事务。
 	admin.RegisterPersonnelActivationHTTPServer(s, svc)
 	// 注册页面准备动作。
+	admin.RegisterPersonnelPageDraftHTTPServer(s, svc)
 	admin.RegisterPersonnelPreparationHTTPServer(s, svc)
 	admin.RegisterPersonnelIssueHTTPServer(s, svc)
 	admin.RegisterPersonnelArrivalHTTPServer(s, svc)

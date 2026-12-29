@@ -185,6 +185,10 @@ func (st *issueRequestState) planAt(ctx context.Context, tx *ent.Tx) (*EntryIssu
 	w := &workSession{ctx: viewer.NewSystemViewerContext(ctx), subject: st.s.User,
 		Editor: roles.Editor{Tx: tx, Actor: st.s.personnelActor(), AccountSnapshot: roles.AccountSnapshot{Now: now}}}
 	in := st.q.Request
+	// 待发起稿由服务端登记号定位，继续复用直接发单校验。
+	if in.GetDraft().GetOrigin() == "PAGE" {
+		return w.planPageIssue(st.s, in)
+	}
 	if in.GetDraft() == nil {
 		// 直接发起只按本次请求重算安排和账号归属。
 		e := &entrySession{workSession: w, input: &api.PersonnelDraftRequest{ObjectId: in.GetTerms().GetStore()}}
@@ -229,7 +233,7 @@ func (q EntryRegistrationCommand) requestAccept(s SelfAccess, x *workSession, st
 	if err := q.checkOldStaff(x, st.plan.Issue.Registration); err != nil {
 		return err
 	}
-	if q.Request.GetDraft() == nil {
+	if q.Request.GetDraft() == nil || q.Request.GetDraft().GetOrigin() == "PAGE" {
 		// 直接发起使用锁内重算计划，不再读取锁外安排。
 		e := &entrySession{workSession: x, input: &api.PersonnelDraftRequest{ObjectId: q.Request.GetTerms().GetStore()}}
 		return q.acceptDirectPlan(e, st.plan, st.scope)

@@ -49,6 +49,10 @@ func validIssueInput(q *api.PersonnelIssueRequest) bool {
 
 // validIssueDraft 发单只读取已保存草稿的目标和来源，不接收编辑内容或保存请求号。
 func validIssueDraft(q *api.PersonnelDraftRequest) bool {
+	// 页面草稿不依赖旧模板来源。
+	if q.GetOrigin() == "PAGE" {
+		return validPageTarget(q)
+	}
 	if q == nil || q.GetSourceKey() == "" || q.GetSourceVersion() == "" || q.GetObjectId() == "" ||
 		q.GetRevisionId() == "" || q.GetRevisionNo() == "" || q.GetExpectedVersion() == "" {
 		return false

@@ -2295,6 +2295,78 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/entry/create:
+        post:
+            tags:
+                - PersonnelPageDraft
+            operationId: PersonnelPageDraft_CreateEntryPageDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryPageDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryPageDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/entry/read:
+        post:
+            tags:
+                - PersonnelPageDraft
+            operationId: PersonnelPageDraft_ReadEntryPageDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryPageDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryPageDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/entry/save:
+        post:
+            tags:
+                - PersonnelPageDraft
+            operationId: PersonnelPageDraft_SaveEntryPageDraft
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryPageDraftRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryPageDraftReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/drafts/issue:
         post:
             tags:
@@ -6516,6 +6588,46 @@ components:
                 ownershipChecked:
                     type: boolean
             description: 本单专号暂停、用户管理核对和另一人复核。操作人从会话取得。
+        EntryPageContent:
+            type: object
+            properties:
+                terms:
+                    $ref: '#/components/schemas/PersonnelIssueTerms'
+                login:
+                    type: string
+                name:
+                    type: string
+                mode:
+                    type: string
+                proxyKind:
+                    type: string
+                proxyDetail:
+                    type: string
+            description: 暂存只收页面可填写的字段，允许只指定公司和门店。
+        EntryPageDraftReply:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                registration:
+                    type: string
+                target:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                message:
+                    type: string
+                content:
+                    $ref: '#/components/schemas/EntryPageContent'
+            description: 返回的定位可直接用于正式发单或删除。
+        EntryPageDraftRequest:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                target:
+                    $ref: '#/components/schemas/PersonnelDraftRequest'
+                content:
+                    $ref: '#/components/schemas/EntryPageContent'
+            description: 保存为整稿替换，读取只需定位。
         EntryProxyReason:
             type: object
             properties:
@@ -11061,6 +11173,8 @@ tags:
       description: 直接登记工作异动，禁止按旧批准来源建单。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
+    - name: PersonnelPageDraft
+      description: 人事页面的待发起和待提交修订。
     - name: PersonnelPreparation
       description: 页面动作均走统一的身份、授权和人事安全日志。
     - name: PersonnelProfile

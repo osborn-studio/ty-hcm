@@ -1,0 +1,39 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/personnel.proto";
+import "hcm/service/v1/personnel_issue.proto";
+
+// 人事页面的待发起和待提交修订。
+service PersonnelPageDraft {
+  rpc CreateEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);
+  rpc SaveEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);
+  rpc ReadEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);
+}
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+message EntryPageContent {
+  PersonnelIssueTerms terms = 1; // 用工安排
+  string login = 2; // 拟用登录名
+  string name = 3; // 姓名
+  string mode = 4; // 本人或代录
+  string proxy_kind = 5; // 代录事由
+  string proxy_detail = 6; // 事由说明
+}
+
+// 保存为整稿替换，读取只需定位。
+message EntryPageDraftRequest {
+  string request_id = 1; // 新建或保存请求号
+  PersonnelDraftRequest target = 2; // 上次返回的草稿和版本
+  EntryPageContent content = 3; // 本次完整内容
+}
+
+// 返回的定位可直接用于正式发单或删除。
+message EntryPageDraftReply {
+  string case_id = 1; // 原单
+  string registration = 2; // 系统分配的登记号
+  PersonnelDraftRequest target = 3; // 本版定位
+  string message = 5; // 版本冲突时提示核对最新内容
+  EntryPageContent content = 4; // 授权范围内的正文
+}

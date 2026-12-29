@@ -91,6 +91,10 @@ func validDraftInput(q *api.PersonnelDraftRequest, action string) bool {
 	if q == nil || q.SourceKey == "" || q.SourceVersion == "" || q.ObjectId == "" {
 		return false
 	}
+	// 页面草稿只允许沿用确认作废，不能通过旧来源读写。
+	if q.Origin == "PAGE" {
+		return action == "VOID" && validDraftTarget(q, action)
+	}
 	// 新建稿不得预填修订版本，且只能人工来源。
 	if action == "CREATE" {
 		return validDraftCreate(q)

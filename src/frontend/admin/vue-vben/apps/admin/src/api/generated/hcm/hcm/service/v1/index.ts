@@ -2830,6 +2830,42 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type EntryPageDraftRequest = {
+  content: EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: EntryPageContent | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+  };
+}
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type EntryLoginQuery = {
   login: string | undefined;
@@ -3642,6 +3678,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelPageDraft?: PersonnelPageDraft;
   private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
   private _personnelRecords?: PersonnelRecords;
@@ -3691,6 +3728,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelPageDraft(): PersonnelPageDraft {
+    return this._personnelPageDraft ??= createPersonnelPageDraftClient(this._transport);
   }
 
   get personnelPreparation(): PersonnelPreparation {

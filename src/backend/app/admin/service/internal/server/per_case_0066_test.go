@@ -19,6 +19,11 @@ import (
 func actions66() map[string]map[string]string {
 	out := baseActions66()
 	// 选账后的人事准备操作。
+	out["PersonnelPageDraft"] = map[string]string{
+		"drafts/entry/create": "CreateEntryPageDraft",
+		"drafts/entry/save":   "SaveEntryPageDraft",
+		"drafts/entry/read":   "ReadEntryPageDraft",
+	}
 	out["PersonnelPreparation"] = map[string]string{
 		"drafts/login": "CheckEntryLogin",
 	}
@@ -107,6 +112,7 @@ type extraService66 struct {
 
 // extraServices66 各增量服务的描述符和前缀，未列服务沿用资料矩阵。
 var extraServices66 = map[string]extraService66{
+	"PersonnelPageDraft":   {admin.File_admin_service_v1_i_personnel_page_draft_proto, "/admin/v1/enterprise-personnel/"},
 	"PersonnelPreparation": {admin.File_admin_service_v1_i_personnel_preparation_proto, "/admin/v1/enterprise-personnel/"},
 	"PersonnelMove":        {admin.File_admin_service_v1_i_personnel_move_proto, perRoutesPrefix},
 	"PersonnelAssignment":  {admin.File_admin_service_v1_i_personnel_assignment_proto, perRoutesPrefix},
