@@ -16,15 +16,16 @@ import { approveAction, deletePayload, pauseLogin, refillPayload, switchPayload 
 import EntryFields from './entry-fields.vue';
 import { proxyFields } from './issue-schema';
 import { label } from './presentation';
+import { takeover } from './takeover';
 import { sendOnce } from './session';
 
 const props = defineProps<{
   row: EntryRow; // 原单当前版本
   action: string; // 接口允许的动作
-  members?: { label: string; value: number }[]; // 获准接手人
 }>();
 const emit = defineEmits<{ close: []; done: [caseId?: string]; refresh: [] }>();
 const api = usePersonnel();
+const { data: members, next } = takeover(props.row, api.approval.ListReassignmentCandidates);
 const cause = ref<InstanceType<typeof PersonnelReason>>();
 const fields = ref<InstanceType<typeof EntryFields>>();
 const form = ref<Values & { reason?: string; member?: number }>({});
@@ -57,6 +58,24 @@ const hints: Record<string, string> = {
   BY_SELF: 'selfHint',
   TAKE_OVER: 'takeHint',
 };
+
+// 过时的成员候选不能继续接手，刷新列表后由经办人重新选择。
+async function loadMembers() {
+  if (members.loading) return;
+  members.loading = true;
+  try {
+    await next();
+  } catch (error) {
+    conflict.value = personnelFailure(error) === 409;
+    if (conflict.value) emit('refresh');
+    else {
+      members.more = true;
+      notification.error({ message: personnelMessage(error) });
+    }
+  } finally {
+    members.loading = false;
+  }
+}
 
 // 暂停只使用本次读取的归属回执，不能拿办理人交接的版本代替。
 async function preparePause(reason: string) {
@@ -125,6 +144,7 @@ async function cancel(reason: string) {
 // 其他动作确认失败后停留在当前对话框。
 async function confirm() {
   if (conflict.value) return emit('close');
+  if (props.action === 'TAKE_OVER' && !members.items.length) return;
   if (fields.value && !(await fields.value.validate()).valid) return;
   try {
     await perform(form.value.reason);
@@ -143,7 +163,7 @@ const schema = computed(() => {
       component: 'Select' as const,
       fieldName: 'member',
       label: label('takeMember'),
-      componentProps: { options: props.members ?? [] },
+      componentProps: { options: [...members.items] },
       rules: 'selectRequired' as const,
     },
     {
@@ -156,6 +176,7 @@ const schema = computed(() => {
   ];
 });
 onMounted(() => {
+  if (props.action === 'TAKE_OVER') void loadMembers();
   if (needsReason) cause.value?.open();
   else modal.open();
 });
@@ -187,7 +208,13 @@ onMounted(() => {
         :values="form"
         @change="Object.assign(form, $event)"
       />
-      <p v-if="action === 'TAKE_OVER' && !members?.length">{{ label('noCandidates') }}</p>
+      <template v-if="action === 'TAKE_OVER' && !conflict">
+        <p v-if="members.loading">{{ label('loadingMembers') }}</p>
+        <button v-else-if="members.more" type="button" class="text-primary" @click="loadMembers">
+          {{ label('moreMembers') }}
+        </button>
+        <p v-else-if="!members.items.length">{{ label('noCandidates') }}</p>
+      </template>
     </div>
   </Modal>
 </template>

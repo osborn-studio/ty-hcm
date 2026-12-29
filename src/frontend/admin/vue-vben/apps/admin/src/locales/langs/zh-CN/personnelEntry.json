@@ -235,5 +235,7 @@
   "PAUSE": "暂停存疑账号",
   "pauseHint": "暂停后本人将无法用这个账号登录，请交由用户管理员核实本人和原账号归属。",
   "pauseConfirm": "确认暂停{name}的入职账号吗？",
-  "editDenied": "请先核对这张单的办理权限和最新安排。"
+  "editDenied": "请先核对这张单的办理权限和最新安排。",
+  "moreMembers": "加载更多接手人",
+  "loadingMembers": "正在查询接手人"
 }

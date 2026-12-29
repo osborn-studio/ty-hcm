@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import EntryAction from './entry-action.vue';
 
 const methods = vi.hoisted(() => ({
+  candidates: vi.fn(),
   preview: vi.fn(),
   commit: vi.fn(),
   message: vi.fn(),
@@ -15,7 +16,9 @@ const methods = vi.hoisted(() => ({
 vi.mock('ant-design-vue', () => ({ notification: { success: methods.message, error: methods.message } }));
 vi.mock('./presentation', () => ({ label: (key: string) => key }));
 vi.mock('./issue-schema', () => ({ proxyFields: () => [] }));
-vi.mock('./entry-fields.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./entry-fields.vue', () => ({
+  default: { props: ['schema'], template: '<div>{{ schema[0].componentProps.options }}</div>' },
+}));
 // 捕获原页面交给共用弹窗的回调。
 vi.mock('@vben/common-ui', () => ({
   useVbenModal: (options: object) => {
@@ -45,8 +48,13 @@ const mocks = vi.hoisted(() => ({
   usePersonnel: () => ({
     entry: {},
     verify: {},
-    approval: { PreviewPersonnelApproval: methods.preview, ChangePersonnelApproval: methods.commit },
+    approval: {
+      ListReassignmentCandidates: methods.candidates,
+      PreviewPersonnelApproval: methods.preview,
+      ChangePersonnelApproval: methods.commit,
+    },
   }),
+  personnelPaging: (paging: object) => paging,
   personnelCommand: (send: (request: object) => Promise<unknown>) => (request: object) =>
     send({ ...request, requestId: '同号' }),
   personnelFailure: (error: { code: number }) => error.code,
@@ -56,10 +64,10 @@ vi.mock('#/api', () => mocks);
 vi.mock('../../../api', () => mocks);
 
 // 使用仅有行版本的授权单据，不传证件等资料。
-function mount() {
+function mount(action = 'CANCEL') {
   const row = { caseId: '90071992547409999', revisionNo: '1', version: '8' };
   const done = vi.fn();
-  const app = createApp(EntryAction, { action: 'CANCEL', row, onDone: done });
+  const app = createApp(EntryAction, { action, row, onDone: done });
   const host = document.createElement('div');
   app.mount(host);
   const save = methods.reason.mock.calls[0]?.[0] as (reason: string) => Promise<void>;
@@ -81,5 +89,42 @@ it('取消先说明不可恢复，回执不明后核对相同的签署内容', a
   expect(methods.preview).toHaveBeenCalledTimes(1);
   expect(methods.commit.mock.calls[1]).toEqual(methods.commit.mock.calls[0]);
   expect(page.done).toHaveBeenCalledOnce();
+  page.app.unmount();
+});
+
+// 接手不使用本地成员表，候选从本单原版分页读取。
+it('接手候选使用本单版本和代次，续页沿用快照', async () => {
+  methods.candidates
+    .mockResolvedValueOnce({
+      items: [{ name: '顾甲', memberId: 19, storeName: '北店' }],
+      total: '101',
+      snapshot: '快照',
+    })
+    .mockResolvedValueOnce({ items: [{ name: '顾乙', memberId: 20 }], total: '101' });
+  const page = mount('TAKE_OVER');
+  await vi.waitFor(() => expect(page.host.textContent).toContain('北店'));
+  expect(methods.candidates).toHaveBeenCalledWith({
+    action: 'TAKEOVER',
+    caseId: '90071992547409999',
+    revisionNo: '1',
+    expectedVersion: '8',
+    generation: 0,
+    page: 1,
+    pageSize: 100,
+  });
+  page.host.querySelector('button')?.click();
+  await vi.waitFor(() => expect(page.host.textContent).toContain('顾乙'));
+  expect(methods.candidates).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, snapshot: '快照' }));
+  expect(page.host.textContent).toContain('顾甲');
+  page.app.unmount();
+});
+
+// 空候选或原版过时均不开放接手。
+it.each([false, true])('候选为空或版本过期时停留提示 %s', async (stale) => {
+  if (stale) methods.candidates.mockRejectedValueOnce({ code: 409 });
+  else methods.candidates.mockResolvedValueOnce({ items: [] });
+  const page = mount('TAKE_OVER');
+  await vi.waitFor(() => expect(page.host.textContent).toContain(stale ? 'conflict' : 'noCandidates'));
+  expect(page.host.textContent).not.toContain('顾甲');
   page.app.unmount();
 });

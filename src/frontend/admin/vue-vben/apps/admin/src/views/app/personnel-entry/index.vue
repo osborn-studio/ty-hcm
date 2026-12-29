@@ -142,7 +142,6 @@ function available(row: EntryRow) {
   return entryActions(row).filter((action) => {
     if (companion(action)) return !!componentFor(action);
     if (action === 'EDIT') return !!props.allowed?.length;
-    if (action === 'TAKE_OVER') return !!props.members;
     return true;
   });
 }
@@ -267,7 +266,6 @@ function completed(id?: string) {
         "
         :key="instance"
         v-bind="selected"
-        :members="props.members"
         @close="selected = undefined"
         @done="completed"
         @refresh="grid.query()"

@@ -9,7 +9,6 @@ import { canExempt, groupUnit, supervisors } from './issue';
 import { label } from './presentation';
 
 export interface Directory {
-  members?: { label: string; value: number }[]; // 可接手成员
   companies?: Choice[]; // 获权公司
   stores?: Choice[]; // 获权门店
   managers?: Choice[]; // 上级姓名
