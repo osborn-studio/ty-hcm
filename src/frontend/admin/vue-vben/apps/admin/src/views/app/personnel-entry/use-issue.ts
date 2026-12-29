@@ -2,6 +2,7 @@
 import type { Detail, Draft, Field, PayGroup, Post, Values } from './issue';
 import type { Directory } from './issue-schema';
 import type { EntryRow } from './list';
+import type { Former } from './rehire/binding';
 
 import { computed, reactive, toRefs } from 'vue';
 
@@ -15,6 +16,7 @@ import {
 } from '#/api';
 
 import { arrangementValues, jobKeys } from './actions';
+import { t } from './intake/labels';
 import {
   checkTerms,
   issueContent,
@@ -23,10 +25,16 @@ import {
   salaryValid,
 } from './issue';
 import { label } from './presentation';
+import {
+  accountAction,
+  sourceBinding,
+  verifiedBinding,
+} from './rehire/binding';
 import { directoryChoices, managerChoices, scopeFields } from './scopes';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
 interface Input {
+  former?: Former; // 已离职档案只带获权姓名
   row: EntryRow; // 原单
   edit: boolean; // 编辑安排
   directory: Directory; // 授权候选
@@ -143,7 +151,11 @@ class Editor {
   async complete() {
     const content = this.content();
     if (this.input.edit) return this.commitTerms(content.terms);
-    const selected = this.selectedAccount ? this.registration : undefined;
+    const selected = verifiedBinding(
+      this.login === 'existing' ? 'EXISTING' : '',
+      this.registration,
+      this.selectedAccount,
+    );
     const registration = this.baseline.draft?.registration ?? selected;
     const result = await this.issue({
       ...content,
@@ -161,7 +173,7 @@ class Editor {
     const fields = Object.entries(this.values).filter(([key]) =>
       keys.includes(key),
     );
-    return issueContent(Object.fromEntries(fields));
+    return { ...issueContent(Object.fromEntries(fields)), ...this.binding };
   }
 
   // 对照只展示名称和业务值。
@@ -275,14 +287,40 @@ class Editor {
   // 草稿沿用本稿登记。新建单只能使用本次核对得到的登记。
   async lookup(login: string, store: string, company: string, name: string) {
     const registration = this.baseline.draft?.registration;
-    const result = await this.api.entry.CheckEntryLogin({
+    const request = {
       login,
       store,
       company,
       name,
-      registration,
-    });
-    return this.acceptLogin(result.state, registration ?? result.registration);
+      ...this.binding,
+      ...(!this.binding.rehireEmploymentNo && registration
+        ? { registration }
+        : {}),
+    };
+    const result = await this.api.entry.CheckEntryLogin(request);
+    if (!this.binding.rehireEmploymentNo)
+      return this.acceptLogin(
+        result.state,
+        registration ?? result.registration,
+      );
+    return this.rehireAccount(result);
+  }
+
+  // 对照原账号办理方式。
+  rehireAccount(result: { state?: string; binding?: string }) {
+    // 返聘只接受本人原工作核实后的账号处置，不创建多余登记号。
+    const action = accountAction(result);
+    this.login = action ?? 'taken';
+    this.notice = action ? undefined : { message: t('recheck') };
+    return !!action;
+  }
+
+  // 保持发起、草稿和正式发单使用相同的工作定位。
+  get binding() {
+    return sourceBinding(
+      this.input.former?.employmentNo,
+      this.baseline.draft?.content,
+    );
   }
 
   // 正式发起和修改均按审批前条件核验。
@@ -291,6 +329,9 @@ class Editor {
       (item) => item.group === this.values.payGroup,
     );
     const keys = checkTerms(this.values, this.post, group);
+    const last = this.input.former?.history.lastDay;
+    if (last && this.values.start && this.values.start <= last)
+      keys.push('start');
     if (!this.input.edit) keys.push(...this.identityErrors());
     this.errors = keys.filter((key) => this.allowed.includes(key));
     // 未获权项不提示名称，避免必填项无法操作又没有下一步。
@@ -397,7 +438,10 @@ class Editor {
       });
       return { draft, values: resumeDraft(draft) };
     }
-    return { values: { mode: 'SELF', seat: 'COUNT' } };
+    const name = this.input.former?.profile.name;
+    return {
+      values: { mode: 'SELF', seat: 'COUNT', ...(name ? { name } : {}) },
+    };
   }
 
   // 仅唯一建议允许自动带入。
