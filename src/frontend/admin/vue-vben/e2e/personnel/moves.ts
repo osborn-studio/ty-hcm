@@ -195,7 +195,9 @@ async function verifyResult(page: Page, row: Change, day: string) {
     await expect(
       drawer.locator('tr').filter({ hasText: '主岗' }),
     ).toContainText('合成店员');
-  if (row.person === '用工') await expect(drawer).toContainText('兼职工');
+  // 日名册使用服务端“兼职”显示名，必须独立匹配用工类型，不能误命中工资组。
+  if (row.person === '用工')
+    await expect(drawer.getByText('兼职', { exact: true })).toBeVisible();
   if (row.person === '调店') await expect(drawer).toContainText('二店月薪组');
   if (row.person === '跨司') {
     await expect(drawer).toContainText('合成乙公司');
@@ -263,4 +265,53 @@ async function cancelReason(page: Page, action: string) {
     .filter({ has: page.locator('textarea:visible') })
     .getByRole('button', { exact: true, name: action })
     .click();
+}
+
+// 只按日名册本次授权显示的类型和工资组核对，名称列与详情要相同。
+export async function checkRelation(page: Page, previous: boolean) {
+  await login(page);
+  await openPage(page, 'personnel');
+  const employee = button(page, '合成用工员');
+  await employee.waitFor();
+  if (previous) await previousDay(page);
+  const type = previous ? '全职' : '兼职';
+  const group = previous ? '合成月薪组' : '合成兼职组';
+  const row = page.locator('tr[rowid]').filter({ has: employee }).first();
+  await expect(row.getByText(type, { exact: true })).toBeVisible();
+  await expect(row).toContainText(group);
+  await employee.click();
+  await checkDailyDetail(page, previous, type, group);
+}
+
+// 不把当日工资或资料权限套用到之前的日期。
+async function checkDailyDetail(
+  page: Page,
+  previous: boolean,
+  type: string,
+  group: string,
+) {
+  const drawer = page.getByRole('dialog').last();
+  await expect(drawer.getByText(type, { exact: true })).toBeVisible();
+  await expect(drawer).toContainText(group);
+  // 经办人在本账套没有历史工资读取权。
+  await (previous
+    ? expect(drawer.getByText('工资金额', { exact: true })).toHaveCount(0)
+    : expect(drawer).toContainText('6,300.00 元/月'));
+  await shot(page, `44-用工按日回查-${type}`);
+}
+
+// 按名册上显示的公司日回看变更前一天，等当天查询响应再读取。
+async function previousDay(page: Page) {
+  const date = page.locator('.ant-picker:visible input').first();
+  await expect(date).toHaveValue(/^\d{4}-\d\d-\d\d$/);
+  const before = shift(await date.inputValue(), -1);
+  await fillDay(page, before);
+  const loaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/enterprise-personnel-daily/list') &&
+      response.request().postDataJSON()?.day === before,
+  );
+  await button(page, '搜索').click();
+  const response = await loaded;
+  expect(response.status()).toBe(200);
 }

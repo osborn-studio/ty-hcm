@@ -70,7 +70,7 @@ func (q NameBatch) resolve(units, jobs, groups, sites personnelLabels) []NameKey
 type personnelLabels map[string]string
 
 // relationLabels 兼容原稿和正式雇佣的类型标识。
-var relationLabels = personnelLabels{"FULL": "全职", "FULL_TIME": "全职", "PART": "兼职", "PART_TIME": "兼职", "INTERN": "实习", "LABOR": "劳务", "全职": "全职", "兼职": "兼职", "实习": "实习", "劳务": "劳务"}
+var relationLabels = personnelLabels{"FULL": "全职", "FULL_TIME": "全职", "PART": "兼职工", "PART_TIME": "兼职工", "INTERN": "实习", "LABOR": "劳务", "全职": "全职", "兼职": "兼职工", "兼职工": "兼职工", "实习": "实习", "劳务": "劳务"}
 
 // name 缺少名称时不暴露编号。
 func (l personnelLabels) name(key string) string {
