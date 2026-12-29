@@ -1,5 +1,11 @@
 // 原件只解码到当前画布，不用图片地址、浏览器存储或查询缓存。
-import { getCurrentInstance, onDeactivated, onScopeDispose, ref } from 'vue';
+import {
+  getCurrentInstance,
+  nextTick,
+  onDeactivated,
+  onScopeDispose,
+  ref,
+} from 'vue';
 
 import { onPersonnelClear } from '../../../../stores/personnel';
 
@@ -44,42 +50,58 @@ function cleanup(clear: () => void) {
   });
 }
 
-// 闭包只保留当前画布，不保存读取正文。
+// 控制器仅保留当前画布，不保存读取正文。
+class Viewer {
+  readonly visible = ref(false); // 当前画布有内容
+  private active?: HTMLCanvasElement; // 本次显示的画布
+  private generation = 0; // 单次查看代次
+
+  // 同次读取与回执使用一致的用途和材料版本。
+  constructor(private source: PhotoSource) {
+    cleanup(() => this.clear());
+  }
+
+  // 将画布宽度置零同时清除像素和绘图状态。
+  clear() {
+    this.generation++;
+    if (this.active) this.active.width = 0;
+    this.active = undefined;
+    this.visible.value = false;
+  }
+
+  // 每次打开都重新取原件，旧回执失败不能影响新的查看。
+  async open(canvas: HTMLCanvasElement) {
+    this.clear();
+    this.active = canvas;
+    const request = this.generation;
+    const current = () => this.generation === request;
+    try {
+      await this.display(canvas, current);
+    } catch (error) {
+      if (!current()) return;
+      this.clear();
+      throw error;
+    }
+  }
+
+  // 完整绘制并显示后再登记已看过。
+  private async display(canvas: HTMLCanvasElement, current: () => boolean) {
+    const body = await this.source.read();
+    if (!current()) return;
+    const key = body.readKey ?? body.viewKey;
+    if (!key || !body.content) throw new Error('PER_INVALID');
+    await paint(canvas, body.content, current);
+    if (!current()) return;
+    this.visible.value = true;
+    await nextTick();
+    if (current()) await this.source.shown(key);
+  }
+}
+
+// 绑定生命周期并保留原有读照、回执调用方式。
 export function photoViewer(
   read: PhotoSource['read'],
   shown: PhotoSource['shown'],
 ) {
-  const visible = ref(false);
-  let active: HTMLCanvasElement | undefined;
-  let generation = 0;
-  // 将画布宽度置零同时清除像素和绘图状态。
-  function clear() {
-    generation++;
-    if (active) active.width = 0;
-    active = undefined;
-    visible.value = false;
-  }
-  cleanup(clear);
-  // 每次打开都重新取原件。
-  async function open(canvas: HTMLCanvasElement) {
-    clear();
-    active = canvas;
-    const request = generation;
-    const current = () => generation === request;
-    try {
-      const body = await read();
-      if (!current()) return;
-      const key = body.readKey ?? body.viewKey;
-      if (!key || !body.content) throw new Error('PER_INVALID');
-      await paint(canvas, body.content, current);
-      if (!current()) return;
-      visible.value = true;
-      await shown(key);
-    } catch (error) {
-      if (!current()) return;
-      clear();
-      throw error;
-    }
-  }
-  return { open, clear, visible };
+  return new Viewer({ read, shown });
 }

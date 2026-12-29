@@ -51,15 +51,15 @@ function mount() {
   const dialog = app.mount(host) as unknown as { open: () => void };
   dialog.open();
   expect(host.textContent).toContain('请员工重新填写');
+  return { save, app, confirm: confirmAction() };
+}
+
+// 表单必须使用注册名和内置校验。
+function confirmAction() {
   const schema = config.mock.calls.find(([name]) => name === 'form')?.[1]
     .schema;
   expect(schema[0]).toMatchObject({ component: 'Textarea', rules: 'required' });
-  return {
-    save,
-    app,
-    confirm: config.mock.calls.find(([name]) => name === 'modal')?.[1]
-      .onConfirm,
-  };
+  return config.mock.calls.find(([name]) => name === 'modal')?.[1].onConfirm;
 }
 
 // 失败时保持草稿，连点不重复送出，失权必须清场。

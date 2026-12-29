@@ -19,9 +19,7 @@ async function digest(bytes: ArrayBuffer) {
 }
 
 // 文件名仅在本地取扩展名，不传递给业务服务。
-async function prepare(file: File, imagesOnly: boolean) {
-  if (file.size > maximum)
-    throw Object.assign(new Error('PER_FILE_TOO_LARGE'), { code: 413 });
+async function checkFormat(file: File, imagesOnly: boolean) {
   const extension = /\.(png|jpg|jpeg|pdf)$/i
     .exec(file.name)?.[1]
     ?.toLowerCase();
@@ -36,6 +34,14 @@ async function prepare(file: File, imagesOnly: boolean) {
     !rule.head.every((v, i) => new Uint8Array(bytes)[i] === v)
   )
     throw Object.assign(new Error('PER_INVALID'), { code: 400 });
+  return extension;
+}
+
+// 文件大小和格式通过后才读取完整内容。
+async function prepare(file: File, imagesOnly: boolean) {
+  if (file.size > maximum)
+    throw Object.assign(new Error('PER_FILE_TOO_LARGE'), { code: 413 });
+  const extension = await checkFormat(file, imagesOnly);
   return {
     extension,
     size: String(file.size),

@@ -140,13 +140,13 @@ function changes(c: ApiClient) {
 }
 
 // 归类需修订的单据。
-function moveAndExit(
-  c: ApiClient,
-  revision: Pick<
-    ApiClient['personnelPageDraft'],
-    'SavePersonnelPageRevision' | 'VoidPersonnelPageRevision'
-  >,
-) {
+type Revision = Pick<
+  ApiClient['personnelPageDraft'],
+  'SavePersonnelPageRevision' | 'VoidPersonnelPageRevision'
+>;
+
+// 只复用两个修订方法，不暴露入职草稿。
+function moveAndExit(c: ApiClient, revision: Revision) {
   return {
     // 异动、离职和权限维护。
     move: group({

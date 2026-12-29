@@ -27,7 +27,18 @@ vi.mock('../../../../../adapter/form', () => ({
 it('步骤、查询、页签、列表按顺序展示，切换交给业务页', async () => {
   const change = vi.fn();
   const host = document.createElement('div');
-  const app = createApp({
+  const app = listApp(change);
+  app.mount(host);
+  expect(host.textContent).toBe('步骤条件在职待入职名单');
+  host.querySelectorAll('button')[1]?.click();
+  await nextTick();
+  expect(change).toHaveBeenCalledWith('B');
+  app.unmount();
+});
+
+// 按真实插槽顺序构造合成列表。
+function listApp(change: () => void) {
+  return createApp({
     render: () =>
       h(
         PersonnelList,
@@ -42,13 +53,7 @@ it('步骤、查询、页签、列表按顺序展示，切换交给业务页', a
         { steps: () => '步骤', query: () => '条件', default: () => '名单' },
       ),
   });
-  app.mount(host);
-  expect(host.textContent).toBe('步骤条件在职待入职名单');
-  host.querySelectorAll('button')[1]?.click();
-  await nextTick();
-  expect(change).toHaveBeenCalledWith('B');
-  app.unmount();
-});
+}
 
 // 查询条件可重置并重新提交。
 it('三列查询区提交与重置', async () => {

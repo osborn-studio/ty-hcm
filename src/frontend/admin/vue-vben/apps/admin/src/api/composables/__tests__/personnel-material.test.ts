@@ -25,15 +25,7 @@ it('从中断处分块续传并归单', async () => {
   await expect(task.resume()).rejects.toThrow('中断');
   await expect(task.resume()).resolves.toEqual({ assetId: '0007' });
   const sent = send.mock.calls.map(([row]) => row);
-  expect(sent.map((row) => row.phase)).toEqual([
-    'BEGIN',
-    'PART',
-    'PART',
-    'PART',
-    'ATTACH',
-  ]);
-  expect(sent[1].ordinal).toBe(1);
-  expect(atob(sent[1].content)).toHaveLength(40960);
+  checkSequence(sent);
   expect(sent[2]).toEqual(sent[3]);
   expect(sent[3].ordinal).toBe(2);
   expect(sent[3].partDigest).toMatch(/^[0-9a-f]{64}$/);
@@ -45,6 +37,21 @@ it('从中断处分块续传并归单', async () => {
   });
   expect(JSON.stringify(sent)).not.toContain('虚构');
 });
+
+// 检查传输次序与首块原始大小。
+function checkSequence(
+  sent: { phase: string; ordinal: number; content: string }[],
+) {
+  expect(sent.map((row) => row.phase)).toEqual([
+    'BEGIN',
+    'PART',
+    'PART',
+    'PART',
+    'ATTACH',
+  ]);
+  expect(sent[1]?.ordinal).toBe(1);
+  expect(atob(sent[1]!.content)).toHaveLength(40960);
+}
 
 // 扩展名、声明类型和文件签名均须匹配。
 it('拒绝超限、伪造和不支持的格式，全部在首次请求前', async () => {
