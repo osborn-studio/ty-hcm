@@ -1,0 +1,274 @@
+<script setup lang="ts">
+// 图44提交、生效和图41的原单动作。更改当前单据前再次核查。
+import type { PersonnelGroups } from '#/api';
+import type { Row } from './list';
+
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+
+import { Alert as AAlert, Modal as AModal, notification } from 'ant-design-vue';
+
+import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+
+import { dailySession } from '../personnel/roster-daily';
+import {
+  PersonnelReason,
+  PersonnelState,
+  PersonnelTag,
+} from '../personnel/shared';
+import { takeover } from '../personnel-entry/takeover';
+import Checks from './checks.vue';
+import { actionBody, commit, prepare, voidBody } from './commands';
+import { actionsFor } from './list';
+import { t } from './presentation';
+import { freshRow, readRevision } from './revision';
+import { operation, submission } from './session';
+
+const props = defineProps<{ row: Row; action: string }>(); // 选中行和获准动作
+const emit = defineEmits<{ close: []; done: []; refresh: [] }>();
+const api = usePersonnel(clear);
+const session = dailySession();
+const data = shallowRef<Awaited<ReturnType<typeof readRevision>>>();
+const member = ref<number>(); // 接手人
+const members = takeover(props.row, api.approval.ListReassignmentCandidates);
+const reason = ref<InstanceType<typeof PersonnelReason>>();
+const busy = ref(false);
+const loaded = ref(false);
+const error = ref('');
+const latest = shallowRef<Row>(); // 409或待查时只展示最新资料
+const needsReason = ['TAKE_OVER', 'REQUEST_CANCEL', 'CONFIRM_CANCEL'].includes(
+  props.action,
+);
+const action = props.action;
+type Body = Parameters<
+  PersonnelGroups['approval']['ChangePersonnelApproval']
+>[0];
+const change = operation(
+  (body: Body) => commit(body, api.approval.ChangePersonnelApproval),
+  lookup,
+);
+const remove = operation(api.move.VoidPersonnelPageRevision, lookup);
+const task = action === 'DELETE' ? remove : change;
+const unknown = computed(() => task.unknown.value);
+const blocked = computed(
+  () => task.conflict.value || stale.value || unknown.value,
+);
+const stale = ref(false);
+const detail = computed(() => data.value?.reply.comparison);
+const title = computed(() =>
+  action === 'SUBMIT'
+    ? t('confirm')
+    : action === 'APPLY'
+      ? t('confirmEffect', {
+          employee: props.row.employeeName ?? '',
+          kind: props.row.moveType ?? '',
+        })
+      : t(action),
+);
+const hint = computed(() =>
+  t(`${action === 'RECHECK' ? 'BLOCK' : action}_hint`),
+);
+
+// 对照缺失或编制冲突时保留查看与返回，不提供送审。
+const allowed = computed(() => {
+  if (
+    blocked.value ||
+    !actionsFor(props.row).includes(action) ||
+    action === 'VIEW'
+  )
+    return false;
+  if (action === 'SUBMIT') return submission(props.row, detail.value);
+  if (action === 'TAKE_OVER') return Boolean(member.value);
+  return true;
+});
+
+// 失权后关闭原因弹窗、清空原稿。
+function clear() {
+  session.clear();
+  data.value = undefined;
+  latest.value = undefined;
+  members.data.items = [];
+  reason.value?.close();
+}
+
+// 冲突或结果不明只回读，不将待办消失等同于成功。
+async function lookup() {
+  const row = await freshRow(
+    props.row.caseId ?? '',
+    api.move.ListPersonnelMoves,
+  );
+  latest.value = row;
+  emit('refresh');
+}
+
+// 读取时区分经办对照和接手候选，失效版本不允许旧按钮继续。
+async function load() {
+  const valid = session.start();
+  error.value = '';
+  try {
+    if (action === 'TAKE_OVER') await members.next();
+    if (['VIEW', 'SUBMIT', 'APPLY', 'CONFIRM_CANCEL'].includes(action)) {
+      const reply = await readRevision(
+        props.row,
+        api.approval.ReadPersonnelPageCompare,
+        api.move.ReadPersonnelMovePay,
+      );
+      if (valid()) data.value = reply;
+    }
+    if (valid()) loaded.value = true;
+  } catch (e) {
+    if (valid()) failed(e);
+  }
+}
+
+// 409 后必须看最新内容，不能覆盖原版本。
+function failed(e: unknown) {
+  if (personnelFailure(e) === 409) stale.value = true;
+  error.value = personnelMessage(e);
+  if (blocked.value) reason.value?.close();
+}
+
+// 按原单执行删除或先预览再签署审批命令。
+async function write(text?: string) {
+  const row = props.row;
+  if (action === 'DELETE') return remove.run(voidBody(row));
+  const body = actionBody({ row, action, member: member.value, reason: text });
+  const signed = await prepare(body, api.approval.PreviewPersonnelApproval);
+  return change.run(signed);
+}
+
+// 回执只表示动作受理，确认取消与确认生效均须回读实际结果。
+async function confirm(text?: string) {
+  if (busy.value || !allowed.value) return;
+  const valid = session.start();
+  busy.value = true;
+  try {
+    const receipt = await write(text);
+    if (!valid() || !receipt) return;
+    notification.success({
+      message: t(action === 'REQUEST_CANCEL' ? 'other' : 'done'),
+    });
+    emit('done');
+  } catch (e) {
+    if (valid()) failed(e);
+    if (needsReason) throw e;
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 只查最新进度，结果不明时不重新预览。
+async function check() {
+  busy.value = true;
+  try {
+    await lookup();
+  } catch (e) {
+    failed(e);
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(load);
+onBeforeUnmount(clear);
+</script>
+
+<template>
+  <AModal
+    open
+    :title="title"
+    :width="action === 'SUBMIT' || action === 'VIEW' ? 760 : 540"
+    :closable="!busy"
+    :mask-closable="false"
+    @cancel="!busy && emit('close')"
+  >
+    <div class="flex flex-col gap-3">
+      <p>
+        {{
+          [row.employeeName, row.staffNo, row.moveType, row.effectiveOn]
+            .filter(Boolean)
+            .join(' · ')
+        }}
+      </p>
+      <p v-if="row.content">{{ row.content }}</p>
+      <p v-if="row.situation">{{ row.situation }}</p>
+      <PersonnelState
+        v-if="!blocked"
+        :state="loaded ? 'ready' : error ? 'failed' : 'loading'"
+        :message="error"
+        @retry="load"
+      >
+        <Checks v-if="detail" :detail="detail" :pay="data?.pay" />
+        <template v-if="action === 'SUBMIT'">
+          <AAlert
+            v-if="!allowed"
+            type="error"
+            :message="t('submissionBlocked')"
+          />
+          <p v-else>
+            {{
+              t(
+                row.otherStoreName && row.otherStoreName !== row.storeName
+                  ? 'receiveStep'
+                  : 'approvalStep',
+              )
+            }}
+          </p>
+        </template>
+        <!-- 接手人仅从原单返回的候选中选择。 -->
+        <template v-if="action === 'TAKE_OVER'">
+          <a-select
+            v-model:value="member"
+            class="w-full"
+            :options="members.data.items"
+            :placeholder="t('takeover')"
+          />
+          <a-button v-if="members.data.more" type="link" @click="load">{{
+            t('more')
+          }}</a-button>
+        </template>
+        <p v-if="action !== 'VIEW'">{{ hint }}</p>
+      </PersonnelState>
+      <AAlert
+        v-if="blocked || (error && loaded)"
+        show-icon
+        type="warning"
+        :message="
+          unknown ? t('pendingResult') : blocked ? t('mismatch') : error
+        "
+      />
+      <div v-if="latest">
+        <strong>{{ t('latest') }}</strong>
+        <PersonnelTag :value="latest.progress" />
+        <p>
+          {{
+            [latest.content, latest.effectiveOn, latest.situation]
+              .filter(Boolean)
+              .join(' · ')
+          }}
+        </p>
+      </div>
+    </div>
+    <template #footer>
+      <a-button :disabled="busy" @click="emit('close')">{{
+        t(action === 'VIEW' ? 'close' : 'cancel')
+      }}</a-button>
+      <a-button v-if="blocked" type="primary" :loading="busy" @click="check">{{
+        t(unknown ? 'QUERY' : 'look')
+      }}</a-button>
+      <a-button
+        v-else-if="loaded && allowed"
+        type="primary"
+        :danger="action === 'DELETE'"
+        :loading="busy"
+        @click="needsReason ? reason?.open() : confirm()"
+        >{{ t(action === 'SUBMIT' ? 'proceed' : action) }}</a-button
+      >
+    </template>
+  </AModal>
+  <PersonnelReason
+    v-if="needsReason"
+    ref="reason"
+    :title="title"
+    :consequence="hint"
+    :save="confirm"
+  />
+</template>

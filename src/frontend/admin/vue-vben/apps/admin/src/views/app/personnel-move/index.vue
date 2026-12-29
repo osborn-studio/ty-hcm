@@ -1,13 +1,10 @@
 <script setup lang="ts">
 // 图41以入职同款表格保留筛选和页签，办理时暂时隐藏列表。
 import type { PaginationQuery } from '#/api';
-import type { Draft, Employee as Worker } from './intent';
-import type { Filters, Row, Kind } from './list';
+import type { Filters, Row } from './list';
 
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-
-import { Page } from '@vben/common-ui';
 
 import { notification } from 'ant-design-vue';
 
@@ -29,8 +26,8 @@ import {
 import { latestList } from '../personnel/roster-daily';
 import { pageRequest } from '../personnel-entry/list';
 import { directoryChoices } from '../personnel-entry/scopes';
-import Employee from './employee.vue';
-import Fields from './fields.vue';
+import Action from './action.vue';
+import Editor from './editor.vue';
 import {
   actionsFor,
   choices,
@@ -40,6 +37,7 @@ import {
   moveTabs,
 } from './list';
 import { columns, schema, t } from './presentation';
+import { freshRow } from './revision';
 
 const route = useRoute(); // 名册带入的业务行
 const router = useRouter();
@@ -58,40 +56,7 @@ const tabs = computed(() =>
     label: [t(name), count].filter(Boolean).join(' '),
   })),
 );
-const person = shallowRef<Worker>(); // 本次办理员工
-const kind = ref<Kind>();
-const day = ref<string>();
-const today = ref(''); // 服务端返回的公司日期
-const draft = ref<Draft>(); // 仅在当前办理中存在
-
-// 换人清空原稿，不能复用授权或工资。
-function select(employee?: Worker, companyDay = '') {
-  person.value = employee;
-  today.value = companyDay;
-  kind.value = undefined;
-  draft.value = undefined;
-}
-
-// 切换类型销毁无关输入，换日期保留原因。
-watch(kind, (value) => {
-  const employee = person.value;
-  if (!employee || !value) {
-    draft.value = undefined;
-    return;
-  }
-  draft.value = {
-    employee,
-    kind: value,
-    day: day.value ?? '',
-    today: today.value,
-    reason: '',
-    company: employee.fields?.company,
-    store: employee.fields?.store,
-  };
-});
-watch(day, (value) => {
-  if (draft.value) draft.value.day = value ?? '';
-});
+const selected = shallowRef<{ action: string; row: Row }>();
 let snapshot = ''; // 翻页时带回
 let ticket = 0;
 const latest = latestList<{ items: Row[]; total: number }>();
@@ -101,7 +66,7 @@ const [Grid, grid] = useVbenVxeGrid({
 
 // 权限变化时同时销毁列表和编辑上下文。
 function clear() {
-  select();
+  selected.value = undefined;
   ticket++;
   counts.value = {};
   stores.value = [];
@@ -187,12 +152,47 @@ watch(
 
 // 退出办理只清除本页所用的入口参数。
 function close() {
-  select();
-  day.value = undefined;
+  selected.value = undefined;
   editing.value = false;
   initial.value = undefined;
-  if (route.query.key) void router.replace({ name: 'PersonnelMove' });
+  if (route.query.key || route.query.caseId)
+    void router.replace({ name: 'PersonnelMove' });
 }
+
+// 同一行只允许打开本次返回的动作。
+function open(action: string, row: Row) {
+  if (!actionsFor(row).includes(action)) return;
+  if (action === 'QUERY') return refresh();
+  selected.value = { action, row };
+  editing.value = action === 'EDIT';
+}
+
+// 完成动作后回读当前条件，不根据弹窗结果变造列表。
+function refresh() {
+  snapshot = '';
+  void grid.query();
+}
+function completed() {
+  close();
+  refresh();
+}
+
+// 从工作台来的单号也必须与本次名单和原动作核对。
+watch(
+  () => route.query.caseId,
+  async (id) => {
+    if (route.name !== 'PersonnelMove' || typeof id !== 'string') return;
+    try {
+      const row = await freshRow(id, api.move.ListPersonnelMoves);
+      if (route.query.caseId !== id) return;
+      const action = String(route.query.action ?? 'VIEW');
+      open(actionsFor(row).includes(action) ? action : 'VIEW', row);
+    } catch (e) {
+      notification.warning({ message: personnelMessage(e) });
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -237,29 +237,28 @@ function close() {
           size="small"
           type="link"
           :danger="action === 'DELETE'"
+          @click="open(action, row)"
         >
           {{ t(action === 'EDIT' && firstDraft(row) ? 'resume' : action) }}
         </a-button>
       </template>
     </Grid>
   </PersonnelList>
-  <Page
+  <Editor
     v-if="editing"
-    auto-content-height
-    content-class="flex flex-col gap-3 overflow-auto"
-  >
-    <header class="bg-card flex items-center gap-3 rounded-md p-3">
-      <a-button type="link" @click="close">‹ {{ t('back') }}</a-button>
-      <a-divider type="vertical" /><strong>{{ t('start') }}</strong
-      ><PersonnelTag :value="t('draft')" />
-    </header>
-    <Employee
-      v-model:kind="kind"
-      v-model:date="day"
-      @select="select"
-      :initial="initial"
-      :regularize="route.query.kind === 'regularize'"
-    />
-    <Fields v-if="draft" :key="kind" v-model="draft" />
-  </Page>
+    :key="initial ?? selected?.row.caseId"
+    :row="selected?.row"
+    :initial="initial"
+    :regularize="route.query.kind === 'regularize'"
+    @close="close"
+    @refresh="refresh"
+    @done="completed"
+  />
+  <Action
+    v-else-if="selected"
+    v-bind="selected"
+    @close="close"
+    @done="completed"
+    @refresh="refresh"
+  />
 </template>

@@ -145,5 +145,18 @@
   "look": "查看最新内容",
   "close": "关闭",
   "review": "核对变动内容",
-  "other": "请另一位有权办理的同事确认取消。"
+  "other": "请另一位有权办理的同事确认取消。",
+  "SUBMIT_hint": "提交后不能直接修改，需要先撤回。",
+  "submissionBlocked": "请先处理以上问题，再提交审批。",
+  "latest": "最新内容",
+  "mine": "本次填写",
+  "reload": "按最新内容重新填写",
+  "discard": "确认放弃未保存的修改吗？",
+  "returnList": "返回列表核对",
+  "confirmAction": "确认{action}吗？",
+  "applyCheck": "请核对变动前后内容和生效日期。",
+  "notFound": "请返回列表查看本次办理进度。",
+  "receiveStep": "接下来由接收店负责人确认接收，再由审批人审批。",
+  "approvalStep": "接下来由审批人审批。",
+  "approved": "请按原定日期确认生效，确认前花名册不变。"
 }

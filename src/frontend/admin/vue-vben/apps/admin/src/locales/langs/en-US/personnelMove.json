@@ -145,5 +145,18 @@
   "look": "View latest details",
   "close": "Close",
   "review": "Review change",
-  "other": "Ask a different authorized reviewer to confirm cancellation."
+  "other": "Ask a different authorized reviewer to confirm cancellation.",
+  "SUBMIT_hint": "Withdraw this request before editing after submission.",
+  "submissionBlocked": "Resolve the issues above before submitting.",
+  "latest": "Latest details",
+  "mine": "Your changes",
+  "reload": "Edit the latest version",
+  "discard": "Discard unsaved changes?",
+  "returnList": "Check the list",
+  "confirmAction": "Confirm {action}?",
+  "applyCheck": "Review the changes and effective date.",
+  "notFound": "Return to the list to check progress.",
+  "receiveStep": "The receiving store manager confirms receipt before final approval.",
+  "approvalStep": "The approver will review the request next.",
+  "approved": "Confirm on the scheduled date. The roster stays unchanged until then."
 }
