@@ -129,19 +129,28 @@ function changeOfMind(text: string) {
 export function reasonFor(action: string, reason = '', evidence = '') {
   const fact = reason.trim();
   const basis = evidence.trim();
-  if (!fact || changeOfMind(fact)) return;
+  if (!fact || fact.includes('\0')) return;
+  // 重新分派只提交原因，改变主意的限制用于终止。
   if (action !== 'TERMINATE' && action !== 'EXCEPTION_RETURN') return fact;
-  if (!basis || changeOfMind(basis)) return;
+  if (
+    !basis ||
+    basis.includes('\0') ||
+    changeOfMind(fact) ||
+    changeOfMind(basis)
+  )
+    return;
   return [fact, basis].join('\n');
 }
 
 // 未提供到岗记录时不展示已完成的查验勾选。
 export function stepsFor(row: Ticket, arrived: boolean) {
   const reason = disposition(row);
-  if (documentType(row) !== 'ENTRY')
+  if (reviewKind(row) || documentType(row) !== 'ENTRY')
     return { keys: ['processing'], current: 0 };
   const keys = ['verify', 'approve', 'arrive'];
-  if (reason === 'approval') return { keys, current: 1 };
+  // 发号待核可能发生在审批中，此时不能把审批标为已完成。
+  if (reason === 'approval' || row.state !== 'APPROVED')
+    return { keys, current: 1 };
   if (!arrived || reason === 'arrivalLock') return { keys, current: 2 };
   return { keys: [...keys, 'join'], current: 3 };
 }

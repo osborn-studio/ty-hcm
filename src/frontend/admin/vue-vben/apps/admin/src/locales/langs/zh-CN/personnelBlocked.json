@@ -43,6 +43,8 @@
   "retryLater": "请核实最新原因，解决后再继续办理。",
   "restored": "已恢复到原办理步骤，请按最新进度跟进。",
   "received": "已受理，请查看最新进度。",
+  "reassigned": "已重新分派，请等核对人重新核对。",
+  "returned": "已退回经办人，本次未通过核对。",
   "terminated": "已终止",
   "previewFailed": "暂时无法核实，尚未提交。请稍后重试。",
   "state": {

@@ -11,13 +11,7 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
 import { PersonnelReason } from '../../../personnel/shared';
-import {
-  actionLabel,
-  allowed,
-  consequence,
-  disposition,
-  reasonFor,
-} from './actions';
+import { actionLabel, allowed, consequence, reasonFor } from './actions';
 import { blockedText as b } from './labels';
 import { reviewKind } from './reviews';
 import { outcome, PreviewFailure, resolution } from './workflow';
@@ -49,7 +43,8 @@ const ending = computed(() => isEnding(action.value));
 const explanation = computed(() =>
   b(`effect.${consequence(props.ticket, action.value)}`),
 );
-const checking = computed(() => disposition(props.ticket) === 'checking');
+// 重新打开的单据没有本人本次操作号，只能按详情授权刷新工作台。
+const checking = computed(() => props.ticket.actions?.includes('CHECK'));
 let last: Decision; // 仅在本次抽屉中回查
 
 // 区分审批退回和已批准的办理终止。
@@ -82,8 +77,6 @@ function finish(result: string) {
   unknown.value = false;
   if (result === 'stillBlocked') {
     notification.warning({ message: b(result), description: b('retryLater') });
-  } else if (result === 'checking') {
-    notification.info({ message: b('state.checking') });
   } else {
     const description = result === 'terminated' ? explanation.value : undefined;
     notification.success({
@@ -126,6 +119,8 @@ async function submit() {
     finish(outcome(last.action, result));
   } catch (error) {
     failed(error);
+    // 明确的核对保存失败交回原因弹窗，保留原错误和重试提示。
+    if (review.value && !unknown.value && message.value) return error;
   } finally {
     busy.value = false;
     emit('locked', unknown.value);
@@ -151,9 +146,9 @@ function prepare() {
 // 仅明确失败时保留核对原因弹窗，未知结果转为原号查询。
 async function saveReview(value: string) {
   draft.reason = value;
-  await submit();
-  if (!unknown.value && message.value)
-    throw Object.assign(new Error('PER_INVALID'), { code: 400 });
+  message.value = '';
+  const error = await submit();
+  if (error) throw error;
 }
 </script>
 
