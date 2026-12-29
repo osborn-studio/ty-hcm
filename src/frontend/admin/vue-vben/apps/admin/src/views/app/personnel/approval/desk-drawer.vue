@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// 各业务面板只在抽屉打开期间存在，关闭即销毁原件和填写内容。
 import type { Tab, Ticket } from './desk';
+// 各业务面板只在抽屉打开期间存在，关闭即销毁原件和填写内容。
+import type { Pair } from './pair';
 
 import { computed, ref, shallowRef } from 'vue';
 
@@ -16,6 +17,7 @@ import { panelFor } from './registry';
 const props = defineProps<{ tab: Tab; zone: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const row = shallowRef<Ticket>(); // 仅保存本次选择
+const pair = shallowRef<Pair>(); // 当前双档核对，关闭即清理
 const current = shallowRef<Ticket>(); // 详情核准的最新动作
 const ready = ref(false); // 必看资料是否已齐备
 const conflict = ref(false); // 并发冲突必须重读
@@ -27,6 +29,7 @@ const [Drawer, drawer] = useVbenDrawer({
   onOpenChange(visible) {
     if (!visible) row.value = undefined;
     current.value = undefined;
+    pair.value = undefined;
   },
 });
 
@@ -34,6 +37,7 @@ const [Drawer, drawer] = useVbenDrawer({
 function open(ticket: Ticket) {
   row.value = ticket;
   current.value = undefined;
+  pair.value = undefined;
   ready.value = false;
   conflict.value = false;
   locked.value = false;
@@ -45,6 +49,7 @@ function close() {
   locked.value = false;
   row.value = undefined;
   current.value = undefined;
+  pair.value = undefined;
   drawer.close();
 }
 
@@ -93,6 +98,7 @@ defineExpose({ open, close });
           :zone="zone"
           @ready="ready = $event"
           @ticket="current = $event"
+          @pair="pair = $event"
           @done="refresh"
           @locked="locked = $event"
           @conflict="conflict = true"
@@ -119,6 +125,7 @@ defineExpose({ open, close });
           :row="current ?? row"
           :tab="tab"
           :ready="ready"
+          :pair="pair"
           @locked="locked = $event"
           @conflict="conflict = true"
           @done="refresh"

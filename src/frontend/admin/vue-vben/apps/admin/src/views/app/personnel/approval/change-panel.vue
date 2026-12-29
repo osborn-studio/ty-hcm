@@ -2,6 +2,7 @@
 // 调店确认、异动、离职、改期与更正使用同一张获权对照。
 import type { CompareReply, Comparison } from './comparison';
 import type { Ticket } from './desk';
+import type { Pair } from './pair';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
@@ -19,10 +20,12 @@ import { changes, currentTicket, employeeFields } from './comparison';
 import { deskTime, target } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
+import PairPanel from './pair-panel.vue';
 import ReviewChecks from './review-checks.vue';
 
 const props = defineProps<{ row: Ticket; zone: string }>();
 const emit = defineEmits<{
+  pair: [value: Pair];
   ready: [value: boolean];
   ticket: [value: Ticket];
 }>();
@@ -129,6 +132,13 @@ const comparison = computed(() =>
       <!-- 只有独立终审使用对照、编制、交接、材料和历史。 -->
       <template v-else-if="detail">
         <ReviewChecks :detail="detail" />
+        <PairPanel
+          v-if="detail.pair"
+          :row="row"
+          :detail="detail"
+          @ready="emit('ready', $event)"
+          @pair="emit('pair', $event)"
+        />
         <section v-if="comparison.length > 0">
           <h3 class="mb-3 font-semibold">{{ t('beforeAfter') }}</h3>
           <PersonnelCompare :rows="comparison" />
