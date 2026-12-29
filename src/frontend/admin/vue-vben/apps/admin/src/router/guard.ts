@@ -140,6 +140,11 @@ function setupAccessGuard(router: Router) {
     accessStore.setAccessRoutes(accessibleRoutes);
     accessStore.setIsAccessChecked(true);
 
+    // 专号不会取得成员资料，不沿用登录前收藏的管理页面。
+    if (userStore.userInfo === null) {
+      return { path: '/app/my-entry', replace: true };
+    }
+
     const redirectPath = (from.query.redirect ??
       (to.path === DEFAULT_HOME_PATH
         ? userStore.userInfo?.homePath || DEFAULT_HOME_PATH

@@ -30,7 +30,7 @@ func (w Workflow) PageCompare(ctx context.Context, in *api.PersonnelCompareQuery
 			out, e = t.blockedCompare(in)
 			return e
 		}
-		out, e = t.compareCurrent(in)
+		out, e = t.comparePage(in)
 		return e
 	})
 	if err != nil {

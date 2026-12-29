@@ -67,7 +67,7 @@ func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterRepl
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"actionObjects", "noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)
@@ -78,6 +78,12 @@ func omitPrivateEmpty(row map[string]json.RawMessage) {
 // encodePage 在原 Kratos 编码链内仅裁剪新增的无权字段。
 func encodePage(v any) (any, error) {
 	switch out := v.(type) {
+	case *api.PersonnelCompareReply:
+		if out.Draft != nil {
+			raw, err := protojson.Marshal(out)
+			return json.RawMessage(raw), err
+		}
+		return v, nil
 	case *api.DailyRosterReply:
 		return dailyJSON(out)
 	case *api.NameTaskPage, *api.NameDecisionReply, *api.NameTask:

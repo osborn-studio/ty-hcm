@@ -6403,6 +6403,12 @@ components:
                         type: string
                 handler:
                     type: string
+                segmentNo:
+                    type: string
+                fte:
+                    type: string
+                moveType:
+                    type: string
             description: 当日岗位和获权的岗位变动，不提供隐藏记录总数。
         DailyRecordDraft:
             type: object
@@ -6505,6 +6511,12 @@ components:
                 recordObjectId:
                     type: string
                 splitRevisions:
+                    type: object
+                    additionalProperties:
+                        type: string
+                employmentVersion:
+                    type: string
+                actionObjects:
                     type: object
                     additionalProperties:
                         type: string
@@ -6980,6 +6992,8 @@ components:
                     type: string
                 name:
                     type: string
+                rehireEmploymentNo:
+                    type: string
             description: 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
         EntryLoginResult:
             type: object
@@ -6987,6 +7001,10 @@ components:
                 state:
                     type: string
                 registration:
+                    type: string
+                binding:
+                    type: string
+                eligibleFrom:
                     type: string
             description: 只给出账号办理提示。
         EntryManagerOption:
@@ -7125,6 +7143,8 @@ components:
                     type: string
                 proxyDetail:
                     type: string
+                rehireEmploymentNo:
+                    type: string
             description: 暂存只收页面可填写的字段，允许只指定公司和门店。
         EntryPageDraftReply:
             type: object
@@ -7257,6 +7277,10 @@ components:
                 editable:
                     type: array
                     items:
+                        type: string
+                scopeObjects:
+                    type: object
+                    additionalProperties:
                         type: string
             description: 授权后分页。
         EntryPostQuery:
@@ -8656,6 +8680,30 @@ components:
                 number:
                     type: boolean
             description: 复核须逐项确认。
+        OldStaffOriginal:
+            type: object
+            properties:
+                registration:
+                    type: string
+                login:
+                    type: string
+                name:
+                    type: string
+                mode:
+                    type: string
+                proxyKind:
+                    type: string
+                proxyDetail:
+                    type: string
+                terms:
+                    $ref: '#/components/schemas/OldStaffTerms'
+                requestId:
+                    type: string
+                rehireEmploymentNo:
+                    type: string
+                confirmed:
+                    type: boolean
+            description: 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
         OldStaffPage:
             type: object
             properties:
@@ -8750,7 +8798,37 @@ components:
                     type: string
                 storeName:
                     type: string
+                issue:
+                    $ref: '#/components/schemas/OldStaffOriginal'
             description: 工号核对页只读回本次授权所需资料。
+        OldStaffTerms:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                start:
+                    type: string
+                employment:
+                    type: string
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
+                supervisor:
+                    type: string
+                seat:
+                    type: string
+                exemptReason:
+                    type: string
+                payGroup:
+                    type: string
+                amount:
+                    type: string
+            description: 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
         OldStaffUpload:
             type: object
             properties:
@@ -8778,6 +8856,8 @@ components:
                     type: string
                 readKey:
                     type: string
+                issueOnly:
+                    type: boolean
             description: 本人、原册和查看凭据按修订重新核验。
         OpeningCompanyRow:
             type: object
@@ -9736,6 +9816,8 @@ components:
                     type: string
                 expectedVersion:
                     type: string
+                revisionId:
+                    type: string
             description: 工作台选中的当前待办，编号和版本均为十进制文本。
         PersonnelCompareReply:
             type: object
@@ -9750,6 +9832,12 @@ components:
                     type: string
                 comparison:
                     $ref: '#/components/schemas/PersonnelComparison'
+                draft:
+                    $ref: '#/components/schemas/PageRevisionRequest'
+                day:
+                    type: string
+                employee:
+                    $ref: '#/components/schemas/DailyRosterLine'
             description: 接收时只有前四项，终审另外按资料权限返回详情。
         PersonnelComparison:
             type: object
@@ -9813,6 +9901,8 @@ components:
                     type: array
                     items:
                         type: string
+                moveType:
+                    type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -10507,6 +10597,8 @@ components:
                     $ref: '#/components/schemas/PersonnelIssueTerms'
                 requestId:
                     type: string
+                rehireEmploymentNo:
+                    type: string
                 confirmed:
                     type: boolean
             description: 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
@@ -10679,6 +10771,8 @@ components:
                     type: string
                 target:
                     $ref: '#/components/schemas/PersonnelMoveTarget'
+                promotion:
+                    type: boolean
             description: 不接受外部批准号、原薪资、目标状态或参与人。
         PersonnelMoveTarget:
             type: object
@@ -11066,6 +11160,12 @@ components:
                     type: array
                     items:
                         type: string
+                payGroup:
+                    type: string
+                payPolicyKey:
+                    type: string
+                amount:
+                    type: string
             description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelResolutionItem:
             type: object

@@ -100,11 +100,11 @@ func (t *approvalTicket) storePermit(m *scopeproof.Colleague, q policy.Request, 
 
 // transferSalaryRequest 门店和两家公司共用同一套工资用途，接收及执行人不读金额。
 func (t *approvalTicket) transferSalaryRequest(q policy.Request) (policy.Request, bool) {
-	if t.body.Payroll == nil || !t.body.Payroll.NewAmount || q.Action != "transfer" && q.Action != "transfer_approve" {
+	if t.body.Payroll == nil || !t.body.Payroll.NewAmount || !t.salaryAction(q.Action) {
 		return policy.Request{}, false
 	}
 	q.Fields = map[string]string{"employmentNo": "read", "effectiveOn": "read", "term": "read"}
-	if q.Action == "transfer" {
+	if q.Action == "transfer" || q.Action == "relation_change" {
 		q.Action = "entry"
 	}
 	salaryFields(&q)
@@ -256,4 +256,12 @@ func (t *approvalTicket) independentHandler(actor flow.Actor) bool {
 	}
 	_, err = per.IndependentResolution(r, aliases)
 	return err == nil
+}
+
+// salaryAction 只在换岗或变更类型的经办及最终批准时追加金额用途。
+func (t *approvalTicket) salaryAction(action string) bool {
+	if t.relationMove() {
+		return action == "relation_change" || action == "term_approve"
+	}
+	return action == "transfer" || action == "transfer_approve"
 }

@@ -7,6 +7,7 @@ import { computed, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@vben/common-ui';
 
+import { blockedText } from '../../workbench/pending/blocked/labels';
 import { PersonnelTag } from '../shared';
 import DecisionBar from './decision-bar.vue';
 import { deskTime } from './desk';
@@ -66,7 +67,11 @@ defineExpose({ open, close });
     :class="
       row?.kind === 'OPENING' ? 'w-[min(95vw,1440px)]' : 'w-[720px] max-w-full'
     "
-    :title="t(tab === 'pending' ? 'drawer' : 'detail')"
+    :title="
+      tab === 'blocked'
+        ? blockedText('drawer')
+        : t(tab === 'pending' ? 'drawer' : 'detail')
+    "
   >
     <div v-if="row" class="flex flex-col gap-6">
       <a-alert
@@ -101,6 +106,7 @@ defineExpose({ open, close });
           @ready="ready = $event"
           @ticket="current = $event"
           @pair="pair = $event"
+          @close="close"
           @done="refresh"
           @locked="locked = $event"
           @conflict="conflict = true"

@@ -163,6 +163,15 @@ func (s SelfAccess) issueReply(ctx context.Context, id int64, p *EntryIssuePlan)
 
 // issueDigest 先规范本次输入，再交企业密钥签名。草稿覆盖的显式选择也属于请求意图。
 func issueDigest(in *api.PersonnelIssueRequest) string {
+	digest := baseIssueDigest(in)
+	if in.RehireEmploymentNo != "" {
+		return orgDigest(digest, in.RehireEmploymentNo)
+	}
+	return digest
+}
+
+// baseIssueDigest 不带原工作时保留旧发单回查摘要。
+func baseIssueDigest(in *api.PersonnelIssueRequest) string {
 	q, d := in.GetTerms(), in.GetDraft()
 	employment, err := issueRelation(q.GetEmployment())
 	if err != nil {

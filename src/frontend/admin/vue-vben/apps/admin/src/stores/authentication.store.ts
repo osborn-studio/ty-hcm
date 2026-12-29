@@ -11,6 +11,7 @@ import { defineStore } from 'pinia';
 
 import {
   fetchMyPermissionCode,
+  fetchNavigation,
   fetchUserProfile,
   loginMutation,
   logoutMutation,
@@ -19,7 +20,11 @@ import {
 import { $t } from '#/locales';
 import { queryClient } from '#/plugins/vue-query';
 import { resetRoutes, router } from '#/router';
-import { permissionCodes } from '#/router/access-policy';
+import {
+  entryHome,
+  loadGrantedRoutes,
+  permissionCodes,
+} from '#/router/access-policy';
 
 import { bookEpoch } from './book-epoch';
 import { encryptPassword } from './password';
@@ -91,6 +96,14 @@ export const useAuthStore = defineStore('auth', () => {
           accessStore.setRefreshToken(refresh_token);
           accessStore.setRefreshTokenExpireTime(refreshExpiresAt);
           startRefreshTimer();
+        }
+
+        // 专用会话没有普通成员身份，不读取成员资料、权限码或账套。
+        const home = await dedicatedHome();
+        if (home) {
+          accessStore.setLoginExpired(false);
+          await router.replace(home);
+          return { userInfo: null };
         }
 
         // 获取用户信息并存储到 accessStore 中
@@ -419,9 +432,23 @@ export const useAuthStore = defineStore('auth', () => {
     _startRefreshTimer(refreshToken);
   }
 
+  // 登录和整页刷新都从服务端核对专用入口，不依赖本地标记。
+  async function dedicatedHome() {
+    const home = entryHome(await loadGrantedRoutes(fetchNavigation));
+    if (home) {
+      userStore.setUserInfo(null);
+      accessStore.setAccessCodes([]);
+    }
+    return home;
+  }
+
   /** 首次访问补齐用户信息，后续复用同一会话的权限码。 */
   async function getUserPermissionCodes() {
     if (userStore.userInfo === null || accessStore.accessCodes === null) {
+      if (await dedicatedHome()) {
+        if (accessStore.refreshToken) startRefreshTimer();
+        return accessStore.accessCodes;
+      }
       const [userInfo, grants] = await Promise.all([
         fetchUserInfo(),
         fetchAccessCodes(),

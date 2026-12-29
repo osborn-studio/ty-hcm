@@ -156,19 +156,20 @@ func (x *PersonnelIssueTerms) GetAmount() string {
 
 // 草稿发单和直接发起共用同一命令，登录名与姓名只在受控事务内使用。
 type PersonnelIssueRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Draft         *PersonnelDraftRequest `protobuf:"bytes,1,opt,name=draft,proto3" json:"draft,omitempty"`                                // 待发起稿；直接发起时为空
-	Registration  string                 `protobuf:"bytes,2,opt,name=registration,proto3" json:"registration,omitempty"`                  // 已核登记号
-	Login         string                 `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`                                // 新账号登录名
-	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`                                  // 新账号姓名
-	Mode          string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`                                  // SELF 本人填写，PROXY 代录
-	ProxyKind     string                 `protobuf:"bytes,6,opt,name=proxy_kind,json=proxyKind,proto3" json:"proxy_kind,omitempty"`       // 代录原因枚举
-	ProxyDetail   string                 `protobuf:"bytes,7,opt,name=proxy_detail,json=proxyDetail,proto3" json:"proxy_detail,omitempty"` // 其他原因说明
-	Terms         *PersonnelIssueTerms   `protobuf:"bytes,8,opt,name=terms,proto3" json:"terms,omitempty"`                                // 待核用工安排
-	RequestId     string                 `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`       // 本次命令请求号
-	Confirmed     bool                   `protobuf:"varint,10,opt,name=confirmed,proto3" json:"confirmed,omitempty"`                      // 再次确认
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Draft              *PersonnelDraftRequest `protobuf:"bytes,1,opt,name=draft,proto3" json:"draft,omitempty"`                                                        // 待发起稿；直接发起时为空
+	Registration       string                 `protobuf:"bytes,2,opt,name=registration,proto3" json:"registration,omitempty"`                                          // 已核登记号
+	Login              string                 `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`                                                        // 新账号登录名
+	Name               string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`                                                          // 新账号姓名
+	Mode               string                 `protobuf:"bytes,5,opt,name=mode,proto3" json:"mode,omitempty"`                                                          // SELF 本人填写，PROXY 代录
+	ProxyKind          string                 `protobuf:"bytes,6,opt,name=proxy_kind,json=proxyKind,proto3" json:"proxy_kind,omitempty"`                               // 代录原因枚举
+	ProxyDetail        string                 `protobuf:"bytes,7,opt,name=proxy_detail,json=proxyDetail,proto3" json:"proxy_detail,omitempty"`                         // 其他原因说明
+	Terms              *PersonnelIssueTerms   `protobuf:"bytes,8,opt,name=terms,proto3" json:"terms,omitempty"`                                                        // 待核用工安排
+	RequestId          string                 `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                               // 本次命令请求号
+	RehireEmploymentNo string                 `protobuf:"bytes,11,opt,name=rehire_employment_no,json=rehireEmploymentNo,proto3" json:"rehire_employment_no,omitempty"` // 返聘选中的已离职工作
+	Confirmed          bool                   `protobuf:"varint,10,opt,name=confirmed,proto3" json:"confirmed,omitempty"`                                              // 再次确认
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PersonnelIssueRequest) Reset() {
@@ -260,6 +261,13 @@ func (x *PersonnelIssueRequest) GetTerms() *PersonnelIssueTerms {
 func (x *PersonnelIssueRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
+	}
+	return ""
+}
+
+func (x *PersonnelIssueRequest) GetRehireEmploymentNo() string {
+	if x != nil {
+		return x.RehireEmploymentNo
 	}
 	return ""
 }
@@ -899,6 +907,7 @@ type OldStaffView struct {
 	RevisionId      string                 `protobuf:"bytes,1,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 核对修订
 	ExpectedVersion string                 `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 核对版本
 	ReadKey         string                 `protobuf:"bytes,3,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`                         // 仅确认展示时提交
+	IssueOnly       bool                   `protobuf:"varint,4,opt,name=issue_only,json=issueOnly,proto3" json:"issue_only,omitempty"`                  // 仅经办本人回查原安排
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -952,6 +961,13 @@ func (x *OldStaffView) GetReadKey() string {
 		return x.ReadKey
 	}
 	return ""
+}
+
+func (x *OldStaffView) GetIssueOnly() bool {
+	if x != nil {
+		return x.IssueOnly
+	}
+	return false
 }
 
 // 复核须逐项确认。
@@ -1084,6 +1100,7 @@ type OldStaffReply struct {
 	Extension     string                 `protobuf:"bytes,16,opt,name=extension,proto3" json:"extension,omitempty"`                        // 证明格式
 	CompanyName   string                 `protobuf:"bytes,17,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"` // 原公司名
 	StoreName     string                 `protobuf:"bytes,18,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`       // 原门店名
+	Issue         *OldStaffOriginal      `protobuf:"bytes,19,opt,name=issue,proto3,oneof" json:"issue,omitempty"`                          // 经办本人按原请求续办
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1244,6 +1261,13 @@ func (x *OldStaffReply) GetStoreName() string {
 	return ""
 }
 
+func (x *OldStaffReply) GetIssue() *OldStaffOriginal {
+	if x != nil {
+		return x.Issue
+	}
+	return nil
+}
+
 // 先授权再分页。
 type OldStaffPage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1297,6 +1321,256 @@ func (x *OldStaffPage) GetTotal() int64 {
 	return 0
 }
 
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+type OldStaffOriginal struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Registration       *string                `protobuf:"bytes,2,opt,name=registration,proto3,oneof" json:"registration,omitempty"`                                          // 已核登记号
+	Login              *string                `protobuf:"bytes,3,opt,name=login,proto3,oneof" json:"login,omitempty"`                                                        // 新账号登录名
+	Name               *string                `protobuf:"bytes,4,opt,name=name,proto3,oneof" json:"name,omitempty"`                                                          // 新账号姓名
+	Mode               *string                `protobuf:"bytes,5,opt,name=mode,proto3,oneof" json:"mode,omitempty"`                                                          // SELF 本人填写，PROXY 代录
+	ProxyKind          *string                `protobuf:"bytes,6,opt,name=proxy_kind,json=proxyKind,proto3,oneof" json:"proxy_kind,omitempty"`                               // 代录原因枚举
+	ProxyDetail        *string                `protobuf:"bytes,7,opt,name=proxy_detail,json=proxyDetail,proto3,oneof" json:"proxy_detail,omitempty"`                         // 其他原因说明
+	Terms              *OldStaffTerms         `protobuf:"bytes,8,opt,name=terms,proto3" json:"terms,omitempty"`                                                              // 待核用工安排
+	RequestId          *string                `protobuf:"bytes,9,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`                               // 本次命令请求号
+	RehireEmploymentNo *string                `protobuf:"bytes,11,opt,name=rehire_employment_no,json=rehireEmploymentNo,proto3,oneof" json:"rehire_employment_no,omitempty"` // 返聘选中的已离职工作
+	Confirmed          *bool                  `protobuf:"varint,10,opt,name=confirmed,proto3,oneof" json:"confirmed,omitempty"`                                              // 再次确认
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *OldStaffOriginal) Reset() {
+	*x = OldStaffOriginal{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffOriginal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffOriginal) ProtoMessage() {}
+
+func (x *OldStaffOriginal) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffOriginal.ProtoReflect.Descriptor instead.
+func (*OldStaffOriginal) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *OldStaffOriginal) GetRegistration() string {
+	if x != nil && x.Registration != nil {
+		return *x.Registration
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetLogin() string {
+	if x != nil && x.Login != nil {
+		return *x.Login
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetMode() string {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetProxyKind() string {
+	if x != nil && x.ProxyKind != nil {
+		return *x.ProxyKind
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetProxyDetail() string {
+	if x != nil && x.ProxyDetail != nil {
+		return *x.ProxyDetail
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetTerms() *OldStaffTerms {
+	if x != nil {
+		return x.Terms
+	}
+	return nil
+}
+
+func (x *OldStaffOriginal) GetRequestId() string {
+	if x != nil && x.RequestId != nil {
+		return *x.RequestId
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetRehireEmploymentNo() string {
+	if x != nil && x.RehireEmploymentNo != nil {
+		return *x.RehireEmploymentNo
+	}
+	return ""
+}
+
+func (x *OldStaffOriginal) GetConfirmed() bool {
+	if x != nil && x.Confirmed != nil {
+		return *x.Confirmed
+	}
+	return false
+}
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+type OldStaffTerms struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Company       *string                `protobuf:"bytes,1,opt,name=company,proto3,oneof" json:"company,omitempty"`                                // 法定雇主
+	Store         *string                `protobuf:"bytes,2,opt,name=store,proto3,oneof" json:"store,omitempty"`                                    // 门店组织
+	Position      *string                `protobuf:"bytes,3,opt,name=position,proto3,oneof" json:"position,omitempty"`                              // 岗位
+	Start         *string                `protobuf:"bytes,4,opt,name=start,proto3,oneof" json:"start,omitempty"`                                    // 入职日
+	Employment    *string                `protobuf:"bytes,5,opt,name=employment,proto3,oneof" json:"employment,omitempty"`                          // 用工类型
+	ProbationEnd  *string                `protobuf:"bytes,6,opt,name=probation_end,json=probationEnd,proto3,oneof" json:"probation_end,omitempty"`  // 试用末日
+	NoProbation   *bool                  `protobuf:"varint,7,opt,name=no_probation,json=noProbation,proto3,oneof" json:"no_probation,omitempty"`    // 明确无试用
+	Supervisor    *string                `protobuf:"bytes,8,opt,name=supervisor,proto3,oneof" json:"supervisor,omitempty"`                          // 选定上级
+	Seat          *string                `protobuf:"bytes,9,opt,name=seat,proto3,oneof" json:"seat,omitempty"`                                      // 占用或免占
+	ExemptReason  *string                `protobuf:"bytes,10,opt,name=exempt_reason,json=exemptReason,proto3,oneof" json:"exempt_reason,omitempty"` // 免占依据
+	PayGroup      *string                `protobuf:"bytes,11,opt,name=pay_group,json=payGroup,proto3,oneof" json:"pay_group,omitempty"`             // 工资组
+	Amount        *string                `protobuf:"bytes,12,opt,name=amount,proto3,oneof" json:"amount,omitempty"`                                 // 工资总额，禁止数值类型传递
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OldStaffTerms) Reset() {
+	*x = OldStaffTerms{}
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OldStaffTerms) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OldStaffTerms) ProtoMessage() {}
+
+func (x *OldStaffTerms) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_issue_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OldStaffTerms.ProtoReflect.Descriptor instead.
+func (*OldStaffTerms) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_issue_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *OldStaffTerms) GetCompany() string {
+	if x != nil && x.Company != nil {
+		return *x.Company
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetStore() string {
+	if x != nil && x.Store != nil {
+		return *x.Store
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetPosition() string {
+	if x != nil && x.Position != nil {
+		return *x.Position
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetStart() string {
+	if x != nil && x.Start != nil {
+		return *x.Start
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetEmployment() string {
+	if x != nil && x.Employment != nil {
+		return *x.Employment
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetProbationEnd() string {
+	if x != nil && x.ProbationEnd != nil {
+		return *x.ProbationEnd
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetNoProbation() bool {
+	if x != nil && x.NoProbation != nil {
+		return *x.NoProbation
+	}
+	return false
+}
+
+func (x *OldStaffTerms) GetSupervisor() string {
+	if x != nil && x.Supervisor != nil {
+		return *x.Supervisor
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetSeat() string {
+	if x != nil && x.Seat != nil {
+		return *x.Seat
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetExemptReason() string {
+	if x != nil && x.ExemptReason != nil {
+		return *x.ExemptReason
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetPayGroup() string {
+	if x != nil && x.PayGroup != nil {
+		return *x.PayGroup
+	}
+	return ""
+}
+
+func (x *OldStaffTerms) GetAmount() string {
+	if x != nil && x.Amount != nil {
+		return *x.Amount
+	}
+	return ""
+}
+
 var File_hcm_service_v1_personnel_issue_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
@@ -1319,7 +1593,7 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\rexempt_reason\x18\n" +
 	" \x01(\tR\fexemptReason\x12\x1b\n" +
 	"\tpay_group\x18\v \x01(\tR\bpayGroup\x12\x16\n" +
-	"\x06amount\x18\f \x01(\tR\x06amount\"\xf0\x02\n" +
+	"\x06amount\x18\f \x01(\tR\x06amount\"\xa2\x03\n" +
 	"\x15PersonnelIssueRequest\x12;\n" +
 	"\x05draft\x18\x01 \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\x05draft\x12\"\n" +
 	"\fregistration\x18\x02 \x01(\tR\fregistration\x12\x14\n" +
@@ -1331,7 +1605,8 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\fproxy_detail\x18\a \x01(\tR\vproxyDetail\x129\n" +
 	"\x05terms\x18\b \x01(\v2#.hcm.service.v1.PersonnelIssueTermsR\x05terms\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\t \x01(\tR\trequestId\x12\x1c\n" +
+	"request_id\x18\t \x01(\tR\trequestId\x120\n" +
+	"\x14rehire_employment_no\x18\v \x01(\tR\x12rehireEmploymentNo\x12\x1c\n" +
 	"\tconfirmed\x18\n" +
 	" \x01(\bR\tconfirmed\"\xbc\x01\n" +
 	"\x13PersonnelIssueReply\x12\x17\n" +
@@ -1404,12 +1679,14 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04page\x18\x02 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x12\n" +
-	"\x04mine\x18\x04 \x01(\bR\x04mine\"u\n" +
+	"\x04mine\x18\x04 \x01(\bR\x04mine\"\x94\x01\n" +
 	"\fOldStaffView\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12)\n" +
 	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\x12\x19\n" +
-	"\bread_key\x18\x03 \x01(\tR\areadKey\"\x98\x02\n" +
+	"\bread_key\x18\x03 \x01(\tR\areadKey\x12\x1d\n" +
+	"\n" +
+	"issue_only\x18\x04 \x01(\bR\tissueOnly\"\x98\x02\n" +
 	"\x10OldStaffDecision\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12)\n" +
@@ -1421,7 +1698,7 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\x06person\x18\x06 \x01(\bR\x06person\x12\x18\n" +
 	"\acompany\x18\a \x01(\bR\acompany\x12\x18\n" +
 	"\ahistory\x18\b \x01(\bR\ahistory\x12\x16\n" +
-	"\x06number\x18\t \x01(\bR\x06number\"\xea\x03\n" +
+	"\x06number\x18\t \x01(\bR\x06number\"\xb1\x04\n" +
 	"\rOldStaffReply\x12\x1f\n" +
 	"\vrevision_id\x18\x01 \x01(\tR\n" +
 	"revisionId\x12\x18\n" +
@@ -1444,10 +1721,69 @@ const file_hcm_service_v1_personnel_issue_proto_rawDesc = "" +
 	"\textension\x18\x10 \x01(\tR\textension\x12!\n" +
 	"\fcompany_name\x18\x11 \x01(\tR\vcompanyName\x12\x1d\n" +
 	"\n" +
-	"store_name\x18\x12 \x01(\tR\tstoreName\"Y\n" +
+	"store_name\x18\x12 \x01(\tR\tstoreName\x12;\n" +
+	"\x05issue\x18\x13 \x01(\v2 .hcm.service.v1.OldStaffOriginalH\x00R\x05issue\x88\x01\x01B\b\n" +
+	"\x06_issue\"Y\n" +
 	"\fOldStaffPage\x123\n" +
 	"\x05items\x18\x01 \x03(\v2\x1d.hcm.service.v1.OldStaffReplyR\x05items\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\x03R\x05totalB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
+	"\x05total\x18\x02 \x01(\x03R\x05total\"\x8a\x04\n" +
+	"\x10OldStaffOriginal\x12'\n" +
+	"\fregistration\x18\x02 \x01(\tH\x00R\fregistration\x88\x01\x01\x12\x19\n" +
+	"\x05login\x18\x03 \x01(\tH\x01R\x05login\x88\x01\x01\x12\x17\n" +
+	"\x04name\x18\x04 \x01(\tH\x02R\x04name\x88\x01\x01\x12\x17\n" +
+	"\x04mode\x18\x05 \x01(\tH\x03R\x04mode\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"proxy_kind\x18\x06 \x01(\tH\x04R\tproxyKind\x88\x01\x01\x12&\n" +
+	"\fproxy_detail\x18\a \x01(\tH\x05R\vproxyDetail\x88\x01\x01\x123\n" +
+	"\x05terms\x18\b \x01(\v2\x1d.hcm.service.v1.OldStaffTermsR\x05terms\x12\"\n" +
+	"\n" +
+	"request_id\x18\t \x01(\tH\x06R\trequestId\x88\x01\x01\x125\n" +
+	"\x14rehire_employment_no\x18\v \x01(\tH\aR\x12rehireEmploymentNo\x88\x01\x01\x12!\n" +
+	"\tconfirmed\x18\n" +
+	" \x01(\bH\bR\tconfirmed\x88\x01\x01B\x0f\n" +
+	"\r_registrationB\b\n" +
+	"\x06_loginB\a\n" +
+	"\x05_nameB\a\n" +
+	"\x05_modeB\r\n" +
+	"\v_proxy_kindB\x0f\n" +
+	"\r_proxy_detailB\r\n" +
+	"\v_request_idB\x17\n" +
+	"\x15_rehire_employment_noB\f\n" +
+	"\n" +
+	"_confirmed\"\xc5\x04\n" +
+	"\rOldStaffTerms\x12\x1d\n" +
+	"\acompany\x18\x01 \x01(\tH\x00R\acompany\x88\x01\x01\x12\x19\n" +
+	"\x05store\x18\x02 \x01(\tH\x01R\x05store\x88\x01\x01\x12\x1f\n" +
+	"\bposition\x18\x03 \x01(\tH\x02R\bposition\x88\x01\x01\x12\x19\n" +
+	"\x05start\x18\x04 \x01(\tH\x03R\x05start\x88\x01\x01\x12#\n" +
+	"\n" +
+	"employment\x18\x05 \x01(\tH\x04R\n" +
+	"employment\x88\x01\x01\x12(\n" +
+	"\rprobation_end\x18\x06 \x01(\tH\x05R\fprobationEnd\x88\x01\x01\x12&\n" +
+	"\fno_probation\x18\a \x01(\bH\x06R\vnoProbation\x88\x01\x01\x12#\n" +
+	"\n" +
+	"supervisor\x18\b \x01(\tH\aR\n" +
+	"supervisor\x88\x01\x01\x12\x17\n" +
+	"\x04seat\x18\t \x01(\tH\bR\x04seat\x88\x01\x01\x12(\n" +
+	"\rexempt_reason\x18\n" +
+	" \x01(\tH\tR\fexemptReason\x88\x01\x01\x12 \n" +
+	"\tpay_group\x18\v \x01(\tH\n" +
+	"R\bpayGroup\x88\x01\x01\x12\x1b\n" +
+	"\x06amount\x18\f \x01(\tH\vR\x06amount\x88\x01\x01B\n" +
+	"\n" +
+	"\b_companyB\b\n" +
+	"\x06_storeB\v\n" +
+	"\t_positionB\b\n" +
+	"\x06_startB\r\n" +
+	"\v_employmentB\x10\n" +
+	"\x0e_probation_endB\x0f\n" +
+	"\r_no_probationB\r\n" +
+	"\v_supervisorB\a\n" +
+	"\x05_seatB\x10\n" +
+	"\x0e_exempt_reasonB\f\n" +
+	"\n" +
+	"_pay_groupB\t\n" +
+	"\a_amountB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
 
 var (
 	file_hcm_service_v1_personnel_issue_proto_rawDescOnce sync.Once
@@ -1461,7 +1797,7 @@ func file_hcm_service_v1_personnel_issue_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_issue_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_hcm_service_v1_personnel_issue_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_hcm_service_v1_personnel_issue_proto_goTypes = []any{
 	(*PersonnelIssueTerms)(nil),   // 0: hcm.service.v1.PersonnelIssueTerms
 	(*PersonnelIssueRequest)(nil), // 1: hcm.service.v1.PersonnelIssueRequest
@@ -1475,18 +1811,22 @@ var file_hcm_service_v1_personnel_issue_proto_goTypes = []any{
 	(*OldStaffDecision)(nil),      // 9: hcm.service.v1.OldStaffDecision
 	(*OldStaffReply)(nil),         // 10: hcm.service.v1.OldStaffReply
 	(*OldStaffPage)(nil),          // 11: hcm.service.v1.OldStaffPage
-	(*PersonnelDraftRequest)(nil), // 12: hcm.service.v1.PersonnelDraftRequest
+	(*OldStaffOriginal)(nil),      // 12: hcm.service.v1.OldStaffOriginal
+	(*OldStaffTerms)(nil),         // 13: hcm.service.v1.OldStaffTerms
+	(*PersonnelDraftRequest)(nil), // 14: hcm.service.v1.PersonnelDraftRequest
 }
 var file_hcm_service_v1_personnel_issue_proto_depIdxs = []int32{
-	12, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
+	14, // 0: hcm.service.v1.PersonnelIssueRequest.draft:type_name -> hcm.service.v1.PersonnelDraftRequest
 	0,  // 1: hcm.service.v1.PersonnelIssueRequest.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
 	1,  // 2: hcm.service.v1.OldStaffPreparation.issue:type_name -> hcm.service.v1.PersonnelIssueRequest
-	10, // 3: hcm.service.v1.OldStaffPage.items:type_name -> hcm.service.v1.OldStaffReply
-	4,  // [4:4] is the sub-list for method output_type
-	4,  // [4:4] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	12, // 3: hcm.service.v1.OldStaffReply.issue:type_name -> hcm.service.v1.OldStaffOriginal
+	10, // 4: hcm.service.v1.OldStaffPage.items:type_name -> hcm.service.v1.OldStaffReply
+	13, // 5: hcm.service.v1.OldStaffOriginal.terms:type_name -> hcm.service.v1.OldStaffTerms
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_issue_proto_init() }
@@ -1495,13 +1835,16 @@ func file_hcm_service_v1_personnel_issue_proto_init() {
 		return
 	}
 	file_hcm_service_v1_personnel_proto_init()
+	file_hcm_service_v1_personnel_issue_proto_msgTypes[10].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_issue_proto_msgTypes[12].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_issue_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_issue_proto_rawDesc), len(file_hcm_service_v1_personnel_issue_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

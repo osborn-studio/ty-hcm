@@ -21,4 +21,7 @@ message PersonnelRelationRequest {
   optional bool occupy = 8; // 必须明确选择，true 表示所有岗位占编制
   string exempt_reason = 9; // 选择免占时必填的受控原因
   repeated string exempt_segments = 10; // 申请免占的原任职段号，单段工作可省略，其余段占用
+  string pay_group = 11; // 原组不变时省略
+  string pay_policy_key = 12; // 可选的核准工资组合
+  optional string amount = 13; // 仅单位或币种变化时填新金额
 }

@@ -100,6 +100,9 @@ func (t *approvalTicket) standardTitle() string {
 	if t.body.Term.Axis == "RESOLUTION" {
 		return "身份更正"
 	}
+	if t.body.Selection != nil && t.body.Selection.Promotion {
+		return "晋升"
+	}
 	return "员工异动"
 }
 
@@ -255,4 +258,15 @@ func (r SalaryReview) checkApproval() error {
 		return roles.ErrForbidden
 	}
 	return nil
+}
+
+// moveLabel 应用原单选择的业务名称，调岗授权和互斥轴保持不变。
+func (p entryPayload) moveLabel() string {
+	if p.Term == nil {
+		return ""
+	}
+	if p.Term.Axis == "TRANSFER" && p.Selection != nil && p.Selection.Promotion {
+		return "晋升"
+	}
+	return pageChanges[p.Term.Axis]
 }

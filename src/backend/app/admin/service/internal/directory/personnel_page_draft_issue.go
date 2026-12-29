@@ -32,11 +32,11 @@ func (w *workSession) planPageIssue(s SelfAccess, in *api.PersonnelIssueRequest)
 // continueIssue 只允许原稿的提交，已发起只能按原受理重放。
 func (m *pageDraft) continueIssue(in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
 	t, row, doc := in.Draft, m.row, m.doc
-	if t.SourceVersion != fmt.Sprint(row.CaseID) || doc.CompanyKey != in.Terms.Company || doc.SubjectKey != EntrySubject(doc.TenantID, t.SourceKey) {
+	if t.SourceVersion != fmt.Sprint(row.CaseID) || doc.CompanyKey != in.Terms.Company || doc.Stage == "DRAFT" && doc.SubjectKey != EntrySubject(doc.TenantID, t.SourceKey) {
 		return nil, roles.ErrConflict
 	}
 	if doc.Stage == "DRAFT" {
-		if _, err := m.active(t); err != nil || t.ExpectedVersion != fmt.Sprint(row.Version) {
+		if ref, err := m.active(t); err != nil || ref.Rehire != in.RehireEmploymentNo || t.ExpectedVersion != fmt.Sprint(row.Version) {
 			return nil, roles.ErrConflict
 		}
 	} else if doc.Stage == "CANCELLED" || row.ApprovalState == "VOID" {
@@ -55,6 +55,9 @@ func (m *pageDraft) resumeIssue(in *api.PersonnelIssueRequest) (*EntryIssuePlan,
 	}
 	if b.Issue.Registration.Case != 0 && b.Issue.Registration.Case != row.CaseID {
 		return nil, roles.ErrConflict
+	}
+	if in.RehireEmploymentNo != "" && doc.Stage == "DRAFT" {
+		b.Issue.DraftSubject = EntrySubject(doc.TenantID, in.Registration)
 	}
 	b.Issue.Registration.Case = row.CaseID
 	b.Issue.Revision, b.Issue.Expected, b.Issue.DocketVersion = row.ID, row.Version, doc.Version

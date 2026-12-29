@@ -52,7 +52,7 @@ func validAssignment(in *api.PersonnelAssignmentRequest) bool {
 
 // validPartTime 零份额要明确给出。选择免占必须在本单填写原因。
 func validPartTime(in *api.PersonnelAssignmentRequest) bool {
-	_, err := per.Quantity(in.Fte)
+	_, err := per.Quantity(assignmentAmount(in))
 	if in.Kind != "PART_TIME" || in.ParentSegment != "" || err != nil || in.Occupy == nil {
 		return false
 	}
@@ -94,7 +94,7 @@ func (t *approvalTicket) selectAssignment(in *api.PersonnelAssignmentRequest) {
 	d.Store, d.Position, d.PayGroup, d.Segment = t.entryStore(in.TargetObjectId), in.PositionKey, in.PayGroup, rand.Text()
 	if in.Kind == "PART_TIME" {
 		d.SeatExempt = !in.GetOccupy()
-		p.Share, p.Amount = rand.Text(), in.Fte
+		p.Share, p.Amount = rand.Text(), assignmentAmount(in)
 	} else {
 		p.ParentSegment = in.ParentSegment
 	}
@@ -143,4 +143,12 @@ func (t *approvalTicket) sealAssignmentIntent(job *ent.HcmPerEmployment, in *api
 		return ErrForbidden
 	}
 	return t.sealChoiceReason(job, in.ExemptReason)
+}
+
+// assignmentAmount 新增一份兼岗按一份记录，免占由独立标志排除，旧调用的明示零也保留。
+func assignmentAmount(in *api.PersonnelAssignmentRequest) string {
+	if in.Fte == "" {
+		return "1"
+	}
+	return in.Fte
 }

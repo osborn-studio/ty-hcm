@@ -25,6 +25,8 @@ export function resumeDraft(draft: {
   content?: { terms?: Values } & Omit<Values, 'company'>;
 }): Values {
   const { terms, ...employee } = draft.content ?? {};
+  // 原工作仅由原稿定位，不能交给编辑器合并或覆盖。
+  delete employee.rehireEmploymentNo;
   return { ...employee, ...terms };
 }
 

@@ -19,12 +19,15 @@ message EntryLoginQuery {
   string registration = 3; // 已核本人登记号，缺省可按公司、姓名核对
   string company = 4; // 已选公司
   string name = 5; // 经办人核实的姓名
+  string rehire_employment_no = 6; // 原已离职工作
 }
 
 // 只给出账号办理提示。
 message EntryLoginResult {
   string state = 1; // NONE、EXISTING、DISABLED 或 TAKEN
   optional string registration = 2; // 仅新核对唯一命中时返回登记号
+  optional string binding = 3; // 仅返聘核清后返回 REUSE 或 CREATE
+  optional string eligible_from = 4; // 原工作截止后的首日
 }
 
 // 入职、异动共享同一门店选岗。
@@ -96,6 +99,7 @@ message EntryPostPage {
   repeated EntryPayOption groups = 5; // 门店工资组
   repeated EntryScopeOption scopes = 6; // 仅 scopesOnly 返回
   repeated string editable = 7; // 当前选店可写栏位
+  map<string,string> scope_objects = 8; // 已获权门店键对应的目录对象
 }
 
 // 用工安排整体调整，旧页必须先重新核对。

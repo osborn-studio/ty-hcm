@@ -4,6 +4,7 @@ package directory
 import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"time"
 )
 
 // keepOriginalUnits 原段及各片已经通过完整覆盖校验，仅把切换日及其后的行交给整单试算。
@@ -32,9 +33,25 @@ func (x *transferChange) keepOriginalUnits() error {
 
 // continueOriginalUnits 原片截止后在同笔事务中接续原单位，不按空余顺序重新选号。
 func (x *entryChanges) continueOriginalUnits(segment int64) error {
-	d, r := x.seatDocument(), x.rows
-	rows := make([]*ent.HcmPerSeatCreate, 0, len(x.continued))
-	for i, old := range x.continued {
+	r := x.rows
+	if err := x.continueUnits(x.continued, seatContinuation{r.Day, r.Segment, r.Occupancy}); err != nil {
+		return err
+	}
+	return x.bindReserved(segment)
+}
+
+// seatContinuation 同一席位从实际变更首日起接续，不能重新择号。
+type seatContinuation struct {
+	Day       time.Time // 接续首日
+	Segment   string    // 新主岗段
+	Occupancy string    // 核准占用依据
+}
+
+// continueUnits 用工类型换组与同岗调动共用原席位的单位、份额和真实终日。
+func (x *approvalTicket) continueUnits(held []*ent.HcmPerSeat, r seatContinuation) error {
+	d := x.seatDocument()
+	rows := make([]*ent.HcmPerSeatCreate, 0, len(held))
+	for i, old := range held {
 		start := old.ValidFrom
 		if start.Before(r.Day) {
 			start = r.Day
@@ -49,5 +66,5 @@ func (x *entryChanges) continueOriginalUnits(segment int64) error {
 	if err := x.Tx.HcmPerSeat.CreateBulk(rows...).Exec(x.ctx); err != nil {
 		return seatError(err)
 	}
-	return x.bindReserved(segment)
+	return nil
 }

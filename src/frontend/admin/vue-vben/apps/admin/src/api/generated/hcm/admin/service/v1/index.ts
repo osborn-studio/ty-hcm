@@ -4353,6 +4353,7 @@ export type hcmservicev1_DailyRosterReply = {
 
 // 没有权限的字段不提供键。
 export type hcmservicev1_DailyRosterLine = {
+  actionObjects: { [key: string]: string } | undefined;
   actions: string[] | undefined;
   // 待入职的入职单号。
   caseId: string | undefined;
@@ -4360,6 +4361,7 @@ export type hcmservicev1_DailyRosterLine = {
   currency: string | undefined;
   // 办理异动、离职所需的雇佣号。
   employmentNo: string | undefined;
+  employmentVersion?: string;
   events: hcmservicev1_DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -4394,10 +4396,13 @@ export type hcmservicev1_DailyRosterLine = {
 export type hcmservicev1_DailyPost = {
   fields: { [key: string]: string } | undefined;
   from: string | undefined;
+  fte?: string;
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
+  moveType?: string;
   names: { [key: string]: string } | undefined;
+  segmentNo?: string;
 };
 
 // 仅获权时给出受控查看定位。
@@ -5247,6 +5252,7 @@ export type hcmservicev1_PersonnelIssueRequest = {
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   requestId: string | undefined;
   terms: hcmservicev1_PersonnelIssueTerms | undefined;
 };
@@ -5331,6 +5337,7 @@ export type hcmservicev1_OldStaffReply = {
   extension: string | undefined;
   formerName: string | undefined;
   from: string | undefined;
+  issue?: hcmservicev1_OldStaffOriginal;
   name: string | undefined;
   note: string | undefined;
   number: string | undefined;
@@ -5343,6 +5350,36 @@ export type hcmservicev1_OldStaffReply = {
   storeName: string | undefined;
   until: string | undefined;
   version: string | undefined;
+};
+
+// 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
+export type hcmservicev1_OldStaffOriginal = {
+  confirmed?: boolean;
+  login?: string;
+  mode?: string;
+  name?: string;
+  proxyDetail?: string;
+  proxyKind?: string;
+  registration?: string;
+  rehireEmploymentNo?: string;
+  requestId?: string;
+  terms: hcmservicev1_OldStaffTerms | undefined;
+};
+
+// 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
+export type hcmservicev1_OldStaffTerms = {
+  amount?: string;
+  company?: string;
+  employment?: string;
+  exemptReason?: string;
+  noProbation?: boolean;
+  payGroup?: string;
+  position?: string;
+  probationEnd?: string;
+  seat?: string;
+  start?: string;
+  store?: string;
+  supervisor?: string;
 };
 
 // 受控证明分块和归单。
@@ -5372,6 +5409,7 @@ export type hcmservicev1_OldStaffPage = {
 // 本人、原册和查看凭据按修订重新核验。
 export type hcmservicev1_OldStaffView = {
   expectedVersion: string | undefined;
+  issueOnly: boolean | undefined;
   readKey: string | undefined;
   revisionId: string | undefined;
 };
@@ -5475,6 +5513,7 @@ export type hcmservicev1_PersonnelMoveRequest = {
   kind: string | undefined;
   objectId: string | undefined;
   payPolicyKey: string | undefined;
+  promotion: boolean | undefined;
   reason: string | undefined;
   requestId: string | undefined;
   target: hcmservicev1_PersonnelMoveTarget | undefined;
@@ -5721,6 +5760,7 @@ export type hcmservicev1_PersonnelCompareQuery = {
   blocked: boolean | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
 };
 
@@ -5728,6 +5768,9 @@ export type hcmservicev1_PersonnelCompareQuery = {
 export type hcmservicev1_PersonnelCompareReply = {
   comparison?: hcmservicev1_PersonnelComparison;
   date?: string;
+  day?: string;
+  draft?: hcmservicev1_PageRevisionRequest;
+  employee?: hcmservicev1_DailyRosterLine;
   name?: string;
   position?: string;
   staffNo?: string;
@@ -5746,6 +5789,7 @@ export type hcmservicev1_PersonnelComparison = {
   handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;
   pair?: hcmservicev1_RecordPairInventory;
@@ -5852,6 +5896,38 @@ export type hcmservicev1_EntryOriginalRef = {
   sequence: number | undefined;
 };
 
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type hcmservicev1_PageRevisionRequest = {
+  assignment?: hcmservicev1_PersonnelAssignmentRequest;
+  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: hcmservicev1_PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: hcmservicev1_PersonnelMoveRequest;
+  relation?: hcmservicev1_PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelRelationRequest = {
+  amount?: string;
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  payGroup: string | undefined;
+  payPolicyKey: string | undefined;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
 // 人事页面的待发起和待提交修订。
 export interface PersonnelPageDraft {
   SavePersonnelPageRevision(
@@ -5917,35 +5993,6 @@ export function createPersonnelPageDraftClient(
     },
   };
 }
-// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
-export type hcmservicev1_PageRevisionRequest = {
-  assignment?: hcmservicev1_PersonnelAssignmentRequest;
-  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
-  caseId: string | undefined;
-  confirm: boolean | undefined;
-  exit?: hcmservicev1_PersonnelExitIssue;
-  expectedVersion: string | undefined;
-  move?: hcmservicev1_PersonnelMoveRequest;
-  relation?: hcmservicev1_PersonnelRelationRequest;
-  requestId: string | undefined;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type hcmservicev1_PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
 // 保存为整稿替换，读取只需定位。
 export type hcmservicev1_EntryPageDraftRequest = {
   content: hcmservicev1_EntryPageContent | undefined;
@@ -5960,6 +6007,7 @@ export type hcmservicev1_EntryPageContent = {
   name: string | undefined;
   proxyDetail: string | undefined;
   proxyKind: string | undefined;
+  rehireEmploymentNo: string | undefined;
   terms: hcmservicev1_PersonnelIssueTerms | undefined;
 };
 
@@ -6155,6 +6203,7 @@ export type hcmservicev1_EntryPostPage = {
   items: hcmservicev1_EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopeObjects: { [key: string]: string } | undefined;
   scopes: hcmservicev1_EntryScopeOption[] | undefined;
   total: number | undefined;
 };
@@ -6214,11 +6263,14 @@ export type hcmservicev1_EntryLoginQuery = {
   login: string | undefined;
   name: string | undefined;
   registration: string | undefined;
+  rehireEmploymentNo: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type hcmservicev1_EntryLoginResult = {
+  binding?: string;
+  eligibleFrom?: string;
   registration?: string;
   state: string | undefined;
 };

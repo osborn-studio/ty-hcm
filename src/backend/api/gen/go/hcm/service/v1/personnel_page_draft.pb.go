@@ -202,15 +202,16 @@ func (*PageRevisionRequest_Relation) isPageRevisionRequest_Content() {}
 
 // 暂存只收页面可填写的字段，允许只指定公司和门店。
 type EntryPageContent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Terms         *PersonnelIssueTerms   `protobuf:"bytes,1,opt,name=terms,proto3" json:"terms,omitempty"`                                // 用工安排
-	Login         string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`                                // 拟用登录名
-	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`                                  // 姓名
-	Mode          string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`                                  // 本人或代录
-	ProxyKind     string                 `protobuf:"bytes,5,opt,name=proxy_kind,json=proxyKind,proto3" json:"proxy_kind,omitempty"`       // 代录事由
-	ProxyDetail   string                 `protobuf:"bytes,6,opt,name=proxy_detail,json=proxyDetail,proto3" json:"proxy_detail,omitempty"` // 事由说明
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Terms              *PersonnelIssueTerms   `protobuf:"bytes,1,opt,name=terms,proto3" json:"terms,omitempty"`                                                       // 用工安排
+	Login              string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`                                                       // 拟用登录名
+	Name               string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`                                                         // 姓名
+	Mode               string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`                                                         // 本人或代录
+	ProxyKind          string                 `protobuf:"bytes,5,opt,name=proxy_kind,json=proxyKind,proto3" json:"proxy_kind,omitempty"`                              // 代录事由
+	ProxyDetail        string                 `protobuf:"bytes,6,opt,name=proxy_detail,json=proxyDetail,proto3" json:"proxy_detail,omitempty"`                        // 事由说明
+	RehireEmploymentNo string                 `protobuf:"bytes,7,opt,name=rehire_employment_no,json=rehireEmploymentNo,proto3" json:"rehire_employment_no,omitempty"` // 返聘选中的已离职工作
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *EntryPageContent) Reset() {
@@ -281,6 +282,13 @@ func (x *EntryPageContent) GetProxyKind() string {
 func (x *EntryPageContent) GetProxyDetail() string {
 	if x != nil {
 		return x.ProxyDetail
+	}
+	return ""
+}
+
+func (x *EntryPageContent) GetRehireEmploymentNo() string {
+	if x != nil {
+		return x.RehireEmploymentNo
 	}
 	return ""
 }
@@ -454,7 +462,7 @@ const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
 	"\x0eassignment_end\x18\n" +
 	" \x01(\v2-.hcm.service.v1.PersonnelAssignmentEndRequestH\x00R\rassignmentEnd\x12F\n" +
 	"\brelation\x18\v \x01(\v2(.hcm.service.v1.PersonnelRelationRequestH\x00R\brelationB\t\n" +
-	"\acontent\"\xcd\x01\n" +
+	"\acontent\"\xff\x01\n" +
 	"\x10EntryPageContent\x129\n" +
 	"\x05terms\x18\x01 \x01(\v2#.hcm.service.v1.PersonnelIssueTermsR\x05terms\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x12\n" +
@@ -462,7 +470,8 @@ const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
 	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x1d\n" +
 	"\n" +
 	"proxy_kind\x18\x05 \x01(\tR\tproxyKind\x12!\n" +
-	"\fproxy_detail\x18\x06 \x01(\tR\vproxyDetail\"\xb1\x01\n" +
+	"\fproxy_detail\x18\x06 \x01(\tR\vproxyDetail\x120\n" +
+	"\x14rehire_employment_no\x18\a \x01(\tR\x12rehireEmploymentNo\"\xb1\x01\n" +
 	"\x15EntryPageDraftRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +

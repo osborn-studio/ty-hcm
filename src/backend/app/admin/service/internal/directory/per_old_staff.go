@@ -50,6 +50,7 @@ type oldStaffForm struct {
 	Intent                 string       // 密钥签发的发单意图
 	Maker                  string       // 经办人绑定键
 	Command                int64        // 受理命令
+	Offer                  int64        `json:",omitempty"` // 仅原经办回查的密封安排
 	Note                   int64        // 密封核实说明
 	Digest, Extension      string       // 原件摘要及格式
 	Size                   int64        // 字节数

@@ -36,6 +36,7 @@ type PersonnelMoveRequest struct {
 	TargetVersion   string                 `protobuf:"bytes,10,opt,name=target_version,json=targetVersion,proto3" json:"target_version,omitempty"`      // 仅保留历史来源版本，新办拒绝填写
 	PayPolicyKey    string                 `protobuf:"bytes,11,opt,name=pay_policy_key,json=payPolicyKey,proto3" json:"pay_policy_key,omitempty"`       // 岗位变动使用的目标工资组合政策键
 	Target          *PersonnelMoveTarget   `protobuf:"bytes,12,opt,name=target,proto3" json:"target,omitempty"`                                         // 晋级或调动后的选择
+	Promotion       bool                   `protobuf:"varint,13,opt,name=promotion,proto3" json:"promotion,omitempty"`                                  // 仅调岗申请用于标明晋升
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -152,6 +153,13 @@ func (x *PersonnelMoveRequest) GetTarget() *PersonnelMoveTarget {
 		return x.Target
 	}
 	return nil
+}
+
+func (x *PersonnelMoveRequest) GetPromotion() bool {
+	if x != nil {
+		return x.Promotion
+	}
+	return false
 }
 
 // 只传实际选择，核算主体、币种、日历、成本、额度、工号和审批资格由服务端核定。
@@ -429,7 +437,7 @@ var File_hcm_service_v1_personnel_move_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\n" +
-	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xc2\x03\n" +
+	"#hcm/service/v1/personnel_move.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\"\xe0\x03\n" +
 	"\x14PersonnelMoveRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -445,7 +453,8 @@ const file_hcm_service_v1_personnel_move_proto_rawDesc = "" +
 	"\x0etarget_version\x18\n" +
 	" \x01(\tR\rtargetVersion\x12$\n" +
 	"\x0epay_policy_key\x18\v \x01(\tR\fpayPolicyKey\x12;\n" +
-	"\x06target\x18\f \x01(\v2#.hcm.service.v1.PersonnelMoveTargetR\x06targetB\t\n" +
+	"\x06target\x18\f \x01(\v2#.hcm.service.v1.PersonnelMoveTargetR\x06target\x12\x1c\n" +
+	"\tpromotion\x18\r \x01(\bR\tpromotionB\t\n" +
 	"\a_amount\"\xce\x02\n" +
 	"\x13PersonnelMoveTarget\x12\x14\n" +
 	"\x05grade\x18\x01 \x01(\tR\x05grade\x12\x18\n" +

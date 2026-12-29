@@ -44,6 +44,7 @@ message EntryPageContent {
   string mode = 4; // 本人或代录
   string proxy_kind = 5; // 代录事由
   string proxy_detail = 6; // 事由说明
+  string rehire_employment_no = 7; // 返聘选中的已离职工作
 }
 
 // 保存为整稿替换，读取只需定位。
