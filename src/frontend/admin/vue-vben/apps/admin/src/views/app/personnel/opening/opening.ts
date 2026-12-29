@@ -22,14 +22,8 @@ function changed(): never {
 
 // 预检逐人计数，只有获准首行可以定位整个人。
 function validated(result: Preview) {
-  const {
-    state,
-    snapshot,
-    eligible = 0,
-    invalid = 0,
-    total = 0,
-    eligibleRows: rows = [],
-  } = result;
+  const { state, snapshot, eligible = 0, invalid = 0, total = 0 } = result;
+  const rows = result.eligibleRows ?? [];
   if (state === 'INVALID' && !eligible && !rows.length) return [];
   if (
     state !== 'ELIGIBLE' ||

@@ -3,8 +3,9 @@ import { expect, it, vi } from 'vitest';
 import { readFormer, verifiedBinding } from './binding';
 
 // 以花名册一次性原查询定位，过期定位不能降级为新员工发起。
+// 合成快照
+const query = { key: '原行', day: '2026-12-01', snapshot: '旧快照' };
 it('从已离职快照重读本人，原资料期限用公司当日，不用查询日', async () => {
-  const query = { key: '原行', day: '2026-12-01', snapshot: '旧快照' };
   const row = {
     key: '原行',
     fields: {

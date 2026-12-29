@@ -108,15 +108,7 @@ class Transfer {
     if (this.source?.file !== file) this.source = await uploadSource(file);
     const { header, send } = this.source;
     await send(
-      async () => {
-        const request = {
-          ...this.request(),
-          templateKey: this.scope.templateKey,
-          ...header,
-        };
-        const result: Preview = await this.api.BeginIntake(request);
-        this.times(result);
-      },
+      () => this.begin(header),
       async (part) => {
         await this.api.PartIntake({ ...this.request(), ...part });
       },
@@ -124,6 +116,16 @@ class Transfer {
     this.sent = true;
     this.source = undefined;
     await this.preview();
+  }
+
+  // 原文件受理后才登记首次上传时间。
+  private async begin(header: { size: string; digest: string }) {
+    const request = {
+      ...this.request(),
+      templateKey: this.scope.templateKey,
+      ...header,
+    };
+    this.times(await this.api.BeginIntake(request));
   }
 
   // 仅在获准逐人核实为新人后提交登记号。

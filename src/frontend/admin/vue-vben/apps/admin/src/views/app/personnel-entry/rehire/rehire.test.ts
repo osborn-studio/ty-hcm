@@ -55,25 +55,33 @@ it('清除原件、权限缺失或缺少当前公司日期时不带出号码', (
 });
 
 // 证明只关联已准备的版本，旧工号不放入发单请求。
+const input = {
+  name: '合成甲',
+  company: '甲',
+  store: '新店',
+  login: 'synthetic',
+  mode: 'SELF',
+  start: '2026-12-20',
+};
+// 合成原任职和证明。
+const source = {
+  store: '旧店',
+  formerName: '原甲',
+  number: '0003',
+  from: '2021-01-01',
+  until: '2025-05-01',
+  note: '合成证明',
+  previousId: '008',
+};
+const file = {
+  extension: 'jpg',
+  requestId: '上传',
+  size: '3',
+  digest: '摘要',
+};
+// 备证和归单。
 it('退补原号保留前零，首次声明和归单均不传播旧资料到新用工安排', async () => {
-  const input = {
-    name: '合成甲',
-    company: '甲',
-    store: '新店',
-    login: 'synthetic',
-    mode: 'SELF',
-    start: '2026-12-20',
-  };
   const issue = priorIssue(input, '00012');
-  const source = {
-    store: '旧店',
-    formerName: '原甲',
-    number: '0003',
-    from: '2021-01-01',
-    until: '2025-05-01',
-    note: '合成证明',
-    previousId: '008',
-  };
   const api = {
     PrepareOldStaff: vi
       .fn()
@@ -81,14 +89,16 @@ it('退补原号保留前零，首次声明和归单均不传播旧资料到新�
     UploadOldStaff: vi.fn().mockResolvedValue({ state: 'PENDING' }),
   };
   const send = proofTransfer(api, issue, source);
-  const file = {
-    extension: 'jpg',
-    requestId: '上传',
-    size: '3',
-    digest: '摘要',
-  };
+
   await send({ ...file, phase: 'BEGIN' });
   await send({ ...file, phase: 'ATTACH' });
+  verifyUpload(api, issue);
+});
+// 核对入职正文与证明隔离。
+function verifyUpload(
+  api: Record<'PrepareOldStaff' | 'UploadOldStaff', unknown>,
+  issue: ReturnType<typeof priorIssue>,
+) {
   expect(api.PrepareOldStaff).toHaveBeenCalledWith({
     ...source,
     ...file,
@@ -103,4 +113,4 @@ it('退补原号保留前零，首次声明和归单均不传播旧资料到新�
   expect(issue).not.toHaveProperty('number');
   expect(issue.terms?.store).toBe('新店');
   expect(issue.registration).toBe('00012');
-});
+}

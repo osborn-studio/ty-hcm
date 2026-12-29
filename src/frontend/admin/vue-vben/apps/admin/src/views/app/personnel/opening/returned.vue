@@ -36,17 +36,22 @@ const [Grid, grid] = useVbenVxeGrid({
   gridOptions: personnelGrid<Person | Task>(columns, load),
 });
 
+// 批次及组明细独立持有当前页码和快照。
+function pageRequest(query: PaginationQuery) {
+  const { page, size } = personnelPaging(query.paging, 'size');
+  return returnedQuery(
+    props.objectId,
+    { page, size: size ?? 20 },
+    version.value,
+    props.batchKey,
+  );
+}
+
 // 后端会按本次获权范围分页。跨页遇到名单变更从第一页重查。
 async function load(query: PaginationQuery) {
   failure.value = '';
   try {
-    const { page, size } = personnelPaging(query.paging, 'size');
-    const body = returnedQuery(
-      props.objectId,
-      { page, size: size ?? 20 },
-      version.value,
-      props.batchKey,
-    );
+    const body = pageRequest(query);
     const result = props.batchKey
       ? await roster.DetailOpening(body)
       : await roster.ListOpening(body);

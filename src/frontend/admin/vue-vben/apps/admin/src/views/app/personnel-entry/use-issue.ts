@@ -303,6 +303,11 @@ class Editor {
         result.state,
         registration ?? result.registration,
       );
+    return this.rehireAccount(result);
+  }
+
+  // 对照原账号办理方式。
+  rehireAccount(result: { state?: string; binding?: string }) {
     // 返聘只接受本人原工作核实后的账号处置，不创建多余登记号。
     const action = accountAction(result);
     this.login = action ?? 'taken';

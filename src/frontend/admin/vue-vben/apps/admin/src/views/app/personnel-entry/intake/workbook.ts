@@ -33,35 +33,41 @@ export async function workbook(file: File) {
 export async function uploadSource(file: File) {
   const bytes = await checked(file);
   const header = { digest: await digest(bytes), size: String(bytes.length) };
-  let ordinal = 0; // 零表示尚未声明
+  return { header, file, send: chunks(bytes) };
+}
+
+interface Block {
+  ordinal: number; // 块号
+  content: string; // 块数据
+  digest: string; // 块摘要
+}
+
+// 当前块只有一次编码，不跨文件保留。
+async function block(bytes: Uint8Array, ordinal: number): Promise<Block> {
+  const data = bytes.subarray((ordinal - 1) * chunkSize, ordinal * chunkSize);
   return {
-    header,
-    file,
-    async send(
-      begin: () => Promise<void>,
-      part: (body: {
-        ordinal: number;
-        content: string;
-        digest: string;
-      }) => Promise<void>,
-    ) {
-      if (!ordinal) {
-        await begin();
-        ordinal++;
-      }
-      while (ordinal <= Math.ceil(bytes.length / chunkSize)) {
-        const data = bytes.subarray(
-          (ordinal - 1) * chunkSize,
-          ordinal * chunkSize,
-        );
-        await part({
-          ordinal,
-          digest: await digest(data),
-          content: btoa(String.fromCodePoint(...data)),
-        });
-        ordinal++;
-      }
-    },
+    ordinal,
+    digest: await digest(data),
+    content: btoa(String.fromCodePoint(...data)),
+  };
+}
+
+// 向接收端逐块发送摘要及序号。
+function chunks(bytes: Uint8Array) {
+  let ordinal = 0; // 零表示尚未声明
+  return async (
+    begin: () => Promise<void>,
+    part: (body: Block) => Promise<void>,
+  ) => {
+    if (!ordinal) {
+      await begin();
+      ordinal++;
+    }
+    // 保留尚未收到回执的序号。
+    while (ordinal <= Math.ceil(bytes.length / chunkSize)) {
+      await part(await block(bytes, ordinal));
+      ordinal++;
+    }
   };
 }
 

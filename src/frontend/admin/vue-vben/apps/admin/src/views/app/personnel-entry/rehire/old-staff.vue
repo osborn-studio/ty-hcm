@@ -38,52 +38,33 @@ const total = ref(0); // 核对单总数
 const busy = ref(false);
 const message = ref('');
 const dates = { valueFormat: 'YYYY-MM-DD' }; // 公司业务日
+// 同一套必填规则，日期输出公司日历值。
+function field(
+  fieldName: string,
+  component: VbenFormSchema['component'],
+  componentProps: Record<string, unknown> = {},
+  key = fieldName,
+): VbenFormSchema {
+  return {
+    fieldName,
+    component,
+    label: t(key),
+    rules: component === 'Select' ? 'selectRequired' : 'required',
+    componentProps,
+  };
+}
 const schema = computed<VbenFormSchema[]>(() => {
   const company = issue.value?.terms?.company;
   const options = props.directory.stores?.filter(
     (item) => item.company === company,
   );
   return [
-    {
-      fieldName: 'formerName',
-      component: 'Input',
-      label: t('formerName'),
-      rules: 'required',
-    },
-    {
-      fieldName: 'number',
-      component: 'Input',
-      label: t('number'),
-      rules: 'required',
-    },
-    {
-      fieldName: 'store',
-      component: 'Select',
-      label: t('oldStore'),
-      rules: 'selectRequired',
-      componentProps: { options },
-    },
-    {
-      fieldName: 'from',
-      component: 'DatePicker',
-      label: t('from'),
-      rules: 'required',
-      componentProps: dates,
-    },
-    {
-      fieldName: 'lastDay',
-      component: 'DatePicker',
-      label: t('lastDay'),
-      rules: 'required',
-      componentProps: dates,
-    },
-    {
-      fieldName: 'note',
-      component: 'Textarea',
-      label: t('note'),
-      rules: 'required',
-      componentProps: { maxlength: 500 },
-    },
+    field('formerName', 'Input'),
+    field('number', 'Input'),
+    field('store', 'Select', { options }, 'oldStore'),
+    field('from', 'DatePicker', dates),
+    field('lastDay', 'DatePicker', dates),
+    field('note', 'Textarea', { maxlength: 500 }),
   ];
 });
 

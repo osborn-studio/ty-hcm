@@ -15,14 +15,15 @@ it('已有档案携带原工作，保存草稿再打开仍绑定同一人', () =
 });
 
 // 跨天从本人经办入口重新读取核准安排，不以列表中的原号决定发单内容。
+const row = {
+  version: '02',
+  revisionId: '007',
+  registration: '0009',
+  state: 'PASS',
+};
 it('只有本人经办的核准或退回案能按当前版取回原安排，过期版不发单', async () => {
   const issue = priorIssue({ name: '合成甲' }, '0009');
-  const row = {
-    version: '02',
-    revisionId: '007',
-    registration: '0009',
-    state: 'PASS',
-  };
+
   const view = vi
     .fn()
     .mockResolvedValueOnce({ ...row, issue })

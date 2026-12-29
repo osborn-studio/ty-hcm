@@ -36,29 +36,27 @@ export function formerProfile(row: DailyRow, day: string) {
   for (const kind of ['identity', 'bank'] as const) {
     const status = documentStatus(row, kind);
     if (!status) continue;
-    if (
-      status.label !== 'clearDate' ||
-      !day ||
-      !status.day ||
-      status.day <= day
-    ) {
+    const due = status.label === 'clearDate' ? status.day : undefined;
+    if (!day || !due || due <= day) {
       reenter.push(kind);
       continue;
     }
-    Object.assign(
-      profile,
-      kind === 'bank'
-        ? compact({
-            bankName: fields['bank.name'],
-            bankNumber: fields['bank.number'],
-          })
-        : compact({
-            identityType: fields['identity.kind'],
-            identityNumber: fields['identity.number'],
-          }),
-    );
+    Object.assign(profile, reusable(kind, fields));
   }
   return { profile, history: historyFields(row), reenter };
+}
+
+// 只有处在可复制期限内的特定字段可重用。
+function reusable(kind: string, fields: Record<string, string>) {
+  if (kind === 'bank')
+    return compact({
+      bankName: fields['bank.name'],
+      bankNumber: fields['bank.number'],
+    });
+  return compact({
+    identityType: fields['identity.kind'],
+    identityNumber: fields['identity.number'],
+  });
 }
 
 // 旧公司和门店不回退到编号。
@@ -87,12 +85,8 @@ export function proofTransfer(api: ProofApi, issue: Issue, source: Source) {
   return async (part: MaterialPart) => {
     const { phase, partDigest, content, ordinal, ...header } = part;
     if (!prior || current !== part.requestId) {
-      prior = await api.PrepareOldStaff({
-        ...source,
-        issue,
-        company: issue.terms?.company,
-        ...header,
-      });
+      const form = { ...source, issue, company: issue.terms?.company };
+      prior = await api.PrepareOldStaff({ ...form, ...header });
       current = part.requestId;
     }
     const { revisionId, version: expectedVersion } = prior;

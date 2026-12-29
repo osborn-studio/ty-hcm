@@ -91,14 +91,15 @@ it('快照或人组首行不全时不提交', async () => {
 });
 
 // 已入队人员不得重复提交。未知回执只能用原请求号、原行查证。
+const threePeople = {
+  ...checked,
+  total: 3,
+  invalid: 0,
+  eligible: 3,
+  eligibleRows: [2, 4, 6],
+};
 it('第二个人超时，保留第一人进度，原样回查成功后才可继续', async () => {
-  const api = endpoint({
-    ...checked,
-    total: 3,
-    invalid: 0,
-    eligible: 3,
-    eligibleRows: [2, 4, 6],
-  });
+  const api = endpoint(threePeople);
   const batch = openingBatch(api, scope, content);
   api.SubmitOpening.mockResolvedValueOnce(receipt).mockRejectedValueOnce({
     code: 503,
@@ -128,6 +129,16 @@ it('经办退回页独立翻页版本，跨公司工号前零不丢，重交换�
     version: '0002',
     batchKey: '批次',
   });
+  checkReturned();
+  const api = endpoint(checked);
+  await openingBatch(api, scope, content).preview();
+  await openingBatch(api, scope, content).preview();
+  expect(api.PreviewOpening.mock.calls[0]![0].requestId).not.toBe(
+    api.PreviewOpening.mock.calls[1]![0].requestId,
+  );
+});
+// 验证两家公司整组退回时的信息边界。
+function checkReturned() {
   const person = {
     returnReason: '补正',
     rows: [
@@ -139,13 +150,7 @@ it('经办退回页独立翻页版本，跨公司工号前零不丢，重交换�
     { companyName: '甲', staffNo: '001' },
     { companyName: '乙', staffNo: '005' },
   ]);
-  const api = endpoint(checked);
-  await openingBatch(api, scope, content).preview();
-  await openingBatch(api, scope, content).preview();
-  expect(api.PreviewOpening.mock.calls[0]![0].requestId).not.toBe(
-    api.PreviewOpening.mock.calls[1]![0].requestId,
-  );
-});
+}
 
 // 固定的合成回执。
 const receipt = {
