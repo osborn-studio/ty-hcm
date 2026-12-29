@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_daily_query.proto";
 import "hcm/service/v1/personnel.proto";
 
 // 正式日名册依据每日有效关系按人归并。
@@ -9,22 +10,6 @@ service PersonnelDaily {
   rpc ListDaily(DailyRosterRequest) returns (DailyRosterReply);
   rpc DetailDaily(DailyRosterRequest) returns (DailyRosterReply);
   rpc ExportDaily(DailyRosterRequest) returns (PersonnelExportReply);
-}
-
-// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
-message DailyRosterRequest {
-  string day = 1;
-  string tab = 2;
-  string search = 3;
-  string order_by = 4;
-  bool descending = 5;
-  int32 page = 6;
-  int32 size = 7;
-  string snapshot = 8;
-  map<string, string> filters = 9;
-  string key = 10;
-  repeated string fields = 11;
-  string request_id = 12;
 }
 
 // 没有权限的字段不提供键。
@@ -50,6 +35,24 @@ message DailyRosterLine {
   string note = 16;
   map<string, string> companies = 17;
   repeated string actions = 18;
+  // 待入职的入职单号。
+  string case_id = 19;
+  // 获准写备注才返回，可原样交给保存接口。
+  DailyRosterRequest note_target = 20;
+  // 获准办理资料业务的人员编号。
+  string person_id = 21;
+  // 已核用途的受控照片，按原日行和件版重验。
+  repeated DailyPhoto photo_targets = 22;
+  // 办理异动、离职所需的雇佣号。
+  string employment_no = 23;
+}
+
+// 只给原单和件版，不含文件地址。
+message DailyPhoto {
+  string case_id = 1;
+  string asset_id = 2;
+  string edition = 3;
+  string category = 4;
 }
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -62,6 +65,17 @@ message DailyRosterReply {
   int32 page = 6;
   bool reset = 7;
   string fte = 8;
+  // 实际查询日。
+  string day = 9;
+  // 键与请求的 filters 相同。
+  map<string, DailyOptions> filters = 10;
+  // 所有命中行共同获准的导出列。
+  repeated string export_fields = 11;
+}
+
+// 仅包含可选编号与对应中文名称。
+message DailyOptions {
+  map<string, string> options = 1;
 }
 
 // 当日岗位和获权的岗位变动，不提供隐藏记录总数。

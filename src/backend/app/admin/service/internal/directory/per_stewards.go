@@ -17,8 +17,11 @@ import (
 
 // ReadStewards 只给具备实际管理资格的当前用户。
 func (w Workflow) ReadStewards(ctx context.Context, in *api.StewardQuery) (*api.StewardList, error) {
-	return fieldWork(ctx, w, fieldTarget{company: in.GetCompanyKey(), admin: true}, func(s *fieldSession) (*api.StewardList, error) {
-		return s.stewards(""), nil
+	return fieldWork(ctx, w, fieldTarget{company: in.GetCompanyKey(), admin: true, catalog: in.GetCatalogOnly()}, func(s *fieldSession) (*api.StewardList, error) {
+		if s.catalog {
+			return &api.StewardList{Companies: s.companies}, nil
+		}
+		return s.stewardPage()
 	})
 }
 

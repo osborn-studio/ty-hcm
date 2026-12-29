@@ -1881,11 +1881,29 @@ export type hcmservicev1_PersonnelRosterTarget = {
 export type hcmservicev1_PersonnelNoteRequest = {
   clear: boolean | undefined;
   confirm: boolean | undefined;
+  // 与旧 target 互斥。
+  daily: hcmservicev1_DailyRosterRequest | undefined;
   expectedVersion: string | undefined;
   note?: string;
   requestId: string | undefined;
   target: hcmservicev1_PersonnelRosterTarget | undefined;
   updateMask: string | undefined;
+};
+
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type hcmservicev1_DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
 };
 
 // 规则维护与业务处理分权。
@@ -2264,6 +2282,8 @@ export type hcmservicev1_PersonnelExportReply = {
   generatedAt: string | undefined;
   // 受控问题代码，不含隐藏资料。
   issue: string | undefined;
+  // history 模式按受理时间倒序。
+  items: hcmservicev1_PersonnelExportRecord[] | undefined;
   // 导出类型：EXPORT 或 PAYROLL。
   kind: string | undefined;
   // 创建导出时使用的受理幂等号。
@@ -2272,12 +2292,31 @@ export type hcmservicev1_PersonnelExportReply = {
   rows: number | undefined;
   // 导出批次状态代码。
   state: string | undefined;
+  // 账套时区，记录时间均为 UTC。
+  timeZone: string | undefined;
   // 签发文件版本。
+  version: string | undefined;
+};
+
+// 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
+export type hcmservicev1_PersonnelExportRecord = {
+  batchId: string | undefined;
+  createdAt: string | undefined;
+  digest: string | undefined;
+  expiresAt: string | undefined;
+  generatedAt: string | undefined;
+  issue: string | undefined;
+  requestId: string | undefined;
+  rows: number | undefined;
+  state: string | undefined;
+  tab: string | undefined;
   version: string | undefined;
 };
 
 // 按原受理幂等号回查导出批次。
 export type hcmservicev1_PersonnelExportQuery = {
+  // 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
+  history: boolean | undefined;
   // 创建导出时使用的受理幂等号。
   requestId: string | undefined;
 };
@@ -4260,24 +4299,14 @@ export function createPersonnelDailyClient(
     },
   };
 }
-// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
-export type hcmservicev1_DailyRosterRequest = {
-  day: string | undefined;
-  descending: boolean | undefined;
-  fields: string[] | undefined;
-  filters: { [key: string]: string } | undefined;
-  key: string | undefined;
-  orderBy: string | undefined;
-  page: number | undefined;
-  requestId: string | undefined;
-  search: string | undefined;
-  size: number | undefined;
-  snapshot: string | undefined;
-  tab: string | undefined;
-};
-
 // 导出后仅凭原受理号继续进度和下载。
 export type hcmservicev1_DailyRosterReply = {
+  // 实际查询日。
+  day: string | undefined;
+  // 所有命中行共同获准的导出列。
+  exportFields: string[] | undefined;
+  // 键与请求的 filters 相同。
+  filters: { [key: string]: hcmservicev1_DailyOptions } | undefined;
   fte: string | undefined;
   items: hcmservicev1_DailyRosterLine[] | undefined;
   jobs: number | undefined;
@@ -4291,8 +4320,12 @@ export type hcmservicev1_DailyRosterReply = {
 // 没有权限的字段不提供键。
 export type hcmservicev1_DailyRosterLine = {
   actions: string[] | undefined;
+  // 待入职的入职单号。
+  caseId: string | undefined;
   companies: { [key: string]: string } | undefined;
   currency: string | undefined;
+  // 办理异动、离职所需的雇佣号。
+  employmentNo: string | undefined;
   events: hcmservicev1_DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -4300,7 +4333,13 @@ export type hcmservicev1_DailyRosterLine = {
   // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
   names: { [key: string]: string } | undefined;
   note: string | undefined;
+  // 获准写备注才返回，可原样交给保存接口。
+  noteTarget: hcmservicev1_DailyRosterRequest | undefined;
   noteVersion: string | undefined;
+  // 获准办理资料业务的人员编号。
+  personId: string | undefined;
+  // 已核用途的受控照片，按原日行和件版重验。
+  photoTargets: hcmservicev1_DailyPhoto[] | undefined;
   photos: string[] | undefined;
   // 以下只在详情返回。
   posts: hcmservicev1_DailyPost[] | undefined;
@@ -4321,6 +4360,19 @@ export type hcmservicev1_DailyPost = {
   kind: string | undefined;
   lastDay: string | undefined;
   names: { [key: string]: string } | undefined;
+};
+
+// 只给原单和件版，不含文件地址。
+export type hcmservicev1_DailyPhoto = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
+// 仅包含可选编号与对应中文名称。
+export type hcmservicev1_DailyOptions = {
+  options: { [key: string]: string } | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
@@ -4453,15 +4505,52 @@ export function createPersonnelStewardsClient(
 }
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type hcmservicev1_StewardQuery = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
 };
 
 // 实际有效的负责人，不提供员工资料。
 export type hcmservicev1_StewardList = {
+  candidates: hcmservicev1_StewardMember[] | undefined;
   commandId: string | undefined;
+  companies: hcmservicev1_FieldCompany[] | undefined;
+  current: hcmservicev1_StewardMember[] | undefined;
+  history: hcmservicev1_StewardRecord[] | undefined;
   memberIds: number[] | undefined;
   needsBackup: boolean | undefined;
   version: string | undefined;
+};
+
+// 负责人展示信息不包含账号、自然人键和手机号。
+export type hcmservicev1_StewardMember = {
+  memberId: number | undefined;
+  name: string | undefined;
+  store: string | undefined;
+};
+
+// 只读整组变更，列出本次实际增撤。
+export type hcmservicev1_StewardRecord = {
+  actorId: number | undefined;
+  actorName: string | undefined;
+  added: hcmservicev1_StewardMember[] | undefined;
+  changedAt: string | undefined;
+  companyKey: string | undefined;
+  companyName: string | undefined;
+  reason: string | undefined;
+  removed: hcmservicev1_StewardMember[] | undefined;
+};
+
+// 仅返回可操作范围，不提供企业组织树。
+export type hcmservicev1_FieldCompany = {
+  companyKey: string | undefined;
+  name: string | undefined;
+  stores: hcmservicev1_FieldStore[] | undefined;
+};
+
+// 门店或单独核算的总部。
+export type hcmservicev1_FieldStore = {
+  name: string | undefined;
+  orgId: number | undefined;
 };
 
 // 负责人整组指定和撤销。
@@ -4541,6 +4630,7 @@ export function createPersonnelFieldsClient(
 }
 // 缺门店号表示公司。
 export type hcmservicev1_FieldScope = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
   orgId?: number;
 };
@@ -4550,6 +4640,7 @@ export type hcmservicev1_FieldPreview = {
   affected: number[] | undefined;
   blocked: number | undefined;
   commandId: string | undefined;
+  companies: hcmservicev1_FieldCompany[] | undefined;
   companyVersion: string | undefined;
   data: hcmservicev1_FieldColumn[] | undefined;
   differences: hcmservicev1_FieldDifference[] | undefined;
@@ -4557,6 +4648,7 @@ export type hcmservicev1_FieldPreview = {
   inProgress: number | undefined;
   mandatoryViolation: boolean | undefined;
   mode: string | undefined;
+  permissions: hcmservicev1_FieldPermission[] | undefined;
   proof: string | undefined;
   storeVersion: string | undefined;
   unchanged: number[] | undefined;
@@ -4574,6 +4666,15 @@ export type hcmservicev1_FieldDifference = {
   before: string | undefined;
   duty: string | undefined;
   field: string | undefined;
+};
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+export type hcmservicev1_FieldPermission = {
+  allowed: string[] | undefined;
+  duty: string | undefined;
+  editable: boolean | undefined;
+  field: string | undefined;
+  reason: string | undefined;
 };
 
 // 整份替换或恢复沿用。确认时回传预览依据。
@@ -4618,6 +4719,7 @@ export type hcmservicev1_FieldRecord = {
   companyVersion: string | undefined;
   differences: hcmservicev1_FieldDifference[] | undefined;
   memberId: number | undefined;
+  memberName: string | undefined;
   mode: string | undefined;
   reason: string | undefined;
   storeVersion: string | undefined;
@@ -7065,6 +7167,8 @@ export type hcmservicev1_EntryProxyUploadReply = {
 export type hcmservicev1_EntryMaterialViewRequest = {
   assetId: string | undefined;
   caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: hcmservicev1_DailyRosterRequest | undefined;
   edition: string | undefined;
 };
 
@@ -7080,6 +7184,8 @@ export type hcmservicev1_EntryMaterialBody = {
 export type hcmservicev1_EntryMaterialViewAck = {
   assetId: string | undefined;
   caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: hcmservicev1_DailyRosterRequest | undefined;
   edition: string | undefined;
   readKey: string | undefined;
 };

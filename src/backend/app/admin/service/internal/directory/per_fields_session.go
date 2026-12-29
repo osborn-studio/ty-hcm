@@ -3,6 +3,8 @@ package directory
 
 import (
 	"context"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/orgperiod"
 	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -48,6 +50,7 @@ func fieldReader(ctx context.Context, tenant int64, version int32) *per.Envelope
 
 // fieldTarget 限定本次授权对象及需预先发现账号的成员。
 type fieldTarget struct {
+	catalog bool     // 仅用于两个只读范围入口
 	company string   // 公司业务编码
 	admin   bool     // 是否为管理员指定动作
 	write   bool     // 是否有受理凭据
@@ -56,8 +59,10 @@ type fieldTarget struct {
 
 // fieldSession 企业锁内本次操作的全部有效依据。
 type fieldSession struct {
-	*workSession // 原授权事务
-	fieldTarget  // 目标公司
+	tree         map[uint32]orgperiod.Node // 当期已核准组织名称
+	companies    []*api.FieldCompany       // 本人已授权的可选公司及门店
+	*workSession                           // 原授权事务
+	fieldTarget                            // 目标公司
 
 	stores        []uint32                             // 登录账套内可选门店及总部
 	companyStores []uint32                             // 本公司实际使用资料版的全部组织
@@ -73,7 +78,7 @@ type fieldSession struct {
 
 // fieldWork 与审批共用命令事务，失联重试只允许重新验权并按原号查证。
 func fieldWork[T any](ctx context.Context, w Workflow, q fieldTarget, run func(*fieldSession) (*T, error)) (*T, error) {
-	if !matchKey(q.company) {
+	if !q.catalog && !matchKey(q.company) || q.catalog && (q.company != "" || q.write) {
 		return nil, ErrInvalid
 	}
 	a := w.Editor.Actor
@@ -168,12 +173,20 @@ func (q fieldTarget) authorize(x *workSession, w Workflow) (*fieldSession, error
 	}
 
 	s := &fieldSession{workSession: x, fieldTarget: q}
+	if q.catalog {
+		return s, s.fieldCatalog()
+	}
+	return s, s.checkFieldAccess()
+}
+
+// checkFieldAccess 原公司级别读写必须核实任期。
+func (s *fieldSession) checkFieldAccess() error {
 	// 先核实际指定，再检查门店，避免暴露无权公司的版号及内容。
 	if err := s.loadStewards(); err != nil {
-		return nil, err
+		return err
 	}
-	if !q.admin && s.active[x.Actor.MembershipID] == "" {
-		return nil, ErrForbidden
+	if !s.admin && s.active[s.Actor.MembershipID] == "" {
+		return ErrForbidden
 	}
-	return s, s.loadStores()
+	return s.loadStores()
 }

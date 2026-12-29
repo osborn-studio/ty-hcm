@@ -118,12 +118,16 @@ func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) err
 
 // privateFields 按单项权限加载原值，任何失败都不返回部分详情。
 func (d pageDetail) privateFields() error {
-	for _, load := range []func() error{d.salary, d.photos, d.note} {
+	for _, load := range []func() error{d.salary, d.photos, d.note, d.personal, d.profileActions} {
 		if err := load(); err != nil {
 			return err
 		}
 	}
+	d.noteAction()
 	d.buttons()
+	if len(d.item.Actions) > 0 {
+		d.item.EmploymentNo = d.job.EmploymentNo
+	}
 	return nil
 }
 
@@ -309,6 +313,10 @@ func (d pageDetail) buttons() {
 		return
 	}
 	for _, axis := range []string{"STATUS", "GRADE", "RELATION", "PAY_BASIS", "TRANSFER", "SECONDMENT", "EXIT"} {
+		// 只有试用期才能办理转正。
+		if axis == "STATUS" && d.row.Work.Fields["status"] != "PROBATION" {
+			continue
+		}
 		var t approvalTicket
 		t.body.Term = &perstore.TermProof{Axis: axis, Service: "PER_MOVE"}
 		q := d.row.Request
