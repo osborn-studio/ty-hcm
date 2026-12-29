@@ -85,10 +85,10 @@ async function tools() {
   const allowed = kinds.some((kind) => actions.includes(choices[kind][0]));
   const scopes = allowed
     ? await api.entry.ListEntryPosts({ scopesOnly: true })
-    : {};
+    : undefined;
   return {
     allowed,
-    stores: directoryChoices('scopes' in scopes ? scopes.scopes : []).stores,
+    stores: directoryChoices(scopes?.scopes).stores,
   };
 }
 
