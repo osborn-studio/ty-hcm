@@ -17,12 +17,15 @@ func (t *approvalTicket) comparePage(in *api.PersonnelCompareQuery) (*api.Person
 	if !compareVersion(in.RevisionId) {
 		return nil, ErrInvalid
 	}
+	if t.Value.State != "DRAFT" {
+		return t.moveProgress(in)
+	}
 	q := &api.PageRevisionRequest{CaseId: in.CaseId, RevisionId: in.RevisionId, RevisionNo: in.RevisionNo, ExpectedVersion: in.ExpectedVersion}
 	if err := (&pageRevision{approvalTicket: t, q: q}).currentPage(); err != nil {
 		return nil, err
 	}
-	// 退回重提不能恢复旧修订，送审后的单据不可用此入口读取。
-	if t.Value.State != "DRAFT" || fmt.Sprint(t.Value.Version) != q.ExpectedVersion {
+	// 退回重提不能恢复旧修订。
+	if fmt.Sprint(t.Value.Version) != q.ExpectedVersion {
 		return nil, ErrConflict
 	}
 	day := (&ProfileSession{x: t.workSession}).BusinessDay()
@@ -48,16 +51,28 @@ func (c *comparison) editPage() (*api.PersonnelCompareReply, error) {
 // editContent 离职说明和交接仅从原登记解封，异动复用逐岗期间和编制对照。
 func (c *comparison) editContent() error {
 	if c.doc.Kind == "EXIT" {
-		form, err := c.exitForm()
-		if err != nil {
-			return err
-		}
-		form.EmploymentNo, form.ExpectedVersion, form.ObjectId = c.body.Term.Job, c.body.Version, c.body.Object
-		form.LastDay, form.Reason = c.body.Term.Last, c.body.Term.Value
-		c.out.Draft.Content = &api.PageRevisionRequest_Exit{Exit: form}
-		return nil
+		return c.exitDraft()
 	}
-	// 调薪只交付原单定位，前后金额必须走独立查阅和留痕。
+	if err := c.moveConflicts(); err != nil {
+		return err
+	}
+	return c.moveDraft()
+}
+
+// exitDraft 交接与离职原因按当前修订回填。
+func (c *comparison) exitDraft() error {
+	form, err := c.exitForm()
+	if err != nil {
+		return err
+	}
+	form.EmploymentNo, form.ExpectedVersion, form.ObjectId = c.body.Term.Job, c.body.Version, c.body.Object
+	form.LastDay, form.Reason = c.body.Term.Last, c.body.Term.Value
+	c.out.Draft.Content = &api.PageRevisionRequest_Exit{Exit: form}
+	return nil
+}
+
+// moveDraft 调薪只交付原单定位，前后金额必须走独立查阅和留痕。
+func (c *comparison) moveDraft() error {
 	if err := c.workChange(); err != nil {
 		return err
 	}

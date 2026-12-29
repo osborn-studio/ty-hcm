@@ -33,9 +33,19 @@ func (r SecretRepo) PageEntries(ctx context.Context, tx *ent.Tx, rows []*PageRea
 	}
 	tenant := rows[0].Doc.TenantID
 	ids, err := pageReferences(rows, tenant)
-	if err != nil || len(ids) == 0 {
+	if err != nil {
 		return err
 	}
+	// 本人尚未保存时仍可按开户姓名区分原单，姓名权限不依赖岗位权限。
+	if err = pendingNames(ctx, tx, rows); err != nil || len(ids) == 0 {
+		return err
+	}
+	return r.readPageSecrets(ctx, tx, rows, ids)
+}
+
+// readPageSecrets 仅核对本批获准读取的资料和用途。
+func (r SecretRepo) readPageSecrets(ctx context.Context, tx *ent.Tx, rows []*PageRead, ids []int64) error {
+	tenant := rows[0].Doc.TenantID
 	if r.Keys == nil {
 		return errSecretFault
 	}

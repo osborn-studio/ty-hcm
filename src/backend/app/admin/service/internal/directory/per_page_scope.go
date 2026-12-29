@@ -17,6 +17,9 @@ import (
 // pageTicket 仅在本次选账事务持有明细。
 type pageTicket struct {
 	verified       bool                   // 本版逐项核验通过，独立于审批原件齐备
+	moveOnly       bool                   // 仅有取消复核或锁期核查的专项资格
+	lockedMove     bool                   // 本单实际改写区间命中已核准锁
+	waitingCancel  *ent.HcmPerDecision    // 本修订当前取消提议
 	t              *approvalTicket        // 当版原单
 	doc            *ent.HcmPerDocket      // 登记依据
 	item           *api.WorkItem          // 同一审批与执行授权
@@ -148,6 +151,11 @@ func (p *pageTicket) executionView() bool {
 		p.home, p.duty = true, "handle"
 		return true
 	}
+	// 专项资格待批量核准首签和锁期后再次过滤。
+	if p.doc.Kind == "MOVE" && (p.canCheckMove("CONFIRM_CANCEL") || p.canCheckMove("BLOCK")) {
+		p.home, p.moveOnly = true, true
+		return true
+	}
 	if p.doc.Kind == "EXIT" && p.doc.Stage == "APPROVED" && p.exitConfirm() {
 		p.home, p.duty = true, "handle"
 		return true
@@ -190,11 +198,15 @@ func (x *workSession) completePages(rows []*pageTicket, waiting string) ([]*page
 	if len(rows) == 0 {
 		return nil, nil
 	}
+	if err := x.moveDecisions(rows); err != nil {
+		return nil, err
+	}
 	if err := x.pageFacts(rows); err != nil {
 		return nil, err
 	}
+	// 先筛出本次有实际办理权的行，再读取资料和汇总。
 	rows = slices.DeleteFunc(rows, func(p *pageTicket) bool {
-		return !p.progress() || waiting != "" && waiting != p.row.Waiting
+		return !p.moveVisible() || !p.progress() || waiting != "" && waiting != p.row.Waiting
 	})
 	if err := x.pageValues(rows); err != nil {
 		return nil, err

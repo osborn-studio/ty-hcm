@@ -19,6 +19,9 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId || !validExitFields(q.Action, q.ExitChange) || q.Action != "REDISPATCH" && (len(q.NameSupplements) > 0 || q.NameDocument != nil) {
 		return nil, ErrInvalid
 	}
+	if kind := reviewActionKind(q.Action); kind != "" {
+		return w.resolveReview(ctx, id, q, write)
+	}
 	if q.ResultOnly {
 		return w.blockedResult(ctx, id, q, write)
 	}
@@ -26,6 +29,11 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if q.Action == "REDISPATCH" {
 		return w.redispatchName(ctx, id, q, write)
 	}
+	return w.routeOwner(ctx, id, q, write)
+}
+
+// routeOwner 接手与离职替代在正式审批前校验。
+func (w Workflow) routeOwner(ctx context.Context, id int64, q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
 	// 接手只变更办理记录，不执行审批的换人重开逻辑。
 	if q.Action == "TAKEOVER" {
 		return w.takeover(ctx, id, q, write)

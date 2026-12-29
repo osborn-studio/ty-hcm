@@ -67,8 +67,8 @@ function openConfirm() {
 // 保存结果未核实或冲突时抛出，公共弹窗保留刚填写的原因。
 async function confirmReason(reason: string) {
   session.reason = reason;
-  await session.save(companyKey.value);
-  if (session.issue) throw new Error('SAVE_NOT_CONFIRMED');
+  const failure = await session.save(companyKey.value);
+  if (session.issue) throw failure;
   notification.success({ message: $t('personnelFields.stewards.saved') });
 }
 
@@ -111,6 +111,12 @@ onMounted(loadCatalog);
       type="warning"
       show-icon
       :message="$t('personnelFields.stewards.unknown')"
+    />
+    <a-alert
+      v-else-if="session.issue === 'rejected' && session.saveMessage"
+      type="error"
+      show-icon
+      :message="session.saveMessage"
     />
     <a-form layout="vertical">
       <a-form-item :label="$t('personnelFields.stewards.company')">

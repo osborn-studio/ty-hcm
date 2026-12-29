@@ -4271,6 +4271,7 @@ export type hcmservicev1_PersonnelReassignmentQuery = {
 
 // 按人去重计数后分页。
 export type hcmservicev1_PersonnelReassignmentReply = {
+  actions: string[] | undefined;
   items: hcmservicev1_ReassignmentCandidate[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
@@ -5796,7 +5797,10 @@ export function createPersonnelPageCompareClient(
 export type hcmservicev1_PersonnelCompareQuery = {
   blocked: boolean | undefined;
   caseId: string | undefined;
+  employmentNo: string | undefined;
   expectedVersion: string | undefined;
+  requestId: string | undefined;
+  resultAction: string | undefined;
   revisionId: string | undefined;
   revisionNo: string | undefined;
 };
@@ -5810,6 +5814,7 @@ export type hcmservicev1_PersonnelCompareReply = {
   employee?: hcmservicev1_DailyRosterLine;
   name?: string;
   position?: string;
+  result?: hcmservicev1_PersonnelApprovalReceipt;
   staffNo?: string;
 };
 
@@ -5818,14 +5823,17 @@ export type hcmservicev1_PersonnelComparison = {
   actions: string[] | undefined;
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
+  cancelReason?: string;
   cardCheck?: string;
   changedFields: string[] | undefined;
   checks: { [key: string]: string } | undefined;
+  conflicts: string[] | undefined;
   explanation?: string;
   generation: number | undefined;
   handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  lockPeriods: string[] | undefined;
   moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;
@@ -7574,6 +7582,7 @@ export type hcmservicev1_EntryVerificationView = {
   target: hcmservicev1_EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
   waiting?: string;
+  zone?: string;
 };
 
 // 单项核验结果，说明只向有权者解封。

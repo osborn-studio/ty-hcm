@@ -10,7 +10,7 @@
 
 - POST 使用 JSON 正文，GET 使用查询参数。人员字段用 lowerCamelCase，平台登录沿用表中下划线名称。选账操作使用当前账套的登录会话。本人接口仍需本人登录，首次设密按单次凭据办理。
 - 64 位编号、版本、用量等按十进制字符串原样传输。工号、卡号保留前零。日期按业务地传 `YYYY-MM-DD`，带时区时刻用 RFC3339。金额保留十进制文本和相应币种、单位。文件字节用 Base64。页码从 1 开始，按各请求使用 `pageSize` 或 `size`，通常每页 20、最多 100。
-- 未提供、显式清空和零值分开处理。本人 `mask` 与代录 `updateMask` 均为字段名数组，存量草稿的 `updateMask` 是逗号分隔字符串。无权或不在可修改集合内的值不得随表单回填。
+- 可选字段区分未提供和显式零值，普通标量和集合的协议默认值与省略等价。正文及其子消息只认协议 JSON 名，拒绝未知键、重复键、null 和类型不符的值。本人只提交真实性声明时可传空 `mask` 与空 `values`，同号重试可省略两项。本人 `mask` 与代录 `updateMask` 均为字段名数组，存量草稿的 `updateMask` 是逗号分隔字符串。无权或不在可修改集合内的值不得随表单回填。
 - 有请求号的写入按同一动作和内容保留原号。结果未知先查询，不换号重投。归属处理每步用最新回执，禁止重复提交。权限、版本或代次变化须重读。200 仅表示这次操作成功，核准、到岗生效及外部受理分别回查。
 
 <a id="flow-1"></a>
@@ -93,7 +93,7 @@
 
 ## 代录、异议与审批核验
 
-核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。`APPROVER` 只在审批原件齐备且按当前审批池找不到合格人时返回。逐项核验未完成不提供 `SUBMIT`，与审批人资格单独判定。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
@@ -578,11 +578,19 @@ TestPERPage0002Login、Posts、Arrange、Frozen、DraftSave、DraftFields、Draf
 
 ### 三类单据列表
 
-POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
+POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。待填写新人尚未保存姓名时，手工发单和批量发单均按专用账号的发单姓名返回 `employeeName` 并支持完整匹配。无姓名查看权时不返回该字段，也不按姓名匹配。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
 
 `tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 `PER_CONFLICT`“名单已更新，请回到第一页”时清空旧快照重查。400 `PER_INVALID` 请检查筛选和页码，401 `SESSION_INVALID` 请重新登录，403 `PER_FORBIDDEN` 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
 
 待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
+
+异动和离职列表的发起按钮读取 `PersonnelCapabilities.items`，同一动作至少有一个门店对象时显示。转正、晋升、调店调岗、调薪、支援及兼岗、变更用工类型、离职分别使用 `regularize`、`promote`、`transfer`、`pay_change`、`secondment`、`relation_change`、`exit`。仅有审批权不能发起。选定员工后以 `DetailDaily.actions`、`actionObjects` 为准，提交时复核当前授权、员工状态和关联门店。
+
+异动在 `审批卡住` 页签单独计数。按当次行上的 `actions` 显示按钮。DELETE 用 `drafts/revision/void`，APPLY、REQUEST_CANCEL、CONFIRM_CANCEL、BLOCK 分别按原审批动作 DISPATCH、CANCEL、CONFIRM_CANCEL、BLOCK 复验。待生效原单的首签人不能确认自己提出的取消。核准的锁期覆盖实际改写区间时，有权人可直接核查受阻。
+
+异动和离职原稿用 `ReadPersonnelPageCompare` 传 `caseId`、`revisionId`、`revisionNo` 和 `expectedVersion`（行的 version）。当前经办人可读 `draft`、账套日 `day` 和获权的 `employee`。免占说明仅从原稿引用回填。异动 `comparison.conflicts` 是本人可见的在办冲突单号数组，空值不代表送审一定通过。已提交异动沿用四项定位复核，返回获权的对照，省略草稿和名册。锁期冲突时 `lockPeriods` 给出包含末日的日期范围，取消复核人获准查看意见时可读 `cancelReason`。
+
+只查原请求结果也用 `ReadPersonnelPageCompare`。传本人原 `requestId` 和 `resultAction`，异动和离职建单均用 CREATE 加 `employmentNo`，只认本人在当前账套对这份工作的受理记录，未命中或已无经办权返回 403，两类建单同时命中返回 409。SAVE 或 VOID 加 `caseId`、`revisionId` 和 `revisionNo`。SAVE 的请求号取内层申请。回查不带 `expectedVersion`，命中只返回 `result` 中的受理回执，不执行写入。
 
 ### 工作台
 
@@ -601,6 +609,10 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 `ReadPersonnelPageCompare` 带 `blocked=true` 及原 caseId、revisionNo、expectedVersion，重验处置授权和回避。comparison.after 按资料版列 company、store、position、relation、date、payGroup、seat，records 列操作、时间与办理人。执行列表的 VIEW_BLOCKED 仅打开详情。只有详情 actions 内的动作才可发起。SUSPEND 先暂停，刷新后再查 REASSIGN 或 EXCEPTION_RETURN，换人按原规则列全部合格人。RESTORE、TERMINATE 仍要按原执行版本复核，终止在 reason 填原因与依据。CHECK 仅回查，结果不明不得继续或终止。原离职从离职列表办理。
 
 `PreviewPersonnelApproval` 仅传 `{"resultOnly":true,"caseId":"1","action":"SUSPEND","requestId":"sample-1"}` 查询本人同一绑定原回执。200 的 resultAction 表示已受理，state、execution 是当前状态。原请求不存在 404，无权 403，失效决定 409。查询不签发 proof、不交付资料、不产生办理命令。原 requestId 不能在确认入口与 resultOnly 同传。沿用原路由，操作总数不变。
+
+独立核对受阻时，工作台另列一行 `actions=["REVIEW_CANDIDATES"]`。用 `kind`（NAME 同名、CARD 工资卡、OLD_STAFF 原工号、OPENING 启用名单）作为 `ListReassignmentCandidates.action`，带本行 caseId、revisionNo（revision 转文字）、expectedVersion（version）和 generation。blockedKind 对应 NAME_RECHECK（缺照片为 NAME_PHOTO_MISSING）、CARD_REVIEW、OLD_STAFF_REVIEW、OPENING_REVIEW。只给本组可用人员姓名及范围，canApprove 表示有核对资格，不返回原件。已有有效来源的同名、换卡任务不能重新派发。原卡或在职范围失效时拒绝重派并须重提。
+
+名单的 `actions` 是本人当前可做的动作。有新人可接单时，REASSIGN_NAME 请人重新核对同名，REASSIGN_CARD 重派换卡。原册与名单按现时资格动态进入原队列，补权后无需指定账号。无人可核且有例外退回权时，才可用 RETURN_NAME、RETURN_CARD、RETURN_OLD_STAFF、RETURN_OPENING。原定位字段不变，action 换成所选动作，reason 为无首尾空白的 1～500 字，走原审批预览与确认，确认加 proof 和 requestId。原号查询返回 resultAction 和 REASSIGNED 或 RETURNED。无人退回单独记为 NO_REVIEWER，绝不代签核对结论。原已展示凭据依赖实际人员、授权来源和核对代次，新人须自行重核。启用只退本次人员组。
 
 ### 资料更正与档案归属
 
@@ -756,7 +768,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32`、`identityNumber`、`identityKind` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32`、`identityNumber`、`identityKind`、`zone` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint`、`reviewer`、`previousReason` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
@@ -895,12 +907,12 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelcomparehandover"></a>`PersonnelCompareHandover` | `kind`、`state`、`owner`、`title`、`note` |
 | <a id="msg-personnelcomparehistory"></a>`PersonnelCompareHistory` | `action`、`at`、`actor`、`opinion` |
 | <a id="msg-personnelcomparepost"></a>`PersonnelComparePost` | `kind`、`store`、`position`、`first`、`last`、`originalLast`、`proposedLast`、`change`、`shortage int32`、`capacity int32`、`used int32`、`held int32`、`available int32`、`segmentNo` |
-| <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | `blocked boolean`（卡住的单据处置详情）、`caseId`、`revisionNo`、`expectedVersion`、`revisionId`（仅原经办读取草稿时带） |
-| <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | `name`、`staffNo`、`date`、`position`、`comparison PersonnelComparison`、`draft PageRevisionRequest`、`day`、`employee DailyRosterLine`（原经办草稿，未授权查看当日工作时省略 employee） |
-| <a id="msg-personnelreassignmentquery"></a>`PersonnelReassignmentQuery` | `caseId`、`revisionNo`、`expectedVersion` 均为工作台正十进制文字，`generation` 为当前正整数代次。`action` 缺省查重派审批人，传 `TAKEOVER` 则按原单和处置权查接手人，未送审的 `generation` 可为 0。显式传 `page`、`pageSize`，默认第 1 页、20 人，最多 100 人。翻页带上页的 `snapshot`。400 请检查参数，403 无本单处置权或原池仍可办，404 找不到单据，409 版本、代次或名单已变，刷新工作台后从第一页重查 |
-| <a id="msg-personnelreassignmentreply"></a>`PersonnelReassignmentReply` | `items ReassignmentCandidate[]`、`total`（去重后的十进制文字）、`page`、`pageSize`、`snapshot`。只读，不受理或锁定人选。确认时仍按原 `REASSIGN` 传原因和代次，服务端再次按冻结规则重查 |
+| <a id="msg-personnelcomparequery"></a>`PersonnelCompareQuery` | `blocked boolean`（卡住的单据处置详情）、`caseId`、`revisionNo`、`expectedVersion`、`revisionId`（经办或执行核查时带）、`requestId`、`resultAction`、`employmentNo`（仅查建单结果） |
+| <a id="msg-personnelcomparereply"></a>`PersonnelCompareReply` | `name`、`staffNo`、`date`、`position`、`comparison PersonnelComparison`、`draft PageRevisionRequest`、`day`、`employee DailyRosterLine`（原经办草稿，未授权查看当日工作时省略 employee）、`result PersonnelApprovalReceipt`（只读回查） |
+| <a id="msg-personnelreassignmentquery"></a>`PersonnelReassignmentQuery` | `caseId`、`revisionNo`、`expectedVersion` 均为工作台正十进制文字，`generation` 为当前正整数代次。`action` 缺省查重派审批人，传 `NAME`、`CARD`、`OLD_STAFF`、`OPENING` 查本组核对人，传 `TAKEOVER` 则按原单和处置权查接手人，未送审的 `generation` 可为 0。显式传 `page`、`pageSize`，默认第 1 页、20 人，最多 100 人。翻页带上页的 `snapshot`。400 请检查参数，403 无本单处置权或原池仍可办，404 找不到单据，409 版本、代次或名单已变，刷新工作台后从第一页重查 |
+| <a id="msg-personnelreassignmentreply"></a>`PersonnelReassignmentReply` | `actions string[]`（本组可做的核对处置）、`items ReassignmentCandidate[]`、`total`（去重后的十进制文字）、`page`、`pageSize`、`snapshot`。只读，不受理或锁定人选。确认时仍按原 `REASSIGN` 传原因和代次，服务端再次按冻结规则重查 |
 | <a id="msg-reassignmentcandidate"></a>`ReassignmentCandidate` | `name` 姓名、`scopes string[]` 本单当前步骤涉及的负责门店名称、`canApprove` 能否审批。`TAKEOVER` 只返回 `name`、`memberId uint32`、`store`、`storeName`，门店指接手后的办理门店。成员号交给原审批预览和变更的 `takeoverMemberId` 重新验权。仅列合格人，不返回经办人、本人及失权人的资料或内部授权号 |
-| <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>`、`actions string[]`、`generation int32`、`proof EntryOriginalRef`、`changedFields string[]`、`moveType`（显示名，晋升换岗时为晋升，kind 仍为 TRANSFER） |
+| <a id="msg-personnelcomparison"></a>`PersonnelComparison` | `kind`、`before map<string>`、`after map<string>`、`posts PersonnelComparePost[]`、`records PersonnelCompareHistory[]`、`handovers PersonnelCompareHandover[]`、`reason`、`explanation`、`originalCaseId`、`pair RecordPairInventory`、`numberCheck`、`lockCheck`、`cardCheck`、`payComparison boolean`、`restore boolean`、`selected`、`checks map<string>`、`actions string[]`、`generation int32`、`proof EntryOriginalRef`、`changedFields string[]`、`moveType`（显示名，晋升换岗时为晋升，kind 仍为 TRANSFER）、`conflicts string[]`、`lockPeriods string[]`、`cancelReason` |
 | <a id="msg-personneldownloadrequest"></a>`PersonnelDownloadRequest` | `target PersonnelDraftRequest`、`material PersonnelMaterial` |
 | <a id="msg-personneldraftdata"></a>`PersonnelDraftData` | `staffNo`、`arrivalDate`、`employerKey`、`relation`、`worksiteKey`、`positionKey`、`payGroup`、`quotaKey`、`occupancyKey`、`note` |
 | <a id="msg-personneldraftreply"></a>`PersonnelDraftReply` | `caseId`、`revisionId`、`revisionNo`、`version`、`state`、`segmentNo`、`objectId`、`sourceKey`、`sourceVersion`、`data PersonnelDraftData`、`missing string[]`、`materials PersonnelMaterial[]` |

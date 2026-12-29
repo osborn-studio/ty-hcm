@@ -200,6 +200,7 @@ message EntryVerificationView {
   optional string phone = 24; // 审批授权及当前资料矩阵均允许的手机号
   optional string identity_number = 40; // 仅当前获权审批人读取，按原文留痕
   optional string identity_kind = 41; // 证件类别单项授权
+  optional string zone = 42; // 原单账套时区，用于核验结论、交件和办理记录
   string proxy_reason = 11; // 已签署的代录原因类别
   repeated string editable = 25; // 代录可编辑键，values 缺值表示未填
   repeated string categories = 26; // 当前可上传的材料类别

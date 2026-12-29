@@ -62,10 +62,13 @@ func (p *pageTicket) blockedKind() (string, string) {
 	switch {
 	case i.Execution == "CHECKING" || p.t.execution != nil && p.t.execution.TerminateCommandID != nil:
 		return "RESULT_PENDING", "正在核对结果"
+	case i.Issue == "PER_NUMBER_PENDING" || i.Issue == "PER_NUMBER_EXHAUSTED":
+		return blockedIssue(i.Issue)
 	case i.Execution == "":
 		return "APPROVAL_EMPTY", "当前没有可处理的审批人"
 	case p.facts.NameReview:
 		return "NAME_RECHECK", "需要另一位有权人员重新核对同名"
+	// 锁期按原业务分别提示。
 	case i.Issue == "PER_PERIOD_LOCK" && p.doc.Kind == "ENTRY":
 		return "ARRIVAL_LOCK", "实际到岗日所在期间已锁定，请核实报到和查验依据"
 	case i.Issue == "PER_PERIOD_LOCK":
@@ -96,9 +99,13 @@ func blockedIssue(issue string) (string, string) {
 // blockedNext 区分审批中、已批准原单和未落实的关联改动。
 func (p *pageTicket) blockedNext() string {
 	i := p.item
+	if numberWaiting(i) {
+		return "请配置人员双人核实发号记录，核实前保留原申请，不能直接终止"
+	}
 	if i.GetBlockedKind() == "RESULT_PENDING" {
 		return "只回查原结果，不能重办或终止"
 	}
+	// 关联改动逐项说明保留内容。
 	switch i.GetDocumentKind() {
 	case "ENTRY_DATE":
 		return "原安排和原编制保留，实际到岗日期不同须按实重报"
@@ -125,6 +132,7 @@ func (p *pageTicket) originalNext() string {
 		}
 		return "终止审批后回到待提交，只退本次新增预留"
 	}
+	// 原单执行终止后按实际保留的安排提示。
 	switch p.doc.Kind {
 	case "EXIT":
 		return "保留原离职安排，按期限申请改期或取消，永久失权须核实后申请替代"
@@ -142,7 +150,7 @@ func (p *pageTicket) blockedView() {
 	if !canResolveDesk(i) {
 		return
 	}
-	if i.Execution != "" {
+	if i.Execution != "" && !numberWaiting(i) {
 		// 经办和本人只读我发起的，不进入独立处置页。
 		i.Actions = slices.DeleteFunc(i.Actions, func(a string) bool { return a == "TERMINATE" || a == "RESTORE" || a == "CHECK" })
 		if !p.t.owners.excluded(p.t.me.Person, p.t.aliases) && p.t.independentHandler(workActor(p.t.me)) {
@@ -157,5 +165,5 @@ func (p *pageTicket) blockedView() {
 // ownerBlocked 原提交人只读受阻原因，撤回仍按原待办判断。
 func (p *pageTicket) ownerBlocked() bool {
 	i, pool := p.item, p.t.pool
-	return i.Execution == "BLOCKED" || i.Execution == "CHECKING" || i.State == "BLOCKED" || i.State == "PENDING" && pool != nil && pool.task != nil && !pool.live
+	return numberWaiting(i) || i.Execution == "BLOCKED" || i.Execution == "CHECKING" || i.State == "BLOCKED" || i.State == "PENDING" && pool != nil && pool.task != nil && !pool.live
 }
