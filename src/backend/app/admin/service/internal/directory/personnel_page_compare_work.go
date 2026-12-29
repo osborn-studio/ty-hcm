@@ -16,6 +16,7 @@ import (
 
 // comparison 本次事务内的只读数据。
 type comparison struct {
+	job             *ent.HcmPerEmployment      // 已授权工作
 	*approvalTicket                            // 已核待办
 	doc             *ent.HcmPerDocket          // 当前办理登记
 	out             *api.PersonnelCompareReply // 接口结果
@@ -73,9 +74,13 @@ func (c *comparison) allows(key string) bool { return c.base.Allows("approvalVie
 
 // project 仅冻结的工作异动可展示前后岗位。
 func (c *comparison) project() error {
+	if c.row.FormKey == "exit" && c.body.Term != nil {
+		return c.exitDetails()
+	}
 	if c.doc.Kind != "MOVE" || c.body.Term == nil {
 		return ErrForbidden
 	}
+	// 只沿原单指定的工作取数。
 	p := c.body.Term
 	c.day, c.detail.Kind = p.Day, p.Axis
 	if err := c.readWork(); err != nil {
@@ -98,6 +103,8 @@ func (c *comparison) readWork() error {
 	if w == nil || w.root == nil || w.root.PersonKey != c.doc.SubjectKey || w.job.EmploymentNo != c.body.Term.Job || w.job.EmployerKey != c.doc.CompanyKey {
 		return ErrConflict
 	}
+	// 关联字段不得跨工作复用。
+	c.job = w.job
 	c.personFields(w)
 	if err := c.loadSegments(id); err != nil {
 		return err
