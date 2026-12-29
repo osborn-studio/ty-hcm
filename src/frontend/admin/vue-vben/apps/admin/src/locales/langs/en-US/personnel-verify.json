@@ -147,5 +147,9 @@
   "ownership": "Pause this onboarding account first. An account administrator must independently verify ownership and transfer it back before review.",
   "linked": "Existing employee record linked. Continue verification.",
   "manualSource": "Check against",
-  "noReading": "No reading"
+  "noReading": "No reading",
+  "stillPass": "Review {item} before passing",
+  "passAnyway": "Pass anyway",
+  "goBack": "Back",
+  "kept": "Your note remains on the request. Only authorized reviewers can see it."
 }

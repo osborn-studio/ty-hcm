@@ -6,6 +6,18 @@ import { expect, it, vi } from 'vitest';
 import ReviewRows from '../review-rows.vue';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+// 保留真实的单选交互，仅在当前文档内展现确认弹窗。
+vi.mock('ant-design-vue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('ant-design-vue')>();
+  return {
+    ...actual,
+    Modal: {
+      props: ['open', 'title'],
+      template:
+        '<aside v-if="open">{{title}}<slot/><button data-confirm @click="$emit(\'ok\')">确定</button></aside>',
+    },
+  };
+});
 const row = {
   item: 'name',
   state: 'PENDING',
@@ -117,5 +129,18 @@ it('人工核对将原件提示与缺少读数分列，避免把照片名当作�
   expect(root.textContent).toContain('personnel-verify.manualSource');
   expect(root.textContent).toContain('personnel-verify.noReading');
   expect(root.textContent).toContain('myEntry.ID_FRONT');
+  app.unmount();
+});
+it('识别不一致点通过须先确认差异并说明，空说明不写结论', async () => {
+  const { root, seen, draft, app } = render([row]);
+  seen.ID_FRONT = '虚构回执';
+  await nextTick();
+  root
+    .querySelector<HTMLInputElement>('input[value="pass"]')
+    ?.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  expect(root.querySelector('aside')?.textContent).toContain('虚构乙');
+  root.querySelector<HTMLButtonElement>('[data-confirm]')?.click();
+  expect(draft.name).not.toHaveProperty('choice');
   app.unmount();
 });

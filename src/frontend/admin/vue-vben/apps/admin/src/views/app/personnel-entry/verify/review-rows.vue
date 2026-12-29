@@ -2,9 +2,13 @@
 // 原件、识别、填写三方对照，补交后仅允许核验当前待办项。
 import type { Decision, Drafts, Evidence, Item, View } from './decision';
 
-import { computed } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 
-import { Radio as ARadio, RadioGroup as ARadioGroup } from 'ant-design-vue';
+import {
+  Modal as AModal,
+  Radio as ARadio,
+  RadioGroup as ARadioGroup,
+} from 'ant-design-vue';
 
 import { classify, eligible, needsNote } from './decision';
 import {
@@ -71,6 +75,29 @@ const passedHeaders = computed(() => [
 function choose(data: Decision, value: Decision['choice']) {
   if (data.choice !== value) data.note = '';
   data.choice = value;
+}
+
+// 识别有疑问仍通过时，先对照两侧内容并确认人工依据。
+const override = shallowRef<ReturnType<typeof project>>();
+const note = ref('');
+function select(row: ReturnType<typeof project>, choice: Decision['choice']) {
+  if (choice === 'pass' && advice(row.item, row.data)) {
+    note.value = row.data.choice === 'pass' ? (row.data.note ?? '') : '';
+    override.value = row;
+    return;
+  }
+  choose(row.data, choice);
+}
+
+// 说明不能为空，弹窗取消不改变原核验稿。
+function confirm() {
+  const row = override.value;
+  if (!row || !note.value.trim() || !eligible(row.item, row.data, props.seen))
+    return;
+  choose(row.data, 'pass');
+  row.data.note = note.value.trim();
+  override.value = undefined;
+  note.value = '';
 }
 
 // 已确认他人卡只可退回。
@@ -164,7 +191,7 @@ function owner(data: Decision, value: Decision['owner']) {
             <ARadioGroup
               :value="row.data.choice"
               :disabled="busy"
-              @update:value="choose(row.data, $event)"
+              @update:value="select(row, $event)"
             >
               <ARadio
                 value="pass"
@@ -206,6 +233,41 @@ function owner(data: Decision, value: Decision['owner']) {
       </tbody>
     </table>
   </section>
+  <AModal
+    v-if="override"
+    :open="true"
+    :title="label('stillPass', { item: field(override.key) })"
+    :ok-text="label('passAnyway')"
+    :cancel-text="label('goBack')"
+    :ok-button-props="{ disabled: !note.trim() }"
+    @ok="confirm"
+    @cancel="override = undefined"
+  >
+    <p>{{ advice(override.item, override.data) }}</p>
+    <dl class="bg-muted grid grid-cols-[8rem_1fr] gap-2 rounded-md p-3">
+      <template v-if="override.value"
+        ><dt>
+          {{ label(view.mode === 'PROXY' ? 'proxyEntered' : 'entered') }}
+        </dt>
+        <dd class="m-0 break-all">{{ override.value }}</dd></template
+      >
+      <dt>{{ label('recognized') }}</dt>
+      <dd class="m-0 break-all">{{ override.recognized || override.text }}</dd>
+      <template
+        v-if="override.key === 'identity.expiry' && view.arrangement?.date"
+        ><dt>{{ label('date') }}</dt>
+        <dd class="m-0">{{ view.arrangement.date }}</dd></template
+      >
+    </dl>
+    <div class="my-2">{{ label('reason') }}</div>
+    <a-input
+      v-model:value="note"
+      :maxlength="500"
+      :aria-label="label('reason')"
+      :placeholder="placeholder(override.item, override.data)"
+    />
+    <small class="text-muted-foreground">{{ label('kept') }}</small>
+  </AModal>
   <!-- 保留已核结论和时间，禁止同一代再次选择。 -->
   <section
     v-if="passed.length > 0"
