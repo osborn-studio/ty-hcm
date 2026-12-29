@@ -95,3 +95,8 @@ func (p OpeningProfile) additional(v OpeningProfile) OpeningProfile {
 	}
 	return v
 }
+
+// MatchesOwner 预检只核对原号对应的姓名和证件，手机和卡仍在正式核对阶段复验。
+func (p OpeningProfile) MatchesOwner(v OpeningProfile) bool {
+	return p.agrees(OpeningProfile{Name: v.Name, Document: v.Document})
+}

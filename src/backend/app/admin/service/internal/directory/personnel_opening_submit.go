@@ -58,7 +58,7 @@ func (x *openingSession) acceptOpening() (*api.OpeningReply, error) {
 
 // openingRequest 原命令限定操作人、实名绑定、门店和同一份原请求。
 func (x *openingSession) openingRequest(action string) flow.Request {
-	q := x.request(action, x.in.RequestId, "", []any{x.binding, x.store, x.in})
+	q := x.request(action, x.openingAttempt(), "", []any{x.binding, x.store, x.in})
 	// 命令按账号、成员及绑定防重，核对明细仍采用自然人回避。
 	q.ActorKey, q.ActionCode = x.personnelActor(x.binding), action
 	return q
@@ -101,6 +101,20 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 	}
 	if action == "PER_REVIEW" {
 		return x.replyOpening("APPLIED"), nil
+	}
+	return x.submittedReply(rev)
+}
+
+// submittedReply 人组选行的命令使用文件版本，回执必须还原当时的人组版本。
+func (x *openingSession) submittedReply(rev int64) (*api.OpeningReply, error) {
+	if x.in.FirstRow > 0 {
+		r, e := x.Tx.HcmRevision.Get(x.ctx, rev)
+		if e != nil {
+			return nil, e
+		}
+		if json.Unmarshal(r.Payload, &x.frozen) != nil {
+			return nil, roles.ErrConflict
+		}
 	}
 	return x.replyOpening("PENDING"), nil
 }
@@ -186,7 +200,12 @@ func (x *openingSession) openingUse(cmd int64, company string) data.SecretUse {
 // openingDocket 主单原件只存资料定位，不把工资写入主单。
 func (x *openingSession) openingDocket() error {
 	q, r := x.lookup, x.rev
-	ref, err := x.vault.Write(x.ctx, x.Tx, data.SecretWrite{Use: x.openingUse(x.command.ID, x.post.EmployerKey), Item: "TEMP", Plain: x.in.Content})
+	// 按人组单独封存，单人文件保留原件。
+	raw := x.in.Content
+	if x.original != nil {
+		raw = x.original
+	}
+	ref, err := x.vault.Write(x.ctx, x.Tx, data.SecretWrite{Use: x.openingUse(x.command.ID, x.post.EmployerKey), Item: "TEMP", Plain: raw})
 	if err != nil {
 		return err
 	}

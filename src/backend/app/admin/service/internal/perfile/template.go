@@ -220,3 +220,18 @@ func (s *Sheet) addIssues(row Row, width int) bool {
 	}
 	return true
 }
+
+// OpeningHint 问题提示与工作簿报告使用同一份列名和修正字典。
+func OpeningHint(issue Issue) (string, string) {
+	cols := OpeningLayout.columns()
+	// 非法列不得读取工作簿里的任意标题。
+	if issue.Column < 1 || issue.Column > len(cols) || hints[issue.Code] == "" {
+		return "资料有误", "请对照核准模板修正"
+	}
+	reason := map[string]string{"DUPLICATE": "在同一公司重复", "REQUIRED": "未填写", "TRIAL": "与试用期不符", "SEAT": "与编制选择不符", "TEXT_ID": "应按文本填写"}
+	// 对其他字段保留对应的详细修正说明。
+	if reason[issue.Code] == "" {
+		return cols[issue.Column-1] + "格式有误", hints[issue.Code]
+	}
+	return cols[issue.Column-1] + reason[issue.Code], hints[issue.Code]
+}

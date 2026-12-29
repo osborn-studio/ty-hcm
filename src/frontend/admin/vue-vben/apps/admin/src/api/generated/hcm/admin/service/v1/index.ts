@@ -5369,6 +5369,8 @@ export function createPersonnelOpeningClient(
 export type hcmservicev1_OpeningRequest = {
   content: string | undefined;
   decision: string | undefined;
+  // 多人工作簿按预检返回的本人首行逐组受理。
+  firstRow: number | undefined;
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
@@ -5378,11 +5380,127 @@ export type hcmservicev1_OpeningRequest = {
   templateKey: string | undefined;
 };
 
-// 回执只返回当前状态、组号和版本凭据。
+// 回执在预检时附加人数、问题和允许提交的人组首行。
 export type hcmservicev1_OpeningReply = {
+  batchKey: string | undefined;
+  eligible: number | undefined;
+  eligibleRows: number[] | undefined;
   groupId: string | undefined;
+  invalid: number | undefined;
+  issues: hcmservicev1_OpeningIssue[] | undefined;
   snapshot: string | undefined;
   state: string | undefined;
+  total: number | undefined;
+};
+
+// 问题只带原始行号、授权姓名和固定说明。
+export type hcmservicev1_OpeningIssue = {
+  fix: string | undefined;
+  name?: string;
+  problem: string | undefined;
+  row: number | undefined;
+};
+
+// 在职录入的空模板、核对待办与按人分页的原件阅读。
+export interface PersonnelOpeningPage {
+  TemplateOpening(
+    request: hcmservicev1_OpeningTemplateRequest,
+  ): Promise<hcmservicev1_OpeningTemplateReply>;
+  ListOpening(
+    request: hcmservicev1_OpeningPageRequest,
+  ): Promise<hcmservicev1_OpeningListReply>;
+  DetailOpening(
+    request: hcmservicev1_OpeningPageRequest,
+  ): Promise<hcmservicev1_OpeningDetailReply>;
+}
+
+export function createPersonnelOpeningPageClient(
+  transport: ClientTransport,
+): PersonnelOpeningPage {
+  return {
+    TemplateOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/template`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpeningPage',
+        method: 'TemplateOpening',
+      }) as Promise<hcmservicev1_OpeningTemplateReply>;
+    },
+    ListOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpeningPage',
+        method: 'ListOpening',
+      }) as Promise<hcmservicev1_OpeningListReply>;
+    },
+    DetailOpening(request) {
+      const path = `/admin/v1/enterprise-personnel-opening/detail`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelOpeningPage',
+        method: 'DetailOpening',
+      }) as Promise<hcmservicev1_OpeningDetailReply>;
+    },
+  };
+}
+// 下载只接受当前门店核准的启用模板。
+export type hcmservicev1_OpeningTemplateRequest = {
+  objectId: string | undefined;
+  requestId: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 内容为只有表头的工作簿。
+export type hcmservicev1_OpeningTemplateReply = {
+  content: string | undefined;
+};
+
+// 名单和人组使用独立分页版本，退回页仅原提交人可查。
+export type hcmservicev1_OpeningPageRequest = {
+  batchKey: string | undefined;
+  objectId: string | undefined;
+  page: number | undefined;
+  returned: boolean | undefined;
+  size: number | undefined;
+  version: string | undefined;
+};
+
+// 待办计数仅含有权且无需回避的人组。
+export type hcmservicev1_OpeningListReply = {
+  items: hcmservicev1_OpeningTask[] | undefined;
+  total: number | undefined;
+  version: string | undefined;
+};
+
+// 批次键只作服务器定位，不承载原件内容。
+export type hcmservicev1_OpeningTask = {
+  batchKey: string | undefined;
+  people: number | undefined;
+  submittedAt: string | undefined;
+  submitter: string | undefined;
+  title: string | undefined;
+};
+
+// 同一人跨公司不拆页。
+export type hcmservicev1_OpeningDetailReply = {
+  items: hcmservicev1_OpeningPerson[] | undefined;
+  total: number | undefined;
+  version: string | undefined;
+};
+
+// 原受理组可直接送交独立核对。
+export type hcmservicev1_OpeningPerson = {
+  groupId: string | undefined;
+  returnReason?: string;
+  rows: hcmservicev1_OpeningCompanyRow[] | undefined;
+  sameName?: boolean;
+  snapshot: string | undefined;
+};
+
+// 仅交付获准的字段，工号保留前导零。
+export type hcmservicev1_OpeningCompanyRow = {
+  fields: { [key: string]: string } | undefined;
 };
 
 // 当前待办的变动对照。
@@ -7099,6 +7217,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelOpeningPage?: PersonnelOpeningPage;
   private _personnelPageCompare?: PersonnelPageCompare;
   private _personnelPageDraft?: PersonnelPageDraft;
   private _personnelPages?: PersonnelPages;
@@ -7205,6 +7324,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelOpeningPage(): PersonnelOpeningPage {
+    return this._personnelOpeningPage ??= createPersonnelOpeningPageClient(this._transport);
   }
 
   get personnelPageCompare(): PersonnelPageCompare {

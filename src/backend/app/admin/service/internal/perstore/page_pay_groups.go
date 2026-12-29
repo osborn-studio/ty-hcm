@@ -82,16 +82,8 @@ func (q Lookup) payPairs(check policyContext, b payBatch, rows []*ent.HcmPerPoli
 	sets := q.groupPolicies(b, rows)
 	var out []*DutyFacts
 	for _, group := range sets {
-		if len(group) != 2 {
-			continue
-		}
-		a, c := group[0], group[1]
-		spec, _ := parseApproval(a.Spec)
-		if spec.pay != nil {
-			a, c = c, a
-		}
-		// 单次配对仅做内存核验。
-		if v, err := q.dutyFacts(a, c); err == nil {
+		// 采用与在职名单相同的核准组合。
+		if v := q.pairedDuty(group); v != nil {
 			out = append(out, v)
 		}
 	}

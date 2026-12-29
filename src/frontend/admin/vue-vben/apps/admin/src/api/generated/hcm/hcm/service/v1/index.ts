@@ -2887,6 +2887,8 @@ export function createPersonnelMoveClient(
 export type OpeningRequest = {
   content: string | undefined;
   decision: string | undefined;
+  // 多人工作簿按预检返回的本人首行逐组受理。
+  firstRow: number | undefined;
   groupId: string | undefined;
   objectId: string | undefined;
   requestId: string | undefined;
@@ -2896,11 +2898,25 @@ export type OpeningRequest = {
   templateKey: string | undefined;
 };
 
-// 回执只返回当前状态、组号和版本凭据。
+// 回执在预检时附加人数、问题和允许提交的人组首行。
 export type OpeningReply = {
+  batchKey: string | undefined;
+  eligible: number | undefined;
+  eligibleRows: number[] | undefined;
   groupId: string | undefined;
+  invalid: number | undefined;
+  issues: OpeningIssue[] | undefined;
   snapshot: string | undefined;
   state: string | undefined;
+  total: number | undefined;
+};
+
+// 问题只带原始行号、授权姓名和固定说明。
+export type OpeningIssue = {
+  fix: string | undefined;
+  name?: string;
+  problem: string | undefined;
+  row: number | undefined;
 };
 
 // 正式启用独立核对，不进入入职审批。
@@ -2910,6 +2926,75 @@ export interface PersonnelOpening {
 export function createPersonnelOpeningClient(
   transport: ClientTransport,
 ): PersonnelOpening {
+  return {
+  };
+}
+// 下载只接受当前门店核准的启用模板。
+export type OpeningTemplateRequest = {
+  objectId: string | undefined;
+  requestId: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 内容为只有表头的工作簿。
+export type OpeningTemplateReply = {
+  content: string | undefined;
+};
+
+// 名单和人组使用独立分页版本，退回页仅原提交人可查。
+export type OpeningPageRequest = {
+  batchKey: string | undefined;
+  objectId: string | undefined;
+  page: number | undefined;
+  returned: boolean | undefined;
+  size: number | undefined;
+  version: string | undefined;
+};
+
+// 待办计数仅含有权且无需回避的人组。
+export type OpeningListReply = {
+  items: OpeningTask[] | undefined;
+  total: number | undefined;
+  version: string | undefined;
+};
+
+// 批次键只作服务器定位，不承载原件内容。
+export type OpeningTask = {
+  batchKey: string | undefined;
+  people: number | undefined;
+  submittedAt: string | undefined;
+  submitter: string | undefined;
+  title: string | undefined;
+};
+
+// 同一人跨公司不拆页。
+export type OpeningDetailReply = {
+  items: OpeningPerson[] | undefined;
+  total: number | undefined;
+  version: string | undefined;
+};
+
+// 原受理组可直接送交独立核对。
+export type OpeningPerson = {
+  groupId: string | undefined;
+  returnReason?: string;
+  rows: OpeningCompanyRow[] | undefined;
+  sameName?: boolean;
+  snapshot: string | undefined;
+};
+
+// 仅交付获准的字段，工号保留前导零。
+export type OpeningCompanyRow = {
+  fields: { [key: string]: string } | undefined;
+};
+
+// 在职录入的空模板、核对待办与按人分页的原件阅读。
+export interface PersonnelOpeningPage {
+}
+
+export function createPersonnelOpeningPageClient(
+  transport: ClientTransport,
+): PersonnelOpeningPage {
   return {
   };
 }
@@ -4013,6 +4098,7 @@ export class ApiClient {
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
   private _personnelOpening?: PersonnelOpening;
+  private _personnelOpeningPage?: PersonnelOpeningPage;
   private _personnelPageCompare?: PersonnelPageCompare;
   private _personnelPageDraft?: PersonnelPageDraft;
   private _personnelPages?: PersonnelPages;
@@ -4066,6 +4152,10 @@ export class ApiClient {
 
   get personnelOpening(): PersonnelOpening {
     return this._personnelOpening ??= createPersonnelOpeningClient(this._transport);
+  }
+
+  get personnelOpeningPage(): PersonnelOpeningPage {
+    return this._personnelOpeningPage ??= createPersonnelOpeningPageClient(this._transport);
   }
 
   get personnelPageCompare(): PersonnelPageCompare {
