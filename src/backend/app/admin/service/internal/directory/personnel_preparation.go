@@ -32,6 +32,9 @@ func (s SelfAccess) CheckEntryLogin(ctx context.Context, q *api.EntryLoginQuery)
 		if err != nil {
 			return nil, err
 		}
+		if q.RehireEmploymentNo != "" {
+			return e.checkRehire(q)
+		}
 		// 缺少经办登记号时，只允许以独立核实的公司和姓名求唯一交集。
 		if q.Registration == "" && q.Company != "" && q.Name != "" {
 			return e.matchLogin(q)

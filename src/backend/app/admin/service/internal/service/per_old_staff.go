@@ -55,6 +55,9 @@ func (s *Platform) ViewOldStaff(ctx context.Context, q *api.OldStaffView) (*api.
 		if q.ReadKey != "" {
 			return nil, roles.ErrInvalid
 		}
+		if q.IssueOnly {
+			return a.OriginalIssue(ctx, q)
+		}
 		v, err := a.OldStaffView(ctx, q)
 		if err != nil {
 			return nil, err

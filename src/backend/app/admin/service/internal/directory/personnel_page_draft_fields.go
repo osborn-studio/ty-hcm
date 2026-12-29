@@ -23,6 +23,17 @@ var pageLeaves = map[string]string{
 
 // pageFields 权限撤回后读时裁剪，写时不能覆盖被隐藏的内容。
 func (m *pageDraft) pageFields(content *api.EntryPageContent, write bool) error {
+	if content.RehireEmploymentNo != "" && m.entrySession != nil {
+		if _, err := m.exitedJob(content.RehireEmploymentNo); err != nil {
+			return roles.ErrForbidden
+		}
+	}
+	// 返聘必须先核原工作，再按目标公司矩阵逐字段裁剪。
+	return m.projectContent(content, write)
+}
+
+// projectContent 只检查实际提交的字段和安排，不能整组代替叶子权限。
+func (m *pageDraft) projectContent(content *api.EntryPageContent, write bool) error {
 	for _, msg := range []protoreflect.Message{content.ProtoReflect(), content.GetTerms().ProtoReflect()} {
 		var denied bool
 		// 仅遍历实际传入的值，嵌套安排单独逐字段处理。
@@ -105,6 +116,9 @@ func pageDates(t *api.PersonnelIssueTerms) bool {
 
 // pageFieldAllowed 发单、草稿读写和输入控件使用同一个字段映射。
 func pageFieldAllowed(m per.FieldMatrix, key string, write bool) bool {
+	if key == "rehireEmploymentNo" {
+		key = "login"
+	}
 	leaf, ok := pageLeaves[key]
 	return ok && m.Allows("handle", leaf, write)
 }
@@ -128,6 +142,6 @@ func (e *entrySession) issuePageFields(in *api.PersonnelIssueRequest) error {
 		return err
 	}
 	draft := pageDraft{matrix: matrix}
-	c := &api.EntryPageContent{Terms: in.Terms, Name: in.Name, Login: in.Login, Mode: in.Mode, ProxyKind: in.ProxyKind, ProxyDetail: in.ProxyDetail}
+	c := &api.EntryPageContent{RehireEmploymentNo: in.RehireEmploymentNo, Terms: in.Terms, Name: in.Name, Login: in.Login, Mode: in.Mode, ProxyKind: in.ProxyKind, ProxyDetail: in.ProxyDetail}
 	return draft.pageFields(c, true)
 }

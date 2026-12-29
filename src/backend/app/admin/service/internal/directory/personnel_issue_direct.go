@@ -57,7 +57,7 @@ func (e *entrySession) directBuild(in *api.PersonnelIssueRequest) (*directBuild,
 	if err := e.issuePageFields(in); err != nil {
 		return nil, err
 	}
-	g, err := e.issueRegistrationEntry(in, 0)
+	g, err := e.directRegistration(in)
 	if err != nil {
 		return nil, fmt.Errorf("registration: %w", err)
 	}
@@ -120,8 +120,12 @@ func (e *entrySession) issueFromDirect(in *api.PersonnelIssueRequest, g data.Ent
 		return data.EntryIssue{}, err
 	}
 	g.Tenant, g.Book, g.Issuer, g.At = e.Actor.TenantID, e.Actor.BookID, e.owner.MemberID, e.Now
+	// 已核原工作时沿用同一核对取得的账号，不再用普通登记猜测归属。
 	g.AfterVerified = data.AssociateEntry(g.Tenant)
-	if err = e.attachOwner(&g); err != nil {
+	if in.RehireEmploymentNo == "" {
+		err = e.attachOwner(&g)
+	}
+	if err != nil {
 		return data.EntryIssue{}, err
 	}
 	w, err := e.issueWritable(store)

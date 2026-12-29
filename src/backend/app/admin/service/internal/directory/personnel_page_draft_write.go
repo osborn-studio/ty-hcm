@@ -147,6 +147,9 @@ func (m *pageDraft) overwritePage(q *api.EntryPageDraftRequest, ref pageRef, req
 	if err != nil {
 		return nil, err
 	}
+	if prior.RehireEmploymentNo != q.Content.RehireEmploymentNo {
+		return nil, roles.ErrConflict
+	}
 	if err = m.pageFields(prior, true); err != nil {
 		return nil, err
 	}
@@ -202,7 +205,7 @@ func (m *pageDraft) sealPage(content *api.EntryPageContent, req flow.Request) (*
 
 // bindPage 生效日尚未填写时不留上次输入，首版保持版本一。
 func (m *pageDraft) bindPage(content *api.EntryPageContent, ref data.SecretRef, cmd *ent.HcmCommand) error {
-	form, err := json.Marshal(pageRef{Key: m.key, Content: ref.ID})
+	form, err := json.Marshal(pageRef{Key: m.key, Content: ref.ID, Rehire: content.RehireEmploymentNo})
 	if err != nil {
 		return err
 	}
