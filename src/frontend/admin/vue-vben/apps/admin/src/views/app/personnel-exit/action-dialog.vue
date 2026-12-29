@@ -26,7 +26,7 @@ import {
 } from './actions';
 import Assignments from './assignments.vue';
 import { t } from './presentation';
-import { approvalFlow, voidOnce } from './workflow';
+import { approvalFlow, queryOnly, voidOnce } from './workflow';
 
 const props = defineProps<{ action: string; employee?: Employee; row: Row }>(); // 获权原单
 const emit = defineEmits<{ close: []; done: []; refresh: [] }>(); // 写入后回读
@@ -151,9 +151,11 @@ async function validate() {
 function failed(e: unknown) {
   const code = personnelFailure(e);
   conflict.value = code === 409;
-  checking.value =
-    (action === 'DELETE' || review.sent()) &&
-    (code === 'network' || code === 503);
+  checking.value = queryOnly(
+    code,
+    action === 'DELETE' || review.sent(),
+    checking.value,
+  );
   error.value = conflict.value ? t('conflict') : personnelMessage(e);
   if (conflict.value) emit('refresh');
 }

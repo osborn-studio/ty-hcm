@@ -2,7 +2,7 @@ import type { draftBody } from './issue';
 import type { Row } from './list';
 
 // 图46、47只在当前办理保留草稿与回查闭包。
-import type { PersonnelGroups, PersonnelResult } from '#/api';
+import type { personnelFailure, PersonnelGroups, PersonnelResult } from '#/api';
 
 import { personnelCommand } from '#/api';
 
@@ -20,6 +20,17 @@ interface Methods {
   save: Exit['SavePersonnelPageRevision']; // 修改当前修订
   preview: Approval['PreviewPersonnelApproval']; // 送审预览
   submit: Approval['ChangePersonnelApproval']; // 确认写入
+}
+
+// 只有实际写入超时才进入核对。查询限流时保留原请求，不重新开放写入。
+export function queryOnly(
+  code: ReturnType<typeof personnelFailure>,
+  sent: boolean,
+  checking: boolean,
+) {
+  return (
+    sent && (code === 'network' || code === 503 || (checking && code === 429))
+  );
 }
 
 // 版本或预览已失效，停止写入。

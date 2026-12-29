@@ -34,7 +34,7 @@ import { employeeLabel, latestEmployee, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
 import { dateProblem, draftBody, issueProblem, reasons } from './issue';
 import { t } from './presentation';
-import { draftWorkflow } from './workflow';
+import { draftWorkflow, queryOnly } from './workflow';
 
 const props = defineProps<{
   initial?: string; // 花名册行键
@@ -216,7 +216,7 @@ async function run(submit: boolean) {
 // 版本失效时先看最新内容，超时只提供原号核对。
 function failed(e: unknown) {
   const code = personnelFailure(e);
-  checking.value = workflow.sent() && (code === 'network' || code === 503);
+  checking.value = queryOnly(code, workflow.sent(), checking.value);
   conflict.value = code === 409;
   error.value = conflict.value ? t('conflict') : personnelMessage(e);
 }

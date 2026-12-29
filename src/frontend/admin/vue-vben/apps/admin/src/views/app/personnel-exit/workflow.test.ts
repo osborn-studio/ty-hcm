@@ -1,7 +1,7 @@
 // 图46保存草稿与图47确认送审。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { approvalFlow, draftWorkflow, voidOnce } from './workflow';
+import { approvalFlow, draftWorkflow, queryOnly, voidOnce } from './workflow';
 
 // 使用实际的请求号和回查状态机，只固定生成的标识。
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -195,4 +195,13 @@ it('作废超时只查询作废受理凭据', async () => {
   expect(write).toHaveBeenCalledTimes(1);
   expect(write.mock.calls[0]?.[0].requestId).toBe(lookup.requestId);
   expect(api.read).toHaveBeenCalledWith({ ...lookup, resultAction: 'VOID' });
+});
+
+// 查询限流不能等同于原写入被拒，否则会用新输入覆盖仍在核对的草稿。
+it('原办理结果未明时回查被限流仍只允许查询，首次未受理可以重新提交', () => {
+  expect(queryOnly(429, true, true)).toBe(true);
+  expect(queryOnly(429, true, false)).toBe(false);
+  expect(queryOnly(503, true, false)).toBe(true);
+  expect(queryOnly('network', false, false)).toBe(false);
+  expect(queryOnly(409, true, true)).toBe(false);
 });

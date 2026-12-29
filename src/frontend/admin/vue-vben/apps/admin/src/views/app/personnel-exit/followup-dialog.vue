@@ -19,6 +19,7 @@ import EntryFields from '../personnel-entry/entry-fields.vue';
 import { sendOnce } from '../personnel-entry/session';
 import { followupActions, results, sendFollowup, terminal } from './followup';
 import { t } from './presentation';
+import { queryOnly } from './workflow';
 
 const props = defineProps<{ name?: string; task: Task }>(); // 当前获权事项
 const emit = defineEmits<{ close: []; done: [] }>(); // 写入后重新取原单
@@ -115,7 +116,7 @@ const schema = computed(() => {
 // 未知结果只能查原命令，版本已变先回读原项。
 function failure(reason: unknown) {
   const code = personnelFailure(reason);
-  checking.value = code === 'network' || code === 503;
+  checking.value = queryOnly(code, true, checking.value);
   failed.value = code === 409;
   error.value = code === 400 ? t('itemMissing') : personnelMessage(reason);
 }
