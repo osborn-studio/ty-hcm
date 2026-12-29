@@ -20,6 +20,13 @@ const pair = ref<Pair>({ from: {}, to: {} }); // 现场核对
 const error = ref('');
 const loaded = ref(false);
 const identity = ref<{ fromIdentity?: string; toIdentity?: string }>({});
+// 拆回按原档分别恢复归属，不选合并保留方向。
+const split = computed(
+  () =>
+    props.detail.kind === 'SPLIT' ||
+    props.detail.pair?.kind === 'SPLIT' ||
+    props.row.documentKind === 'SPLIT',
+);
 const sides = computed(() => [
   {
     key: 'from' as const,
@@ -86,14 +93,28 @@ watch(
     :message="error"
     @retry="load"
   >
-    <Fields title="impact" :values="{ selected: detail.selected }" />
+    <section v-if="split" class="space-y-2">
+      <h3 class="font-semibold">{{ t('splitTitle') }}</h3>
+      <p>{{ t('splitResult') }}</p>
+    </section>
+    <Fields v-else title="impact" :values="{ selected: detail.selected }" />
     <section class="grid grid-cols-2 gap-4">
       <article
         v-for="side in sides"
         :key="side.key"
         class="border-border space-y-3 rounded-md border p-3"
       >
-        <h3 class="font-semibold">{{ t(side.key) }}</h3>
+        <h3 class="font-semibold">
+          {{
+            t(
+              split
+                ? side.key === 'from'
+                  ? 'splitSource'
+                  : 'splitTarget'
+                : side.key,
+            )
+          }}
+        </h3>
         <Fields
           :values="{
             employeeName: side.archive?.name,
@@ -127,7 +148,10 @@ watch(
             {{ t(field) }}
           </a-checkbox>
         </div>
-        <a-checkbox v-if="side.number" v-model:checked="pair[side.key].correct">
+        <a-checkbox
+          v-if="side.number && !split"
+          v-model:checked="pair[side.key].correct"
+        >
           {{ t('correct') }}
         </a-checkbox>
         <a-checkbox v-model:checked="pair[side.key].verified">

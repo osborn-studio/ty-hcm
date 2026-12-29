@@ -215,7 +215,7 @@ func issueGuardCases() []issueGuardCase {
 		{func(q object) { q["requestId"] = "x " }, 400},
 		{func(q object) { q["requestId"] = strings.Repeat("1", 129) }, 400},
 		{func(q object) { q["mode"] = "UNKNOWN" }, 400},
-		{func(q object) { q["terms"].(object)["company"] = "co2" }, 409},
+		{func(q object) { q["terms"].(object)["company"] = "co2" }, 403},
 		{func(q object) { delete(q["terms"].(object), "supervisor") }, 409},
 	}
 }
@@ -227,8 +227,16 @@ func assertIssueGuards(t *testing.T, x *formal0037, key string, dockets int) {
 	for _, tc := range issueGuardCases() {
 		q := issueBody34(x, key)
 		tc.edit(q)
-		x.reader.call(t, issuePath, q, tc.want)
+		got := x.reader.call(t, issuePath, q, tc.want)
+		if tc.want == 403 {
+			require.Equal(t, "PER_FORBIDDEN", got["reason"])
+		}
 	}
+	// 有权公司的安排引用另一公司的登记，核权后仍因登记归属冲突而拒绝。
+	other := *x
+	other.person = (formalApplicant0037{Company: "co2"}).applicant0037(2)
+	wrong := issueBody34(&other, seedRegistration23(t, &other))
+	require.Equal(t, "PER_CONFLICT", x.reader.call(t, issuePath, wrong, 409)["reason"])
 	// 越权账号不能借用他人入口发单。
 	x.checker.call(t, issuePath, issueBody34(x, key), 403)
 	// 任一拒绝后都不得留下原单或命令。

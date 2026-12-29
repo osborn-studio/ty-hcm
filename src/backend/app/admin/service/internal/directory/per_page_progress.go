@@ -86,6 +86,9 @@ func docketPageStage(stage string) string {
 func (p *pageTicket) pageDates() {
 	if p.doc.EffectiveOn != nil {
 		p.row.EffectiveOn = p.doc.EffectiveOn.Format(time.DateOnly)
+	} else if p.doc.Kind == "ENTRY" {
+		// 尚未登记生效日的入职单沿用当前获权修订的计划日期，与跨账套冲突提示一致。
+		p.row.EffectiveOn = p.item.EffectiveOn
 	}
 	if term := p.t.body.Term; term != nil {
 		p.row.EffectiveOn = term.Day
@@ -315,7 +318,7 @@ func (p *pageTicket) exitActions() {
 		return
 	}
 	t, r := p.t, p.row
-	if r.Tab == "已离职" && t.authorizedExit(workActor(t.me), "RESTORE_EXIT") {
+	if r.Tab == "已离职" && p.currentExit() && t.authorizedExit(workActor(t.me), "RESTORE_EXIT") {
 		r.Actions = append(r.Actions, "RESTORE_EXIT")
 	}
 	if r.Tab != "待离职" {

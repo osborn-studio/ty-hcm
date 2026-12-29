@@ -153,7 +153,9 @@
 
 ## 逐日交接与人工核对
 
-**离职查询与交接**。`ListPersonnelExits` 的 `scopes` 按本次有权查看的公司、门店去重，可用于离职筛选。行内 `businessDay` 是公司业务日，`effectiveOn` 为当前批准的最后工作日。`linked` 中的 `RESCHEDULE_EXIT`、`CANCEL_EXIT`、`RESTORE_EXIT`、`EXIT_REPLACE` 等分别给出关联单目标、审批及执行进度。`active` 为在办标志，`WITHDRAW` 用关联单版本撤回。`blockedReason` 为受阻码，`handledBy` 为实际确认人。离职后按交接资料权显示预计清除日 `purgeOn` 或暂缓原因 `purgeHold`，缺少结论显示“还没核对”。
+**离职查询与交接**。`ListPersonnelExits` 的 `scopes` 按本次有权查看的公司、门店去重，可用于离职筛选。行内 `businessDay` 是公司业务日，`effectiveOn` 为当前批准的最后工作日。`linked` 中的 `RESCHEDULE_EXIT`、`CANCEL_EXIT`、`RESTORE_EXIT`、`EXIT_REPLACE` 等分别给出关联单目标、审批及执行进度。`active` 为在办标志，`WITHDRAW` 用关联单版本撤回。`blockedReason` 为受阻码，`handledBy` 为实际确认人。仅最新有效的已确认离职按交接资料权显示预计清除日 `purgeOn` 或暂缓原因 `purgeHold`，缺少结论显示“还没核对”。
+
+离职撤销生效后，原行的 `tab` 和 `progress` 均为“已取消”，`situation` 为“离职已撤销，已恢复在职”。延后至今天或以后生效时，原行同样归入“已取消”，`situation` 为“离职日期已延后到YYYY-MM-DD，请到新的待离职单办理”。两种原行仅保留 `VIEW` 和获权的 `FOLLOWUP`，不含 `purgeOn`、`purgeHold`，不能再用旧单号申请更正。新的待离职单独立办理。只补历史仍属“已离职”，最后工作日、日期筛选、更正依据和清除期限均按最新有效结果。更正待批、被退回、撤回或未生效时，沿用原结果及期限。
 
 当日员工详情有 `exit` 权才提供 `exitOptions`，`latestChange` 为最近变动日，`lockedThrough` 为有限锁期的最后一日，`permanentlyLocked` 表示有无止日的锁期。`owners[].owner` 供离职发起自填交接选人。待提交草稿由 `ReadPersonnelPageCompare` 按原经办和修订核权回填。写入结果未知时按原请求号、原版本和原内容回查，不更改请求正文。
 
@@ -596,7 +598,21 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 工作台沿用 POST `/admin/v1/enterprise-personnel/approvals/desk`，`tab` 取 pending、mine、handled 或 blocked。可用完整姓名或工号 `keyword`、中文事项 `matter`、门店编号 `storeId`、提交日期 `from` 与 `to` 过滤。已办理按处理日期查询。提交、处理和受阻时间使用 RFC3339，卡住时长按 `blockedSince` 计算。新字段只随当前授权和业务阶段返回。翻页沿用名单版本及上述错误提示。
 
-`stores` 以当前页签可见门店编号映射中文名。按 `kind` 区分 ENTRY、ENTRY_DATE、MOVE、EXIT、IDENTITY 和 RESOLUTION。合并用 `caseId`、`revisionId` 读取双档清单。`revision` 是序号，传对照接口时转文本 `revisionNo`，`version` 传 `expectedVersion`。独立任务 NAME 以 `resultRef` 定位核对号，OLD_STAFF 以 `revisionId` 定位原工号任务。名单核对用 `openingObjects` 中的获权对象号调用 `ListOpening`，再用原对象和 `batchKey` 读取人组。无入口时不查询。
+`stores` 以当前页签可见门店编号映射中文名。按 `kind` 区分 ENTRY、ENTRY_DATE、MOVE、EXIT、IDENTITY 和 RESOLUTION。合并和撤销误合并均用 `caseId`、`revisionId` 读取双档清单。`revision` 是序号，传对照接口时转文本 `revisionNo`，`version` 传 `expectedVersion`。独立任务 NAME 以 `resultRef` 定位核对号，OLD_STAFF 以 `revisionId` 定位原工号任务。名单核对用 `openingObjects` 中的获权对象号调用 `ListOpening`，再用原对象和 `batchKey` 读取人组。无入口时不查询。
+
+待办、我发起的和已办按 `kind` 选办理页，用 `documentKind` 区分同页内的方向，`matter` 筛选使用原中文 `title`。合拆审批详情的 `comparison.kind` 与 `comparison.pair.kind` 均为本次方向。受阻处置的 `documentKind` 仍按受阻分类区分更正与恢复。
+
+| 单据类型 kind | 办理方向 documentKind | 标题 title | 英文显示 |
+| --- | --- | --- | --- |
+| RESOLUTION | MERGE | 合并档案 | Merge records |
+| RESOLUTION | SPLIT | 撤销误合并 | Undo mistaken merge |
+| RESCHEDULE_EXIT | RESCHEDULE_EXIT | 改离职日期 | Change departure date |
+| CANCEL_EXIT | CANCEL_EXIT | 取消离职 | Cancel departure |
+| RESTORE_EXIT | RESTORE_EXIT | 离职日期延后 | Postpone departure |
+| RESTORE_EXIT | REVOKE_EXIT | 撤销离职 | Reverse departure |
+| MOVE | END_SUPPORT | 支援提前结束 | End temporary assignment early |
+
+异动取消采用原异动双人确认，未单独创建审批单。按异动行的 `REQUEST_CANCEL`、`CONFIRM_CANCEL` 办理，复核人通过 `comparison.cancelReason` 查看依据。
 
 银行卡核对 `kind=CARD`、`actions=[CHECK_CARD]`，仅用 `personId` 调 `ListCardReviews`，核对 `resultRef` 与 `reviewId` 及 `generation` 后调 `ReadCardPhoto`。同次授权返回新卡 `bank/number` 和仍可使用的原卡 `oldBank/oldNumber`，恢复后无原卡则省略。展示后仍调 `DisplayCardPhoto`。已办回查才向列表附加核对号和代次。
 

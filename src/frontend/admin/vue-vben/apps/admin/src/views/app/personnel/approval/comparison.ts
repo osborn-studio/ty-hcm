@@ -3,7 +3,7 @@ import type { Ticket } from './desk';
 // 审批页对照仅从已授权列取值。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
-import { amount } from './registry';
+import { amount, specificMatter } from './registry';
 
 export type CompareReply = PersonnelResult<
   PersonnelGroups['approval']['ReadPersonnelPageCompare']
@@ -25,7 +25,7 @@ export function applicationReason(
   translate: (value: string) => string,
 ) {
   const exit = row.kind ? row.kind === 'EXIT' : row.title === '员工离职';
-  return exit && reason ? translate(reason) : reason;
+  return exit && !specificMatter(row) && reason ? translate(reason) : reason;
 }
 
 // 当前审批动作必须同时来自这次回读和原行。
