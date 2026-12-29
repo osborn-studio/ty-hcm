@@ -1,0 +1,95 @@
+// 图 38、39 开单后按原修订核对，以服务端预览凭据提交。
+import { expect, it, vi } from 'vitest';
+import { proof } from '../pair';
+import { inspect, review, selection, workPeriod } from '../review';
+
+// 草稿批次的编号始终是文本。
+const receipt = {
+  caseId: '007',
+  revisionId: '0008',
+  version: '90071992547409933',
+  revisionNo: '01',
+  generation: 2,
+};
+const pair = {
+  kind: 'MERGE',
+  basis: 'frozen',
+  fromUse: 'SEALED',
+  toUse: 'NEVER',
+};
+const side = { ...proof(), verified: true, history: true, register: true };
+const context = { receipt, pair, identity: {} };
+const choice = {
+  selected: 'RECORD_ONLY',
+  from: side,
+  to: side,
+  documentKind: 'PASSPORT',
+  temporaryNumber: '000001',
+};
+
+// 无可用原件时不尝试解封，封闭的历史原号不出现在选择项。
+it('按本次修订复核，有可用原号才读展示回执', async () => {
+  const inspectPair = vi
+    .fn()
+    .mockResolvedValueOnce(pair)
+    .mockResolvedValueOnce({ ...pair, fromUse: 'AVAILABLE' });
+  const view = vi
+    .fn()
+    .mockResolvedValue({ fromIdentity: '0002', fromReceipt: 'seen' });
+  const api = {
+    InspectPersonnelRecordPair: inspectPair,
+    ReadPersonnelRecordIdentity: view,
+  };
+  const empty = await inspect(api, receipt);
+  expect(view).not.toHaveBeenCalled();
+  expect(selection(empty)).toEqual(['RECORD_ONLY']);
+  const current = await inspect(api, receipt);
+  expect(view).toHaveBeenCalledWith({ caseId: '007', revisionId: '0008' });
+  expect(selection(current)).toEqual(['FROM', 'RECORD_ONLY']);
+});
+
+// 有效期右边界不含当天，按企业日期做日历减法。
+it('在职时间显示最后工作日，正确跨闰日', () => {
+  expect(
+    workPeriod({ validFrom: '2024-01-01', validUntil: '2024-03-01' }, '至今'),
+  ).toBe('2024-01-01 – 2024-02-29');
+  expect(workPeriod({ validFrom: '2024-01-01' }, '至今')).toBe(
+    '2024-01-01 至今',
+  );
+});
+
+// 无证明不写，提交必须沿用同一版，不能把输入、原号或审批回执带进无关字段。
+it('无请求号先预览，拿到证明后才由经办送审', async () => {
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({ proof: 'fresh' })
+    .mockResolvedValueOnce({ state: 'PENDING' });
+  const input = { ...choice };
+  await expect(review(call, context, input, 'original')).resolves.toMatchObject(
+    { state: 'PENDING' },
+  );
+  expect(call.mock.calls[0]![0].action.requestId).toBeUndefined();
+  expect(call.mock.calls[1]![0].action).toMatchObject({
+    action: 'SUBMIT',
+    caseId: '007',
+    revisionNo: '01',
+    expectedVersion: receipt.version,
+    generation: 2,
+    proof: 'fresh',
+    requestId: 'original',
+  });
+  expect(call.mock.calls[1]![0].basis).toBe(pair.basis);
+  expect(input.temporaryNumber).toBe('');
+  expect(JSON.stringify(call.mock.calls)).not.toContain('000001');
+});
+
+// 预览不成时不能提交。
+it('没有审批凭据就停止并清空临时证件', async () => {
+  const call = vi.fn().mockResolvedValueOnce({});
+  const input = { ...choice };
+  await expect(review(call, context, input, 'once')).rejects.toMatchObject({
+    code: 409,
+  });
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(input.temporaryNumber).toBe('');
+});
