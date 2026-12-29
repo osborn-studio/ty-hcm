@@ -232,8 +232,8 @@ func browserActivate(t *testing.T, x *formal0037, login string) {
 // browserStages 按正式页面接口发单、申报、核验和送审，保留每个阶段的独立样本。
 func browserStages(t *testing.T, x *formal0037) {
 	for n, name := range []string{"合成填报员", "合成核验员", "合成审批员", "合成报到员"} {
-		// 收权组不预置在办单，名册组仅需一份本人待填单。
-		if mode := os.Getenv("PER_CHECKS"); mode == "access" || (mode == "1" && n > 0) {
+		// 收权组先取消唯一待填单，再检查改权限。名册组用原单补交。
+		if mode := os.Getenv("PER_CHECKS"); n > 0 && (mode == "access" || mode == "1") {
 			return
 		}
 		e := browserIssue(t, x, name, n+10)

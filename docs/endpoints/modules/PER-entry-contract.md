@@ -95,7 +95,9 @@
 
 核验页用 `VERIFY`，撤回前可用 `DETAIL`。手工和批量发单均在 `records` 显示一次“发起入职”，批量按该行建单时刻和原经办人展示。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
-审批撤回（含审批卡住后撤回）或审批退回后，用原 `caseId` 重读当前稿。核验依据未变且仍有效的项目保留 `PASSED`、原核验人 `reviewer` 和核验时间 `decidedAt`。本人稿仍可点名补交。资料或用工安排变更后，仅关联项重新核验。重新送审以当前稿 `actions` 为准，后台重新核实同名、原件、核验资格和各项依据，审批人须另行核看本稿原件。
+审批撤回（含审批卡住后撤回）或审批退回后，用原 `caseId` 重读当前稿。核验依据未变且仍有效的项目保留 `PASSED`、原核验人 `reviewer` 和核验时间 `decidedAt`。资料或用工安排变更后，仅关联项重新核验。重新送审以当前稿 `actions` 为准，后台重新核实同名、原件、核验资格和各项依据，审批人须另行核看本稿原件。
+
+仅本人填写的单据以 `purpose=VERIFY` 读取时，当前经办有权退回且本人可修改的待核项或沿用的已通过项才返回 `items[].canReturn=true`。本稿刚核过的项、只读项、代录单及其他用途均省略该字段。前端仅按此标记开放逐项退补，代录仍由 HR 自改。提交时按当前版本重新检查退补资格、逐项说明和所需的原件展示凭据。本人只能补交点名资料，补交后仅关联项待核。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。`APPROVER` 只在审批原件齐备且按当前审批池找不到合格人时返回。逐项核验未完成不提供 `SUBMIT`，与审批人资格单独判定。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
@@ -582,7 +584,7 @@ TestPERPage0002Login、Posts、Arrange、Frozen、DraftSave、DraftFields、Draf
 
 ### 三类单据列表
 
-POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。待填写新人尚未保存姓名时，手工发单和批量发单均按专用账号的发单姓名返回 `employeeName` 并支持完整匹配。无姓名查看权时不返回该字段，也不按姓名匹配。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
+POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。未建档且尚未填写姓名的新人，手工和批量发单在待填写、没办成、已取消时均按本单专用账号的发单姓名返回 `employeeName` 并支持完整匹配。取消后专号到期回收仍保留姓名，改绑作废的旧入口不提供姓名。证件、银行卡、照片等资料仍按 6.2 到期清除，未正式入职不生成工号。无姓名查看权时不返回该字段，也不按姓名匹配。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
 
 `tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 `PER_CONFLICT`“名单已更新，请回到第一页”时清空旧快照重查。400 `PER_INVALID` 请检查筛选和页码，401 `SESSION_INVALID` 请重新登录，403 `PER_FORBIDDEN` 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
 
@@ -797,7 +799,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
 | <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32`、`identityNumber`、`identityKind`、`zone` |
-| <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint`、`reviewer`、`previousReason` |
+| <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint`、`reviewer`、`previousReason`、`canReturn boolean` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |
 | <a id="msg-entryverifytarget"></a>`EntryVerifyTarget` | `caseId`、`revisionId`、`version`、`fillEpoch` |

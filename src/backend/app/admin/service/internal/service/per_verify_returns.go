@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"google.golang.org/protobuf/proto"
 	"strings"
 )
 
@@ -150,4 +151,43 @@ func sealReturns(state directory.VerifyState, checks []itemApply, review *data.E
 		keys = append(keys, d.Key)
 	}
 	return keys, nil
+}
+
+// markReturnable 仅核验用途调用，逐项复核当前经办的原件与字段权限。
+func markReturnable(x *directory.VerifyWork, state directory.VerifyState, out *api.EntryVerificationView) {
+	if state.Mode != "SELF" {
+		return
+	}
+	for _, item := range out.Items {
+		run := itemApply{work: x, in: itemInput{item: item.Item, generation: item.Generation}}
+		rights, err := run.rights()
+		if err != nil {
+			continue
+		}
+		// 不可退的项目省略标记，避免客户端按字段存在性误开入口。
+		if _, err = run.itemRule(state, itemReviewActor(rights)); err == nil {
+			item.CanReturn = proto.Bool(true)
+		}
+	}
+}
+
+// itemRule 读取与提交共用本人退补条件，代录的经办自改和核验通过仍走原规则。
+func (run itemApply) itemRule(state directory.VerifyState, actor ReviewActor) (EntryVerification, error) {
+	rule := entryRuleFromState(state, actor)
+	if run.in.pass || state.Mode == "PROXY" {
+		return rule, nil
+	}
+	p := run.itemCheck(actor)
+	if !run.currentHandler() || !rule.mayCheck(actor, p) || !state.ReturnFields[p.Field] {
+		return rule, roles.ErrForbidden
+	}
+	// 只能退待核项或本代沿用项，不能覆盖本稿已有决定。
+	if p.Generation != rule.generation(p.Field) {
+		return rule, roles.ErrConflict
+	}
+	if _, exists := rule.Results[p.Field]; exists && !conclusionOf(state, p.Field).Carried {
+		return rule, roles.ErrConflict
+	}
+	delete(rule.Results, p.Field)
+	return rule, nil
 }

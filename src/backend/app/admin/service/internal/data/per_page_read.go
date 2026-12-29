@@ -14,6 +14,7 @@ import (
 // PageRead 仅由列表内已核权的行构造。
 type PageRead struct {
 	Doc      *ent.HcmPerDocket // 真实单据和受控引用
+	Stage    string            // 已结合执行结论的列表阶段
 	Name     bool              // 允许读取姓名
 	Offer    bool              // 允许读取用工类型或岗位
 	Employee string            // 仅供本次完整匹配

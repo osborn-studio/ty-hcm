@@ -53,14 +53,19 @@ func revisePhone37(t *testing.T, v *intake0035, self *fixture) {
 	q := object{"caseId": fmt.Sprint(v.d.CaseID), "purpose": "VERIFY"}
 	v.checker.call(t, verifyPath+"read", q, 403)
 	page := v.reader.call(t, verifyPath+"read", q, 200)
-	req := itemRequest36(page["target"].(object), "phone", v.reviewGeneration36(t, "phone"))
+	phone := readingItem36(t, page, "phone")
+	require.Equal(t, true, phone["canReturn"])
+	// 同一张单未指定核验用途时仅能回读结果。
+	status := v.reader.call(t, verifyPath+"read", object{"caseId": q["caseId"]}, 200)
+	require.NotContains(t, readingItem36(t, status, "phone"), "canReturn")
+	req := itemRequest36(page["target"].(object), "phone", int32(phone["generation"].(float64)))
 	delete(req, "pass")
 	delete(req, "verified")
 	req["explanation"] = "请重新核对联系电话"
 	v.reader.call(t, verifyPath+"item/verify", req, 200)
 	// 退补时原件不再供核验，等本人重签后再重查。
 	v.reader.call(t, verifyPath+"read", q, 403)
-	v.refresh0037(t)
+	require.Equal(t, []any{"phone"}, v.selfRead0037(t, self)["allowed"])
 	v.selfSave0037(t, self, map[string]string{"phone": "+8613912345678"})
 	v.selfDeclare0037(t, self, v.selfRead0037(t, self))
 }
@@ -69,6 +74,7 @@ func revisePhone37(t *testing.T, v *intake0035, self *fixture) {
 func reviseIssued37(t *testing.T, x *formal0037, v *intake0035, action string) object {
 	t.Helper()
 	before := v.reviewedPage37(t)
+	require.NotContains(t, readingItem36(t, before, "phone"), "canReturn")
 	old := nameSetEvidence0037(x, v.d)
 	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
 	q, who := approvalAction(sent, action), v.reader
@@ -95,11 +101,18 @@ func recheckPhone37(t *testing.T, v *intake0035, before, next object) {
 	page := v.reviewedPage37(t)
 	sameReviews37(t, before, page, "phone")
 	phone := readingItem36(t, page, "phone")
+	// 代录稿仅能由经办自行修改，本人稿待核项仍可退补。
+	if v.d.FillMode == "SELF" {
+		require.Equal(t, true, phone["canReturn"])
+	} else {
+		require.NotContains(t, phone, "canReturn")
+	}
 	req := itemRequest36(page["target"].(object), "phone", int32(phone["generation"].(float64)))
 	req["explanation"] = "已与本人重新核实联系电话"
 	v.reader.call(t, verifyPath+"item/verify", req, 200)
 	v.refresh0037(t)
 	require.Equal(t, "VERIFY", v.d.Stage)
+	require.NotContains(t, readingItem36(t, v.reviewedPage37(t), "phone"), "canReturn")
 }
 
 // approveRevised37 新审批必须独立查看当前修订的原件。

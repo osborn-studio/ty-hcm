@@ -86,11 +86,12 @@ func (s *Platform) retryLocal(ctx context.Context, j per.PhotoRequest, out *api.
 	return out, nil
 }
 
-// reviewControls 仅在本机功能可用且本项可重试时提供入口。
+// reviewControls 逐项退补独立于本机识别功能，只有识别重试受开关限制。
 func (s *Platform) reviewControls(w directory.Workflow, x *directory.VerifyWork, page directory.EntryReviewPage, out *api.EntryVerificationView) error {
 	if err := x.ReviewControls(w, page, out); err != nil {
 		return err
 	}
+	markReturnable(x, page.State, out)
 	if !s.RecognitionConfig().Enabled || out.Stage != "VERIFY" {
 		return nil
 	}

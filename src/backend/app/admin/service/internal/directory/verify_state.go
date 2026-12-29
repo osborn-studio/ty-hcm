@@ -65,6 +65,7 @@ type VerifyState struct {
 	Version          int64              // 资料版本
 	Start            string             // 入职日
 	Owner            VerifyOwner        // 本次办理身份
+	ReturnFields     map[string]bool    // 当版可由本人补交的核验项
 	Generations      map[string]int32   // 逐项有效代次
 	Results          []VerifyConclusion // 逐项已落库结论
 	Person           VerifyPerson       // 本人意见与当面证据
@@ -164,7 +165,9 @@ func conclusion(row *ent.HcmPerReview) VerifyConclusion {
 
 // fillEditions 未出结论的项从资料代次取当前代，缺来源按第一代。
 func (x *VerifyWork) fillEditions(s *VerifyState, form data.EntryForm) {
+	s.ReturnFields = map[string]bool{}
 	for _, key := range per.EntryReviewItems(s.Registration, s.Materials) {
+		s.ReturnFields[key] = form.CanReturnItem(key)
 		if _, ok := s.Generations[key]; !ok {
 			s.Generations[key] = entryGeneration(form, key)
 		}
