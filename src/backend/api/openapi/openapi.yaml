@@ -9605,10 +9605,38 @@ components:
         PersonnelExportQuery:
             type: object
             properties:
+                history:
+                    type: boolean
+                    description: 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
                 requestId:
                     type: string
                     description: 创建导出时使用的受理幂等号。
             description: 按原受理幂等号回查导出批次。
+        PersonnelExportRecord:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                batchId:
+                    type: string
+                state:
+                    type: string
+                createdAt:
+                    type: string
+                generatedAt:
+                    type: string
+                expiresAt:
+                    type: string
+                rows:
+                    type: integer
+                    format: uint32
+                version:
+                    type: string
+                digest:
+                    type: string
+                issue:
+                    type: string
+            description: 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
         PersonnelExportReply:
             type: object
             properties:
@@ -9643,6 +9671,14 @@ components:
                     type: integer
                     description: 导出数据行数。
                     format: uint32
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelExportRecord'
+                    description: history 模式按受理时间倒序。
+                timeZone:
+                    type: string
+                    description: 账套时区，记录时间均为 UTC。
             description: 返回导出批次状态、签发版本及受控问题。
         PersonnelExportRequest:
             type: object

@@ -2282,6 +2282,8 @@ export type hcmservicev1_PersonnelExportReply = {
   generatedAt: string | undefined;
   // 受控问题代码，不含隐藏资料。
   issue: string | undefined;
+  // history 模式按受理时间倒序。
+  items: hcmservicev1_PersonnelExportRecord[] | undefined;
   // 导出类型：EXPORT 或 PAYROLL。
   kind: string | undefined;
   // 创建导出时使用的受理幂等号。
@@ -2290,12 +2292,30 @@ export type hcmservicev1_PersonnelExportReply = {
   rows: number | undefined;
   // 导出批次状态代码。
   state: string | undefined;
+  // 账套时区，记录时间均为 UTC。
+  timeZone: string | undefined;
   // 签发文件版本。
+  version: string | undefined;
+};
+
+// 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
+export type hcmservicev1_PersonnelExportRecord = {
+  batchId: string | undefined;
+  createdAt: string | undefined;
+  digest: string | undefined;
+  expiresAt: string | undefined;
+  generatedAt: string | undefined;
+  issue: string | undefined;
+  requestId: string | undefined;
+  rows: number | undefined;
+  state: string | undefined;
   version: string | undefined;
 };
 
 // 按原受理幂等号回查导出批次。
 export type hcmservicev1_PersonnelExportQuery = {
+  // 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
+  history: boolean | undefined;
   // 创建导出时使用的受理幂等号。
   requestId: string | undefined;
 };
