@@ -41,6 +41,7 @@ func checkHistory5(t *testing.T, x *formal0037, srv *httptest.Server, out object
 		require.Equal(t, out[k], row[k], k)
 	}
 	require.NotEmpty(t, row["createdAt"])
+	require.Equal(t, "ACTIVE", row["tab"])
 	require.Equal(t, float64(1), row["rows"])
 	require.NotEmpty(t, rosterExportDownload(t, srv, fresh.token, row))
 }

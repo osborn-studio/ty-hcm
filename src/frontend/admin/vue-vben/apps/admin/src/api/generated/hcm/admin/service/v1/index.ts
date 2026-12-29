@@ -2309,6 +2309,7 @@ export type hcmservicev1_PersonnelExportRecord = {
   requestId: string | undefined;
   rows: number | undefined;
   state: string | undefined;
+  tab: string | undefined;
   version: string | undefined;
 };
 
