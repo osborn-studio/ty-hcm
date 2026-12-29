@@ -63,6 +63,9 @@ async function resolved(page: Page, name: string, action: RegExp | string) {
     .click();
   const result = await changed;
   expect(result.status()).toBe(200);
+  const { execution, state } = await result.json();
+  if (action === '恢复查验') expect(execution).toBe('READY');
+  else expect(state).toBe('PENDING');
   await expect(page.getByText('处理卡住的单据', { exact: true })).toHaveCount(
     0,
   );
@@ -77,6 +80,7 @@ test('图29、30、32 卡住的审批重新派给合格人', async ({ page }) =>
   ).toBeVisible();
   await shot(page, '29');
   const actions = await processTicket(page, '合成审批员');
+  await expect(page.getByText('提交', { exact: true }).last()).toBeVisible();
   expect(actions).toContain('REASSIGN');
   await expect(button(page, '换审批人')).toBeEnabled();
   await page
@@ -90,30 +94,83 @@ test('图29、30、32 卡住的审批重新派给合格人', async ({ page }) =>
 });
 
 // 到岗日解除锁定，恢复查验不等于直接入册。
-test('图31、32 解除锁定后恢复查验', async ({ page }) => {
-  await blocked(page);
-  const actions = await processTicket(page, '合成报到员');
-  await expect(page.getByText('实际到岗日被锁').first()).toBeVisible();
-  await shot(page, '31');
-  expect(actions).toContain('RESTORE');
-  await expect(button(page, '恢复查验')).toBeEnabled();
-  await button(page, '恢复查验').click();
-  await expect(
-    page.getByText('恢复到岗查验，按实际日期重新送审？'),
-  ).toBeVisible();
-  await shot(page, '32-restore');
-  await resolved(page, '合成报到员', '恢复查验');
-});
-
+for (const name of ['合成报到员', '合成提前员']) {
+  test(`图31、32 解除锁定后恢复查验 ${name}`, async ({ page }) => {
+    const suffix = name === '合成报到员' ? '' : '-early';
+    await blocked(page);
+    const actions = await processTicket(page, name);
+    await expect(page.getByText('实际到岗日被锁').first()).toBeVisible();
+    await shot(page, `31${suffix}`);
+    await expect(page.getByText('同意', { exact: true }).last()).toBeVisible();
+    expect(actions).toContain('RESTORE');
+    await expect(button(page, '恢复查验')).toBeEnabled();
+    await button(page, '恢复查验').click();
+    await expect(
+      page.getByText('恢复到岗查验，按实际日期重新送审？'),
+    ).toBeVisible();
+    await shot(page, `32-restore${suffix}`);
+    await resolved(page, name, '恢复查验');
+  });
+}
 // 原经办人重新打开名册，重派和恢复查验都不能让员工提前在职。
 test('受阻处置后回查在职和待入职', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel');
   await expect(button(page, '合成上级')).toBeVisible();
-  await expect(page.getByText(/合成报到员|合成审批员/)).toHaveCount(0);
+  await expect(page.getByText(/合成报到员|合成审批员|合成提前员/)).toHaveCount(
+    0,
+  );
   await page.getByText('待入职', { exact: true }).first().click();
-  for (const name of ['合成审批员', '合成报到员']) {
+  for (const name of ['合成审批员', '合成报到员', '合成提前员']) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
   await shot(page, '29-after');
 });
+
+// 经办详情按当前阶段授权，不应把处置人的历史读权带到另一账号。
+async function original(page: Page, name: string) {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  await expect(
+    page.getByText('合成审批员', { exact: true }).first(),
+  ).toBeVisible();
+  await page.locator('input.ant-input').first().fill(name);
+  await button(page, '搜索').click();
+  await expect(button(page, '查看')).toHaveCount(1);
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  const detail = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel-verify/read'),
+  );
+  await button(page, '查看').click();
+  const response = await detail;
+  expect(response.status()).toBe(200);
+  await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  return response.json();
+}
+
+// 只有获权返回记录时才显示操作和办理人。
+async function historyFor(page: Page, stage: string, count: number) {
+  const history = page.getByText('办理记录', { exact: true });
+  if (!count) return expect(history).toHaveCount(0);
+  await expect(history).toBeVisible();
+  const label = stage === 'PENDING' ? '提交审批' : '审批通过';
+  await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
+}
+
+// 重派不跳过审批，未恢复的单据保留受阻进度，恢复后仍应重验。
+for (const [name, expected, figure] of [
+  ['合成审批员', 'PENDING', '30-detail'],
+  ['合成报到员', 'ARRIVAL', '31-detail'],
+  ['合成提前员', 'ARRIVAL', '31-early-detail'],
+] as const) {
+  test(`受阻处置后原单记录 ${name}`, async ({ page }) => {
+    const { progress, records, stage } = await original(page, name);
+    expect(stage).toBe(expected);
+    await expect(
+      page.getByText(progress, { exact: true }).last(),
+    ).toBeVisible();
+    await shot(page, figure);
+    expect(progress).toBe(expected === 'PENDING' ? '审批中' : '待到岗');
+    await historyFor(page, expected, records?.length ?? 0);
+  });
+}

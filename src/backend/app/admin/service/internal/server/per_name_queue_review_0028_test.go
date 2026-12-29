@@ -12,7 +12,8 @@ import (
 func TestPER0028QueueReviewBatch(t *testing.T) {
 	c := newSameNameCase60(t)
 	x := c.x
-	submitOpeningName60(t, x, openingNameRow60("同名待核员工", "0008", "000098"))
+	// 上级已占用 0008，两份同名名单分别使用独立的原工号 0007 和 0006。
+	submitOpeningName60(t, x, openingNameRow60("同名待核员工", "0006", "000098"))
 	checkListQueries28(t, x, c.candidate.PersonID)
 	// 未完成任务仅撤核对资格，选账资格仍有效。
 	grant := x.db.Client.HcmDirectGrant.Query().Where(hcmdirectgrant.UserID(int64(x.account.(float64))), hcmdirectgrant.ItemID("per.checkName")).OnlyX(x.ctx)
