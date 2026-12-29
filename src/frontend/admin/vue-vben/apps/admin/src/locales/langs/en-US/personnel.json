@@ -1,1 +1,12 @@
-{ "reset": "Reset", "search": "Search" }
+{
+  "reset": "Reset",
+  "search": "Search",
+  "error400": "Check your entries and try again.",
+  "error401": "Your session expired. Sign in again.",
+  "error409": "Review the latest version alongside your changes.",
+  "error413": "Choose a file no larger than 20 MiB.",
+  "denied": "You no longer have access. Check your permissions.",
+  "wait": "Try again in {seconds} seconds.",
+  "busy": "Too many attempts. Please try again later.",
+  "unknown": "The result is unknown. Check it before continuing."
+}

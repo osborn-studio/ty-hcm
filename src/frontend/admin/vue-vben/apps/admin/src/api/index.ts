@@ -51,3 +51,6 @@ export type {
   hcmservicev1_ScopeItem as HcmScopeItem,
   hcmservicev1_ScopeObject as HcmScopeObject,
 } from './generated/hcm/admin/service/v1';
+
+// 办理请求、差异、日期与错误提示。
+export * from './composables/personnel-command';
