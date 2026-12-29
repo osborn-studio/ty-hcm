@@ -1293,6 +1293,7 @@ type EntryVerifyItemView struct {
 	// 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
 	Reviewer        *string `protobuf:"bytes,9,opt,name=reviewer,proto3,oneof" json:"reviewer,omitempty"`                                    // 核验人
 	PreviousReason  *string `protobuf:"bytes,10,opt,name=previous_reason,json=previousReason,proto3,oneof" json:"previous_reason,omitempty"` // 上次退回说明
+	CanReturn       *bool   `protobuf:"varint,11,opt,name=can_return,json=canReturn,proto3,oneof" json:"can_return,omitempty"`               // 仅本人填写且当前经办可点名退补该项时返回 true
 	RecognitionHint string  `protobuf:"bytes,8,opt,name=recognition_hint,json=recognitionHint,proto3" json:"recognition_hint,omitempty"`     // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -1389,6 +1390,13 @@ func (x *EntryVerifyItemView) GetPreviousReason() string {
 		return *x.PreviousReason
 	}
 	return ""
+}
+
+func (x *EntryVerifyItemView) GetCanReturn() bool {
+	if x != nil && x.CanReturn != nil {
+		return *x.CanReturn
+	}
+	return false
 }
 
 func (x *EntryVerifyItemView) GetRecognitionHint() string {
@@ -2111,7 +2119,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x18\n" +
 	"\aedition\x18\x02 \x01(\tR\aedition\x12\x1a\n" +
 	"\bcategory\x18\x03 \x01(\tR\bcategory\x12\x1a\n" +
-	"\bsequence\x18\x04 \x01(\x05R\bsequence\"\xed\x02\n" +
+	"\bsequence\x18\x04 \x01(\x05R\bsequence\"\xa0\x03\n" +
 	"\x13EntryVerifyItemView\x12\x12\n" +
 	"\x04item\x18\x01 \x01(\tR\x04item\x12\x1e\n" +
 	"\n" +
@@ -2125,10 +2133,13 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\x06manual\x18\a \x01(\bR\x06manual\x12\x1f\n" +
 	"\breviewer\x18\t \x01(\tH\x00R\breviewer\x88\x01\x01\x12,\n" +
 	"\x0fprevious_reason\x18\n" +
-	" \x01(\tH\x01R\x0epreviousReason\x88\x01\x01\x12)\n" +
+	" \x01(\tH\x01R\x0epreviousReason\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"can_return\x18\v \x01(\bH\x02R\tcanReturn\x88\x01\x01\x12)\n" +
 	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHintB\v\n" +
 	"\t_reviewerB\x12\n" +
-	"\x10_previous_reason\"\xe6\x15\n" +
+	"\x10_previous_reasonB\r\n" +
+	"\v_can_return\"\xe6\x15\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +

@@ -13,6 +13,8 @@ func TestPERPage0005MultiReturn(t *testing.T) {
 	f := e.prepareSelf(t)
 	e.declareSelf(t, f)
 	page := e.verification(t, "PENDING")
+	require.Equal(t, true, readingItem36(t, page, "phone")["canReturn"])
+	require.Equal(t, true, readingItem36(t, page, "identity.number")["canReturn"])
 	phone := object{"item": "phone", "generation": readingItem36(t, page, "phone")["generation"], "explanation": "请确认号码"}
 	number := object{"item": "identity.number", "generation": readingItem36(t, page, "identity.number")["generation"]}
 	e.checkOriginal(t, "identity.number", number)

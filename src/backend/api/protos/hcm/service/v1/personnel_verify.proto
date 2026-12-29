@@ -169,6 +169,7 @@ message EntryVerifyItemView {
   // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
   optional string reviewer = 9; // 核验人
   optional string previous_reason = 10; // 上次退回说明
+  optional bool can_return = 11; // 仅本人填写且当前经办可点名退补该项时返回 true
   string recognition_hint = 8; // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 }
 
