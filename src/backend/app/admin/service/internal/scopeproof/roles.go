@@ -33,8 +33,13 @@ func (s *reader) verifyRoles() error {
 
 // loadRoles 排除系统管理预设，平台与企业的角色状态须同时满足。
 func (s *reader) loadRoles(ids []uint32) error {
-	rows, err := s.db.Role.Query().Where(role.TenantID(s.k.TenantID), role.IDIn(ids...), role.TypeEQ(role.TypeTenant),
-		role.StatusEQ(role.StatusOn), role.DeletedAtIsNil(), role.CodeNEQ("platform:admin"), role.CodeNEQ(""), role.NameNEQ("")).All(s.ctx)
+	q := s.db.Role.Query().Where(role.TenantID(s.k.TenantID), role.TypeEQ(role.TypeTenant),
+		role.StatusEQ(role.StatusOn), role.DeletedAtIsNil(), role.CodeNEQ("platform:admin"), role.CodeNEQ(""), role.NameNEQ(""))
+	// 团队需要全部有效业务角色，个人必须限定实际成员投影。
+	if ids != nil {
+		q.Where(role.IDIn(ids...))
+	}
+	rows, err := q.Select(role.FieldID, role.FieldName).All(s.ctx)
 	if err != nil || len(rows) == 0 {
 		return err
 	}

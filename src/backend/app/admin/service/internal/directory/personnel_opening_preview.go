@@ -4,7 +4,6 @@ package directory
 import (
 	"fmt"
 	"slices"
-	"strconv"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/perfile"
@@ -19,9 +18,9 @@ type openingSheet struct {
 	sheet           perfile.Sheet          // 原表，保留列顺序
 	people          [][]perfile.Row        // 首行顺序
 	fields          perstore.FieldVersions // 公司及门店的当前资料权限
-	storeID         int64                  // 授权门店
+	stores          map[string]int64       // 当前可提交的门店
 	report          *api.OpeningReply      // 人数和行级问题
-	names           map[string]int         // 同名不同证件人数
+	names           map[string]int         // 同名人员首次出现的原行
 }
 
 // readOpening 人组与模板均由服务端核实，不能交由客户端裁行。
@@ -37,8 +36,8 @@ func (x *openingSession) readOpening() (*openingSheet, error) {
 	}
 	// 页面与提交都按同一批次重建分组。
 	s := &openingSheet{openingSession: x, sheet: sheets[0], report: &api.OpeningReply{State: "ELIGIBLE"}, names: map[string]int{}}
-	s.storeID, err = strconv.ParseInt(x.store, 10, 64)
-	if err != nil {
+	s.stores = x.access.openingStores("enroll_submit")
+	if len(s.stores) == 0 {
 		return nil, roles.ErrForbidden
 	}
 	return s, s.index(rows)
@@ -57,7 +56,10 @@ func (s *openingSheet) index(rows []perfile.Row) error {
 			i = len(s.people)
 			byID[key] = i
 			s.people = append(s.people, nil)
-			s.names[v["姓名"]]++
+			// 只冻结组内序号，不保留可反查姓名的摘要。
+			if s.names[v["姓名"]] == 0 {
+				s.names[v["姓名"]] = r.Line
+			}
 		}
 		s.people[i] = append(s.people[i], r)
 		companies = append(companies, v["公司"])
@@ -156,9 +158,10 @@ func (s *openingSheet) checkLine(r perfile.Row, checks *openingChecks) {
 // issue 姓名独立受权，不复制错误原值。
 func (s *openingSheet) issue(r perfile.Row, problem, fix string) {
 	issue := &api.OpeningIssue{Row: uint32(r.Line), Problem: problem, Fix: fix}
-	v, ok := s.fields.Resolve(r.Values["公司"], s.storeID)
+	org := s.stores[r.Values["门店"]]
+	v, ok := s.fields.Resolve(r.Values["公司"], org)
 	// 无资料权时保留原始行号，不显示姓名。
-	if ok && r.Values["门店"] == s.store && v.Matrix.Allows("handle", "name", false) {
+	if ok && org > 0 && v.Matrix.Allows("handle", "name", false) {
 		issue.Name = proto.String(r.Values["姓名"])
 	}
 	s.report.Issues = append(s.report.Issues, issue)
@@ -202,7 +205,7 @@ func (s *openingSheet) selectPerson(rows []perfile.Row) error {
 	// 正式送核与独立回读均使用相同人组文件。
 	s.original = raw
 	s.frozen.Batch = s.report.Snapshot
-	s.frozen.Duplicate = s.names[rows[0].Values["姓名"]] > 1
+	s.frozen.NameGroup = s.names[rows[0].Values["姓名"]]
 	return s.prepareOpening(raw)
 }
 

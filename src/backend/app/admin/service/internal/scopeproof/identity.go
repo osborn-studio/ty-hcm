@@ -67,14 +67,11 @@ func subject(ctx context.Context, db *ent.Client, k Key) (*reader, error) {
 
 // principal 在同一事务中验证账号、人员及有效角色，供候选和单账套共用。
 func principal(ctx context.Context, db *ent.Client, k Key) (*reader, error) {
-	if db == nil || ctx == nil || k.TenantID == 0 || k.UserID == 0 || k.MembershipID == 0 || k.Epoch <= 0 || k.At.IsZero() {
+	if db == nil || ctx == nil || !k.validPrincipal() {
 		return nil, nil
 	}
 	s := &reader{ctx: ctx, db: db, k: k}
-	if ok, err := s.verifyMember(); err != nil || !ok {
-		return nil, err
-	}
-	if ok, err := s.verifyBinding(); err != nil || !ok {
+	if ok, err := s.verifyMember(true); err != nil || !ok {
 		return nil, err
 	}
 	// 平台关系与具体分配分别检查。
@@ -101,37 +98,48 @@ func (s *reader) accountFacts(q *sql.Selector) {
 	q.AppendSelect(t.C(tenant.FieldExpiredAt))
 }
 
-// verifyMember 复核企业和唯一有效成员，保留最早结束时间。
-func (s *reader) verifyMember() (bool, error) {
+// validPrincipal 只接受已登录会话提供的身份和代次。
+func (k Key) validPrincipal() bool {
+	return k.TenantID != 0 && k.UserID != 0 && k.MembershipID != 0 && k.Epoch > 0 && !k.At.IsZero()
+}
+
+// activeMembers 本人和团队使用同一成员有效期，仍在各自事务中重新读取。
+func (s *reader) activeMembers() *ent.MembershipQuery {
 	k := s.k
+	return s.db.Membership.Query().Where(membership.TenantID(k.TenantID), membership.StatusEQ(membership.StatusActive), membership.DeletedAtIsNil(),
+		membership.Or(membership.StartAtIsNil(), membership.StartAtLTE(k.At)),
+		membership.Or(membership.EndAtIsNil(), membership.EndAtGT(k.At)))
+}
+
+// verifyMember 团队入口只复核登录，个人还必须具有唯一绑定。
+func (s *reader) verifyMember(withBinding bool) (bool, error) {
 	var members []struct {
 		ID        uint32     // 成员编号
+		Binding   int64      // 个人实名绑定
 		EndAt     *time.Time `json:"end_at"`     // 成员失效时刻
 		ExpiredAt *time.Time `json:"expired_at"` // 企业失效时刻
 	}
-	// 不接受同一账号在企业内有多条有效成员记录。
-	err := s.db.Membership.Query().Where(membership.TenantID(k.TenantID), membership.UserID(k.UserID),
-		membership.StatusEQ(membership.StatusActive), membership.DeletedAtIsNil(),
-		membership.Or(membership.StartAtIsNil(), membership.StartAtLTE(k.At)),
-		membership.Or(membership.EndAtIsNil(), membership.EndAtGT(k.At))).Limit(2).
-		Select(membership.FieldID, membership.FieldEndAt).Modify(s.accountFacts).Scan(s.ctx, &members)
-	if err != nil || len(members) != 1 || members[0].ID != k.MembershipID {
+	q := s.activeMembers().Where(membership.UserID(s.k.UserID)).Limit(2).
+		Select(membership.FieldID, membership.FieldEndAt).Modify(s.accountFacts)
+	if withBinding {
+		q.Modify(func(q *sql.Selector) { s.bindingFacts(q) })
+	}
+	// 不接受多条有效成员或绑定。
+	if err := q.Scan(s.ctx, &members); err != nil || len(members) != 1 || members[0].ID != s.k.MembershipID {
 		return false, err
 	}
-	s.expiry = members[0].ExpiredAt
+	s.binding, s.expiry = members[0].Binding, members[0].ExpiredAt
 	s.end = earliest(time.Time{}, members[0].EndAt, s.expiry)
 	return true, nil
 }
 
-// verifyBinding 仅接受当前未结束的唯一关联。
-func (s *reader) verifyBinding() (bool, error) {
-	ids, err := s.db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(s.k.UserID)),
-		hcmpersonbinding.BoundAtLTE(s.k.At), hcmpersonbinding.EndedAtIsNil()).Limit(2).IDs(s.ctx)
-	if err != nil || len(ids) != 1 {
-		return false, err
-	}
-	s.binding = ids[0]
-	return true, nil
+// bindingFacts 使用未结束且已到生效时刻的绑定，保留歧义行。
+func (s *reader) bindingFacts(q *sql.Selector) *sql.SelectTable {
+	b := sql.Table(hcmpersonbinding.Table)
+	q.Join(b).On(b.C(hcmpersonbinding.FieldUserID), q.C(membership.FieldUserID))
+	q.Where(sql.And(sql.LTE(b.C(hcmpersonbinding.FieldBoundAt), s.k.At), sql.IsNull(b.C(hcmpersonbinding.FieldEndedAt))))
+	q.SetDistinct(false).AppendSelectAs(b.C(hcmpersonbinding.FieldID), "binding")
+	return b
 }
 
 // earliest 忽略没有设置的上限，找到实际最早截止时刻。

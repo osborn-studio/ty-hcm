@@ -97,14 +97,15 @@ func checkOpeningDetail(t *testing.T, x *formal0037, item, sent object) {
 	p := people[0].(map[string]any)
 	require.Equal(t, sent["groupId"], p["groupId"])
 	require.Equal(t, sent["snapshot"], p["snapshot"])
-	// 核对所需证件按原文返回，工资及银行卡不得出现。
+	// 核对所需证件按原文返回，银行卡按核准项展示，工资不得出现。
 	rows := p["rows"].([]any)
 	require.Len(t, rows, 2)
 	fields := rows[0].(map[string]any)["fields"].(map[string]any)
 	require.Equal(t, "0008", fields["staffNo"])
 	require.Equal(t, "000007", fields["identity.number"])
 	require.NotContains(t, fields, "salary")
-	require.NotContains(t, fields, "bank.number")
+	require.Equal(t, "合成银行", fields["bank.name"])
+	require.Equal(t, "000000000001", fields["bank.number"])
 }
 
 // TestPERPage0004OpeningDecisions 原件按证件拆组，同名分别核对，退回后可以再送。
@@ -262,4 +263,16 @@ func TestPERPage0004OpeningSingle(t *testing.T) {
 	sent := x.reader.call(t, openingPath60+"submit", q, 200)
 	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", openingCheck60(sent), 200)["state"])
 	assertGroup60(t, x)
+}
+
+// TestPERPage0004OpeningBank 非法降低经办矩阵的必要下限时整次读取拒绝。
+func TestPERPage0004OpeningBank(t *testing.T) {
+	x := startFormal0037(t)
+	openingGrant60(t, x)
+	sent := submitSupplement60(t, x, openingFile60(t, x))
+	ask := object{"objectId": "a", "batchKey": sent["snapshot"], "page": 1, "size": 1}
+	matrix := per.InitialFieldMatrix()
+	matrix["handle"]["bank.number"] = "none"
+	(matrixRecord12{4001, "INDEPENDENT", matrix}).save(t, x.approvalEnv)
+	x.checker.call(t, openingPath60+"detail", ask, 503)
 }

@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -15,22 +16,22 @@ import (
 
 // openingChecks 同一次文件检查的只读依据和剩余名额。
 type openingChecks struct {
-	template string                               // 核准主公司
-	options  map[string]perstore.OpeningOptions   // 各公司启用依据
-	posts    map[[2]string]*ent.HcmPerPostVersion // 公司和岗位的有效版本
-	free     map[string]int32                     // 本次剩余编制
-	owners   map[[2]string]string                 // 公司原工号的现有归属
-	profiles map[string]perstore.OpeningProfile   // 原号持有人的姓名和证件引用
-	version  []int64                              // 按稳定岗位顺序生成的依赖
+	template string                                       // 核准主公司
+	options  map[int64]map[string]perstore.OpeningOptions // 各公司启用依据
+	posts    map[[3]string]*ent.HcmPerPostVersion         // 公司和岗位的有效版本
+	free     map[string]int32                             // 本次剩余编制
+	owners   map[[2]string]string                         // 公司原工号的现有归属
+	profiles map[string]perstore.OpeningProfile           // 原号持有人的姓名和证件引用
+	version  []int64                                      // 按稳定岗位顺序生成的依赖
 }
 
 // openingChecks 号主及现职补缺均不按单行查库。
 func (s *openingSheet) openingChecks(t perstore.ImportTemplateRef) (*openingChecks, error) {
-	options, err := s.lookup.OpeningOptions(s.ctx, s.Tx.Client())
+	options, err := s.lookup.OpeningOptions(s.ctx, s.Tx.Client(), s.units())
 	if err != nil {
 		return nil, err
 	}
-	c := &openingChecks{template: t.Company, options: options, posts: map[[2]string]*ent.HcmPerPostVersion{}, free: map[string]int32{}, owners: map[[2]string]string{}}
+	c := &openingChecks{template: t.Company, options: options, posts: map[[3]string]*ent.HcmPerPostVersion{}, free: map[string]int32{}, owners: map[[2]string]string{}}
 	if err = s.checkOwners(c); err != nil {
 		return nil, err
 	}
@@ -58,14 +59,14 @@ func (s *openingSheet) checkOwners(c *openingChecks) error {
 // checkSeats 只在授权门店按启用日读实际岗位和余额。
 func (s *openingSheet) checkSeats(c *openingChecks) error {
 	q := s.lookup
-	rows, err := s.Tx.HcmPerPostVersion.Query().Where(p.TenantID(q.Tenant), p.BookID(q.Book), p.OrgID(s.storeID), p.ReplacedByIsNil()).Order(p.ByID()).All(s.ctx)
+	rows, err := s.Tx.HcmPerPostVersion.Query().Where(p.TenantID(q.Tenant), p.BookID(q.Book), p.OrgIDIn(s.units()...), p.ReplacedByIsNil()).Order(p.ByID()).All(s.ctx)
 	if err != nil {
 		return err
 	}
-	day := func(co string) time.Time { return c.options[co].Day }
+	day := func(post *ent.HcmPerPostVersion) time.Time { return c.options[post.OrgID][post.EmployerKey].Day }
 	// 不允许以过期岗位代替启用日版本。
 	rows = slices.DeleteFunc(rows, func(r *ent.HcmPerPostVersion) bool {
-		d := day(r.EmployerKey)
+		d := day(r)
 		return r.ValidFrom.After(d) || r.ValidUntil != nil && !r.ValidUntil.After(d)
 	})
 	balances, err := data.PostBalancesAt(s.ctx, s.Tx, rows, day)
@@ -74,9 +75,9 @@ func (s *openingSheet) checkSeats(c *openingChecks) error {
 	}
 	// 同一批额度按稳定岗位顺序绑定。
 	for i, r := range rows {
-		c.posts[[2]string{r.EmployerKey, r.PositionKey}] = r
+		c.posts[[3]string{r.EmployerKey, fmt.Sprint(r.OrgID), r.PositionKey}] = r
 		c.free[r.QuotaKey] = balances[i].Free
-		c.version = append(c.version, r.ID, c.options[r.EmployerKey].Policy)
+		c.version = append(c.version, r.ID, c.options[r.OrgID][r.EmployerKey].Policy)
 	}
 	return nil
 }
@@ -85,12 +86,12 @@ func (s *openingSheet) checkSeats(c *openingChecks) error {
 func (s *openingSheet) inspectRow(r perfile.Row, c *openingChecks) {
 	v := r.Values
 	company := v["公司"]
-	post := c.posts[[2]string{company, v["岗位"]}]
-	opt := c.options[company]
+	post := c.posts[openingPostKey(r)]
+	opt := c.options[s.stores[v["门店"]]][company]
 	duty := opt.Groups[v["工资组"]]
 	// 未获权门店或不适用模板不提示外部资料。
-	if s.row.Values["公司"] != c.template || v["门店"] != s.store {
-		s.issue(r, "公司或门店不适用", "选择本店核准的在职名单模板")
+	if s.row.Values["公司"] != c.template || s.stores[v["门店"]] == 0 {
+		s.issue(r, "公司或门店不适用", "核对模板公司和该门店的在职名单提交权限")
 	} else if duty == nil {
 		s.issue(r, "缺少启用日或核算资料", "请核准公司启用日、核算责任和工资组")
 	} else if post == nil {
@@ -103,7 +104,7 @@ func (s *openingSheet) inspectRow(r perfile.Row, c *openingChecks) {
 // checkJob 校验后只使用批量查询得到的额度。
 func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPerPostVersion, duty *perstore.DutyFacts) {
 	v := r.Values
-	x := openingSession{post: post, duty: duty, row: r, rule: perstore.OpeningPolicy{Day: c.options[v["公司"]].Day}}
+	x := openingSession{post: post, duty: duty, row: r, rule: perstore.OpeningPolicy{Day: c.options[post.OrgID][v["公司"]].Day}}
 	if x.checkOpeningRow() != nil {
 		s.issue(r, "任职资料与启用依据不符", "核对部门、用工、日期、状态、金额和编制选择")
 		return
@@ -113,7 +114,7 @@ func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPe
 	if owner != "" && !s.matchesOwner(c.profiles[owner], r) {
 		s.issue(r, "原工号与现档不符", "核实本公司原工号、姓名和证件归属")
 	}
-	if owner == "" && c.free[post.QuotaKey] < 1 {
+	if owner == "" && r.IssueTerms().Capacity == "COUNT" && c.free[post.QuotaKey] < 1 {
 		s.issue(r, "岗位编制不足", "请先核实并调整本岗位可用编制")
 	}
 	c.version = append(c.version, duty.Duty.ID, duty.Payroll.ID)
@@ -122,8 +123,8 @@ func (s *openingSheet) checkJob(r perfile.Row, c *openingChecks, post *ent.HcmPe
 // take 按核准岗位扣减本次内存试算的可用数。
 func (c *openingChecks) take(r perfile.Row) {
 	v := r.Values
-	if c.owners[[2]string{v["公司"], v["原工号"]}] == "" {
-		post := c.posts[[2]string{v["公司"], v["岗位"]}]
+	if r.IssueTerms().Capacity == "COUNT" && c.owners[[2]string{v["公司"], v["原工号"]}] == "" {
+		post := c.posts[openingPostKey(r)]
 		c.free[post.QuotaKey]--
 	}
 }
@@ -133,4 +134,23 @@ func (s *openingSheet) matchesOwner(current perstore.OpeningProfile, r perfile.R
 	x := openingSession{row: r, vault: s.vault}
 	refs, err := x.profileRefs()
 	return err == nil && current.MatchesOwner(refs)
+}
+
+// units 只对本次文件中已获提交权的门店读取政策与额度。
+func (s *openingSheet) units() []int64 {
+	units := map[int64]bool{}
+	for _, rows := range s.people {
+		for _, r := range rows {
+			if id := s.stores[r.Values["门店"]]; id > 0 {
+				units[id] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(units))
+}
+
+// openingPostKey 岗位须与原公司和门店一起定位。
+func openingPostKey(r perfile.Row) [3]string {
+	v := r.Values
+	return [3]string{v["公司"], v["门店"], v["岗位"]}
 }

@@ -139,13 +139,21 @@ func reviewDelegation(t *testing.T, f *fixture, r sourceReview, q allocation.Del
 	id, err := r.s.ReceiveDelegation(t.Context(), r.first, q)
 	require.NoError(t, err)
 	old := pendingSource(t, f, grantbasis.Delegation, id)
+	// 预约生效点仍须使用当时批准的原件。
+	require.Equal(t, 1, compareDelegates(t, f, q.From))
 	q.Key, q.Edition, q.Prior, q.Version = rand.Text(), "v2", id, 1
 	q.Evidence = grantbasis.Evidence{Independent: true, Proof: "independent-8"}
 	next, err := r.s.ReceiveDelegation(t.Context(), r.first, q)
 	require.NoError(t, err)
 	require.NotEqual(t, id, next)
 	require.NotNil(t, db.HcmPerGrantBasis.GetX(ctx, old.ID).EndAt)
-	// 重试只回新原件，提前撤销仍要关联到这一版。
+	r.withdrawCompared(t, f, q, next)
+}
+
+// withdrawCompared 重试只回新原件，提前撤销仍要关联到这一版。
+func (r sourceReview) withdrawCompared(t *testing.T, f *fixture, q allocation.DelegationFact, next int64) {
+	t.Helper()
+	db, ctx := f.db.Client, viewer.NewSystemViewerContext(t.Context())
 	again, err := r.s.ReceiveDelegation(t.Context(), r.first, q)
 	require.NoError(t, err)
 	require.Equal(t, next, again)
@@ -153,5 +161,6 @@ func reviewDelegation(t *testing.T, f *fixture, r sourceReview, q allocation.Del
 	_, err = r.s.ReceiveDelegation(t.Context(), r.first, q)
 	require.NoError(t, err)
 	require.NotNil(t, db.HcmDelegation.GetX(ctx, next).RevokedAt)
+	require.Zero(t, compareDelegates(t, f, q.From))
 	require.Equal(t, 2, db.HcmDelegation.Query().CountX(ctx))
 }

@@ -78,14 +78,14 @@ func (p *openingPage) person(v *openingItem, rows []perfile.Row) (*api.OpeningPe
 	for i, r := range rows {
 		// 回验原行的门店、公司和原号。
 		line, values := v.lines[i], r.Values
-		if len(r.Issues) != 0 || r.Line != int(line.RowNo) || line.CompanyKey != values["公司"] || values["门店"] != p.store {
+		if len(r.Issues) != 0 || r.Line != int(line.RowNo) || line.CompanyKey != values["公司"] || values["门店"] != fmt.Sprint(v.storeAt(i)) {
 			return nil, roles.ErrConflict
 		}
 		if line.StaffNo == nil || *line.StaffNo != values["原工号"] {
 			return nil, roles.ErrConflict
 		}
 		// 复用计数前读取的同一个资料版。
-		version, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
+		version, ok := p.fields.Resolve(line.CompanyKey, v.storeAt(i))
 		if !ok {
 			return nil, roles.ErrForbidden
 		}
@@ -94,11 +94,11 @@ func (p *openingPage) person(v *openingItem, rows []perfile.Row) (*api.OpeningPe
 	return item, nil
 }
 
-// openingColumns 核对人按经办列只读，工资、银行和电话不在该页投影。
+// openingColumns 核对人按经办列只读，工资和电话不在该页投影。
 func openingColumns(values map[string]string, m per.FieldMatrix) *api.OpeningCompanyRow {
 	fields := map[string]string{}
 	columns := map[string]string{"name": "姓名", "staffNo": "原工号", "identity.number": "证件号码", "company": "公司", "store": "门店", "position": "岗位",
-		"relation": "用工类型", "date": "入职日期", "status": "员工状态", "balance": "是否占用编制", "exemptReason": "不占用的原因"}
+		"bank.name": "开户银行", "bank.number": "银行卡号", "relation": "用工类型", "date": "入职日期", "status": "员工状态", "balance": "是否占用编制", "exemptReason": "不占用的原因"}
 	// 无权项连字段名一起省略。
 	for key, col := range columns {
 		if m.Allows("handle", key, false) {
@@ -147,8 +147,8 @@ func (p *openingPage) returns(rows []*openingItem) (*api.OpeningDetailReply, err
 	for _, v := range rows {
 		item := &api.OpeningPerson{GroupId: fmt.Sprint(v.lines[0].GroupID), ReturnReason: v.rev.DecisionReason}
 		// 原号和公司已通过当前资料矩阵核实。
-		for _, line := range v.lines {
-			version, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
+		for i, line := range v.lines {
+			version, ok := p.fields.Resolve(line.CompanyKey, v.storeAt(i))
 			if !ok || line.StaffNo == nil {
 				return nil, roles.ErrConflict
 			}

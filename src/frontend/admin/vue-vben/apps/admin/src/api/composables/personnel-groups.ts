@@ -50,6 +50,7 @@ export function personnelPaging(
 ) {
   const { page = 1, pageSize = 20 } =
     new PaginationQuery({ paging }).paging ?? {};
+  // 防止分页退化为无界查询。
   if (
     !Number.isSafeInteger(page) ||
     page < 1 ||
@@ -104,6 +105,7 @@ function batchFiles(p: ApiClient['enterprisePersonnel']) {
     VoidPersonnelDraft: p.VoidPersonnelDraft,
     UploadPersonnelMaterial: p.UploadPersonnelMaterial,
     DownloadPersonnelMaterial: p.DownloadPersonnelMaterial,
+    // 存量批次按人组选择并回查。
     PersonnelImportGroups: p.PersonnelImportGroups,
     PersonnelImportSelect: p.PersonnelImportSelect,
     PersonnelImportConfirm: p.PersonnelImportConfirm,
@@ -140,13 +142,13 @@ function changes(c: ApiClient) {
 }
 
 // 归类需修订的单据。
-function moveAndExit(
-  c: ApiClient,
-  revision: Pick<
-    ApiClient['personnelPageDraft'],
-    'SavePersonnelPageRevision' | 'VoidPersonnelPageRevision'
-  >,
-) {
+type Revision = Pick<
+  ApiClient['personnelPageDraft'],
+  'SavePersonnelPageRevision' | 'VoidPersonnelPageRevision'
+>;
+
+// 只复用两个修订方法，不暴露入职草稿。
+function moveAndExit(c: ApiClient, revision: Revision) {
   return {
     // 异动、离职和权限维护。
     move: group({
@@ -156,6 +158,7 @@ function moveAndExit(
       ...c.personnelAssignment,
       ListPersonnelMoves: c.personnelPages.ListPersonnelMoves,
     }),
+    // 交接事项归入离职组。
     exit: group({
       ...revision,
       ...c.personnelExit,
@@ -171,6 +174,7 @@ export function createPersonnelGroups(c: ApiClient) {
     roster: roster(c),
     entry: entry(c),
     approval: approval(c),
+    // 专用会话与普通员工复用本人接口。
     self: group({
       ...c.personnelActivation,
       ...c.personnelEntry,

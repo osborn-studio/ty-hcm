@@ -2,9 +2,9 @@
 import { useAccessStore } from '@vben/stores';
 
 import { onPersonnelClear } from '../stores/personnel';
-import { createPersonnelGroups } from './composables/personnel-groups';
 import { hcmApiClient } from './client';
 import { createPersonnelApi } from './composables/personnel';
+import { createPersonnelGroups } from './composables/personnel-groups';
 
 // 通用能力读取不授予页面访问权，菜单另由服务端给出。
 function ready() {

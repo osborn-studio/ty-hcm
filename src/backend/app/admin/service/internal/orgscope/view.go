@@ -44,7 +44,8 @@ func Load(ctx context.Context, db *ent.Client, q Query) (*View, error) {
 		return nil, ErrInvalid
 	}
 	tenant := int64(q.TenantID)
-	rows, err := db.HcmOrgVersion.Query().Where(hcmorgversion.TenantID(tenant)).Order(ent.Asc(hcmorgversion.FieldValidFrom)).All(ctx)
+	rows, err := db.HcmOrgVersion.Query().Where(hcmorgversion.TenantID(tenant)).Order(ent.Asc(hcmorgversion.FieldValidFrom)).
+		Select(versionColumns()...).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +58,14 @@ func Load(ctx context.Context, db *ent.Client, q Query) (*View, error) {
 		return v, nil
 	}
 	return v.loadTree(ctx, db, q, rows)
+}
+
+// versionColumns 预约版和历史版都参与断档核验，不读取审批证据及操作账号。
+func versionColumns() []string {
+	return []string{hcmorgversion.FieldID, hcmorgversion.FieldOrgID, hcmorgversion.FieldParentID, hcmorgversion.FieldLeaderID,
+		hcmorgversion.FieldMergeID, hcmorgversion.FieldKind, hcmorgversion.FieldBrand, hcmorgversion.FieldName, hcmorgversion.FieldCode,
+		hcmorgversion.FieldStatus, hcmorgversion.FieldValidFrom, hcmorgversion.FieldValidUntil,
+		hcmorgversion.FieldEffectiveAt, hcmorgversion.FieldApprovalID, hcmorgversion.FieldAppliedAt}
 }
 
 // loadTree 核准组织目录启用后只从本租户加载组织版本。
