@@ -2,7 +2,7 @@
 
 这是后端协议及调用说明。页面交付边界见 [移交清单](../../../HANDOFF-02.md)。协议和消息以 [管理端绑定](../../../src/backend/api/protos/admin/service/v1/i_enterprise_personnel.proto)、[人员消息](../../../src/backend/api/protos/hcm/service/v1/personnel.proto) 和 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 为准。
 
-**前端接入从[146 个操作与实测请求](PER-entry-contract.md#http-0070)开始。** 版本 `49391ec2`，真实写入关闭。使用 [同版 OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地查看 Swagger。测试按操作名、HTTP 方法、完整路径、请求和响应消息核对生成客户端，再由独立选账进程验证会话与权限边界。没有验证部署环境的在线 Swagger UI。
+**前端接入从[150 个操作与实测请求](PER-entry-contract.md#http-0070)开始。** 版本 `1106c34f5`，真实写入关闭。使用 [同版 OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地查看 Swagger。测试按操作名、HTTP 方法、完整路径、请求和响应消息核对生成客户端，再由独立选账进程验证会话与权限边界。没有验证部署环境的在线 Swagger UI。
 
 | 要办理的事 | 起点和后续动作 |
 | --- | --- |
