@@ -4,6 +4,8 @@ import type { EntryData } from '#/views/app/my-entry/shared';
 import type { PhotoSource } from '#/views/app/personnel/shared/photo-viewer';
 import type { Detail } from '../issue';
 
+import { materialSlot } from './permissions';
+
 type Original = NonNullable<Detail['originals']>[number];
 type Item = Partial<NonNullable<Detail['items']>[number]>;
 type Page = Omit<Partial<Detail>, 'items'> & { items?: Item[] };
@@ -89,7 +91,7 @@ export function materialSources(detail: Page, api: Viewer, keys: Proofs) {
   if (!id) return result;
   for (const file of detail.originals ?? []) {
     if (file.category && file.assetId && file.edition)
-      result[file.category] = source(file, id, api, keys);
+      result[materialSlot(file.category)] = source(file, id, api, keys);
   }
   return result;
 }
@@ -97,8 +99,8 @@ export function materialSources(detail: Page, api: Viewer, keys: Proofs) {
 // 姓名和证件正面共用依据，有效期在国徽面，银行卡各项共用卡照。
 function proofFor(item: string, keys: Proofs) {
   if (item.startsWith('bank.')) return keys.BANK_CARD;
-  if (item === 'registration') return keys.REGISTRATION;
-  if (item === 'materials') return keys.MATERIALS;
+  if (item === 'registration') return keys.ENTRY_FORM;
+  if (item === 'materials') return keys.OTHER;
   if (keys.ID_BOTH || keys.ID_INFO) return keys.ID_BOTH || keys.ID_INFO;
   if (!keys.ID_FRONT || !keys.ID_BACK) return;
   return item === 'identity.expiry' ? keys.ID_BACK : keys.ID_FRONT;

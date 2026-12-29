@@ -189,3 +189,67 @@ it('仅有未保存的可写资料时提醒先保存，清空值也是修改', (
   expect(proxyDirty({ values: { phone: '0001' } }, data)).toBe(true);
   expect(proxyDirty({ values: { phone: '' } }, data)).toBe(false);
 });
+
+// 服务端区分原件和表单键，登记表与其他材料另有上传类别。
+it('未填可写项照常显示，附件必须同时获准上传相应类别', async () => {
+  const { proxyAllowed, materialCategory, materialSlot } = await import(
+    './permissions'
+  );
+  const editable = [
+    'phone',
+    'registration',
+    'identity.photo',
+    'materials',
+    'bank.photo',
+  ];
+  const categories = [
+    'ID_FRONT',
+    'ID_BACK',
+    'ID_BOTH',
+    'ID_INFO',
+    'ENTRY_FORM',
+    'BANK_CARD',
+  ];
+  expect(proxyAllowed({ editable, categories })).toEqual([
+    'phone',
+    'registration',
+    'identity.photo',
+    'bank.photo',
+  ]);
+  expect(proxyAllowed({ editable })).toEqual(['phone']);
+  expect(proxyAllowed({})).toEqual([]);
+  expect(materialCategory('REGISTRATION', categories)).toBe('ENTRY_FORM');
+  expect(materialSlot('OTHER')).toBe('MATERIALS');
+  expect(() => materialCategory('MATERIALS', categories)).toThrow();
+});
+
+// 机器结论仅展示获准的四个结果，不传原始识别文字。
+it('代录比对逐项翻译，未识别的内部提示不显示', async () => {
+  const { proxyHints } = await import('./permissions');
+  const hints = {
+    name: '一致',
+    'identity.expiry': '不一致',
+    'bank.holder': '看不清',
+    'bank.name': '不可用',
+    phone: '其他',
+  };
+  expect(proxyHints(hints)).toEqual({
+    name: 'SAME',
+    'identity.expiry': 'DIFFERENCE',
+    'bank.holder': 'BLURRED',
+    'bank.name': 'MANUAL',
+  });
+});
+
+// 原件类别归到共用材料的展示栏，不改变实际取件依据。
+it('登记表在共用登记表栏显示，按原件定位加载', () => {
+  const read = vi.fn(),
+    shown = vi.fn();
+  const slots = materialSources(
+    { target, originals: [{ ...original, category: 'ENTRY_FORM' }] },
+    { read, shown },
+    {},
+  );
+  expect(slots.REGISTRATION).toBeDefined();
+  expect(slots.ENTRY_FORM).toBeUndefined();
+});

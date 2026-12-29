@@ -27,6 +27,12 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import {
+  materialCategory,
+  materialSlot,
+  proxyAllowed,
+  proxyHints,
+} from './permissions';
 import { unitText } from '../issue-schema';
 import { label } from '../presentation';
 import { sendOnce } from '../session';
@@ -42,7 +48,6 @@ import {
 const props = defineProps<{
   row: EntryRow; // 原单
   action: string; // 代录或核对
-  allowed?: string[]; // 本次可写资料
 }>();
 const emit = defineEmits<{
   close: [];
@@ -140,23 +145,8 @@ function itemLabel(key: string) {
 // 只解释已知的识别结果。
 function recognition(page: Detail) {
   const hints: Record<string, string> = {};
-  for (const { item, recognitionHint: hint } of page.items ?? []) {
-    if (
-      item &&
-      hint &&
-      [
-        'MATCH',
-        'SAME',
-        'DIFFERENCE',
-        'BLURRED',
-        'UNNAMED',
-        'EXPIRED',
-        'MANUAL',
-        'PENDING',
-      ].includes(hint)
-    )
-      hints[item] = label(hint);
-  }
+  for (const [key, hint] of Object.entries(proxyHints(page.hints)))
+    hints[key] = label(hint);
   return hints;
 }
 
@@ -176,11 +166,12 @@ function editableValues(page: Detail, allowed: string[], keep: boolean) {
 
 // 读取后不把已收回权限的卡片、展示凭据和旧勾选带入下一版本。
 function apply(page: Detail, keep: boolean) {
-  const allowed = meeting ? [] : (props.allowed ?? []);
+  const allowed = meeting ? [] : proxyAllowed(page);
   const values = editableValues(page, allowed, keep);
   const uploaded =
-    page.originals?.flatMap((item) => (item.category ? [item.category] : [])) ??
-    [];
+    page.originals?.flatMap((item) =>
+      item.category ? [materialSlot(item.category)] : [],
+    ) ?? [];
   data.value = {
     allowed,
     values,
@@ -216,7 +207,8 @@ async function read(keep = false) {
 // 受控上传沿用共享分块请求号，失败由上传控件保留断点。
 async function send(category: string, part: MaterialPart) {
   if (!detail.value || checking.value || conflict.value) throw { code: 409 };
-  const body = uploadRequest(detail.value, category, part);
+  const file = materialCategory(category, detail.value.categories);
+  const body = uploadRequest(detail.value, file, part);
   try {
     return await api.UploadEntryProxyPhoto(body);
   } catch (error) {
@@ -398,14 +390,18 @@ onMounted(() => {
             <div v-if="detail?.handler">
               {{ label('proxyHandler') }}　{{ detail.handler }}
             </div>
-            <div v-if="detail?.proxyReason">
-              {{ label('proxyKind') }}　{{
+            <div
+              v-if="
+                detail?.proxyReason &&
                 ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(
                   detail.proxyReason,
                 )
-                  ? label(detail.proxyReason)
-                  : detail.proxyReason
-              }}
+              "
+            >
+              {{ label('proxyKind') }}　{{ label(detail.proxyReason) }}
+            </div>
+            <div v-if="detail?.proxyDetail">
+              {{ label('proxyDetail') }}　{{ detail.proxyDetail }}
             </div>
             <div v-if="detail?.arrangement?.salary">
               {{ label('amount') }}　{{ detail.arrangement.salary
@@ -438,6 +434,16 @@ onMounted(() => {
             @both="data.both = $event"
           />
           <EntryRecognition v-if="!meeting" :data="data" @edit="locate" />
+          <template v-if="!meeting">
+            <template
+              v-for="key in ['identity.expiry', 'bank.holder']"
+              :key="key"
+            >
+              <span v-if="data.hints?.[key]"
+                >{{ itemLabel(key) }} · {{ data.hints[key] }}</span
+              >
+            </template>
+          </template>
           <a-card
             v-if="items.length || meeting || detail?.dispute === 'CHECK'"
             :bordered="false"
