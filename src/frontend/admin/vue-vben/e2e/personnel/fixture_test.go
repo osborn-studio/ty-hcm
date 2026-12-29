@@ -28,9 +28,9 @@ func TestPersonnelBrowser(t *testing.T) {
 	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
 	if !matrixEnabled() {
 		browserStages(t, x)
-		if branchEnabled() {
-			branchStages(t, x)
-		}
+	}
+	if branchEnabled() {
+		branchStages(t, x)
 	}
 	browserOffices(t, x)
 	// 只在第三组环境准备模板。
