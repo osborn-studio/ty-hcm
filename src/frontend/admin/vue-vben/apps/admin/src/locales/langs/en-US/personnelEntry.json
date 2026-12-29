@@ -231,5 +231,9 @@
   "checkArrangement": "I have checked the updated terms",
   "proxyHold": "Resolve the employee’s dispute first.",
   "recorded": "Recorded",
-  "updatePay": "Edit pay"
+  "updatePay": "Edit pay",
+  "PAUSE": "Suspend disputed login",
+  "pauseHint": "The employee will no longer be able to use this login. Ask a user administrator to verify account ownership.",
+  "pauseConfirm": "Suspend the onboarding login for {name}?",
+  "editDenied": "Check the latest assignment and access for this case."
 }

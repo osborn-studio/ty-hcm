@@ -12,7 +12,7 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 import { PersonnelReason } from '#/views/app/personnel/shared';
 
-import { approveAction, deletePayload, refillPayload, switchPayload } from './actions';
+import { approveAction, deletePayload, pauseLogin, refillPayload, switchPayload } from './actions';
 import EntryFields from './entry-fields.vue';
 import { proxyFields } from './issue-schema';
 import { label } from './presentation';
@@ -34,6 +34,8 @@ const checking = ref(false); // 只核对原结果
 const commit = sendOnce(api.approval.ChangePersonnelApproval);
 const remove = sendOnce(api.entry.VoidPersonnelDraft);
 const reopen = sendOnce(api.entry.ReissueEntry);
+const pause = sendOnce(api.entry.HandleEntryOwnership);
+const needsReason = ['CANCEL', 'PAUSE'].includes(props.action);
 const change = sendOnce(api.verify.SwitchEntryProxy);
 let replay: (() => Promise<unknown>) | undefined; // 原请求受理
 const [Modal, modal] = useVbenModal({
@@ -56,11 +58,19 @@ const hints: Record<string, string> = {
   TAKE_OVER: 'takeHint',
 };
 
+// 暂停只使用本次读取的归属回执，不能拿办理人交接的版本代替。
+async function preparePause(reason: string) {
+  const current = await api.entry.HandleEntryOwnership({ action: 'READ', caseId: props.row.caseId });
+  const request = pauseLogin(props.row, current, reason);
+  return () => pause(request);
+}
+
 // 原请求回查只核对签署完成的请求，不能再次预览或改正文。
 async function execute(reason?: string) {
   const { action, row } = props;
   if (checking.value && replay) return replay();
-  if (action === 'DELETE') replay = () => remove(deletePayload(row, true));
+  if (action === 'PAUSE') replay = await preparePause(reason ?? '');
+  else if (action === 'DELETE') replay = () => remove(deletePayload(row, true));
   else if (action === 'REFILL') replay = () => reopen(refillPayload(row));
   else if (action === 'BY_HR' || action === 'BY_SELF') {
     const { target } = await api.verify.ReadEntryVerification({ caseId: row.caseId });
@@ -102,7 +112,14 @@ async function perform(reason?: string) {
 // 取消原因由共用弹窗校验，失败时保留原稿。
 async function cancel(reason: string) {
   if (conflict.value) throw { code: 409 };
-  await perform(reason);
+  try {
+    await perform(reason);
+  } catch (error) {
+    // 回执未知时改成只读的核对弹窗，不允许重写原因。
+    if (!checking.value) throw error;
+    cause.value?.close();
+    modal.open();
+  }
 }
 
 // 其他动作确认失败后停留在当前对话框。
@@ -139,17 +156,19 @@ const schema = computed(() => {
   ];
 });
 onMounted(() => {
-  if (props.action === 'CANCEL') cause.value?.open();
+  if (needsReason) cause.value?.open();
   else modal.open();
 });
 </script>
 
 <template>
   <PersonnelReason
-    v-if="action === 'CANCEL'"
+    v-if="needsReason"
     ref="cause"
-    :title="label('cancelConfirm', { name: row.employeeName ?? '' })"
-    :consequence="label(checking ? 'checkResult' : conflict ? 'conflict' : 'cancelHint')"
+    :title="label(action === 'PAUSE' ? 'pauseConfirm' : 'cancelConfirm', { name: row.employeeName ?? '' })"
+    :consequence="
+      label(checking ? 'checkResult' : conflict ? 'conflict' : action === 'PAUSE' ? 'pauseHint' : 'cancelHint')
+    "
     :save="cancel"
   />
   <Modal

@@ -12,8 +12,9 @@ const entry = vi.hoisted(() => ({
   ListEntryPosts: vi.fn(),
   IssuePersonnelEntry: vi.fn(),
 }));
+const verify = vi.hoisted(() => ({ ReadEntryVerification: vi.fn() }));
 vi.mock('../../../api', () => ({
-  usePersonnel: () => ({ entry }),
+  usePersonnel: () => ({ entry, verify }),
   personnelCommand: (send: unknown) => send,
   personnelFailure: (error: { code: number }) => error.code,
   personnelMessage: () => '',
@@ -115,4 +116,25 @@ it('请求结果未知时不允许填入新的工资或改为另一个业务动�
   await editor.save(false);
   expect(entry.IssuePersonnelEntry).not.toHaveBeenCalled();
   expect(entry.CreateEntryPageDraft).toHaveBeenCalledTimes(1);
+});
+
+// 编辑安排有独立的授权读取，不能借只读详情填表。
+it('改用工安排读取 EDIT_JOB，使用明确的编制和免试用值', async () => {
+  const row = { caseId: '足够长的原单定位' };
+  const editor = useIssue({ ...props, row, edit: true }, vi.fn());
+  verify.ReadEntryVerification.mockResolvedValue({
+    arrangement: {
+      company: '甲',
+      store: '0001',
+      seat: 'EXEMPT',
+      exemptReason: '劳务外包',
+      relation: 'LABOR',
+      noProbation: 'false',
+    },
+  });
+  await editor.read();
+  expect(verify.ReadEntryVerification).toHaveBeenCalledWith({ ...row, purpose: 'EDIT_JOB' });
+  expect(editor.values.value).toMatchObject({ seat: 'EXEMPT', noProbation: false, company: '甲', store: '0001' });
+  editor.change({ company: '乙' });
+  expect(editor.values.value.company).toBe('甲');
 });

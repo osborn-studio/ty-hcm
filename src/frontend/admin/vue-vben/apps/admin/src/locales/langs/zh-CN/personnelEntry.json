@@ -231,5 +231,9 @@
   "checkArrangement": "我已核对新的用工安排",
   "proxyHold": "请先处理本人提出的异议。",
   "recorded": "已登记",
-  "updatePay": "修改工资"
+  "updatePay": "修改工资",
+  "PAUSE": "暂停存疑账号",
+  "pauseHint": "暂停后本人将无法用这个账号登录，请交由用户管理员核实本人和原账号归属。",
+  "pauseConfirm": "确认暂停{name}的入职账号吗？",
+  "editDenied": "请先核对这张单的办理权限和最新安排。"
 }

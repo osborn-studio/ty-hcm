@@ -81,9 +81,36 @@ export function arrangementValues(data: Record<string, string>): Values {
     exemptReason,
     probationEnd,
     employment,
-    seat: data.balance,
+    seat: data.seat ?? data.balance,
     start: data.date,
     amount: data.salary,
-    noProbation: employment === 'FULL_TIME' && !probationEnd,
+    noProbation:
+      data.noProbation === undefined ? employment === 'FULL_TIME' && !probationEnd : data.noProbation === 'true',
   };
+}
+
+// 仅暂停存疑专号，归属核实与复核由用户管理办理。
+export function pauseLogin(
+  row: EntryRow,
+  latest: { revisionId?: string; version?: string; receipt?: string },
+  reason: string,
+) {
+  const { revisionId, version, receipt } = latest;
+  if (!row.caseId || !revisionId || !version || !reason.trim() || reason.trim().length > 500) invalid();
+  return {
+    action: 'PAUSE',
+    caseId: row.caseId,
+    revisionId,
+    version,
+    previous: receipt || '0',
+    reason: reason.trim(),
+  };
+}
+
+// 仅在服务端明确提供 EDIT_JOB 完整安排时开放相应表单项。
+export function jobKeys(values: Values) {
+  const fields = (Object.keys(values) as (keyof Values)[]).filter((key) => values[key] !== undefined);
+  if (values.start) fields.push('probationEnd', 'noProbation');
+  if (values.seat) fields.push('exemptReason');
+  return [...new Set(fields)];
 }

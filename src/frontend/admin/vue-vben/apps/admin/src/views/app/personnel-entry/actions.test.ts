@@ -121,3 +121,19 @@ it('核验、计划改期和查验分别进入各自的页面', async () => {
   expect(companion('import')).toBe('intake');
   expect(companion('CANCEL')).toBeUndefined();
 });
+
+// 发现账号归属可疑时，先读最新办理回执，再由当前经办申请暂停。
+it('暂停专号必须有办理说明和上一回执，不能借接手动作', async () => {
+  const { pauseLogin } = await import('./actions');
+  const current = { revisionId: '0001', version: '0999', receipt: '0003' };
+  expect(pauseLogin(row, current, ' 归属待核 ')).toEqual({
+    action: 'PAUSE',
+    caseId: row.caseId,
+    revisionId: '0001',
+    version: '0999',
+    previous: '0003',
+    reason: '归属待核',
+  });
+  expect(() => pauseLogin(row, current, ' ')).toThrow();
+  expect(() => pauseLogin(row, {}, '归属待核')).toThrow();
+});

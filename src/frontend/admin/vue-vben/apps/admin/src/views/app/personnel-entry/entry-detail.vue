@@ -43,7 +43,8 @@ const rows = computed(() => {
   ]);
   fields.push(['start', terms.date], ['probationEnd', terms.probationEnd], ['exemptReason', terms.exemptReason]);
   if (terms.salary) fields.push(['amount', terms.salary + ' ' + unitText(terms)]);
-  if (terms.balance) fields.push(['seat', label(terms.balance === 'COUNT' ? 'yes' : 'no')]);
+  if (terms.seat || terms.balance)
+    fields.push(['seat', label((terms.seat ?? terms.balance) === 'COUNT' ? 'yes' : 'no')]);
   return fields.flatMap(([key, value]) => (key && value ? [{ name: label(key), value }] : []));
 });
 

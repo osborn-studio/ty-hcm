@@ -140,7 +140,7 @@ const companionPage = computed(() => componentFor(selected.value?.action ?? ''))
 function available(row: EntryRow) {
   return entryActions(row).filter((action) => {
     if (companion(action)) return !!componentFor(action);
-    if (action === 'EDIT' || action === 'EDIT_JOB') return !!props.allowed?.length;
+    if (action === 'EDIT') return !!props.allowed?.length;
     if (action === 'TAKE_OVER') return !!props.members;
     return true;
   });
@@ -260,7 +260,9 @@ function completed(id?: string) {
       <EntryAction
         v-else-if="
           selected &&
-          ['CANCEL', 'TAKE_OVER', 'WITHDRAW', 'DELETE', 'BY_HR', 'BY_SELF', 'REFILL'].includes(selected.action)
+          ['CANCEL', 'PAUSE', 'TAKE_OVER', 'WITHDRAW', 'DELETE', 'BY_HR', 'BY_SELF', 'REFILL'].includes(
+            selected.action,
+          )
         "
         :key="instance"
         v-bind="selected"

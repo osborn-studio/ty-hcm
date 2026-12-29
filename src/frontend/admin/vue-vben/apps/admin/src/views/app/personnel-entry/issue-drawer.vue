@@ -30,6 +30,7 @@ const { values, post, groups, posts, target, state, errors, notice, login, dirty
 const options = computed(() => ({
   ...props.directory,
   ...form.scopes.value,
+  allowed: form.allowed.value,
   managers: managerChoices(post.value?.managers),
   values: values.value,
   post: post.value,

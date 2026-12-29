@@ -8,7 +8,7 @@ import { computed, reactive, toRefs } from 'vue';
 import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '../../../api';
-import { arrangementValues } from './actions';
+import { arrangementValues, jobKeys } from './actions';
 import { checkTerms, issueContent, issueFailure, loginHint, salaryValid } from './issue';
 import { directoryChoices, managerChoices } from './scopes';
 import { label } from './presentation';
@@ -57,6 +57,10 @@ class Editor {
   get post() {
     return this.posts.find((item) => item.position === this.values.position);
   }
+  // 已发单据使用 EDIT_JOB 专用授权投影。
+  get allowed() {
+    return this.input.edit ? jobKeys(this.baseline.values) : (this.input.directory.allowed ?? []);
+  }
   get target() {
     return this.baseline.draft?.target ?? this.input.row.draftTarget;
   }
@@ -69,7 +73,7 @@ class Editor {
     if (this.input.edit) {
       const detail = await this.api.verify.ReadEntryVerification({
         caseId: this.input.row.caseId,
-        purpose: 'DETAIL',
+        purpose: 'EDIT_JOB',
       });
       return { detail, values: arrangementValues(detail.arrangement ?? {}) };
     }
@@ -187,7 +191,7 @@ class Editor {
     const group = this.groups.find((item) => item.group === this.values.payGroup);
     const keys = checkTerms(this.values, this.post, group);
     if (!this.input.edit) keys.push(...this.identityErrors());
-    this.errors = keys.filter((key) => this.input.directory.allowed?.includes(key));
+    this.errors = keys.filter((key) => this.allowed.includes(key));
     if (keys.length || this.busy || this.checking || this.conflict) return false;
     return this.input.edit || this.checkLogin();
   }
@@ -204,7 +208,7 @@ class Editor {
 
   // 保存整稿只接受获权字段。
   content() {
-    const keys = this.input.directory.allowed ?? [];
+    const keys = this.allowed;
     const fields = Object.entries(this.values).filter(([key]) => keys.includes(key));
     return issueContent(Object.fromEntries(fields));
   }
@@ -298,7 +302,7 @@ class Editor {
   compare() {
     const latest = this.conflict?.values;
     if (!latest) return [];
-    return (this.input.directory.allowed ?? []).flatMap((raw) => {
+    return this.allowed.flatMap((raw) => {
       const key = raw as Field;
       if (latest[key] === this.values[key]) return [];
       return [
@@ -359,6 +363,7 @@ export function useIssue(input: Input, done: (id?: string) => void) {
   const editor = reactive(new Editor(input, done));
   return {
     ...toRefs(editor),
+    allowed: computed(() => editor.allowed),
     target: computed(() => editor.target),
     post: computed(() => editor.post),
     dirty: computed(() => editor.dirty),
