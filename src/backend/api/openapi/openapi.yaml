@@ -6524,6 +6524,8 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/DailyRecordDraft'
+                exitOptions:
+                    $ref: '#/components/schemas/ExitOptions'
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -7514,6 +7516,10 @@ components:
                     type: string
                 phone:
                     type: string
+                identityNumber:
+                    type: string
+                identityKind:
+                    type: string
                 proxyReason:
                     type: string
                 editable:
@@ -7648,6 +7654,20 @@ components:
                         type: integer
                         format: int32
             description: 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+        ExitChecklistItem:
+            type: object
+            properties:
+                title:
+                    type: string
+                note:
+                    type: string
+                ownerName:
+                    type: string
+                completed:
+                    type: boolean
+                followupId:
+                    type: string
+            description: 送审前已核完的交接项没有后续跟进号。
         ExitHandover:
             type: object
             properties:
@@ -7660,6 +7680,72 @@ components:
                 note:
                     type: string
             description: 仅接收本次填写的交接信息，不能替系统核实结清或停权。
+        ExitOptions:
+            type: object
+            properties:
+                businessDay:
+                    type: string
+                latestChange:
+                    type: string
+                lockedThrough:
+                    type: string
+                permanentlyLocked:
+                    type: boolean
+                owners:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitOwner'
+            description: 以最后工作日为准核验变动和锁定期。
+        ExitOwner:
+            type: object
+            properties:
+                owner:
+                    type: string
+                name:
+                    type: string
+            description: 办理离职时获准选择的本账套有效负责人。
+        ExitRelated:
+            type: object
+            properties:
+                kind:
+                    type: string
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                generation:
+                    type: string
+                state:
+                    type: string
+                execution:
+                    type: string
+                lastDay:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                active:
+                    type: boolean
+                executionVersion:
+                    type: string
+            description: 改期、取消、延后、撤销及替代均有独立的审批目标。
+        ExitScope:
+            type: object
+            properties:
+                company:
+                    type: string
+                companyName:
+                    type: string
+                store:
+                    type: string
+                storeName:
+                    type: string
+            description: 已授权离职单的公司门店归属，编号可原样提交列表过滤。
         FieldChange:
             type: object
             properties:
@@ -7916,6 +8002,14 @@ components:
                     type: integer
                     format: uint32
             description: 固定节点按角色、指定人员或主管解析。目标必须在同一企业。
+        FollowupCandidate:
+            type: object
+            properties:
+                memberId:
+                    type: string
+                name:
+                    type: string
+            description: 候选人必须符合本单当前交接授权及回避规则。
         GoogleProtobufAny:
             type: object
             properties:
@@ -10280,6 +10374,20 @@ components:
                     type: boolean
                 correctionKey:
                     type: string
+                title:
+                    type: string
+                note:
+                    type: string
+                ownerName:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FollowupCandidate'
                 deliveryState:
                     type: string
             description: 单条事项版本只回传受控编号、期间与结论，不返回人员资料原文。
@@ -10305,6 +10413,8 @@ components:
                 proof:
                     type: string
                 edition:
+                    type: string
+                followupId:
                     type: string
             description: 纯说明只追加证据，不另起事项版本。
         PersonnelFollowupNoteRequest:
@@ -10388,6 +10498,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/PersonnelFollowupNote'
+                handovers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitChecklistItem'
             description: 原单全部事项版本及说明，按稳定明细和版次排列。
         PersonnelFtePeriod:
             type: object
@@ -10857,6 +10971,10 @@ components:
                         $ref: '#/components/schemas/PersonnelPageRow'
                 total:
                     type: string
+                scopes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitScope'
                 counts:
                     type: object
                     additionalProperties:
@@ -10929,6 +11047,20 @@ components:
                     type: string
                 revisionId:
                     type: string
+                businessDay:
+                    type: string
+                purgeOn:
+                    type: string
+                purgeHold:
+                    type: string
+                handledBy:
+                    type: string
+                blockedReason:
+                    type: string
+                linked:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitRelated'
                 draftTarget:
                     $ref: '#/components/schemas/PersonnelDraftRequest'
             description: 只返回有权的字段，按单据类型选列。

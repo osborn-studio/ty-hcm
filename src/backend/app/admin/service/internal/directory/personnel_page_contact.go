@@ -14,7 +14,7 @@ func (p *EntryReviewPage) approvalContact(t *approvalTicket, store data.SecretRe
 	if err != nil {
 		return err
 	}
-	q := data.EntryUnsealQuery{Docket: d, Form: form, Fields: []string{"name", "phone"}}
+	q := data.EntryUnsealQuery{Docket: d, Form: form, Fields: []string{"name", "phone", "identity.kind", "identity.number"}}
 	// 只有本版实际留存的字段才进入查阅集合。
 	for _, k := range q.Fields {
 		if form.Content.Fields[k].Ref > 0 && t.contactAllowed(k) {
