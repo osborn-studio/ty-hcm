@@ -24,6 +24,7 @@ func actions66() map[string]map[string]string {
 		"drafts/posts":   "ListEntryPosts",
 		"drafts/login":   "CheckEntryLogin",
 	}
+	// 其余人事增量动作保留原契约。
 	maps.Copy(out, addedActions66())
 	maps.Copy(out, map[string]map[string]string{
 		"PersonnelMove":       {"moves/create": "CreatePersonnelMove", "moves/pay": "ReadPersonnelMovePay"},

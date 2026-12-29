@@ -120,11 +120,10 @@ func (q Lookup) checkedGroups(check policyContext, rows []*DutyFacts) ([]*DutyFa
 
 // groupPolicies 同键冲突的原件均不能使用。
 func (q Lookup) groupPolicies(b payBatch, rows []*ent.HcmPerPolicy) map[string][]*ent.HcmPerPolicy {
-	counts := map[string]int{}
+	counts, out := map[string]int{}, map[string][]*ent.HcmPerPolicy{}
 	for _, r := range rows {
 		counts[r.PolicyKey]++
 	}
-	out := map[string][]*ent.HcmPerPolicy{}
 	// 只对当前核算范围内的原件分组。
 	for _, r := range rows {
 		s, err := parseApproval(r.Spec)
@@ -134,6 +133,7 @@ func (q Lookup) groupPolicies(b payBatch, rows []*ent.HcmPerPolicy) map[string][
 		if counts[r.PolicyKey] != 1 || !b.usable(r, q.Day) {
 			continue
 		}
+		// 按岗位与计薪原件各自的工资组归类。
 		if s.duty != nil {
 			out[s.duty.Group] = append(out[s.duty.Group], r)
 		}

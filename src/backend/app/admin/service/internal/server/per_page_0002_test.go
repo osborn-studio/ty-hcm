@@ -62,6 +62,7 @@ func TestPERPage0002Posts(t *testing.T) {
 	require.EqualValues(t, 1, out["total"])
 	items := out["items"].([]any)
 	require.Len(t, items, 1)
+	// 名称和编制必须来自同一有效岗位。
 	p := items[0].(object)
 	require.Equal(t, "post1", p["position"])
 	require.EqualValues(t, 4, p["limit"])

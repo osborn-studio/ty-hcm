@@ -25,35 +25,48 @@ func (q EntryReviewCommand) ReplaceOffer(ctx context.Context, tx *ent.Tx, store 
 	if !canArrange(k.row.Stage) || q.Action != "ARRANGE" || k.row.CompanyKey != offer.Company {
 		return nil, roles.ErrConflict
 	}
+	// 只从被锁定的当前办理稿装入旧安排。
 	f, err := q.draft(ctx, tx, k)
 	if err != nil {
 		return nil, err
 	}
-	// 仅从本单已核准的版本比较变化。
-	cap := EntryCapacity{Doc: k.row, Offer: f.Content.Offer}
+	a := arrangedForm{form: f.EntryForm, store: int64(offer.Store), command: q.Command, doc: k.row}
+	if err = a.compare(ctx, tx, store, offer); err != nil {
+		return nil, err
+	}
+	return q.saveArrangement(ctx, tx, k, a)
+}
+
+// compare 仅从本单已核准的版本比较变化。
+func (a *arrangedForm) compare(ctx context.Context, tx *ent.Tx, store SecretRepo, offer per.EntryOffer) error {
+	cap := EntryCapacity{Doc: a.doc, Offer: a.form.Content.Offer}
 	old, err := cap.Approved(ctx, tx, store)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	next, err := normalizedOffer(offer)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	ref, err := store.saveArrangement(ctx, tx, issuedUse(k.row, q.Command, "OFFER"), offer)
+	// 原安排不变，本次安排和本次用途一起落库。
+	ref, err := store.saveArrangement(ctx, tx, issuedUse(cap.Doc, a.command, "OFFER"), offer)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	f.Content.Offer = ref.ID
-	f.reviseArrangement(old.Arrangement, next.Arrangement)
-	return q.saveArrangement(ctx, tx, k, arrangedForm{form: f.EntryForm, old: old.Arrangement, next: next.Arrangement, store: int64(offer.Store)})
+	a.old, a.next = old.Arrangement, next.Arrangement
+	a.form.Content.Offer = ref.ID
+	a.form.reviseArrangement(a.old, a.next)
+	return nil
 }
 
 // arrangedForm 持有变更前后的业务依据，仅在当前事务比较。
 type arrangedForm struct {
-	form  EntryForm            // 修改后的表单
-	old   per.EntryArrangement // 原安排
-	next  per.EntryArrangement // 目标安排
-	store int64                // 已核准门店
+	doc     *ent.HcmPerDocket    // 被锁定的当前单
+	command int64                // 本次受理编号
+	form    EntryForm            // 修改后的表单
+	old     per.EntryArrangement // 原安排
+	next    per.EntryArrangement // 目标安排
+	store   int64                // 已核准门店
 }
 
 // saveArrangement 使用本次命令建立单独的密文与保留用途。
@@ -93,19 +106,25 @@ func (c FormContent) ArrangementConfirmation(key string) bool {
 
 // saveArrangement 日期变化只触发原有有效期依赖，其他资料沿用原版。
 func (q EntryReviewCommand) saveArrangement(ctx context.Context, tx *ent.Tx, k reviewDocket, a arrangedForm) (*ent.HcmPerDocket, error) {
-	f := a.form
+	f := &a.form
 	if a.next.Start != a.old.Start {
 		scope := entryReviewScope{tenant: q.Tenant, book: q.Book, revision: q.Target.Revision}
 		if err := scope.invalidateItems(ctx, tx, map[string]int64{"start": f.Content.Offer}, &f.Content); err != nil {
 			return nil, err
 		}
 	}
-	// 切到补交时沿用原代录确认的换代路径。
+	return q.persistArrangement(ctx, tx, k, a)
+}
+
+// persistArrangement 切到补交时沿用原代录确认的换代路径。
+func (q EntryReviewCommand) persistArrangement(ctx context.Context, tx *ent.Tx, k reviewDocket, a arrangedForm) (*ent.HcmPerDocket, error) {
+	f := a.form
 	k.keepProxyRenewal(&f)
 	payload, err := entryFormBytes(f)
 	if err != nil {
 		return nil, err
 	}
+	// 办理日期与安排起日同步更新。
 	day, err := time.Parse(time.DateOnly, a.next.Start)
 	if err != nil {
 		return nil, roles.ErrInvalid

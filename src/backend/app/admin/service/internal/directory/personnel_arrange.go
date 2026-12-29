@@ -36,17 +36,25 @@ func (w Workflow) ChangeArrangement(ctx context.Context, q *api.EntryArrangement
 	var out *api.EntryArrangementResult
 	// 按原单锁定账号、主体和企业后才读写原件。
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: target.Case}, true, func(x *workSession) error {
-		rows, err := x.approvalTickets(target.Case)
-		if err != nil {
-			return err
-		}
-		if len(rows) != 1 {
-			return ErrForbidden
-		}
-		out, err = c.apply(rows[0])
+		out, err = c.locked(x)
 		return entryEditError(err)
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// locked 用单据定位唯一当前修订。
+func (c arrangementChange) locked(x *workSession) (*api.EntryArrangementResult, error) {
+	rows, err := x.approvalTickets(c.target.Case)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return nil, ErrForbidden
+	}
+	return c.apply(rows[0])
 }
 
 // apply 同号回查必须仍持有原单办理权限。
@@ -76,6 +84,7 @@ func (c arrangementChange) accept(t *approvalTicket, e *entrySession) (*api.Entr
 	if err != nil {
 		return nil, err
 	}
+	// 已受理请求无需重放密文写入。
 	if prior != nil {
 		return arrangementReceipt(d), nil
 	}

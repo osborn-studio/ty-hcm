@@ -147,18 +147,10 @@ func (f EntryFacts) reconfirmed(edit EntryEdit) bool {
 	}
 	count := 0
 	for key, item := range content.Returns {
-		// 用工安排重认与个人字段的密文版本分开校验。
-		if content.ArrangementConfirmation(key) {
-			if edit.Confirm[key] != item.Edition {
-				return false
-			}
-			count++
-			continue
-		}
 		old := content.Fields[key]
 		// 只读版必须准确，其他项必须曾经或正在改动。
 		if item.ReadOnly {
-			if item.Reason <= 0 && !content.SharedConfirmation(key) || entryProfileKeys[key] == 0 || old.Edition <= 0 || old.Edition != item.Edition || edit.Confirm[key] != old.Edition {
+			if !content.ArrangementConfirmation(key) && !f.readOnlyVersion(key, item) || edit.Confirm[key] != item.Edition {
 				return false
 			}
 			count++
@@ -167,6 +159,13 @@ func (f EntryFacts) reconfirmed(edit EntryEdit) bool {
 		}
 	}
 	return count == len(edit.Confirm)
+}
+
+// readOnlyVersion 用工安排之外的只读项必须核对原个人字段版次。
+func (f EntryFacts) readOnlyVersion(key string, item data.FormReturn) bool {
+	content := f.Form.Content
+	old := content.Fields[key]
+	return (item.Reason > 0 || content.SharedConfirmation(key)) && entryProfileKeys[key] != 0 && old.Edition > 0 && old.Edition == item.Edition
 }
 
 // normalize 统一核实已提供字段，手机号和证件沿用共用资料规则。

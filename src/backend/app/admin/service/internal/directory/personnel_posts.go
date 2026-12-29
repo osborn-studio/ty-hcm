@@ -40,12 +40,8 @@ func (s SelfAccess) EntryPosts(ctx context.Context, q *api.EntryPostQuery) (*api
 			return nil, err
 		}
 		e.company = q.Company
-		m, err := e.arrangementMatrix()
-		if err != nil {
-			return nil, err
-		}
 		l := perstore.Lookup{Tenant: int64(w.Actor.TenantID), Book: w.Actor.BookID, Store: e.store, Day: day}
-		p := postPage{entrySession: e, lookup: l, fields: m, labor: kind == "LABOR"}
+		p := postPage{entrySession: e, lookup: l, labor: kind == "LABOR"}
 		return p.list(q)
 	})
 }
@@ -69,6 +65,11 @@ func (e *entrySession) arrangementMatrix() (per.FieldMatrix, error) {
 
 // list 先按有效岗位排序，固定页长后再批量计算余额。
 func (p *postPage) list(q *api.EntryPostQuery) (*api.EntryPostPage, error) {
+	m, err := p.arrangementMatrix()
+	if err != nil {
+		return nil, err
+	}
+	p.fields = m
 	rows, err := p.lookup.PostOptions(p.ctx, p.Tx.Client(), q.Company)
 	if err != nil {
 		return nil, err
@@ -140,6 +141,7 @@ func (p *postPage) labels(rows []*ent.HcmPerPostVersion) ([]data.NameKeys, error
 		}
 		b.Rows = append(b.Rows, k)
 	}
+	// 工资组名跟在岗位名之后，回填时按批次顺序取值。
 	for _, g := range p.groups {
 		b.Rows = append(b.Rows, data.NameKeys{PayGroup: g.PayGroup})
 	}
