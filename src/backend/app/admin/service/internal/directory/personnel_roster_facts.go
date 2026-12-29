@@ -31,6 +31,7 @@ type rosterFacts struct {
 	people         map[int64]*ent.HcmPerPerson       // 人员
 	numbers        map[int64][]*ent.HcmPerIdentifier // 按公司分配
 	states         map[int64][]*ent.HcmPerTerm       // 当期状态
+	relations      map[int64][]*ent.HcmPerTerm       // 按生效日排序的用工类型
 	revisions      map[int64]*ent.HcmRevision        // 批准修订
 	effects        map[int64]*ent.HcmPerEffect       // 生效凭据
 }
@@ -107,15 +108,21 @@ func (f *rosterFacts) employments() error {
 	return f.terms(tenant, ids)
 }
 
-// terms 生效状态不能从人员是否在册推断。
+// terms 一次批量读取状态和用工类型，已被替换的期间不参与任何筛选。
 func (f *rosterFacts) terms(tenant int64, ids []int64) error {
 	rows, err := f.Tx.HcmPerTerm.Query().Where(hcmperterm.TenantID(tenant), hcmperterm.EmploymentIDIn(ids...),
-		hcmperterm.ReplacedByIsNil(), hcmperterm.Axis("STATUS")).All(f.ctx)
+		hcmperterm.ReplacedByIsNil(), hcmperterm.AxisIn("STATUS", "RELATION")).Order(hcmperterm.ByValidFrom()).All(f.ctx)
 	if err != nil {
 		return err
 	}
+	// 两种期间可独立变更，按同一工作分别索引。
+	f.relations = map[int64][]*ent.HcmPerTerm{}
 	for _, r := range rows {
-		f.states[r.EmploymentID] = append(f.states[r.EmploymentID], r)
+		if r.Axis == "RELATION" {
+			f.relations[r.EmploymentID] = append(f.relations[r.EmploymentID], r)
+		} else {
+			f.states[r.EmploymentID] = append(f.states[r.EmploymentID], r)
+		}
 	}
 	return nil
 }
@@ -216,7 +223,7 @@ func (f *rosterFacts) queryable(s *ent.HcmPerSegment, p *ent.HcmPerPerson, span 
 func (f *rosterFacts) emitPeriod(s *ent.HcmPerSegment, j *ent.HcmPerEmployment, p *ent.HcmPerPerson, span orgfacts.Period) error {
 	r, e := f.revisions[s.RevisionID], f.effects[s.RevisionID]
 	raw := &api.PersonnelRosterItem{Name: &p.DisplayName, PersonNo: p.PersonNo, Company: j.EmployerKey, EmploymentNo: j.EmploymentNo, SegmentNo: s.SegmentNo,
-		Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, PayGroup: s.PayGroup, Relation: j.RelationKind, Kind: s.Kind}
+		Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, PayGroup: s.PayGroup, Department: segmentDepartmentID(s), Kind: s.Kind}
 	// 旧人员备注没有逐工作归属与生效日，获权页另按工作查当日版。
 	// 只有原账套可以关联自己的受理依据。
 	if r.BookID == f.Actor.BookID {
@@ -262,7 +269,7 @@ func (f *rosterFacts) status(fact rosterFact, j *ent.HcmPerEmployment) error {
 		if f.query.View == "EXITED" {
 			fact.raw.Status = "EXITED"
 		}
-		if err := f.staff(fact, span, j); err != nil {
+		if err := f.relation(fact, span, j); err != nil {
 			return err
 		}
 	}

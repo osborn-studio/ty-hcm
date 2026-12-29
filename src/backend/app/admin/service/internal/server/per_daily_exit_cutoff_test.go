@@ -20,6 +20,7 @@ func TestPERDailyExitMidnight(t *testing.T) {
 	a.grant52(t, x.account, "handle")
 	a.issueWithHandover(t)
 	checkDaily61(t, x, "ACTIVE", 2)
+	a.pendingDailyStatus(t)
 	// 只推进锁内时钟，旧工作和原编制保持开放。
 	clock := formalMove7{formal0037: x, entry: a.last}
 	clock.nextDayStart7(t)
@@ -28,6 +29,23 @@ func TestPERDailyExitMidnight(t *testing.T) {
 	// 真实停权只改变工作授权，任务前后的在册口径相同。
 	a.cutByJob52(t)
 	a.checkDailyCut(t, clock.date7(1))
+}
+
+// pendingDailyStatus 已批准的安排在末日仍计在职，状态、筛选与详情同时显示待离职。
+func (a *formalExit52) pendingDailyStatus(t *testing.T) {
+	t.Helper()
+	q := object{"tab": "ACTIVE", "filters": object{"status": "待离职"}}
+	p := a.reader.call(t, dailyPath61+"list", q, 200)
+	for _, key := range []string{"total", "jobs", "segments"} {
+		require.Equal(t, float64(1), p[key])
+	}
+	// 仅命中待离职员工，不能把同店其他正式员工计入。
+	row := p["items"].([]any)[0].(object)
+	require.Equal(t, "ST00001", row["fields"].(object)["staffNo"])
+	q["key"], q["snapshot"] = row["key"], p["snapshot"]
+	detail := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
+	require.Equal(t, "待离职", detail["fields"].(object)["status"])
+	require.Equal(t, "待离职", detail["names"].(object)["status"])
 }
 
 // checkDailyCut 两个经办人看到同样的剩余工作，待确认也不算已办离职。

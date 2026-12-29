@@ -15,8 +15,11 @@ import (
 func (x *rosterSession) project(f rosterFact, p rosterProjection, span orgfacts.Period) error {
 	r := proto.Clone(f.raw).(*api.PersonnelRosterItem)
 	var err error
-	if r.Department, err = x.department(f.org, span.From); err != nil {
-		return err
+	// 旧段未记录部门时才按当期组织路径补取。
+	if r.Department == "" {
+		if r.Department, err = x.department(f.org, span.From); err != nil {
+			return err
+		}
 	}
 	r.First = span.From
 	if r.Last, err = per.InclusiveLast(span); err != nil {
