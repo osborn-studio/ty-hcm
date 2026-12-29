@@ -250,3 +250,21 @@ it('重新识别复用当前项和代次，不代替核验结论', async () => {
   });
   expect(body).not.toHaveProperty('pass');
 });
+it('整批退回结果未知时从详情确认已转补交，不能再写入', async () => {
+  const flow = await open();
+  flow.draft.value.name = { choice: 'return', note: '请本人重填' };
+  verify.VerifyEntryItem.mockRejectedValue({ code: 503 });
+  await flow.sendBack();
+  verify.ReadEntryVerification.mockResolvedValueOnce({
+    target: { ...target, version: '04' },
+    stage: 'SUPPLEMENT',
+  });
+  await flow.lookup();
+  expect(verify.ReadEntryVerification.mock.lastCall?.[0]).toMatchObject({
+    purpose: 'DETAIL',
+  });
+  expect(flow.view.value?.stage).toBe('SUPPLEMENT');
+  expect(flow.pending.value).toBe(false);
+  expect(flow.conflict.value).toBe(false);
+  expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
+});

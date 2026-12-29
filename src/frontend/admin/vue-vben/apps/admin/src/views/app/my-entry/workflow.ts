@@ -415,6 +415,16 @@ async function uploadError(
   throw error;
 }
 
+// 对应槽位的第一页以序号一上传。
+function uploadInput(row: Entry, part: MaterialPart, category: string) {
+  return {
+    ...target(row),
+    ...part,
+    category: uploadCode(category),
+    sequence: 1,
+  };
+}
+
 // 材料每次归单后回读新版本，未保存的文字不丢失。
 function uploader(
   state: State,
@@ -424,12 +434,7 @@ function uploader(
   const context = uploadContext();
   return async (category: string, part: MaterialPart) => {
     const row = context(state, category, part);
-    const input = {
-      ...target(row),
-      ...part,
-      category: uploadCode(category),
-      sequence: 1,
-    };
+    const input = uploadInput(row, part, category);
     try {
       const receipt = await self.UploadMyEntryPhoto(input);
       if (state.view.value !== row)
@@ -455,6 +460,16 @@ function clearEntry(state: State) {
   state.pending.value = false;
 }
 
+// 本人答复结果和原件入口随原单失效。
+function selfReview(state: State, self: Self) {
+  const answerInfo = computed(() => outcome(state.view.value));
+  const sources = computed(() => {
+    const current = state.view.value;
+    return materialSources(current, self, () => state.view.value === current);
+  });
+  return { answerInfo, sources };
+}
+
 // 组件注册清场后再创建办理命令。
 export function useMyEntry() {
   const state = entryState();
@@ -466,11 +481,7 @@ export function useMyEntry() {
   return {
     ...state,
     clear,
-    answerInfo: computed(() => outcome(state.view.value)),
-    sources: computed(() => {
-      const current = state.view.value;
-      return materialSources(current, self, () => state.view.value === current);
-    }),
+    ...selfReview(state, self),
     save: () => saveDraft(state, write),
     declare: () => declareDraft(state, write),
     load: readers(state, self, clear),

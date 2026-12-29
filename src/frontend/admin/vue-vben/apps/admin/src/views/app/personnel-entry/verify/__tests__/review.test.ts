@@ -6,6 +6,18 @@ import { expect, it, vi } from 'vitest';
 import ReviewRows from '../review-rows.vue';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+// 保留真实的单选交互，仅在当前文档内展现确认弹窗。
+vi.mock('ant-design-vue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('ant-design-vue')>();
+  return {
+    ...actual,
+    Modal: {
+      props: ['open', 'title'],
+      template:
+        '<aside v-if="open">{{title}}<slot/><button data-confirm @click="$emit(\'ok\')">确定</button></aside>',
+    },
+  };
+});
 const row = {
   item: 'name',
   state: 'PENDING',
@@ -25,6 +37,7 @@ function render(items: object[], options: object = {}) {
   };
   const app = createApp(ReviewRows, { view, draft, seen });
   app.component('a-tag', { template: '<span><slot /></span>' });
+  app.component('a-button', { template: '<button><slot /></button>' });
   app.component('a-input', { template: '<input />' });
   const root = document.createElement('div');
   app.mount(root);
@@ -90,5 +103,44 @@ it('通过结果不再提供选择，显示核验时间', () => {
   ]);
   expect(root.querySelectorAll('input')).toHaveLength(0);
   expect(root.textContent).toContain('2026-12-26');
+  app.unmount();
+});
+it('补交表显示上次退回原因，已通过项显示核验人和核验时间', () => {
+  const { root, app } = render([
+    { ...row, previousReason: '缺角请重拍' },
+    {
+      ...row,
+      item: 'phone',
+      state: 'PASSED',
+      reviewer: '虚构核验人',
+      decidedAt: '2026-12-20T10:15:00+08:00',
+    },
+  ]);
+  expect(root.textContent).toContain('缺角请重拍');
+  expect(root.textContent).toContain('虚构核验人');
+  expect(root.textContent).toContain('2026-12-20');
+  expect(root.querySelectorAll('input[value="pass"]')).toHaveLength(1);
+  app.unmount();
+});
+it('人工核对将原件提示与缺少读数分列，避免把照片名当作读数', () => {
+  const { root, app } = render([{ ...row, recognitionHint: 'MANUAL' }], {
+    recognitionMessage: '请人工核对',
+  });
+  expect(root.textContent).toContain('personnel-verify.manualSource');
+  expect(root.textContent).toContain('personnel-verify.noReading');
+  expect(root.textContent).toContain('myEntry.ID_FRONT');
+  app.unmount();
+});
+it('识别不一致点通过须先确认差异并说明，空说明不写结论', async () => {
+  const { root, seen, draft, app } = render([row]);
+  seen.ID_FRONT = '虚构回执';
+  await nextTick();
+  root
+    .querySelector<HTMLInputElement>('input[value="pass"]')
+    ?.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  expect(root.querySelector('aside')?.textContent).toContain('虚构乙');
+  root.querySelector<HTMLButtonElement>('[data-confirm]')?.click();
+  expect(draft.name).not.toHaveProperty('choice');
   app.unmount();
 });
