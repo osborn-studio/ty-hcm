@@ -4,6 +4,7 @@ package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 import "hcm/service/v1/personnel_records.proto";
+import "hcm/service/v1/personnel_verify.proto";
 
 // 只读审批详情，不签发动作凭据。
 service PersonnelPageCompare {
@@ -45,6 +46,9 @@ message PersonnelComparison {
   optional bool restore = 15; // 本次是否拟恢复
   optional string selected = 16; // 合拆选用的归属
   map<string,string> checks = 17; // 已核实的分项结论
+  repeated string actions = 18; // 终审当前动作，接收步仍按工作台返回
+  int32 generation = 19; // 当前办理代次
+  optional EntryOriginalRef proof = 20; // 资料更正归单证明，取件与展示须另验
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。

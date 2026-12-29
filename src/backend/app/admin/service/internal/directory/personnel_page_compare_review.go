@@ -100,3 +100,36 @@ func (c *comparison) compareDays(days data.DateSpan) {
 		c.detail.After = map[string]string{"date": days.Next}
 	}
 }
+
+// entryComparison 使用送审时冻结的岗位依据，不以现在的政策替换原稿。
+func (c *comparison) entryComparison() error {
+	if err := c.reviewChecks(); err != nil {
+		return err
+	}
+	if err := c.numberCheck(); err != nil {
+		return err
+	}
+	var frozen struct{ Seat perstore.SeatProof }
+	if json.Unmarshal(c.row.Snapshot, &frozen) != nil {
+		return ErrConflict
+	}
+	seat := frozen.Seat
+	if seat.Arrival == "" {
+		return nil
+	}
+	// 免占不构造虚假预占。
+	c.day = seat.Arrival
+	n, err := c.rosterNeed(seat)
+	if err != nil {
+		return err
+	}
+	change := "ADD"
+	if seat.ExemptOffer != 0 {
+		change = "NONE"
+	}
+	keys := data.NameKeys{Company: c.doc.CompanyKey, Store: fmt.Sprint(c.doc.OrgID), Position: c.body.Data.GetPositionKey()}
+	if err = c.appendPost(&comparePost{keys: keys, need: n, change: change}, "", ""); err != nil {
+		return err
+	}
+	return c.finishPosts()
+}

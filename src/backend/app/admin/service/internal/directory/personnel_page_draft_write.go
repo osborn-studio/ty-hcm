@@ -62,7 +62,7 @@ func (m *pageDraft) replayPage(q *api.EntryPageDraftRequest, cmd *ent.HcmCommand
 	if err := m.loadPage(cmd.ResultRef); err != nil {
 		return nil, err
 	}
-	if _, err := m.active(q.Target); err != nil {
+	if err := m.receiptKey(q.Target); err != nil {
 		return nil, err
 	}
 	if err := m.loadMatrix(); err != nil {
@@ -80,6 +80,22 @@ func (m *pageDraft) replayPage(q *api.EntryPageDraftRequest, cmd *ent.HcmCommand
 		return nil, err
 	}
 	return m.pageReply(q.Content, v+1), nil
+}
+
+// receiptKey 发单已消耗草稿，补收时只用受理过的相同请求还原原登记号。
+func (m *pageDraft) receiptKey(t *api.PersonnelDraftRequest) error {
+	if m.doc.Stage == "DRAFT" {
+		_, err := m.active(t)
+		return err
+	}
+	// 新建号由本次请求号确定，保存则须属于同一单同一修订。
+	if t != nil {
+		if t.SourceVersion != fmt.Sprint(m.row.CaseID) || t.RevisionId != fmt.Sprint(m.row.ID) {
+			return roles.ErrConflict
+		}
+		m.key = t.SourceKey
+	}
+	return nil
 }
 
 // createPage 复用建单步骤，只登记待发起稿。

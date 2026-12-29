@@ -49,7 +49,7 @@ func parseProxyUpload(q *api.EntryProxyUploadRequest) (directory.ProxyUploadComm
 	if !selfUploadInput(in) {
 		return directory.ProxyUploadCommand{}, roles.ErrInvalid
 	}
-	return directory.ProxyUploadCommand{Target: target, Request: q.GetRequestId(), Digest: profileDigest(in.CaseId, in.Revision, in.Category, in.Sequence, in.Edition, in.Size, in.Digest),
+	return directory.ProxyUploadCommand{Target: target, Request: q.GetRequestId(), Digest: profileDigest(in.CaseId, in.Revision, in.Version, in.Epoch, in.Category, in.Sequence, in.Edition, in.Extension, in.Size, in.Digest),
 		Category: q.GetCategory(), Replay: q.GetPhase() == "ATTACH"}, nil
 }
 

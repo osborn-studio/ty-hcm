@@ -72,7 +72,7 @@ func addWorkStatus(out *api.WorkDesk, tab string, v *api.WorkItem, blocked bool)
 	if blocked {
 		out.Blocked++
 	}
-	if tab == "" || tab == "all" || tab == "mine" && v.Mine || tab == "pending" && v.Pending || tab == "handled" && v.Handled || tab == "blocked" && blocked {
+	if matchesDeskTab(tab, v, blocked) {
 		out.Items = append(out.Items, v)
 	}
 }
@@ -127,5 +127,26 @@ func (t *ticket) showDetail(out *api.WorkDetail, all []*ticket) {
 	}
 	if e := t.execution; e != nil {
 		out.Instruction, out.Receipt = e.InstructionKey, valueOf(e.ReceiptKey)
+	}
+}
+
+// matchesDeskTab 门店选择范围与本人实际可见的页签一致。
+func matchesDeskTab(tab string, v *api.WorkItem, blocked bool) bool {
+	return tab == "" || tab == "all" || tab == "mine" && v.Mine || tab == "pending" && v.Pending || tab == "handled" && v.Handled || tab == "blocked" && blocked
+}
+
+// deskStores 仅汇总已获准展示的门店，接收确认限定四项，不反推出其他门店。
+func (p *pageTicket) deskStores(out *api.WorkDesk, tab string) {
+	if p.duty == "receive" || !matchesDeskTab(tab, p.item, canResolveDesk(p.item)) {
+		return
+	}
+	if out.Stores == nil {
+		out.Stores = map[string]string{}
+	}
+	if p.home && p.row.GetStoreName() != "" {
+		out.Stores[fmt.Sprint(p.doc.OrgID)] = p.row.GetStoreName()
+	}
+	if p.other && p.doc.OtherOrgID != nil && p.row.GetOtherStoreName() != "" {
+		out.Stores[fmt.Sprint(*p.doc.OtherOrgID)] = p.row.GetOtherStoreName()
 	}
 }

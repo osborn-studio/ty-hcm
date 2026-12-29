@@ -6,6 +6,9 @@ type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
 export type Tab = 'handled' | 'mine' | 'pending';
 export type Ticket = {
   kind?: string; // 服务端单据类型
+  objectId?: string; // 在职名单当前可用范围
+  personId?: string; // 核卡本人定位
+  revisionId?: string; // 合并核对使用当前修订定位
 } & Partial<NonNullable<WorkDesk['items']>[number]>;
 export type Entry = Partial<
   PersonnelResult<PersonnelGroups['verify']['ReadEntryVerification']>
@@ -13,12 +16,18 @@ export type Entry = Partial<
 type Original = Partial<NonNullable<Entry['originals']>[number]>;
 type DeskResponse = {
   items?: Ticket[]; // 当前页
-  stores?: { id?: string; name?: string }[]; // 当前账套可选门店
+  openingObjects?: string[]; // 核对名单入口
+  stores?: Record<string, string>; // 当前账套可选门店
 } & Pick<Partial<WorkDesk>, 'snapshot' | 'total' | 'zone'>;
 export interface Decision {
   action: string; // 本次动作
   reason?: string; // 退回理由
   requestId: string; // 同一提交沿用
+}
+
+// 可选门店来自本次授权范围。
+export function storeChoices(stores: Record<string, string> = {}) {
+  return Object.entries(stores).map(([value, label]) => ({ value, label }));
 }
 
 // 保留原始文本，空条件不入参。
@@ -146,8 +155,8 @@ export function entryFields(data: Entry) {
   return {
     employeeName: data.employeeName,
     phone: data.phone,
-    documentType: data.values?.documentType,
-    documentNo: data.values?.documentNo,
+    documentType: data.values?.['identity.kind'] ?? data.values?.documentType,
+    documentNo: data.values?.['identity.number'] ?? data.values?.documentNo,
     mode: data.mode,
     confirmation: data.confirmation,
     handler: data.handler,

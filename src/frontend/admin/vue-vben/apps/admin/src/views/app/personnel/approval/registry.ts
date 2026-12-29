@@ -14,20 +14,78 @@ interface Registration {
   action?: string; // 独立核对入口
 }
 
+// 通用变动审批投影。
+const comparePanel = defineAsyncComponent(() => import('./change-panel.vue'));
+
 // 受阻单据由 0015 在此另行登记，三个列表不挂载处置命令。
 export const panels: Registration[] = [
-  {
-    key: 'MOVE',
-    title: '员工异动',
-    route: 'PersonnelMove',
-    kinds: ['TRANSFER', 'SECONDMENT', 'TERM'],
-    panel: defineAsyncComponent(() => import('../../personnel-move/approval.vue')),
-  },
   {
     key: 'ENTRY',
     title: '员工入职',
     route: 'PersonnelEntry',
     panel: defineAsyncComponent(() => import('./entry-panel.vue')),
+  },
+  {
+    key: 'MOVE',
+    title: '员工异动',
+    route: 'PersonnelMove',
+    panel: comparePanel,
+  },
+  {
+    key: 'EXIT',
+    title: '员工离职',
+    route: 'PersonnelExit',
+    panel: comparePanel,
+    kinds: [
+      'EXIT_DATE',
+      'EXIT_CANCEL',
+      'EXIT_CORRECT',
+      'EXIT_REPLACE',
+      'RESTORE_EXIT',
+      'CANCEL_EXIT',
+      'RESCHEDULE_EXIT',
+    ],
+  },
+  {
+    key: 'ENTRY_DATE',
+    title: '改入职日期',
+    route: 'PersonnelEntry',
+    panel: comparePanel,
+  },
+  {
+    key: 'NAME_REVIEW',
+    kinds: ['NAME'],
+    title: '同名核对',
+    action: 'REVIEW_NAME',
+    panel: defineAsyncComponent(() => import('./name-panel.vue')),
+    review: true,
+  },
+  {
+    key: 'OLD_STAFF',
+    title: '核实原工号',
+    action: 'OLD_STAFF',
+    panel: defineAsyncComponent(() => import('./old-panel.vue')),
+    review: true,
+  },
+  {
+    key: 'CARD',
+    title: '核对银行卡',
+    action: 'CHECK_CARD',
+    panel: defineAsyncComponent(() => import('./card-panel.vue')),
+    review: true,
+  },
+  {
+    key: 'OPENING',
+    title: '核对在职员工名单',
+    panel: defineAsyncComponent(() => import('./opening-panel.vue')),
+    review: true,
+  },
+  { key: 'IDENTITY', title: '姓名证件更正', panel: comparePanel },
+  {
+    key: 'MERGE',
+    title: '合并档案',
+    panel: comparePanel,
+    kinds: ['RESOLUTION', 'SPLIT'],
   },
 ];
 

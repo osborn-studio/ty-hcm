@@ -47,9 +47,14 @@ function reset(state: State) {
 }
 
 // 当前审批对象必须与预览所见一致。
-function validated(input: ApprovalTarget, row: Receipt): Confirmed {
+function validated(
+  input: ApprovalTarget,
+  row: Receipt,
+  revisionId?: string,
+): Confirmed {
   if (
     !row.proof ||
+    (revisionId !== undefined && revisionId !== row.revisionId) ||
     row.caseId !== input.caseId ||
     row.version !== input.expectedVersion ||
     row.revisionNo !== input.revisionNo ||
@@ -93,12 +98,12 @@ async function execute<T>(
 
 // 预览未通过不得打开确认入口。
 function prepareAction(state: State, api: Approval) {
-  return async (input: ApprovalTarget) => {
+  return async (input: ApprovalTarget, revisionId?: string) => {
     if (state.busy.value || state.pending.value || state.conflict.value) return;
     state.preview.value = undefined;
     const result = await execute(state, false, async () => {
       const reply = await api.PreviewPersonnelApproval(input);
-      return validated(input, reply);
+      return validated(input, reply, revisionId);
     });
     if (result) state.preview.value = result;
   };
@@ -106,13 +111,17 @@ function prepareAction(state: State, api: Approval) {
 
 // 同一预览的确定失败允许原号重试，未知失败只允许查询。
 function confirmAction(state: State, api: Approval) {
-  const send = personnelCommand<Confirmed, Receipt>(
-    (input) => api.ChangePersonnelApproval(input),
-    async () => ({ done: false }),
-  );
+  const create = () =>
+    personnelCommand<Confirmed, Receipt>(
+      (input) => api.ChangePersonnelApproval(input),
+      async () => ({ done: false }),
+    );
+  const tickets = new WeakMap<Confirmed, ReturnType<typeof create>>();
   return async () => {
     const input = state.preview.value;
     if (!input || state.busy.value || state.pending.value) return;
+    const send = tickets.get(input) ?? create();
+    tickets.set(input, send);
     const receipt = await execute(state, true, () => send(input));
     if (!receipt) return;
     state.result.value = receipt;

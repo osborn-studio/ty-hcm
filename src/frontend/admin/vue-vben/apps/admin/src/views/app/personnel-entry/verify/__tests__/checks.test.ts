@@ -2,7 +2,14 @@
 import { expect, it, vi } from 'vitest';
 
 import zh from '../../../../../locales/langs/zh-CN/personnel-verify.json';
-import { arrangement, duplicate, staff, vacancy } from '../checks';
+import {
+  approvalTarget,
+  arrangement,
+  duplicate,
+  preflight,
+  staff,
+  vacancy,
+} from '../checks';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 
@@ -83,4 +90,64 @@ it('安排不显示内部编号，金额不做小数运算，无权项整行消�
   expect(rows).toContainEqual({ key: 'place', value: '虚构甲店 · 岗位甲' });
   expect(rows).toContainEqual({ key: 'salary', value: '001200.00 元/月' });
   expect(JSON.stringify(rows)).not.toMatch(/10000|0007|company|supervisor/);
+});
+it.each([
+  ['沿用原工号', 'staffKeep'],
+  ['可申请新工号', 'staffApply'],
+  ['暂时没有余量', 'staffFull'],
+  ['五位工号已用尽', 'staffUsed'],
+  ['工号待核实', 'staffCheck'],
+])('核验接口工号结论 %s 采用固定文案', (numberStatus, word) => {
+  expect(preflight({ numberStatus }).number?.word).toBe(word);
+});
+
+it('预检返回编制和审批人阻碍即使全部通过也不能送审', () => {
+  const input = {
+    positionFree: 0,
+    actions: ['SUBMIT'],
+    blockers: ['APPROVER', 'CAPACITY'],
+    names: { store: '虚构一店', position: '虚构岗位' },
+  };
+  expect(preflight(input)).toMatchObject({
+    blocked: true,
+    capacity: { word: 'noVacancy', place: '虚构一店 · 虚构岗位' },
+    issues: ['noApprover'],
+  });
+});
+it('未知或矛盾身份不向当前人暴露任何候选信息', () => {
+  expect(
+    preflight({ duplicate: 'CONTACT', duplicateActions: ['TAKEOVER'] }).match,
+  ).toEqual({ word: 'contact', details: [] });
+  expect(preflight({ duplicate: 'CONFLICT' }).match).toEqual({
+    word: 'contact',
+    details: [],
+  });
+  expect(preflight({ duplicate: 'WAIT' }).match?.word).toBe('sameName');
+});
+
+it('送审和撤回仅按核定修订、版本、代次和动作，不能使用资料版替代', () => {
+  const target = {
+    caseId: '099',
+    revisionId: '09',
+    version: '77',
+    fillEpoch: '88',
+  };
+  const input = {
+    target,
+    revisionNo: '03',
+    expectedVersion: '99',
+    generation: 5,
+    actions: ['WITHDRAW'],
+  };
+  expect(approvalTarget(input, 'WITHDRAW')).toEqual({
+    caseId: '099',
+    revisionNo: '03',
+    expectedVersion: '99',
+    generation: 5,
+    action: 'WITHDRAW',
+  });
+  expect(approvalTarget(input, 'SUBMIT')).toBeUndefined();
+  expect(
+    approvalTarget({ ...input, expectedVersion: undefined }, 'WITHDRAW'),
+  ).toBeUndefined();
 });

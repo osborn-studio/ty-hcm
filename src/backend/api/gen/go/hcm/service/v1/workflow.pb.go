@@ -1093,6 +1093,9 @@ type WorkItem struct {
 	BlockedStep      *string                `protobuf:"bytes,34,opt,name=blocked_step,json=blockedStep,proto3,oneof" json:"blocked_step,omitempty"`          // 卡在哪一步
 	BlockedSince     *string                `protobuf:"bytes,35,opt,name=blocked_since,json=blockedSince,proto3,oneof" json:"blocked_since,omitempty"`       // 受阻起始时间
 	Situation        *string                `protobuf:"bytes,36,opt,name=situation,proto3,oneof" json:"situation,omitempty"`                                 // 当前情况
+	Kind             string                 `protobuf:"bytes,37,opt,name=kind,proto3" json:"kind,omitempty"`                                                 // 事项类型，供工作台选择办理页
+	RevisionId       string                 `protobuf:"bytes,38,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                   // 当前业务修订定位
+	PersonId         *string                `protobuf:"bytes,39,opt,name=person_id,json=personId,proto3,oneof" json:"person_id,omitempty"`                   // 仅银行卡核对任务需要的人员定位
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1379,24 +1382,47 @@ func (x *WorkItem) GetSituation() string {
 	return ""
 }
 
+func (x *WorkItem) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *WorkItem) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *WorkItem) GetPersonId() string {
+	if x != nil && x.PersonId != nil {
+		return *x.PersonId
+	}
+	return ""
+}
+
 // 固定表单、待办与计数使用统一获权快照。
 type WorkDesk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	BookId        string                 `protobuf:"bytes,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
-	Zone          string                 `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
-	Snapshot      string                 `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	Total         int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
-	Pending       int64                  `protobuf:"varint,5,opt,name=pending,proto3" json:"pending,omitempty"`
-	Mine          int64                  `protobuf:"varint,6,opt,name=mine,proto3" json:"mine,omitempty"`
-	Blocked       int64                  `protobuf:"varint,7,opt,name=blocked,proto3" json:"blocked,omitempty"`
-	Forms         []*WorkChoice          `protobuf:"bytes,8,rep,name=forms,proto3" json:"forms,omitempty"`
-	Items         []*WorkItem            `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
-	Evidence      []*WorkChoice          `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Parents       []*WorkChoice          `protobuf:"bytes,11,rep,name=parents,proto3" json:"parents,omitempty"`
-	Handled       int64                  `protobuf:"varint,12,opt,name=handled,proto3" json:"handled,omitempty"`
-	CanConfigure  bool                   `protobuf:"varint,13,opt,name=can_configure,json=canConfigure,proto3" json:"can_configure,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	BookId         string                 `protobuf:"bytes,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
+	Zone           string                 `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
+	Snapshot       string                 `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Total          int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Pending        int64                  `protobuf:"varint,5,opt,name=pending,proto3" json:"pending,omitempty"`
+	Mine           int64                  `protobuf:"varint,6,opt,name=mine,proto3" json:"mine,omitempty"`
+	Blocked        int64                  `protobuf:"varint,7,opt,name=blocked,proto3" json:"blocked,omitempty"`
+	Forms          []*WorkChoice          `protobuf:"bytes,8,rep,name=forms,proto3" json:"forms,omitempty"`
+	Items          []*WorkItem            `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
+	Evidence       []*WorkChoice          `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	Parents        []*WorkChoice          `protobuf:"bytes,11,rep,name=parents,proto3" json:"parents,omitempty"`
+	Handled        int64                  `protobuf:"varint,12,opt,name=handled,proto3" json:"handled,omitempty"`
+	CanConfigure   bool                   `protobuf:"varint,13,opt,name=can_configure,json=canConfigure,proto3" json:"can_configure,omitempty"`
+	Stores         map[string]string      `protobuf:"bytes,14,rep,name=stores,proto3" json:"stores,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 可见事项涉及的门店
+	OpeningObjects []string               `protobuf:"bytes,15,rep,name=opening_objects,json=openingObjects,proto3" json:"opening_objects,omitempty"`                                     // 名单启用核对授权对象号
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WorkDesk) Reset() {
@@ -1518,6 +1544,20 @@ func (x *WorkDesk) GetCanConfigure() bool {
 		return x.CanConfigure
 	}
 	return false
+}
+
+func (x *WorkDesk) GetStores() map[string]string {
+	if x != nil {
+		return x.Stores
+	}
+	return nil
+}
+
+func (x *WorkDesk) GetOpeningObjects() []string {
+	if x != nil {
+		return x.OpeningObjects
+	}
+	return nil
 }
 
 // 查询原单、指定历史修订或与该单关联的事件。
@@ -2018,8 +2058,7 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\x06matter\x18\x06 \x01(\tR\x06matter\x12\x19\n" +
 	"\bstore_id\x18\a \x01(\tR\astoreId\x12\x12\n" +
 	"\x04from\x18\b \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\t \x01(\tR\x02to\"\xe8\n" +
-	"\n" +
+	"\x02to\x18\t \x01(\tR\x02to\"\xcd\v\n" +
 	"\bWorkItem\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x18\n" +
@@ -2064,7 +2103,11 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\aopinion\x18! \x01(\tH\fR\aopinion\x88\x01\x01\x12&\n" +
 	"\fblocked_step\x18\" \x01(\tH\rR\vblockedStep\x88\x01\x01\x12(\n" +
 	"\rblocked_since\x18# \x01(\tH\x0eR\fblockedSince\x88\x01\x01\x12!\n" +
-	"\tsituation\x18$ \x01(\tH\x0fR\tsituation\x88\x01\x01B\x10\n" +
+	"\tsituation\x18$ \x01(\tH\x0fR\tsituation\x88\x01\x01\x12\x12\n" +
+	"\x04kind\x18% \x01(\tR\x04kind\x12\x1f\n" +
+	"\vrevision_id\x18& \x01(\tR\n" +
+	"revisionId\x12 \n" +
+	"\tperson_id\x18' \x01(\tH\x10R\bpersonId\x88\x01\x01B\x10\n" +
 	"\x0e_employee_nameB\v\n" +
 	"\t_staff_noB\r\n" +
 	"\v_store_nameB\x10\n" +
@@ -2085,7 +2128,9 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\r_blocked_stepB\x10\n" +
 	"\x0e_blocked_sinceB\f\n" +
 	"\n" +
-	"_situation\"\xc0\x03\n" +
+	"_situationB\f\n" +
+	"\n" +
+	"_person_id\"\xe2\x04\n" +
 	"\bWorkDesk\x12\x17\n" +
 	"\abook_id\x18\x01 \x01(\tR\x06bookId\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12\x1a\n" +
@@ -2100,7 +2145,12 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	" \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\bevidence\x124\n" +
 	"\aparents\x18\v \x03(\v2\x1a.hcm.service.v1.WorkChoiceR\aparents\x12\x18\n" +
 	"\ahandled\x18\f \x01(\x03R\ahandled\x12#\n" +
-	"\rcan_configure\x18\r \x01(\bR\fcanConfigure\"a\n" +
+	"\rcan_configure\x18\r \x01(\bR\fcanConfigure\x12<\n" +
+	"\x06stores\x18\x0e \x03(\v2$.hcm.service.v1.WorkDesk.StoresEntryR\x06stores\x12'\n" +
+	"\x0fopening_objects\x18\x0f \x03(\tR\x0eopeningObjects\x1a9\n" +
+	"\vStoresEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"a\n" +
 	"\tWorkQuery\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x1f\n" +
@@ -2151,7 +2201,7 @@ func file_hcm_service_v1_workflow_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_workflow_proto_rawDescData
 }
 
-var file_hcm_service_v1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_hcm_service_v1_workflow_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_hcm_service_v1_workflow_proto_goTypes = []any{
 	(*FlowTarget)(nil),          // 0: hcm.service.v1.FlowTarget
 	(*FixedRule)(nil),           // 1: hcm.service.v1.FixedRule
@@ -2171,7 +2221,8 @@ var file_hcm_service_v1_workflow_proto_goTypes = []any{
 	(*WorkTrace)(nil),           // 15: hcm.service.v1.WorkTrace
 	(*WorkEvents)(nil),          // 16: hcm.service.v1.WorkEvents
 	(*WorkFile)(nil),            // 17: hcm.service.v1.WorkFile
-	(*OrgApproval)(nil),         // 18: hcm.service.v1.OrgApproval
+	nil,                         // 18: hcm.service.v1.WorkDesk.StoresEntry
+	(*OrgApproval)(nil),         // 19: hcm.service.v1.OrgApproval
 }
 var file_hcm_service_v1_workflow_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.FixedRule.nodes:type_name -> hcm.service.v1.FlowTarget
@@ -2181,21 +2232,22 @@ var file_hcm_service_v1_workflow_proto_depIdxs = []int32{
 	2,  // 4: hcm.service.v1.WorkRules.roles:type_name -> hcm.service.v1.WorkChoice
 	4,  // 5: hcm.service.v1.WorkRules.reviews:type_name -> hcm.service.v1.PersonnelRuleReview
 	1,  // 6: hcm.service.v1.RuleChange.rule:type_name -> hcm.service.v1.FixedRule
-	18, // 7: hcm.service.v1.WorkForm.organization:type_name -> hcm.service.v1.OrgApproval
+	19, // 7: hcm.service.v1.WorkForm.organization:type_name -> hcm.service.v1.OrgApproval
 	6,  // 8: hcm.service.v1.WorkAction.form:type_name -> hcm.service.v1.WorkForm
 	2,  // 9: hcm.service.v1.WorkDesk.forms:type_name -> hcm.service.v1.WorkChoice
 	11, // 10: hcm.service.v1.WorkDesk.items:type_name -> hcm.service.v1.WorkItem
 	2,  // 11: hcm.service.v1.WorkDesk.evidence:type_name -> hcm.service.v1.WorkChoice
 	2,  // 12: hcm.service.v1.WorkDesk.parents:type_name -> hcm.service.v1.WorkChoice
-	11, // 13: hcm.service.v1.WorkDetail.item:type_name -> hcm.service.v1.WorkItem
-	6,  // 14: hcm.service.v1.WorkDetail.form:type_name -> hcm.service.v1.WorkForm
-	11, // 15: hcm.service.v1.WorkDetail.history:type_name -> hcm.service.v1.WorkItem
-	15, // 16: hcm.service.v1.WorkEvents.items:type_name -> hcm.service.v1.WorkTrace
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	18, // 13: hcm.service.v1.WorkDesk.stores:type_name -> hcm.service.v1.WorkDesk.StoresEntry
+	11, // 14: hcm.service.v1.WorkDetail.item:type_name -> hcm.service.v1.WorkItem
+	6,  // 15: hcm.service.v1.WorkDetail.form:type_name -> hcm.service.v1.WorkForm
+	11, // 16: hcm.service.v1.WorkDetail.history:type_name -> hcm.service.v1.WorkItem
+	15, // 17: hcm.service.v1.WorkEvents.items:type_name -> hcm.service.v1.WorkTrace
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_workflow_proto_init() }
@@ -2211,7 +2263,7 @@ func file_hcm_service_v1_workflow_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_workflow_proto_rawDesc), len(file_hcm_service_v1_workflow_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

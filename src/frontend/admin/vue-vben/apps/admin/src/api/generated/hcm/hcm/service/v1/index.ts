@@ -1219,15 +1219,18 @@ export type WorkItem = {
   handled: boolean | undefined;
   handledAt?: string;
   issue: string | undefined;
+  kind: string | undefined;
   mine: boolean | undefined;
   opinion?: string;
   pending: boolean | undefined;
+  personId?: string;
   positionName?: string;
   progress?: string;
   reason: string | undefined;
   requiredAction?: string;
   resultRef: string | undefined;
   revision: number | undefined;
+  revisionId: string | undefined;
   situation?: string;
   staffNo?: string;
   state: string | undefined;
@@ -1251,9 +1254,11 @@ export type WorkDesk = {
   handled: string | undefined;
   items: undefined | WorkItem[];
   mine: string | undefined;
+  openingObjects: string[] | undefined;
   parents: undefined | WorkChoice[];
   pending: string | undefined;
   snapshot: string | undefined;
+  stores: { [key: string]: string } | undefined;
   total: string | undefined;
   zone: string | undefined;
 };
@@ -3211,6 +3216,245 @@ export function createPersonnelRecordsClient(
   return {
   };
 }
+// 入职单办理记录只列允许展示的动作，不传审计原文。
+export type EntryPageRecord = {
+  action: string | undefined;
+  at: string | undefined;
+  handler: string | undefined;
+};
+
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+export type EntryVerifyTarget = {
+  caseId: string | undefined;
+  fillEpoch: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
+export type EntryProxyReason = {
+  detail: string | undefined;
+  kind: string | undefined;
+};
+
+// 切换填写方只接受原因，不接受任何资料值。
+export type EntryProxySwitchRequest = {
+  proxy: boolean | undefined;
+  reason: EntryProxyReason | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
+export type EntryProxySaveRequest = {
+  checked: { [key: string]: string } | undefined;
+  correctionReason: string | undefined;
+  requestId: string | undefined;
+  submit: boolean | undefined;
+  target: EntryVerifyTarget | undefined;
+  updateMask: string[] | undefined;
+  values: { [key: string]: string } | undefined;
+};
+
+// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
+export type EntryProxyUploadRequest = {
+  category: string | undefined;
+  content: string | undefined;
+  digest: string | undefined;
+  edition: string | undefined;
+  extension: string | undefined;
+  ordinal: number | undefined;
+  partDigest: string | undefined;
+  phase: string | undefined;
+  requestId: string | undefined;
+  sequence: number | undefined;
+  size: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 代录上传回执只返回进度和合件后的原件定位。
+export type EntryProxyUploadReply = {
+  assetEdition: string | undefined;
+  assetId: string | undefined;
+  commandId: string | undefined;
+  received: number | undefined;
+  state: string | undefined;
+  uploadId: string | undefined;
+};
+
+// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
+export type EntryMaterialViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: DailyRosterRequest | undefined;
+  edition: string | undefined;
+};
+
+// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
+export type EntryMaterialBody = {
+  content: string | undefined;
+  extension: string | undefined;
+  mediaType: string | undefined;
+  readKey: string | undefined;
+};
+
+// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
+export type EntryMaterialViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: DailyRosterRequest | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
+// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+export type EntryReturnItem = {
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  readKey: string | undefined;
+};
+
+// 同一请求只选单项判断或整批退回。
+export type EntryItemVerifyRequest = {
+  expired?: boolean;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  ownerConfirmed: boolean | undefined;
+  pass: boolean | undefined;
+  readKey: string | undefined;
+  requestId: string | undefined;
+  retryRecognition: boolean | undefined;
+  returns: EntryReturnItem[] | undefined;
+  target: EntryVerifyTarget | undefined;
+  verified: boolean | undefined;
+};
+
+// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
+export type EntryDisputeResolveRequest = {
+  reason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+  wrong: boolean | undefined;
+};
+
+// 当面核对每一项都记本次查看凭据和代次。
+export type EntryWitnessItem = {
+  generation: number | undefined;
+  readKey: string | undefined;
+};
+
+// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+export type EntryWitnessRequest = {
+  acknowledged: { [key: string]: number } | undefined;
+  items: { [key: string]: EntryWitnessItem } | undefined;
+  loginReason: string | undefined;
+  requestId: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 经办回读当前核验状态，只按原单定位。
+export type EntryVerifyReadRequest = {
+  caseId: string | undefined;
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
+  purpose: string | undefined;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+};
+
+// 单项核验结果，说明只向有权者解封。
+export type EntryVerifyItemView = {
+  decidedAt: string | undefined;
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  manual: boolean | undefined;
+  previousReason?: string;
+  recognitionHint: string | undefined;
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
+  reviewer?: string;
+  state: string | undefined;
+  verdict: string | undefined;
+};
+
+// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
+export type EntryVerificationView = {
+  actions: string[] | undefined;
+  approvalReason?: string;
+  arrangement: { [key: string]: string } | undefined;
+  bankVerification?: string;
+  blockers: string[] | undefined;
+  categories: string[] | undefined;
+  checked: { [key: string]: string } | undefined;
+  cleared: { [key: string]: string } | undefined;
+  confirmation: string | undefined;
+  dispute: string | undefined;
+  disputed: string[] | undefined;
+  duplicate?: string;
+  duplicateActions: string[] | undefined;
+  editable: string[] | undefined;
+  employeeName?: string;
+  expectedVersion?: string;
+  generation?: number;
+  handler?: string;
+  hints: { [key: string]: string } | undefined;
+  items: EntryVerifyItemView[] | undefined;
+  mode: string | undefined;
+  names: { [key: string]: string } | undefined;
+  numberStatus?: string;
+  originals: EntryOriginalRef[] | undefined;
+  phone?: string;
+  positionFree?: number;
+  progress?: string;
+  proxyDetail?: string;
+  proxyReason: string | undefined;
+  reasons: { [key: string]: string } | undefined;
+  recognitionMessage?: string;
+  // 本修订核验经办人专用，键与核验项完全相同。
+  recognizedValues: { [key: string]: string } | undefined;
+  records: EntryPageRecord[] | undefined;
+  revisionNo?: string;
+  stage: string | undefined;
+  submittedAt?: string;
+  target: EntryVerifyTarget | undefined;
+  values: { [key: string]: string } | undefined;
+  waiting?: string;
+};
+
+// 写入类入口统一回读页面版本、步骤和本人确认状态。
+export type EntryVerifyReceipt = {
+  confirmation: string | undefined;
+  mode: string | undefined;
+  stage: string | undefined;
+  target: EntryVerifyTarget | undefined;
+};
+
+// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
+export type ApprovalOriginalViewRequest = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+};
+
+// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
+export type ApprovalOriginalViewAck = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  edition: string | undefined;
+  readKey: string | undefined;
+};
+
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 export type PersonnelCompareQuery = {
   caseId: string | undefined;
@@ -3229,11 +3473,13 @@ export type PersonnelCompareReply = {
 
 // 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
 export type PersonnelComparison = {
+  actions: string[] | undefined;
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
   cardCheck?: string;
   checks: { [key: string]: string } | undefined;
   explanation?: string;
+  generation: number | undefined;
   handovers: PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
@@ -3242,6 +3488,7 @@ export type PersonnelComparison = {
   pair?: RecordPairInventory;
   payComparison?: boolean;
   posts: PersonnelComparePost[] | undefined;
+  proof?: EntryOriginalRef;
   reason?: string;
   records: PersonnelCompareHistory[] | undefined;
   restore?: boolean;
@@ -3436,221 +3683,6 @@ export function createPersonnelPagesClient(
   return {
   };
 }
-// 入职单办理记录只列允许展示的动作，不传审计原文。
-export type EntryPageRecord = {
-  action: string | undefined;
-  at: string | undefined;
-  handler: string | undefined;
-};
-
-// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
-export type EntryVerifyTarget = {
-  caseId: string | undefined;
-  fillEpoch: string | undefined;
-  revisionId: string | undefined;
-  version: string | undefined;
-};
-
-// 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
-export type EntryProxyReason = {
-  detail: string | undefined;
-  kind: string | undefined;
-};
-
-// 切换填写方只接受原因，不接受任何资料值。
-export type EntryProxySwitchRequest = {
-  proxy: boolean | undefined;
-  reason: EntryProxyReason | undefined;
-  requestId: string | undefined;
-  target: EntryVerifyTarget | undefined;
-};
-
-// 代录保存或提交只带明示修改的字段和已核过的只读项，原件以本次上传回执为值。
-export type EntryProxySaveRequest = {
-  checked: { [key: string]: string } | undefined;
-  correctionReason: string | undefined;
-  requestId: string | undefined;
-  submit: boolean | undefined;
-  target: EntryVerifyTarget | undefined;
-  updateMask: string[] | undefined;
-  values: { [key: string]: string } | undefined;
-};
-
-// 代录照片上传复用本人分块上传意图，定位和授权由当前经办与代录方式决定。
-export type EntryProxyUploadRequest = {
-  category: string | undefined;
-  content: string | undefined;
-  digest: string | undefined;
-  edition: string | undefined;
-  extension: string | undefined;
-  ordinal: number | undefined;
-  partDigest: string | undefined;
-  phase: string | undefined;
-  requestId: string | undefined;
-  sequence: number | undefined;
-  size: string | undefined;
-  target: EntryVerifyTarget | undefined;
-};
-
-// 代录上传回执只返回进度和合件后的原件定位。
-export type EntryProxyUploadReply = {
-  assetEdition: string | undefined;
-  assetId: string | undefined;
-  commandId: string | undefined;
-  received: number | undefined;
-  state: string | undefined;
-  uploadId: string | undefined;
-};
-
-// 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
-export type EntryMaterialViewRequest = {
-  assetId: string | undefined;
-  caseId: string | undefined;
-  // 日名册原件查阅按原行及当前职责重新定位。
-  daily: DailyRosterRequest | undefined;
-  edition: string | undefined;
-};
-
-// 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
-export type EntryMaterialBody = {
-  content: string | undefined;
-  extension: string | undefined;
-  mediaType: string | undefined;
-  readKey: string | undefined;
-};
-
-// 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
-export type EntryMaterialViewAck = {
-  assetId: string | undefined;
-  caseId: string | undefined;
-  // 日名册原件查阅按原行及当前职责重新定位。
-  daily: DailyRosterRequest | undefined;
-  edition: string | undefined;
-  readKey: string | undefined;
-};
-
-// 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
-export type EntryItemVerifyRequest = {
-  expired?: boolean;
-  explanation: string | undefined;
-  generation: number | undefined;
-  item: string | undefined;
-  otherOwner: boolean | undefined;
-  ownerConfirmed: boolean | undefined;
-  pass: boolean | undefined;
-  readKey: string | undefined;
-  requestId: string | undefined;
-  target: EntryVerifyTarget | undefined;
-  verified: boolean | undefined;
-};
-
-// 异议核实结论：资料无误时写明核实结果，仍等本人认可；确需改动由代录保存完成。
-export type EntryDisputeResolveRequest = {
-  reason: string | undefined;
-  requestId: string | undefined;
-  target: EntryVerifyTarget | undefined;
-  wrong: boolean | undefined;
-};
-
-// 当面核对每一项都记本次查看凭据和代次。
-export type EntryWitnessItem = {
-  generation: number | undefined;
-  readKey: string | undefined;
-};
-
-// 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
-export type EntryWitnessRequest = {
-  acknowledged: { [key: string]: number } | undefined;
-  items: { [key: string]: EntryWitnessItem } | undefined;
-  loginReason: string | undefined;
-  requestId: string | undefined;
-  target: EntryVerifyTarget | undefined;
-};
-
-// 经办回读当前核验状态，只按原单定位。
-export type EntryVerifyReadRequest = {
-  caseId: string | undefined;
-  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
-  purpose: string | undefined;
-};
-
-// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
-export type EntryOriginalRef = {
-  assetId: string | undefined;
-  category: string | undefined;
-  edition: string | undefined;
-  sequence: number | undefined;
-};
-
-// 单项核验结果，说明只向有权者解封。
-export type EntryVerifyItemView = {
-  decidedAt: string | undefined;
-  explanation: string | undefined;
-  generation: number | undefined;
-  item: string | undefined;
-  manual: boolean | undefined;
-  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
-  recognitionHint: string | undefined;
-  state: string | undefined;
-  verdict: string | undefined;
-};
-
-// 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
-export type EntryVerificationView = {
-  arrangement: { [key: string]: string } | undefined;
-  bankVerification?: string;
-  categories: string[] | undefined;
-  checked: { [key: string]: string } | undefined;
-  cleared: { [key: string]: string } | undefined;
-  confirmation: string | undefined;
-  dispute: string | undefined;
-  disputed: string[] | undefined;
-  editable: string[] | undefined;
-  employeeName?: string;
-  handler?: string;
-  hints: { [key: string]: string } | undefined;
-  items: EntryVerifyItemView[] | undefined;
-  mode: string | undefined;
-  names: { [key: string]: string } | undefined;
-  originals: EntryOriginalRef[] | undefined;
-  phone?: string;
-  progress?: string;
-  proxyDetail?: string;
-  proxyReason: string | undefined;
-  reasons: { [key: string]: string } | undefined;
-  recognitionMessage?: string;
-  // 本修订核验经办人专用，键与核验项完全相同。
-  recognizedValues: { [key: string]: string } | undefined;
-  records: EntryPageRecord[] | undefined;
-  stage: string | undefined;
-  target: EntryVerifyTarget | undefined;
-  values: { [key: string]: string } | undefined;
-  waiting?: string;
-};
-
-// 写入类入口统一回读页面版本、步骤和本人确认状态。
-export type EntryVerifyReceipt = {
-  confirmation: string | undefined;
-  mode: string | undefined;
-  stage: string | undefined;
-  target: EntryVerifyTarget | undefined;
-};
-
-// 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
-export type ApprovalOriginalViewRequest = {
-  assetId: string | undefined;
-  caseId: string | undefined;
-  edition: string | undefined;
-};
-
-// 审批人确认已完整展示本次查阅，同一查阅键只回执一次。
-export type ApprovalOriginalViewAck = {
-  assetId: string | undefined;
-  caseId: string | undefined;
-  edition: string | undefined;
-  readKey: string | undefined;
-};
-
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type EntryLoginQuery = {
   company: string | undefined;
