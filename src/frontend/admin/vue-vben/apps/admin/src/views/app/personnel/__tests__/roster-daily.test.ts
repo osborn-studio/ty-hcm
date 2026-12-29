@@ -75,7 +75,9 @@ it('待入职跳入职单，已离职只给获权人重新入职', () => {
   const row = {
     key: 'row',
     progress: 'APPROVING',
-    fields: { caseId: '0012', name: '示例' },
+    caseId: '0012',
+    actions: ['VIEW_ENTRY'],
+    fields: { name: '示例' },
   };
   expect(rowActions(row, 'ALL', true)).toEqual(['view']);
   expect(entryTarget(row, 'view')).toEqual({
@@ -95,10 +97,12 @@ it('审批、改期和结果待核分别显示，缺少办理依据不展示入�
   expect(progressKey('RESCHEDULE_BLOCKED')).toBe('rescheduleBlocked');
   expect(progressKey('RESULT_UNKNOWN')).toBe('CHECKING');
   expect(visibleActions({ progress: 'APPROVING' }, 'PENDING')).toEqual([]);
-  expect(visibleActions({ key: 'k' }, 'EXITED')).toEqual(['detail']);
-  expect(visibleActions({ key: 'k', actions: ['rehire'] }, 'EXITED')).toContain(
-    'rehire',
-  );
+  expect(visibleActions({ key: 'k', actions: ['DETAIL'] }, 'EXITED')).toEqual([
+    'detail',
+  ]);
+  expect(
+    visibleActions({ key: 'k', actions: ['DETAIL', 'REHIRE'] }, 'EXITED'),
+  ).toContain('rehire');
 });
 
 // 分组菜单只装载新版，不把旧版月度名单带进来。
@@ -135,4 +139,35 @@ it('旧翻页晚到不会把新结果清空或恢复之前的员工', async () =
   expect(await load(async () => '新公司')).toBe('新公司');
   finish('旧公司');
   expect(await old).toBe('新公司');
+});
+
+// 列表中的单号与可办动作都是顶层字段，有定位无动作不授予入口。
+it('只对本行明确下发的操作开放入口', async () => {
+  const { visibleActions } = await import('../roster-daily');
+  expect(visibleActions({ key: 'k' }, 'ACTIVE')).toEqual([]);
+  expect(visibleActions({ key: 'k', actions: ['REHIRE'] }, 'ALL')).toEqual([
+    'rehire',
+  ]);
+  expect(
+    visibleActions({ caseId: '0012', actions: ['VIEW_ENTRY'] }, 'ALL'),
+  ).toEqual(['view']);
+  expect(visibleActions({ actions: ['VIEW_ENTRY'] }, 'PENDING')).toEqual([]);
+});
+
+// 未授权筛选不造选项，选项值保留前零，仅展示本地化名称。
+it('映射服务端日期和筛选，跨页锁定实际查询日', async () => {
+  const { dailyOptions, dayQuery } = await import('../roster-daily');
+  const reply = {
+    day: '2026-12-28',
+    snapshot: 's',
+    filters: { store: { options: { '001': '示例店' } } },
+  };
+  expect(dailyOptions(reply, '未设置')).toEqual({
+    store: [{ value: '001', label: '示例店' }],
+  });
+  expect(dayQuery({ tab: 'ACTIVE' }, reply)).toEqual({
+    day: '2026-12-28',
+    snapshot: 's',
+    tab: 'ACTIVE',
+  });
 });

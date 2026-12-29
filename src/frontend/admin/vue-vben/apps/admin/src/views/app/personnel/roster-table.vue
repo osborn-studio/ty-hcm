@@ -23,10 +23,12 @@ import ExportDrawer from './export-drawer.vue';
 import {
   dailyColumns,
   dailyFilters,
+  dailyOptions,
   dailyPage,
   dailyRequest,
   dailySession,
   dailyTabs,
+  dayQuery,
   entryTarget,
   latestList,
   progressKey,
@@ -48,6 +50,7 @@ const tab = ref('ACTIVE'); // 已选页签
 const tabs = dailyTabs.map((key) => ({ key, label: t(key) })); // 页签名称
 const filters = shallowRef<DailyForm>({}); // 上一次提交的查询条件
 const query = shallowRef<DailyQuery>({}); // 同一笔查询的快照与页码
+const today = ref<string>(); // 服务端未指定日期时的公司当天
 const total = ref(0); // 后端按人去重的总数
 const actions = ref<string[]>([]); // 服务端可办动作
 const failure = ref(''); // 加载失败与名单变化分开
@@ -113,6 +116,7 @@ function clear() {
   void latest(async () => ({ items: [], total: 0 }));
   selected.value = undefined;
   query.value = {};
+  today.value = undefined;
   allowed.value = [];
   actions.value = [];
   options.value = {};
@@ -173,7 +177,10 @@ async function load({ paging }: PaginationQuery) {
   const page = personnelPaging(paging, 'size');
   const snapshot =
     query.value.size === page.size ? query.value.snapshot : undefined;
-  const request = dailyRequest(filters.value, tab.value, page, snapshot);
+  const values = snapshot
+    ? { ...filters.value, day: query.value.day }
+    : filters.value;
+  const request = dailyRequest(values, tab.value, page, snapshot);
   try {
     const [data, caps] = await Promise.all([
       roster.ListDaily(request),
@@ -194,7 +201,12 @@ function accept(
 ) {
   const result = dailyPage(data, request.snapshot);
   failure.value = '';
-  query.value = { ...request, snapshot: data.snapshot };
+  query.value = dayQuery(request, data);
+  if (!request.day) today.value = data.day;
+  allowed.value = data.exportFields ?? [];
+  options.value = dailyOptions(data, $t('personnel.unset'));
+  if (data.day && !request.day)
+    void form.value?.api.setFieldValue('day', data.day);
   total.value = result.total;
   actions.value = caps.flatMap((item) => (item.action ? [item.action] : []));
   grid.setGridOptions({ columns: columns(result.items) });
@@ -285,7 +297,11 @@ function open(row: DailyRow, action: string) {
           color="red"
           >{{ $t('personnel.progress_LEAVING') }}</a-tag
         >
-        <PersonnelTag v-else group="status" :value="row.fields?.status" />
+        <PersonnelTag
+          v-else
+          group="status"
+          :value="row.names?.status || row.fields?.status"
+        />
       </template>
       <template #progress="{ row }">
         <a-tag
@@ -322,6 +338,7 @@ function open(row: DailyRow, action: string) {
       <DetailDrawer
         v-if="selected"
         :query="selected"
+        :today="today"
         @close="selected = undefined"
         @refresh="search(filters)"
       />

@@ -127,7 +127,9 @@ export function screenValue(row: DailyRow, field: string, unset: string) {
 export function rowActions(row: DailyRow, tab: string, canRehire: boolean) {
   if (tab === 'PENDING' || row.progress) return ['view'];
   const exited =
-    tab === 'EXITED' || ['EXITED', '已离职'].includes(row.fields?.status ?? '');
+    row.actions?.includes('REHIRE') ||
+    tab === 'EXITED' ||
+    ['EXITED', '已离职'].includes(row.fields?.status ?? '');
   return exited && canRehire && !row.reentering
     ? ['detail', 'rehire']
     : ['detail'];
@@ -138,7 +140,7 @@ export function entryTarget(row: DailyRow, action: string) {
   if (action === 'rehire') return rosterTarget('rehire', row.key);
   return {
     path: '/app/personnel/entry',
-    query: { caseId: row.fields?.caseId },
+    query: { caseId: row.caseId },
   };
 }
 
@@ -162,10 +164,33 @@ export function progressKey(value: string) {
 
 // 只有能定位的获权行才展示办理入口。
 export function visibleActions(row: DailyRow, tab: string) {
-  return rowActions(row, tab, Boolean(row.actions?.includes('rehire'))).filter(
+  const actions = row.actions ?? [];
+  if (actions.includes('VIEW_ENTRY') && row.caseId) return ['view'];
+  if (!row.key) return [];
+  return rowActions(row, tab, actions.includes('REHIRE')).filter(
     (action) =>
-      action === 'view' ? Boolean(row.fields?.caseId) : Boolean(row.key),
+      action === 'rehire' ||
+      (action === 'detail' && actions.includes('DETAIL')),
   );
+}
+
+// 当前页签有获权的筛选项才创建选项，以原编号回传。
+export function dailyOptions(data: DailyResult, unset: string) {
+  const options: Record<string, { label: string; value: string }[]> = {};
+  for (const key of dailyFilters) {
+    const available = data.filters?.[key]?.options;
+    if (available)
+      options[key] = Object.entries(available).map(([value, label]) => ({
+        value,
+        label: label || unset,
+      }));
+  }
+  return options;
+}
+
+// 绑定服务端实际业务日，跨午夜翻页不转到另一份名单。
+export function dayQuery(request: DailyQuery, data: DailyResult) {
+  return { ...request, day: data.day ?? request.day, snapshot: data.snapshot };
 }
 
 // 用查询代次隔离不同页签和登录，关闭时令所有回调失效。
