@@ -28,6 +28,7 @@ type pageTicket struct {
 	facts          per.DeskCase          // 实际阶段
 	access         per.DeskAccess        // 动作交集
 	returnRefs     map[int64]int64       // 本版退回原因与核验命令
+	pendingArrival bool                  // 本版仍待核实的消息或异议
 	absenceBlocked bool                  // 原单有关联到店消息、异议或到岗事实
 	linked         bool                  // 关联改动仍在办理
 }

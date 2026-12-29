@@ -213,24 +213,24 @@ func (w Workflow) VerifyArrival(ctx context.Context, in *api.PersonnelArrivalVer
 // ReadArrival 回读到岗待办上已登记的实到、消息和亲验事实。
 func (w Workflow) ReadArrival(ctx context.Context, in *api.PersonnelArrivalDetailRequest) (*api.PersonnelArrivalDetailReply, error) {
 	id, err := per.RecordID(in.GetCaseId())
-	if err != nil || fmt.Sprint(id) != in.GetCaseId() {
+	if err != nil || fmt.Sprint(id) != in.GetCaseId() || in.GetResultOnly() != (in.GetRequestId() != "") {
 		return nil, ErrInvalid
 	}
-	q := arrivalRequest{Case: id}
 	var out *api.PersonnelArrivalDetailReply
 	err = w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
+		if in.GetResultOnly() {
+			out, err = x.arrivalResult(id, in.GetRequestId())
+			return err
+		}
 		// 受阻后按核实或处置权回读，其余沿用原到岗读取门。
-		v, err := x.arrivalReadTicket(q)
+		v, err := x.arrivalReadTicket(arrivalRequest{Case: id})
 		if err != nil {
 			return err
 		}
 		out, err = v.detail()
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, err
 }
 
 // arrivalVerifyInput 逐项核对核实入口的单据、原消息、结果、依据和请求号。
@@ -327,7 +327,7 @@ func (x *workSession) arrivalReadTicket(q arrivalRequest) (*ArrivalWork, error) 
 	}
 	// 非受阻状态沿用原到岗办理资格与开放校验。
 	if !e.entryOperator("DISPATCH") {
-		return nil, ErrForbidden
+		return v.handlerFollowup()
 	}
 	if err = v.open(); err != nil {
 		return nil, err
@@ -518,13 +518,17 @@ func (v *ArrivalWork) saveInspection(report *ent.HcmPerArrival, cmd *ent.HcmComm
 	if err != nil {
 		return nil, err
 	}
+	// 亲验当次若发生锁定，依据必须与事实一起提交。
 	if !replay {
 		if err = v.inspectDateLock(row, cmd); err != nil {
 			return nil, err
 		}
 		err = v.trace(cmd, row, "")
 	}
-	return v.receipt(row, "INSPECTED"), err
+	if err != nil {
+		return nil, err
+	}
+	return v.inspectionReply(row)
 }
 
 // message 每条消息只记来源待核和消息所指日，重放先查原受理，新请求才判开放。
@@ -773,7 +777,7 @@ func (v *ArrivalWork) replayFact(cmd *ent.HcmCommand, kind string) (*api.Personn
 	case "REPORT":
 		state = "REPORTED"
 	case "INSPECT":
-		state = "INSPECTED"
+		return v.inspectionReply(row)
 	}
 	return v.receipt(row, state), nil
 }
@@ -933,11 +937,8 @@ func (v *ArrivalWork) detail() (*api.PersonnelArrivalDetailReply, error) {
 		return nil, err
 	}
 	out := &api.PersonnelArrivalDetailReply{CaseId: fmt.Sprint(d.CaseID), Version: fmt.Sprint(d.Version)}
-	// 每条事实按当前读取权限解封说明原文。
-	for _, row := range rows {
-		item := arrivalFactReply(row)
-		item.Reason = v.openArrivalReason(row)
-		out.Facts = append(out.Facts, item)
+	if err = v.arrivalDetails(rows, out); err != nil {
+		return nil, err
 	}
 	// 当前状况取最近一次实到或亲验，最新查验尝试单列。
 	out.State, out.ActualDay = arrivalState(rows)

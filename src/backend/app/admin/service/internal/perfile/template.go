@@ -223,7 +223,12 @@ func (s *Sheet) addIssues(row Row, width int) bool {
 
 // OpeningHint 问题提示与工作簿报告使用同一份列名和修正字典。
 func OpeningHint(issue Issue) (string, string) {
-	cols := OpeningLayout.columns()
+	return OpeningLayout.IssueHint(issue)
+}
+
+// IssueHint 列名和修正说明均来自核准模板，原表输入不能成为前端文案。
+func (l ImportLayout) IssueHint(issue Issue) (string, string) {
+	cols := l.columns()
 	// 非法列不得读取工作簿里的任意标题。
 	if issue.Column < 1 || issue.Column > len(cols) || hints[issue.Code] == "" {
 		return "资料有误", "请对照核准模板修正"

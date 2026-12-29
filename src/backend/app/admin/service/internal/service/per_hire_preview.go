@@ -2,6 +2,7 @@
 package service
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/directory"
@@ -35,16 +36,20 @@ type HireNotice struct {
 
 // hireLine 只保存服务端已解析的输入，受原件的授权和截止限制。
 type hireLine struct {
-	row    perfile.Row            // 仅用于同一笔发单
-	person perfile.ImportIdentity // 原人和账套
-	match  HireMatch              // 账号及核实依据
-	notice HireNotice             // 行位置和提示
+	visible bool                   // 已核本行公司、门店、字段和登记
+	row     perfile.Row            // 仅用于同一笔发单
+	person  perfile.ImportIdentity // 原人和账套
+	match   HireMatch              // 账号及核实依据
+	notice  HireNotice             // 行位置和提示
 }
 
 // HirePreview 不允许从前端构造已选组和登记内容。
 type HirePreview struct {
-	plan  directory.ImportPlan // 0058 封存的组与受理选择
-	lines []hireLine           // 原文件顺序
+	first    time.Time            // 服务端首传时点
+	labels   []data.NameKeys      // 已核权的目录名
+	deadline time.Time            // 原上传及报告共同截止
+	plan     directory.ImportPlan // 0058 封存的组与受理选择
+	lines    []hireLine           // 原文件顺序
 }
 
 // Snapshot 只向客户端提供选组所需的原快照号。
@@ -128,7 +133,7 @@ func (x *HireIndex) check(rows []perfile.Row) []hireLine {
 	c := x.counts(rows)
 	lines := make([]hireLine, len(rows))
 	for i, r := range rows {
-		v := hireLine{row: r, person: x.Index.Facts[r.Line], match: x.Matches[r.Line]}
+		v := hireLine{visible: x.Index.Reviews[r.Line].Checked, row: r, person: x.Index.Facts[r.Line], match: x.Matches[r.Line]}
 		v.notice = x.notice(v, c)
 		// 路由和清单使用同一个决定。已标核实的行交给通用预检，不重复报错。
 		switch v.notice.State {

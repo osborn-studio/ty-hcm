@@ -24,6 +24,7 @@ const (
 // 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
 type IntakeRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
+	OptionsOnly bool                   `protobuf:"varint,12,opt,name=options_only,json=optionsOnly,proto3" json:"options_only,omitempty"` // 仅列获权模板和本人可续批次
 	ObjectId    string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
 	RequestId   string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	TemplateKey string                 `protobuf:"bytes,3,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
@@ -68,6 +69,13 @@ func (x *IntakeRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use IntakeRequest.ProtoReflect.Descriptor instead.
 func (*IntakeRequest) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *IntakeRequest) GetOptionsOnly() bool {
+	if x != nil {
+		return x.OptionsOnly
+	}
+	return false
 }
 
 func (x *IntakeRequest) GetObjectId() string {
@@ -150,6 +158,11 @@ func (x *IntakeRequest) GetVerifiedNewRegistrations() []string {
 // 只公开本次原件可见的行号、去向和已核原单。
 type IntakeLine struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
+	Registration   *string                `protobuf:"bytes,7,opt,name=registration,proto3,oneof" json:"registration,omitempty"`                      // 本人获权预发的原登记
+	Name           *string                `protobuf:"bytes,8,opt,name=name,proto3,oneof" json:"name,omitempty"`                                      // 表内姓名
+	StoreName      *string                `protobuf:"bytes,9,opt,name=store_name,json=storeName,proto3,oneof" json:"store_name,omitempty"`           // 当期门店名称
+	PositionName   *string                `protobuf:"bytes,10,opt,name=position_name,json=positionName,proto3,oneof" json:"position_name,omitempty"` // 岗位名称
+	Start          *string                `protobuf:"bytes,11,opt,name=start,proto3,oneof" json:"start,omitempty"`                                   // 本行入职日期
 	Row            int32                  `protobuf:"varint,1,opt,name=row,proto3" json:"row,omitempty"`
 	Key            string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
 	State          string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
@@ -188,6 +201,41 @@ func (x *IntakeLine) ProtoReflect() protoreflect.Message {
 // Deprecated: Use IntakeLine.ProtoReflect.Descriptor instead.
 func (*IntakeLine) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *IntakeLine) GetRegistration() string {
+	if x != nil && x.Registration != nil {
+		return *x.Registration
+	}
+	return ""
+}
+
+func (x *IntakeLine) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *IntakeLine) GetStoreName() string {
+	if x != nil && x.StoreName != nil {
+		return *x.StoreName
+	}
+	return ""
+}
+
+func (x *IntakeLine) GetPositionName() string {
+	if x != nil && x.PositionName != nil {
+		return *x.PositionName
+	}
+	return ""
+}
+
+func (x *IntakeLine) GetStart() string {
+	if x != nil && x.Start != nil {
+		return *x.Start
+	}
+	return ""
 }
 
 func (x *IntakeLine) GetRow() int32 {
@@ -232,9 +280,253 @@ func (x *IntakeLine) GetNeedSupervisor() bool {
 	return false
 }
 
+// 核准模板或启用名单核对范围。
+type IntakeOption struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ObjectId      string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
+	Store         string                 `protobuf:"bytes,2,opt,name=store,proto3" json:"store,omitempty"`
+	StoreName     string                 `protobuf:"bytes,3,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`
+	Company       *string                `protobuf:"bytes,4,opt,name=company,proto3,oneof" json:"company,omitempty"`
+	TemplateKey   *string                `protobuf:"bytes,5,opt,name=template_key,json=templateKey,proto3,oneof" json:"template_key,omitempty"`
+	Kind          string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"` // ENTRY、HISTORY 或 HISTORY_CHECK
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntakeOption) Reset() {
+	*x = IntakeOption{}
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntakeOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntakeOption) ProtoMessage() {}
+
+func (x *IntakeOption) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntakeOption.ProtoReflect.Descriptor instead.
+func (*IntakeOption) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IntakeOption) GetObjectId() string {
+	if x != nil {
+		return x.ObjectId
+	}
+	return ""
+}
+
+func (x *IntakeOption) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *IntakeOption) GetStoreName() string {
+	if x != nil {
+		return x.StoreName
+	}
+	return ""
+}
+
+func (x *IntakeOption) GetCompany() string {
+	if x != nil && x.Company != nil {
+		return *x.Company
+	}
+	return ""
+}
+
+func (x *IntakeOption) GetTemplateKey() string {
+	if x != nil && x.TemplateKey != nil {
+		return *x.TemplateKey
+	}
+	return ""
+}
+
+func (x *IntakeOption) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+// 当前经办在本账套可继续的原批。
+type IntakeBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ObjectId      string                 `protobuf:"bytes,1,opt,name=object_id,json=objectId,proto3" json:"object_id,omitempty"`
+	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	TemplateKey   string                 `protobuf:"bytes,3,opt,name=template_key,json=templateKey,proto3" json:"template_key,omitempty"`
+	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	FirstAt       string                 `protobuf:"bytes,5,opt,name=first_at,json=firstAt,proto3" json:"first_at,omitempty"`
+	Deadline      string                 `protobuf:"bytes,6,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntakeBatch) Reset() {
+	*x = IntakeBatch{}
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntakeBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntakeBatch) ProtoMessage() {}
+
+func (x *IntakeBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntakeBatch.ProtoReflect.Descriptor instead.
+func (*IntakeBatch) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *IntakeBatch) GetObjectId() string {
+	if x != nil {
+		return x.ObjectId
+	}
+	return ""
+}
+
+func (x *IntakeBatch) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *IntakeBatch) GetTemplateKey() string {
+	if x != nil {
+		return x.TemplateKey
+	}
+	return ""
+}
+
+func (x *IntakeBatch) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *IntakeBatch) GetFirstAt() string {
+	if x != nil {
+		return x.FirstAt
+	}
+	return ""
+}
+
+func (x *IntakeBatch) GetDeadline() string {
+	if x != nil {
+		return x.Deadline
+	}
+	return ""
+}
+
+// 仅提供表内定位及安全字典，不回显原文。
+type IntakeIssue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Row           int32                  `protobuf:"varint,1,opt,name=row,proto3" json:"row,omitempty"`        // 原表行号
+	Column        int32                  `protobuf:"varint,2,opt,name=column,proto3" json:"column,omitempty"`  // 原表列号
+	Problem       string                 `protobuf:"bytes,3,opt,name=problem,proto3" json:"problem,omitempty"` // 安全提示
+	Fix           string                 `protobuf:"bytes,4,opt,name=fix,proto3" json:"fix,omitempty"`         // 修正建议
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntakeIssue) Reset() {
+	*x = IntakeIssue{}
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntakeIssue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntakeIssue) ProtoMessage() {}
+
+func (x *IntakeIssue) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntakeIssue.ProtoReflect.Descriptor instead.
+func (*IntakeIssue) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *IntakeIssue) GetRow() int32 {
+	if x != nil {
+		return x.Row
+	}
+	return 0
+}
+
+func (x *IntakeIssue) GetColumn() int32 {
+	if x != nil {
+		return x.Column
+	}
+	return 0
+}
+
+func (x *IntakeIssue) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
+func (x *IntakeIssue) GetFix() string {
+	if x != nil {
+		return x.Fix
+	}
+	return ""
+}
+
 // 模板与问题清单只在有对应权限时返回。
 type IntakeReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	FirstAt       *string                `protobuf:"bytes,8,opt,name=first_at,json=firstAt,proto3,oneof" json:"first_at,omitempty"` // 原批首传
+	Options       []*IntakeOption        `protobuf:"bytes,9,rep,name=options,proto3" json:"options,omitempty"`                      // 按当日权限和模板用途
+	Batches       []*IntakeBatch         `protobuf:"bytes,10,rep,name=batches,proto3" json:"batches,omitempty"`                     // 仍在原件期限内
+	Deadline      *string                `protobuf:"bytes,6,opt,name=deadline,proto3,oneof" json:"deadline,omitempty"`              // 按首传起算的统一截止时刻
+	Issues        []*IntakeIssue         `protobuf:"bytes,7,rep,name=issues,proto3" json:"issues,omitempty"`                        // 与下载清单同一来源
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
 	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	Snapshot      string                 `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
@@ -246,7 +538,7 @@ type IntakeReply struct {
 
 func (x *IntakeReply) Reset() {
 	*x = IntakeReply{}
-	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +550,7 @@ func (x *IntakeReply) String() string {
 func (*IntakeReply) ProtoMessage() {}
 
 func (x *IntakeReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_intake_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +563,42 @@ func (x *IntakeReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntakeReply.ProtoReflect.Descriptor instead.
 func (*IntakeReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{2}
+	return file_hcm_service_v1_personnel_intake_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *IntakeReply) GetFirstAt() string {
+	if x != nil && x.FirstAt != nil {
+		return *x.FirstAt
+	}
+	return ""
+}
+
+func (x *IntakeReply) GetOptions() []*IntakeOption {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *IntakeReply) GetBatches() []*IntakeBatch {
+	if x != nil {
+		return x.Batches
+	}
+	return nil
+}
+
+func (x *IntakeReply) GetDeadline() string {
+	if x != nil && x.Deadline != nil {
+		return *x.Deadline
+	}
+	return ""
+}
+
+func (x *IntakeReply) GetIssues() []*IntakeIssue {
+	if x != nil {
+		return x.Issues
+	}
+	return nil
 }
 
 func (x *IntakeReply) GetState() string {
@@ -313,8 +640,9 @@ var File_hcm_service_v1_personnel_intake_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_intake_proto_rawDesc = "" +
 	"\n" +
-	"%hcm/service/v1/personnel_intake.proto\x12\x0ehcm.service.v1\"\xd2\x02\n" +
-	"\rIntakeRequest\x12\x1b\n" +
+	"%hcm/service/v1/personnel_intake.proto\x12\x0ehcm.service.v1\"\xf5\x02\n" +
+	"\rIntakeRequest\x12!\n" +
+	"\foptions_only\x18\f \x01(\bR\voptionsOnly\x12\x1b\n" +
 	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x02 \x01(\tR\trequestId\x12!\n" +
@@ -327,21 +655,65 @@ const file_hcm_service_v1_personnel_intake_proto_rawDesc = "" +
 	"\bsnapshot\x18\t \x01(\tR\bsnapshot\x12\x12\n" +
 	"\x04keys\x18\n" +
 	" \x03(\tR\x04keys\x12<\n" +
-	"\x1averified_new_registrations\x18\v \x03(\tR\x18verifiedNewRegistrations\"\xa4\x01\n" +
+	"\x1averified_new_registrations\x18\v \x03(\tR\x18verifiedNewRegistrations\"\x94\x03\n" +
 	"\n" +
-	"IntakeLine\x12\x10\n" +
+	"IntakeLine\x12'\n" +
+	"\fregistration\x18\a \x01(\tH\x00R\fregistration\x88\x01\x01\x12\x17\n" +
+	"\x04name\x18\b \x01(\tH\x01R\x04name\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"store_name\x18\t \x01(\tH\x02R\tstoreName\x88\x01\x01\x12(\n" +
+	"\rposition_name\x18\n" +
+	" \x01(\tH\x03R\fpositionName\x88\x01\x01\x12\x19\n" +
+	"\x05start\x18\v \x01(\tH\x04R\x05start\x88\x01\x01\x12\x10\n" +
 	"\x03row\x18\x01 \x01(\x05R\x03row\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x17\n" +
 	"\acase_id\x18\x04 \x01(\tR\x06caseId\x12\x1a\n" +
 	"\bshortage\x18\x05 \x01(\bR\bshortage\x12'\n" +
-	"\x0fneed_supervisor\x18\x06 \x01(\bR\x0eneedSupervisor\"\xa7\x01\n" +
-	"\vIntakeReply\x12\x14\n" +
+	"\x0fneed_supervisor\x18\x06 \x01(\bR\x0eneedSupervisorB\x0f\n" +
+	"\r_registrationB\a\n" +
+	"\x05_nameB\r\n" +
+	"\v_store_nameB\x10\n" +
+	"\x0e_position_nameB\b\n" +
+	"\x06_start\"\xd8\x01\n" +
+	"\fIntakeOption\x12\x1b\n" +
+	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12\x14\n" +
+	"\x05store\x18\x02 \x01(\tR\x05store\x12\x1d\n" +
+	"\n" +
+	"store_name\x18\x03 \x01(\tR\tstoreName\x12\x1d\n" +
+	"\acompany\x18\x04 \x01(\tH\x00R\acompany\x88\x01\x01\x12&\n" +
+	"\ftemplate_key\x18\x05 \x01(\tH\x01R\vtemplateKey\x88\x01\x01\x12\x12\n" +
+	"\x04kind\x18\x06 \x01(\tR\x04kindB\n" +
+	"\n" +
+	"\b_companyB\x0f\n" +
+	"\r_template_key\"\xb9\x01\n" +
+	"\vIntakeBatch\x12\x1b\n" +
+	"\tobject_id\x18\x01 \x01(\tR\bobjectId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12!\n" +
+	"\ftemplate_key\x18\x03 \x01(\tR\vtemplateKey\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x19\n" +
+	"\bfirst_at\x18\x05 \x01(\tR\afirstAt\x12\x1a\n" +
+	"\bdeadline\x18\x06 \x01(\tR\bdeadline\"c\n" +
+	"\vIntakeIssue\x12\x10\n" +
+	"\x03row\x18\x01 \x01(\x05R\x03row\x12\x16\n" +
+	"\x06column\x18\x02 \x01(\x05R\x06column\x12\x18\n" +
+	"\aproblem\x18\x03 \x01(\tR\aproblem\x12\x10\n" +
+	"\x03fix\x18\x04 \x01(\tR\x03fix\"\xa6\x03\n" +
+	"\vIntakeReply\x12\x1e\n" +
+	"\bfirst_at\x18\b \x01(\tH\x00R\afirstAt\x88\x01\x01\x126\n" +
+	"\aoptions\x18\t \x03(\v2\x1c.hcm.service.v1.IntakeOptionR\aoptions\x125\n" +
+	"\abatches\x18\n" +
+	" \x03(\v2\x1b.hcm.service.v1.IntakeBatchR\abatches\x12\x1f\n" +
+	"\bdeadline\x18\x06 \x01(\tH\x01R\bdeadline\x88\x01\x01\x123\n" +
+	"\x06issues\x18\a \x03(\v2\x1b.hcm.service.v1.IntakeIssueR\x06issues\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\fR\acontent\x12\x1a\n" +
 	"\bsnapshot\x18\x03 \x01(\tR\bsnapshot\x12\x1a\n" +
 	"\breceived\x18\x04 \x01(\x05R\breceived\x120\n" +
-	"\x05lines\x18\x05 \x03(\v2\x1a.hcm.service.v1.IntakeLineR\x05lines2\x8e\x03\n" +
+	"\x05lines\x18\x05 \x03(\v2\x1a.hcm.service.v1.IntakeLineR\x05linesB\v\n" +
+	"\t_first_atB\v\n" +
+	"\t_deadline2\x8e\x03\n" +
 	"\x0fPersonnelIntake\x12L\n" +
 	"\x0eTemplateIntake\x12\x1d.hcm.service.v1.IntakeRequest\x1a\x1b.hcm.service.v1.IntakeReply\x12I\n" +
 	"\vBeginIntake\x12\x1d.hcm.service.v1.IntakeRequest\x1a\x1b.hcm.service.v1.IntakeReply\x12H\n" +
@@ -362,29 +734,35 @@ func file_hcm_service_v1_personnel_intake_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_intake_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_intake_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_hcm_service_v1_personnel_intake_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_hcm_service_v1_personnel_intake_proto_goTypes = []any{
 	(*IntakeRequest)(nil), // 0: hcm.service.v1.IntakeRequest
 	(*IntakeLine)(nil),    // 1: hcm.service.v1.IntakeLine
-	(*IntakeReply)(nil),   // 2: hcm.service.v1.IntakeReply
+	(*IntakeOption)(nil),  // 2: hcm.service.v1.IntakeOption
+	(*IntakeBatch)(nil),   // 3: hcm.service.v1.IntakeBatch
+	(*IntakeIssue)(nil),   // 4: hcm.service.v1.IntakeIssue
+	(*IntakeReply)(nil),   // 5: hcm.service.v1.IntakeReply
 }
 var file_hcm_service_v1_personnel_intake_proto_depIdxs = []int32{
-	1, // 0: hcm.service.v1.IntakeReply.lines:type_name -> hcm.service.v1.IntakeLine
-	0, // 1: hcm.service.v1.PersonnelIntake.TemplateIntake:input_type -> hcm.service.v1.IntakeRequest
-	0, // 2: hcm.service.v1.PersonnelIntake.BeginIntake:input_type -> hcm.service.v1.IntakeRequest
-	0, // 3: hcm.service.v1.PersonnelIntake.PartIntake:input_type -> hcm.service.v1.IntakeRequest
-	0, // 4: hcm.service.v1.PersonnelIntake.PreviewIntake:input_type -> hcm.service.v1.IntakeRequest
-	0, // 5: hcm.service.v1.PersonnelIntake.ConfirmIntake:input_type -> hcm.service.v1.IntakeRequest
-	2, // 6: hcm.service.v1.PersonnelIntake.TemplateIntake:output_type -> hcm.service.v1.IntakeReply
-	2, // 7: hcm.service.v1.PersonnelIntake.BeginIntake:output_type -> hcm.service.v1.IntakeReply
-	2, // 8: hcm.service.v1.PersonnelIntake.PartIntake:output_type -> hcm.service.v1.IntakeReply
-	2, // 9: hcm.service.v1.PersonnelIntake.PreviewIntake:output_type -> hcm.service.v1.IntakeReply
-	2, // 10: hcm.service.v1.PersonnelIntake.ConfirmIntake:output_type -> hcm.service.v1.IntakeReply
-	6, // [6:11] is the sub-list for method output_type
-	1, // [1:6] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: hcm.service.v1.IntakeReply.options:type_name -> hcm.service.v1.IntakeOption
+	3, // 1: hcm.service.v1.IntakeReply.batches:type_name -> hcm.service.v1.IntakeBatch
+	4, // 2: hcm.service.v1.IntakeReply.issues:type_name -> hcm.service.v1.IntakeIssue
+	1, // 3: hcm.service.v1.IntakeReply.lines:type_name -> hcm.service.v1.IntakeLine
+	0, // 4: hcm.service.v1.PersonnelIntake.TemplateIntake:input_type -> hcm.service.v1.IntakeRequest
+	0, // 5: hcm.service.v1.PersonnelIntake.BeginIntake:input_type -> hcm.service.v1.IntakeRequest
+	0, // 6: hcm.service.v1.PersonnelIntake.PartIntake:input_type -> hcm.service.v1.IntakeRequest
+	0, // 7: hcm.service.v1.PersonnelIntake.PreviewIntake:input_type -> hcm.service.v1.IntakeRequest
+	0, // 8: hcm.service.v1.PersonnelIntake.ConfirmIntake:input_type -> hcm.service.v1.IntakeRequest
+	5, // 9: hcm.service.v1.PersonnelIntake.TemplateIntake:output_type -> hcm.service.v1.IntakeReply
+	5, // 10: hcm.service.v1.PersonnelIntake.BeginIntake:output_type -> hcm.service.v1.IntakeReply
+	5, // 11: hcm.service.v1.PersonnelIntake.PartIntake:output_type -> hcm.service.v1.IntakeReply
+	5, // 12: hcm.service.v1.PersonnelIntake.PreviewIntake:output_type -> hcm.service.v1.IntakeReply
+	5, // 13: hcm.service.v1.PersonnelIntake.ConfirmIntake:output_type -> hcm.service.v1.IntakeReply
+	9, // [9:14] is the sub-list for method output_type
+	4, // [4:9] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_intake_proto_init() }
@@ -392,13 +770,16 @@ func file_hcm_service_v1_personnel_intake_proto_init() {
 	if File_hcm_service_v1_personnel_intake_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_intake_proto_msgTypes[1].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_intake_proto_msgTypes[2].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_intake_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_intake_proto_rawDesc), len(file_hcm_service_v1_personnel_intake_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
