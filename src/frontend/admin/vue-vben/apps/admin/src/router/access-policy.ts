@@ -20,3 +20,19 @@ export async function loadGrantedRoutes(
 export function permissionCodes(grant: { codes?: string[] }): string[] {
   return grant.codes ?? [];
 }
+
+/** 专用会话的唯一入口由服务端菜单确定，在职人员兼有本人入口时仍按普通成员登录。 */
+export function entryHome(routes: RouteRecordStringComponent[]) {
+  const root = routes[0];
+  const child = root?.children?.[0];
+  if (
+    routes.length === 1 &&
+    root?.name === 'EntryHome' &&
+    root.path === '/app' &&
+    root.children?.length === 1 &&
+    child?.name === 'MyEntry' &&
+    child.path === '/app/my-entry' &&
+    root.redirect === child.path
+  )
+    return child.path;
+}

@@ -32,13 +32,22 @@ async function inspect(page: Page, figure: string, title: string) {
 
 // 员工本人首页与本人资料。
 test('图03、04 待入职员工仅办理自己的单据', async ({ page }) => {
+  const ordinary: string[] = [];
+  // 只记录普通成员接口名称，不留任何身份信息。
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(me|perm-codes|books)$/.test(path)) ordinary.push(path);
+  });
   await login(page, await applicant());
-  await openPage(page, 'my-entry');
+  await expect(page).toHaveURL(/\/app\/my-entry$/);
+  await expect(button(page, '去填写')).toBeVisible();
+  await page.reload();
   await inspect(page, '03', '去填写');
   await expect(page.getByText('员工关系', { exact: true })).toHaveCount(0);
   await button(page, '去填写').click();
   await inspect(page, '04', '本人资料');
   await expect(page.locator('#entry-phone')).toBeEditable();
+  expect(ordinary).toEqual([]);
 });
 
 // 核验单和到岗单均为本人提交，不依赖其他浏览器用例成功。
