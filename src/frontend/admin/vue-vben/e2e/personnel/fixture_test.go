@@ -124,11 +124,24 @@ func browserCatalog(rows []object) []object {
 		rows = formalIntake57(rows)
 	}
 	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
+	if os.Getenv("PER_CHECKS") == "access" {
+		checkStoreGrant(rows)
+	}
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		return employmentCatalog(rows)
 	}
 	return pairCatalog29(moveCatalog7(rows))
+}
+
+// checkStoreGrant 对照正式门店权限测试，平台可读且公司授权时才能看到工资。
+func checkStoreGrant(rows []object) {
+	for _, row := range rows {
+		if row["action"] == "storeView" {
+			fields := row["profile"].(object)["fields"].(object)
+			fields["salary"] = []string{"read"}
+		}
+	}
 }
 
 // browserOffices 两家合成雇主及门店使用各自核准的组织、岗位和名额。
@@ -219,6 +232,10 @@ func browserActivate(t *testing.T, x *formal0037, login string) {
 // browserStages 按正式页面接口发单、申报、核验和送审，保留每个阶段的独立样本。
 func browserStages(t *testing.T, x *formal0037) {
 	for n, name := range []string{"合成填报员", "合成核验员", "合成审批员", "合成报到员"} {
+		// 收权组不预置在办单，名册组仅需一份本人待填单。
+		if mode := os.Getenv("PER_CHECKS"); mode == "access" || (mode == "1" && n > 0) {
+			return
+		}
 		e := browserIssue(t, x, name, n+10)
 		// 本人填报提前返回之前也要保存分支原单。
 		if branchEnabled() {
