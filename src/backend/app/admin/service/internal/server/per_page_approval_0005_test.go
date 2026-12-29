@@ -71,3 +71,52 @@ func TestPERPage0005OpeningDesk(t *testing.T) {
 	page := x.checker.call(t, approvalPath+"desk", q, 200)
 	require.Contains(t, page["openingObjects"], "a")
 }
+
+// TestPERPage0005CardDesk 当前核对人从工作台拿到正确定位，失权和经办账号均拿不到。
+func TestPERPage0005CardDesk(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	q := object{"tab": "pending", "matter": "银行卡核对"}
+	desk := func(f *fixture) object { return f.call(t, approvalPath+"desk", q, 200) }
+	require.Empty(t, desk(c.x.reader)["items"])
+	page := desk(c.x.checker)
+	require.Len(t, page["items"], 1)
+	row := page["items"].([]any)[0].(object)
+	require.Equal(t, "CARD", row["kind"])
+	require.Equal(t, item["personId"], row["personId"])
+	require.Equal(t, item["reviewId"], row["resultRef"])
+	require.Equal(t, item["generation"], row["generation"])
+	// 入池后撤权也不能保留数量。
+	revokeCardGrant27(t, c.x, "checker", cardGrants27{checker: c.checkGrant})
+	require.Empty(t, desk(c.x.checker)["items"])
+}
+
+// TestPERPage0005CardBefore 原卡只在获权核看新照时对照，列表不返回原卡。
+func TestPERPage0005CardBefore(t *testing.T) {
+	c, item, _ := pendingAccess27(t)
+	q := object{"personId": item["personId"], "reviewId": item["reviewId"], "generation": item["generation"]}
+	require.NotContains(t, item, "oldNumber")
+	c.x.reader.call(t, cardPath27+"photo", q, 403)
+	v := c.x.checker.call(t, cardPath27+"photo", q, 200)
+	require.Equal(t, "合成银行", v["oldBank"])
+	require.Equal(t, "000012345678", v["oldNumber"])
+	require.NotEqual(t, v["number"], v["oldNumber"])
+}
+
+// TestPERPage0005Changes 退回后改生效日期，终审只能看到获权差异项。
+func TestPERPage0005Changes(t *testing.T) {
+	a := beginMove7(t, formalApplicant0037{Name: "合成复提交"})
+	a.post7(t, 4001, true)
+	a.assignment7(t, false)
+	a.advance7(t, 1)
+	back := approvalAction(a.part7(t, true), "RETURN")
+	back["reason"] = "请重新核实兼岗日期"
+	q := revisionBody(approvalConfirm(t, a.checker, back))
+	in := a.partInput7(true)
+	in["effectiveOn"] = a.date7(2)
+	q["assignment"] = in
+	// 新提交的审批人仍须实际在池。
+	saved := a.reader.call(t, pageRevisionPath+"save", q, 200)
+	sent := approvalConfirm(t, a.reader, approvalAction(saved, "SUBMIT"))
+	d := a.checker.call(t, comparePath, compareQuery(sent), 200)["comparison"].(object)
+	require.Equal(t, []any{"date"}, d["changedFields"])
+}

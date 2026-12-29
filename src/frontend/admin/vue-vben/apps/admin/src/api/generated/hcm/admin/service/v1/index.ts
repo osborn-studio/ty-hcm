@@ -5658,6 +5658,7 @@ export type hcmservicev1_PersonnelComparison = {
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
   cardCheck?: string;
+  changedFields: string[] | undefined;
   checks: { [key: string]: string } | undefined;
   explanation?: string;
   generation: number | undefined;
@@ -6432,6 +6433,8 @@ export type hcmservicev1_CardPhotoReply = {
   bank: string | undefined;
   content: string | undefined;
   number: string | undefined;
+  oldBank?: string;
+  oldNumber?: string;
   photoEdition: string | undefined;
   photoId: string | undefined;
   viewKey: string | undefined;

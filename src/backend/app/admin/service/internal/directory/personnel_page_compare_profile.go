@@ -49,7 +49,7 @@ func (c *comparison) proposalProof(p *profilePayload) error {
 // proposalValues 仅按审批中的本次字段展示，其他资料不随申请一起放开。
 func (c *comparison) proposalValues(p *profilePayload) error {
 	store := c.profileNameStore()
-	q := data.ProfileComparison{Doc: c.doc, Field: p.Field, Value: p.Secret, Reason: p.Reason, User: int64(c.Actor.UserID), Binding: c.me.BindingID, Digest: orgDigest(c.doc.RevisionID, c.doc.Version, c.me.BindingID, p.Field)}
+	q := data.ProfileComparison{ReadReason: c.allows("opinion"), Doc: c.doc, Field: p.Field, Value: p.Secret, Reason: p.Reason, User: int64(c.Actor.UserID), Binding: c.me.BindingID, Digest: orgDigest(c.doc.RevisionID, c.doc.Version, c.me.BindingID, p.Field)}
 	next, note, err := store.CompareProposal(c.ctx, c.Tx, q)
 	if err != nil {
 		return err

@@ -48,9 +48,17 @@ func (t *approvalTicket) compareFinal() (*api.PersonnelCompareReply, error) {
 	if err := c.history(); err != nil {
 		return nil, err
 	}
+	return c.finishComparison()
+}
+
+// finishComparison 复提交提示和后续按钮只向当前审批人开放。
+func (c *comparison) finishComparison() (*api.PersonnelCompareReply, error) {
+	if err := c.submittedChanges(); err != nil {
+		return nil, err
+	}
 	var item api.WorkItem
-	t.poolActions(&item)
-	c.detail.Actions, c.detail.Generation = item.Actions, t.Value.Generation
+	c.poolActions(&item)
+	c.detail.Actions, c.detail.Generation = item.Actions, c.Value.Generation
 	return c.out, nil
 }
 

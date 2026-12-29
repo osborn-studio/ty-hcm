@@ -26,10 +26,18 @@ func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk)
 		return err
 	}
 	// 独立核对任务在当前账套下单独核权。
-	if err = x.oldStaffDesk(out, q); err != nil {
+	return x.finishDesk(out, q, all)
+}
+
+// finishDesk 各核对任务先独立核验资格，再混排。
+func (x *workSession) finishDesk(out *api.WorkDesk, q *api.DeskQuery, all []*approvalTicket) error {
+	if err := x.cardTasks(out, q, all); err != nil {
 		return err
 	}
-	if err = x.deskNameTasks(out, q); err != nil {
+	if err := x.oldStaffDesk(out, q); err != nil {
+		return err
+	}
+	if err := x.deskNameTasks(out, q); err != nil {
 		return err
 	}
 	sortDesk(out, q.Tab)

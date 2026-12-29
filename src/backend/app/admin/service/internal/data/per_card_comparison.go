@@ -8,6 +8,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	sc "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -15,6 +16,7 @@ import (
 
 // CardEntryRef 本代核看的整卡和照片必须来自同一修订。
 type CardEntryRef struct {
+	work     int64  // 冻结范围内第一份工作
 	Photo    int64  // 原照
 	Edition  int64  // 原照版
 	Card     string // 不变密文编号
@@ -33,6 +35,12 @@ func CardEntry(ctx context.Context, db *ent.Client, row *ent.HcmPerReview) (Card
 	if json.Unmarshal(rev.Payload, &ref) != nil || ref.Photo <= 0 || ref.Edition <= 0 || ref.Card == "" {
 		return CardEntryRef{}, errSecret
 	}
+	// 只按冻结工作核原卡的在用用途。
+	var scope struct{ Works []int64 }
+	if json.Unmarshal(rev.Payload, &scope) != nil || len(scope.Works) == 0 {
+		return CardEntryRef{}, errSecret
+	}
+	ref.work = scope.Works[0]
 	ref.revision, ref.version, ref.command = rev.ID, rev.Version, row.CommandID
 	return ref, nil
 }
@@ -44,11 +52,13 @@ func (e CardEntryRef) Version() string {
 
 // CardTransfer 仅原照交付事务持有待比对正文，不写入查阅日志。
 type CardTransfer struct {
-	ViewRepo              // 沿用授准、逐块检查和失败处理
-	Entry    CardEntryRef // 当前修订的密封定位
-	Person   int64        // 待核本人
-	Bank     string       `json:"-"` // 开户行
-	Number   string       `json:"-"` // 待采用卡号
+	OldBank   *string      `json:"-"` // 获权原卡开户行
+	OldNumber *string      `json:"-"` // 当前仍可用原卡号
+	ViewRepo               // 沿用授准、逐块检查和失败处理
+	Entry     CardEntryRef // 当前修订的密封定位
+	Person    int64        // 待核本人
+	Bank      string       `json:"-"` // 开户行
+	Number    string       `json:"-"` // 待采用卡号
 }
 
 // Returned 原照交付最后一步，同一核看键复验通过才可同时交付整卡。
@@ -62,17 +72,32 @@ func (c *CardTransfer) Returned(ctx context.Context, t per.ViewTicket) error {
 		return errSecret
 	}
 	// 交付和回执共用当前整卡版本与原照授准，任一步失败均回滚。
-	var entry struct{ Name, Number string }
-	body, err := c.openEntry(ctx, f)
-	defer clear(body)
-	if err != nil || json.Unmarshal(body, &entry) != nil || entry.Name == "" || entry.Number == "" {
-		return errSecret
+	entry, err := c.newEntry(ctx, f)
+	if err != nil {
+		return err
 	}
 	if f.append(ctx, p, t.ReadKey, "RETURNED") != nil || f.Commit() != nil || !f.live(ctx) {
 		return errSecretFault
 	}
 	c.Bank, c.Number = entry.Name, entry.Number
 	return nil
+}
+
+// comparisonCard 仅在受控传输的本次事务内解密。
+type comparisonCard struct {
+	Name   string // 开户行
+	Number string // 卡号
+}
+
+// newEntry 先核本次原照与录入，再取原卡。
+func (c *CardTransfer) newEntry(ctx context.Context, f *viewFrame) (comparisonCard, error) {
+	var entry comparisonCard
+	body, err := c.openEntry(ctx, f)
+	defer clear(body)
+	if err != nil || json.Unmarshal(body, &entry) != nil || entry.Name == "" || entry.Number == "" {
+		return entry, errSecret
+	}
+	return entry, c.previous(ctx, f)
 }
 
 // openEntry 经办命令、本人、账套、用途均须匹配，重新密封不改变业务定位。
@@ -91,4 +116,37 @@ func (c *CardTransfer) openEntry(ctx context.Context, f *viewFrame) ([]byte, err
 	f.expire(use.DueAt)
 	f.expire(use.UseUntil)
 	return c.Store.Keys.verify(row)
+}
+
+// previous 原卡随当代新照一起交付，原卡用途和本次查阅必须仍有效。
+func (c *CardTransfer) previous(ctx context.Context, f *viewFrame) error {
+	route := f.grant.Route
+	job, err := f.HcmPerEmployment.Query().Where(j.TenantID(route.Tenant), j.ID(c.Entry.work)).Only(ctx)
+	if err != nil {
+		return errSecret
+	}
+	// 已归并工作的在用资料属于本次已核准的根，原档不能回退取卡。
+	job.PersonID = c.Person
+	d, use, err := c.Store.dailyProfile(ctx, f.Tx, job, "CARD")
+	if err != nil || d.row == nil {
+		return err
+	}
+	f.expire(use.DueAt)
+	f.expire(use.UseUntil)
+	d.request.User, d.request.Binding, d.request.Purpose = route.User, route.Binding, "DETAIL"
+	d.scope = f.scope
+	// 开户行和卡号由同一个在用版本解封。
+	raw, err := c.Store.rosterValue(ctx, f.Tx, d, use)
+	defer clear(raw)
+	return c.decodeBefore(raw, err)
+}
+
+// decodeBefore 缺少原卡任一必需项时拒绝交付。
+func (c *CardTransfer) decodeBefore(raw []byte, err error) error {
+	var old comparisonCard
+	if err != nil || json.Unmarshal(raw, &old) != nil || old.Name == "" || old.Number == "" {
+		return errSecret
+	}
+	c.OldBank, c.OldNumber = &old.Name, &old.Number
+	return nil
 }
