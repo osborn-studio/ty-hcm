@@ -130,13 +130,8 @@ func (x *intakeIssuer) terms(ctx context.Context) (per.IssueTerms, error) {
 
 // importTerms 已通过新版列核对的入职安排。
 func (x *intakeIssuer) importTerms(d *perstore.DutyFacts) per.IssueTerms {
-	v := x.row.Values
-	relation := map[string]string{"全职": "FULL_TIME", "兼职工": "PART_TIME", "实习": "INTERN", "劳务": "LABOR"}
-	a := per.EntryArrangement{Company: x.job.Company, Store: v["门店"], Position: v["岗位"], Relation: relation[v["用工类型"]], Start: v["入职日期"], TrialUntil: v["试用期结束日期"], PayAmount: v["工资金额"]}
-	t := per.IssueTerms{Arrangement: a, PayGroup: v["工资组"], Currency: d.Currency, Unit: d.Unit, NoTrial: v["没有试用期"] == "是", Capacity: "COUNT"}
-	if v["是否占用编制"] == "否" {
-		t.Capacity, t.Reason = "EXEMPT", v["不占用的原因"]
-	}
+	t := x.row.IssueTerms()
+	t.Arrangement.Company, t.Currency, t.Unit = x.job.Company, d.Currency, d.Unit
 	return t
 }
 

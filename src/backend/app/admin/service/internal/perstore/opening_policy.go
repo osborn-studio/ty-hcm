@@ -20,23 +20,33 @@ type OpeningPolicy struct {
 	Rule   NumberRule        // 永久号计数器
 }
 
+// OpeningSite 采用行内门店的雇主政策，企业永久号仍取受理时的核准配置。
+type OpeningSite struct {
+	Company  string // 实际雇主
+	Store    string // 行内门店
+	Existing bool   // 在册补缺
+}
+
 // OpeningPolicy 同一适用范围不允许重复命中，已在册补缺不另取永久号规则。
-func (q Lookup) OpeningPolicy(ctx context.Context, db *ent.Client, company string, existing bool) (OpeningPolicy, error) {
-	row, err := q.openingRule(ctx, db, company, "ENABLE")
+func (q Lookup) OpeningPolicy(ctx context.Context, db *ent.Client, site OpeningSite) (OpeningPolicy, error) {
+	unit := q
+	unit.Store = site.Store
+	row, err := unit.openingRule(ctx, db, site.Company, "ENABLE")
 	if err != nil {
 		return OpeningPolicy{}, err
 	}
 	spec, err := parseApproval(row.Spec)
-	if err != nil || spec.enable == nil || spec.enable.Employer != company {
+	if err != nil || spec.enable == nil || spec.enable.Employer != site.Company {
 		return OpeningPolicy{}, roles.ErrConflict
 	}
+	// 按实际门店核准启用日。
 	day, err := time.Parse(time.DateOnly, spec.enable.From)
 	if err != nil || day.After(q.Day) {
 		return OpeningPolicy{}, roles.ErrConflict
 	}
 	// 仅在新建档时需要企业永久号序列，既有档案只补工作。
 	var rule NumberRule
-	if !existing {
+	if !site.Existing {
 		rule, err = q.personSeries(ctx, db)
 	}
 	return OpeningPolicy{Enable: row, Day: day, Zone: spec.enable.Zone, Rule: rule}, err
