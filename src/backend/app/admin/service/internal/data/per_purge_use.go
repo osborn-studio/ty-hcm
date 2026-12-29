@@ -94,7 +94,12 @@ type useRules struct {
 
 // lockedUses 在资料锁之后一次按用途编号加锁，不跨事务缓存。
 func lockedUses(ctx context.Context, tx *ent.Tx, tenant int64, ids []int64) ([]*ent.HcmPerRetention, error) {
-	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretIDIn(ids...)).Order(u.ByID()).ForUpdate().All(ctx)
+	return orderedUses(tx, tenant, ids).ForUpdate().All(ctx)
+}
+
+// orderedUses 页面和清除必须使用相同的企业、用途集合及加锁顺序。
+func orderedUses(tx *ent.Tx, tenant int64, ids []int64) *ent.HcmPerRetentionQuery {
+	return tx.HcmPerRetention.Query().Where(u.TenantID(tenant), u.SecretIDIn(ids...)).Order(u.ByID())
 }
 
 // mixedDue 清单扫描不能提前封闭所有份额都仍在有效期的混件。

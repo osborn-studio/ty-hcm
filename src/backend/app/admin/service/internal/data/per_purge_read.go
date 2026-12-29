@@ -17,6 +17,15 @@ type UseGuard struct {
 
 // readable 在已有密文锁内，整批加载所有用途，不能只查申请人的一份。
 func (g UseGuard) readable(ctx context.Context, tx *ent.Tx, links []SecretLink) ([]*ent.HcmPerRetention, error) {
+	// 普通办理可能继续更新用途，沿用清除路径的排他锁。
+	return g.readBatch(ctx, tx, links, lockedUses)
+}
+
+// useLock 在同一事务中按用途编号整批锁定，不改变混件和计期的核验范围。
+type useLock func(context.Context, *ent.Tx, int64, []int64) ([]*ent.HcmPerRetention, error)
+
+// readBatch 锁定后重验全部用途，等待期间已封闭的用途不得用于交付。
+func (g UseGuard) readBatch(ctx context.Context, tx *ent.Tx, links []SecretLink, lock useLock) ([]*ent.HcmPerRetention, error) {
 	if tx == nil || g.Clock == nil || g.Scopes == nil || len(links) == 0 {
 		return nil, errSecretFault
 	}
@@ -24,7 +33,7 @@ func (g UseGuard) readable(ctx context.Context, tx *ent.Tx, links []SecretLink) 
 	if err != nil {
 		return nil, errSecret
 	}
-	rows, err := lockedReadUses(ctx, tx, links, scopes)
+	rows, err := lock.checked(ctx, tx, links, scopes)
 	if err != nil || len(rows) < len(links) {
 		return nil, errSecret
 	}
@@ -36,8 +45,8 @@ func (g UseGuard) readable(ctx context.Context, tx *ent.Tx, links []SecretLink) 
 	return readableUses(rows, scopes, decisions)
 }
 
-// lockedReadUses 跨企业或漏件时拒绝，非证卡项不套用证卡期限。
-func lockedReadUses(ctx context.Context, tx *ent.Tx, links []SecretLink, scopes map[SecretLink]per.PurgeScope) ([]*ent.HcmPerRetention, error) {
+// checked 跨企业或漏件时拒绝，非证卡项不套用证卡期限。
+func (lock useLock) checked(ctx context.Context, tx *ent.Tx, links []SecretLink, scopes map[SecretLink]per.PurgeScope) ([]*ent.HcmPerRetention, error) {
 	if len(links) != len(scopes) {
 		return nil, errSecret
 	}
@@ -53,7 +62,7 @@ func lockedReadUses(ctx context.Context, tx *ent.Tx, links []SecretLink, scopes 
 		}
 		ids[i] = k.ID
 	}
-	return lockedUses(ctx, tx, links[0].Tenant, ids)
+	return lock(ctx, tx, links[0].Tenant, ids)
 }
 
 // readableUses 不合并多件的混件判定，更不能因为无删除许可就反推可读。

@@ -79,10 +79,15 @@ func pageReferences(rows []*PageRead, tenant int64) ([]int64, error) {
 	return ids, nil
 }
 
+// sharedPageUses 仅用于不会更新用途的列表和工作台，允许同时查看，与清除仍互斥。
+func sharedPageUses(ctx context.Context, tx *ent.Tx, tenant int64, ids []int64) ([]*ent.HcmPerRetention, error) {
+	return orderedUses(tx, tenant, ids).ForShare().All(ctx)
+}
+
 // pageUses 所有用途一次判定后按密文编号分组，避免逐个扫描全集。
 func (r SecretRepo) pageUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerSecret) (map[int64]unsealBatch, error) {
 	_, links := (EntryUnsealQuery{}).groupBatch(rows)
-	uses, err := r.Uses.readable(ctx, tx, links)
+	uses, err := r.Uses.readBatch(ctx, tx, links, sharedPageUses)
 	if err != nil {
 		return nil, err
 	}
