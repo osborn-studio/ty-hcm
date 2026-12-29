@@ -85,8 +85,10 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 		queries = append(queries, q)
 		byCase[p.doc.CaseID] = p
 	}
-	// 同一批次统一复核有效用途。
-	if err := x.profileStore.PageEntries(x.ctx, x.Tx, queries); err != nil {
+	// 列表副本绑定本次登录身份，退回说明的保留用途须按当前企业核实。
+	store := x.profileStore
+	store.Session = x.Actor
+	if err := store.PageEntries(x.ctx, x.Tx, queries); err != nil {
 		return err
 	}
 	for _, q := range queries {

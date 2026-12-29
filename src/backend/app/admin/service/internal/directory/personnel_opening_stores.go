@@ -25,7 +25,8 @@ func (r personnelRead) openingStores(action string) map[string]int64 {
 // checkStores 权限先于原号及人员检索，冻结原顺序以便按人裁剪。
 func (x *openingSession) checkStores(rows []perfile.Row) error {
 	action := "enroll_submit"
-	if x.in.Decision != "" {
+	// 同名补证复核原名单时没有新的启用请求，仍按经办人的提交范围检查。
+	if x.in.GetDecision() != "" {
 		action = "enroll_check"
 	}
 	allowed := x.access.openingStores(action)
