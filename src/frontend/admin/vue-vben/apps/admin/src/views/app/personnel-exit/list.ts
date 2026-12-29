@@ -8,6 +8,8 @@ export type Filters = Parameters<List>[0];
 export type Row = Partial<
   NonNullable<PersonnelResult<List>['items']>[number]
 > & {
+  today?: string; // 公司办理当天
+  linked?: Row; // 关联申请的办理定位
   changePending?: boolean; // 已发起改动未办完
 };
 
