@@ -19,6 +19,9 @@ func (w Workflow) Approval(ctx context.Context, q *api.PersonnelApprovalAction, 
 	if err != nil || fmt.Sprint(id) != q.CaseId || !validExitFields(q.Action, q.ExitChange) || q.Action != "REDISPATCH" && (len(q.NameSupplements) > 0 || q.NameDocument != nil) {
 		return nil, ErrInvalid
 	}
+	if q.ResultOnly {
+		return w.blockedResult(ctx, id, q, write)
+	}
 	// 受阻同名组重派不生成审批步骤，仍走人员企业锁和命令。
 	if q.Action == "REDISPATCH" {
 		return w.redispatchName(ctx, id, q, write)

@@ -26,6 +26,7 @@ const (
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 type PersonnelCompareQuery struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
+	Blocked         bool                   `protobuf:"varint,61,opt,name=blocked,proto3" json:"blocked,omitempty"`                                      // 仅查独立处置视图，不能作为审批权限
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 单据号
 	RevisionNo      string                 `protobuf:"bytes,2,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`                // 修订序号
 	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 修订版本
@@ -62,6 +63,13 @@ func (x *PersonnelCompareQuery) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PersonnelCompareQuery.ProtoReflect.Descriptor instead.
 func (*PersonnelCompareQuery) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_page_compare_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PersonnelCompareQuery) GetBlocked() bool {
+	if x != nil {
+		return x.Blocked
+	}
+	return false
 }
 
 func (x *PersonnelCompareQuery) GetCaseId() string {
@@ -697,8 +705,9 @@ var File_hcm_service_v1_personnel_page_compare_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
-	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a%hcm/service/v1/personnel_verify.proto\"\x9d\x01\n" +
-	"\x15PersonnelCompareQuery\x12\x17\n" +
+	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a%hcm/service/v1/personnel_verify.proto\"\xb7\x01\n" +
+	"\x15PersonnelCompareQuery\x12\x18\n" +
+	"\ablocked\x18= \x01(\bR\ablocked\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
 	"revisionNo\x12)\n" +

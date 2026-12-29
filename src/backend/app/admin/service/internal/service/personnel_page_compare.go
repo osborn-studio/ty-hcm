@@ -9,6 +9,7 @@ import (
 
 // ReadPersonnelPageCompare 入参只定位当前任务，身份和可读范围均从服务端重取。
 func (s *Platform) ReadPersonnelPageCompare(ctx context.Context, in *api.PersonnelCompareQuery) (*api.PersonnelCompareReply, error) {
+	ctx = directory.WithEntryStop(ctx, decideEntryStop)
 	return approvalCall(ctx, s, in, func(w directory.Workflow) (*api.PersonnelCompareReply, error) {
 		return w.PageCompare(ctx, in)
 	})
