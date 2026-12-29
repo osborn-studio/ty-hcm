@@ -146,6 +146,7 @@ func entryReviewView(page directory.EntryReviewPage) (*api.EntryVerificationView
 				return nil, err
 			}
 			item.RecognitionHint = code
+			attachReading(v, item, page.Recognized[field])
 		}
 	}
 	// 只调整疑项优先级，同级沿用原表单顺序。
@@ -174,4 +175,18 @@ func withOriginals(v *api.EntryVerificationView, page directory.EntryReviewPage)
 		v.Originals = append(v.Originals, &api.EntryOriginalRef{AssetId: strconv.FormatInt(file.ID, 10), Edition: strconv.FormatInt(file.Edition, 10), Category: file.Category, Sequence: seq[file.Category]})
 	}
 	return v
+}
+
+// attachReading 机器提示不代替人工结论，原文仅给核验页。
+func attachReading(v *api.EntryVerificationView, item *api.EntryVerifyItemView, text string) {
+	if item.RecognitionHint == "MANUAL" {
+		message := "请人工核对"
+		v.RecognitionMessage = &message
+	}
+	if text != "" {
+		if v.RecognizedValues == nil {
+			v.RecognizedValues = map[string]string{}
+		}
+		v.RecognizedValues[item.Item] = text
+	}
 }

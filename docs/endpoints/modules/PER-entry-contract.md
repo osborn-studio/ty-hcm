@@ -787,3 +787,7 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 `POST /admin/v1/enterprise-personnel-daily/detail` 使用 list 原条件、snapshot 和 key。items 的唯一一行新增 posts（当日获权主岗、兼岗、支援）和 events（按起日倒序的工作段记录）。每项有 kind、from、lastDay（含当日，长期为空）、fields 和 names，历史项含 handler。只返回有权的记录，不提示隐藏条数。
 
 salary 为工资十进制文本，salaryUnit、currency 为单位和币种，photos 只给可查阅的照片类别，无地址。noteVersion 为十进制文本，note 为获权的备注。companies 仅多家公司均可见时提供，键是当前快照内可重新请求 detail 的不透明 key，值为公司名称。actions 为按当前办理授权可发起的动作，执行时重验。资料无权时省略，当前页无权返回 403，快照已变返回 409，请刷新名册后重试。
+
+#### 入职核验识别读数
+
+`POST /admin/v1/enterprise-personnel-verify/read` 沿用十进制文本 caseId。仅 purpose 为 VERIFY、仍在当次核验且具有原件和字段权限的当前经办 HR 可收到 recognizedValues，键与 items.item 相同。填写内容仍在 values，机器提示仍在 recognitionHint，未取得读数时 recognitionMessage 提示“请人工核对”。每次读取在同一事务批量登记 view_log，核验人或版本已失效时拒绝读取。普通状态、代录、见证和审批均不返回 recognizedValues，目的越权返回 403。

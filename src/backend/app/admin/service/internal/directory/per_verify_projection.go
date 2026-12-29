@@ -11,6 +11,7 @@ import (
 
 // EntryReviewPage 只在本次读取中使用。原件对外仅投影编号、类别和版本。
 type EntryReviewPage struct {
+	Recognized          map[per.PhotoField]string          `json:"-"` // 仅本次已留痕的核验读数
 	Readings            map[per.PhotoField]per.PhotoResult // 限当前核验人及已授权原件的逐项提示
 	State               VerifyState                        // 当版状态
 	Files               []per.Original                     // 当前获准件
@@ -91,7 +92,8 @@ func (x *VerifyWork) loadReviewPage(ctx context.Context, purpose string, store d
 	page.include(x, purpose, q)
 	// 代录、见证、普通状态及独立审批不取机器提示。
 	if purpose == "VERIFY" {
-		page.Readings, err = data.EntryPhotoResults(ctx, x.t.Tx, x.readingJobs(page))
+		batch := data.ReviewReadings{Docket: x.Doc, Jobs: x.readingJobs(page), Files: page.Files, Binding: x.Actor.BindingID}
+		page.Readings, page.Recognized, err = batch.Read(ctx, x.t.Tx, store)
 	}
 	return page, err
 }

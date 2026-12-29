@@ -40,3 +40,26 @@ func omitPrivateEmpty(row map[string]json.RawMessage) {
 		}
 	}
 }
+
+// encodePage 在原 Kratos 编码链内仅裁剪新增的无权字段。
+func encodePage(v any) (any, error) {
+	switch out := v.(type) {
+	case *api.DailyRosterReply:
+		return dailyJSON(out)
+	case *api.EntryVerificationView:
+		raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
+		if err != nil {
+			return nil, err
+		}
+		var obj map[string]json.RawMessage
+		if err = json.Unmarshal(raw, &obj); err != nil {
+			return nil, err
+		}
+		if len(out.RecognizedValues) == 0 {
+			delete(obj, "recognizedValues")
+		}
+		body, err := json.Marshal(obj)
+		return json.RawMessage(body), err
+	}
+	return v, nil
+}

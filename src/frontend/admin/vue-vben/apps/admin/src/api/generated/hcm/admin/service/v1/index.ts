@@ -6499,6 +6499,9 @@ export type hcmservicev1_EntryVerificationView = {
   mode: string | undefined;
   originals: hcmservicev1_EntryOriginalRef[] | undefined;
   proxyReason: string | undefined;
+  recognitionMessage?: string;
+  // 本修订核验经办人专用，键与核验项完全相同。
+  recognizedValues: { [key: string]: string } | undefined;
   stage: string | undefined;
   target: hcmservicev1_EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;

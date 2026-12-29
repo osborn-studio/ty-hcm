@@ -6678,6 +6678,13 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                recognizedValues:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 本修订核验经办人专用，键与核验项完全相同。
+                recognitionMessage:
+                    type: string
                 proxyReason:
                     type: string
             description: 当前核验状态投影，不含工资、编制、查重和内部意见。

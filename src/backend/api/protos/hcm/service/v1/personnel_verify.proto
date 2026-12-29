@@ -164,6 +164,9 @@ message EntryVerificationView {
   map<string, string> values = 8; // 限本次有权核对的已填项，审批不返回
   repeated string disputed = 9; // 逐项认可所需的原报错项目
   map<string, int64> checked = 10; // 代录重核需要逐项确认的只读版本
+  // 本修订核验经办人专用，键与核验项完全相同。
+  map<string,string> recognized_values = 12;
+  optional string recognition_message = 13;
   string proxy_reason = 11; // 已签署的代录原因类别
 }
 
