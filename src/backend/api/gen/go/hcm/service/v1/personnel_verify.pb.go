@@ -1296,6 +1296,8 @@ type EntryVerificationView struct {
 	BankVerification   *string            `protobuf:"bytes,20,opt,name=bank_verification,json=bankVerification,proto3,oneof" json:"bank_verification,omitempty"`                                   // 审批只显示核验结果
 	Reasons            map[string]string  `protobuf:"bytes,21,rep,name=reasons,proto3" json:"reasons,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // 退回说明
 	Cleared            map[string]string  `protobuf:"bytes,22,rep,name=cleared,proto3" json:"cleared,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`         // 已清除日期
+	EmployeeName       *string            `protobuf:"bytes,23,opt,name=employee_name,json=employeeName,proto3,oneof" json:"employee_name,omitempty"`                                               // 本次获权审批的员工姓名
+	Phone              *string            `protobuf:"bytes,24,opt,name=phone,proto3,oneof" json:"phone,omitempty"`                                                                                 // 审批授权及当前资料矩阵均允许的手机号
 	ProxyReason        string             `protobuf:"bytes,11,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`                                                        // 已签署的代录原因类别
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -1476,6 +1478,20 @@ func (x *EntryVerificationView) GetCleared() map[string]string {
 		return x.Cleared
 	}
 	return nil
+}
+
+func (x *EntryVerificationView) GetEmployeeName() string {
+	if x != nil && x.EmployeeName != nil {
+		return *x.EmployeeName
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetPhone() string {
+	if x != nil && x.Phone != nil {
+		return *x.Phone
+	}
+	return ""
 }
 
 func (x *EntryVerificationView) GetProxyReason() string {
@@ -1823,7 +1839,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
 	"decided_at\x18\x06 \x01(\tR\tdecidedAt\x12\x16\n" +
 	"\x06manual\x18\a \x01(\bR\x06manual\x12)\n" +
-	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\xb8\r\n" +
+	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\x99\x0e\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -1846,7 +1862,9 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\ahandler\x18\x13 \x01(\tH\x03R\ahandler\x88\x01\x01\x120\n" +
 	"\x11bank_verification\x18\x14 \x01(\tH\x04R\x10bankVerification\x88\x01\x01\x12L\n" +
 	"\areasons\x18\x15 \x03(\v22.hcm.service.v1.EntryVerificationView.ReasonsEntryR\areasons\x12L\n" +
-	"\acleared\x18\x16 \x03(\v22.hcm.service.v1.EntryVerificationView.ClearedEntryR\acleared\x12!\n" +
+	"\acleared\x18\x16 \x03(\v22.hcm.service.v1.EntryVerificationView.ClearedEntryR\acleared\x12(\n" +
+	"\remployee_name\x18\x17 \x01(\tH\x05R\femployeeName\x88\x01\x01\x12\x19\n" +
+	"\x05phone\x18\x18 \x01(\tH\x06R\x05phone\x88\x01\x01\x12!\n" +
 	"\fproxy_reason\x18\v \x01(\tR\vproxyReason\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -1876,7 +1894,9 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\b_waitingB\n" +
 	"\n" +
 	"\b_handlerB\x14\n" +
-	"\x12_bank_verification\"\x9d\x01\n" +
+	"\x12_bank_verificationB\x10\n" +
+	"\x0e_employee_nameB\b\n" +
+	"\x06_phone\"\x9d\x01\n" +
 	"\x12EntryVerifyReceipt\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +

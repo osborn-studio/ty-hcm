@@ -82,14 +82,14 @@ func (t *approvalTicket) originalGrants(a flow.Actor, n flow.Node) []poolGrant {
 	}
 	var rows []poolGrant
 	for _, row := range t.poolGrants(m, n) {
-		original := t.pool.complete && n.Action == "approve" && t.originalPermit(a, n, row)
+		original := t.pool.complete && n.Action == "approve" && t.originalPermit(a, n, row, "")
 		rows = append(rows, poolGrant{row: row, original: original})
 	}
 	return rows
 }
 
 // originalPermit 按完整审批动作同时验姓名、证件号、照片原件和工资。
-func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproof.Row) bool {
+func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproof.Row, field string) bool {
 	it := personnelItems(t.team.Catalog)[row.ItemID]
 	profile, err := scopecatalog.NormalizeProfile(it.Profile)
 	if err != nil {
@@ -97,6 +97,10 @@ func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproo
 	}
 	q := t.approvalRequest(t.team.Members[a.MemberID], n.Action, n.Code, "APPROVING")
 	q.Fields = map[string]string{"identity.photo": "original"}
+	// 选读资料必须和必看项同属一份审批授权。
+	if field != "" {
+		q.Fields[field] = "read"
+	}
 	access := per.FieldAccess{Subject: t.pool.docket.SubjectKey}
 	return access.AllowsVersion(q, []policy.Grant{approvalGrant(q, profile, row)}, t.pool.fields.Matrix)
 }

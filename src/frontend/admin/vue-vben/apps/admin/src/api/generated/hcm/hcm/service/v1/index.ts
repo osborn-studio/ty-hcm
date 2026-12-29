@@ -3370,11 +3370,13 @@ export type EntryVerificationView = {
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  employeeName?: string;
   handler?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
+  phone?: string;
   progress?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;

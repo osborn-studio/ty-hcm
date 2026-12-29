@@ -7214,6 +7214,10 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                employeeName:
+                    type: string
+                phone:
+                    type: string
                 proxyReason:
                     type: string
             description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
