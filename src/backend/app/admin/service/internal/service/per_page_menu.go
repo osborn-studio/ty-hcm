@@ -50,12 +50,17 @@ func (s *Platform) pageRoot(ctx context.Context, a identity.Actor) (*api.Route, 
 	if err = fieldSettingsRoute(ctx, access, a, root); err != nil {
 		return nil, err
 	}
+	return finishPageMenu(ctx, access, root)
+}
+
+// finishPageMenu 分组后再追加当前可见的员工关系入口。
+func finishPageMenu(ctx context.Context, access directory.SelfAccess, root *api.Route) (*api.Route, error) {
 	groupFieldMenu(root)
 	menus, err := access.PageMenus(ctx)
 	if err != nil && !errors.Is(err, roles.ErrForbidden) {
 		return nil, personnelFailure(err)
 	}
-	if menus != nil && a.ContextCurrent() {
+	if menus != nil {
 		addPageMenus(root, *menus)
 	}
 	return root, nil

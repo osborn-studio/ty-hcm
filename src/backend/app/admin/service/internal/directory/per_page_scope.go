@@ -47,6 +47,9 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 		}
 	}
 	// 在装载姓名之前先确定进度和等待角色。
+	if err := x.pageVerified(rows); err != nil {
+		return nil, err
+	}
 	return x.completePages(rows, q.Waiting)
 }
 
@@ -200,4 +203,24 @@ func (x *workSession) sortPages(rows []*pageTicket) {
 		}
 		return cmp.Or(cmp.Compare(b.row.EffectiveOn, a.row.EffectiveOn), cmp.Compare(b.doc.CaseID, a.doc.CaseID))
 	})
+}
+
+// pageVerified 与办理入口共享当代核验结果，不按已上传推断已通过。
+func (x *workSession) pageVerified(rows []*pageTicket) error {
+	checks := data.EntryReviews{Store: x.profileStore, Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID, Complete: map[int64]bool{}}
+	for _, p := range rows {
+		if p.doc.Kind == "ENTRY" && p.doc.Stage == "VERIFY" && p.item.Mine && p.t.pool != nil {
+			checks.Complete[p.doc.RevisionID] = p.t.pool.complete
+		}
+	}
+	if err := checks.Require(x.ctx, x.Tx); err != nil {
+		return err
+	}
+	// 仅更新选中的待核验原单，不改变已派发任务的资格。
+	for _, p := range rows {
+		if complete, ok := checks.Complete[p.doc.RevisionID]; ok {
+			p.t.pool.complete = complete
+		}
+	}
+	return nil
 }

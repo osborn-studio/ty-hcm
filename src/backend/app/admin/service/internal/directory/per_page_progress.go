@@ -8,6 +8,7 @@ import (
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/flowstore"
 	"go-wind-admin/app/admin/service/internal/per"
 	"google.golang.org/protobuf/proto"
@@ -157,7 +158,10 @@ func (p *pageTicket) authorizeActions() {
 		if p.doc.Kind == "ENTRY" {
 			p.entryEdits()
 		} else {
-			a.Allowed = append(a.Allowed, "EDIT", "SUBMIT")
+			a.Allowed = append(a.Allowed, "EDIT")
+		}
+		if p.canPageSubmit() {
+			a.Allowed = append(a.Allowed, "SUBMIT")
 		}
 	}
 	p.executionButtons()
@@ -274,4 +278,22 @@ func (p *pageTicket) exitChanges() {
 			r.Actions = append(r.Actions, action)
 		}
 	}
+}
+
+// canPageSubmit 候选及资料核验均来自本次批量装配，不逐单签发预览。
+func (p *pageTicket) canPageSubmit() bool {
+	t := p.t
+	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !t.pool.complete) {
+		return false
+	}
+	if t.selectRule() != nil || t.approvalInputValid() != nil {
+		return false
+	}
+	nodes, err := flow.PersonnelNodes(t.row.FormKey, t.fixed.rule.Nodes, t.crossStore())
+	if err != nil {
+		return false
+	}
+	// 按实际门店决定是否还需要接收步骤。
+	t.useNodes(nodes)
+	return t.preparePool() == nil && t.pool.plan.CanSubmit(t.Value, workActor(t.me))
 }
