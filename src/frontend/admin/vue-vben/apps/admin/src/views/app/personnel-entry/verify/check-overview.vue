@@ -143,6 +143,12 @@ const history = computed(
       :message="label(check.capacity.word, check.capacity)"
     />
     <AAlert
+      v-if="check.saveFirst"
+      show-icon
+      type="info"
+      :message="label('saveFirst')"
+    />
+    <AAlert
       v-for="word in check.issues"
       :key="word"
       show-icon
