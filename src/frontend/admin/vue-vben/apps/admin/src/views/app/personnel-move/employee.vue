@@ -12,6 +12,7 @@ import {
   usePersonnel,
 } from '#/api';
 
+import { takeDaily } from '../personnel/roster-context';
 import { selectedDetail } from '../personnel/detail/model';
 import {
   dailyPage,
@@ -123,6 +124,7 @@ async function select(key?: string) {
     const data = await api.roster.DetailDaily(req);
     if (!valid()) return;
     employee.value = selectedDetail(req, data);
+    options.value = option(employee.value);
     emit('select', employee.value, query.day);
     if (props.regularize && available.value.includes('PROBATION'))
       kind.value = 'PROBATION';
@@ -135,11 +137,17 @@ async function select(key?: string) {
 
 // 路由只提供不透明行键，不在地址中传姓名和工号。
 onMounted(async () => {
-  await load();
-  if (!props.initial || error.value) return;
-  if (options.value.some((o) => o.value === props.initial))
-    await select(props.initial);
-  else error.value = t('noMatch');
+  if (!props.initial) return load();
+  const source = takeDaily(
+    props.regularize ? 'regularize' : 'move',
+    props.initial,
+  );
+  if (!source) {
+    error.value = t('rosterAgain');
+    return;
+  }
+  query = source;
+  await select(source.key);
 });
 onBeforeUnmount(() => {
   clearTimeout(lookup);

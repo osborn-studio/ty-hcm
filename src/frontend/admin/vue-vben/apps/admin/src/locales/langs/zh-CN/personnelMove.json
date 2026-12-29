@@ -41,5 +41,13 @@
   "employee": "员工",
   "noMatch": "请按完整姓名或工号重新查找在职员工",
   "more": "加载更多",
-  "invalid": "资料已更新，请重新选择"
+  "invalid": "资料已更新，请重新选择",
+  "rosterAgain": "请回花名册重新选择员工",
+  "sameEnd": "已有相同的结束日期，无须再办",
+  "earlier": "最后一天必须早于原定结束日期",
+  "tooEarly": "最后一天不能早于今天或开始日期",
+  "pastJob": "最后一天不能晚于工作结束日",
+  "supportConflict": "{first} 到 {last} 正在支援{store}，请先结束支援或改选日期。",
+  "short": "{store} {position} 从 {first} 到 {last} 缺 {count} 个编制",
+  "ongoing": "持续"
 }

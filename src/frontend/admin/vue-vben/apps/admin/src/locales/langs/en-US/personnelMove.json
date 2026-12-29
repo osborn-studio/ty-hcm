@@ -41,5 +41,13 @@
   "employee": "Employee",
   "noMatch": "Find an active employee by full name or staff number",
   "more": "Load more",
-  "invalid": "Details have changed. Please select again."
+  "invalid": "Details have changed. Please select again.",
+  "rosterAgain": "Please select the employee again from the roster",
+  "sameEnd": "The end date is already the same. No change is needed.",
+  "earlier": "Choose a date earlier than the original end date",
+  "tooEarly": "The last day cannot precede today or the start date",
+  "pastJob": "The last day must be within the employment period",
+  "supportConflict": "On temporary assignment at {store} from {first} to {last}. End the assignment first or choose another date.",
+  "short": "{store} {position} is short of {count} positions from {first} to {last}",
+  "ongoing": "Ongoing"
 }
