@@ -657,6 +657,10 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 ### 日名册与名称
 
+`DetailDaily` 成功打开员工详情时，顶层返回不透明字符串 `accessVersion`。页面可见期间每 5 秒以及窗口重新激活时，向原 `POST /admin/v1/enterprise-personnel-daily/detail` 发送 `{"key":"原行键","snapshot":"原快照","accessOnly":true}`，无需姓名、筛选条件或其他资料。检查成功只返回 `{"accessVersion":"权限版本"}`，不读取照片、不解密、不生成资料查看记录。仅限打开详情的账号、成员和账套。定位与原行键同进程有效，服务重启或定位被淘汰需重新打开。该选项不用于列表和导出。
+
+版本随查看职责、公司和门店资料权限、任职可见范围及业务日变化。发现不同先清空旧内容，再重新核权读取，若旧快照失效则刷新列表重新定位。任职段已替换且仍能看此人时版本改变。员工已不可见或定位不匹配返回 403，关闭详情。版本只供比较，不能作为查看授权或资料内容变更通知。
+
 ReadFieldMatrix 和 ReadStewards 初次读取可只传 catalogOnly=true，companies 分别限于本人可设置资料权限、可指定负责人的公司和所属门店。再按公司键读单家公司，矩阵按 duty、field 查 permissions，editable=false 时 reason 给出原因。修改仍只传 data，不回传 permissions。ReadStewards 的 current 和 candidates 不重复，history 按发生时间倒序。FieldHistory 的 memberName 是修改人姓名。无法核实名称时显示缺失提示，不回退到账号。
 
 DetailDaily 的 fields 按权限提供 phone、identity.kind、identity.number、bank.holder、probationEnd、identity.missing / bank.missing（值为字符串 true）、identity.clearedOn / bank.clearedOn 和 identity.dueOn / bank.dueOn（业务日）。仅今日在职行使用现值。actions 还可包含 note、changePhone、requestName、requestIdentity、requestCard、MERGE、SPLIT。资料办理使用 personId，任职办理使用 employmentNo。发起和审批均由原接口再核权限。
@@ -744,8 +748,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-dailyrecorddraft"></a>`DailyRecordDraft` | `caseId`、`revisionId`、`revisionNo`、`version`、`kind`、`fromNumber`、`toNumber` |
 | <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo`、`personNo`、`recordObjectId`、`splitRevisions map<string>`、`recordDrafts DailyRecordDraft[]`、`employmentVersion`、`actionObjects map<string,string>`（按工作动作取获权门店对象）、`exitOptions ExitOptions` |
 | <a id="msg-dailyoptions"></a>`DailyOptions` | `options map<string>` |
-| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]` |
-| <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
+| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]`、`accessVersion`（仅详情） |
+| <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId`、`accessOnly boolean`（仅详情） |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`matter`、`storeId`、`from`、`to` |
 | <a id="msg-directoryitem"></a>`DirectoryItem` | `id uint32`、`name`、`code`、`type`、`status`、`description`、`parentId uint32`、`leaderId uint32`、`orgUnitId uint32`、`sortOrder uint32`、`headcount uint32`、`path`、`leaderName`、`orgUnitName`、`version`、`isLegalEntity boolean`、`registrationNumber`、`taxId`、`address`、`phone`、`email`、`username`、`realname`、`password`、`orgUnitIds uint32[]`、`positionIds uint32[]`、`roleIds uint32[]`、`permissionIds uint32[]`、`memberIds uint32[]`、`protected boolean`、`primaryPositionId uint32` |
 | <a id="msg-directorylist"></a>`DirectoryList` | `items DirectoryItem[]`、`total`、`rootCount` |

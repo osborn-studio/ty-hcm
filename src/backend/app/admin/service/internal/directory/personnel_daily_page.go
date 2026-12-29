@@ -13,6 +13,9 @@ import (
 func (s SelfAccess) Daily(ctx context.Context, in *api.DailyRosterRequest, vault data.SecretRepo) (*api.DailyRosterReply, error) {
 	q := DailyRequest(in)
 	return rosterWork(ctx, s, false, func(x *rosterSession) (*api.DailyRosterReply, error) {
+		if in.AccessOnly {
+			return x.checkDetail(s, in)
+		}
 		r, err := x.readDay(s, q, vault)
 		if err != nil {
 			return nil, err

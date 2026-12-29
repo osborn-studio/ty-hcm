@@ -6569,6 +6569,9 @@ components:
                     type: array
                     items:
                         type: string
+                accessVersion:
+                    type: string
+                    description: 普通详情和权限检查共用的不透明权限版本。
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object
@@ -6603,6 +6606,9 @@ components:
                         type: string
                 requestId:
                     type: string
+                accessOnly:
+                    type: boolean
+                    description: 仅详情可用，按已打开的行键和快照重验查看权。
             description: 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
         DeskQuery:
             type: object

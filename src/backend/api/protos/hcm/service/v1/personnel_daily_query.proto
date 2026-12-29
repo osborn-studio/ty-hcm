@@ -16,4 +16,6 @@ message DailyRosterRequest {
   string key = 10;
   repeated string fields = 11;
   string request_id = 12;
+  // 仅详情可用，按已打开的行键和快照重验查看权。
+  bool access_only = 13;
 }

@@ -28,7 +28,7 @@ func (r *dailyRead) selectedDetail(p DailyPage, lines []per.DailyLine, key strin
 				return nil, err
 			}
 			out.Items = []*api.DailyRosterLine{item}
-			return out, r.labelPage(out.Items)
+			return out, r.openDetail(out, w)
 		}
 	}
 	return nil, roles.ErrForbidden

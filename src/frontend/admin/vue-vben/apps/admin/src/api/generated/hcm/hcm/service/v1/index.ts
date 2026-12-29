@@ -939,6 +939,8 @@ export type OrgDecision = {
 
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 export type DailyRosterRequest = {
+  // 仅详情可用，按已打开的行键和快照重验查看权。
+  accessOnly: boolean | undefined;
   day: string | undefined;
   descending: boolean | undefined;
   fields: string[] | undefined;
@@ -2398,6 +2400,8 @@ export type ExitOwner = {
 
 // 导出后仅凭原受理号继续进度和下载。
 export type DailyRosterReply = {
+  // 普通详情和权限检查共用的不透明权限版本。
+  accessVersion: string | undefined;
   // 实际查询日。
   day: string | undefined;
   // 所有命中行共同获准的导出列。

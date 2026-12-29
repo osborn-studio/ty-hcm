@@ -85,6 +85,10 @@ func (f *rosterFacts) find() error {
 	} else {
 		q.Where(hcmpersegment.Or(hcmpersegment.ValidUntilIsNil(), hcmpersegment.ValidUntilGT(from)))
 	}
+	// 详情轮询只核这一人的任职段，不加载同店其他人。
+	if f.focus != nil {
+		q.Where(hcmpersegment.EmploymentIDIn(f.focus.jobs...))
+	}
 	rows, err := q.All(f.ctx)
 	f.segments = rows
 	return err
