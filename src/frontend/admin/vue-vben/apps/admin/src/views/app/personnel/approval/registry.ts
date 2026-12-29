@@ -14,6 +14,9 @@ interface Registration {
   action?: string; // 独立核对入口
 }
 
+// 通用变动审批投影。
+const comparePanel = defineAsyncComponent(() => import('./change-panel.vue'));
+
 // 受阻单据由 0015 在此另行登记，三个列表不挂载处置命令。
 export const panels: Registration[] = [
   {
@@ -21,6 +24,40 @@ export const panels: Registration[] = [
     title: '员工入职',
     route: 'PersonnelEntry',
     panel: defineAsyncComponent(() => import('./entry-panel.vue')),
+  },
+  {
+    key: 'MOVE',
+    title: '员工异动',
+    route: 'PersonnelMove',
+    panel: comparePanel,
+  },
+  {
+    key: 'EXIT',
+    title: '员工离职',
+    route: 'PersonnelExit',
+    panel: comparePanel,
+    kinds: [
+      'EXIT_DATE',
+      'EXIT_CANCEL',
+      'EXIT_CORRECT',
+      'EXIT_REPLACE',
+      'RESTORE_EXIT',
+      'CANCEL_EXIT',
+      'RESCHEDULE_EXIT',
+    ],
+  },
+  {
+    key: 'ENTRY_DATE',
+    title: '改入职日期',
+    route: 'PersonnelEntry',
+    panel: comparePanel,
+  },
+  { key: 'IDENTITY', title: '姓名证件更正', panel: comparePanel },
+  {
+    key: 'MERGE',
+    title: '合并档案',
+    panel: comparePanel,
+    kinds: ['RESOLUTION', 'SPLIT'],
   },
 ];
 

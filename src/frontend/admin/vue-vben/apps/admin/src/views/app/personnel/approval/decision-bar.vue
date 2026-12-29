@@ -22,7 +22,7 @@ const emit = defineEmits<{
 }>();
 const { approval } = usePersonnel();
 const reason = ref<InstanceType<typeof PersonnelReason>>();
-const receive = computed(() => props.row.requiredAction === t('receive'));
+const receive = computed(() => props.row.requiredAction === '确认接收');
 const allowed = computed(() => commands(props.tab, props.row, props.ready));
 let last: Omit<Decision, 'requestId'>; // 只保留内存中的本次操作
 

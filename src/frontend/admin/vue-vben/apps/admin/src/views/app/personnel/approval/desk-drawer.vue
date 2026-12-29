@@ -16,6 +16,7 @@ import { panelFor } from './registry';
 const props = defineProps<{ tab: Tab; zone: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const row = shallowRef<Ticket>(); // 仅保存本次选择
+const current = shallowRef<Ticket>(); // 详情核准的最新动作
 const ready = ref(false); // 必看资料是否已齐备
 const conflict = ref(false); // 并发冲突必须重读
 const locked = ref(false); // 在途或正在回查
@@ -25,12 +26,14 @@ const [Drawer, drawer] = useVbenDrawer({
   onBeforeClose: () => !locked.value,
   onOpenChange(visible) {
     if (!visible) row.value = undefined;
+    current.value = undefined;
   },
 });
 
 // 每次重新打开按本行重新授权读取。
 function open(ticket: Ticket) {
   row.value = ticket;
+  current.value = undefined;
   ready.value = false;
   conflict.value = false;
   locked.value = false;
@@ -41,6 +44,7 @@ function open(ticket: Ticket) {
 function close() {
   locked.value = false;
   row.value = undefined;
+  current.value = undefined;
   drawer.close();
 }
 
@@ -76,7 +80,7 @@ defineExpose({ open, close });
           <h2 class="m-0 text-lg font-semibold">{{ row.title }}</h2>
           <PersonnelTag v-if="row.progress" :value="row.progress" />
           <span
-            v-if="row.requiredAction !== t('receive')"
+            v-if="row.requiredAction !== '确认接收'"
             class="text-muted-foreground ml-auto"
           >
             {{ row.submitter }} {{ deskTime(row.submittedAt, zone) }}
@@ -88,6 +92,7 @@ defineExpose({ open, close });
           :row="row"
           :zone="zone"
           @ready="ready = $event"
+          @ticket="current = $event"
           @done="refresh"
           @locked="locked = $event"
           @conflict="conflict = true"
@@ -111,7 +116,7 @@ defineExpose({ open, close });
         />
         <DecisionBar
           v-if="tab === 'mine' || (panel && !panel.review)"
-          :row="row"
+          :row="current ?? row"
           :tab="tab"
           :ready="ready"
           @locked="locked = $event"

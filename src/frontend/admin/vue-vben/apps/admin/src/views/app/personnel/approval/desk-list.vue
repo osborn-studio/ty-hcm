@@ -26,7 +26,7 @@ import {
   PersonnelState,
   PersonnelTag,
 } from '../shared';
-import { deskPage, deskQuery, deskTime } from './desk';
+import { deskPage, deskQuery, deskTime, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
 import { columnsFor, panels, registration } from './registry';
@@ -127,10 +127,7 @@ async function load({ paging }: PaginationQuery) {
         error.value = '';
         zone.value = data.zone ?? '';
         total.value = Number(data.total ?? 0);
-        stores.value =
-          data.stores?.flatMap((s) =>
-            s.name && s.id ? [{ label: s.name, value: s.id }] : [],
-          ) ?? [];
+        stores.value = storeChoices(data.stores);
         grid.setGridOptions({
           columns: columnsFor(props.tab, data.items ?? []).map((field) =>
             column(field),
