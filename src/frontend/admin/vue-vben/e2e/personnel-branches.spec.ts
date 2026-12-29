@@ -15,7 +15,7 @@ import {
   openPage,
   shot,
 } from './personnel/browser';
-import { rehire, review, verifyAgain } from './personnel/rehire';
+import { rehire, review } from './personnel/rehire';
 
 desktop();
 test.skip(process.env.PER_BRANCH_FIXTURE !== '1', '仅在入职分支隔离环境运行');
@@ -241,12 +241,62 @@ test('分支退回 独立审批人退回', async ({ page }) => {
   await seats(2, 0, 1);
 });
 
+// 仅在本组进程内对照签署事实，不保留原件、个人资料或整份响应。
+interface Review {
+  decidedAt: string; // 原核验时间
+  generation: number; // 依据代次
+  item: string; // 核验项
+  manual: boolean; // 人工核验标记
+  reviewer: string; // 原核验人
+  state: string; // 核验结论
+}
+
+// 改工资不改变十项资料的依据，按项目名对照，排除漏项和重复项。
+function signatures(items: Review[]) {
+  expect(items).toHaveLength(10);
+  const records = new Map<string, Omit<Review, 'item'>>();
+  for (const row of items) {
+    const { decidedAt, generation, item, manual, reviewer, state } = row;
+    expect(item).toBeTruthy();
+    expect(state, item).toBe('PASSED');
+    expect(generation, item).toBeGreaterThan(0);
+    expect(manual, item).toBe(true);
+    expect(reviewer, item).toBeTruthy();
+    expect(decidedAt, item).toBeTruthy();
+    records.set(item, { decidedAt, generation, manual, reviewer, state });
+  }
+  expect(records.size).toBe(10);
+  return records;
+}
+
+// 退回和本人确认后都由原经办打开核验页，逐项检查已通过的展示。
+async function reviewed(page: Page) {
+  const result = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel-verify/read'),
+  );
+  await button(page, '核验').click();
+  const response = await result;
+  expect(response.status()).toBe(200);
+  const view = await response.json();
+  expect(view.target.caseId).toBeTruthy();
+  const records = signatures(view.items);
+  const passed = page
+    .getByRole('heading', { name: '已通过的项目' })
+    .locator('..');
+  await expect(passed.locator('tbody tr')).toHaveCount(10);
+  return { caseId: view.target.caseId, records };
+}
+
+let original: Awaited<ReturnType<typeof reviewed>>; // 退回后改工资前的原单签署
+
 // 只修改新单工资，保存后核实旧预留没有复活。
 test('分支修改 退回入职单改工资', async ({ page }) => {
   await login(page);
   const row = await entry(page, '合成审批员');
   await shot(page, '10-returned');
   await expect(row).toContainText('审批退回');
+  original = await reviewed(page);
+  await page.getByText('返回员工入职').click();
   await roster(page, '合成审批员', false);
   await entry(page, '合成审批员');
   await button(page, '改用工安排').click();
@@ -272,28 +322,14 @@ test('分支补交 由本人确认新安排', async ({ page }) => {
   await seats(2, 0, 1);
 });
 
-// 改安排后原结论作废，十项均需重验。
-async function openAgain(page: Page) {
-  await login(page);
-  await entry(page, '合成审批员');
-  const result = page.waitForResponse((r) =>
-    r.url().endsWith('/enterprise-personnel-verify/read'),
-  );
-  await button(page, '核验').click();
-  const response = await result;
-  const view = await response.json();
-  expect(view.items).toHaveLength(10);
-  await page.waitForLoadState('networkidle');
-  expect(view.items.map((item: { state: string }) => item.state)).toEqual(
-    Array.from({ length: 10 }, () => 'PENDING'),
-  );
-  await shot(page, '15-recheck');
-}
-
 // 再次送审只占用本单的一份编制。
 test('分支再送审 修改后重新提交', async ({ page }) => {
-  await openAgain(page);
-  await verifyAgain(page);
+  await login(page);
+  await entry(page, '合成审批员');
+  expect(await reviewed(page)).toEqual(original);
+  // 本人已确认新工资，原核验项不重复办理。
+  await expect(button(page, '核验通过，提交审批')).toBeEnabled();
+  await shot(page, '15-recheck');
   await button(page, '核验通过，提交审批').click();
   await button(page, '确定提交').click();
   await expect(button(page, '撤回审批')).toBeVisible();
