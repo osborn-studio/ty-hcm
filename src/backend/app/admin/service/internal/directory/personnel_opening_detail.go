@@ -94,11 +94,11 @@ func (p *openingPage) person(v *openingItem, rows []perfile.Row) (*api.OpeningPe
 	return item, nil
 }
 
-// openingColumns 核对人按经办列只读，工资、银行和电话不在该页投影。
+// openingColumns 核对人按经办列只读，工资和电话不在该页投影。
 func openingColumns(values map[string]string, m per.FieldMatrix) *api.OpeningCompanyRow {
 	fields := map[string]string{}
 	columns := map[string]string{"name": "姓名", "staffNo": "原工号", "identity.number": "证件号码", "company": "公司", "store": "门店", "position": "岗位",
-		"relation": "用工类型", "date": "入职日期", "status": "员工状态", "balance": "是否占用编制", "exemptReason": "不占用的原因"}
+		"bank.name": "开户银行", "bank.number": "银行卡号", "relation": "用工类型", "date": "入职日期", "status": "员工状态", "balance": "是否占用编制", "exemptReason": "不占用的原因"}
 	// 无权项连字段名一起省略。
 	for key, col := range columns {
 		if m.Allows("handle", key, false) {
