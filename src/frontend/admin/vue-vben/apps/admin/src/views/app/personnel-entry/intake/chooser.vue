@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 经办模板选择器，仅显示后端给出的名称。
 import type { Option } from './transfer';
+
 import { computed } from 'vue';
+
 import { t } from './labels';
 const props = defineProps<{ options: Option[]; disabled?: boolean }>();
 const choice = defineModel<Option>();

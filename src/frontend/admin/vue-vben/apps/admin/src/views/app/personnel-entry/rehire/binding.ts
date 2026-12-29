@@ -1,6 +1,7 @@
 // 原档读取仅消费当前花名册快照，不用姓名或工号匹配。
 import type { DailyQuery } from '../../personnel/roster-daily';
 import type { Old } from './rehire';
+
 import type { PersonnelGroups } from '#/api';
 
 import { selectedDetail } from '../../personnel/detail/model';

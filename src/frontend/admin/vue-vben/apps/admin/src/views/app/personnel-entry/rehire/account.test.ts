@@ -1,5 +1,6 @@
 // 原工作证明和登录处理与普通发起分开，不凭同名核对账号。
 import { expect, it } from 'vitest';
+
 import { accountAction } from './binding';
 
 // 复用账号无需预先分配入职登记号，恢复与创建分别说明。

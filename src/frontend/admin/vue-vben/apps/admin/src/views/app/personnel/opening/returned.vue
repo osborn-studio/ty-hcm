@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // 退回名单只展示原提交人获准的定位信息和原因，不再次解封证件。
 import type { Person, Task } from './opening';
+
 import type { PaginationQuery } from '#/api';
 
 import { ref, shallowRef } from 'vue';
+
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   personnelFailure,

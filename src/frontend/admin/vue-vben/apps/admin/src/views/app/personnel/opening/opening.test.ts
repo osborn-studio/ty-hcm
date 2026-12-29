@@ -2,6 +2,7 @@
 import type { Person } from './opening';
 
 import { computed } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { openingBatch, returnedQuery, returnedRows } from './opening';

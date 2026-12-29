@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Former } from './rehire/binding';
 import type { Field, Values } from './issue';
 // 图 11、12 的发起、修改和冲突处理。抽屉关闭后销毁本次编辑状态。
 import type { Directory } from './issue-schema';
 import type { EntryRow } from './list';
+import type { Former } from './rehire/binding';
 
 import { computed, onMounted, ref } from 'vue';
 
@@ -17,6 +17,7 @@ import {
 } from '#/views/app/personnel/shared';
 
 import EntryFields from './entry-fields.vue';
+import { t } from './intake/labels';
 import { hasShortage } from './issue';
 import {
   accountFields,
@@ -25,9 +26,8 @@ import {
   payFields,
 } from './issue-schema';
 import { label } from './presentation';
-import { t } from './intake/labels';
-import FormerProfile from './rehire/profile.vue';
 import OldStaff from './rehire/old-staff.vue';
+import FormerProfile from './rehire/profile.vue';
 import { priorIssue } from './rehire/rehire';
 import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';

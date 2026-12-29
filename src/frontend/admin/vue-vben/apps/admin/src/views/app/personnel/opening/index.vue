@@ -5,6 +5,7 @@ import type { Option } from '#/views/app/personnel-entry/intake/transfer';
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@vben/common-ui';
+
 import { notification } from 'ant-design-vue';
 
 import {
@@ -19,7 +20,7 @@ import SheetUpload from '#/views/app/personnel-entry/intake/sheet-upload.vue';
 import SummaryCards from '#/views/app/personnel-entry/intake/summary-cards.vue';
 import { intakeOptions } from '#/views/app/personnel-entry/intake/transfer';
 import {
-  download,
+  downloadReport,
   workbook,
 } from '#/views/app/personnel-entry/intake/workbook';
 import { sendOnce } from '#/views/app/personnel-entry/session';
@@ -101,7 +102,7 @@ async function template() {
   if (!choice.value) return;
   const { objectId, templateKey } = choice.value;
   const result = await requestTemplate({ objectId, templateKey });
-  download(result.content, t('opening'));
+  downloadReport(result, t('opening'));
 }
 
 // 只接收原模板工作簿，不提供更新、覆盖或自动认人选项。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 图21只读原档，原岗位不设为新任职的默认值。
 import type { Former } from './binding';
+
 import { t } from '../intake/labels';
 defineProps<{ former: Former }>();
 </script>

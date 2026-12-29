@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 工作簿交给业务层读取，绝不触发组件默认上传。
 import { h, resolveComponent } from 'vue';
+
 import { useVbenForm } from '#/adapter/form';
+
 import { t } from './labels';
 const props = defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ file: [value: File] }>();

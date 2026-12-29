@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 图19检查结果。只显示可见列，问题清单仅使用预检返回的专用文件。
 import type { Preview } from './transfer';
+
 import { computed, ref } from 'vue';
 
 import { t } from './labels';

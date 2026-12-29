@@ -1,6 +1,7 @@
 // 重新入职的历史资料只供核对，不参与用工条件和工资的组装。
 import type { DailyRow } from '../../personnel/roster-daily';
 import type { Values } from '../issue';
+
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
 import { documentStatus } from '../../personnel/detail/model';

@@ -1,8 +1,8 @@
 // 图 11、12 表单控制器，所有业务内容仅在抽屉内存活。
 import type { Detail, Draft, Field, PayGroup, Post, Values } from './issue';
 import type { Directory } from './issue-schema';
-import type { Former } from './rehire/binding';
 import type { EntryRow } from './list';
+import type { Former } from './rehire/binding';
 
 import { computed, reactive, toRefs } from 'vue';
 
@@ -16,6 +16,7 @@ import {
 } from '#/api';
 
 import { arrangementValues, jobKeys } from './actions';
+import { t } from './intake/labels';
 import {
   checkTerms,
   issueContent,
@@ -29,7 +30,6 @@ import {
   sourceBinding,
   verifiedBinding,
 } from './rehire/binding';
-import { t } from './intake/labels';
 import { directoryChoices, managerChoices, scopeFields } from './scopes';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 

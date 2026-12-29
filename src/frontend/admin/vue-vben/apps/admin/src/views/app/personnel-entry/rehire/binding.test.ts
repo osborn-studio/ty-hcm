@@ -1,5 +1,6 @@
 // 重新入职只能关联本人已核登记，旧信息不当作新岗位安排。
 import { expect, it, vi } from 'vitest';
+
 import { readFormer, verifiedBinding } from './binding';
 
 // 以花名册一次性原查询定位，过期定位不能降级为新员工发起。

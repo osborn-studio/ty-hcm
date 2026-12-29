@@ -6,8 +6,8 @@ import type { PaginationQuery } from '#/api';
 // 图 10 的授权列表。业务抽屉保留查询条件，成功后回读列表。
 import type { Component } from 'vue';
 import { computed, defineAsyncComponent, ref, shallowRef } from 'vue';
-
 import { useRoute } from 'vue-router';
+
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -38,8 +38,8 @@ import {
   queryFields,
   waitingCell,
 } from './presentation';
-import Rehire from './rehire/index.vue';
 import EntryProxy from './proxy/index.vue';
+import Rehire from './rehire/index.vue';
 import { directoryChoices } from './scopes';
 
 // 其他任务的页面通过当前目录接入。未交付的页面不挂空弹窗。

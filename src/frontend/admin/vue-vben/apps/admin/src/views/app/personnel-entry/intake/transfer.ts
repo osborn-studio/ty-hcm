@@ -1,6 +1,7 @@
 // 模板选项、分块上传、重新核实与原批次查证。
-import type { PersonnelGroups } from '#/api';
 import type { Issue, Line } from './selection';
+
+import type { PersonnelGroups } from '#/api';
 
 import { shallowReactive } from 'vue';
 
@@ -48,7 +49,7 @@ export async function intakeOptions(
   api: Pick<Entry, 'TemplateIntake'>,
   kind: string,
 ) {
-  const query = { optionsOnly: true, objectId: undefined };
+  const query = { optionsOnly: true };
   const reply = (await api.TemplateIntake(query)) as {
     options?: Option[];
     batches?: Batch[];

@@ -1,9 +1,13 @@
 <script setup lang="ts">
 // 图19、20整批办理仅在当前抽屉保存，请求回执和登记号不进入网址。
 import type { Batch, Option } from './transfer';
+
 import { computed, onMounted, ref, shallowRef } from 'vue';
+
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
+
 import { notification } from 'ant-design-vue';
+
 import { useVbenForm } from '#/adapter/form';
 import {
   personnelFailure,
@@ -11,7 +15,8 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
-import { PersonnelSteps, PersonnelState } from '#/views/app/personnel/shared';
+import { PersonnelState, PersonnelSteps } from '#/views/app/personnel/shared';
+
 import { sendOnce } from '../session';
 import CheckResult from './check-result.vue';
 import Chooser from './chooser.vue';
@@ -19,7 +24,7 @@ import { t } from './labels';
 import { splitLines } from './selection';
 import SheetUpload from './sheet-upload.vue';
 import { createBatch, expired, intakeOptions } from './transfer';
-import { download } from './workbook';
+import { downloadReport } from './workbook';
 
 const emit = defineEmits<{ close: []; done: []; waiting: [] }>();
 const { entry } = usePersonnel(() => emit('close'));
@@ -123,7 +128,7 @@ async function template() {
   const { objectId, templateKey } = scope;
   const { count } = await form.getValues();
   const reply = await requestTemplate({ objectId, templateKey, count });
-  download(reply.content, t('file'));
+  downloadReport(reply, t('file'));
   changeFile();
 }
 
@@ -189,7 +194,7 @@ function submit() {
 
 // 调用原批次返回的安全清单。
 async function report() {
-  download(result.value?.content, t('report'));
+  if (result.value) downloadReport(result.value, t('report'));
 }
 onMounted(() => {
   drawer.open();

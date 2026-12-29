@@ -72,7 +72,8 @@ function chunks(bytes: Uint8Array) {
 }
 
 // 仅下载后端返回的模板或专用脱敏问题清单。
-export function download(content: string | undefined, title: string) {
+export function downloadReport(reply: { content?: string }, title: string) {
+  const { content } = reply;
   if (!content) throw Object.assign(new Error(), { code: 400 });
   const bytes = Uint8Array.from(atob(content), (c) => c.codePointAt(0)!);
   if (!signature.every((b, i) => bytes[i] === b))
