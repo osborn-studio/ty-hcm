@@ -101,7 +101,7 @@ func (f *rosterFacts) newDailyWork(s *ent.HcmPerSegment, j *ent.HcmPerEmployment
 		w.LastDay = j.ValidUntil.AddDate(0, 0, -1).Format(time.DateOnly)
 	}
 	// 只读取原工作所属人员资料和工号。
-	dep, err := f.department(uint32(s.OrgID), day)
+	dep, err := f.segmentDepartment(s, day)
 	if err != nil {
 		return w, err
 	}
@@ -135,4 +135,12 @@ func (f *rosterFacts) dailyPeople() error {
 		ids = append(ids, j.PersonID)
 	}
 	return f.workPeople(f.access.q.Tenant, ids)
+}
+
+// segmentDepartment 优先使用已核准岗位段的部门，旧段再按当日组织路径回查。
+func (f *rosterFacts) segmentDepartment(s *ent.HcmPerSegment, day string) (string, error) {
+	if s.DepartmentID != nil && *s.DepartmentID > 0 {
+		return fmt.Sprint(*s.DepartmentID), nil
+	}
+	return f.department(uint32(s.OrgID), day)
 }

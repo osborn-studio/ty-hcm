@@ -2254,6 +2254,8 @@ export type DailyRosterRequest = {
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
   actions: string[] | undefined;
+  // 待入职的入职单号。
+  caseId: string | undefined;
   companies: { [key: string]: string } | undefined;
   currency: string | undefined;
   events: DailyPost[] | undefined;
@@ -2288,6 +2290,12 @@ export type DailyPost = {
 
 // 导出后仅凭原受理号继续进度和下载。
 export type DailyRosterReply = {
+  // 实际查询日。
+  day: string | undefined;
+  // 所有命中行共同获准的导出列。
+  exportFields: string[] | undefined;
+  // 键与请求的 filters 相同。
+  filters: { [key: string]: DailyOptions } | undefined;
   fte: string | undefined;
   items: DailyRosterLine[] | undefined;
   jobs: number | undefined;
@@ -2296,6 +2304,11 @@ export type DailyRosterReply = {
   segments: number | undefined;
   snapshot: string | undefined;
   total: number | undefined;
+};
+
+// 仅包含可选编号与对应中文名称。
+export type DailyOptions = {
+  options: { [key: string]: string } | undefined;
 };
 
 // 正式日名册依据每日有效关系按人归并。

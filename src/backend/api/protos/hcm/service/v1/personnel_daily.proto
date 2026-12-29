@@ -50,6 +50,8 @@ message DailyRosterLine {
   string note = 16;
   map<string, string> companies = 17;
   repeated string actions = 18;
+  // 待入职的入职单号。
+  string case_id = 19;
 }
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -62,6 +64,17 @@ message DailyRosterReply {
   int32 page = 6;
   bool reset = 7;
   string fte = 8;
+  // 实际查询日。
+  string day = 9;
+  // 键与请求的 filters 相同。
+  map<string, DailyOptions> filters = 10;
+  // 所有命中行共同获准的导出列。
+  repeated string export_fields = 11;
+}
+
+// 仅包含可选编号与对应中文名称。
+message DailyOptions {
+  map<string, string> options = 1;
 }
 
 // 当日岗位和获权的岗位变动，不提供隐藏记录总数。
