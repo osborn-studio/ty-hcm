@@ -70,7 +70,6 @@ const mocks = vi.hoisted(() => ({
   personnelMessage: () => '失败',
 }));
 vi.mock('#/api', () => mocks);
-vi.mock('../../../api', () => mocks);
 
 // 使用仅有行版本的授权单据，不传证件等资料。
 function mount(action = 'CANCEL') {

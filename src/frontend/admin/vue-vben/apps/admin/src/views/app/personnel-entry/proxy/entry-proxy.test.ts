@@ -22,7 +22,6 @@ const api = vi.hoisted(() => ({
   personnelFailure: (error: { code: number }) => error.code,
 }));
 vi.mock('#/api', () => api);
-vi.mock('../../../../api', () => api);
 vi.mock('ant-design-vue', () => ({
   notification: { success: methods.alert, info: methods.alert },
 }));

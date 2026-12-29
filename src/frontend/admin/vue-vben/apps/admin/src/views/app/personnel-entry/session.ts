@@ -1,7 +1,7 @@
 // 同一次操作共享请求号与不可变正文，409 后保留本地内容等候选择。
 import type { Field, Values } from './issue';
 
-import { personnelCommand } from '../../../api';
+import { personnelCommand } from '#/api';
 
 // 依约定用原号原文读取同一次受理，不随表单变化生成另一份命令。
 export function sendOnce<T extends object, R>(

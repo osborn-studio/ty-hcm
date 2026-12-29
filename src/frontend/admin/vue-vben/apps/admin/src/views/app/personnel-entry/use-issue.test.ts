@@ -13,7 +13,7 @@ const entry = vi.hoisted(() => ({
   IssuePersonnelEntry: vi.fn(),
 }));
 const verify = vi.hoisted(() => ({ ReadEntryVerification: vi.fn() }));
-vi.mock('../../../api', () => ({
+vi.mock('#/api', () => ({
   usePersonnel: () => ({ entry, verify }),
   personnelCommand: (send: unknown) => send,
   personnelFailure: (error: { code: number }) => error.code,

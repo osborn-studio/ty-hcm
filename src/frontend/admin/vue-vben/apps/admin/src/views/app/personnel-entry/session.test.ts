@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
 // 将请求号替换为测试可核对的固定值，保留原回查分支。
-vi.mock('../../../api', () => ({
+vi.mock('#/api', () => ({
   personnelCommand: (write: Function, read: Function) => {
     let waiting = false;
     return async (payload: object) => {

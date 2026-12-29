@@ -12,7 +12,7 @@ import {
   personnelMessage,
   personnelPaging,
   usePersonnel,
-} from '../../../api';
+} from '#/api';
 import { arrangementValues, jobKeys } from './actions';
 import {
   checkTerms,
