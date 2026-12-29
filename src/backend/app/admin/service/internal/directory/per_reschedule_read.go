@@ -18,7 +18,7 @@ import (
 // ReadReschedule 只回本次请求对应的改期，未知或他人口径均归冲突。
 func (w Workflow) ReadReschedule(ctx context.Context, in *api.RescheduleReadRequest) (*api.RescheduleReadReply, error) {
 	id, err := ParseRecordID(in.GetCaseId())
-	if err != nil || !validKey(in.GetRequestId()) {
+	if err != nil || in.GetRequestId() != "" && !validKey(in.GetRequestId()) {
 		return nil, ErrInvalid
 	}
 	var out *api.RescheduleReadReply
@@ -38,7 +38,7 @@ func (x *workSession) readDateResult(id int64, request string) (*api.RescheduleR
 	t := rows[0]
 	scope := data.RescheduleScope{Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID, Case: id}
 	// 只认本次请求人在原单下登记的改期受理。
-	cmd, err := data.ReadRescheduleCommand(x.ctx, x.Tx.Client(), scope, data.RescheduleQuery{Actor: t.personnelActor(t.me.BindingID), Request: request})
+	cmd, err := t.dateReceipt(scope, request)
 	if err != nil || cmd.ActionCode != "PER_RESCHEDULE" || cmd.ObjectKey != caseRef(id) {
 		return nil, ErrConflict
 	}
@@ -46,7 +46,11 @@ func (x *workSession) readDateResult(id int64, request string) (*api.RescheduleR
 	if err != nil {
 		return nil, err
 	}
-	return x.dateResult(scope, rev)
+	out, err := x.dateResult(scope, rev)
+	if err == nil && t.execution != nil {
+		out.RequestId, out.EntryState = cmd.RequestKey, t.execution.State
+	}
+	return out, err
 }
 
 // dateRevision 按受理命令定位首次参与，重放不使用当前在审子单。

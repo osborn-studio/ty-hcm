@@ -146,6 +146,7 @@ func (p *pageTicket) progress() bool {
 		r.Actions = append(r.Actions, "VIEW")
 	}
 	p.currentActions()
+	p.verifyArrivalButton()
 	if p.canWitness() {
 		r.Actions = append(r.Actions, "WITNESS")
 	}
@@ -253,13 +254,30 @@ func (p *pageTicket) entryArrival(e *entryExecution) {
 	if p.item.Mine {
 		a.Allowed = append(a.Allowed, "CHANGE_PLAN")
 	}
-	if e.entryOperator("DISPATCH") && !e.Now.Before(e.current.DueAt) {
+	p.inspectButtons(e)
+	p.absenceButton(e)
+}
+
+// inspectButtons 报到和按实改期使用两项授权。
+func (p *pageTicket) inspectButtons(e *entryExecution) {
+	a := &p.access
+	if e.entryOperator("DISPATCH") {
 		a.Allowed = append(a.Allowed, "MISMATCH")
 		if !p.facts.ByHR || p.facts.Response == "CONFIRMED" || p.facts.Response == "WITNESSED" {
-			a.Allowed = append(a.Allowed, "ARRIVED", "ACTUAL_DATE", "CHANGE_PLAN")
+			// 提前来的可查验并按实改期，只有按原日期办理需要等到计划日。
+			if e.rescheduleArrivalPermit() {
+				a.Allowed = append(a.Allowed, "ACTUAL_DATE", "CHANGE_PLAN")
+			}
+			if !e.Now.Before(e.current.DueAt) {
+				a.Allowed = append(a.Allowed, "ARRIVED")
+			}
 		}
 	}
-	// 已报到不能释放原单。
+}
+
+// absenceButton 已报到不能释放原单。
+func (p *pageTicket) absenceButton(e *entryExecution) {
+	a := &p.access
 	if !p.absenceBlocked && data.ArrivalWindow(p.doc.Stage, "NO_SHOW") && p.doc.EmploymentID == nil && e.entryOperator("NO_SHOW") {
 		a.Allowed = append(a.Allowed, "NO_SHOW")
 	}

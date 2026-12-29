@@ -98,5 +98,9 @@ func (c *comparison) compareDays(days data.DateSpan) {
 		c.out.Date = &c.day
 		c.detail.Before = map[string]string{"date": days.Original}
 		c.detail.After = map[string]string{"date": days.Next}
+		if c.body.DateTrial != "" && c.body.DateTrial != c.body.PriorTrial {
+			c.detail.Before["probationEnd"] = c.body.PriorTrial
+			c.detail.After["probationEnd"] = c.body.DateTrial
+		}
 	}
 }

@@ -4030,6 +4030,7 @@ export type hcmservicev1_PersonnelArrivalReceipt = {
   actualDay: string | undefined;
   arrivalId: string | undefined;
   edition: string | undefined;
+  issue?: string;
   kind: string | undefined;
   reportedDay: string | undefined;
   result: string | undefined;
@@ -4079,34 +4080,46 @@ export type hcmservicev1_PersonnelArrivalVerify = {
 // 回读当前原单上已登记的报到、消息和亲验事实。
 export type hcmservicev1_PersonnelArrivalDetailRequest = {
   caseId: string | undefined;
+  requestId: string | undefined;
+  resultOnly: boolean | undefined;
 };
 
 // 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 export type hcmservicev1_PersonnelArrivalDetailReply = {
+  actions: string[] | undefined;
   actualDay: string | undefined;
   blockDigest: string | undefined;
+  businessDay: string | undefined;
   caseId: string | undefined;
   checkState: string | undefined;
+  confirmedBy?: string;
   executionState: string | undefined;
   facts: hcmservicev1_PersonnelArrivalFact[] | undefined;
   issue: string | undefined;
   lockBasis: string | undefined;
+  releasedSeats?: boolean;
   state: string | undefined;
+  takeoverRequired: boolean | undefined;
   version: string | undefined;
+  zone?: string;
 };
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。
 export type hcmservicev1_PersonnelArrivalFact = {
   actor: string | undefined;
+  actorName?: string;
   actualDay: string | undefined;
   edition: string | undefined;
   id: string | undefined;
   inspected: boolean | undefined;
   kind: string | undefined;
+  pending?: boolean;
+  priorId?: string;
   reason: string | undefined;
   recordedAt: string | undefined;
   reference: string | undefined;
   reportedDay: string | undefined;
+  requestId?: string;
   result: string | undefined;
 };
 
@@ -4975,6 +4988,7 @@ export type hcmservicev1_IntakeRequest = {
   digest: string | undefined;
   keys: string[] | undefined;
   objectId: string | undefined;
+  optionsOnly: boolean | undefined;
   ordinal: number | undefined;
   requestId: string | undefined;
   size: string | undefined;
@@ -4986,21 +5000,59 @@ export type hcmservicev1_IntakeRequest = {
 
 // 模板与问题清单只在有对应权限时返回。
 export type hcmservicev1_IntakeReply = {
+  batches: hcmservicev1_IntakeBatch[] | undefined;
   content: string | undefined;
+  deadline?: string;
+  firstAt?: string;
+  issues: hcmservicev1_IntakeIssue[] | undefined;
   lines: hcmservicev1_IntakeLine[] | undefined;
+  options: hcmservicev1_IntakeOption[] | undefined;
   received: number | undefined;
   snapshot: string | undefined;
   state: string | undefined;
+};
+
+// 核准模板或启用名单核对范围。
+export type hcmservicev1_IntakeOption = {
+  company?: string;
+  kind: string | undefined;
+  objectId: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
+  templateKey?: string;
+};
+
+// 当前经办在本账套可继续的原批。
+export type hcmservicev1_IntakeBatch = {
+  deadline: string | undefined;
+  firstAt: string | undefined;
+  objectId: string | undefined;
+  requestId: string | undefined;
+  state: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 仅提供表内定位及安全字典，不回显原文。
+export type hcmservicev1_IntakeIssue = {
+  column: number | undefined;
+  fix: string | undefined;
+  problem: string | undefined;
+  row: number | undefined;
 };
 
 // 只公开本次原件可见的行号、去向和已核原单。
 export type hcmservicev1_IntakeLine = {
   caseId: string | undefined;
   key: string | undefined;
+  name?: string;
   needSupervisor: boolean | undefined;
+  positionName?: string;
+  registration?: string;
   row: number | undefined;
   shortage: boolean | undefined;
+  start?: string;
   state: string | undefined;
+  storeName?: string;
 };
 
 // 入职发单只由当前选账经办人调用，服务端不接收客户端身份或范围。
@@ -6691,6 +6743,7 @@ export function createPersonnelRescheduleClient(
 export type hcmservicev1_ReschedulePreviewRequest = {
   caseId: string | undefined;
   day: string | undefined;
+  probationEnd?: string;
   requestId: string | undefined;
   revisionId: string | undefined;
 };
@@ -6702,12 +6755,24 @@ export type hcmservicev1_ReschedulePreviewReply = {
   extraFrom: string | undefined;
   extraUntil: string | undefined;
   missing: string[] | undefined;
+  noProbation?: boolean;
+  originals: hcmservicev1_EntryOriginalRef[] | undefined;
+  probationEnd?: string;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type hcmservicev1_EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
 };
 
 // 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
 export type hcmservicev1_RescheduleSubmitRequest = {
   caseId: string | undefined;
   day: string | undefined;
+  probationEnd?: string;
   reason: string | undefined;
   requestId: string | undefined;
   revisionId: string | undefined;
@@ -6731,8 +6796,10 @@ export type hcmservicev1_RescheduleReadReply = {
   blocks: string[] | undefined;
   caseId: string | undefined;
   day: string | undefined;
+  entryState: string | undefined;
   generation: string | undefined;
   originalDay: string | undefined;
+  requestId: string | undefined;
   state: string | undefined;
 };
 
@@ -7300,14 +7367,6 @@ export type hcmservicev1_EntryVerifyItemView = {
   reviewer?: string;
   state: string | undefined;
   verdict: string | undefined;
-};
-
-// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
-export type hcmservicev1_EntryOriginalRef = {
-  assetId: string | undefined;
-  category: string | undefined;
-  edition: string | undefined;
-  sequence: number | undefined;
 };
 
 // 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。

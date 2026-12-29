@@ -84,6 +84,14 @@ func (x *localEntry) readIssued(unit string) error {
 		return ErrConflict
 	}
 	// 姓名与证件必须仍指向已核准的密封版本。
+	return x.acceptIssued(q, a)
+}
+
+// acceptIssued 调整过的试用末日只来自已核生效的子单。
+func (x *localEntry) acceptIssued(q data.EntryCapacity, a per.IssueTerms) error {
+	if x.body.DateTrial != "" {
+		a.Arrangement.TrialUntil = x.body.DateTrial
+	}
 	x.issued.terms = a
 	x.proofRow.Status = "REGULAR"
 	if a.Arrangement.TrialUntil != "" {

@@ -58,6 +58,7 @@ func (x *workSession) pageArrivals(ids []int64, cases map[int64]*pageTicket) err
 // arrivalFacts 失效消息不阻断未入职，已报到事实不随改期重置。
 func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
 	p.absenceBlocked = arrivalAbsenceBlocked(rows)
+	p.pendingArrival = p.arrivalPending(rows)
 	for _, v := range rows {
 		if v.Kind != "REPORT" {
 			continue
