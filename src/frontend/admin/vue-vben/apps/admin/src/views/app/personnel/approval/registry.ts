@@ -105,17 +105,35 @@ export const panels: Registration[] = [
     key: 'MERGE',
     title: '合并档案',
     panel: comparePanel,
-    kinds: ['RESOLUTION', 'SPLIT'],
+    kinds: ['RESOLUTION'],
+  },
+  { key: 'SPLIT', title: '撤销误合并', panel: comparePanel },
+  {
+    key: 'END_SUPPORT',
+    title: '支援提前结束',
+    panel: comparePanel,
+    route: 'PersonnelMove',
   },
 ];
 
+// 合拆使用相同路由，支援提前结束仍回到异动列表。
+export function specificMatter(row: Ticket) {
+  if (row.kind === 'RESOLUTION' && row.documentKind === 'SPLIT') return 'SPLIT';
+  if (row.kind === 'MOVE' && row.documentKind === 'END_SUPPORT')
+    return 'END_SUPPORT';
+  if (row.kind === 'SPLIT' || row.kind === 'END_SUPPORT') return row.kind;
+  if (!row.kind && row.title === '撤销误合并') return 'SPLIT';
+  if (!row.kind && row.title === '支援提前结束') return 'END_SUPPORT';
+}
+
 // 新契约优先使用稳定类型，旧单据沿用工作台事项。
 export function registration(row: Ticket) {
+  const kind = specificMatter(row) ?? row.kind;
   return (
     panels.find((item) => item.action && row.actions?.includes(item.action)) ??
     panels.find((item) =>
-      row.kind
-        ? item.key === row.kind || item.kinds?.includes(row.kind)
+      kind
+        ? item.key === kind || item.kinds?.includes(kind)
         : item.title === row.title,
     )
   );

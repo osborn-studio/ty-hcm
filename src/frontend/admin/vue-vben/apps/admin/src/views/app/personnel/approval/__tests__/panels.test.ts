@@ -97,3 +97,23 @@ it('审批入职以业务文字显示元、月、天和小时', () => {
   expect(amount('175', 'CNY', 'DAY')).toBe('175 元/天');
   expect(amount('12.00')).toBe('12.00');
 });
+
+// 撤销误合并和合并共用核对组件，事项显示和执行说明相反。
+it('按撤销原单展示拆回，不把撤销显示为合并', () => {
+  const remove = panelFor('pending', { kind: 'SPLIT', title: '合并档案' });
+  expect(remove?.key).toBe('SPLIT');
+  expect(remove?.title).toBe('撤销误合并');
+  expect(panelFor('pending', { title: '撤销误合并' })?.key).toBe('SPLIT');
+  expect(remove?.panel).toBe(panelFor('pending', { kind: 'MERGE' })?.panel);
+});
+
+// 后端保留原办理路由，列表、筛选和已办按业务动作区分。
+it.each([
+  ['RESOLUTION', 'SPLIT', '撤销误合并'],
+  ['RESOLUTION', 'MERGE', '合并档案'],
+  ['MOVE', 'END_SUPPORT', '支援提前结束'],
+])('工作台 %s 按 %s 核对具体单据', (kind, documentKind, title) => {
+  const registration = panelFor('pending', { kind, documentKind });
+  expect(registration?.key).toBe(documentKind);
+  expect(registration?.title).toBe(title);
+});
