@@ -14,14 +14,14 @@ import (
 // loadDirect 个人权限严格限定当前绑定、企业、成员及授权窗口。
 func (s *reader) loadDirect() error {
 	k := s.k
-	q := s.db.HcmDirectGrant.Query().Where(grantbasis.Allowed(grantbasis.Direct, k.At), hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.UserID(int64(k.UserID)),
+	q := s.db.HcmDirectGrant.Query().Where(hcmdirectgrant.TenantID(int64(k.TenantID)), hcmdirectgrant.UserID(int64(k.UserID)),
 		hcmdirectgrant.MembershipID(int64(k.MembershipID)), hcmdirectgrant.BindingID(s.binding),
 		hcmdirectgrant.ValidFromLTE(k.At), hcmdirectgrant.ValidUntilGT(k.At),
 		hcmdirectgrant.Or(hcmdirectgrant.RevokedAtIsNil(), hcmdirectgrant.RevokedAtGT(k.At)))
 	if k.BookID != 0 {
 		q.Where(hcmdirectgrant.BookID(k.BookID))
 	}
-	rows, err := q.Order(ent.Asc(hcmdirectgrant.FieldID)).All(s.ctx)
+	rows, err := grantbasis.DirectRows(s.ctx, q.Order(ent.Asc(hcmdirectgrant.FieldID)), k.At)
 	s.direct = rows
 	return err
 }
