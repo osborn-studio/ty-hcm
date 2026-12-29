@@ -44,8 +44,11 @@ export function phase(value: string | undefined, change: boolean) {
 }
 
 // 只对照已授予的原入职日和新入职日。
-export function changes(detail: Comparison) {
-  return { before: detail.before?.date, after: detail.after?.date };
+export function changes(
+  detail: Comparison,
+  key: 'date' | 'probationEnd' = 'date',
+) {
+  return { before: detail.before?.[key], after: detail.after?.[key] };
 }
 
 // 锁期记录的内部定位不参与显示。

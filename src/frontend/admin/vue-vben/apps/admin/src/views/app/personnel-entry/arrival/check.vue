@@ -91,6 +91,7 @@ defineExpose({ validate: () => fields.value?.validate() });
           {{ t('sourceHelp') }}
         </p>
         <a-checkbox
+          v-if="options.confirm"
           v-model:checked="form.matched"
           :disabled="!acknowledged(view) || guard.busy.value"
           >{{ t('matched') }}</a-checkbox

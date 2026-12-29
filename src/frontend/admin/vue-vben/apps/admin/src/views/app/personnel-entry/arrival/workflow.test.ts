@@ -219,6 +219,44 @@ it('结果未知时只能按本人请求查事实，不重复报到', async () =
   expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
 });
 
+// 页面实际点击未入职后要在本次保存结束时回读已释放的编制。
+it('未入职成功立即按原号读回确认人和编制', async () => {
+  const flow = await open();
+  api.approval.ChangePersonnelApproval.mockResolvedValue({
+    state: 'CANCELLED',
+  });
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    executionState: 'TERMINATED',
+    releasedSeats: true,
+    confirmedBy: '虚构甲',
+  });
+  await flow.absent('不来');
+  expect(flow.receipt.value).toMatchObject({
+    confirmedBy: '虚构甲',
+    releasedSeats: true,
+  });
+});
+
+// 亲验超时后查回本人原件查验事实，下一步只执行入职。
+it('已查到本次亲验不得重新亲验', async () => {
+  api.arrival.ReadPersonnelArrival.mockResolvedValue(reported);
+  const flow = await open();
+  api.arrival.InspectPersonnelArrival.mockRejectedValue({ code: 503 });
+  await flow.confirm();
+  const requestId =
+    api.arrival.InspectPersonnelArrival.mock.calls[0]![0].requestId;
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    ...reported,
+    state: 'INSPECTED',
+    facts: [...reported.facts, { kind: 'INSPECT', requestId }],
+  });
+  await flow.guard.query();
+  expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
+  await flow.confirm();
+  expect(api.arrival.InspectPersonnelArrival).toHaveBeenCalledOnce();
+  expect(flow.result.value).toBe('APPLIED');
+});
+
 // 保存失败不重置输入，已知失败重试沿用原号。
 it('已知失败保留输入，版本冲突先重读', async () => {
   const flow = await open();

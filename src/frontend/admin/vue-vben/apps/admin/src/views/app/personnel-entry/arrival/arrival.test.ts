@@ -72,6 +72,17 @@ it('仅保留查验字段和证件原件，照录号码前导零', () => {
   expect(view.photos).toHaveLength(1);
 });
 
+// 未确认的代录单也能据实登记来店和对不上，不能确认到岗。
+it('只允许报到和异议时提供报到日期，不展示已到岗', () => {
+  const state = { ...detail, actions: ['REPORT', 'MISMATCH'] };
+  expect(choices(row, data, state, input)).toMatchObject({
+    actual: true,
+    mismatch: true,
+    arrive: false,
+    change: false,
+  });
+});
+
 // 经办只改计划，不能取得亲验入口。
 it('只有改计划动作时不填实际日期', () => {
   const owner = { ...row, actions: ['CHANGE_PLAN'] };

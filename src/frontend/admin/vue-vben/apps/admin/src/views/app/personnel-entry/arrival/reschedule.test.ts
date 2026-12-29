@@ -186,6 +186,19 @@ it('分别解释改期和入职的生效受阻状态', () => {
   expect(phase('NEW_UNKNOWN', true)).toBe('unknown');
 });
 
+// 审批同时核对本次试用末日。
+it('审批有权时展示试用期的前后变化', () => {
+  const trial = {
+    before: { date: day, probationEnd: '2027-01-20' },
+    after: { probationEnd: '2027-01-21' },
+  };
+  expect(changes(trial, 'probationEnd')).toEqual({
+    before: '2027-01-20',
+    after: '2027-01-21',
+  });
+  expect(registration({ title: '入职改期' })?.key).toBe('ENTRY_DATE');
+});
+
 // 工作台只显示审批对照允许的日期。
 it('登记改期单，只对照获准日期', () => {
   expect(registration({ kind: 'ENTRY_DATE' })?.route).toBe('PersonnelEntry');

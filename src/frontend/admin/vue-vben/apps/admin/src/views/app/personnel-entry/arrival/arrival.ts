@@ -143,9 +143,11 @@ function available(row: EntryRow, view: Entry, detail: Arrival) {
   const allowed = (key: string) =>
     !!(detail.actions ?? row.actions)?.includes(key);
   const inspect = view.stage === 'ARRIVAL' && inspectable(row, detail);
+  const confirm = inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED'));
   return {
-    inspect, // 亲验窗口
-    actual: inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED')), // 现场日期
+    inspect,
+    confirm, // 亲验窗口与正式办理
+    actual: confirm || (inspect && allowed('REPORT')), // 现场日期
     mismatch: inspect && allowed('MISMATCH'), // 提出差异
     absent:
       allowed('NO_SHOW') &&

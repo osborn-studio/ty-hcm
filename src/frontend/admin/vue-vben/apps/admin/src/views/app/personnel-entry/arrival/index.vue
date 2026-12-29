@@ -2,7 +2,7 @@
 // 入职行操作的到岗入口。查验与正式入职、未入职均按原单办理。
 import type { EntryRow } from '../list';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
@@ -87,16 +87,6 @@ async function cancelEntry(text: string) {
   if (error.value && !conflict.value && !pending.value)
     throw Object.assign(new Error('PER_INVALID'), { code: 400 });
 }
-// 只读回查经本次原请求受理的编制释放结果。
-watch(
-  result,
-  (value) => {
-    if (value === 'CANCELLED' && !receipt.value.confirmedBy)
-      void flow.readResult();
-  },
-  { flush: 'post' },
-);
-
 // 表单校验后再判断实际日期。
 async function confirm() {
   if (!(await check.value?.validate())?.valid) return;
@@ -152,7 +142,7 @@ const consequence = t('absentHint', {
       <template v-else-if="!pending && !conflict">
         <Check v-if="options.inspect" ref="check" :flow="flow" />
         <Records :flow="flow" :issues="issues" @changed="changed = true" />
-        <p v-if="options.actual" class="text-muted-foreground mt-4">
+        <p v-if="options.confirm" class="text-muted-foreground mt-4">
           {{ t('hint') }}
         </p>
       </template>
@@ -175,7 +165,7 @@ const consequence = t('absentHint', {
           >{{ t('absent') }}</a-button
         >
         <a-button
-          v-if="options.actual"
+          v-if="options.confirm"
           type="primary"
           :loading="busy"
           :disabled="!options.arrive && !options.change"

@@ -47,7 +47,12 @@ onMounted(load);
     @retry="load"
   >
     <template v-if="detail">
-      <PersonnelCompare :rows="[{ label: t('plan'), ...changes(detail) }]" />
+      <PersonnelCompare
+        :rows="[
+          { label: t('plan'), ...changes(detail) },
+          { label: t('probationEnd'), ...changes(detail, 'probationEnd') },
+        ]"
+      />
       <p v-if="detail.reason" class="whitespace-pre-wrap">
         {{ t('reason') }}　{{ detail.reason }}
       </p>

@@ -93,7 +93,10 @@ export function factCommand<T extends object>(
     },
     async (id) => {
       const detail = await refresh(state);
-      return detail.facts?.some((fact) => fact.requestId === id) || undefined;
+      const found = detail.facts?.find((fact) => fact.requestId === id);
+      if (found?.kind === 'INSPECT')
+        state.inspected.value = detail.state === 'INSPECTED';
+      return found ? true : undefined;
     },
   );
 }
@@ -161,11 +164,10 @@ async function signed(state: State, body: Approval) {
 
 // 预览后沿用批准版本和指令版本，不将到岗事实版本当作审批版本。
 function execution(state: State) {
-  const api = state.api.approval;
   const submit = state.guard.command<Approval, boolean>(
     async (body) => {
       state.submitted.value = body.requestId;
-      const reply = await api.ChangePersonnelApproval(body);
+      const reply = await state.api.approval.ChangePersonnelApproval(body);
       const status =
         reply.state === 'CANCELLED' ? 'CANCELLED' : reply.execution;
       if (!status || ['UNKNOWN', 'CHECKING', 'READY'].includes(status))
@@ -176,7 +178,10 @@ function execution(state: State) {
     },
     (id) => outcome(state, id),
   );
-  return async (body: Approval) => submit(await signed(state, body));
+  return async (body: Approval) => {
+    state.action.value = body.action === 'NO_SHOW' ? 'NO_SHOW' : 'DISPATCH';
+    await submit(await signed(state, body));
+  };
 }
 
 // 正式执行必须有明确的原指令版本。
@@ -222,14 +227,13 @@ function confirmation(state: State, available: ReturnType<typeof options>) {
         if (!available.value.arrive && !available.value.change) invalid();
         await inspect();
         if (!available.value.arrive) return;
-        state.action.value = 'DISPATCH';
         await submit(approval(state.row, 'DISPATCH'));
       }),
     absent: (text: string) =>
       state.guard.run(async () => {
         if (!available.value.absent || !text.trim()) invalid();
-        state.action.value = 'NO_SHOW';
         await submit(approval(state.row, 'NO_SHOW', text.trim()));
+        await outcome(state, state.submitted.value);
       }),
   };
 }
@@ -244,7 +248,5 @@ export function useArrival(row: EntryRow) {
     ...confirmation(state, available),
     load: () => state.guard.reload(() => load(state)),
     refresh: () => refresh(state),
-    readResult: () =>
-      state.guard.run(() => outcome(state, state.submitted.value)),
   };
 }
