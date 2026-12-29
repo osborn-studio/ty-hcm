@@ -108,6 +108,25 @@ const names = computed(() =>
     .filter(Boolean)
     .join(' · '),
 );
+// 说明区随当前可见的姓名、岗位、工资和代录原因展示。
+const hasNote = computed(() => {
+  const page = detail.value;
+  const { employeeName, effectiveOn } = props.row;
+  return (
+    employeeName ||
+    page?.values?.name ||
+    effectiveOn ||
+    names.value ||
+    page?.arrangement?.date ||
+    page?.handler ||
+    page?.proxyReason ||
+    page?.proxyDetail ||
+    page?.arrangement?.salary
+  );
+});
+const canSave = computed(() => !meeting && data.value.allowed.length > 0); // 有可填写资料
+const canFinish = computed(() => canSave.value || items.value.length > 0); // 也可只重新签认安排
+
 // 授权的照片控件逐件回执。
 const sources = computed(() =>
   materialSources(
@@ -374,7 +393,7 @@ onMounted(() => {
             )
           }}
         </p>
-        <a-card :title="label('proxyNote')" :bordered="false">
+        <a-card v-if="hasNote" :title="label('proxyNote')" :bordered="false">
           <div class="grid gap-5 md:grid-cols-3">
             <div v-if="row.employeeName || detail?.values?.name">
               {{ label('proxyEmployee') }}　{{
@@ -496,7 +515,7 @@ onMounted(() => {
             >{{ label('recheck') }}</a-button
           >
           <template v-else>
-            <a-button v-if="!meeting" :disabled="busy" @click="submit(false)">{{
+            <a-button v-if="canSave" :disabled="busy" @click="submit(false)">{{
               label('save')
             }}</a-button>
             <a-button
@@ -505,15 +524,21 @@ onMounted(() => {
               @click="leave('self')"
               >{{ label('BY_SELF') }}</a-button
             >
-            <a-button type="primary" :loading="busy" @click="prepare">{{
-              label(
-                meeting
-                  ? 'WITNESS'
-                  : action === 'EDIT_PROXY'
-                    ? 'proxyEdit'
-                    : 'proxyFinish',
-              )
-            }}</a-button>
+            <a-button
+              v-if="canFinish"
+              type="primary"
+              :loading="busy"
+              @click="prepare"
+              >{{
+                label(
+                  meeting
+                    ? 'WITNESS'
+                    : action === 'EDIT_PROXY'
+                      ? 'proxyEdit'
+                      : 'proxyFinish',
+                )
+              }}</a-button
+            >
           </template>
         </a-space>
       </div>
