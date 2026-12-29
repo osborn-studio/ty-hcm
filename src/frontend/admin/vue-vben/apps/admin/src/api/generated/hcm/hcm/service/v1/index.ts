@@ -3558,6 +3558,8 @@ export type EntryVerificationView = {
   generation?: number;
   handler?: string;
   hints: { [key: string]: string } | undefined;
+  identityKind?: string;
+  identityNumber?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;

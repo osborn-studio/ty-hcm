@@ -7528,6 +7528,8 @@ export type hcmservicev1_EntryVerificationView = {
   generation?: number;
   handler?: string;
   hints: { [key: string]: string } | undefined;
+  identityKind?: string;
+  identityNumber?: string;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;

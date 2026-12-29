@@ -198,6 +198,8 @@ message EntryVerificationView {
   map<string,string> cleared = 22; // 已清除日期
   optional string employee_name = 23; // 本次获权审批的员工姓名
   optional string phone = 24; // 审批授权及当前资料矩阵均允许的手机号
+  optional string identity_number = 40; // 仅当前获权审批人读取，按原文留痕
+  optional string identity_kind = 41; // 证件类别单项授权
   string proxy_reason = 11; // 已签署的代录原因类别
   repeated string editable = 25; // 代录可编辑键，values 缺值表示未填
   repeated string categories = 26; // 当前可上传的材料类别

@@ -7500,6 +7500,10 @@ components:
                     type: string
                 phone:
                     type: string
+                identityNumber:
+                    type: string
+                identityKind:
+                    type: string
                 proxyReason:
                     type: string
                 editable:
