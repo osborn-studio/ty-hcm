@@ -16,6 +16,8 @@ func TestPERPage0005Review(t *testing.T) {
 	require.NotEmpty(t, page["submittedAt"])
 	require.Contains(t, page["actions"], "VERIFY")
 	require.NotContains(t, page["actions"], "SUBMIT")
+	// 未保存核验时还不能派单，这不表示本店没有合格审批人。
+	require.NotContains(t, page["blockers"], "APPROVER")
 	require.Equal(t, "NONE", page["duplicate"])
 	require.NotContains(t, page, "staffNo")
 	require.NotEmpty(t, page["numberStatus"])
@@ -24,6 +26,7 @@ func TestPERPage0005Review(t *testing.T) {
 	e2eVerifyOriginals(t, &e)
 	page = e.verification(t, "PASSED")
 	require.NotEmpty(t, readingItem36(t, page, "phone")["reviewer"])
+	require.NotContains(t, page["blockers"], "APPROVER")
 	require.Contains(t, page["actions"], "SUBMIT", "阻断 %v 工号 %v 余额 %v", page["blockers"], page["numberStatus"], page["positionFree"])
 	denied := e.x.checker.call(t, verifyPath+"read", object{"caseId": e.caseID, "purpose": "VERIFY"}, 403)
 	require.NotContains(t, denied, "actions")

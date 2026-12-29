@@ -336,7 +336,7 @@ func (p *pageTicket) exitChanges() {
 // canPageSubmit 候选及资料核验均来自本次批量装配，不逐单签发预览。
 func (p *pageTicket) canPageSubmit() bool {
 	t := p.t
-	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !t.pool.complete) {
+	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !p.verified) {
 		return false
 	}
 	return t.hasPageApprover()

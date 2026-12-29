@@ -16,6 +16,7 @@ import (
 
 // pageTicket 仅在本次选账事务持有明细。
 type pageTicket struct {
+	verified       bool                   // 本版逐项核验通过，独立于审批原件齐备
 	t              *approvalTicket        // 当版原单
 	doc            *ent.HcmPerDocket      // 登记依据
 	item           *api.WorkItem          // 同一审批与执行授权
@@ -227,10 +228,10 @@ func (x *workSession) pageVerified(rows []*pageTicket) error {
 	if err := checks.Require(x.ctx, x.Tx); err != nil {
 		return err
 	}
-	// 仅更新选中的待核验原单，不改变已派发任务的资格。
+	// 未核验会阻止送审，不能覆盖审批池登记的原件齐备状态。
 	for _, p := range rows {
 		if complete, ok := checks.Complete[p.doc.RevisionID]; ok {
-			p.t.pool.complete = complete
+			p.verified = complete
 		}
 	}
 	return nil
