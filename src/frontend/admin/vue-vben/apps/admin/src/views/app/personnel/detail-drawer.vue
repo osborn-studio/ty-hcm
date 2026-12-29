@@ -36,6 +36,7 @@ import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
 import { mergeActions } from './merge/display';
 import { localEntry } from './profile/entry';
+import { readEntry } from './profile/read';
 import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
@@ -51,6 +52,7 @@ const router = useRouter();
 const ProfilePanel = defineAsyncComponent(() => import('./profile/panel.vue'));
 const editing = ref<ReturnType<typeof localEntry>>(); // 资料更正
 const MergePanel = defineAsyncComponent(() => import('./merge/panel.vue'));
+const active = shallowRef<Awaited<ReturnType<typeof readEntry>>>(); // 原详情重读结果
 const merging = ref(''); // 原详情下的合拆办理
 
 const source = shallowRef(props.query); // 本次选中公司的定位
@@ -119,6 +121,7 @@ async function load(key?: string) {
   // 工作切换时一并卸载原办理窗口。
   editing.value = undefined;
   merging.value = '';
+  active.value = undefined;
   source.value = query;
   changed.value = false;
   try {
@@ -147,19 +150,36 @@ function retry() {
 function navigate(kind: string) {
   const selected = row.value;
   if (!selected?.key) return;
-  if (more.value.includes(kind)) {
-    merging.value = kind;
-    return;
-  }
-  editing.value = localEntry(kind, selected);
-  if (editing.value) return;
+  rememberDaily(kind, source.value, selected.key);
+  if (more.value.includes(kind) || localEntry(kind, selected))
+    return handleEntry(kind, selected.key);
   const target =
     kind === 'move' || kind === 'regularize' || kind === 'exit'
       ? rosterTarget(kind, selected.key)
       : profileTarget(selected, kind);
-  rememberDaily(kind, source.value, selected.key);
   close();
   void router.push(target);
+}
+
+// 一次性消费与跨页入口相同的名册定位，防止旧详情直接进入办理。
+async function handleEntry(kind: string, key: string) {
+  const original = source.value;
+  try {
+    const data = await readEntry(kind, key, roster.DetailDaily);
+    if (original !== source.value || !row.value) return;
+    active.value = data;
+    editing.value = localEntry(kind, data.row);
+    if (mergeActions(data.row, current.value).includes(kind))
+      merging.value = kind;
+    if (!editing.value && !merging.value)
+      failure.value = $t('personnelProfile.transfer');
+  } catch (cause) {
+    if (original !== source.value) return;
+    changed.value = personnelFailure(cause) === 409;
+    failure.value = $t(
+      changed.value ? 'personnelMerge.reselect' : 'personnelProfile.transfer',
+    );
+  }
 }
 
 onMounted(() => {
@@ -195,22 +215,28 @@ onBeforeUnmount(() => reader.clear());
       <div v-if="row" :key="row.key" class="space-y-6 p-2">
         <!-- 只向本次获权窗口传递当前工作。 -->
         <MergePanel
-          v-if="merging"
-          :row="row"
+          v-if="merging && active"
+          :row="active.row"
           :split="merging === 'undoMerge'"
-          @close="merging = ''"
+          @close="
+            merging = '';
+            active = undefined;
+          "
           @refresh="
             changed = true;
             retry();
           "
         />
         <ProfilePanel
-          v-if="editing"
+          v-if="editing && active"
           :entry="editing"
-          :row="row"
+          :row="active.row"
           :today="today"
-          :read="read"
-          @close="editing = undefined"
+          :read="active.reload"
+          @close="
+            editing = undefined;
+            active = undefined;
+          "
           @refresh="
             changed = true;
             retry();
