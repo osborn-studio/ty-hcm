@@ -260,7 +260,11 @@ func (s *Platform) handlerReview(ctx context.Context, w directory.Workflow, case
 		if err != nil {
 			return err
 		}
+		// 核验与代录的额外信息分别按当前用途投影。
 		out, err = entryReviewView(page)
+		if err == nil && purpose == "VERIFY" {
+			return s.reviewControls(w, work, page, out)
+		}
 		if err == nil && purpose == "PROXY" {
 			port := entryVerifyPort{work: work, store: s.reviewStore(work, purpose)}
 			err = port.proxyPage(ctx, tx, out)
