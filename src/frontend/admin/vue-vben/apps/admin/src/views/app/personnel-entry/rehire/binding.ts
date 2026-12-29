@@ -2,12 +2,13 @@
 import type { DailyQuery } from '../../personnel/roster-daily';
 import type { Old } from './rehire';
 
-import type { PersonnelGroups } from '#/api';
+import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import { selectedDetail } from '../../personnel/detail/model';
 import { formerProfile } from './rehire';
 
 type Api = Pick<PersonnelGroups['roster'], 'DetailDaily' | 'ListDaily'>;
+type LoginResult = PersonnelResult<PersonnelGroups['entry']['CheckEntryLogin']>;
 export type Former = Awaited<ReturnType<typeof readFormer>>;
 
 // 如查询的是历史日期，证件有效期仍以当前公司业务日判断。
@@ -40,15 +41,14 @@ export function verifiedBinding(
 }
 
 // 正式发单、账号预查、保存和重进草稿均保留同一个原工作。
-export function sourceBinding(current?: string, saved?: object) {
-  const previous =
-    saved && 'rehireEmploymentNo' in saved
-      ? saved.rehireEmploymentNo
-      : undefined;
+export function sourceBinding(
+  current?: string,
+  saved?: { rehireEmploymentNo?: string },
+) {
+  const previous = saved?.rehireEmploymentNo;
   if (previous && current && previous !== current)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
-  const rehireEmploymentNo =
-    current || (typeof previous === 'string' ? previous : undefined);
+  const rehireEmploymentNo = current || previous;
   return rehireEmploymentNo ? { rehireEmploymentNo } : {};
 }
 
@@ -77,7 +77,7 @@ export async function resumeProof(
 }
 
 // 返聘绑定结论来自原档核验，不能把查无登录名直接当成新账号。
-export function accountAction(result: { binding?: string; state?: string }) {
+export function accountAction(result: LoginResult) {
   if (result.binding === 'CREATE' && result.state === 'NONE') return 'create';
   if (result.binding !== 'REUSE') return;
   if (result.state === 'DISABLED') return 'restore';

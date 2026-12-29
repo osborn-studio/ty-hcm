@@ -86,6 +86,7 @@
   "date": "Start date",
   "lastDay": "Last working day",
   "after": "The new start date must be after {day}.",
+  "eligibleFrom": "Choose a rehire date on or after {day}.",
   "identity": "ID details expired or unavailable. Enter again and retake the photo.",
   "bank": "Card details expired or unavailable. Enter again and retake the photo.",
   "numberHint": "Reuse the original number at the same company. A new number is issued only on first employment at another company. Resolve missing or conflicting numbers first.",

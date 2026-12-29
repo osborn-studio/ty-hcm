@@ -173,7 +173,10 @@ class Editor {
     const fields = Object.entries(this.values).filter(([key]) =>
       keys.includes(key),
     );
-    return { ...issueContent(Object.fromEntries(fields)), ...this.binding };
+    return issueContent(
+      Object.fromEntries(fields),
+      this.binding.rehireEmploymentNo,
+    );
   }
 
   // 对照只展示名称和业务值。
@@ -350,10 +353,17 @@ class Editor {
   }
 
   // 对照原账号办理方式。
-  rehireAccount(result: { binding?: string; state?: string }) {
+  rehireAccount(result: Parameters<typeof accountAction>[0]) {
     // 返聘只接受本人原工作核实后的账号处置，不创建多余登记号。
     const action = accountAction(result);
     this.login = action ?? 'taken';
+    // 返聘预查给出可入职的第一天，原档未展示离职日时也可核对。
+    const { eligibleFrom } = result;
+    const { start } = this.values;
+    if (action && eligibleFrom && start && start < eligibleFrom) {
+      this.notice = { message: t('eligibleFrom', { day: eligibleFrom }) };
+      return false;
+    }
     this.notice = action ? undefined : { message: t('recheck') };
     return !!action;
   }
@@ -518,6 +528,11 @@ export function useIssue(input: Input, done: (id?: string) => void) {
   return {
     ...toRefs(editor),
     allowed: computed(() => editor.allowed),
+    // 原档一次性定位已消费时，列表重开的草稿仍显示返聘标题。
+    rehire: computed(
+      () =>
+        !!(input.former || editor.baseline.draft?.content?.rehireEmploymentNo),
+    ),
     target: computed(() => editor.target),
     post: computed(() => editor.post),
     dirty: computed(() => editor.dirty),
