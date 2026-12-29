@@ -79,37 +79,31 @@ export function oldDecision(
     decision,
   };
   if (decision === 'RETURN') return target;
-  if (
-    !readKey ||
-    !checks.company ||
-    !checks.history ||
-    !checks.number ||
-    !checks.person
-  )
-    invalid();
+  if (!readKey || !Object.values(checks).every(Boolean)) invalid();
   return { ...target, ...checks, readKey };
 }
 
 // 只在获准核对在职名单时呈现卡号和银行名称。
+const openingLabels: Record<string, string> = {
+  name: 'employeeName',
+  staffNo: 'staffNo',
+  'identity.number': 'documentNo',
+  companyName: 'company',
+  storeName: 'store',
+  positionName: 'position',
+  'bank.name': 'bank',
+  'bank.number': 'bankNumber',
+  relation: 'relation',
+  date: 'date',
+  status: 'status',
+  balance: 'seat',
+  exemptReason: 'exemptReason',
+};
+// 明确区分组织名称和内部定位。
 export function openingFields(values: Record<string, string> = {}) {
-  const keys: Record<string, string> = {
-    name: 'employeeName',
-    staffNo: 'staffNo',
-    'identity.number': 'documentNo',
-    companyName: 'company',
-    storeName: 'store',
-    positionName: 'position',
-    'bank.name': 'bank',
-    'bank.number': 'bankNumber',
-    relation: 'relation',
-    date: 'date',
-    status: 'status',
-    balance: 'seat',
-    exemptReason: 'exemptReason',
-  };
   return Object.fromEntries(
     Object.entries(values).flatMap(([key, value]) =>
-      keys[key] ? [[keys[key], value]] : [],
+      openingLabels[key] ? [[openingLabels[key], value]] : [],
     ),
   );
 }
@@ -127,4 +121,21 @@ export function openingDecision(
   if (decision === 'PASS') return input;
   if (!note?.trim()) invalid();
   return { ...input, returnReason: note.trim() };
+}
+
+// 回查使用申请、代次和实际核卡结论，不能仅凭待办消失放行。
+export function cardResult(
+  decision:
+    | { generation?: number; reviewId?: string; state?: string }
+    | undefined,
+  target: { generation?: number; reviewId?: string },
+  action: string,
+) {
+  if (
+    !decision ||
+    decision.reviewId !== target.reviewId ||
+    decision.generation !== target.generation
+  )
+    return false;
+  return decision.state === (action === 'RETURN' ? 'RETURNED' : 'PASSED');
 }

@@ -31,6 +31,13 @@ const detail = shallowRef<Comparison>({}); // 当代核对结论
 const error = shallowRef(''); // 不回显请求
 const photos = shallowRef<ReturnType<typeof entryPhotos>>(); // 本次查看回执
 
+// 将每份照片与原申请绑定。
+function prepare(data: Entry, caseId?: string) {
+  return entryPhotos(data.originals ?? [], (ref) =>
+    api.verify.AckApprovalOriginal({ ...ref, caseId }),
+  );
+}
+
 // 每次重读清空旧回执，不能跨单沿用。
 async function load() {
   emit('ready', false);
@@ -45,9 +52,7 @@ async function load() {
     ]);
     detail.value = reply.comparison ?? {};
     emit('ticket', currentTicket(props.row, detail.value));
-    photos.value = entryPhotos(data.originals ?? [], (ref) =>
-      api.verify.AckApprovalOriginal({ ...ref, caseId }),
-    );
+    photos.value = prepare(data, caseId);
     entry.value = data;
   } catch (error_) {
     error.value = personnelMessage(error_);
