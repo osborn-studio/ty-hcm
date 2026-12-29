@@ -3756,6 +3756,7 @@ export type hcmservicev1_NameTaskPage = {
 
 // NameTask 一次待核候选及其当前结论。
 export type hcmservicev1_NameTask = {
+  candidateFields: { [key: string]: string } | undefined;
   candidateId: string | undefined;
   candidates: hcmservicev1_NameCandidate[] | undefined;
   caseId: string | undefined;
@@ -3768,6 +3769,8 @@ export type hcmservicev1_NameTask = {
   // 仅当前候选的无照片核证详情，列表不返回。
   roster: hcmservicev1_NameRosterDetail | undefined;
   state: string | undefined;
+  // 仅详情返回获准核对的本人和当前候选资料。
+  subjectFields: { [key: string]: string } | undefined;
   supplementBasis: string | undefined;
   supplementReason: string | undefined;
   verdict: string | undefined;

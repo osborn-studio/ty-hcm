@@ -44,6 +44,9 @@ message NameTask {
   NameRosterDetail roster = 11;
   string supplement_reason = 12; // 仅当前经办的待补证清单
   string supplement_basis = 13; // 仅重派后核对人打开本候选详情
+  // 仅详情返回获准核对的本人和当前候选资料。
+  map<string, string> subject_fields = 15;
+  map<string, string> candidate_fields = 16;
   bool document_required = 14; // 姓名更正缺本人新证，需要退补
 }
 

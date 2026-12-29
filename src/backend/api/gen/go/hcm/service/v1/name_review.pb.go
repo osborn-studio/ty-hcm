@@ -236,8 +236,11 @@ type NameTask struct {
 	Originals []*NameOriginalRef `protobuf:"bytes,10,rep,name=originals,proto3" json:"originals,omitempty"`
 	// 仅当前候选的无照片核证详情，列表不返回。
 	Roster           *NameRosterDetail `protobuf:"bytes,11,opt,name=roster,proto3" json:"roster,omitempty"`
-	SupplementReason string            `protobuf:"bytes,12,opt,name=supplement_reason,json=supplementReason,proto3" json:"supplement_reason,omitempty"`  // 仅当前经办的待补证清单
-	SupplementBasis  string            `protobuf:"bytes,13,opt,name=supplement_basis,json=supplementBasis,proto3" json:"supplement_basis,omitempty"`     // 仅重派后核对人打开本候选详情
+	SupplementReason string            `protobuf:"bytes,12,opt,name=supplement_reason,json=supplementReason,proto3" json:"supplement_reason,omitempty"` // 仅当前经办的待补证清单
+	SupplementBasis  string            `protobuf:"bytes,13,opt,name=supplement_basis,json=supplementBasis,proto3" json:"supplement_basis,omitempty"`    // 仅重派后核对人打开本候选详情
+	// 仅详情返回获准核对的本人和当前候选资料。
+	SubjectFields    map[string]string `protobuf:"bytes,15,rep,name=subject_fields,json=subjectFields,proto3" json:"subject_fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	CandidateFields  map[string]string `protobuf:"bytes,16,rep,name=candidate_fields,json=candidateFields,proto3" json:"candidate_fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	DocumentRequired bool              `protobuf:"varint,14,opt,name=document_required,json=documentRequired,proto3" json:"document_required,omitempty"` // 姓名更正缺本人新证，需要退补
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -362,6 +365,20 @@ func (x *NameTask) GetSupplementBasis() string {
 		return x.SupplementBasis
 	}
 	return ""
+}
+
+func (x *NameTask) GetSubjectFields() map[string]string {
+	if x != nil {
+		return x.SubjectFields
+	}
+	return nil
+}
+
+func (x *NameTask) GetCandidateFields() map[string]string {
+	if x != nil {
+		return x.CandidateFields
+	}
+	return nil
 }
 
 func (x *NameTask) GetDocumentRequired() bool {
@@ -1007,7 +1024,7 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	"\fcandidate_id\x18\x01 \x01(\x03R\vcandidateId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12\x1b\n" +
-	"\tperson_no\x18\x04 \x01(\tR\bpersonNo\"\xab\x04\n" +
+	"\tperson_no\x18\x04 \x01(\tR\bpersonNo\"\xdf\x06\n" +
 	"\bNameTask\x12\x1b\n" +
 	"\treview_id\x18\x01 \x01(\x03R\breviewId\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\x03R\x06caseId\x12\x1f\n" +
@@ -1027,8 +1044,16 @@ const file_hcm_service_v1_name_review_proto_rawDesc = "" +
 	" \x03(\v2\x1f.hcm.service.v1.NameOriginalRefR\toriginals\x128\n" +
 	"\x06roster\x18\v \x01(\v2 .hcm.service.v1.NameRosterDetailR\x06roster\x12+\n" +
 	"\x11supplement_reason\x18\f \x01(\tR\x10supplementReason\x12)\n" +
-	"\x10supplement_basis\x18\r \x01(\tR\x0fsupplementBasis\x12+\n" +
-	"\x11document_required\x18\x0e \x01(\bR\x10documentRequired\"\x91\x02\n" +
+	"\x10supplement_basis\x18\r \x01(\tR\x0fsupplementBasis\x12R\n" +
+	"\x0esubject_fields\x18\x0f \x03(\v2+.hcm.service.v1.NameTask.SubjectFieldsEntryR\rsubjectFields\x12X\n" +
+	"\x10candidate_fields\x18\x10 \x03(\v2-.hcm.service.v1.NameTask.CandidateFieldsEntryR\x0fcandidateFields\x12+\n" +
+	"\x11document_required\x18\x0e \x01(\bR\x10documentRequired\x1a@\n" +
+	"\x12SubjectFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aB\n" +
+	"\x14CandidateFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x91\x02\n" +
 	"\x10NameRosterDetail\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12'\n" +
 	"\x0fsource_revision\x18\x02 \x01(\x03R\x0esourceRevision\x12\x1e\n" +
@@ -1095,7 +1120,7 @@ func file_hcm_service_v1_name_review_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_name_review_proto_rawDescData
 }
 
-var file_hcm_service_v1_name_review_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_hcm_service_v1_name_review_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_hcm_service_v1_name_review_proto_goTypes = []any{
 	(*NameDocument)(nil),      // 0: hcm.service.v1.NameDocument
 	(*NameSupplement)(nil),    // 1: hcm.service.v1.NameSupplement
@@ -1110,19 +1135,23 @@ var file_hcm_service_v1_name_review_proto_goTypes = []any{
 	(*NameOriginalQuery)(nil), // 10: hcm.service.v1.NameOriginalQuery
 	(*NameOriginal)(nil),      // 11: hcm.service.v1.NameOriginal
 	(*NameDecisionReply)(nil), // 12: hcm.service.v1.NameDecisionReply
+	nil,                       // 13: hcm.service.v1.NameTask.SubjectFieldsEntry
+	nil,                       // 14: hcm.service.v1.NameTask.CandidateFieldsEntry
 }
 var file_hcm_service_v1_name_review_proto_depIdxs = []int32{
-	2, // 0: hcm.service.v1.NameTask.candidates:type_name -> hcm.service.v1.NameCandidate
-	6, // 1: hcm.service.v1.NameTask.originals:type_name -> hcm.service.v1.NameOriginalRef
-	4, // 2: hcm.service.v1.NameTask.roster:type_name -> hcm.service.v1.NameRosterDetail
-	5, // 3: hcm.service.v1.NameRosterDetail.history:type_name -> hcm.service.v1.NameEmployment
-	3, // 4: hcm.service.v1.NameTaskPage.items:type_name -> hcm.service.v1.NameTask
-	3, // 5: hcm.service.v1.NameDecisionReply.task:type_name -> hcm.service.v1.NameTask
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	2,  // 0: hcm.service.v1.NameTask.candidates:type_name -> hcm.service.v1.NameCandidate
+	6,  // 1: hcm.service.v1.NameTask.originals:type_name -> hcm.service.v1.NameOriginalRef
+	4,  // 2: hcm.service.v1.NameTask.roster:type_name -> hcm.service.v1.NameRosterDetail
+	13, // 3: hcm.service.v1.NameTask.subject_fields:type_name -> hcm.service.v1.NameTask.SubjectFieldsEntry
+	14, // 4: hcm.service.v1.NameTask.candidate_fields:type_name -> hcm.service.v1.NameTask.CandidateFieldsEntry
+	5,  // 5: hcm.service.v1.NameRosterDetail.history:type_name -> hcm.service.v1.NameEmployment
+	3,  // 6: hcm.service.v1.NameTaskPage.items:type_name -> hcm.service.v1.NameTask
+	3,  // 7: hcm.service.v1.NameDecisionReply.task:type_name -> hcm.service.v1.NameTask
+	8,  // [8:8] is the sub-list for method output_type
+	8,  // [8:8] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_name_review_proto_init() }
@@ -1136,7 +1165,7 @@ func file_hcm_service_v1_name_review_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_name_review_proto_rawDesc), len(file_hcm_service_v1_name_review_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

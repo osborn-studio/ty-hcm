@@ -8,6 +8,7 @@ import (
 	"github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // trimPage 只裁剪 JSON 应答，其他编码保持原值。
@@ -79,6 +80,16 @@ func encodePage(v any) (any, error) {
 	switch out := v.(type) {
 	case *api.DailyRosterReply:
 		return dailyJSON(out)
+	case *api.NameTaskPage, *api.NameDecisionReply, *api.NameTask:
+		return nameResponse(out.(proto.Message))
+	default:
+		return entryResponse(v)
+	}
+}
+
+// entryResponse 原核验页保留空集合与零计数。
+func entryResponse(v any) (any, error) {
+	switch out := v.(type) {
 	case *api.EntryVerificationView:
 		raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
 		if err != nil {
@@ -94,4 +105,36 @@ func encodePage(v any) (any, error) {
 		return json.RawMessage(body), err
 	}
 	return v, nil
+}
+
+// nameResponse 列表和核对结论不能暴露详情独有的双侧字段。
+func nameResponse(out proto.Message) (json.RawMessage, error) {
+	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var v map[string]any
+	if err = json.Unmarshal(raw, &v); err != nil {
+		return nil, err
+	}
+	omitNameFields(v)
+	// 仅整理固定的三种响应结构，保留候选和原件的空列表。
+	if task, ok := v["task"].(map[string]any); ok {
+		omitNameFields(task)
+	}
+	if rows, ok := v["items"].([]any); ok {
+		for _, row := range rows {
+			omitNameFields(row.(map[string]any))
+		}
+	}
+	return json.Marshal(v)
+}
+
+// omitNameFields 未授权或不可用的整项不交付。
+func omitNameFields(v map[string]any) {
+	for _, k := range []string{"subjectFields", "candidateFields"} {
+		if fields, ok := v[k].(map[string]any); ok && len(fields) == 0 {
+			delete(v, k)
+		}
+	}
 }

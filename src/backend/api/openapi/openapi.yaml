@@ -8594,6 +8594,15 @@ components:
                     type: string
                 supplementBasis:
                     type: string
+                subjectFields:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅详情返回获准核对的本人和当前候选资料。
+                candidateFields:
+                    type: object
+                    additionalProperties:
+                        type: string
                 documentRequired:
                     type: boolean
             description: NameTask 一次待核候选及其当前结论。
