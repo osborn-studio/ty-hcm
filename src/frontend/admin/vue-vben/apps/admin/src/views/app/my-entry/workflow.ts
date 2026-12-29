@@ -15,6 +15,13 @@ import {
   usePersonnel,
 } from '#/api';
 
+import {
+  materialSources,
+  outcome,
+  readingHints,
+  uploadedSlots,
+  uploadCode,
+} from './material-view';
 import { entryFields, entryMaterials, missingEntry } from './shared/fields';
 
 type Self = PersonnelGroups['self'];
@@ -62,6 +69,7 @@ function draftState() {
     both: both.value,
     uploaded: uploaded.value,
     reasons: view.value?.reasons,
+    hints: readingHints(view.value),
   }));
   // 初次和成功后均使用已保存的值。
   return { view, values, truth, checked, uploaded, both, conflict, data };
@@ -72,6 +80,10 @@ type Draft = ReturnType<typeof draftState>;
 // 重读保留的变更只合入仍开放的字段，清除旧确认。
 function replace(draft: Draft, row?: Entry, keep: Record<string, string> = {}) {
   draft.view.value = row;
+  if (row?.materials) {
+    draft.uploaded.value = uploadedSlots(row.materials);
+    draft.both.value = draft.uploaded.value.includes('ID_BOTH');
+  }
   draft.values.value = { ...row?.values };
   draft.truth.value = false;
   draft.checked.value = [];
@@ -404,7 +416,12 @@ function uploader(
   const context = uploadContext();
   return async (category: string, part: MaterialPart) => {
     const row = context(state, category, part);
-    const input = { ...target(row), ...part, category, sequence: 1 };
+    const input = {
+      ...target(row),
+      ...part,
+      category: uploadCode(category),
+      sequence: 1,
+    };
     try {
       const receipt = await self.UploadMyEntryPhoto(input);
       if (state.view.value !== row)
@@ -441,6 +458,11 @@ export function useMyEntry() {
   return {
     ...state,
     clear,
+    answerInfo: computed(() => outcome(state.view.value)),
+    sources: computed(() => {
+      const current = state.view.value;
+      return materialSources(current, self, () => state.view.value === current);
+    }),
     save: () => saveDraft(state, write),
     declare: () => declareDraft(state, write),
     load: readers(state, self, clear),

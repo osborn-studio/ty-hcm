@@ -315,3 +315,102 @@ it('409回读已经转为代录时，撤下原输入和冲突选择', async () =
   expect(page.conflict.value).toEqual([]);
   expect(page.dirty.value).toBe(false);
 });
+// 本人接口只允许看已归单且仍可取的原件。
+it('回读本人合件、登记表和识别提示，只在展示后按原版本回执', async () => {
+  const file = {
+    category: 'ID_BOTH',
+    sequence: 1,
+    edition: '008',
+    status: 'SUBMITTED',
+    assetId: '9007199254740999',
+  };
+  const page = await open({
+    ...current,
+    materials: [file, { ...file, category: 'ENTRY_FORM', assetId: '90' }],
+    hints: { name: '不一致', 'identity.expiry': '不可用' },
+    values: { name: '虚构', 'identity.kind': 'CN_ID' },
+  });
+  expect(page.both.value).toBe(true);
+  expect(page.data.value.uploaded).toEqual(['ID_BOTH', 'REGISTRATION']);
+  expect(page.data.value.hints?.name).toBe('myEntry.differs');
+  expect(page.data.value.hints?.['identity.expiry']).toBeUndefined();
+  expect(page.data.value.recognized).toBeUndefined();
+  expect(page.ready.value).toBe(false);
+  page.truth.value = true;
+  expect(page.ready.value).toBe(true);
+  const source = page.sources.value?.ID_BOTH;
+  if (!source) throw new Error('未提供本人原件');
+  self.UploadMyEntryPhoto.mockResolvedValueOnce({
+    content: 'AQID',
+    readKey: '虚构查看',
+  });
+  await source.read();
+  const target = {
+    caseId: current.caseId,
+    revision: '03',
+    version: '0002',
+    epoch: '08',
+    assetId: file.assetId,
+    edition: '008',
+  };
+  expect(self.UploadMyEntryPhoto).toHaveBeenCalledWith({
+    ...target,
+    phase: 'VIEW',
+  });
+  await source.shown('虚构查看');
+  expect(self.UploadMyEntryPhoto).toHaveBeenCalledWith({
+    ...target,
+    phase: 'SHOWN',
+    readKey: '虚构查看',
+  });
+  page.clear();
+  expect(page.sources.value).toBeUndefined();
+  await expect(source.read()).rejects.toBeDefined();
+  expect(self.UploadMyEntryPhoto).toHaveBeenCalledTimes(2);
+});
+
+it('无在用原件不提供查看，识别全不可用不留标题', async () => {
+  const page = await open({
+    ...current,
+    hints: { name: '不可用' },
+    materials: [{ category: 'ID_BACK', status: 'SUBMITTED' }],
+  });
+  expect(page.sources.value).toBeUndefined();
+  expect(page.data.value.hints).toBeUndefined();
+});
+
+it.each([
+  ['REGISTRATION', 'ENTRY_FORM'],
+  ['MATERIALS', 'OTHER'],
+])('选交 %s 按真实材料类别归单', async (category, code) => {
+  const page = await open({
+    ...current,
+    allowed: ['registration', 'materials'],
+  });
+  self.UploadMyEntryPhoto.mockResolvedValue({ uploadId: '1' });
+  await page.upload(category, {
+    requestId: '虚构申请',
+    size: '2',
+    extension: 'pdf',
+    phase: 'BEGIN',
+    digest: '虚构摘要',
+  });
+  expect(self.UploadMyEntryPhoto.mock.lastCall?.[0]).toMatchObject({
+    category: code,
+    sequence: 1,
+  });
+});
+
+it('只显示代录时间和异议处理结果，不显示经办原因', async () => {
+  const page = await open({
+    ...current,
+    mode: 'PROXY',
+    proxyAt: '2026-12-27T08:30:00+08:00',
+    answerState: 'CORRECTED',
+    proxyReason: '非本人可见',
+  });
+  expect(page.answerInfo.value).toEqual({
+    time: '2026-12-27 08:30',
+    status: 'myEntry.answerCORRECTED',
+  });
+});

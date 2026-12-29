@@ -215,5 +215,20 @@
   "private": "Photos are processed only within the company system.",
   "uploading": "Uploading {percent}%",
   "choose": "Choose a document",
-  "cancelUpload": "Cancel upload"
+  "cancelUpload": "Cancel upload",
+  "matches": "Match",
+  "differs": "Mismatch",
+  "unclear": "Unclear",
+  "identity_expiry": "Document validity",
+  "bank_holder": "Cardholder",
+  "proxyAt": "Entered by HR on",
+  "answerUNCONFIRMED": "Awaiting your confirmation",
+  "answerCONFIRMED": "Confirmed by you",
+  "answerDISPUTED": "Reported to HR for review",
+  "answerUPHELD": "HR verified the details. Please check again.",
+  "answerCORRECTED": "HR corrected the details. Please check again.",
+  "answerREOPEN": "Another review is needed",
+  "answerWITNESSED": "Checked in person",
+  "answerCHECK": "Awaiting HR review",
+  "answerACCEPT": "HR has reviewed the details. Please confirm."
 }

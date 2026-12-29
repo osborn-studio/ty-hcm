@@ -55,6 +55,8 @@ const flow = useMyEntry();
 const {
   view,
   data,
+  sources,
+  answerInfo,
   truth,
   checked,
   both,
@@ -333,6 +335,15 @@ watch(
             show-icon
             :message="view.message"
           />
+          <div
+            v-if="answerInfo && !terminal"
+            class="paper flex flex-wrap gap-4"
+          >
+            <span v-if="answerInfo.time"
+              >{{ $t('myEntry.proxyAt') }} {{ answerInfo.time }}</span
+            >
+            <span v-if="answerInfo.status">{{ answerInfo.status }}</span>
+          </div>
           <a-alert v-if="failure" type="warning" show-icon :message="failure" />
           <a-button v-if="pending" :loading="busy" @click="flow.lookup">{{
             $t('myEntry.query')
@@ -362,7 +373,12 @@ watch(
               :message="$t('myEntry.readOnly')"
             />
             <EntryOffer :rows="offer" :handler="view.handler" />
-            <EntryReview v-if="!writable" :data="data" />
+            <EntryReview
+              v-if="!writable"
+              :key="view.version"
+              :data="data"
+              :sources="sources"
+            />
             <a-button
               v-if="canAnswer"
               type="primary"
@@ -409,6 +425,8 @@ watch(
             <EntryRecognition :data="data" @edit="focus" />
             <EntryCorrections
               v-if="supplement"
+              :key="view.version"
+              :sources="sources"
               :data="data"
               :original="view.values"
               :send="flow.upload"
@@ -428,6 +446,8 @@ watch(
             </template>
             <EntryMaterials
               v-else-if="step === 2"
+              :key="view.version"
+              :sources="sources"
               :data="data"
               :send="flow.upload"
               :errors="errors"
@@ -435,6 +455,8 @@ watch(
             />
             <EntryReview
               v-else
+              :key="view.version"
+              :sources="sources"
               :data="data"
               :edit-profile="editFields"
               :edit-photos="editMaterials"
@@ -502,6 +524,8 @@ watch(
           </a-card>
           <EntryAnswer
             v-if="canAnswer"
+            :key="view.version"
+            :sources="sources"
             v-model:open="answerOpen"
             :data="data"
             :actions="view.actions ?? []"

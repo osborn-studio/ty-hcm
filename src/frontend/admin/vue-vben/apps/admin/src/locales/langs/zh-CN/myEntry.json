@@ -215,5 +215,20 @@
   "private": "照片只在公司系统里识别，不会发到外面",
   "uploading": "正在上传 {percent}%",
   "choose": "请选择材料",
-  "cancelUpload": "取消上传"
+  "cancelUpload": "取消上传",
+  "matches": "一致",
+  "differs": "不一致",
+  "unclear": "看不清",
+  "identity_expiry": "证件有效期",
+  "bank_holder": "持卡人",
+  "proxyAt": "HR 代录时间",
+  "answerUNCONFIRMED": "待本人确认",
+  "answerCONFIRMED": "本人已确认",
+  "answerDISPUTED": "已提出异议，等待 HR 核实",
+  "answerUPHELD": "HR 已核实无误，请再次核对",
+  "answerCORRECTED": "HR 已更正，请再次核对",
+  "answerREOPEN": "资料需要重新核实",
+  "answerWITNESSED": "已当面核对",
+  "answerCHECK": "等待 HR 核实",
+  "answerACCEPT": "HR 已核实，待本人认可"
 }
