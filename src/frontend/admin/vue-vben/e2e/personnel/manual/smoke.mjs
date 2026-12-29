@@ -1,12 +1,26 @@
+#!/usr/bin/env node
 // 无参数时逐项检查初始样本入口。仅显式 write/read 时进行改号停启验收。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import process from 'node:process';
+
 import { chromium, expect } from '@playwright/test';
 
-const root = homedir() + '/.ty-hcm-per-747285';
+const root = `${homedir()}/.ty-hcm-per-747285`;
 const origin = 'http://127.0.0.1:5700/#/app/';
 const browser = await chromium.launch({ channel: 'chrome' });
+
+// 成功回执逐行写入标准输出，仅传入步骤名或公开的测试角色。
+function report(message) {
+  process.stdout.write(`${message}\n`);
+}
+
+// 从本环境独立文件读取登录信息，去除文件末尾的换行。
+async function credential(file) {
+  const value = await readFile(`${root}/${file}`, 'utf8');
+  return value.trim();
+}
 
 // 刷新同一账号页面，避免残留的抽屉或筛选影响下一个入口。
 async function open(page, path = 'personnel') {
@@ -17,17 +31,17 @@ async function open(page, path = 'personnel') {
 // 先验证花名册，再检查修改资料和异动表单，不保存。
 async function roster(page) {
   await page.getByText('员工详情', { exact: true }).last().waitFor();
-  console.log('花名册通过');
+  report('花名册通过');
   await page.getByRole('button', { name: '办理异动' }).click();
   await page.getByText('调薪', { exact: true }).click();
   await page.locator('input[inputmode=decimal]:visible').waitFor();
-  console.log('员工异动通过');
+  report('员工异动通过');
   // 换另一位员工查看手机号表单。
   await open(page);
   await page.getByRole('button', { name: '合成上级' }).first().click();
   await page.getByRole('button', { name: '修改手机号' }).click();
   await page.getByText(/^\*?\s*新手机号$/).waitFor();
-  console.log('修改资料通过');
+  report('修改资料通过');
 }
 
 // 分别核对新入职、两种导入模板入口。
@@ -36,7 +50,7 @@ async function intake(page) {
   await page.getByText('合成核验员', { exact: true }).first().waitFor();
   await page.getByRole('button', { name: '发起入职' }).click();
   await page.locator('#entry-name').waitFor();
-  console.log('员工入职通过');
+  report('员工入职通过');
   // 模板可操作即可，避免产生下载文件。
   for (const [path, name] of [
     ['personnel/entry', '批量导入'],
@@ -45,7 +59,7 @@ async function intake(page) {
     await open(page, path);
     await page.getByRole('button', { name }).click();
     await page.getByRole('button', { name: '下载模板' }).click({ trial: true });
-    console.log(name, '通过');
+    report(`${name} 通过`);
   }
 }
 
@@ -58,13 +72,14 @@ async function departure(page) {
     .locator('.ant-select-selection-search-input:visible')
     .first()
     .fill('合成离职员');
+  // 从候选中选择目标员工并核对交接入口。
   await page
     .locator('.ant-select-item-option:visible')
     .filter({ hasText: '合成离职员' })
     .click();
   await page.getByText('现在的情况').waitFor();
   await page.getByRole('button', { name: '添加一项' }).waitFor();
-  console.log('员工离职通过');
+  report('员工离职通过');
 }
 
 // 重新入职带出原档姓名，新工资应留空。
@@ -77,7 +92,7 @@ async function rehire(page) {
   await page.getByText('原来的档案', { exact: true }).waitFor();
   assert.equal(await page.locator('#entry-name').inputValue(), '合成返聘员');
   assert.equal(await page.locator('#entry-amount').inputValue(), '');
-  console.log('重新入职通过');
+  report('重新入职通过');
 }
 
 // 仅打开指定受阻单的处理窗口，不变更审批人。
@@ -94,7 +109,7 @@ async function blocked(page) {
   await processButton.click();
   await page.getByText('处理卡住的单据', { exact: true }).waitFor();
   await page.getByRole('button', { name: '换审批人' }).waitFor();
-  console.log('卡住的单据通过');
+  report('卡住的单据通过');
 }
 
 // 使用独立会话，只验证回执，任何失败都不输出表单、请求或密码。
@@ -103,31 +118,30 @@ async function login(name) {
   await page.goto('http://127.0.0.1:5700/#/auth/login');
   await page.locator('input').first().fill(name);
   const field = page.locator('input[type=password]');
-  await field.fill((await readFile(root + '/password', 'utf8')).trim());
+  await field.fill(await credential('password'));
   const reply = page.waitForResponse((r) =>
     r.url().endsWith('/admin/v1/login'),
   );
   await field.press('Enter');
-  assert.equal((await reply).status(), 200);
+  // 仅检查登录回执状态。
+  const response = await reply;
+  assert.equal(response.status(), 200);
   await page.waitForURL(/\/app\//);
-  console.log('登录通过', name.startsWith('e2e-') ? '本人' : name);
+  report(`登录通过 ${name.startsWith('e2e-') ? '本人' : name}`);
   return page;
 }
 
 // 通过页面核实更新和持久化，避免把样本原本就存在误判为恢复成功。
 async function profile(page) {
-  await page.goto(origin + 'personnel');
+  await page.goto(`${origin}personnel`);
   await page.getByRole('button', { name: '合成异动员' }).first().click();
   const phone = '13800007952';
   // 复查时不再次写入。
   if (process.argv[2] === 'write') await changePhone(page, phone);
   // 无参数时检查原始环境，不依赖之前写入的验收记录。
   if (['read', 'write'].includes(process.argv[2])) {
-    await page
-      .getByText('+86' + phone, { exact: true })
-      .first()
-      .waitFor();
-    console.log('花名册改号回读通过');
+    await page.getByText(`+86${phone}`, { exact: true }).first().waitFor();
+    report('花名册改号回读通过');
   }
 }
 
@@ -157,12 +171,10 @@ try {
   }
   // 切换到独立的本人及审核账号。
   if (process.argv[2] !== 'read') {
-    const self = await login(
-      (await readFile(root + '/applicant', 'utf8')).trim(),
-    );
+    const self = await login(await credential('applicant'));
     await self.getByRole('button', { name: '去填写' }).click();
     await self.locator('#entry-name').waitFor();
-    console.log('本人填报通过');
+    report('本人填报通过');
     // 各账号单独使用浏览器上下文。
     for (const name of [
       'independent_checker',
@@ -178,7 +190,7 @@ try {
       if (name === 'reviewer_resolver') await blocked(page);
       // 审批页的同意按钮要求已经加载证件原件，借此核对持久化后的材料可读。
       if (name === 'independent_checker') {
-        await page.goto(origin + 'workbench/pending');
+        await page.goto(`${origin}workbench/pending`);
         await page.getByText('合成待批员', { exact: true }).first().waitFor();
         await page
           .getByRole('button', { name: /处\s*理/ })
@@ -186,30 +198,28 @@ try {
           .click();
         // 只试探按钮的可用性，不实际提交审批。
         await page.getByRole('button', { name: /同\s*意/ }).click({
-          timeout: 20000,
+          timeout: 20_000,
           trial: true,
         });
-        console.log('审批原件读取通过');
+        report('审批原件读取通过');
       }
       // 到岗由独立人员处理。
       if (name === 'reviewer_arrival') {
-        await page.goto(origin + 'personnel/entry');
+        await page.goto(`${origin}personnel/entry`);
         await page.getByText('合成待岗员', { exact: true }).first().waitFor();
         await page.getByRole('button', { name: '确认到岗' }).first().waitFor();
-        console.log('到岗确认入口通过');
+        report('到岗确认入口通过');
       }
       await page.close();
     }
   }
 } catch (error) {
-  console.error(
-    '页面验收失败',
-    error.name,
-    error.stack
-      .split('\n')
-      .filter((line) => line.includes('smoke.mjs:'))
-      .slice(-2),
-  );
+  // 失败时只打印错误类型和脚本位置，防止表单内容进入日志。
+  const frames = error.stack
+    .split('\n')
+    .filter((line) => line.includes('smoke.mjs:'))
+    .slice(-2);
+  process.stderr.write(`页面验收失败 ${error.name}\n${frames.join('\n')}\n`);
   process.exitCode = 1;
 } finally {
   await browser.close();
