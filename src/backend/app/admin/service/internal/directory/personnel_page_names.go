@@ -18,6 +18,10 @@ func pageKeys(m map[string]string) data.NameKeys {
 func pageLabels(fields map[string]string, n data.NameKeys) map[string]string {
 	out := map[string]string{"company": n.Company, "store": n.Store, "department": n.Department, "position": n.Position, "payGroup": n.PayGroup, "worksite": n.Worksite, "relation": n.Relation}
 	maps.DeleteFunc(out, func(k, _ string) bool { _, ok := fields[k]; return !ok })
+	// 员工状态和查询使用相同编号，展示用中文。
+	if v, ok := fields["status"]; ok {
+		out["status"] = dailyStatus(v)
+	}
 	return out
 }
 

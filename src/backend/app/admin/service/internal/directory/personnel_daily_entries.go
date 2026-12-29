@@ -93,7 +93,7 @@ func (r *dailyRead) offerEntry(rev *ent.HcmRevision, doc *ent.HcmPerDocket, prog
 	}
 	// 主体、原单及门店全部从受控单据恢复。
 	w := per.DailyWork{Root: doc.SubjectKey, ID: doc.ID, Kind: "ENTRY", Progress: progress, Valid: true, Submitted: true, Entry: a.GetArrivalDate(), From: r.span.From}
-	w.Fields = map[string]string{"name": "", "company": doc.CompanyKey, "store": t.body.Store, "date": w.Entry, "department": dep, "payGroup": a.GetPayGroup(), "position": a.GetPositionKey(), "relation": a.GetRelation()}
+	w.Fields = map[string]string{"status": "待入职", "name": "", "company": doc.CompanyKey, "store": t.body.Store, "date": w.Entry, "department": dep, "payGroup": a.GetPayGroup(), "position": a.GetPositionKey(), "relation": a.GetRelation()}
 	r.pending[w.ID] = doc
 	return r.offer(w, doc.OrgID, state, nil)
 }

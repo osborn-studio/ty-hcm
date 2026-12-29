@@ -4278,6 +4278,12 @@ export type hcmservicev1_DailyRosterRequest = {
 
 // 导出后仅凭原受理号继续进度和下载。
 export type hcmservicev1_DailyRosterReply = {
+  // 实际查询日。
+  day: string | undefined;
+  // 所有命中行共同获准的导出列。
+  exportFields: string[] | undefined;
+  // 键与请求的 filters 相同。
+  filters: { [key: string]: hcmservicev1_DailyOptions } | undefined;
   fte: string | undefined;
   items: hcmservicev1_DailyRosterLine[] | undefined;
   jobs: number | undefined;
@@ -4291,6 +4297,8 @@ export type hcmservicev1_DailyRosterReply = {
 // 没有权限的字段不提供键。
 export type hcmservicev1_DailyRosterLine = {
   actions: string[] | undefined;
+  // 待入职的入职单号。
+  caseId: string | undefined;
   companies: { [key: string]: string } | undefined;
   currency: string | undefined;
   events: hcmservicev1_DailyPost[] | undefined;
@@ -4321,6 +4329,11 @@ export type hcmservicev1_DailyPost = {
   kind: string | undefined;
   lastDay: string | undefined;
   names: { [key: string]: string } | undefined;
+};
+
+// 仅包含可选编号与对应中文名称。
+export type hcmservicev1_DailyOptions = {
+  options: { [key: string]: string } | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。

@@ -6356,6 +6356,14 @@ components:
                     type: array
                     items:
                         type: string
+        DailyOptions:
+            type: object
+            properties:
+                options:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 仅包含可选编号与对应中文名称。
         DailyPost:
             type: object
             properties:
@@ -6436,6 +6444,9 @@ components:
                     type: array
                     items:
                         type: string
+                caseId:
+                    type: string
+                    description: 待入职的入职单号。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -6462,6 +6473,19 @@ components:
                     type: boolean
                 fte:
                     type: string
+                day:
+                    type: string
+                    description: 实际查询日。
+                filters:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/DailyOptions'
+                    description: 键与请求的 filters 相同。
+                exportFields:
+                    type: array
+                    items:
+                        type: string
+                    description: 所有命中行共同获准的导出列。
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object
