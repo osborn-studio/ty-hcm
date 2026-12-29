@@ -154,8 +154,19 @@ async function submitForApproval(page: Page) {
   await expect(entryRow(page)).toContainText('审批中');
 }
 
+// 只记录原件请求的状态，保存成功也不能掩盖中间版本的读取错误。
+function trackMaterials(page: Page) {
+  const failures: number[] = [];
+  page.on('response', (r) => {
+    if (!r.ok() && r.url().includes('/enterprise-personnel-verify/material/'))
+      failures.push(r.status());
+  });
+  return failures;
+}
+
 // 将员工提交的这张入职单交给独立审批人。
 test('新同事逐项核验送审', async ({ page }) => {
+  const errors = trackMaterials(page);
   await login(page);
   await openPage(page, 'personnel/entry');
   await entryRow(page)
@@ -167,6 +178,7 @@ test('新同事逐项核验送审', async ({ page }) => {
   await shot(page, '13-main');
   await verify(page);
   await submitForApproval(page);
+  expect(errors).toEqual([]);
 });
 
 // 只能由独立审批人对这张新单确认同意。
