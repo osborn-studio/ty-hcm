@@ -10,6 +10,7 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
+  personnelApi,
   personnelFailure,
   personnelLabel,
   personnelMessage,
@@ -84,6 +85,17 @@ function render(reply: ExitPage) {
   return { items, total: Number(reply.total ?? 0) };
 }
 
+// 发起资格与列表权限独立。缺少发起资格时仍按列表授权处理原单。
+async function startActions() {
+  try {
+    const caps = await personnelApi.PersonnelCapabilities();
+    return caps.items?.map((item) => item.action) ?? [];
+  } catch (error) {
+    if (personnelFailure(error) === 403) return [];
+    throw error;
+  }
+}
+
 // 同页的数据、计数和授权一起切换。
 async function load(query: PaginationQuery) {
   const id = ++ticket;
@@ -93,10 +105,10 @@ async function load(query: PaginationQuery) {
     const request = pageRequest(filters, active.value, paging, snapshot);
     const [reply, tools] = await Promise.all([
       api.exit.ListPersonnelExits(request),
-      api.roster.PersonnelCapabilities({}),
+      startActions(),
     ]);
     if (id !== ticket) return { items: [], total: 0 };
-    canStart.value = tools.items?.some((x) => x.action === 'exit') ?? false;
+    canStart.value = tools.includes('exit');
     return render(reply);
   } catch (error) {
     if (id === ticket) failed(error, paging.page);
