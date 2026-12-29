@@ -65,6 +65,12 @@ export function expired(deadline?: string) {
   return !!deadline && !(Date.parse(deadline) > Date.now());
 }
 
+// 首次确认成功是已发出的待填写单，之后回查返回已受理。
+function receiptState(line: Line) {
+  if (line.state === 'FILL' && line.caseId) return 'ACCEPTED';
+  return line.state;
+}
+
 // 一个实例只绑定一个文件和一次操作。
 class Transfer {
   private readonly id: string; // 原办理请求
@@ -104,7 +110,7 @@ class Transfer {
   // 缺少明确结果时保留查询入口，不因一时没有结果而重办。
   private receipt(reply: Preview) {
     const decisions = new Map(
-      reply.lines?.map((line) => [line.key, line.state]),
+      reply.lines?.map((line) => [line.key, receiptState(line)]),
     );
     const states = this.pending.map((key) => decisions.get(key));
     this.state.confirmed = states.filter(

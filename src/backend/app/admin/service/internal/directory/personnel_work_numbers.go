@@ -179,10 +179,7 @@ func (x *workIndex) assemble() error {
 
 // attach 同次采用的号主与工作任一归属不合都不能进入投影。
 func (x *workIndex) attach(w *workNumbers, v *ent.HcmPerStaffUse) bool {
-	root, former, o := x.people[v.PersonID], x.people[w.job.PersonID], x.owners[v.OwnerID]
-	if root != nil && root.State == "MERGED" && root.ID == w.job.PersonID && root.CanonicalID != nil {
-		root = x.people[*root.CanonicalID]
-	}
+	root, former, o := x.numberRoot(w, v), x.people[w.job.PersonID], x.owners[v.OwnerID]
 	if o == nil || !validNumberRoot(root) {
 		return false
 	}
@@ -199,6 +196,15 @@ func (x *workIndex) attach(w *workNumbers, v *ent.HcmPerStaffUse) bool {
 	w.root = root
 	digest, ok := x.identity(v, root, o)
 	return ok && w.append(v, o, digest)
+}
+
+// numberRoot 仅允许工作原属档案沿已核实的合并关系找到保留人。
+func (x *workIndex) numberRoot(w *workNumbers, v *ent.HcmPerStaffUse) *ent.HcmPerPerson {
+	root := x.people[v.PersonID]
+	if root != nil && root.State == "MERGED" && root.ID == w.job.PersonID && root.CanonicalID != nil {
+		root = x.people[*root.CanonicalID]
+	}
+	return root
 }
 
 // validNumberRoot 有效映射直接落在当前保留人，不能将合并中间人当作最终主体。

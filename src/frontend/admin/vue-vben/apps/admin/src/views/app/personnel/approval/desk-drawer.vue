@@ -129,7 +129,7 @@ defineExpose({ open, close });
           }"
         />
         <DecisionBar
-          v-if="tab === 'mine' || (panel && !panel.review)"
+          v-if="tab === 'mine' || tab === 'handled' || (panel && !panel.review)"
           :row="current ?? row"
           :tab="tab"
           :ready="ready"

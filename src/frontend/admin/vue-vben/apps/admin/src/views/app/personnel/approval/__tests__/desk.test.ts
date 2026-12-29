@@ -174,3 +174,73 @@ it('另一人先处理后只尝试一次，不能保存意见', async () => {
     requestId: 'a',
   });
 });
+
+// 图 24 审批专用读数不复用本人填写或经办核验的原始值。
+it('入职审批展示独立授权的证件类型和号码，原始填写项为空', () => {
+  const fields = entryFields({
+    identityKind: 'CN_ID',
+    identityNumber: '000012345',
+    confirmation: '本人已提交',
+    values: {},
+  });
+  expect(fields).toMatchObject({
+    documentNo: '000012345',
+    documentType: 'CN_ID',
+    confirmation: '本人已提交',
+  });
+  // 撤去审批专用字段后不从其他用途补值。
+  const hidden = entryFields({
+    values: { 'identity.number': '不显示', 'identity.kind': 'PASSPORT' },
+  });
+  expect(hidden.documentNo).toBeUndefined();
+  expect(hidden.documentType).toBeUndefined();
+});
+
+// 合并审批通过后，只有持有该单执行动作的人才能在本人已办确认。
+const approvedPair = {
+  kind: 'RESOLUTION',
+  caseId: '09',
+  revision: 3,
+  version: '003',
+  generation: 0,
+  actions: ['DISPATCH'],
+  execution: 'READY',
+  executionVersion: '0004',
+};
+it('已办只为具备执行资格的合拆单显示确认', () => {
+  expect(commands('handled', approvedPair, false)).toEqual(['DISPATCH']);
+  expect(commands('handled', { ...approvedPair, actions: [] }, true)).toEqual(
+    [],
+  );
+  expect(commands('handled', { ...approvedPair, kind: 'ENTRY' }, true)).toEqual(
+    [],
+  );
+  expect(
+    commands('handled', { ...approvedPair, executionVersion: undefined }, true),
+  ).toEqual([]);
+  expect(commands('pending', approvedPair, true)).toEqual([]);
+});
+
+// 确认带回原修订和执行版本，不得用审批版本替代。
+it('确认合并必须预览原件和执行版本', async () => {
+  const api = {
+    PreviewPersonnelApproval: vi.fn().mockResolvedValue({ proof: 'p' }),
+    ChangePersonnelApproval: vi
+      .fn()
+      .mockResolvedValue({ execution: 'APPLIED' }),
+  };
+  await change(api, approvedPair, { action: 'DISPATCH', requestId: 'request' });
+  const data = {
+    action: 'DISPATCH',
+    caseId: '09',
+    revisionNo: '3',
+    expectedVersion: '003',
+    executionVersion: '0004',
+  };
+  expect(api.PreviewPersonnelApproval).toHaveBeenCalledWith(data);
+  expect(api.ChangePersonnelApproval).toHaveBeenCalledWith({
+    ...data,
+    proof: 'p',
+    requestId: 'request',
+  });
+});

@@ -62,6 +62,7 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_CONFLICT", directory.ErrPageChanged.Error())
 	case errors.As(err, &conflict):
 		return kerr.Conflict("PER_CONFLICT", conflict.Message())
+	// 经办人可在原单修正的冲突要保留办理提示，避免重复建单。
 	case errors.Is(err, directory.ErrEntryCompanyChange):
 		return kerr.Conflict("PER_ENTRY_COMPANY_CHANGE", directory.ErrEntryCompanyChange.Error())
 	case errors.Is(err, directory.ErrExitRecheck):

@@ -125,7 +125,6 @@ func TestPER0012RebindLost(t *testing.T) {
 	verifyNote0012(t, a, in, in)
 }
 
-
 // lostNoteReceipt12 仅丢弃首次备注提交的回执并换绑；后续独立授权正常提交，不被同一钩子拖入未知结果。
 func lostNoteReceipt12(t *testing.T, a *approvalEnv, commits *atomic.Int32) ent.CommitHook {
 	return func(next ent.Committer) ent.Committer {

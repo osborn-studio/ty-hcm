@@ -14,7 +14,7 @@ import {
 
 import { personnelLabel } from '#/api';
 
-import { groupUnit } from '../personnel-entry/issue';
+import { payUnit } from '../personnel/detail/pay-unit';
 import { original, postName } from './directory';
 import { conflict, currentPost } from './intent';
 import { t } from './presentation';
@@ -72,8 +72,7 @@ function unit(after = false) {
     after && group
       ? group
       : { unit: employee.salaryUnit, currency: employee.currency };
-  const name = groupUnit(current);
-  return [current.currency, name ? t(name) : ''].filter(Boolean).join('/');
+  return payUnit(current.currency, current.unit);
 }
 </script>
 

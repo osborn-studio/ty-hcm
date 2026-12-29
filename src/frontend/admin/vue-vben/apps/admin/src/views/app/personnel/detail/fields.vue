@@ -7,21 +7,13 @@ import { computed } from 'vue';
 import { $t } from '@vben/locales';
 
 import { PersonnelTag } from '../shared';
+import { payUnit } from './pay-unit';
 
 const props = defineProps<{
   cells: { label: string; value: string }[]; // 获权资料
   row: DailyRow; // 只读原始金额单位
 }>();
 const t = (key: string) => $t(`personnelDetail.${key}`); // 字段标题
-const units: Record<string, string> = {
-  MONTH: 'month',
-  MONTHLY: 'month', // 月薪
-  HOUR: 'hour',
-  HOURLY: 'hour', // 时薪
-  DAY: 'day',
-  DAILY: 'day', // 日薪
-  PIECE: 'piece', // 计件
-};
 
 // 证件类型使用业务名称，未知类型不显示接口代码。
 function identityKind(value: string) {
@@ -32,13 +24,7 @@ function identityKind(value: string) {
 }
 
 // 币种和计薪单位随同总金额展示。
-const fee = computed(() => {
-  const currency = props.row.currency;
-  const unit = units[props.row.salaryUnit ?? ''];
-  return [currency === 'CNY' ? t('yuan') : currency, unit ? t(unit) : undefined]
-    .filter(Boolean)
-    .join('/');
-});
+const fee = computed(() => payUnit(props.row.currency, props.row.salaryUnit));
 </script>
 
 <template>

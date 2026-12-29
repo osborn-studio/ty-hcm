@@ -1,6 +1,8 @@
 // 工作台的分页、授权动作、身份证照回执与审批命令。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
+import { registration } from './registry';
+
 type Approval = PersonnelGroups['approval'];
 type WorkDesk = PersonnelResult<Approval['PersonnelApprovalDesk']>;
 export type Tab = 'blocked' | 'handled' | 'mine' | 'pending';
@@ -135,7 +137,10 @@ export function commands(tab: Tab, row: Ticket, ready: boolean) {
   const allowed = {
     mine: ['WITHDRAW'],
     pending: ['RETURN', 'APPROVE'],
-    handled: [] as string[],
+    handled:
+      row.executionVersion && registration(row)?.key === 'MERGE'
+        ? ['DISPATCH']
+        : [],
     blocked: [] as string[], // 受阻面板独立处理
   }[tab];
   return allowed.filter(
@@ -164,7 +169,12 @@ export async function change(
   if (!row.actions?.includes(decision.action))
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   const { requestId, ...details } = decision;
-  const request = { ...target(row), generation: row.generation, ...details };
+  // 合拆单按原执行指令版本办理。已办行没有当前审批代次。
+  const version =
+    decision.action === 'DISPATCH'
+      ? { executionVersion: row.executionVersion }
+      : { generation: row.generation };
+  const request = { ...target(row), ...version, ...details };
   const { proof } = await api.PreviewPersonnelApproval(request);
   if (!proof) throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return api.ChangePersonnelApproval({ ...request, requestId, proof });
@@ -214,8 +224,8 @@ export function entryFields(data: Entry) {
   return {
     employeeName: data.employeeName,
     phone: data.phone,
-    documentType: data.values?.['identity.kind'] ?? data.values?.documentType,
-    documentNo: data.values?.['identity.number'] ?? data.values?.documentNo,
+    documentType: data.identityKind,
+    documentNo: data.identityNumber,
     mode: data.mode,
     confirmation: data.confirmation,
     handler: data.handler,
