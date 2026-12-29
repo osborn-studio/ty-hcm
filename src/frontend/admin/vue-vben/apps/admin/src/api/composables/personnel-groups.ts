@@ -16,6 +16,7 @@ type Calls<T> = {
 async function invoke(
   call: (request: object) => Promise<unknown>,
   request: object,
+  method: string,
 ) {
   const check = personnelGuard();
   if (!request || typeof request !== 'object' || Array.isArray(request))
@@ -28,7 +29,10 @@ async function invoke(
     check();
     // 失权与记录不可见时同步清场，失败仍交由调用页处理。
     const code = personnelFailure(error);
-    if (code === 401 || code === 403 || code === 404) clearPersonnel();
+    // 单份本人材料被拒不能推断原单失权，由本人页回读后判断。
+    const denied = code === 403 || code === 404;
+    if (code === 401 || (denied && method !== 'UploadMyEntryPhoto'))
+      clearPersonnel();
     throw error;
   }
 }
@@ -38,7 +42,7 @@ function group<T extends object>(methods: T): Calls<T> {
   return Object.fromEntries(
     Object.entries(methods).map(([name, call]) => [
       name,
-      (request: object) => invoke(call, request),
+      (request: object) => invoke(call, request, name),
     ]),
   ) as Calls<T>;
 }

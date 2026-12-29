@@ -403,6 +403,34 @@ async function attached(
   await reload('upload');
 }
 
+// 上传被拒时只复核原单，切换单据或本人会话后丢弃迟到的结果。
+function transferred(latest: Entry, row: Entry) {
+  return (
+    ['CANCELLED', 'TERMINATED'].includes(latest.stage ?? '') ||
+    latest.epoch !== row.epoch
+  );
+}
+
+// 同一单据只按最新授权保留可编辑项。
+async function recheckUpload(state: State, self: Self, row: Entry) {
+  const stamp = state.serial.value;
+  if (!row.caseId || state.view.value !== row) return;
+  try {
+    const latest = await details(self, row.caseId);
+    if (state.view.value !== row) return;
+    if (transferred(latest, row)) {
+      clearEntry(state);
+      return readError(state, { code: 403 });
+    }
+    // 只合入仍获准修改的输入，不沿用已收回的字段。
+    replace(state, latest, changes(state).values);
+    state.failure.value = $t('myEntry.uploadDenied');
+  } catch (error) {
+    if (state.view.value === row || rejectedHere(state, stamp, error))
+      readError(state, error);
+  }
+}
+
 // 归单阶段结果不明或单据冲突时只允许查询。
 async function uploadError(
   state: State,
@@ -443,7 +471,11 @@ function uploader(
         await attached(state, category, reload);
       return receipt;
     } catch (error) {
-      return uploadError(state, reload, part, error);
+      const code = personnelFailure(error);
+      if (code !== 403 && code !== 404)
+        return uploadError(state, reload, part, error);
+      await recheckUpload(state, self, row);
+      throw error;
     }
   };
 }
