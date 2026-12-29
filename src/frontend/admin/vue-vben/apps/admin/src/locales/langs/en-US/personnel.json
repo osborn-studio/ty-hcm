@@ -8,5 +8,12 @@
   "denied": "You no longer have access. Check your permissions.",
   "wait": "Try again in {seconds} seconds.",
   "busy": "Too many attempts. Please try again later.",
-  "unknown": "The result is unknown. Check it before continuing."
+  "unknown": "The result is unknown. Check it before continuing.",
+  "enlarge": "Enlarge",
+  "reduce": "Reduce",
+  "view": "View",
+  "upload": "Upload",
+  "resume": "Resume upload",
+  "cancel": "Cancel",
+  "format": "Invalid file format. Choose a different file."
 }
