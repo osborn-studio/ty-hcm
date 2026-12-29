@@ -6136,6 +6136,10 @@ components:
                     type: string
                 pending:
                     type: boolean
+                materials:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryOriginalRef'
             description: 换卡依据只给版本和掩码，原文仍走受控查看。
         CardBasisRequest:
             type: object
@@ -6379,7 +6383,7 @@ components:
                     type: string
                 category:
                     type: string
-            description: 只给原单和件版，不含文件地址。
+            description: 仅获权时给出受控查看定位。
         DailyPost:
             type: object
             properties:
@@ -6400,6 +6404,24 @@ components:
                 handler:
                     type: string
             description: 当日岗位和获权的岗位变动，不提供隐藏记录总数。
+        DailyRecordDraft:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionId:
+                    type: string
+                revisionNo:
+                    type: string
+                version:
+                    type: string
+                kind:
+                    type: string
+                fromNumber:
+                    type: string
+                toNumber:
+                    type: string
+            description: 只给原单和件版，不含文件地址。
         DailyRosterLine:
             type: object
             properties:
@@ -6478,6 +6500,18 @@ components:
                 employmentNo:
                     type: string
                     description: 办理异动、离职所需的雇佣号。
+                personNo:
+                    type: string
+                recordObjectId:
+                    type: string
+                splitRevisions:
+                    type: object
+                    additionalProperties:
+                        type: string
+                recordDrafts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyRecordDraft'
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -8628,6 +8662,10 @@ components:
                     type: string
                     format: bytes
                 extension:
+                    type: string
+                companyName:
+                    type: string
+                storeName:
                     type: string
             description: 工号核对页只读回本次授权所需资料。
         OldStaffUpload:
@@ -11191,6 +11229,10 @@ components:
                     type: string
                 basis:
                     type: string
+                materials:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryOriginalRef'
             description: 范围摘要包含全部工作、现值版本和当前授权依据。
         ProfileBasisRequest:
             type: object
@@ -11476,6 +11518,16 @@ components:
                     type: string
                 recipient:
                     type: string
+                original:
+                    type: string
+                name:
+                    type: string
+                staffNumber:
+                    type: string
+                validFrom:
+                    type: string
+                validUntil:
+                    type: string
             description: 拆回时每项只能归回已批准的原档。
         RecordPairJob:
             type: object
@@ -11494,6 +11546,8 @@ components:
                         type: string
                 active:
                     type: boolean
+                reference:
+                    type: string
             description: 工号按工作原主号显示，结束日不含，不用合并后返聘主号替代。
         RecordPairRequest:
             type: object

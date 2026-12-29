@@ -45,9 +45,24 @@ message DailyRosterLine {
   repeated DailyPhoto photo_targets = 22;
   // 办理异动、离职所需的雇佣号。
   string employment_no = 23;
+  string person_no = 24; // 有合拆权时的永久档案号
+  string record_object_id = 25; // 当前已授权门店对象
+  map<string,string> split_revisions = 26; // 可拆回档案号和原合并修订号
+  repeated DailyRecordDraft record_drafts = 27; // 当前经办可继续核实的未送审原单
 }
 
 // 只给原单和件版，不含文件地址。
+message DailyRecordDraft {
+  string case_id = 1; // 原申请
+  string revision_id = 2; // 目前修订
+  string revision_no = 3; // 修订序号
+  string version = 4; // 办理版本
+  string kind = 5; // MERGE 或 SPLIT
+  string from_number = 6; // 原档
+  string to_number = 7; // 归入档
+}
+
+// 仅获权时给出受控查看定位。
 message DailyPhoto {
   string case_id = 1;
   string asset_id = 2;

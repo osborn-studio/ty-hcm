@@ -66,7 +66,7 @@ func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterRepl
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"noteTarget", "photoTargets", "personId","personNo","recordObjectId","splitRevisions", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)

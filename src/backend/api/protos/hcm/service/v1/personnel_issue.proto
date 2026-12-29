@@ -146,6 +146,8 @@ message OldStaffReply {
   string read_key = 14; // 本次查阅键
   bytes content = 15; // 已核准返回的证明
   string extension = 16; // 证明格式
+  string company_name = 17; // 原公司名
+  string store_name = 18; // 原门店名
 }
 
 // 先授权再分页。
