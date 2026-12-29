@@ -31,7 +31,7 @@ func (w Workflow) editResult(ctx context.Context, q *api.PersonnelCompareQuery) 
 
 // editScope 不允许先用请求号探查工作号，再指定任意动作。
 func editScope(q *api.PersonnelCompareQuery) (*data.PERApprovalScope, error) {
-	if !validKey(q.RequestId) || q.ExpectedVersion != "" {
+	if q.Blocked || !validKey(q.RequestId) || q.ExpectedVersion != "" {
 		return nil, ErrInvalid
 	}
 	if q.ResultAction == "CREATE" && per.TermReference(q.EmploymentNo) && q.CaseId == "" && q.RevisionId == "" && q.RevisionNo == "" {

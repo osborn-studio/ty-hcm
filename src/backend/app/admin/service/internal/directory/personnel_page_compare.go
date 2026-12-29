@@ -29,17 +29,24 @@ func (w Workflow) PageCompare(ctx context.Context, in *api.PersonnelCompareQuery
 		if e != nil {
 			return e
 		}
-		if in.Blocked {
-			out, e = t.blockedCompare(in)
-			return e
-		}
-		out, e = t.comparePage(in)
+		out, e = t.comparePurpose(in)
 		return e
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// comparePurpose 处置与原单修改分别验权，不能同时指定两个用途。
+func (t *approvalTicket) comparePurpose(in *api.PersonnelCompareQuery) (*api.PersonnelCompareReply, error) {
+	if !in.Blocked {
+		return t.comparePage(in)
+	}
+	if in.RevisionId != "" {
+		return nil, ErrInvalid
+	}
+	return t.blockedCompare(in)
 }
 
 // compareVersion 只收规范十进制文本。

@@ -138,7 +138,7 @@ func (c *comparison) transferPosts() error {
 		if s != c.primary && (c.body.Term.Target.Company == c.doc.CompanyKey || s.Kind != "PART_TIME") {
 			continue
 		}
-		if !atDay(c.day, rosterSpan(s.ValidFrom, s.ValidUntil)) {
+		if !atDay(c.beforeMoveDay(), rosterSpan(s.ValidFrom, s.ValidUntil)) {
 			continue
 		}
 		if err := c.closePost(s, lastDayOf(c.day)); err != nil {

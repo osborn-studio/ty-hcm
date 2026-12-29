@@ -45,8 +45,8 @@ func TestPERPage0005MoveCancel(t *testing.T) {
 	require.NotEmpty(t, out["comparison"].(object)["lockCheck"])
 }
 
-// TestPERPage0005MoveLock 锁期覆盖实际改写区间后，不能仍提示确认生效。
-func TestPERPage0005MoveLock(t *testing.T) {
+// TestPERPage0005MoveLockReview 锁期覆盖实际改写区间后，不能仍提示确认生效。
+func TestPERPage0005MoveLockReview(t *testing.T) {
 	a, segment := endReady45(t)
 	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
 	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
