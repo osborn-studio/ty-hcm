@@ -9,6 +9,7 @@ import { useVbenModal } from '@vben/common-ui';
 import { onPersonnelClear } from '#/api';
 import { PersonnelReason, PersonnelState } from '#/views/app/personnel/shared';
 
+import Reschedule from '../reschedule/index.vue';
 import Check from './check.vue';
 import { status, t } from './display';
 import Notice from './notice.vue';
@@ -22,6 +23,7 @@ const { busy, pending, conflict, error } = guard;
 const check = ref<InstanceType<typeof Check>>(); // 亲验表单
 const absent = ref<InstanceType<typeof PersonnelReason>>(); // 确认未入职
 const reason = ref(''); // 未入职说明
+const change = ref(''); // 完成本次亲验才切换至按实改期
 const changed = ref(false); // 保存过后回到原列表刷新
 const [Modal, modal] = useVbenModal({
   footer: false,
@@ -65,6 +67,10 @@ async function confirm() {
   if (!(await check.value?.validate())?.valid) return;
   await flow.confirm();
   changed.value = !!detail.value.actualDay;
+  if (flow.inspected.value && options.value.change && !error.value) {
+    change.value = form.day;
+    flow.view.value = {};
+  }
 }
 const title = computed(() =>
   props.row.employeeName && options.value.inspect
@@ -81,7 +87,14 @@ const consequence = t('absentHint', {
 </script>
 
 <template>
-  <Modal :title="title" class="w-[min(94vw,1120px)]">
+  <Reschedule
+    v-if="change"
+    :row="row"
+    :actual="change"
+    @done="finish"
+    @close="finish"
+  />
+  <Modal v-else :title="title" class="w-[min(94vw,1120px)]">
     <PersonnelState
       :state="loaded ? 'ready' : error ? 'failed' : 'loading'"
       :message="error"

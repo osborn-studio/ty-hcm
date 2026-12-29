@@ -29,6 +29,7 @@ export function field(
 
 // 结果名称由业务前端提供，不输出内部代码。
 export function status(value: string) {
+  if (value === 'LOCKED') return t('locked');
   return t(
     ['APPLIED', 'CANCELLED', 'BLOCKED'].includes(value) ? value : 'unknown',
   );

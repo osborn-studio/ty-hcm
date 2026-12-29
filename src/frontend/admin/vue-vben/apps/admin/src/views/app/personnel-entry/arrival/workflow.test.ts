@@ -110,6 +110,32 @@ it('报到和亲验成功后才预览并执行入职', async () => {
   expect(flow.options.value.inspect).toBe(false);
 });
 
+// 按实改期必须先记录到店和亲验，亲验已锁时停止。
+it.each([true, false])(
+  '亲验后按实改期，锁定为 %s 时不再取证件',
+  async (locked) => {
+    const flow = await open();
+    const day = '2026-12-22';
+    flow.form.day = day;
+    const arrival = { ...reported, actualDay: day };
+    api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(
+      arrival,
+    ).mockResolvedValue({ ...arrival, state: 'INSPECTED' });
+    api.arrival.InspectPersonnelArrival.mockResolvedValue({
+      kind: 'INSPECT',
+      issue: locked ? 'PER_PERIOD_LOCK' : '',
+    });
+    await flow.confirm();
+    expect(flow.result.value).toBe(locked ? 'LOCKED' : '');
+    expect(flow.inspected.value).toBe(!locked);
+    expect(api.approval.PreviewPersonnelApproval).not.toHaveBeenCalled();
+    if (locked) {
+      expect(flow.options.value.inspect).toBe(false);
+      expect(api.arrival.ReadPersonnelArrival).toHaveBeenCalledTimes(2);
+    }
+  },
+);
+
 // 未入职须另行确认原因。
 it('未入职只送有理由的核准动作', async () => {
   const flow = await open();

@@ -17,6 +17,14 @@ interface Registration {
 // 受阻单据由 0015 在此另行登记，三个列表不挂载处置命令。
 export const panels: Registration[] = [
   {
+    key: 'ENTRY_DATE',
+    title: '入职改期',
+    route: 'PersonnelEntry',
+    panel: defineAsyncComponent(
+      () => import('../../personnel-entry/reschedule/approval.vue'),
+    ),
+  },
+  {
     key: 'ENTRY',
     title: '员工入职',
     route: 'PersonnelEntry',

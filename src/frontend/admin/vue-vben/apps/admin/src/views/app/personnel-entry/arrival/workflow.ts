@@ -75,7 +75,16 @@ export function factCommand<T extends object>(
 ) {
   return state.guard.command<T, boolean>(
     async (body) => {
-      await send(body);
+      const receipt = await send(body);
+      if (
+        receipt &&
+        typeof receipt === 'object' &&
+        'issue' in receipt &&
+        receipt.issue === 'PER_PERIOD_LOCK'
+      ) {
+        state.result.value = 'LOCKED';
+        state.view.value = {};
+      }
       return true;
     },
     async (id) => {
@@ -122,6 +131,7 @@ function inspection(state: State) {
       originalSeen: true,
       match: true,
     });
+    if (state.result.value === 'LOCKED') return;
     const latest = await refresh(state);
     state.inspected.value = latest.state === 'INSPECTED';
     if (!state.inspected.value) invalid(409);
