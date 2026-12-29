@@ -59,19 +59,23 @@ it('历史、离职和未授权只读，试用期到期仍需人工办理', () =
   ).toEqual(['exit', 'move']);
 });
 
+// 人为延后第一家公司回包。
+function slowRead() {
+  let finish!: (row: { key: string }) => void;
+  const pending = new Promise<{ key: string }>((resolve) => {
+    finish = resolve;
+  });
+  return { pending, finish };
+}
+
 // 旧响应后到也不能覆盖新公司，抽屉关闭后全部清场。
 it('切换公司立即清除前一家公司资料和照片，迟到响应无效', async () => {
   const clear = vi.fn();
   const reader = detailReader(clear);
-  let resolve!: (row: { key: string }) => void;
-  const first = reader.load(
-    () =>
-      new Promise((done) => {
-        resolve = done;
-      }),
-  );
+  const { pending, finish } = slowRead();
+  const first = reader.load(() => pending);
   await reader.load(async () => ({ key: 'b', photos: ['BANK'] }));
-  resolve({ key: 'a' });
+  finish({ key: 'a' });
   await first;
   expect(reader.row.value?.key).toBe('b');
   const next = reader.load(async () => ({ key: 'c' }));
@@ -83,19 +87,21 @@ it('切换公司立即清除前一家公司资料和照片，迟到响应无效'
   expect(reader.row.value).toBeUndefined();
 });
 
+// 原查询固定在同一快照的第二页。
+const query = {
+  key: 'k1',
+  snapshot: 's',
+  day: '2026-12-28',
+  page: 2,
+  size: 20,
+  filters: { store: '09' },
+};
+
 // 同名、相同工号均不能代替名册返回的定位。
 it('不同公司或失效快照不能显示为所选详情', async () => {
   const { selectedDetail, selectCompany, profileTarget } = await import(
     '../model'
   );
-  const query = {
-    key: 'k1',
-    snapshot: 's',
-    day: '2026-12-28',
-    page: 2,
-    size: 20,
-    filters: { store: '09' },
-  };
   const item = { key: 'k2', fields: { name: '示例甲' } };
   const next = selectCompany(query, 'k2');
   expect(next).toEqual({ ...query, key: 'k2' });

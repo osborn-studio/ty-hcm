@@ -10,29 +10,35 @@ import {
   screenValue,
 } from '../roster-daily';
 
+// 模拟同时带有上一份名单信息的表单。
+const originalForm = {
+  day: '2026-12-28',
+  search: ' 0007 ',
+  store: '03',
+  page: 9,
+  snapshot: 'old',
+};
+
 // 翻页继承原条件，重新搜索丢弃旧页码与快照。
 it('按一个日期和完整工号查询，改条件从首页开始', () => {
-  const form = {
-    day: '2026-12-28',
-    search: ' 0007 ',
-    store: '03',
-    page: 9,
-    snapshot: 'old',
-  };
-  const first = dailyRequest(form, 'ACTIVE', { page: 1, size: 20 });
+  const first = dailyRequest(originalForm, 'ACTIVE', { page: 1, size: 20 });
   expect(first).toEqual({
-    day: form.day,
+    day: originalForm.day,
     search: '0007',
     tab: 'ACTIVE',
     filters: { store: '03' },
     page: 1,
     size: 20,
   });
-  const next = dailyRequest(form, 'ACTIVE', { page: 2, size: 20 }, 'same');
-  expect(next).toEqual({ ...first, page: 2, snapshot: 'same' });
-  expect(dailyRequest({}, 'PENDING', { page: 1, size: 20 })).not.toHaveProperty(
-    'day',
+  const next = dailyRequest(
+    originalForm,
+    'ACTIVE',
+    { page: 2, size: 20 },
+    'same',
   );
+  expect(next).toEqual({ ...first, page: 2, snapshot: 'same' });
+  const pending = dailyRequest({}, 'PENDING', { page: 1, size: 20 });
+  expect(pending).not.toHaveProperty('day');
 });
 
 // 服务端可回送新首页或拒绝原快照，两者都禁止悄悄替换原页。

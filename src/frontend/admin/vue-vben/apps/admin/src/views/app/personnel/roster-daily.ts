@@ -55,6 +55,16 @@ const columnOrder: Record<string, string[]> = {
   ALL: [...baseColumns, 'progress'], // 同人只列一行
 };
 
+// 只传本页允许的筛选字段和非空选项。
+function submittedFilters(form: DailyForm) {
+  const filters: Record<string, string> = {};
+  for (const field of dailyFilters) {
+    const value = form[field];
+    if (typeof value === 'string' && value) filters[field] = value;
+  }
+  return filters;
+}
+
 // 姓名和工号完整匹配，空日期交由后台按公司今天处理。
 export function dailyRequest(
   form: DailyForm,
@@ -62,15 +72,10 @@ export function dailyRequest(
   paging: Pick<DailyQuery, 'page' | 'size'>,
   snapshot?: string,
 ): DailyQuery {
-  const filters: Record<string, string> = {};
-  for (const field of dailyFilters) {
-    const value = form[field];
-    if (typeof value === 'string' && value) filters[field] = value;
-  }
   const search = String(form.search ?? '').trim();
   return {
     tab,
-    filters,
+    filters: submittedFilters(form),
     ...paging,
     ...(search && { search }),
     ...(form.day && typeof form.day === 'string' ? { day: form.day } : {}),

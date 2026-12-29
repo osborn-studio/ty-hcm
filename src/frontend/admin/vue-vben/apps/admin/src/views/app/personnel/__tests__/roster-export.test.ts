@@ -24,27 +24,31 @@ it('不提供证件、卡号、工资金额、照片和无权列', () => {
   expect(exportFields()).toEqual([]);
 });
 
+// 两个门店的合成授权投影。
+const firstPage = {
+  total: 2,
+  snapshot: 's',
+  items: [
+    {
+      fields: { company: '1', staffNo: '0007', name: '示例' },
+      names: { company: '甲' },
+    },
+  ],
+};
+const lastPage = {
+  total: 2,
+  snapshot: 's',
+  items: [
+    { fields: { company: '2', staffNo: '0008' }, names: { company: '乙' } },
+  ],
+};
+
 // 每页沿用原快照，部分门店缺少已选列则拒绝生成。
 it('预览跨页核对全部人员，只展示公司和工号', async () => {
   const page = vi
     .fn()
-    .mockResolvedValueOnce({
-      total: 2,
-      snapshot: 's',
-      items: [
-        {
-          fields: { company: '1', staffNo: '0007', name: '示例' },
-          names: { company: '甲' },
-        },
-      ],
-    })
-    .mockResolvedValueOnce({
-      total: 2,
-      snapshot: 's',
-      items: [
-        { fields: { company: '2', staffNo: '0008' }, names: { company: '乙' } },
-      ],
-    });
+    .mockResolvedValueOnce(firstPage)
+    .mockResolvedValueOnce(lastPage);
   const result = await exportPreview({ snapshot: 's', size: 1, page: 2 }, page);
   expect(page.mock.calls.map(([q]) => q.page)).toEqual([1, 2]);
   expect(page).toHaveBeenLastCalledWith({ snapshot: 's', page: 2, size: 1 });
@@ -55,16 +59,18 @@ it('预览跨页核对全部人员，只展示公司和工号', async () => {
   expect(result.partial).toContain('name');
 });
 
+// 合成的签发回执。
+const completed = {
+  state: 'COMPLETED',
+  requestId: 'r',
+  batchId: '0001',
+  version: '02',
+  digest: 'd',
+  expiresAt: '2026-12-29T00:00:00Z',
+};
+
 // 失权、文件失效和未签发都不得产生旧文件下载。
 it('签发、授权及有效期全部满足才能下载', () => {
-  const completed = {
-    state: 'COMPLETED',
-    requestId: 'r',
-    batchId: '0001',
-    version: '02',
-    digest: 'd',
-    expiresAt: '2026-12-29T00:00:00Z',
-  };
   const now = Date.parse('2026-12-28T00:00:00Z');
   expect(exportState(completed, true, now)).toBe('ready');
   expect(exportState(completed, false, now)).toBe('denied');
@@ -90,23 +96,31 @@ it('范围收窄或文件被替换时阻止领取', () => {
   expect(() => exportTicket(previous, {})).toThrow();
 });
 
-// 下载请求使用新查验的四个凭据；范围收窄、失权和过期不能启动下载。
-it('每次领取前回查，失权或过期不下发文件', async () => {
-  const { readExport } = await import('../roster-export');
-  const row = {
-    state: 'COMPLETED',
-    batchId: '001',
-    requestId: 'r',
-    version: '03',
-    digest: 'd',
-    expiresAt: '2099-01-01T00:00:00Z',
-  };
+// 合成的签发回执。
+const row = {
+  state: 'COMPLETED',
+  batchId: '001',
+  requestId: 'r',
+  version: '03',
+  digest: 'd',
+  expiresAt: '2099-01-01T00:00:00Z',
+};
+
+// 模拟进度变化与文件领取。
+function fileApi() {
   const progress = vi
     .fn()
     .mockResolvedValueOnce({ ...row, state: 'EXPIRED' })
     .mockResolvedValueOnce({ ...row, digest: 'changed' })
     .mockResolvedValue(row);
   const download = vi.fn().mockResolvedValue({ content: 'YQ==' });
+  return { progress, download };
+}
+
+// 下载请求使用新查验的四个凭据；范围收窄、失权和过期不能启动下载。
+it('每次领取前回查，失权或过期不下发文件', async () => {
+  const { readExport } = await import('../roster-export');
+  const { progress, download } = fileApi();
   await expect(
     readExport(row, false, { progress, download }),
   ).rejects.toThrow();

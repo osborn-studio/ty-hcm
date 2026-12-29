@@ -4,7 +4,6 @@ import type { DailyQuery, DailyRow } from '../roster-daily';
 import { shallowRef } from 'vue';
 
 import { dailySession, screenValue } from '../roster-daily';
-
 import { rosterRoutes } from '../roster-routes';
 
 const person = ['name', 'phone', 'identity.type', 'identity.number']; // 自然人资料
@@ -36,26 +35,25 @@ function cells(row: DailyRow, keys: string[], unset: string) {
   });
 }
 
+// 工号、用工与工资均按选中公司展示。
+const companyFields = [
+  'staffNo',
+  'oldStaffNo',
+  'status',
+  'relation',
+  'date',
+  'payGroup',
+  'probationEnd',
+  'salary',
+];
+
 // 多家公司时个人信息和工资卡显示一次，任职与工资跟随页签。
 export function detailGroups(row: DailyRow, unset: string) {
   if (Object.keys(row.companies ?? {}).length > 1) {
     return {
       basic: cells(row, [...person, ...card], unset),
       pay: [],
-      job: cells(
-        row,
-        [
-          'staffNo',
-          'oldStaffNo',
-          'status',
-          'relation',
-          'date',
-          'payGroup',
-          'probationEnd',
-          'salary',
-        ],
-        unset,
-      ),
+      job: cells(row, companyFields, unset),
     };
   }
   return {
