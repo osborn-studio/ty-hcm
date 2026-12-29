@@ -35,6 +35,7 @@ func (a reviewPageAccess) permitted(k string) bool {
 	if a.action == "verify" {
 		return t.verifyFieldPermit(t.me, k, "read", t.verificationStep(d))
 	}
+	// 跟进和审批必须从同一个获权来源核准当前字段。
 	q := followupRequest(t.workSession, t, d, false)
 	q.Action, q.Fields = a.action, map[string]string{k: "read"}
 	q.State = d.Stage
@@ -83,12 +84,23 @@ func (a reviewPageAccess) bankStatus(page *EntryPage) error {
 
 // arrangement 仅在实际获权时读取，始终按原单办理绑定留证。
 func (a reviewPageAccess) arrangement(page *EntryPage, store data.SecretRepo) error {
+	allowed := a.arrangementKeys()
+	return a.readArrangement(page, store, allowed)
+}
+
+// arrangementKeys 只申请核准的安排字段。
+func (a reviewPageAccess) arrangementKeys() map[string]bool {
 	allowed := map[string]bool{}
 	for _, k := range []string{"company", "store", "department", "position", "supervisor", "date", "relation", "salary", "payGroup", "balance", "exemptReason"} {
 		if a.permitted(k) {
 			allowed[k] = true
 		}
 	}
+	return allowed
+}
+
+// readArrangement 只按实际经办或审批用途解封。
+func (a reviewPageAccess) readArrangement(page *EntryPage, store data.SecretRepo, allowed map[string]bool) error {
 	// 旧稿没有正式发单凭据，附件所需的工资读权不能单独触发安排解封。
 	if len(allowed) == 0 || a.t.body.Issued == nil {
 		return nil

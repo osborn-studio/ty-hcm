@@ -509,6 +509,7 @@ type EntryScopeOption struct {
 	CompanyName   string                 `protobuf:"bytes,2,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"` // 公司名
 	Store         string                 `protobuf:"bytes,3,opt,name=store,proto3" json:"store,omitempty"`                                // 门店号
 	StoreName     string                 `protobuf:"bytes,4,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`       // 门店名
+	Editable      []string               `protobuf:"bytes,5,rep,name=editable,proto3" json:"editable,omitempty"`                          // 该归属的可写栏位
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -569,6 +570,13 @@ func (x *EntryScopeOption) GetStoreName() string {
 		return x.StoreName
 	}
 	return ""
+}
+
+func (x *EntryScopeOption) GetEditable() []string {
+	if x != nil {
+		return x.Editable
+	}
+	return nil
 }
 
 // 只含可选工资组合，不含金额。
@@ -657,6 +665,7 @@ type EntryPostPage struct {
 	PageSize      uint32                 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 页长
 	Groups        []*EntryPayOption      `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                      // 门店工资组
 	Scopes        []*EntryScopeOption    `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`                      // 仅 scopesOnly 返回
+	Editable      []string               `protobuf:"bytes,7,rep,name=editable,proto3" json:"editable,omitempty"`                  // 当前选店可写栏位
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -729,6 +738,13 @@ func (x *EntryPostPage) GetGroups() []*EntryPayOption {
 func (x *EntryPostPage) GetScopes() []*EntryScopeOption {
 	if x != nil {
 		return x.Scopes
+	}
+	return nil
+}
+
+func (x *EntryPostPage) GetEditable() []string {
+	if x != nil {
+		return x.Editable
 	}
 	return nil
 }
@@ -911,27 +927,29 @@ const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bposition\x18\x03 \x01(\tR\bposition\x12#\n" +
-	"\rposition_name\x18\x04 \x01(\tR\fpositionName\"\x84\x01\n" +
+	"\rposition_name\x18\x04 \x01(\tR\fpositionName\"\xa0\x01\n" +
 	"\x10EntryScopeOption\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12!\n" +
 	"\fcompany_name\x18\x02 \x01(\tR\vcompanyName\x12\x14\n" +
 	"\x05store\x18\x03 \x01(\tR\x05store\x12\x1d\n" +
 	"\n" +
-	"store_name\x18\x04 \x01(\tR\tstoreName\"\x89\x01\n" +
+	"store_name\x18\x04 \x01(\tR\tstoreName\x12\x1a\n" +
+	"\beditable\x18\x05 \x03(\tR\beditable\"\x89\x01\n" +
 	"\x0eEntryPayOption\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
 	"\x04unit\x18\x04 \x01(\tR\x04unit\x12\x1d\n" +
 	"\n" +
-	"policy_key\x18\x05 \x01(\tR\tpolicyKey\"\xff\x01\n" +
+	"policy_key\x18\x05 \x01(\tR\tpolicyKey\"\x9b\x02\n" +
 	"\rEntryPostPage\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.hcm.service.v1.EntryPostOptionR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\rR\bpageSize\x126\n" +
 	"\x06groups\x18\x05 \x03(\v2\x1e.hcm.service.v1.EntryPayOptionR\x06groups\x128\n" +
-	"\x06scopes\x18\x06 \x03(\v2 .hcm.service.v1.EntryScopeOptionR\x06scopes\"\xad\x01\n" +
+	"\x06scopes\x18\x06 \x03(\v2 .hcm.service.v1.EntryScopeOptionR\x06scopes\x12\x1a\n" +
+	"\beditable\x18\a \x03(\tR\beditable\"\xad\x01\n" +
 	"\x16EntryArrangementChange\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x129\n" +
 	"\x05terms\x18\x02 \x01(\v2#.hcm.service.v1.PersonnelIssueTermsR\x05terms\x12\x1d\n" +

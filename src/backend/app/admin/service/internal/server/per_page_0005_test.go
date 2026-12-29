@@ -16,7 +16,7 @@ func TestPERPage0005Scopes(t *testing.T) {
 	store := db.HcmOrgVersion.Query().Where(org.OrgID(4001)).OnlyX(ctx)
 	db.HcmOrgVersion.Update().Where(org.OrgID(*store.ParentID)).SetCode("co1").SetName("合成公司").ExecX(ctx)
 	out := x.reader.call(t, "enterprise-personnel/drafts/posts", object{"scopesOnly": true, "day": x.day}, 200)
-	require.Equal(t, []any{object{"company": "co1", "companyName": "合成公司", "store": "4001", "storeName": "一店"}}, out["scopes"])
+	require.Equal(t, []any{object{"company": "co1", "companyName": "合成公司", "store": "4001", "storeName": "一店", "editable": []any{"amount", "company", "employment", "exemptReason", "login", "mode", "name", "noProbation", "payGroup", "position", "probationEnd", "proxyDetail", "proxyKind", "seat", "start", "store", "supervisor"}}}, out["scopes"])
 	require.Empty(t, out["items"])
 }
 

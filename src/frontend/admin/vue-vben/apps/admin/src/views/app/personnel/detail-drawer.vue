@@ -10,19 +10,24 @@ import { $t } from '@vben/locales';
 
 import { personnelFailure, usePersonnel } from '#/api';
 
+import DocumentState from './detail/document-state.vue';
 import Fields from './detail/fields.vue';
 import {
   detailActions,
   detailGroups,
   detailReader,
+  documentStatus,
+  photoRequests,
   probationDue,
+  profileActions,
   profileTarget,
   selectCompany,
   selectedDetail,
-  writable,
 } from './detail/model';
 import NotePanel from './detail/note-panel.vue';
+import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
+import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
 
@@ -31,7 +36,7 @@ const props = defineProps<{
   today?: string; // 公司业务日期
 }>();
 const emit = defineEmits<{ close: []; refresh: [] }>();
-const t = (key: string) => $t('personnelDetail.' + key); // 详情文案
+const t = (key: string) => $t(`personnelDetail.${key}`); // 详情文案
 const router = useRouter();
 const source = shallowRef(props.query); // 本次选中公司的定位
 const failure = ref(''); // 详情读取失败
@@ -60,13 +65,32 @@ const footer = computed(() =>
   row.value ? detailActions(row.value, current.value) : [],
 ); // 办理按钮
 const edits = computed(() =>
-  row.value && writable(row.value, current.value)
-    ? (row.value.actions ?? [])
-    : [],
+  row.value ? profileActions(row.value, current.value) : [],
 ); // 资料动作
 const more = computed(() =>
   ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
 ); // 仅展示可用合并入口
+
+// 两家公司共用一组资料，单公司按线稿分开显示。
+const multiple = computed(() => companies.value.length > 1);
+const identity = computed(() => documentStatus(row.value ?? {}, 'identity')); // 证件保留与补齐
+const bank = computed(() => documentStatus(row.value ?? {}, 'bank')); // 工资卡保留与补齐
+const photos = computed(() => photoRequests(row.value ?? {}, source.value)); // 不读取原件
+const hasPay = computed(() =>
+  Boolean(
+    groups.value.pay.length > 0 ||
+      bank.value ||
+      photos.value.length > 0 ||
+      edits.value.includes('card'),
+  ),
+);
+const hasBasic = computed(
+  () =>
+    groups.value.basic.length > 0 ||
+    identity.value ||
+    (multiple.value && hasPay.value) ||
+    edits.value.some((key) => ['identity', 'phone'].includes(key)),
+);
 
 // 只允许在原页、原查询、原快照内重新定位。
 async function read(query = source.value): Promise<DailyRow> {
@@ -109,6 +133,7 @@ function navigate(kind: string) {
     kind === 'move' || kind === 'regularize' || kind === 'exit'
       ? rosterTarget(kind, selected.key)
       : profileTarget(selected, kind);
+  rememberDaily(kind, source.value, selected.key);
   close();
   void router.push(target);
 }
@@ -123,17 +148,18 @@ onBeforeUnmount(() => reader.clear());
 <template>
   <Drawer class="w-[720px] max-w-full" :title="t('title')">
     <template #extra>
-      <a-dropdown v-if="more.length">
+      <a-dropdown v-if="more.length > 0">
         <a-button>{{ t('more') }} ﹀</a-button>
         <template #overlay>
-          <a-menu
-            ><a-menu-item
+          <a-menu>
+            <a-menu-item
               v-for="action in more"
               :key="action"
               @click="navigate(action)"
-              >{{ t(action) }}</a-menu-item
-            ></a-menu
-          >
+            >
+              {{ t(action) }}
+            </a-menu-item>
+          </a-menu>
         </template>
       </a-dropdown>
     </template>
@@ -161,10 +187,10 @@ onBeforeUnmount(() => reader.clear());
           </div>
         </header>
         <!-- 到期提醒不改变后端返回的试用期状态。 -->
-        <a-tag v-if="current && probationDue(row, today)" color="orange">{{
-          t('due')
-        }}</a-tag>
-        <section v-if="groups.basic.length">
+        <a-tag v-if="current && probationDue(row, today)" color="orange">
+          {{ t('due') }}
+        </a-tag>
+        <section v-if="hasBasic">
           <div class="heading">
             <h3>{{ t('basic') }}</h3>
             <a-space>
@@ -172,30 +198,68 @@ onBeforeUnmount(() => reader.clear());
                 v-if="edits.includes('phone')"
                 type="link"
                 @click="navigate('phone')"
-                >{{ t('changePhone') }}</a-button
               >
+                {{ t('changePhone') }}
+              </a-button>
               <a-button
                 v-if="edits.includes('identity')"
                 type="link"
                 @click="navigate('identity')"
-                >{{ t('changeIdentity') }}</a-button
               >
+                {{ t('changeIdentity') }}
+              </a-button>
+              <a-button
+                v-if="multiple && edits.includes('card')"
+                type="link"
+                @click="navigate('card')"
+              >
+                {{ t('changeCard') }}
+              </a-button>
             </a-space>
           </div>
-          <Fields :cells="groups.basic" :row="row" />
+          <Fields :cells="groups.basic" :row="row">
+            <DocumentState
+              v-if="identity"
+              :state="identity"
+              :complete="
+                current &&
+                !!row.actions?.includes('requestIdentity') &&
+                edits.includes('identity')
+              "
+              @open="navigate('identity')"
+            />
+            <DocumentState
+              v-if="multiple && bank"
+              bank
+              :state="bank"
+              :complete="edits.includes('card')"
+              @open="navigate('card')"
+            />
+            <Photos v-if="multiple && photos.length > 0" :photos="photos" />
+          </Fields>
         </section>
         <!-- 只挂载有获权内容的区域。 -->
-        <section v-if="groups.pay.length">
+        <section v-if="!multiple && hasPay">
           <div class="heading">
             <h3>{{ t('pay') }}</h3>
             <a-button
               v-if="edits.includes('card')"
               type="link"
               @click="navigate('card')"
-              >{{ t('changeCard') }}</a-button
             >
+              {{ t('changeCard') }}
+            </a-button>
           </div>
-          <Fields :cells="groups.pay" :row="row" />
+          <Fields :cells="groups.pay" :row="row">
+            <DocumentState
+              v-if="bank"
+              bank
+              :state="bank"
+              :complete="edits.includes('card')"
+              @open="navigate('card')"
+            />
+            <Photos v-if="photos.length > 0" :photos="photos" />
+          </Fields>
         </section>
         <section v-if="companies.length > 1">
           <h3>
@@ -211,13 +275,14 @@ onBeforeUnmount(() => reader.clear());
               :tab="label || $t('personnel.unset')"
             />
           </a-tabs>
-          <Fields v-if="groups.job.length" :cells="groups.job" :row="row" />
+          <Fields v-if="groups.job.length > 0" :cells="groups.job" :row="row" />
         </section>
         <!-- 关闭或换公司自动销毁备注编辑状态。 -->
         <Posts :posts="row.posts" :events="row.events" />
         <NotePanel
           v-if="row.noteVersion !== undefined"
           :row="row"
+          :daily="edits.includes('note') ? row.noteTarget : undefined"
           :read="read"
           @refresh="
             changed = true;
@@ -241,8 +306,9 @@ onBeforeUnmount(() => reader.clear());
             :type="action === 'regularize' ? 'primary' : 'default'"
             :danger="action === 'exit'"
             @click="navigate(action)"
-            >{{ t(action) }}</a-button
           >
+            {{ t(action) }}
+          </a-button>
         </a-space>
       </div>
     </template>
@@ -257,6 +323,7 @@ onBeforeUnmount(() => reader.clear());
   justify-content: space-between;
   margin-bottom: 12px;
 }
+
 h3 {
   font-size: 16px;
   font-weight: 600;

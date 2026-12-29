@@ -22,6 +22,7 @@ func (p *entryVerifyPort) proxyPage(ctx context.Context, tx *ent.Tx, out *api.En
 	if err != nil {
 		return err
 	}
+	// 可编辑项和代录说明分别取权。
 	f := EntryFacts{Form: form, Plan: plan}
 	p.proxyEditable(f, out)
 	if err := p.proxyExplanation(ctx, tx, form, out); err != nil {
@@ -57,6 +58,7 @@ func (p *entryVerifyPort) proxyEditable(f EntryFacts, out *api.EntryVerification
 		}
 		out.Editable = append(out.Editable, k)
 	}
+	// 选交件也要通过对应栏位的编辑权检查。
 	for _, cat := range []string{"ID_FRONT", "ID_BACK", "ID_BOTH", "ID_INFO", "BANK_CARD", "ENTRY_FORM", "OTHER"} {
 		if slices.Contains(out.Editable, per.OriginalField(cat)) {
 			out.Categories = append(out.Categories, cat)

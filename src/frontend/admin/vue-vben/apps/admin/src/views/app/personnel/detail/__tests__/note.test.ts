@@ -7,7 +7,7 @@ import { noteEditor } from '../note';
 it('允许 500 字，超长禁止提交，取消只撤销编辑', () => {
   const original = { note: '可排早班', noteVersion: '0002', salary: '1.00' };
   const editor = noteEditor(original);
-  editor.draft = '甲'.repeat(499) + '🌷';
+  editor.draft = `${'甲'.repeat(499)}🌷`;
   expect(editor.request(false)).toMatchObject({
     expectedVersion: '0002',
     updateMask: 'note',

@@ -1,7 +1,7 @@
+import type { DailyQuery, DailyResult, DailyRow } from './roster-daily';
+
 // 导出选列、预览和领取均只接受服务端本次核准的内容。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
-
-import type { DailyQuery, DailyResult, DailyRow } from './roster-daily';
 
 import { baseColumns, dailyPage } from './roster-daily';
 
@@ -21,33 +21,14 @@ function previewRow(row: DailyRow) {
   return company || staffNo ? [{ company, staffNo }] : [];
 }
 
-// 统计字段覆盖范围，不在本地保留原始人员数据。
-function coverage(rows: DailyRow[], counts: Map<string, number>) {
-  for (const row of rows) {
-    for (const field of Object.keys(row.fields ?? {})) {
-      counts.set(field, (counts.get(field) ?? 0) + 1);
-    }
-  }
-}
-
-// 使用原始页容量和快照，任一页失效都放弃整份预览。
+// 预览只看同一快照首页的五个样例，是否部分获权由服务端按全范围核对。
 export async function exportPreview(query: DailyQuery, read: ReadPage) {
-  if (!query.snapshot || !query.size)
+  if (!query.snapshot || query.size === 0)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
-  const rows: ReturnType<typeof previewRow> = [];
-  const counts = new Map<string, number>();
-  let page = 1,
-    total = 0;
-  do {
-    const result = dailyPage(await read({ ...query, page }), query.snapshot);
-    total = result.total;
-    rows.push(...result.items.flatMap(previewRow));
-    coverage(result.items, counts);
-    page++;
-  } while ((page - 1) * query.size < total);
-  const partial = baseColumns.filter(
-    (key) => counts.has(key) && counts.get(key) !== total,
-  );
+  const reply = await read({ ...query, page: 1 });
+  const { items } = dailyPage(reply, query.snapshot);
+  const rows = items.slice(0, 5).flatMap((row) => previewRow(row));
+  const partial = exportFields(reply.partialExportFields);
   return { rows, partial };
 }
 
@@ -94,7 +75,7 @@ export function exportInput(
   const options = exportFields(allowed);
   if (
     !query.snapshot ||
-    !fields.length ||
+    fields.length === 0 ||
     fields.some((key) => !options.includes(key) || partial.includes(key))
   )
     throw Object.assign(new Error('PER_INVALID'), { code: 400 });
@@ -106,10 +87,10 @@ export async function readExport(
   row: ExportReply,
   allowed: boolean,
   api: {
-    progress: (query: { requestId: string }) => Promise<ExportReply>; // 领取前回查
     download: (
       query: ReturnType<typeof exportTicket>,
     ) => Promise<{ content?: string }>; // 受控原文件
+    progress: (query: { requestId: string }) => Promise<ExportReply>; // 领取前回查
   },
 ) {
   if (!row.requestId || exportState(row, allowed, Date.now()) !== 'ready')

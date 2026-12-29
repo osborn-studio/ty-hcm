@@ -140,11 +140,16 @@ func (s *Platform) AckEntryMaterialView(ctx context.Context, q *api.EntryMateria
 			return nil, err
 		}
 		// 同一查阅键只登记一次展示，跨件和旧键由仓储拒绝。
-		if err = (ViewService{Store: a.Repo()}).Displayed(ctx, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()}); err != nil {
-			return nil, err
-		}
-		return &api.Empty{}, nil
+		return confirmEntryShown(ctx, a, per.ViewTicket{Request: m.request(route), ReadKey: q.GetReadKey()})
 	})
+}
+
+// confirmEntryShown 查看记录必须与本次核验来源一致。
+func confirmEntryShown(ctx context.Context, a directory.EntryOriginalAccess, t per.ViewTicket) (*api.Empty, error) {
+	if err := (ViewService{Store: a.Repo()}).Displayed(ctx, t); err != nil {
+		return nil, err
+	}
+	return &api.Empty{}, nil
 }
 
 // materialTarget 页面只能指定原单、原件和版本，其余定位均由服务端重建。
@@ -255,7 +260,11 @@ func (s *Platform) handlerReview(ctx context.Context, w directory.Workflow, case
 		if err != nil {
 			return err
 		}
+		// 核验与代录的额外信息分别按当前用途投影。
 		out, err = entryReviewView(page)
+		if err == nil && purpose == "VERIFY" {
+			return s.reviewControls(w, work, page, out)
+		}
 		if err == nil && purpose == "PROXY" {
 			port := entryVerifyPort{work: work, store: s.reviewStore(work, purpose)}
 			err = port.proxyPage(ctx, tx, out)

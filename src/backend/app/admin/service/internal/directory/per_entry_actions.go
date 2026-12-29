@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -57,6 +58,7 @@ func (w Workflow) EntryRowDetail(ctx context.Context, id int64, edit bool) (Entr
 		if len(rows) != 1 || rows[0].owners == nil || rows[0].owners.docket.Kind != "ENTRY" {
 			return ErrForbidden
 		}
+		// 按当前登录人的列表权限重新定位，不能只凭单号取值。
 		p := rows[0].pageScope(w)
 		if p == nil || !p.t.matchesDocket(p.doc) {
 			return ErrForbidden
@@ -75,7 +77,14 @@ func (p *pageTicket) rowDetails(edit bool) (EntryReviewPage, error) {
 	if edit {
 		return p.jobDetails(out)
 	}
-	return p.briefDetails(out)
+	page, err := p.briefDetails(out)
+	if err != nil {
+		return page, err
+	}
+	page.Controls = &api.EntryVerificationView{}
+	p.t.approvalLocator(page.Controls)
+	p.initRow()
+	return page, p.loadControls(page.Controls)
 }
 
 // jobDetails 仅返回授权安排和写入定位。

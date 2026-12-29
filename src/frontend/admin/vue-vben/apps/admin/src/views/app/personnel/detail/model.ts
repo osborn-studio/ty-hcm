@@ -6,11 +6,11 @@ import { shallowRef } from 'vue';
 import { dailySession, screenValue } from '../roster-daily';
 import { rosterRoutes } from '../roster-routes';
 
-const person = ['name', 'phone', 'identity.type', 'identity.number']; // 自然人资料
+const person = ['name', 'phone', 'identity.kind', 'identity.number']; // 自然人资料
 const employment = ['relation', 'date', 'probationEnd', 'payGroup', 'status']; // 当前公司工作
 const card = ['bank.name', 'bank.number', 'bank.holder']; // 共用工资卡
 const labels: Record<string, string> = {
-  'identity.type': 'identityType', // 证件类型
+  'identity.kind': 'identityType', // 证件类型
   'identity.number': 'identityNumber', // 证件号码
   'bank.name': 'bankName', // 开户银行
   'bank.number': 'bankNumber', // 银行卡号
@@ -21,12 +21,13 @@ const labels: Record<string, string> = {
 export function salaryText(amount: string) {
   const [integer = '', fraction] = amount.split('.');
   const grouped = integer.replaceAll(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return fraction === undefined ? grouped : grouped + '.' + fraction;
+  return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
 // 明文与名称不同来源，只接收服务端允许的内容。
 function cells(row: DailyRow, keys: string[], unset: string) {
   return keys.flatMap((key) => {
+    if (unavailable(row, key.split('.')[0])) return [];
     const value =
       key === 'salary' && row.salary
         ? salaryText(row.salary)
@@ -124,7 +125,7 @@ export function selectCompany(query: DailyQuery, key: string) {
 // 名单变动时禁止将相邻工作误作当前员工。
 export function selectedDetail(
   query: DailyQuery,
-  data: { snapshot?: string; reset?: boolean; items?: DailyRow[] },
+  data: { items?: DailyRow[]; reset?: boolean; snapshot?: string },
 ) {
   const row = data.items?.[0];
   if (
@@ -168,4 +169,68 @@ export function postValue(row: Post, key: string, unset: string) {
 export function probationDue(row: DailyRow, day?: string) {
   const end = row.fields?.probationEnd;
   return Boolean(isProbation(row) && day && end && day >= end);
+}
+
+// 后端的姓名与证件两种申请共用修改入口。
+export function profileActions(row: DailyRow, today: boolean) {
+  if (!writable(row, today)) return [];
+  const allowed = row.actions ?? [];
+  const map: Record<string, string[]> = {
+    note: ['note'], // 修改本任职备注
+    phone: ['changePhone'], // 手机号
+    identity: ['requestName', 'requestIdentity'], // 姓名或证件
+    card: ['requestCard'], // 工资卡
+    merge: ['MERGE'], // 重复档案
+    undoMerge: ['SPLIT'], // 撤销合并
+  };
+  return Object.keys(map).filter((key) =>
+    map[key]?.some((action) => allowed.includes(action)),
+  );
+}
+
+// 卡证日期按账套业务日原样显示，不在前端推算保留时长。
+export function documentStatus(row: DailyRow, group: 'bank' | 'identity') {
+  const fields = row.fields ?? {};
+  const cleared = fields[`${group}.clearedOn`];
+  if (cleared) return { label: 'cleared', day: cleared };
+  if (fields[`${group}.missing`] === 'true')
+    return { label: group === 'bank' ? 'missingCard' : 'missingId' };
+  const due = fields[`${group}.dueOn`];
+  if (due) return { label: 'clearDate', day: due };
+}
+
+// 已清除或待补时不展示原文和照片。
+function unavailable(row: DailyRow, group?: string) {
+  if (group !== 'identity' && group !== 'bank') return false;
+  const state = documentStatus(row, group);
+  return Boolean(state && state.label !== 'clearDate');
+}
+
+// 证件和工资卡的原件类型。
+const photoKinds = new Set([
+  'BANK_CARD',
+  'ID_BACK',
+  'ID_BOTH',
+  'ID_FRONT',
+  'ID_INFO',
+]);
+
+// 仅允许详情返回的原件，读取和展示回执沿用相同名册条件与资产版本。
+export function photoRequests(row: DailyRow, query: DailyQuery) {
+  const daily = query as NonNullable<DailyRow['noteTarget']>;
+  return (row.photoTargets ?? []).flatMap(
+    ({ category, caseId, assetId, edition }) => {
+      if (
+        !category ||
+        !photoKinds.has(category) ||
+        !caseId ||
+        !assetId ||
+        !edition
+      )
+        return [];
+      if (unavailable(row, category === 'BANK_CARD' ? 'bank' : 'identity'))
+        return [];
+      return [{ category, input: { daily, caseId, assetId, edition } }];
+    },
+  );
 }

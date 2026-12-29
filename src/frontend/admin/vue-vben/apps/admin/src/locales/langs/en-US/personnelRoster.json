@@ -50,7 +50,7 @@
   "count": "People",
   "select": "Columns to export",
   "selectAll": "Select all",
-  "preview": "Preview companies and employee numbers",
+  "preview": "Preview companies and employee numbers (first 5 people)",
   "partial": "Some columns are unavailable for certain stores. Narrow your search or remove those columns.",
   "history": "Export history",
   "time": "Exported at",

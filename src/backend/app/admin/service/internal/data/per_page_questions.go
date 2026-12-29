@@ -3,13 +3,13 @@ package data
 
 import (
 	"context"
-"maps"
-"slices"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	m "go-wind-admin/app/admin/service/internal/data/ent/hcmperrecognition"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/per"
+	"maps"
+	"slices"
 )
 
 // questionRefs 退回项必须同时在当版表单、资料权限和实际核验命令内。
@@ -21,6 +21,7 @@ func (p *PageRead) questionRefs() []int64 {
 			}
 		}
 	}
+	// 只关联本次退回点名且有权查看的项目。
 	var ids []int64
 	for key, v := range p.form.Returns {
 		if !p.Visible[key] {
@@ -48,6 +49,7 @@ func (p *PageRead) notes(r SecretRepo, batch map[int64]unsealBatch) error {
 		if !livePageNote(row, cmd, b.uses) {
 			continue
 		}
+		// 核实用途仍有效后才允许解封。
 		v, err := (selfReasonRead{store: r}).reasonText(row)
 		if err != nil {
 			return err
@@ -99,6 +101,12 @@ func PagePhotoResults(ctx context.Context, tx *ent.Tx, jobs []per.PhotoRequest) 
 
 // pageNoteUses 补交说明按核验命令保留用途核对，单独于带归属的姓名和安排。
 func (r SecretRepo) pageNoteUses(ctx context.Context, tx *ent.Tx, records []*ent.HcmPerSecret) (map[int64]unsealBatch, error) {
+	regular, reasons := pageNoteGroups(records)
+	return r.combineNotes(ctx, tx, regular, reasons)
+}
+
+// pageNoteGroups 照片与原因分开核对保留用途。
+func pageNoteGroups(records []*ent.HcmPerSecret) ([]*ent.HcmPerSecret, map[int64]*ent.HcmPerSecret) {
 	var regular []*ent.HcmPerSecret
 	reasons := map[int64]*ent.HcmPerSecret{}
 	for _, row := range records {
@@ -108,7 +116,11 @@ func (r SecretRepo) pageNoteUses(ctx context.Context, tx *ent.Tx, records []*ent
 			regular = append(regular, row)
 		}
 	}
-	// 无普通资料时不启动原件用途核查。
+	return regular, reasons
+}
+
+// combineNotes 无普通资料时不启动原件用途核查。
+func (r SecretRepo) combineNotes(ctx context.Context, tx *ent.Tx, regular []*ent.HcmPerSecret, reasons map[int64]*ent.HcmPerSecret) (map[int64]unsealBatch, error) {
 	batch := map[int64]unsealBatch{}
 	var err error
 	if len(regular) > 0 {
@@ -117,7 +129,7 @@ func (r SecretRepo) pageNoteUses(ctx context.Context, tx *ent.Tx, records []*ent
 	if err != nil || len(reasons) == 0 {
 		return batch, err
 	}
-	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(records[0].TenantID), u.SecretIDIn(slices.Collect(maps.Keys(reasons))...), u.State("OPEN"), u.ClosedAtIsNil()).Order(ent.Asc(u.FieldID)).All(ctx)
+	uses, err := tx.HcmPerRetention.Query().Where(u.TenantID(int64(r.Session.TenantID)), u.SecretIDIn(slices.Collect(maps.Keys(reasons))...), u.State("OPEN"), u.ClosedAtIsNil()).Order(ent.Asc(u.FieldID)).All(ctx)
 	for _, v := range uses {
 		batch[v.SecretID] = unsealBatch{byID: reasons, uses: []*ent.HcmPerRetention{v}}
 	}
