@@ -24,7 +24,9 @@ export type DeskResponse = {
   items?: Ticket[]; // 当前页
   openingObjects?: string[]; // 核对名单入口
   pending?: string; // 等我办的单据数
+  selected?: Ticket; // 仅本页有权单据可自动展开
   stores?: Record<string, string>; // 当前账套可选门店
+  tab?: Tab; // 链接核权后实际打开的页签
 } & Pick<Partial<WorkDesk>, 'snapshot' | 'total' | 'zone'>;
 export interface Decision {
   action: string; // 本次动作

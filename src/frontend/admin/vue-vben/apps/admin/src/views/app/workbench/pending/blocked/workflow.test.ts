@@ -184,3 +184,36 @@ it('预览断线保留输入，重试后只写一次', async () => {
   });
   expect(api.ChangePersonnelApproval).toHaveBeenCalledTimes(1);
 });
+
+// 受理不等于办成。仍有阻碍或结果未明时不能宣告生效。
+it('继续后只按执行回执区分仍受阻、待核和恢复原步骤', async () => {
+  const { outcome } = await import('./workflow');
+  expect(outcome('RESTORE', { execution: 'BLOCKED' })).toBe('stillBlocked');
+  expect(outcome('RESTORE', { execution: 'CHECKING' })).toBe('checking');
+  expect(outcome('RESTORE', { execution: 'READY' })).toBe('restored');
+  expect(outcome('TERMINATE', { execution: 'BLOCKED' })).toBe('checking');
+  expect(outcome('TERMINATE', { execution: 'TERMINATED' })).toBe('terminated');
+  expect(outcome('EXCEPTION_RETURN', { state: 'RETURNED' })).toBe('terminated');
+});
+
+// 详情撤掉的列不能用先前列表补回。
+it('单据详情只显示本次授权，人员和岗位取新的回读', async () => {
+  api.ReadPersonnelPageCompare.mockResolvedValue({
+    name: '合成乙',
+    staffNo: '0009',
+    position: '新岗位',
+    comparison: { after: {} },
+  });
+  const detail = await loadDetail(api, {
+    ...row,
+    employeeName: '旧姓名',
+    storeName: '旧门店',
+  });
+  expect(detail.fields).toMatchObject({
+    employeeName: '合成乙',
+    staffNo: '0009',
+    position: '新岗位',
+  });
+  expect(detail.fields.store).toBeUndefined();
+  expect(detail.ticket.actions).toEqual([]);
+});

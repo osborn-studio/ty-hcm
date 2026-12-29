@@ -13,7 +13,7 @@ import {
   ref,
   shallowRef,
 } from 'vue';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 
 import { $t } from '@vben/locales';
 
@@ -21,7 +21,11 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
 
 import { blockedText } from '../../workbench/pending/blocked/labels';
-import { duration, tabsFor } from '../../workbench/pending/blocked/list';
+import {
+  duration,
+  linkedDesk,
+  tabsFor,
+} from '../../workbench/pending/blocked/list';
 import {
   personnelGrid,
   PersonnelList,
@@ -47,6 +51,9 @@ const emptyText = computed(() => {
 });
 const { approval } = usePersonnel(clear);
 const router = useRouter();
+const route = useRoute(); // 跳转时仅取页签和原单定位
+let link = route.query; // 只消费一次，避免刷新重复打开
+
 const page = deskPage(); // 当前查询
 const opening = shallowRef<Ticket>(); // 本次工作台告知的名单核对范围
 const total = ref(0); // 授权总数
@@ -134,23 +141,17 @@ function column(field: string) {
   };
 }
 
-// 无授权时收起整个入口，旧版筛选无结果仍可回到普通待办。
+// 只消费当前查询接受的结果，不接受切换前迟到的旧链接。
 function updateTabs(data: DeskResponse) {
+  if (data.tab) active.value = data.tab;
   const choices = tabsFor(props.tab, data);
-  if (
-    choices.length === 0 &&
-    active.value === 'blocked' &&
-    data.canResolveBlocked === undefined
-  )
-    choices.push(
-      { key: 'pending', count: data.pending ?? '0' },
-      { key: 'blocked', count: '0' },
-    );
   tabs.value = choices.map(({ key, count }) => ({
     key,
     label: `${blockedText(key)} ${count}`,
   }));
-  if (choices.length === 0 && active.value === 'blocked') switchTab('pending');
+  if (data.selected && active.value === 'blocked')
+    drawer.value?.open(data.selected);
+  link = {};
 }
 
 // 换页签沿用查询条件，快照和列重新取。
@@ -192,9 +193,16 @@ function accept(data: DeskResponse) {
 async function load({ paging }: PaginationQuery) {
   const { page: current, pageSize = 20 } = personnelPaging(paging);
   const size = { page: current, pageSize };
-  const query = deskQuery(active.value, filters.value, size, page.snapshot);
+  const requested = active.value;
+  const read = (tab: Tab) => {
+    const paging = tab === requested ? size : { ...size, page: 1 };
+    return readDesk(
+      approval,
+      deskQuery(tab, filters.value, paging, page.snapshot),
+    );
+  };
   try {
-    return await page.read(() => readDesk(approval, query), accept);
+    return await page.read(() => linkedDesk(requested, link, read), accept);
   } catch (error_) {
     error.value = personnelMessage(error_);
     total.value = 0;
@@ -207,6 +215,7 @@ async function load({ paging }: PaginationQuery) {
 function clear() {
   page.clear();
   drawer.value?.close();
+  link = {};
   tabs.value = [];
   active.value = props.tab;
   filters.value = {};
@@ -227,8 +236,21 @@ onDeactivated(() => {
   drawer.value?.close();
   void grid.grid.reloadData?.([]);
 });
+// 重入工作台时重新核验链接，不在已办理或我发起的菜单切换。
+function follow(query: typeof route.query) {
+  if (props.tab === 'pending') {
+    active.value = props.tab;
+    link = query;
+    drawer.value?.close();
+    page.clear();
+  }
+  void grid.reload();
+}
+onBeforeRouteUpdate((to) => {
+  if (props.tab === 'pending' && to.name === route.name) follow(to.query);
+});
 onActivated(() => {
-  if (inactive) void grid.reload();
+  if (inactive) follow(route.query);
   inactive = false;
 });
 onBeforeUnmount(() => page.clear());

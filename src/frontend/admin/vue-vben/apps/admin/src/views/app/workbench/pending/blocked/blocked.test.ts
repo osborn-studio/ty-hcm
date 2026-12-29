@@ -73,3 +73,43 @@ it('跨时区按经过时间显示卡了多久', () => {
   expect(duration('2026-12-21T04:55:00Z', now)).toEqual(['minutes', 5]);
   expect(duration(undefined, now)).toBeUndefined();
 });
+
+// 外部列表只提供定位，先从普通待办重验处置资格。
+it('链接带受阻页签和单据号时只打开授权页内的同一张单据', async () => {
+  const { linkedDesk } = await import('./list');
+  const read = async (tab: string) => ({
+    canResolveBlocked: true,
+    items: tab === 'blocked' ? [{ caseId: '0007' }, { caseId: '7' }] : [],
+  });
+  const data = await linkedDesk(
+    'pending',
+    { tab: 'blocked', caseId: '0007' },
+    read,
+  );
+  expect(data.tab).toBe('blocked');
+  expect(data.selected?.caseId).toBe('0007');
+  const missing = await linkedDesk(
+    'pending',
+    { tab: 'blocked', caseId: '9' },
+    read,
+  );
+  expect(missing.selected).toBeUndefined();
+});
+
+// 无处置资格不发受阻请求，不能凭链接或旧计数展示入口。
+it('无权的受阻链接静默回普通待办，不打开详情', async () => {
+  const { linkedDesk } = await import('./list');
+  const calls: string[] = [];
+  const data = await linkedDesk(
+    'pending',
+    { tab: 'blocked', caseId: '8' },
+    async (tab) => {
+      calls.push(tab);
+      return { blocked: '1', items: [{ caseId: '8' }] };
+    },
+  );
+  expect(data.tab).toBe('pending');
+  expect(data.selected).toBeUndefined();
+  expect(tabsFor('pending', data)).toEqual([]);
+  expect(calls).toEqual(['pending']);
+});

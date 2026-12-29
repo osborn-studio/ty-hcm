@@ -22,17 +22,20 @@ export type Detail = Awaited<ReturnType<typeof loadDetail>>;
 export type Page = Awaited<ReturnType<typeof candidates>>;
 
 // 受阻详情仅保留办理所需的非敏感字段。
-function fieldsFor(row: Ticket, data: Record<string, string> = {}) {
+function fieldsFor(
+  row: PersonnelResult<Api['ReadPersonnelPageCompare']>,
+  data: Record<string, string> = {},
+) {
   return {
-    employeeName: data.name || row.employeeName, // 员工姓名
+    employeeName: row.name, // 员工姓名
+    staffNo: row.staffNo, // 工号
     relation: data.relation, // 用工类型
     company: data.company, // 公司
-    store: data.store || row.storeName, // 门店
-    position: data.position || row.positionName, // 岗位
-    effectiveOn: data.date || row.effectiveOn, // 生效日期
+    store: data.store, // 门店
+    position: data.position || row.position, // 岗位
+    effectiveOn: data.date || row.date, // 生效日期
     payGroup: data.payGroup, // 工资组
     seat: data.seat, // 编制占用
-    content: row.kind === 'ENTRY' ? undefined : row.content, // 其他事项说明
   };
 }
 
@@ -42,7 +45,8 @@ export async function loadDetail(
   row: Ticket,
 ) {
   const query = { ...target(row), blocked: true };
-  const { comparison } = await api.ReadPersonnelPageCompare(query);
+  const reply = await api.ReadPersonnelPageCompare(query);
+  const { comparison } = reply;
   if (!comparison) invalid(409);
   const {
     actions = [],
@@ -51,7 +55,7 @@ export async function loadDetail(
   } = comparison;
   return {
     ticket: { ...row, actions, generation }, // 本次处置对象
-    fields: fieldsFor(row, comparison.after), // 已获准字段
+    fields: fieldsFor(reply, comparison.after), // 已获准字段
     records, // 仅当前范围的办理历史
   };
 }
@@ -162,4 +166,16 @@ export function resolution(
     if (result instanceof PreviewFailure) throw result;
     return result;
   };
+}
+
+// 仅凭明确回执认定终止，恢复到原步骤不代表入职或异动已经生效。
+export function outcome(action: Action, receipt: Partial<Receipt>) {
+  if (receipt.execution === 'CHECKING') return 'checking';
+  if (action === 'TERMINATE')
+    return receipt.execution === 'TERMINATED' ? 'terminated' : 'checking';
+  if (action === 'EXCEPTION_RETURN')
+    return receipt.state === 'RETURNED' ? 'terminated' : 'checking';
+  if (action !== 'RESTORE') return 'received';
+  if (receipt.execution === 'BLOCKED') return 'stillBlocked';
+  return receipt.execution === 'READY' ? 'restored' : 'received';
 }
