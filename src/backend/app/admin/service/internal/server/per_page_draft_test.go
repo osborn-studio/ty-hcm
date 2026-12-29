@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
+	"go-wind-admin/app/admin/service/internal/per"
 )
 
 // 页面草稿动作均由固定路由确定。
@@ -50,6 +51,8 @@ func (x *formal0037) checkDraftSave(t *testing.T, got, q object) {
 	q["requestId"] = rand.Text()
 	conflict := x.reader.call(t, pageDraftPath+"save", q, 409)
 	require.Contains(t, conflict["message"], "核对")
+	require.Equal(t, newer["target"], conflict["target"])
+	require.Equal(t, newer["content"], conflict["content"])
 	read := x.reader.call(t, pageDraftPath+"read", object{"target": got["target"]}, 200)
 	require.Equal(t, newer, read)
 	require.Equal(t, content, read["content"])
@@ -91,6 +94,89 @@ func draftVoidBody(got object) object {
 	q := maps.Clone(got["target"].(object))
 	q["requestId"], q["confirm"] = rand.Text(), true
 	return q
+}
+
+// TestPERPage0002DraftConcurrent 有办理权的两个窗口同时保存，只有一次能推进版本。
+func TestPERPage0002DraftConcurrent(t *testing.T) {
+	x := startFormal0037(t)
+	got := x.reader.call(t, pageDraftPath+"create", pageDraftInput(), 200)
+	start := make(chan struct{})
+	results := make(chan int, 2)
+	// 两个窗口基于同一版本，提交不同的实际选择。
+	for _, mode := range []string{"SELF", "PROXY"} {
+		q := pageDraftInput()
+		q["target"] = got["target"]
+		q["content"].(object)["mode"] = mode
+		go func() { <-start; results <- personnelHTTPCode(t, x.reader, pageDraftPath+"save", q) }()
+	}
+	close(start)
+	require.ElementsMatch(t, []int{200, 409}, []int{<-results, <-results})
+	after := x.reader.call(t, pageDraftPath+"read", object{"target": got["target"]}, 200)
+	require.Equal(t, "2", after["target"].(object)["expectedVersion"])
+}
+
+// TestPERPage0002DraftFields 工资金额为经办必读项，非法矩阵拒绝交付，合法矩阵裁剪工资组并禁止覆盖。
+func TestPERPage0002DraftFields(t *testing.T) {
+	x := startFormal0037(t)
+	q := pageDraftInput()
+	q["content"].(object)["terms"].(object)["amount"] = "8943.25"
+	got := x.reader.call(t, pageDraftPath+"create", q, 200)
+	q["content"].(object)["terms"].(object)["payGroup"] = "pay2"
+	q["requestId"] = rand.Text()
+	q["target"] = got["target"]
+	got = x.reader.call(t, pageDraftPath+"save", q, 200)
+	// 工资金额是经办必读项，禁读即为坏版，不得交付任何正文。
+	matrix := per.InitialFieldMatrix()
+	matrix["handle"]["salary"] = "none"
+	(matrixRecord12{4001, "INDEPENDENT", matrix}).save(t, x.approvalEnv)
+	denied := x.reader.call(t, pageDraftPath+"read", object{"target": got["target"]}, 503)
+	require.NotContains(t, denied, "content")
+	require.NotContains(t, denied, "amount")
+	x.checkPageRights(t, got)
+}
+
+// checkPageRights 工资组可隐藏，工资金额可降为只读。
+func (x *formal0037) checkPageRights(t *testing.T, got object) {
+	matrix := per.InitialFieldMatrix()
+	matrix["handle"]["salary"] = "read"
+	matrix["handle"]["payGroup"] = "none"
+	(matrixRecord12{4001, "INDEPENDENT", matrix}).save(t, x.approvalEnv)
+	read := x.reader.call(t, pageDraftPath+"read", object{"target": got["target"]}, 200)
+	require.NotContains(t, read["content"].(object)["terms"], "payGroup")
+	require.Equal(t, "8943.25", read["content"].(object)["terms"].(object)["amount"])
+	// 即使省略旧值也不能绕过写权限。
+	save := pageDraftInput()
+	save["target"] = got["target"]
+	x.reader.call(t, pageDraftPath+"save", save, 403)
+}
+
+// TestPERPage0002DraftDesk 待发起和作废不应阻断其余单据的审批工作台。
+func TestPERPage0002DraftDesk(t *testing.T) {
+	x := startFormal0037(t)
+	got := x.reader.call(t, pageDraftPath+"create", pageDraftInput(), 200)
+	x.reader.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+	x.reader.call(t, "enterprise-personnel/drafts/void", draftVoidBody(got), 200)
+	x.reader.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
+}
+
+// TestPERPage0002DraftNumber 使用草稿登记号不能跳过版本另开一单。
+func TestPERPage0002DraftNumber(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	got := x.reader.call(t, pageDraftPath+"create", pageDraftInput(), 200)
+	issue := issueBody34(x, got["registration"].(string))
+	x.reader.call(t, issuePath, issue, 409)
+	// 当前版本完整保存后发起，不能用旧页发出另一个安排。
+	content := maps.Clone(issue)
+	for _, field := range []string{"registration", "requestId", "confirmed"} {
+		delete(content, field)
+	}
+	saved := x.reader.call(t, pageDraftPath+"save", object{"requestId": rand.Text(), "target": got["target"], "content": content}, 200)
+	issue["draft"] = got["target"]
+	x.reader.call(t, issuePath, issue, 409)
+	issue["draft"] = saved["target"]
+	out := x.reader.call(t, issuePath, issue, 200)
+	require.Equal(t, got["caseId"], out["caseId"])
 }
 
 // TestPERPage0002DraftVoid 跨店拒绝，删除草稿不能再读或正式发起。

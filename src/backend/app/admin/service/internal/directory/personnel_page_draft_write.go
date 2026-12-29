@@ -37,10 +37,15 @@ func (m *pageDraft) writePage(q *api.EntryPageDraftRequest, action string) (*api
 	if action == "SAVE" {
 		return m.replacePage(q, req)
 	}
-	if err = m.loadMatrix(); err != nil {
+	return m.startPage(q, req)
+}
+
+// startPage 新建前验证整份办理内容。
+func (m *pageDraft) startPage(q *api.EntryPageDraftRequest, req flow.Request) (*api.EntryPageDraftReply, error) {
+	if err := m.loadMatrix(); err != nil {
 		return nil, err
 	}
-	if err = m.pageFields(q.Content, true); err != nil {
+	if err := m.pageFields(q.Content, true); err != nil {
 		return nil, err
 	}
 	return m.createPage(q, req)
@@ -66,15 +71,15 @@ func (m *pageDraft) replayPage(q *api.EntryPageDraftRequest, cmd *ent.HcmCommand
 	if err := m.pageFields(q.Content, false); err != nil {
 		return nil, err
 	}
-	version := int64(1)
-	if q.Target != nil {
-		v, err := per.RecordID(q.Target.ExpectedVersion)
-		if err != nil {
-			return nil, err
-		}
-		version = v + 1
+	// 受理版本只由原请求与固定的版本推进规则确定。
+	if q.Target == nil {
+		return m.pageReply(q.Content, 1), nil
 	}
-	return m.pageReply(q.Content, version), nil
+	v, err := per.RecordID(q.Target.ExpectedVersion)
+	if err != nil {
+		return nil, err
+	}
+	return m.pageReply(q.Content, v+1), nil
 }
 
 // createPage 复用建单步骤，只登记待发起稿。
@@ -106,6 +111,7 @@ func (m *pageDraft) replacePage(q *api.EntryPageDraftRequest, req flow.Request) 
 	if err != nil {
 		return nil, err
 	}
+	// 不能用修改内容的方式跨公司或跨门店。
 	if q.Content.Terms.Store != m.store || q.Content.Terms.Company != m.company {
 		return nil, roles.ErrConflict
 	}
@@ -115,6 +121,11 @@ func (m *pageDraft) replacePage(q *api.EntryPageDraftRequest, req flow.Request) 
 	if q.Target.ExpectedVersion != fmt.Sprint(m.row.Version) {
 		return m.latestPage(q.Target, true)
 	}
+	return m.overwritePage(q, ref, req)
+}
+
+// overwritePage 整稿替换核验双方的完整字段。
+func (m *pageDraft) overwritePage(q *api.EntryPageDraftRequest, ref pageRef, req flow.Request) (*api.EntryPageDraftReply, error) {
 	// 旧值也受保护，不能通过省略来删除无权修改的字段。
 	prior, err := m.openPage(ref)
 	if err != nil {
@@ -126,6 +137,7 @@ func (m *pageDraft) replacePage(q *api.EntryPageDraftRequest, req flow.Request) 
 	if err = m.pageFields(q.Content, true); err != nil {
 		return nil, err
 	}
+	// 先推进修订，密封或更新索引失败整笔回滚。
 	if err = m.advancePage("SAVE"); err != nil {
 		return nil, err
 	}
@@ -179,23 +191,31 @@ func (m *pageDraft) bindPage(content *api.EntryPageContent, ref data.SecretRef, 
 		return err
 	}
 	u := m.Tx.HcmPerDocket.UpdateOne(m.doc).Where(d.Version(m.doc.Version), d.Stage("DRAFT")).SetForm(form).
-		SetUpdatedAt(m.Now).SetBasisDigest(cmd.RequestDigest).ClearEffectiveOn()
+		SetUpdatedAt(m.Now).SetBasisDigest(cmd.RequestDigest)
 	if m.row.Version > 1 {
 		u.AddVersion(1)
 	}
-	// 日期仅用于已授权的列表查询。
-	if content.Terms.Start != "" {
-		day, err := time.Parse(time.DateOnly, content.Terms.Start)
-		if err != nil {
-			return roles.ErrInvalid
-		}
-		u.SetEffectiveOn(day)
-	}
-	if err = u.Exec(m.ctx); err != nil {
+	if err = m.indexDate(u, content.Terms.Start); err != nil {
 		return err
 	}
 	_, err = m.log(cmd, caseRef(m.row.CaseID), workLog{Revision: m.row.RevisionNo, Before: m.row.Version - 1, After: m.row.Version, Receipt: "DRAFT"})
 	return err
+}
+
+// indexDate 可缺省日期，填写后按日历保存。
+func (m *pageDraft) indexDate(u *ent.HcmPerDocketUpdateOne, start string) error {
+	// 日期仅用于已授权的列表查询。
+	if start != "" {
+		day, err := time.Parse(time.DateOnly, start)
+		if err != nil {
+			return roles.ErrInvalid
+		}
+		u.SetEffectiveOn(day)
+	} else {
+		// 旧日期被移除时一并清空索引。
+		u.ClearEffectiveOn()
+	}
+	return u.Exec(m.ctx)
 }
 
 // VoidPageDraft 复用原删除请求，当前修订作废即触发原有资料保留期。
@@ -208,6 +228,7 @@ func (s SelfAccess) VoidPageDraft(ctx context.Context, q *api.PersonnelDraftRequ
 	if !validPageTarget(target) {
 		return nil, roles.ErrInvalid
 	}
+	// 只在本次有权的账号事务中读取。
 	return personnelWork(ctx, s, personnelCommand, func(w *workSession) (*api.PersonnelDraftReply, error) {
 		m, err := w.pageSession(s, q.ObjectId)
 		if err != nil {
@@ -229,22 +250,28 @@ func (m *pageDraft) voidPage(t *api.PersonnelDraftRequest) (*api.PersonnelDraftR
 		return nil, err
 	}
 	if old == nil {
-		if _, err = m.active(t); err != nil || t.ExpectedVersion != fmt.Sprint(m.row.Version) {
-			return nil, roles.ErrConflict
-		}
-		if err = m.advancePage("VOID"); err != nil {
-			return nil, err
-		}
-		// 只作废本稿，删除页面引用。
-		if err = m.Tx.HcmPerDocket.UpdateOne(m.doc).Where(d.Stage("DRAFT"), d.Version(m.doc.Version)).SetStage("CANCELLED").
-			SetForm([]byte("{}")).AddVersion(1).SetUpdatedAt(m.Now).Exec(m.ctx); err != nil {
+		if err = m.retirePage(t); err != nil {
 			return nil, err
 		}
 	}
+	// 已确认作废的回执仅保留标识和终态。
 	row := m.row
 	out := &api.PersonnelDraftReply{CaseId: fmt.Sprint(row.CaseID), RevisionId: t.RevisionId, RevisionNo: t.RevisionNo, State: row.ApprovalState, Version: fmt.Sprint(row.Version)}
 	if old == nil {
 		err = m.recordEntry(req, out)
 	}
 	return out, err
+}
+
+// retirePage 仅解除页面引用，保留计期依据。
+func (m *pageDraft) retirePage(t *api.PersonnelDraftRequest) error {
+	if _, err := m.active(t); err != nil || t.ExpectedVersion != fmt.Sprint(m.row.Version) {
+		return roles.ErrConflict
+	}
+	if err := m.advancePage("VOID"); err != nil {
+		return err
+	}
+	// 作废时间由保留流程按修订状态回读。
+	return m.Tx.HcmPerDocket.UpdateOne(m.doc).Where(d.Stage("DRAFT"), d.Version(m.doc.Version)).SetStage("CANCELLED").
+		SetForm([]byte("{}")).AddVersion(1).SetUpdatedAt(m.Now).Exec(m.ctx)
 }

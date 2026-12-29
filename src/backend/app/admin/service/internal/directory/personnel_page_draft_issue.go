@@ -5,9 +5,7 @@ import (
 	"fmt"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
-	"go-wind-admin/app/admin/service/internal/data/ent"
-	r "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
-	"go-wind-admin/app/admin/service/internal/per"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -22,16 +20,7 @@ func (w *workSession) planPageIssue(s SelfAccess, in *api.PersonnelIssueRequest)
 		return nil, err
 	}
 	// 预读不提前获取原单写锁。
-	id, err := per.RecordID(t.RevisionId)
-	if err != nil {
-		return nil, roles.ErrInvalid
-	}
-	m.row, err = w.Tx.HcmRevision.Query().Where(r.ID(id), r.TenantID(int64(w.Actor.TenantID)), r.BookID(w.Actor.BookID), r.FormKey("entry"),
-		r.OwnerMemberID(int64(m.owner.MemberID)), r.OwnerBindingID(m.owner.BindingID), r.SubjectKey(m.store)).Only(w.ctx)
-	if ent.IsNotFound(err) {
-		return nil, roles.ErrForbidden
-	}
-	if err != nil {
+	if err = m.pageOwner(t.RevisionId); err != nil {
 		return nil, err
 	}
 	if err = m.loadPageDoc(); err != nil {
@@ -53,6 +42,12 @@ func (m *pageDraft) continueIssue(in *api.PersonnelIssueRequest) (*EntryIssuePla
 	} else if doc.Stage == "CANCELLED" || row.ApprovalState == "VOID" {
 		return nil, roles.ErrConflict
 	}
+	return m.resumeIssue(in)
+}
+
+// resumeIssue 以同一版本的原单和办理稿接续正式流程。
+func (m *pageDraft) resumeIssue(in *api.PersonnelIssueRequest) (*EntryIssuePlan, error) {
+	row, doc := m.row, m.doc
 	// 当前门店已核，岗位、人员、账号和代录继续走原逻辑。
 	b, err := m.directBuild(in)
 	if err != nil {
@@ -64,4 +59,21 @@ func (m *pageDraft) continueIssue(in *api.PersonnelIssueRequest) (*EntryIssuePla
 	b.Issue.Registration.Case = row.CaseID
 	b.Issue.Revision, b.Issue.Expected, b.Issue.DocketVersion = row.ID, row.Version, doc.Version
 	return m.directPlan(in, b)
+}
+
+// checkPageNumber 已分配给草稿的登记号只能带原定位提交，禁止另建或绕过作废。
+func (e *entrySession) checkPageNumber(in *api.PersonnelIssueRequest) error {
+	if in.Draft != nil || !decimalRegistration(in.Registration) {
+		return nil
+	}
+	tenant := int64(e.Actor.TenantID)
+	used, err := e.Tx.HcmPerDocket.Query().Where(d.TenantID(tenant), d.Kind("ENTRY"),
+		d.SubjectKey(EntrySubject(tenant, in.Registration)), d.StageIn("DRAFT", "CANCELLED")).Exist(e.ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return roles.ErrConflict
+	}
+	return nil
 }

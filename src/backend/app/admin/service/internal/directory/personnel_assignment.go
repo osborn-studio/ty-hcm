@@ -25,6 +25,7 @@ func (w Workflow) CreateAssignment(ctx context.Context, in *api.PersonnelAssignm
 		if err != nil {
 			return err
 		}
+		// 校验接收选择后，保存全量意图用于重放。
 		out, err = t.requestMove(in)
 		return err
 	})

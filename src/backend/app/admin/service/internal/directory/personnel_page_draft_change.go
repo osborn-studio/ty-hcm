@@ -59,6 +59,12 @@ func (p *pageRevision) prepareRevision() (*termChange, error) {
 	if t.body.Store != p.body.Store || t.body.Term.Axis != p.body.Term.Axis {
 		return nil, ErrConflict
 	}
+	return p.reviewRevision(t, in)
+}
+
+// reviewRevision 在写入前再次计算本次完整依据。
+func (p *pageRevision) reviewRevision(t *approvalTicket, in moveInput) (*termChange, error) {
+	var err error
 	// 现有规则再次核验工资、编制选择、交接、账套和日期。
 	var v *termChange
 	if exit := p.q.GetExit(); exit != nil {

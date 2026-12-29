@@ -95,7 +95,8 @@ func (x *workSession) currentApprovals(rows []*ent.HcmRevision, byID map[int64]*
 	var out []*approvalTicket
 	for _, r := range rows {
 		c := byID[r.CaseID]
-		if r.RevisionNo != c.CurrentNo {
+		// 未发起的页面草稿不具备正式安排，不参与审批工作台装配。
+		if r.RevisionNo != c.CurrentNo || pendingPageDraft(r, owners[c.ID]) {
 			continue
 		}
 		// 单据必须与库内关联身份一致。

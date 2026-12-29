@@ -36,6 +36,7 @@ func (m *pageDraft) pageFields(content *api.EntryPageContent, write bool) error 
 			msg.Clear(field)
 			return true
 		})
+		// 已填项任一不可写则整稿拒绝。
 		if denied {
 			return roles.ErrForbidden
 		}
@@ -70,6 +71,12 @@ func validPageContent(v *api.EntryPageContent) bool {
 	if t.Amount != "" && !per.ValidSalaryAmount(t.Amount) || !pageDates(t) {
 		return false
 	}
+	return validPageTexts(v)
+}
+
+// validPageTexts 各项说明、名称和选择键保持正式输入的长度及格式上限。
+func validPageTexts(v *api.EntryPageContent) bool {
+	t := v.Terms
 	for _, text := range []string{v.Name, v.ProxyDetail, t.ExemptReason} {
 		if text != "" && !orgText(text) {
 			return false

@@ -16,6 +16,16 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
+// pendingPageDraft 只跳过尚未发出或已作废的空载荷入职稿。
+func pendingPageDraft(row *ent.HcmRevision, owners *caseOwners) bool {
+	if owners == nil || row.FormKey != "entry" || string(row.Payload) != "{}" {
+		return false
+	}
+	d := owners.docket
+	return d.Kind == "ENTRY" && d.RevisionID == row.ID && d.WriterRef == nil &&
+		(d.Stage == "DRAFT" && row.ApprovalState == "DRAFT" || d.Stage == "CANCELLED" && row.ApprovalState == "VOID")
+}
+
 // pageDraft 仅存在于当前已授权事务。
 type pageDraft struct {
 	*entrySession                   // 门店和经办人
@@ -88,15 +98,20 @@ func (s SelfAccess) EntryPageDraft(ctx context.Context, q *api.EntryPageDraftReq
 		}
 		repo.Session = w.Actor
 		m.materials = repo
-		if action == "CREATE" {
-			m.key = s.entryNumber("PAGE/" + q.RequestId)
-			m.company = q.Content.Terms.Company
-		}
-		if action == "READ" {
-			return m.readPage(q.Target)
-		}
-		return m.writePage(q, action)
+		return m.runPage(s, q, action)
 	})
+}
+
+// runPage 只有新建由服务端生成登记号，保存和回读取原单。
+func (m *pageDraft) runPage(s SelfAccess, q *api.EntryPageDraftRequest, action string) (*api.EntryPageDraftReply, error) {
+	if action == "CREATE" {
+		m.key = s.entryNumber("PAGE/" + q.RequestId)
+		m.company = q.Content.Terms.Company
+	}
+	if action == "READ" {
+		return m.readPage(q.Target)
+	}
+	return m.writePage(q, action)
 }
 
 // pageSession 只接受有权门店以及当前经办人。
@@ -111,6 +126,18 @@ func (w *workSession) pageSession(s SelfAccess, store string) (*pageDraft, error
 
 // loadPage 从授权门店和本企业的当前修订还原原单，来源号不可串换。
 func (m *pageDraft) loadPage(id string) error {
+	if err := m.pageOwner(id); err != nil {
+		return err
+	}
+	// 先锁原单和修订，再读办理稿。
+	if err := checkPersonnelLock(data.LockPERDraft(m.ctx, m.Tx, m.row)); err != nil {
+		return err
+	}
+	return m.loadPageDoc()
+}
+
+// pageOwner 在发单预查、保存和读取中核对同一绑定及来源。
+func (m *pageDraft) pageOwner(id string) error {
 	n, err := per.RecordID(id)
 	if err != nil {
 		return roles.ErrInvalid
@@ -121,14 +148,7 @@ func (m *pageDraft) loadPage(id string) error {
 	if ent.IsNotFound(err) {
 		return roles.ErrForbidden
 	}
-	if err != nil {
-		return err
-	}
-	// 先锁原单和修订，再读办理稿。
-	if err = checkPersonnelLock(data.LockPERDraft(m.ctx, m.Tx, m.row)); err != nil {
-		return err
-	}
-	return m.loadPageDoc()
+	return err
 }
 
 // loadPageDoc 已发起单和非本次经办均不能复用为草稿。
@@ -192,6 +212,7 @@ func (m *pageDraft) latestPage(t *api.PersonnelDraftRequest, conflict bool) (*ap
 	if err = m.pageFields(v, false); err != nil {
 		return nil, err
 	}
+	// 版本冲突只返回已裁剪的当前视图。
 	out := m.pageReply(v, m.row.Version)
 	if conflict {
 		out.Message = "草稿已更新，请重新核对"

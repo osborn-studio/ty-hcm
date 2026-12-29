@@ -22,14 +22,7 @@ import (
 func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) error {
 	// 页面冲突仍按成功正文的权限投影返回最新稿，禁止补全无权字段。
 	if draft, ok := v.(*api.EntryPageDraftReply); ok {
-		raw, err := protojson.Marshal(draft)
-		if err != nil {
-			return err
-		}
-		if draft.Message != "" {
-			w.WriteHeader(stdhttp.StatusConflict)
-		}
-		return http.DefaultResponseEncoder(w, r, json.RawMessage(raw))
+		return encodePageDraft(w, r, draft)
 	}
 	out, ok := v.(*api.PersonnelCapabilitiesReply)
 	// 其余请求与有专用项的应答保持原编码策略。

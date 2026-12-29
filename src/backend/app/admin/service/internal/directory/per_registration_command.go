@@ -282,6 +282,10 @@ func (q EntryRegistrationCommand) acceptDirectPlan(e *entrySession, plan *EntryI
 		scope.Case = id
 		return nil
 	}
+	// 首次受理才检查草稿占用，不能阻断原命令回放。
+	if err = e.checkPageNumber(q.Request); err != nil {
+		return err
+	}
 	return e.issueDirect(q, req, plan, scope)
 }
 

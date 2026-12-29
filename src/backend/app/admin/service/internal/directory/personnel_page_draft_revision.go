@@ -50,6 +50,7 @@ func validRevisionPage(q *api.PageRevisionRequest, action string) bool {
 			return false
 		}
 	}
+	// 不允许删除同时修改任何字段。
 	if action == "VOID" {
 		return q.Content == nil && q.Confirm && validKey(q.RequestId)
 	}
@@ -67,6 +68,7 @@ func (p *pageRevision) currentPage() error {
 		return ErrForbidden
 	}
 	doc := t.owners.docket
+	// 跨域关联的子单仍由原办理入口接管。
 	move := doc.Kind == "MOVE" && t.registeredMove()
 	exit := doc.Kind == "EXIT" && b.IssuedExit != "" && b.Replacement == nil && b.ExitLink == nil && b.ExitItemsFrom == 0
 	if !move && !exit || doc.RootCaseID != t.row.CaseID || doc.RevisionID != t.row.ID {
@@ -87,6 +89,7 @@ func (p *pageRevision) changePage(action string) (*api.PersonnelApprovalReceipt,
 	if err != nil {
 		return nil, err
 	}
+	// 旧请求也必须先核对当前原单的办理权限。
 	p.req = req
 	old, err := p.prior(req)
 	if err != nil {
@@ -95,7 +98,12 @@ func (p *pageRevision) changePage(action string) (*api.PersonnelApprovalReceipt,
 	if old != nil {
 		return p.replayRevision(old.ResultRef, action)
 	}
-	if err = p.advance(action); err != nil {
+	return p.applyPage(action)
+}
+
+// applyPage 未受理的请求只能修改当前草稿。
+func (p *pageRevision) applyPage(action string) (*api.PersonnelApprovalReceipt, error) {
+	if err := p.advance(action); err != nil {
 		return nil, err
 	}
 	// 无提交记录的草稿才能作废，旧修订永不改写。
