@@ -26,7 +26,9 @@ type EntryLoginQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Store         string                 `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`               // 办理门店
 	Login         string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`               // 登录名
-	Registration  string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"` // 已核本人登记号，缺省时既有登录名按占用处理
+	Registration  string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"` // 已核本人登记号，缺省可按公司、姓名核对
+	Company       string                 `protobuf:"bytes,4,opt,name=company,proto3" json:"company,omitempty"`           // 已选公司
+	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`                 // 经办人核实的姓名
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,10 +84,25 @@ func (x *EntryLoginQuery) GetRegistration() string {
 	return ""
 }
 
+func (x *EntryLoginQuery) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *EntryLoginQuery) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // 只给出账号办理提示。
 type EntryLoginResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"` // NONE、EXISTING、DISABLED 或 TAKEN
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                     // NONE、EXISTING、DISABLED 或 TAKEN
+	Registration  *string                `protobuf:"bytes,2,opt,name=registration,proto3,oneof" json:"registration,omitempty"` // 仅新核对唯一命中时返回登记号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -123,6 +140,13 @@ func (*EntryLoginResult) Descriptor() ([]byte, []int) {
 func (x *EntryLoginResult) GetState() string {
 	if x != nil {
 		return x.State
+	}
+	return ""
+}
+
+func (x *EntryLoginResult) GetRegistration() string {
+	if x != nil && x.Registration != nil {
+		return *x.Registration
 	}
 	return ""
 }
@@ -827,13 +851,17 @@ var File_hcm_service_v1_personnel_preparation_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"\n" +
-	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"a\n" +
+	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"\x8f\x01\n" +
 	"\x0fEntryLoginQuery\x12\x14\n" +
 	"\x05store\x18\x01 \x01(\tR\x05store\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\"\n" +
-	"\fregistration\x18\x03 \x01(\tR\fregistration\"(\n" +
+	"\fregistration\x18\x03 \x01(\tR\fregistration\x12\x18\n" +
+	"\acompany\x18\x04 \x01(\tR\acompany\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"b\n" +
 	"\x10EntryLoginResult\x12\x14\n" +
-	"\x05state\x18\x01 \x01(\tR\x05state\"\xc4\x01\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12'\n" +
+	"\fregistration\x18\x02 \x01(\tH\x00R\fregistration\x88\x01\x01B\x0f\n" +
+	"\r_registration\"\xc4\x01\n" +
 	"\x0eEntryPostQuery\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12\x14\n" +
 	"\x05store\x18\x02 \x01(\tR\x05store\x12\x10\n" +
@@ -972,6 +1000,7 @@ func file_hcm_service_v1_personnel_preparation_proto_init() {
 	}
 	file_hcm_service_v1_personnel_issue_proto_init()
 	file_hcm_service_v1_personnel_verify_proto_init()
+	file_hcm_service_v1_personnel_preparation_proto_msgTypes[1].OneofWrappers = []any{}
 	file_hcm_service_v1_personnel_preparation_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

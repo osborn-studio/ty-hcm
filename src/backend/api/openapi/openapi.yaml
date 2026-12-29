@@ -6877,11 +6877,17 @@ components:
                     type: string
                 registration:
                     type: string
+                company:
+                    type: string
+                name:
+                    type: string
             description: 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
         EntryLoginResult:
             type: object
             properties:
                 state:
+                    type: string
+                registration:
                     type: string
             description: 只给出账号办理提示。
         EntryManagerOption:
