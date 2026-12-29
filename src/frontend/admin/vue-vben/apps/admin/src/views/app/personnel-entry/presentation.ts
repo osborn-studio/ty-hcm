@@ -46,8 +46,9 @@ export function waitingCell(value: string) {
     waitArrival: 'purple',
     waitHandler: 'red',
   };
+  const fallback = value === '没有' ? '—' : value;
   return {
-    text: key ? label(key) : value === '没有' ? '—' : value,
+    text: key ? label(key) : fallback,
     color: tones[key ?? ''],
   };
 }

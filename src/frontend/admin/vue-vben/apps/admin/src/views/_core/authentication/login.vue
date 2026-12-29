@@ -8,6 +8,9 @@ import { $t } from '@vben/locales';
 
 import { useAuthStore } from '#/stores';
 
+// 首次激活沿用原登录页，不携带账号参数。
+import MyEntryActivation from './my-entry-activation.vue';
+
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
@@ -47,4 +50,5 @@ const formSchema = computed((): VbenFormSchema[] => {
     :show-third-party-login="false"
     @submit="authStore.authLogin"
   />
+  <MyEntryActivation />
 </template>

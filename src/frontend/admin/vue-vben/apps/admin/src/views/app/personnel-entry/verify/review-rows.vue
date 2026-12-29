@@ -1,0 +1,196 @@
+<script setup lang="ts">
+// 原件、识别、填写三方对照，补交后仅允许核验当前待办项。
+import type { Decision, Drafts, Evidence, Item, View } from './decision';
+
+import { computed } from 'vue';
+
+import { Radio as ARadio, RadioGroup as ARadioGroup } from 'ant-design-vue';
+
+import { classify, eligible, needsNote } from './decision';
+import {
+  advice,
+  comparison,
+  entered,
+  field,
+  label,
+  placeholder,
+} from './display';
+
+const props = defineProps<{
+  busy?: boolean; // 受理期间锁住输入
+  draft: Drafts; // 由抽屉持有，保存失败仍在
+  seen: Evidence; // 原件展示回执
+  view: Partial<View>; // 本次核验投影
+}>();
+const rows = computed(() => classify(props.view.items));
+// 行内复用本次核验草稿，保留原始编号文字。
+function project(item: Item) {
+  const key = item.item ?? '';
+  return {
+    key,
+    item,
+    data: props.draft[key] ?? {},
+    value: entered(key, props.view),
+    ...comparison(item, props.view),
+  };
+}
+const pending = computed(() => rows.value.pending.map((row) => project(row)));
+const passed = computed(() => rows.value.passed.map((row) => project(row)));
+
+// 改为退回时不把内部说明带给员工。
+function choose(data: Decision, value: Decision['choice']) {
+  if (data.choice !== value) data.note = '';
+  data.choice = value;
+}
+
+// 已确认他人卡只可退回。
+function owner(data: Decision, value: Decision['owner']) {
+  data.owner = value;
+  if (value === 'other') choose(data, 'return');
+}
+</script>
+<template>
+  <section
+    v-if="pending.length > 0"
+    class="bg-card overflow-x-auto rounded-md p-5"
+  >
+    <h3 class="mb-4 font-semibold">
+      {{ label('verify') }}
+      <small class="text-muted-foreground ml-3 font-normal">{{
+        label('intro')
+      }}</small>
+    </h3>
+    <table class="w-full min-w-[960px] text-left text-sm">
+      <thead class="bg-muted/50">
+        <tr>
+          <th
+            v-for="header in [
+              'item',
+              view.mode === 'PROXY' ? 'proxyEntered' : 'entered',
+              'recognized',
+              'compare',
+              'decision',
+              'note',
+            ]"
+            :key="header"
+            class="p-2"
+          >
+            {{ label(header) }}
+          </th>
+        </tr>
+      </thead>
+      <tbody class="divide-border divide-y">
+        <tr v-for="row in pending" :key="row.key" class="[&>td]:p-2">
+          <th scope="row" class="whitespace-nowrap p-2 font-medium">
+            {{ field(row.key) }}
+          </th>
+          <td class="max-w-56 break-all">{{ row.value }}</td>
+          <td
+            class="max-w-56 break-all"
+            :class="{ 'text-destructive': row.color === 'red' }"
+          >
+            {{ row.reading }}
+          </td>
+          <td>
+            <a-tag :color="row.color">{{ row.text }}</a-tag>
+          </td>
+          <!-- 持卡人以人工判断为准，过期核对以入职日为准。 -->
+          <td class="min-w-44">
+            <ARadioGroup
+              v-if="row.key === 'bank.holder'"
+              :disabled="busy"
+              :value="row.data.owner"
+              @update:value="owner(row.data, $event)"
+            >
+              <ARadio value="self">
+                {{
+                  label(
+                    row.item.recognitionHint === 'DIFFERENCE'
+                      ? 'ownerMisread'
+                      : 'ownerSelf',
+                  )
+                }}
+              </ARadio>
+              <ARadio value="other">{{ label('ownerOther') }}</ARadio>
+            </ARadioGroup>
+            <div v-if="row.key === 'identity.expiry'">
+              {{ label('onDate') }} {{ view.arrangement?.date }}
+              <ARadioGroup v-model:value="row.data.expired" :disabled="busy">
+                <ARadio :value="false">{{ label('valid') }}</ARadio>
+                <ARadio :value="true">{{ label('expired') }}</ARadio>
+              </ARadioGroup>
+            </div>
+            <ARadioGroup
+              :value="row.data.choice"
+              :disabled="busy"
+              @update:value="choose(row.data, $event)"
+            >
+              <ARadio
+                value="pass"
+                :disabled="busy || !eligible(row.item, row.data, seen)"
+              >
+                {{ label('pass') }}
+              </ARadio>
+              <ARadio
+                value="return"
+                :disabled="busy || !eligible(row.item, {}, seen)"
+              >
+                {{ label('return') }}
+              </ARadio>
+            </ARadioGroup>
+            <div
+              v-if="!eligible(row.item, {}, seen)"
+              class="text-xs text-orange-600"
+            >
+              {{ label('photoRequired') }}
+            </div>
+          </td>
+          <td class="min-w-52">
+            <div
+              v-if="advice(row.item, row.data)"
+              class="text-muted-foreground mb-1 text-xs"
+            >
+              {{ advice(row.item, row.data) }}
+            </div>
+            <a-input
+              v-if="row.data.choice && needsNote(row.item, row.data, seen)"
+              v-model:value="row.data.note"
+              :disabled="busy"
+              :maxlength="500"
+              :placeholder="placeholder(row.item, row.data)"
+              :aria-label="placeholder(row.item, row.data)"
+            />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  <!-- 保留已核结论和时间，禁止同一代再次选择。 -->
+  <section
+    v-if="passed.length > 0"
+    class="bg-card overflow-x-auto rounded-md p-5"
+  >
+    <h3 class="mb-4 font-semibold">{{ label('passed') }}</h3>
+    <table class="w-full text-left">
+      <thead class="bg-muted/50">
+        <tr>
+          <th
+            v-for="header in ['item', 'content', 'compare', 'reviewedAt']"
+            :key="header"
+            class="p-2"
+          >
+            {{ label(header) }}
+          </th>
+        </tr>
+      </thead>
+      <tbody class="divide-border divide-y">
+        <tr v-for="row in passed" :key="row.key" class="[&>td]:p-2">
+          <th scope="row" class="p-2 font-medium">{{ field(row.key) }}</th>
+          <td>{{ row.value }} {{ row.item.explanation }}</td>
+          <td>{{ row.text }}</td>
+          <td>{{ row.item.decidedAt }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</template>

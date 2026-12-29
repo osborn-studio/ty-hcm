@@ -109,6 +109,19 @@ class Editor {
       this.busy = false;
     }
   }
+  // 修改安排只按当前完整目标提交，不允许跨公司。
+  async commitTerms(terms: ReturnType<typeof issueContent>['terms']) {
+    const target = this.baseline.detail?.target;
+    if (!target || terms?.company !== this.baseline.values.company)
+      throw Object.assign(new Error('PER_CONFLICT'), {
+        code: 409,
+        reason: 'PER_ENTRY_COMPANY_CHANGE',
+      });
+    await this.arrange({ target, terms });
+    notification.success({ message: label('changed') });
+    this.done();
+  }
+
   // 授权变化时不向对照表暴露原先可见、现已不可读的字段。
   compare() {
     const latest = this.conflict?.values;
@@ -124,19 +137,6 @@ class Editor {
         },
       ];
     });
-  }
-
-  // 修改安排只按当前完整目标提交，不允许跨公司。
-  async commitTerms(terms: ReturnType<typeof issueContent>['terms']) {
-    const target = this.baseline.detail?.target;
-    if (!target || terms?.company !== this.baseline.values.company)
-      throw Object.assign(new Error('PER_CONFLICT'), {
-        code: 409,
-        reason: 'PER_ENTRY_COMPANY_CHANGE',
-      });
-    await this.arrange({ target, terms });
-    notification.success({ message: label('changed') });
-    this.done();
   }
 
   // 已有草稿发单沿用原登记。

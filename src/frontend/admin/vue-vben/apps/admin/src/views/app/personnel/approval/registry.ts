@@ -1,0 +1,113 @@
+import type { Entry, Tab, Ticket } from './desk';
+
+// 单据登记表。按服务端类型加载面板，不从角色、门店或人员关系推断操作。
+import type { Component } from 'vue';
+import { defineAsyncComponent } from 'vue';
+
+interface Registration {
+  key: string; // 单据类型
+  title: string; // 旧版接口按事项名称精确过滤
+  panel: Component; // 详情和办理面板
+  route?: string; // 经办列表
+  review?: boolean; // 独立核对命令
+  kinds?: string[]; // 共用面板的细分类
+  action?: string; // 独立核对入口
+}
+
+// 受阻单据由 0015 在此另行登记，三个列表不挂载处置命令。
+export const panels: Registration[] = [
+  {
+    key: 'ENTRY',
+    title: '员工入职',
+    route: 'PersonnelEntry',
+    panel: defineAsyncComponent(() => import('./entry-panel.vue')),
+  },
+];
+
+// 新契约优先使用稳定类型，旧单据沿用工作台事项。
+export function registration(row: Ticket) {
+  return (
+    panels.find((item) => item.action && row.actions?.includes(item.action)) ??
+    panels.find((item) =>
+      row.kind
+        ? item.key === row.kind || item.kinds?.includes(row.kind)
+        : item.title === row.title,
+    )
+  );
+}
+
+// 历史与经办视图只使用工作台返回的本人可见列。
+export function panelFor(tab: Tab, row: Ticket) {
+  return tab === 'pending' ? registration(row) : undefined;
+}
+
+// 按线稿保留各入口的列顺序。
+const fields = {
+  pending: [
+    'storeName',
+    'positionName',
+    'content',
+    'effectiveOn',
+    'submitter',
+    'submittedAt',
+    'requiredAction',
+  ],
+  mine: ['content', 'submittedAt', 'progress', 'waiting'],
+  handled: ['content', 'decision', 'handledAt', 'opinion'],
+} as const;
+
+// 整页未获准的列不进入列设置。
+export function columnsFor(tab: Tab, rows: Ticket[]) {
+  const keys: (keyof Ticket)[] = [
+    'title',
+    'employeeName',
+    'staffNo',
+    ...fields[tab],
+  ];
+  return [
+    ...keys.filter((key) => rows.some((row) => Boolean(row[key]))),
+    'actions',
+  ];
+}
+
+// 金额按原文显示单位，缺项不推断币种和周期。
+export function amount(value?: string, currency?: string, unit?: string) {
+  return value
+    ? [value, [currency, unit].filter(Boolean).join('/')]
+        .filter(Boolean)
+        .join(' ')
+    : undefined;
+}
+
+// 名称缺失时不回退到业务编码。
+export function workFields(data: Entry) {
+  const { names = {}, arrangement = {} } = data;
+  return {
+    company: names.company,
+    department: names.department,
+    store: names.store,
+    position: names.position,
+    date: arrangement.date,
+    probationEnd: arrangement.probationEnd,
+    relation: names.relation,
+    supervisor: names.supervisor,
+    worksite: names.worksite,
+    payGroup: names.payGroup,
+    salary: amount(arrangement.salary, arrangement.currency, arrangement.unit),
+  };
+}
+
+// 回查本人处理结果，不能以待办消失作为成功。
+export function receiptFound(row: Ticket, action: string, items: Ticket[]) {
+  return items.some((item) => {
+    if (item.caseId !== row.caseId || item.revision !== row.revision)
+      return false;
+    if (action === 'WITHDRAW') return item.mine && item.state === 'WITHDRAWN';
+    return (
+      item.handled &&
+      item.decision === (action === 'RETURN' ? '退回' : '同意') &&
+      item.step === row.step &&
+      item.generation === row.generation
+    );
+  });
+}

@@ -1,7 +1,10 @@
-// 仅当前文档内存持有返回条件，刷新、失权和跨窗不恢复个人内容。
 import type { RosterTarget } from '../../../api/composables/personnel';
+// 仅当前文档内存持有返回条件，刷新、失权和跨窗不恢复个人内容。
+import type { DailyQuery } from './roster-daily';
 
 import { effectScope, onScopeDispose, shallowRef, watch } from 'vue';
+
+import { onPersonnelClear } from '#/api';
 
 import { rosterPath } from './roster-access';
 
@@ -26,6 +29,7 @@ const visit = shallowRef<Visit>();
 
 // 切账或撤权主动销毁。
 export function forgetRoster() {
+  forgetDaily();
   visit.value?.scope.stop();
   visit.value = undefined;
 }
@@ -104,4 +108,42 @@ export function takeReturn() {
   const state = current()?.position;
   forgetRoster();
   return state;
+}
+
+// 日名册与办理页只交接定位依据，离开源组件后仍响应统一清场。
+let daily:
+  | {
+      kind: string; // 目标业务
+      query: DailyQuery; // 包含日期、行键和原快照的独立副本
+      scope: ReturnType<typeof effectScope>; // 独立于来源抽屉
+    }
+  | undefined;
+
+// 消费、超时和统一清场都撤下监听及临时查询。
+function forgetDaily() {
+  daily?.scope.stop();
+  daily = undefined;
+}
+
+// 不保存整行资料，跳转被取消也会在一分钟后自动释放。
+export function rememberDaily(kind: string, query: DailyQuery, key?: string) {
+  forgetDaily();
+  if (!kind || !key || !query.day || !query.snapshot) return;
+  const scope = effectScope(true);
+  scope.run(() => {
+    onPersonnelClear(forgetDaily);
+    const timer = setTimeout(forgetDaily, 60_000);
+    onScopeDispose(() => clearTimeout(timer));
+  });
+  // 查询中的数组和筛选对象也需脱离名册绑定。
+  const fields = query.fields?.slice();
+  const filters = query.filters && { ...query.filters };
+  daily = { kind, scope, query: { ...query, fields, filters, key } };
+}
+
+// 只消费一次，错人或错业务也立即失效。
+export function takeDaily(kind: string, key: string) {
+  const pending = daily;
+  forgetDaily();
+  if (pending?.kind === kind && pending.query.key === key) return pending.query;
 }

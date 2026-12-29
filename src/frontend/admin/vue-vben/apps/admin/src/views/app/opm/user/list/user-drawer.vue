@@ -13,6 +13,7 @@ import { Alert, Button, Form, Input, Select, TreeSelect } from 'ant-design-vue';
 import { orgTree } from '#/views/app/opm/org_unit/options';
 
 import { messages } from './messages';
+import MyEntryIssue from './my-entry-issue.vue';
 import {
   assignedOutsideOrg,
   bookPositions,
@@ -156,6 +157,8 @@ function checkPositions() {
 
 <!-- 基本资料与关联关系分区编辑。 -->
 <template>
+  <!-- 既有账号在当前获权的用户编辑区办理激活。 -->
+  <MyEntryIssue v-if="books && model.id" :key="model.id" :user-id="model.id" />
   <h3 class="mb-3 text-sm font-medium">{{ t('profile') }}</h3>
   <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
     <!-- 登录名仅可在开户时设置。 -->

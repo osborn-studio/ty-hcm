@@ -36,6 +36,7 @@ import Photos from './detail/photos.vue';
 import Posts from './detail/posts.vue';
 import { mergeActions } from './merge/display';
 import { localEntry } from './profile/entry';
+import { rememberDaily } from './roster-context';
 import { rosterTarget } from './roster-routes';
 import { PersonnelState, PersonnelTag } from './shared';
 
@@ -156,6 +157,7 @@ function navigate(kind: string) {
     kind === 'move' || kind === 'regularize' || kind === 'exit'
       ? rosterTarget(kind, selected.key)
       : profileTarget(selected, kind);
+  rememberDaily(kind, source.value, selected.key);
   close();
   void router.push(target);
 }
