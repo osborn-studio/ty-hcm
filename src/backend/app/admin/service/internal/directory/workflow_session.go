@@ -26,11 +26,12 @@ type Workflow struct {
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
-	requireApprovalPolicy bool              // 旧入口停用后，登记单首次送审必须有双人核准原件。
-	approvalViews         ApprovalViews     // 沿用同笔企业锁与事务。
-	command               *perstore.Command // 仅已接入人事受理保护的命令使用。
-	subject               identity.Actor    // 已登录的目录身份
-	leaderCodes           []string          // 只供已核验的负责人调整使用
+	deskOwners            map[int64]*caseOwners // 换卡核对复用工作台批量经办记录
+	requireApprovalPolicy bool                  // 旧入口停用后，登记单首次送审必须有双人核准原件。
+	approvalViews         ApprovalViews         // 沿用同笔企业锁与事务。
+	command               *perstore.Command     // 仅已接入人事受理保护的命令使用。
+	subject               identity.Actor        // 已登录的目录身份
+	leaderCodes           []string              // 只供已核验的负责人调整使用
 	roles.Editor
 	delegates          []flow.Delegation            // 真实已批委托
 	delegationIDs      map[string]int64             // 委托原件索引

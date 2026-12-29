@@ -117,7 +117,11 @@ func (c *comparison) entryComparison() error {
 	if seat.Arrival == "" {
 		return nil
 	}
-	// 免占不构造虚假预占。
+	return c.entryPost(seat)
+}
+
+// entryPost 免占不构造虚假预占。
+func (c *comparison) entryPost(seat perstore.SeatProof) error {
 	c.day = seat.Arrival
 	n, err := c.rosterNeed(seat)
 	if err != nil {

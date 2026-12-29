@@ -1309,8 +1309,10 @@ type CardPhotoReply struct {
 	PhotoId      string                 `protobuf:"bytes,3,opt,name=photo_id,json=photoId,proto3" json:"photo_id,omitempty"`
 	PhotoEdition int64                  `protobuf:"varint,4,opt,name=photo_edition,json=photoEdition,proto3" json:"photo_edition,omitempty"`
 	// 仅本代有权核卡的人员随原照核对，不用于列表或提示。
-	Bank          string `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
-	Number        string `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
+	Bank          string  `protobuf:"bytes,5,opt,name=bank,proto3" json:"bank,omitempty"`
+	Number        string  `protobuf:"bytes,6,opt,name=number,proto3" json:"number,omitempty"`
+	OldBank       *string `protobuf:"bytes,7,opt,name=old_bank,json=oldBank,proto3,oneof" json:"old_bank,omitempty"`       // 仍可使用的原卡银行
+	OldNumber     *string `protobuf:"bytes,8,opt,name=old_number,json=oldNumber,proto3,oneof" json:"old_number,omitempty"` // 原照核对时交付原卡号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1383,6 +1385,20 @@ func (x *CardPhotoReply) GetBank() string {
 func (x *CardPhotoReply) GetNumber() string {
 	if x != nil {
 		return x.Number
+	}
+	return ""
+}
+
+func (x *CardPhotoReply) GetOldBank() string {
+	if x != nil && x.OldBank != nil {
+		return *x.OldBank
+	}
+	return ""
+}
+
+func (x *CardPhotoReply) GetOldNumber() string {
+	if x != nil && x.OldNumber != nil {
+		return *x.OldNumber
 	}
 	return ""
 }
@@ -2361,14 +2377,19 @@ const file_hcm_service_v1_personnel_profile_proto_rawDesc = "" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x03 \x01(\x05R\n" +
-	"generation\"\xb1\x01\n" +
+	"generation\"\x91\x02\n" +
 	"\x0eCardPhotoReply\x12\x18\n" +
 	"\acontent\x18\x01 \x01(\fR\acontent\x12\x19\n" +
 	"\bview_key\x18\x02 \x01(\tR\aviewKey\x12\x19\n" +
 	"\bphoto_id\x18\x03 \x01(\tR\aphotoId\x12#\n" +
 	"\rphoto_edition\x18\x04 \x01(\x03R\fphotoEdition\x12\x12\n" +
 	"\x04bank\x18\x05 \x01(\tR\x04bank\x12\x16\n" +
-	"\x06number\x18\x06 \x01(\tR\x06number\"\x89\x01\n" +
+	"\x06number\x18\x06 \x01(\tR\x06number\x12\x1e\n" +
+	"\bold_bank\x18\a \x01(\tH\x00R\aoldBank\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"old_number\x18\b \x01(\tH\x01R\toldNumber\x88\x01\x01B\v\n" +
+	"\t_old_bankB\r\n" +
+	"\v_old_number\"\x89\x01\n" +
 	"\x12CardDisplayRequest\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x1b\n" +
 	"\treview_id\x18\x02 \x01(\tR\breviewId\x12\x1e\n" +
@@ -2562,6 +2583,7 @@ func file_hcm_service_v1_personnel_profile_proto_init() {
 		return
 	}
 	file_hcm_service_v1_name_review_proto_init()
+	file_hcm_service_v1_personnel_profile_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

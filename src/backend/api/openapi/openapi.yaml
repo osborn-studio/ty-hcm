@@ -6216,6 +6216,10 @@ components:
                     description: 仅本代有权核卡的人员随原照核对，不用于列表或提示。
                 number:
                     type: string
+                oldBank:
+                    type: string
+                oldNumber:
+                    type: string
             description: 原照正文与一次性查看键，展示回执必须使用同一代次。
         CardPhotoRequest:
             type: object
@@ -9650,6 +9654,10 @@ components:
                     format: int32
                 proof:
                     $ref: '#/components/schemas/EntryOriginalRef'
+                changedFields:
+                    type: array
+                    items:
+                        type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object

@@ -50,6 +50,7 @@ func (d CardDisplay) Download(ctx context.Context, q per.ViewRequest, send ViewW
 	key, err := v.Download(ctx, q, send)
 	if err == nil {
 		out.Bank, out.Number = transfer.Bank, transfer.Number
+		out.OldBank, out.OldNumber = transfer.OldBank, transfer.OldNumber
 	}
 	return key, err
 }

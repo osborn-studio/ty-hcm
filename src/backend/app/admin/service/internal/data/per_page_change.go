@@ -12,13 +12,14 @@ import (
 
 // ProfileComparison 由原修订和当前候选组构建，不接受外部提交的用途。
 type ProfileComparison struct {
-	Doc     *ent.HcmPerDocket // 当前在办更正
-	Field   string            // NAME 或 ID
-	Value   int64             // 新值
-	Reason  int64             // 独立原因
-	User    int64             // 实际查看人
-	Binding int64             // 当前绑定
-	Digest  string            // 查看范围摘要
+	ReadReason bool              // 意见可读
+	Doc        *ent.HcmPerDocket // 当前在办更正
+	Field      string            // NAME 或 ID
+	Value      int64             // 新值
+	Reason     int64             // 独立原因
+	User       int64             // 实际查看人
+	Binding    int64             // 当前绑定
+	Digest     string            // 查看范围摘要
 }
 
 // CompareProposal 新值与原因必须同一次受理且同一人员。
@@ -39,11 +40,19 @@ func (r SecretRepo) CompareProposal(ctx context.Context, tx *ent.Tx, q ProfileCo
 	if value.Item != q.Field || reason.Item != "REASON" || value.CommandID == nil || !viewID(reason.CommandID, *value.CommandID) {
 		return "", "", roles.ErrConflict
 	}
-	next, err := r.readProposal(ctx, tx, q, value)
+	return r.proposalText(ctx, tx, q, [2]*ent.HcmPerSecret{value, reason})
+}
+
+// proposalText 未获审批意见权时不解封原因。
+func (r SecretRepo) proposalText(ctx context.Context, tx *ent.Tx, q ProfileComparison, rows [2]*ent.HcmPerSecret) (string, string, error) {
+	next, err := r.readProposal(ctx, tx, q, rows[0])
+	if !q.ReadReason {
+		return next, "", err
+	}
 	if err != nil {
 		return "", "", err
 	}
-	note, err := r.readProposal(ctx, tx, q, reason)
+	note, err := r.readProposal(ctx, tx, q, rows[1])
 	if err != nil {
 		return "", "", err
 	}
