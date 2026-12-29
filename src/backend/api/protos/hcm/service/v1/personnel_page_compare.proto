@@ -4,6 +4,7 @@ package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 import "hcm/service/v1/personnel_records.proto";
+import "hcm/service/v1/personnel.proto";
 import "hcm/service/v1/personnel_page_draft.proto";
 import "hcm/service/v1/personnel_daily.proto";
 import "hcm/service/v1/personnel_verify.proto";
@@ -18,7 +19,10 @@ message PersonnelCompareQuery {
   string case_id = 1; // 单据号
   string revision_no = 2; // 修订序号
   string expected_version = 3; // 修订版本
-  string revision_id = 4; // 仅经办草稿指定修订号，审批使用原三项
+  string revision_id = 4; // 经办和生效核查指定修订号，审批待办使用原三项
+  string request_id = 5; // 只查原受理结果
+  string result_action = 6; // CREATE、SAVE、VOID
+  string employment_no = 7; // CREATE 的原工作号
 }
 
 // 接收时只有前四项，终审另外按资料权限返回详情。
@@ -31,6 +35,7 @@ message PersonnelCompareReply {
   optional PageRevisionRequest draft = 6; // 原经办可编辑的草稿
   optional string day = 7; // 账套当日
   optional DailyRosterLine employee = 8; // 仅本单当前可见的原工作
+  optional PersonnelApprovalReceipt result = 9; // 原请求已受理，不能据此推断执行完成
 }
 
 // 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
@@ -57,6 +62,9 @@ message PersonnelComparison {
   optional EntryOriginalRef proof = 20; // 资料更正归单证明，取件与展示须另验
   repeated string changed_fields = 21; // 上次送审后获权字段的差异
   optional string move_type = 22; // 异动显示名，含晋升换岗
+  repeated string conflicts = 23; // 当前可见的冲突单据号
+  optional string cancel_reason = 24; // 待第二人复核的取消原因
+  repeated string lock_periods = 25; // 核准锁期，含末日
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。

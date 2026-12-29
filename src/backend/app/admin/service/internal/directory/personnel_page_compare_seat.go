@@ -49,6 +49,7 @@ func (l *compareLedger) collect(posts []*comparePost) []string {
 		if !p.fields.Allows(l.duty, "balance", false) {
 			continue
 		}
+		// 不改占额的段仅投影结论，不额外查询名额。
 		p.row.Change = &p.change
 		if p.change == "NONE" {
 			continue

@@ -9748,6 +9748,12 @@ components:
                     type: string
                 revisionId:
                     type: string
+                requestId:
+                    type: string
+                resultAction:
+                    type: string
+                employmentNo:
+                    type: string
             description: 工作台选中的当前待办，编号和版本均为十进制文本。
         PersonnelCompareReply:
             type: object
@@ -9768,6 +9774,8 @@ components:
                     type: string
                 employee:
                     $ref: '#/components/schemas/DailyRosterLine'
+                result:
+                    $ref: '#/components/schemas/PersonnelApprovalReceipt'
             description: 接收时只有前四项，终审另外按资料权限返回详情。
         PersonnelComparison:
             type: object
@@ -9833,6 +9841,16 @@ components:
                         type: string
                 moveType:
                     type: string
+                conflicts:
+                    type: array
+                    items:
+                        type: string
+                cancelReason:
+                    type: string
+                lockPeriods:
+                    type: array
+                    items:
+                        type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object

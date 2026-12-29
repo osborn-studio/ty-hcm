@@ -79,7 +79,7 @@ func omitPrivateEmpty(row map[string]json.RawMessage) {
 func encodePage(v any) (any, error) {
 	switch out := v.(type) {
 	case *api.PersonnelCompareReply:
-		if out.Draft != nil {
+		if out.Draft != nil || out.Result != nil {
 			raw, err := protojson.Marshal(out)
 			return json.RawMessage(raw), err
 		}

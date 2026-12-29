@@ -3621,7 +3621,10 @@ export type ApprovalOriginalViewAck = {
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 export type PersonnelCompareQuery = {
   caseId: string | undefined;
+  employmentNo: string | undefined;
   expectedVersion: string | undefined;
+  requestId: string | undefined;
+  resultAction: string | undefined;
   revisionId: string | undefined;
   revisionNo: string | undefined;
 };
@@ -3635,6 +3638,7 @@ export type PersonnelCompareReply = {
   employee?: DailyRosterLine;
   name?: string;
   position?: string;
+  result?: PersonnelApprovalReceipt;
   staffNo?: string;
 };
 
@@ -3643,14 +3647,17 @@ export type PersonnelComparison = {
   actions: string[] | undefined;
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
+  cancelReason?: string;
   cardCheck?: string;
   changedFields: string[] | undefined;
   checks: { [key: string]: string } | undefined;
+  conflicts: string[] | undefined;
   explanation?: string;
   generation: number | undefined;
   handovers: PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
+  lockPeriods: string[] | undefined;
   moveType?: string;
   numberCheck?: string;
   originalCaseId?: string;

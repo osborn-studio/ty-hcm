@@ -18,11 +18,12 @@ import (
 
 // matterScope 每次办理重新读取，绝不跨事务复用预览数据。
 type matterScope struct {
-	owner  *ent.HcmPerDocket // 原单
-	next   per.Matter        // 本次业务意图
-	people []int64           // 当前人员及被合并档案
-	keys   []string          // 归根前后的主体
-	rows   []per.Matter      // 全部相关事实，均不可直接显示
+	pageDocs map[int]*ent.HcmPerDocket // 仅经办预览保留实际在办原单，工作和派出事实不作单号展示
+	owner    *ent.HcmPerDocket         // 原单
+	next     per.Matter                // 本次业务意图
+	people   []int64                   // 当前人员及被合并档案
+	keys     []string                  // 归根前后的主体
+	rows     []per.Matter              // 全部相关事实，均不可直接显示
 }
 
 // load 企业控制行已锁，原单、修订、雇佣和派出段各自批量核验。
@@ -155,6 +156,9 @@ func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, 
 	}
 	if row.Kind == "CARD" {
 		return x.appendCard(row, rev, cards, m)
+	}
+	if x.pageDocs != nil && row.BookID == x.owner.BookID && (row.Kind == "MOVE" || row.Kind == "EXIT") {
+		x.pageDocs[len(x.rows)] = row
 	}
 	x.appendRelated(m)
 	return nil

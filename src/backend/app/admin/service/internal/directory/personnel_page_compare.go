@@ -15,6 +15,9 @@ import (
 
 // PageCompare 不接受用途、步骤、门店或人员号。
 func (w Workflow) PageCompare(ctx context.Context, in *api.PersonnelCompareQuery) (*api.PersonnelCompareReply, error) {
+	if in.GetRequestId() != "" || in.GetResultAction() != "" || in.GetEmploymentNo() != "" {
+		return w.editResult(ctx, in)
+	}
 	id, err := per.RecordID(in.GetCaseId())
 	if err != nil || fmt.Sprint(id) != in.CaseId || !compareVersion(in.RevisionNo) || !compareVersion(in.ExpectedVersion) {
 		return nil, ErrInvalid

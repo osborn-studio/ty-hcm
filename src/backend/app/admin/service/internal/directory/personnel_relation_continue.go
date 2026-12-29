@@ -60,6 +60,7 @@ func (w *relationWork) nextBasis(b *ent.HcmPerBasis, r *ent.HcmPerSegment) (*ent
 			key = r.PayGroup
 		}
 	}
+	// 续段沿用原依据来源，事实和摘要按新生效段重建。
 	raw, digest, err := perstore.RelationBasis(b, r, p)
 	if err != nil {
 		return nil, err

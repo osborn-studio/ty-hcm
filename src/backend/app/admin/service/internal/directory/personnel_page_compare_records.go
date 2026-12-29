@@ -61,6 +61,7 @@ func (c *comparison) compareReason(d *ent.HcmPerDocket) (string, error) {
 	if json.Unmarshal(d.Form, &form) != nil {
 		return "", ErrConflict
 	}
+	// 双重定位防止从其他命令引用同一原件。
 	id, err := per.RecordID(form.Reason)
 	if err != nil {
 		return "", ErrConflict
@@ -79,13 +80,14 @@ func (c *comparison) readNote(id, cmd int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// 查阅与授权在同一笔企业锁事务内。
+	return notes[id], c.logPageSecret(id, "DECISION_REASON")
+}
+
+// logPageSecret 查阅与授权在同一笔企业锁事务内，按实际资料项分别留痕。
+func (c *comparison) logPageSecret(id int64, field string) error {
+	d := c.doc
 	digest := orgDigest(d.RevisionID, d.Version, c.me.BindingID, id)
-	err = c.Tx.HcmPerViewLog.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).
-		SetUserID(int64(c.Actor.UserID)).SetBindingID(c.me.BindingID).SetPurpose("DETAIL").SetFieldCode("DECISION_REASON").SetSecretID(id).
+	return c.Tx.HcmPerViewLog.Create().SetTenantID(d.TenantID).SetBookID(d.BookID).SetCaseID(d.CaseID).SetRevisionID(d.RevisionID).
+		SetUserID(int64(c.Actor.UserID)).SetBindingID(c.me.BindingID).SetPurpose("DETAIL").SetFieldCode(field).SetSecretID(id).
 		SetTraceKey(workflowTrace(c.ctx)).SetScopeDigest(digest).SetReadKey(rand.Text()).SetPhase("GRANTED").Exec(c.ctx)
-	if err != nil {
-		return "", err
-	}
-	return notes[id], nil
 }
