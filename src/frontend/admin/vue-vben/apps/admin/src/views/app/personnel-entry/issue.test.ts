@@ -192,3 +192,30 @@ it('目录去重并保留门店号文本，上级按任职显示姓名和岗位'
     ]),
   ).toEqual([{ value: '0002', label: '小乔（店长）' }]);
 });
+
+// 选择具体门店前仅显示共同可填项，换店不沿用原公司的工资范围。
+it('切换公司和门店时只接受对应的可填范围', async () => {
+  const { scopeFields } = await import('./scopes');
+  const first = {
+    company: '甲',
+    value: '01',
+    label: '甲店',
+    allowed: ['company', 'store', 'start', 'amount'],
+  };
+  const second = {
+    company: '乙',
+    value: '01',
+    label: '乙店',
+    allowed: ['company', 'store', 'start', 'name'],
+  };
+  const stores = [first, second];
+  expect(scopeFields(stores, {})).toEqual(['company', 'store', 'start']);
+  expect(scopeFields(stores, { company: '甲', store: '01' })).toEqual(
+    first.allowed,
+  );
+  expect(scopeFields(stores, { company: '乙', store: '01' })).toEqual(
+    second.allowed,
+  );
+  expect(scopeFields(stores, { company: '乙', store: '02' })).toEqual([]);
+  expect(scopeFields([], {})).toEqual([]);
+});

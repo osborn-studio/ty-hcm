@@ -10,6 +10,7 @@ export interface Choice {
   value: string; // 业务键
   label: string; // 获权名称
   company?: string; // 门店所属公司
+  allowed?: string[]; // 所属公司门店的可填范围
 }
 
 // 本卡文案只用本地语言资源。

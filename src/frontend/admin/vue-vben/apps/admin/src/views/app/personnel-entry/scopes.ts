@@ -1,6 +1,6 @@
 // 入职办理目录只接受服务端给出的公司门店对与上级任职。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
-import type { Post } from './issue';
+import type { Post, Values } from './issue';
 import type { Choice } from './presentation';
 
 type Reply = PersonnelResult<PersonnelGroups['entry']['ListEntryPosts']>;
@@ -35,4 +35,18 @@ export function managerChoices(items: Manager[] = []): Choice[] {
       },
     ];
   });
+}
+
+// 选定范围前只提供候选范围都获准填写的项目，不合并不同门店的权限。
+export function scopeFields(stores: Choice[], values: Values) {
+  const { company, store } = values;
+  const matches = stores.filter(
+    (item) =>
+      (!company || item.company === company) &&
+      (!store || item.value === store),
+  );
+  const first = matches[0]?.allowed ?? [];
+  return first.filter((field) =>
+    matches.every((item) => item.allowed?.includes(field)),
+  );
 }
