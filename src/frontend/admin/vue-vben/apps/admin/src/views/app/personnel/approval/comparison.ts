@@ -22,7 +22,7 @@ type Pay = Partial<
 export function currentTicket(row: Ticket, detail: Comparison) {
   const actions =
     detail.actions?.filter((action) => row.actions?.includes(action)) ??
-    row.actions;
+    (detail.generation === undefined ? row.actions : []);
   return { ...row, actions, generation: detail.generation ?? row.generation };
 }
 
@@ -50,6 +50,7 @@ const keys: Record<string, string> = {
   probationEnd: 'probationEnd',
   lastDay: 'lastDay',
   reason: 'exitReason',
+  exitReason: 'exitReason',
   name: 'employeeName',
   'identity.number': 'documentNo',
   'identity.kind': 'documentType',

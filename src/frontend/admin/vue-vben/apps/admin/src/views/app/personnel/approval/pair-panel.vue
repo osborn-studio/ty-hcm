@@ -33,6 +33,29 @@ const sides = computed(() => [
   },
 ]);
 
+// 只有至少一方原件仍可核看时才请求受控身份资料。
+async function readPair(caseId: string | undefined, revisionId: string) {
+  const query = { caseId, revisionId };
+  const data = await roster.InspectPersonnelRecordPair(query);
+  const { fromUse, toUse } = data;
+  const show = fromUse === 'AVAILABLE' || toUse === 'AVAILABLE';
+  const view = show
+    ? await roster.ReadPersonnelRecordIdentity(query)
+    : undefined;
+  identity.value = view ?? {};
+  return {
+    basis: data.basis,
+    items: data.items,
+    fromUse,
+    toUse,
+    selected: props.detail.selected,
+    from: {},
+    to: {},
+    fromReceipt: view?.fromReceipt,
+    toReceipt: view?.toReceipt,
+  };
+}
+
 // 对照给出显示名，独立核实接口给出提交依据。
 async function load() {
   const { caseId, revisionId } = props.row;
@@ -41,34 +64,7 @@ async function load() {
     return;
   }
   try {
-    const query = { caseId, revisionId };
-    const { basis, items, fromUse, toUse } =
-      await roster.InspectPersonnelRecordPair(query);
-    const data = {
-      basis,
-      items,
-      fromUse,
-      toUse,
-      selected: props.detail.selected,
-    };
-    // 已无原件时不发起原证件读取。
-    const view: {
-      fromIdentity?: string;
-      fromReceipt?: string;
-      toIdentity?: string;
-      toReceipt?: string;
-    } =
-      fromUse === 'AVAILABLE' || toUse === 'AVAILABLE'
-        ? await roster.ReadPersonnelRecordIdentity(query)
-        : {};
-    identity.value = view;
-    pair.value = {
-      ...data,
-      from: {},
-      to: {},
-      fromReceipt: view.fromReceipt,
-      toReceipt: view.toReceipt,
-    };
+    pair.value = await readPair(caseId, revisionId);
     loaded.value = true;
   } catch (error_) {
     error.value = personnelMessage(error_);

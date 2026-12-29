@@ -8,6 +8,7 @@ import {
   deskQuery,
   entryFields,
   entryPhotos,
+  readDesk,
 } from '../desk';
 
 // 各菜单独立分页，按输入日期传递。
@@ -49,11 +50,17 @@ it('我已办理撤权后丢弃晚到内容', async () => {
 // 人事列表不能混入组织待办。
 it('组织单不进入人事工作台', async () => {
   const page = deskPage();
-  const value = await page.read(async () => ({
-    items: [{ business: 'ORG' }, { business: 'PER', caseId: '01' }],
-    total: '2',
-  }));
-  expect(value.items).toEqual([{ business: 'PER', caseId: '01' }]);
+  const items = [{ business: 'PER', caseId: '01' }, { caseId: '02' }];
+  const api = {
+    PersonnelApprovalDesk: vi.fn().mockResolvedValue({ items, total: '21' }),
+    WorkDesk: vi.fn().mockResolvedValue({ items: [{ business: 'ORG' }] }),
+  };
+  const query = deskQuery('pending', {}, { page: 1, pageSize: 20 });
+  const value = await page.read(() => readDesk(api, query));
+  expect(api.PersonnelApprovalDesk).toHaveBeenCalledWith(query);
+  expect(api.WorkDesk).not.toHaveBeenCalled();
+  expect(value.items).toEqual(items);
+  expect(value.total).toBe(21);
 });
 
 // 后端回避和撤权时，界面和直接调用均不能批准。
