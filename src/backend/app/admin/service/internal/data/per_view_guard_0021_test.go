@@ -98,17 +98,38 @@ func TestPER0021Preview(t *testing.T) {
 	f := originals21(t)
 	grant, set := f.grant, f.set
 	f.set.Files = f.set.Files[:1]
-	for _, purpose := range []string{"PREVIEW", "DETAIL", "OWNER"} {
+	for _, purpose := range []string{"PREVIEW", "OWNER"} {
 		f.grant.Route = ordinary21(purpose)
 		key := f.start(t, 0)
 		if f.repo.Returned(f.ctx, key) != nil || f.repo.Shown(f.ctx, key) == nil {
 			t.Fatal("普通预览取得审批证明")
 		}
 	}
-	// 对另一面单独核看，不能借用前面的普通预览。
+	f.grant.Route = ordinary21("DETAIL")
+	detail := f.detailReceipt(t)
+	// 改成获权的审批步骤也不能借用详情的查看键或补齐另一面。
 	f.grant, f.set = grant, set
+	detail.Request = f.request(0)
+	if f.repo.Shown(f.ctx, detail) == nil {
+		t.Fatal("详情展示键被用作审批回执")
+	}
 	f.view(t, 1)
 	f.require(t, false)
+}
+
+// detailReceipt 详情已展示只在自身用途留痕，不构成审批核看。
+func (f *fixture21) detailReceipt(t *testing.T) per.ViewTicket {
+	t.Helper()
+	key := f.view(t, 0)
+	f.require(t, false)
+	if f.repo.Shown(f.ctx, key) == nil {
+		t.Fatal("详情展示回执重复登记")
+	}
+	rows := f.repo.Store.DB.HcmPerViewLog.Query().Where(v.ReadKey(key.ReadKey), v.Phase("VIEWED")).AllX(f.ctx)
+	if len(rows) != 1 || rows[0].Purpose != "DETAIL" || !sameView(rows[0], key.Request.Route) {
+		t.Fatal("详情展示回执缺失或用途不符")
+	}
+	return key
 }
 
 // ordinary21 非审批来源不传任务池。
