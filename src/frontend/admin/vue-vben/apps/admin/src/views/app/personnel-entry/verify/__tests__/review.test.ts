@@ -102,7 +102,7 @@ it('通过结果不再提供选择，显示核验时间', () => {
     { ...row, state: 'PASSED', decidedAt: '2026-12-26T02:20:00+08:00' },
   ]);
   expect(root.querySelectorAll('input')).toHaveLength(0);
-  expect(root.textContent).toContain('2026-12-26');
+  expect(root.textContent).toContain('2026-12-26 02:20');
   app.unmount();
 });
 it('补交表显示上次退回原因，已通过项显示核验人和核验时间', () => {
@@ -142,5 +142,15 @@ it('识别不一致点通过须先确认差异并说明，空说明不写结论'
   expect(root.querySelector('aside')?.textContent).toContain('虚构乙');
   root.querySelector<HTMLButtonElement>('[data-confirm]')?.click();
   expect(draft.name).not.toHaveProperty('choice');
+  app.unmount();
+});
+
+// 公司在当地已跨日，测试进程仍使用 UTC。
+it('核验结果按本单公司时区显示到分钟', () => {
+  const { root, app } = render(
+    [{ ...row, state: 'PASSED', decidedAt: '2026-12-26T18:20:00Z' }],
+    { zone: 'Asia/Shanghai' },
+  );
+  expect(root.textContent).toContain('2026-12-27 02:20');
   app.unmount();
 });

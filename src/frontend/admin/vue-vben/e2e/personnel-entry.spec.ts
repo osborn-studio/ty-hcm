@@ -93,6 +93,12 @@ async function verify(page: Page) {
   await expect(button(page, '核验通过，提交审批')).toBeEnabled({
     timeout: 20_000,
   });
+  // 十项已通过的核验时间均显示为年月日和时分。
+  await expect(
+    page
+      .locator('tbody td:last-child')
+      .filter({ hasText: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/ }),
+  ).toHaveCount(10);
   await shot(page, '13-saved');
 }
 

@@ -1,7 +1,8 @@
 // 入职核验只根据获准的项目、照片回执和经办人的选择生成决定。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
-export type View = PersonnelResult<
+// 本单公司的时区，老版本不返回。
+export type View = { zone?: string } & PersonnelResult<
   PersonnelGroups['verify']['ReadEntryVerification']
 >;
 export type Item = Partial<NonNullable<View['items']>[number]>;
