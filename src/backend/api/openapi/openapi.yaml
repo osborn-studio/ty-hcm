@@ -6356,6 +6356,26 @@ components:
                     type: array
                     items:
                         type: string
+        DailyOptions:
+            type: object
+            properties:
+                options:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 仅包含可选编号与对应中文名称。
+        DailyPhoto:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+            description: 只给原单和件版，不含文件地址。
         DailyPost:
             type: object
             properties:
@@ -6436,6 +6456,24 @@ components:
                     type: array
                     items:
                         type: string
+                caseId:
+                    type: string
+                    description: 待入职的入职单号。
+                noteTarget:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 获准写备注才返回，可原样交给保存接口。
+                personId:
+                    type: string
+                    description: 获准办理资料业务的人员编号。
+                photoTargets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyPhoto'
+                    description: 已核用途的受控照片，按原日行和件版重验。
+                employmentNo:
+                    type: string
+                    description: 办理异动、离职所需的雇佣号。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -6462,6 +6500,19 @@ components:
                     type: boolean
                 fte:
                     type: string
+                day:
+                    type: string
+                    description: 实际查询日。
+                filters:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/DailyOptions'
+                    description: 键与请求的 filters 相同。
+                exportFields:
+                    type: array
+                    items:
+                        type: string
+                    description: 所有命中行共同获准的导出列。
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object
@@ -6926,6 +6977,10 @@ components:
                     type: string
                 readKey:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
         EntryMaterialViewRequest:
             type: object
@@ -6936,6 +6991,10 @@ components:
                     type: string
                 edition:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
         EntryOriginalRef:
             type: object
@@ -9652,10 +9711,38 @@ components:
         PersonnelExportQuery:
             type: object
             properties:
+                history:
+                    type: boolean
+                    description: 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
                 requestId:
                     type: string
                     description: 创建导出时使用的受理幂等号。
             description: 按原受理幂等号回查导出批次。
+        PersonnelExportRecord:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                batchId:
+                    type: string
+                state:
+                    type: string
+                createdAt:
+                    type: string
+                generatedAt:
+                    type: string
+                expiresAt:
+                    type: string
+                rows:
+                    type: integer
+                    format: uint32
+                version:
+                    type: string
+                digest:
+                    type: string
+                issue:
+                    type: string
+            description: 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
         PersonnelExportReply:
             type: object
             properties:
@@ -9690,6 +9777,14 @@ components:
                     type: integer
                     description: 导出数据行数。
                     format: uint32
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelExportRecord'
+                    description: history 模式按受理时间倒序。
+                timeZone:
+                    type: string
+                    description: 账套时区，记录时间均为 UTC。
             description: 返回导出批次状态、签发版本及受控问题。
         PersonnelExportRequest:
             type: object
@@ -10344,6 +10439,10 @@ components:
                     type: boolean
                 confirm:
                     type: boolean
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 与旧 target 互斥。
             description: 明确字段掩码，清空可选备注必须单独确认。
         PersonnelPageQuery:
             type: object

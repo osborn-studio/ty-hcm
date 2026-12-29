@@ -61,6 +61,7 @@ func (e *entrySession) directBuild(in *api.PersonnelIssueRequest) (*directBuild,
 	if err != nil {
 		return nil, fmt.Errorf("registration: %w", err)
 	}
+	// 账号核对后再按实际岗位与日期检查安排。
 	d := entryRecord{body: entryPayload{Data: issueDraftData(in.GetTerms())}}
 	t, err := e.issueTerms(in, d, g.Subject)
 	if err != nil {
