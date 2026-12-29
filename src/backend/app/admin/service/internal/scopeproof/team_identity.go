@@ -1,100 +1,71 @@
+// 同一时点一次读取成员、账号、代次和有效绑定，保留重复行以拒绝歧义。
 package scopeproof
 
 import (
+	"time"
+
+	"entgo.io/ent/dialect/sql"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
-	"time"
 )
 
-// users 只读取候选所需的编号和姓名，不读取账户凭据。
-func (x *teamReader) users() error {
-	k := x.k
-	rows, err := x.db.User.Query().Where(user.TenantID(k.TenantID), user.StatusEQ(user.StatusNormal), user.DeletedAtIsNil(),
-		user.Or(user.LockedUntilIsNil(), user.LockedUntilLTE(k.At))).Select(user.FieldID, user.FieldRealname).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	x.accounts = map[uint32]*ent.User{}
-	ids := make([]int64, 0, len(rows))
-	for _, u := range rows {
-		x.accounts[u.ID] = u
-		ids = append(ids, int64(u.ID))
-	}
-	return x.links(ids)
+// staffRow 候选只取姓名和身份依据，不读账户凭据。
+type staffRow struct {
+	ID       uint32     // 成员编号
+	UserID   uint32     `json:"user_id"` // 账号
+	EndAt    *time.Time `json:"end_at"`  // 成员截止
+	Binding  int64      // 当前绑定
+	Person   string     // 自然人
+	Epoch    int64      // 账号代次
+	Realname *string    // 显示姓名
 }
 
-// links 绑定缺失或有歧义一律不使用，不能跨账号沿用。
-func (x *teamReader) links(ids []int64) error {
-	epochs, err := x.db.HcmAccountEpoch.Query().Where(hcmaccountepoch.IDIn(ids...)).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	x.epochs = map[uint32]int64{}
-	for _, v := range epochs {
-		x.epochs[uint32(v.ID)] = v.Version
-	}
-	rows, err := x.db.HcmPersonBinding.Query().Where(hcmpersonbinding.UserIDIn(ids...), hcmpersonbinding.BoundAtLTE(x.k.At), hcmpersonbinding.EndedAtIsNil()).All(x.ctx)
-	if err != nil {
-		return err
-	}
-	return x.indexPeople(rows)
-}
-
-// staff 对同一账号在企业内具有多条有效成员记录时，所有关联均不纳入。
+// staff 同账号多成员或多绑定都导致多行，不能任取其一。
 func (x *teamReader) staff() error {
-	k := x.k
-	rows, err := x.db.Membership.Query().Where(membership.TenantID(k.TenantID), membership.StatusEQ(membership.StatusActive), membership.UserIDGT(0),
-		membership.DeletedAtIsNil(), membership.Or(membership.StartAtIsNil(), membership.StartAtLTE(k.At)),
-		membership.Or(membership.EndAtIsNil(), membership.EndAtGT(k.At))).All(x.ctx)
+	var rows []staffRow
+	err := x.activeMembers().Where(membership.UserIDGT(0)).Select(membership.FieldID, membership.FieldUserID, membership.FieldEndAt).Modify(x.candidates).Scan(x.ctx, &rows)
 	if err != nil {
 		return err
 	}
 	counts := map[uint32]int{}
 	for _, m := range rows {
-		counts[*m.UserID]++
+		counts[m.UserID]++
 	}
+	// 空人员标识也参与计数，不能提前过滤而隐藏重复绑定。
 	x.out.Members = map[uint32]*Colleague{}
 	x.readers = map[int64]*reader{}
 	for _, m := range rows {
-		if counts[*m.UserID] == 1 {
+		if counts[m.UserID] == 1 && m.Person != "" {
 			x.member(m)
 		}
 	}
 	return nil
 }
 
-// member 建立彼此独立的身份快照，只共用已核验的账套及组织事实。
-func (x *teamReader) member(m *ent.Membership) {
-	id := *m.UserID
-	u, b := x.accounts[id], x.bindings[id]
-	if u == nil || b == nil || x.epochs[id] < 1 || b.PersonKey == "" {
-		return
-	}
-	v := &Colleague{UserID: id, MembershipID: m.ID, BindingID: b.ID, Person: b.PersonKey}
-	if u.Realname != nil {
-		v.Name = *u.Realname
-	}
-	k := Key{TenantID: x.k.TenantID, BookID: x.k.BookID, UserID: id, MembershipID: m.ID, Epoch: x.epochs[id], At: x.k.At}
-	x.readers[int64(m.ID)] = &reader{ctx: x.ctx, db: x.db, k: k, binding: b.ID, book: x.book, zone: x.bookZone(), organizations: x.organizations,
-		end: earliest(time.Time{}, x.expiry, m.EndAt), roleNames: map[int64]string{}, roleEnds: map[int64]*time.Time{}, assignments: map[int64]*ent.HcmAssignment{}}
-	x.out.Members[m.ID] = v
+// candidates 先限制同企业账号，只有启用、未锁定且代次有效的账号才可指派。
+func (x *teamReader) candidates(q *sql.Selector) {
+	u, e := sql.Table(user.Table), sql.Table(hcmaccountepoch.Table)
+	q.Join(u).On(q.C(membership.FieldUserID), u.C(user.FieldID))
+	q.Join(e).On(e.C(hcmaccountepoch.FieldID), u.C(user.FieldID))
+	q.Where(sql.And(sql.EQ(u.C(user.FieldTenantID), x.k.TenantID), sql.IsNull(u.C(user.FieldDeletedAt)),
+		sql.EQ(u.C(user.FieldStatus), user.StatusNormal), sql.GT(e.C(hcmaccountepoch.FieldVersion), 0),
+		sql.Or(sql.IsNull(u.C(user.FieldLockedUntil)), sql.LTE(u.C(user.FieldLockedUntil), x.k.At))))
+	q.AppendSelect(u.C(user.FieldRealname)).AppendSelectAs(e.C(hcmaccountepoch.FieldVersion), "epoch")
+	b := x.bindingFacts(q)
+	q.AppendSelectAs(b.C(hcmpersonbinding.FieldPersonKey), "person")
 }
 
-// indexPeople 对同账号存在多重绑定的资料拒绝确定身份。
-func (x *teamReader) indexPeople(rows []*ent.HcmPersonBinding) error {
-
-	x.bindings = map[uint32]*ent.HcmPersonBinding{}
-	for _, r := range rows {
-		id := uint32(r.UserID)
-		if _, ok := x.bindings[id]; ok {
-			x.bindings[id] = nil
-		} else {
-			x.bindings[id] = r
-		}
+// member 每名候选独立保留账号代次与成员截止。
+func (x *teamReader) member(m staffRow) {
+	v := &Colleague{UserID: m.UserID, MembershipID: m.ID, BindingID: m.Binding, Person: m.Person}
+	if m.Realname != nil {
+		v.Name = *m.Realname
 	}
-	return nil
-
+	k := Key{TenantID: x.k.TenantID, BookID: x.k.BookID, UserID: m.UserID, MembershipID: m.ID, Epoch: m.Epoch, At: x.k.At}
+	x.readers[int64(m.ID)] = &reader{ctx: x.ctx, db: x.db, k: k, binding: m.Binding, book: x.book, zone: x.bookZone(), organizations: x.organizations,
+		end: earliest(time.Time{}, x.expiry, m.EndAt), roleNames: map[int64]string{}, roleEnds: map[int64]*time.Time{}, assignments: map[int64]*ent.HcmAssignment{}}
+	x.out.Members[m.ID] = v
 }

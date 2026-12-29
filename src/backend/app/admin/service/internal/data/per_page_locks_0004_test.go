@@ -55,6 +55,7 @@ func (f *trial56) closePageUse(t *testing.T, first *ent.Tx) {
 	waitPageLock(t, ctx, first)
 	require.NoError(t, first.Commit())
 	require.NoError(t, <-done)
+	// 清除持锁后再启动读者，验证提交后的用途状态。
 	go func() { done <- f.readPageUse(ctx, last) }()
 	waitPageLock(t, ctx, writer)
 	require.NoError(t, writer.Commit())
