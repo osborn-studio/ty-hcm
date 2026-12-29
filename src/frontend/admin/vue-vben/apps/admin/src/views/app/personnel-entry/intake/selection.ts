@@ -47,3 +47,26 @@ export function confirmBody(
   if (!keys.length || !result.snapshot) return;
   return { ...request, snapshot: result.snapshot, keys };
 }
+
+// 新人核准模板，行列位置均从一开始。
+const columns = [
+  'registration',
+  'name',
+  'loginName',
+  'company',
+  'store',
+  'post',
+  'employment',
+  'group',
+  'salary',
+  'start',
+  'trial',
+  'noTrial',
+  'seat',
+  'reason',
+] as const;
+
+// 未知位置只展示原始列号。
+export function columnField(column: number) {
+  return columns[column - 1];
+}

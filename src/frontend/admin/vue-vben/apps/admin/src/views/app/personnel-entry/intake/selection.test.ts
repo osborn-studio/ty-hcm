@@ -1,7 +1,7 @@
 // 图19、20只信服务器逐行登记去向，全部为合成样例。
 import { expect, it } from 'vitest';
 
-import { confirmBody, issueRows, splitLines } from './selection';
+import { columnField, confirmBody, issueRows, splitLines } from './selection';
 
 // 行号改变时仍按登记对应的组键判断，不按姓名或顺序判断。
 it('重复或换序重传只接受本次可办理的人，保留原登记和提醒', () => {
@@ -54,4 +54,13 @@ it('错误列有位置、原因和改法，不复制证件、工资、手机或�
   expect(issueRows([line])).toEqual([
     { row: 9, column: 5, problem: '没有该门店', fix: '按现有名称填写' },
   ]);
+});
+
+// 问题行同时说明模板中的原始列位置和人事字段。
+it('按签认的模板列顺序显示问题项，未知列不猜测个人字段', () => {
+  expect(columnField(5)).toBe('store');
+  expect(columnField(9)).toBe('salary');
+  expect(columnField(13)).toBe('seat');
+  expect(columnField(100)).toBeUndefined();
+  expect(columnField(0)).toBeUndefined();
 });

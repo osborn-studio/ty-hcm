@@ -5,7 +5,7 @@ import type { Preview } from './transfer';
 import { computed, ref } from 'vue';
 
 import { t } from './labels';
-import { issueRows, splitLines } from './selection';
+import { columnField, issueRows, splitLines } from './selection';
 import SummaryCards from './summary-cards.vue';
 
 const props = defineProps<{ result: Preview }>();
@@ -34,6 +34,15 @@ const problems = computed(() => {
     })),
   ];
 });
+
+// 原表定位后补充对应人事项名称。
+function columnLabel(column?: number) {
+  if (!column) return t('person');
+  const field = columnField(column);
+  return [field ? t(field) : '', t('columnNo', { n: column })]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 // 未标明原因时引导核对原表，不回显服务代码。
 function problem(state?: string) {
@@ -93,7 +102,7 @@ const showName = computed(() => problems.value.some((row) => row.name));
           <td>{{ t('rowNo', { n: line.row ?? '' }) }}</td>
           <td v-if="showName">{{ line.name }}</td>
           <td>
-            {{ line.column ? t('columnNo', { n: line.column }) : t('name') }}
+            {{ columnLabel(line.column) }}
           </td>
           <td>{{ line.problem }}</td>
           <td>

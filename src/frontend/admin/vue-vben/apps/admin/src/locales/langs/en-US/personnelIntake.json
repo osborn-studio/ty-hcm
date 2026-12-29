@@ -142,5 +142,15 @@
   "notSent": "{n} people remain. Check again if you close this window.",
   "reuse": "Verified. Reuse the existing account.",
   "restore": "Verified. Restore access to My onboarding only when issued.",
-  "create": "No account yet. Create one when issuing onboarding."
+  "create": "No account yet. Create one when issuing onboarding.",
+  "registration": "Onboarding registration",
+  "loginName": "Login",
+  "employment": "Employment type",
+  "group": "Pay group",
+  "salary": "Pay amount",
+  "trial": "Probation end date",
+  "noTrial": "No probation",
+  "seat": "Headcount use",
+  "reason": "Exemption reason",
+  "person": "Employee"
 }
