@@ -2006,9 +2006,11 @@ export type hcmservicev1_WorkDesk = {
   handled: string | undefined;
   items: hcmservicev1_WorkItem[] | undefined;
   mine: string | undefined;
+  openingObjects: string[] | undefined;
   parents: hcmservicev1_WorkChoice[] | undefined;
   pending: string | undefined;
   snapshot: string | undefined;
+  stores: { [key: string]: string } | undefined;
   total: string | undefined;
   zone: string | undefined;
 };
@@ -2031,15 +2033,18 @@ export type hcmservicev1_WorkItem = {
   handled: boolean | undefined;
   handledAt?: string;
   issue: string | undefined;
+  kind: string | undefined;
   mine: boolean | undefined;
   opinion?: string;
   pending: boolean | undefined;
+  personId?: string;
   positionName?: string;
   progress?: string;
   reason: string | undefined;
   requiredAction?: string;
   resultRef: string | undefined;
   revision: number | undefined;
+  revisionId: string | undefined;
   situation?: string;
   staffNo?: string;
   state: string | undefined;
@@ -5649,11 +5654,13 @@ export type hcmservicev1_PersonnelCompareReply = {
 
 // 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
 export type hcmservicev1_PersonnelComparison = {
+  actions: string[] | undefined;
   after: { [key: string]: string } | undefined;
   before: { [key: string]: string } | undefined;
   cardCheck?: string;
   checks: { [key: string]: string } | undefined;
   explanation?: string;
+  generation: number | undefined;
   handovers: hcmservicev1_PersonnelCompareHandover[] | undefined;
   kind: string | undefined;
   lockCheck?: string;
@@ -5662,6 +5669,7 @@ export type hcmservicev1_PersonnelComparison = {
   pair?: hcmservicev1_RecordPairInventory;
   payComparison?: boolean;
   posts: hcmservicev1_PersonnelComparePost[] | undefined;
+  proof?: hcmservicev1_EntryOriginalRef;
   reason?: string;
   records: hcmservicev1_PersonnelCompareHistory[] | undefined;
   restore?: boolean;
@@ -5746,6 +5754,14 @@ export type hcmservicev1_RecordPairJob = {
   stores: string[] | undefined;
   validFrom: string | undefined;
   validUntil: string | undefined;
+};
+
+// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
+export type hcmservicev1_EntryOriginalRef = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
 };
 
 // 人事页面的待发起和待提交修订。
@@ -7352,14 +7368,6 @@ export type hcmservicev1_EntryVerifyItemView = {
   reviewer?: string;
   state: string | undefined;
   verdict: string | undefined;
-};
-
-// 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
-export type hcmservicev1_EntryOriginalRef = {
-  assetId: string | undefined;
-  category: string | undefined;
-  edition: string | undefined;
-  sequence: number | undefined;
 };
 
 // 审批原件核看只按当前原单和文件版本定位，任务、池行和代次由服务器从当前开放任务补齐。
