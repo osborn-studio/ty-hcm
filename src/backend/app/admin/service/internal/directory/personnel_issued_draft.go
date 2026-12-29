@@ -41,7 +41,7 @@ func (t *approvalTicket) issuedDraft() bool {
 // issuedObject 反查与 entryStore 使用同一个人员目录，不信任登记键或手填对象号。
 func (x *workSession) issuedObject(store string) string {
 	var id string
-	for _, it := range personnelItems(x.team.Catalog) {
+	for _, it := range x.personnelCatalog() {
 		if it.Action != "entry" {
 			continue
 		}

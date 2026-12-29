@@ -90,7 +90,7 @@ func (t *approvalTicket) originalGrants(a flow.Actor, n flow.Node) []poolGrant {
 
 // originalPermit 按完整审批动作同时验姓名、证件号、照片原件和工资。
 func (t *approvalTicket) originalPermit(a flow.Actor, n flow.Node, row scopeproof.Row) bool {
-	it := personnelItems(t.team.Catalog)[row.ItemID]
+	it := t.personnelCatalog()[row.ItemID]
 	profile, err := scopecatalog.NormalizeProfile(it.Profile)
 	if err != nil {
 		return false

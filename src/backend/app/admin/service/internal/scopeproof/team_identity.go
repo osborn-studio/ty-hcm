@@ -78,7 +78,7 @@ func (x *teamReader) member(m *ent.Membership) {
 		v.Name = *u.Realname
 	}
 	k := Key{TenantID: x.k.TenantID, BookID: x.k.BookID, UserID: id, MembershipID: m.ID, Epoch: x.epochs[id], At: x.k.At}
-	x.readers[int64(m.ID)] = &reader{ctx: x.ctx, db: x.db, k: k, binding: b.ID, book: x.book, organizations: x.organizations,
+	x.readers[int64(m.ID)] = &reader{ctx: x.ctx, db: x.db, k: k, binding: b.ID, book: x.book, zone: x.bookZone(), organizations: x.organizations,
 		end: earliest(time.Time{}, x.expiry, m.EndAt), roleNames: map[int64]string{}, roleEnds: map[int64]*time.Time{}, assignments: map[int64]*ent.HcmAssignment{}}
 	x.out.Members[m.ID] = v
 }

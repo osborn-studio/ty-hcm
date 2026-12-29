@@ -194,7 +194,7 @@ func (t *approvalTicket) poolGrants(m *scopeproof.Colleague, n flow.Node) []scop
 
 // poolSourcesFor 在各侧资格齐备后，选择实际签署的主授权。
 func (t *approvalTicket) poolSourcesFor(m *scopeproof.Colleague, q policy.Request, store string) []scopeproof.Row {
-	items := personnelItems(t.team.Catalog)
+	items := t.personnelCatalog()
 	var grants []scopeproof.Row
 	// 先逐条核对身份范围和目录叶子，再复验授权用途。
 	for _, row := range m.Rows {

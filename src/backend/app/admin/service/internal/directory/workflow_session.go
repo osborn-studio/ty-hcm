@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	"go-wind-admin/app/admin/service/internal/scopeproof"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -31,17 +32,18 @@ type workSession struct {
 	subject               identity.Actor    // 已登录的目录身份
 	leaderCodes           []string          // 只供已核验的负责人调整使用
 	roles.Editor
-	delegates          []flow.Delegation     // 真实已批委托
-	delegationIDs      map[string]int64      // 委托原件索引
-	delegationVersions map[int64]int64       // 人事按真实委托版本区分来源。
-	files              map[string]workFile   // 已核准材料
-	history            orgHistory            // 同一账套组织基线
-	ctx                context.Context       // 只在当前事务中使用
-	team               scopeproof.Team       // 当前企业有效身份和权限
-	me                 *scopeproof.Colleague // 本人核实身份，可为空
-	config             bool                  // 本次核准配置资格
-	rules              []*workRule           // 已发布版本
-	profileStore       data.SecretRepo       // 资料采用的同企业密钥
+	delegates          []flow.Delegation            // 真实已批委托
+	delegationIDs      map[string]int64             // 委托原件索引
+	delegationVersions map[int64]int64              // 人事按真实委托版本区分来源。
+	files              map[string]workFile          // 已核准材料
+	history            orgHistory                   // 同一账套组织基线
+	ctx                context.Context              // 只在当前事务中使用
+	team               scopeproof.Team              // 当前企业有效身份和权限
+	personnelIndex     map[string]scopecatalog.Item // 本次事务已核准的人事目录，逐单仍独立验权。
+	me                 *scopeproof.Colleague        // 本人核实身份，可为空
+	config             bool                         // 本次核准配置资格
+	rules              []*workRule                  // 已发布版本
+	profileStore       data.SecretRepo              // 资料采用的同企业密钥
 }
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。
@@ -86,8 +88,17 @@ func (x *workSession) loadWorkTeam(w Workflow, config bool) error {
 	if x.team, err = scopeproof.TeamAt(x.ctx, db, k); err != nil {
 		return err
 	}
-	x.me = x.team.Members[a.MembershipID]
+	// 同步失效旧索引，不能跨团队或选账复用。
+	x.me, x.personnelIndex = x.team.Members[a.MembershipID], nil
 	return nil
+}
+
+// personnelCatalog 同一工作会话只索引一次目录，不缓存任何成员或单据的授权结论。
+func (x *workSession) personnelCatalog() map[string]scopecatalog.Item {
+	if x.personnelIndex == nil {
+		x.personnelIndex = personnelItems(x.team.Catalog)
+	}
+	return x.personnelIndex
 }
 
 // begin 仅需办理流程时再读取流程树与批准规则。

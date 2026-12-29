@@ -28,14 +28,27 @@ func (s *reader) deadline(sc *ent.HcmMemberScope, g *ent.HcmGrant) (time.Time, b
 	return end, ok && s.k.At.Before(end) && !g.ValidUntil.IsZero() && !sc.ValidUntil.IsZero()
 }
 
-// businessDay 业务日含首尾，按当地次日零点计算开区间终点。
-func (s *reader) businessDay(sc *ent.HcmMemberScope) (time.Time, bool) {
+// bookZone 同次读取、同名时区共享只读日历，成员有效期仍逐份核对。
+func (s *reader) bookZone() *time.Location {
 	name := s.book.TimeZone
 	if name == "" || name == "Local" {
-		return time.Time{}, false
+		return nil
+	}
+	if s.zone != nil && s.zone.String() == name {
+		return s.zone
 	}
 	loc, err := time.LoadLocation(name)
 	if err != nil {
+		return nil
+	}
+	s.zone = loc
+	return loc
+}
+
+// businessDay 业务日含首尾，按当地次日零点计算开区间终点。
+func (s *reader) businessDay(sc *ent.HcmMemberScope) (time.Time, bool) {
+	loc := s.bookZone()
+	if loc == nil {
 		return time.Time{}, false
 	}
 	// 数据库日期只取日历值，不在两个时区间平移。
