@@ -16,6 +16,7 @@ const props = defineProps<{
   duties: string[]; // 当前服务端职责目录
   fields: string[]; // 当前服务端资料目录
   scope: { companyKey: string; orgId?: number }; // 当前公司或门店
+  scopeName: string; // 当前公司或门店中文名称
 }>();
 const api = usePersonnel();
 const busy = ref(false);
@@ -140,6 +141,7 @@ const columns = computed(() =>
   [
     ['changedAt', 'historyTime'],
     ['memberId', 'historyMember'],
+    ['scope', 'historyWhere'],
     ['duty', 'historyDuty'],
     ['field', 'historyField'],
     ['before', 'before'],
@@ -193,6 +195,9 @@ watch(() => props.scope, load, { deep: true, immediate: true });
             </template>
             <template v-else-if="column.dataIndex === 'memberId'">
               {{ record.record.memberName }}
+            </template>
+            <template v-else-if="column.dataIndex === 'scope'">
+              {{ scopeName }}
             </template>
             <template v-else-if="column.dataIndex === 'duty'">
               {{ fieldLabel('duties', record.duty) }}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 资料权限主页面组合线稿 51～55，不在前端另设菜单或角色权限判断。
 import type { FieldCompany } from './field-catalog';
-import type { FieldCell } from './field-matrix';
+import type { FieldCell, FieldPreview } from './field-matrix';
 
 import {
   computed,
@@ -32,6 +32,7 @@ const books = useBooks();
 const session = reactive(new FieldSession(usePersonnel().fields));
 const scope = ref<{ companyKey: string; orgId?: number }>({ companyKey: '' });
 const companies = ref<FieldCompany[]>([]);
+const companySource = ref<FieldPreview>();
 const notices = ref<string[]>([]);
 const tab = ref('settings');
 let noticeTimer: ReturnType<typeof setInterval> | undefined;
@@ -67,6 +68,7 @@ function clearSession() {
   session.source = undefined;
   session.draft = [];
   session.previewData = undefined;
+  companySource.value = undefined;
   companies.value = [];
   notices.value = [];
 }
@@ -75,7 +77,29 @@ usePersonnel(clearSession);
 // 每次切换范围先清空旧内容，再读取新矩阵。
 async function selectScope(next: { companyKey: string; orgId?: number }) {
   scope.value = next;
-  await Promise.all([session.read(scope.value), loadNotices()]);
+  companySource.value = undefined;
+  await Promise.all([
+    session.read(scope.value),
+    loadCompany(next),
+    loadNotices(),
+  ]);
+}
+
+// 门店打开时另读公司原值，只用于黄色差异对照。
+async function loadCompany(next: { companyKey: string; orgId?: number }) {
+  if (!next.orgId) return;
+  try {
+    const result = await usePersonnel().fields.ReadFieldMatrix({
+      companyKey: next.companyKey,
+    });
+    if (
+      scope.value.companyKey === next.companyKey &&
+      scope.value.orgId === next.orgId
+    )
+      companySource.value = result;
+  } catch {
+    companySource.value = undefined;
+  }
 }
 
 // 公司切换只使用目录返回的稳定键。
@@ -218,6 +242,7 @@ onBeforeUnmount(() => {
           :scope="scope"
           :duties="duties"
           :fields="fields"
+          :scope-name="scopeName"
         />
         <template v-else>
           <a-alert class="mb-4" type="info" show-icon :message="scopeHint" />
@@ -272,6 +297,7 @@ onBeforeUnmount(() => {
                 :columns="session.draft"
                 :disabled="session.busy || session.mode === 'INHERIT'"
                 :permissions="session.source?.permissions ?? []"
+                :compare-columns="scope.orgId ? companySource?.data : undefined"
                 @change="changeCell"
               />
             </a-spin>

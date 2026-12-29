@@ -30,6 +30,23 @@ const salary = computed(() =>
   ),
 );
 
+// 恢复沿用使用线稿 55 的专用提示，其他修改保留差异确认标题。
+const title = computed(() =>
+  props.preview.mode === 'INHERIT'
+    ? $t('personnelFields.restoreConfirm')
+    : $t('personnelFields.confirmTitle', { scope: props.scopeName }),
+);
+const effect = computed(() =>
+  props.preview.mode === 'INHERIT'
+    ? $t('personnelFields.restoreHint')
+    : $t('personnelFields.saveEffect'),
+);
+const okText = computed(() =>
+  props.preview.mode === 'INHERIT'
+    ? $t('personnelFields.confirmRestore')
+    : $t('personnelFields.confirmSave'),
+);
+
 // 原因留在父级会话，返回修改或保存失败都不丢失。
 function updateReason(event: Event) {
   emit('update:reason', (event.target as HTMLTextAreaElement).value);
@@ -39,9 +56,9 @@ function updateReason(event: Event) {
 <template>
   <a-modal
     :open="open"
-    :title="$t('personnelFields.confirmTitle', { scope: scopeName })"
+    :title="title"
     :confirm-loading="busy"
-    :ok-text="$t('personnelFields.confirmSave')"
+    :ok-text="okText"
     :cancel-text="$t('personnelFields.backEdit')"
     :ok-button-props="{ disabled: !canSave }"
     width="920px"
@@ -115,7 +132,7 @@ function updateReason(event: Event) {
       {{ $t('personnelFields.reasonRequired') }}
     </p>
     <p class="text-muted-foreground mt-4">
-      {{ $t('personnelFields.saveEffect') }}
+      {{ effect }}
     </p>
   </a-modal>
 </template>
