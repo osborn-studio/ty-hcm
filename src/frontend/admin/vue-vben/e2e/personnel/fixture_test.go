@@ -1,0 +1,183 @@
+// 仅由 run.sh 的 Go 测试覆盖层加载。复用隔离企业和正式人员 HTTP 装配。
+package server_test
+
+import (
+	"crypto/rand"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	org "go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
+	credential "go-wind-admin/app/admin/service/internal/data/ent/usercredential"
+)
+
+// TestPersonnelBrowser 只在脚本新建的本机测试库创建一次性企业。
+func TestPersonnelBrowser(t *testing.T) {
+	root := os.Getenv("PER_RUN")
+	if root == "" || !strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:"+os.Getenv("PGPORT")+"/plat_test?sslmode=disable") {
+		t.Fatal("缺少专用测试库")
+	}
+	limit := int64(30)
+	x := startFormalWith0037(t, formalOptions0037{Extend: browserCatalog, Limit: &limit})
+	// 在首份个人资料入库前一次性登记本轮所需的全部随机用途。
+	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT", "NOTE", "FIELD_REASON")
+	e2eService(t, x)
+	x.store = x.platform.Materials(1)
+	x.manager0037(t)
+	perDirect(t, x.fixture, x.account, "checkName")
+	perDirect(t, x.fixture, x.maker.User.UserID, "execute")
+	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
+	browserStages(t, x)
+	browserOffices(t, x)
+	browserAccounts(t, x)
+	browserServe(t, x, root)
+}
+
+// browserCatalog 每种权限仍需分别核准。
+func browserCatalog(rows []object) []object {
+	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
+	rows = cardCatalog27(profilePhoneCatalog26(rows))
+	return pairCatalog29(moveCatalog7(rows))
+}
+
+// browserOffices 两家合成雇主及门店使用各自核准的组织、岗位和名额。
+func browserOffices(t *testing.T, x *formal0037) {
+	pairOffice29(t, x)
+	a := openingOtherShop(t, x, "co2")
+	db, ctx := x.db.Client, x.ctx
+	db.HcmOrgVersion.Update().Where(org.OrgID(4051)).SetName("合成甲公司").ExecX(ctx)
+	db.HcmOrgVersion.Update().Where(org.OrgID(4052)).SetName("合成乙公司").ExecX(ctx)
+	db.HcmPerPostVersion.Update().SetReportsTo("post1").ExecX(ctx)
+	// 分开授予两店职责，接收人只在二店接收。
+	other := reviewAgent28(t, x, "receiver")
+	a.grant7(t, other, "storeView", "b")
+	a.grant7(t, other, "secondment_receive", "b")
+	a.grant7(t, x.reader, "handle", "b")
+	profileRule26(t, x)
+}
+
+// browserAccounts 使用随机初始口令替换这次隔离库中指定的合成账号口令。
+func browserAccounts(t *testing.T, x *formal0037) {
+	for _, action := range []string{"handle", "export", "export_download", "note", "phone_edit", "card_edit"} {
+		perDirect(t, x.fixture, x.maker.User.UserID, action)
+	}
+	second := reviewAgent28(t, x, "second", "handle", "card_check", "verify")
+	reviewAgent28(t, x, "store", "storeView", "execute", "entry")
+	reviewAgent28(t, x, "plain")
+	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
+	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
+	ensure(t, err)
+	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {
+		t.Fatal("验收账号未配齐")
+	}
+	browserStewards(t, x, second)
+}
+
+// browserStewards 核准管理资格后设置两名负责人。
+func browserStewards(t *testing.T, x *formal0037, second *fixture) {
+	// 资料权限由管理员指定两位人事负责人。
+	registerPerson(t, "admin-verified")
+	row := detail(t, x.fixture, x.call(t, "me", nil, 200))
+	in := actionInput(row, "BIND")
+	in["personKey"] = "admin-verified"
+	x.call(t, changePath, confirmInput(t, x.fixture, in), 200)
+	x.token = perLoginHTTP(t, x.fixture, x.login).token
+	actor, err := x.auth.Resolve(x.ctx, x.token)
+	ensure(t, err)
+	if !actor.Admin || actor.BookID != x.book.ID {
+		t.Fatal("首次绑定后缺少本账套管理资格")
+	}
+	x.call(t, fieldsPath13+"stewards/read", object{"catalogOnly": true}, 200)
+	ids := []uint32{member13(t, x.reader, false), member13(t, second, false)}
+	x.call(t, fieldsPath13+"stewards/set", object{"companyKey": "co1", "memberIds": ids, "reason": "联验指定", "requestKey": rand.Text(), "updateMask": "memberIds"}, 200)
+}
+
+// browserActivate 只让合成员工通过用户管理发行的一次性凭据设密。
+func browserActivate(t *testing.T, x *formal0037, login string) {
+	issued := e2eIssueActivation(t, x.fixture, e2ePendingUser(t, x, login))
+	q := object{"issueNo": issued["issueNo"], "token": issued["token"], "requestId": rand.Text()}
+	q["password"] = encoded24(t, x.fixture, os.Getenv("PER_PASSWORD"))
+	if e2eGuest(x.fixture).call(t, activationConsumePath, q, 200)["used"] != true {
+		t.Fatal("待入职账号未完成激活")
+	}
+}
+
+// browserStages 按正式页面接口发单、申报、核验和送审，保留每个阶段的独立样本。
+func browserStages(t *testing.T, x *formal0037) {
+	for n, name := range []string{"合成填报员", "合成核验员", "合成审批员", "合成报到员"} {
+		x.person = (formalApplicant0037{Name: name}).applicant0037(n + 10)
+		e := e2eIssue(t, x, e2eMode{mode: "SELF"})
+		browserActivate(t, x, e.login)
+		e.x, e.token = x, e2eLogin(t, x.fixture, e.login, os.Getenv("PER_PASSWORD"))
+		if n == 0 {
+			ensure(t, os.WriteFile(filepath.Join(os.Getenv("PER_RUN"), "applicant"), []byte(e.login), 0600))
+			continue
+		}
+		browserAdvance(t, &e, n)
+	}
+}
+
+// browserAdvance 分别保留核验、审批和到岗样本。
+func browserAdvance(t *testing.T, e *e2eCase, n int) {
+	x := e.x
+	e2eFillSelf(t, e)
+	if n == 1 {
+		return
+	}
+	e2eVerifyOriginals(t, e)
+	if n == 2 {
+		own := e2eDesk(t, x.reader, "mine", e.caseID)
+		approvalConfirm(t, x.reader, approvalAction(own, "SUBMIT"))
+		return
+	}
+	e2eSubmitAndApprove(t, e)
+}
+
+// browserServe 只监听回环地址，平台临时传输密钥仅经匿名描述符交给 Vite。
+func browserServe(t *testing.T, x *formal0037, root string) {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", os.Getenv("PLAT_DIRECTORY_PORT")))
+	ensure(t, err)
+	service := http.Server{Handler: x.http, ReadHeaderTimeout: 10 * time.Second}
+	defer service.Close()
+	done := make(chan error, 1)
+	go func() { done <- service.Serve(ln) }()
+	pipe := os.NewFile(3, "vite")
+	_, err = pipe.WriteString(x.key + "\n")
+	ensure(t, err)
+	ensure(t, pipe.Close())
+	browserWait(t, x, root, done)
+}
+
+// browserWait 在测试结束时关闭监听并释放夹具。
+func browserWait(t *testing.T, x *formal0037, root string, done <-chan error) {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case e := <-done:
+			t.Fatal(e)
+		case <-ticker.C:
+			if browserCommand(t, x, root) {
+				return
+			}
+		}
+	}
+}
+
+// browserCommand 控制文件只支持停止和本次主线账号的激活，无外部管理路由。
+func browserCommand(t *testing.T, x *formal0037, root string) bool {
+	if _, err := os.Stat(filepath.Join(root, "stop")); err == nil {
+		return true
+	}
+	target := filepath.Join(root, "activate")
+	if _, err := os.Stat(target); os.IsNotExist(err) {
+		return false
+	}
+	browserActivate(t, x, "browser_joiner")
+	ensure(t, os.Rename(target, filepath.Join(root, "active")))
+	return false
+}

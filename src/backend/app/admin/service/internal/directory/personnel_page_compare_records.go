@@ -28,7 +28,7 @@ func (c *comparison) history() error {
 	}
 	// 关联单的送审沿用原单号登记，仅纳入对应的那次申请。
 	events, err := c.Tx.HcmEvent.Query().Where(e.TenantID(d.TenantID), e.BookID(d.BookID), scope,
-		e.EventCodeIn("PER_SUBMIT", "PER_APPROVE", "PER_RETURN", "PER_WITHDRAW", "PER_REASSIGN", "PER_EXCEPTION_RETURN", "PER_RESCHEDULE", "PER_RESTORE_EXIT", "PER_CANCEL_EXIT", "PER_RESCHEDULE_EXIT")).Order(ent.Asc(e.FieldID)).All(c.ctx)
+		e.EventCodeIn("PER_SUSPEND", "PER_BLOCK", "PER_RESTORE", "PER_TERMINATE", "PER_DISPATCH", "PER_CHECK", "PER_SUBMIT", "PER_APPROVE", "PER_RETURN", "PER_WITHDRAW", "PER_REASSIGN", "PER_EXCEPTION_RETURN", "PER_RESCHEDULE", "PER_RESTORE_EXIT", "PER_CANCEL_EXIT", "PER_RESCHEDULE_EXIT")).Order(ent.Asc(e.FieldID)).All(c.ctx)
 	if err != nil {
 		return err
 	}

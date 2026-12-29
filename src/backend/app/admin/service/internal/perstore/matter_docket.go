@@ -206,6 +206,9 @@ func (v matterPayload) termMatter(m per.Matter) (per.Matter, error) {
 func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 	p := v.Term
 	switch p.Axis {
+	case "RELATION":
+		m.Kind, m.GroupChange = "TYPE", v.Payroll != nil
+		m.UnitChange = v.Payroll != nil && v.Payroll.NewAmount
 	case "TRANSFER":
 		return v.transferMatter(m)
 	case "RESOLUTION":
@@ -214,7 +217,7 @@ func (v matterPayload) resolveAxis(m per.Matter) (per.Matter, error) {
 		if p.Axis == "EXIT" && m.Kind == "EXIT_REPLACE" {
 			return m, nil
 		}
-		m.Kind = map[string]string{"RELATION": "TYPE", "EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "END_PART": "END_PART",
+		m.Kind = map[string]string{"EXIT": "EXIT", "SECONDMENT": "SUPPORT", "PART_TIME": "ADD_PART", "END_PART": "END_PART",
 			"END_SUPPORT": "END_SUPPORT", "GRADE": "PROMOTE", "STATUS": "PROBATION", "PAY_BASIS": "PAY"}[p.Axis]
 	}
 	return m, nil

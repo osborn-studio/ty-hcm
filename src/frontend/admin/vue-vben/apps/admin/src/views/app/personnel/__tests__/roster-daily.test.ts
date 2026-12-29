@@ -193,3 +193,18 @@ it('首项授权到期清场，销毁后不再触发回调', async () => {
   expect(clear).toHaveBeenCalledOnce();
   vi.useRealTimers();
 });
+
+// 空映射经协议序列化后会消失，请求正文必须与协议一致。
+it('首次和重置查询省略空筛选，保留有效门店', () => {
+  const paging = { page: 1, size: 20 };
+  expect(dailyRequest({}, 'ACTIVE', paging)).toStrictEqual({
+    tab: 'ACTIVE',
+    ...paging,
+  });
+  expect(
+    dailyRequest({ company: '', store: undefined }, 'ACTIVE', paging),
+  ).not.toHaveProperty('filters');
+  expect(dailyRequest({ store: '03' }, 'ACTIVE', paging).filters).toEqual({
+    store: '03',
+  });
+});

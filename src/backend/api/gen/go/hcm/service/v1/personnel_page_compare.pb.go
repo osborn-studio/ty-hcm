@@ -26,9 +26,11 @@ const (
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 type PersonnelCompareQuery struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
+	Blocked         bool                   `protobuf:"varint,61,opt,name=blocked,proto3" json:"blocked,omitempty"`                                      // 仅查独立处置视图，不能作为审批权限
 	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 单据号
 	RevisionNo      string                 `protobuf:"bytes,2,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`                // 修订序号
 	ExpectedVersion string                 `protobuf:"bytes,3,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 修订版本
+	RevisionId      string                 `protobuf:"bytes,4,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 仅经办草稿指定修订号，审批使用原三项
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -63,6 +65,13 @@ func (*PersonnelCompareQuery) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_page_compare_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *PersonnelCompareQuery) GetBlocked() bool {
+	if x != nil {
+		return x.Blocked
+	}
+	return false
+}
+
 func (x *PersonnelCompareQuery) GetCaseId() string {
 	if x != nil {
 		return x.CaseId
@@ -84,6 +93,13 @@ func (x *PersonnelCompareQuery) GetExpectedVersion() string {
 	return ""
 }
 
+func (x *PersonnelCompareQuery) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
 // 接收时只有前四项，终审另外按资料权限返回详情。
 type PersonnelCompareReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -91,7 +107,10 @@ type PersonnelCompareReply struct {
 	StaffNo       *string                `protobuf:"bytes,2,opt,name=staff_no,json=staffNo,proto3,oneof" json:"staff_no,omitempty"` // 本次工号
 	Date          *string                `protobuf:"bytes,3,opt,name=date,proto3,oneof" json:"date,omitempty"`                      // 业务日期
 	Position      *string                `protobuf:"bytes,4,opt,name=position,proto3,oneof" json:"position,omitempty"`              // 岗位名称
-	Comparison    *PersonnelComparison   `protobuf:"bytes,5,opt,name=comparison,proto3,oneof" json:"comparison,omitempty"`          // 仅终审可见的对照
+	Comparison    *PersonnelComparison   `protobuf:"bytes,5,opt,name=comparison,proto3,oneof" json:"comparison,omitempty"`          // 终审或原经办获权的对照
+	Draft         *PageRevisionRequest   `protobuf:"bytes,6,opt,name=draft,proto3,oneof" json:"draft,omitempty"`                    // 原经办可编辑的草稿
+	Day           *string                `protobuf:"bytes,7,opt,name=day,proto3,oneof" json:"day,omitempty"`                        // 账套当日
+	Employee      *DailyRosterLine       `protobuf:"bytes,8,opt,name=employee,proto3,oneof" json:"employee,omitempty"`              // 仅本单当前可见的原工作
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -161,6 +180,27 @@ func (x *PersonnelCompareReply) GetComparison() *PersonnelComparison {
 	return nil
 }
 
+func (x *PersonnelCompareReply) GetDraft() *PageRevisionRequest {
+	if x != nil {
+		return x.Draft
+	}
+	return nil
+}
+
+func (x *PersonnelCompareReply) GetDay() string {
+	if x != nil && x.Day != nil {
+		return *x.Day
+	}
+	return ""
+}
+
+func (x *PersonnelCompareReply) GetEmployee() *DailyRosterLine {
+	if x != nil {
+		return x.Employee
+	}
+	return nil
+}
+
 // 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
 type PersonnelComparison struct {
 	state          protoimpl.MessageState      `protogen:"open.v1"`
@@ -185,6 +225,7 @@ type PersonnelComparison struct {
 	Generation     int32                       `protobuf:"varint,19,opt,name=generation,proto3" json:"generation,omitempty"`                                                                  // 当前办理代次
 	Proof          *EntryOriginalRef           `protobuf:"bytes,20,opt,name=proof,proto3,oneof" json:"proof,omitempty"`                                                                       // 资料更正归单证明，取件与展示须另验
 	ChangedFields  []string                    `protobuf:"bytes,21,rep,name=changed_fields,json=changedFields,proto3" json:"changed_fields,omitempty"`                                        // 上次送审后获权字段的差异
+	MoveType       *string                     `protobuf:"bytes,22,opt,name=move_type,json=moveType,proto3,oneof" json:"move_type,omitempty"`                                                 // 异动显示名，含晋升换岗
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -364,6 +405,13 @@ func (x *PersonnelComparison) GetChangedFields() []string {
 		return x.ChangedFields
 	}
 	return nil
+}
+
+func (x *PersonnelComparison) GetMoveType() string {
+	if x != nil && x.MoveType != nil {
+		return *x.MoveType
+	}
+	return ""
 }
 
 // 末日均含当天，无自然止日的岗位省略对应项。
@@ -665,12 +713,15 @@ var File_hcm_service_v1_personnel_page_compare_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
-	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a%hcm/service/v1/personnel_verify.proto\"|\n" +
-	"\x15PersonnelCompareQuery\x12\x17\n" +
+	"+hcm/service/v1/personnel_page_compare.proto\x12\x0ehcm.service.v1\x1a&hcm/service/v1/personnel_records.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a%hcm/service/v1/personnel_verify.proto\"\xb7\x01\n" +
+	"\x15PersonnelCompareQuery\x12\x18\n" +
+	"\ablocked\x18= \x01(\bR\ablocked\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
 	"revisionNo\x12)\n" +
-	"\x10expected_version\x18\x03 \x01(\tR\x0fexpectedVersion\"\x8f\x02\n" +
+	"\x10expected_version\x18\x03 \x01(\tR\x0fexpectedVersion\x12\x1f\n" +
+	"\vrevision_id\x18\x04 \x01(\tR\n" +
+	"revisionId\"\xc7\x03\n" +
 	"\x15PersonnelCompareReply\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1e\n" +
 	"\bstaff_no\x18\x02 \x01(\tH\x01R\astaffNo\x88\x01\x01\x12\x17\n" +
@@ -678,12 +729,18 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\bposition\x18\x04 \x01(\tH\x03R\bposition\x88\x01\x01\x12H\n" +
 	"\n" +
 	"comparison\x18\x05 \x01(\v2#.hcm.service.v1.PersonnelComparisonH\x04R\n" +
-	"comparison\x88\x01\x01B\a\n" +
+	"comparison\x88\x01\x01\x12>\n" +
+	"\x05draft\x18\x06 \x01(\v2#.hcm.service.v1.PageRevisionRequestH\x05R\x05draft\x88\x01\x01\x12\x15\n" +
+	"\x03day\x18\a \x01(\tH\x06R\x03day\x88\x01\x01\x12@\n" +
+	"\bemployee\x18\b \x01(\v2\x1f.hcm.service.v1.DailyRosterLineH\aR\bemployee\x88\x01\x01B\a\n" +
 	"\x05_nameB\v\n" +
 	"\t_staff_noB\a\n" +
 	"\x05_dateB\v\n" +
 	"\t_positionB\r\n" +
-	"\v_comparison\"\xc1\n" +
+	"\v_comparisonB\b\n" +
+	"\x06_draftB\x06\n" +
+	"\x04_dayB\v\n" +
+	"\t_employee\"\xf1\n" +
 	"\n" +
 	"\x13PersonnelComparison\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12G\n" +
@@ -712,7 +769,8 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"generation\x12;\n" +
 	"\x05proof\x18\x14 \x01(\v2 .hcm.service.v1.EntryOriginalRefH\n" +
 	"R\x05proof\x88\x01\x01\x12%\n" +
-	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x1a9\n" +
+	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x12 \n" +
+	"\tmove_type\x18\x16 \x01(\tH\vR\bmoveType\x88\x01\x01\x1a9\n" +
 	"\vBeforeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
@@ -734,7 +792,9 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\n" +
 	"\b_restoreB\v\n" +
 	"\t_selectedB\b\n" +
-	"\x06_proof\"\xe8\x04\n" +
+	"\x06_proofB\f\n" +
+	"\n" +
+	"_move_type\"\xe8\x04\n" +
 	"\x14PersonnelComparePost\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x19\n" +
 	"\x05store\x18\x02 \x01(\tH\x00R\x05store\x88\x01\x01\x12\x1f\n" +
@@ -808,26 +868,30 @@ var file_hcm_service_v1_personnel_page_compare_proto_goTypes = []any{
 	nil,                              // 6: hcm.service.v1.PersonnelComparison.BeforeEntry
 	nil,                              // 7: hcm.service.v1.PersonnelComparison.AfterEntry
 	nil,                              // 8: hcm.service.v1.PersonnelComparison.ChecksEntry
-	(*RecordPairInventory)(nil),      // 9: hcm.service.v1.RecordPairInventory
-	(*EntryOriginalRef)(nil),         // 10: hcm.service.v1.EntryOriginalRef
+	(*PageRevisionRequest)(nil),      // 9: hcm.service.v1.PageRevisionRequest
+	(*DailyRosterLine)(nil),          // 10: hcm.service.v1.DailyRosterLine
+	(*RecordPairInventory)(nil),      // 11: hcm.service.v1.RecordPairInventory
+	(*EntryOriginalRef)(nil),         // 12: hcm.service.v1.EntryOriginalRef
 }
 var file_hcm_service_v1_personnel_page_compare_proto_depIdxs = []int32{
 	2,  // 0: hcm.service.v1.PersonnelCompareReply.comparison:type_name -> hcm.service.v1.PersonnelComparison
-	6,  // 1: hcm.service.v1.PersonnelComparison.before:type_name -> hcm.service.v1.PersonnelComparison.BeforeEntry
-	7,  // 2: hcm.service.v1.PersonnelComparison.after:type_name -> hcm.service.v1.PersonnelComparison.AfterEntry
-	3,  // 3: hcm.service.v1.PersonnelComparison.posts:type_name -> hcm.service.v1.PersonnelComparePost
-	4,  // 4: hcm.service.v1.PersonnelComparison.records:type_name -> hcm.service.v1.PersonnelCompareHistory
-	5,  // 5: hcm.service.v1.PersonnelComparison.handovers:type_name -> hcm.service.v1.PersonnelCompareHandover
-	9,  // 6: hcm.service.v1.PersonnelComparison.pair:type_name -> hcm.service.v1.RecordPairInventory
-	8,  // 7: hcm.service.v1.PersonnelComparison.checks:type_name -> hcm.service.v1.PersonnelComparison.ChecksEntry
-	10, // 8: hcm.service.v1.PersonnelComparison.proof:type_name -> hcm.service.v1.EntryOriginalRef
-	0,  // 9: hcm.service.v1.PersonnelPageCompare.ReadPersonnelPageCompare:input_type -> hcm.service.v1.PersonnelCompareQuery
-	1,  // 10: hcm.service.v1.PersonnelPageCompare.ReadPersonnelPageCompare:output_type -> hcm.service.v1.PersonnelCompareReply
-	10, // [10:11] is the sub-list for method output_type
-	9,  // [9:10] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	9,  // 1: hcm.service.v1.PersonnelCompareReply.draft:type_name -> hcm.service.v1.PageRevisionRequest
+	10, // 2: hcm.service.v1.PersonnelCompareReply.employee:type_name -> hcm.service.v1.DailyRosterLine
+	6,  // 3: hcm.service.v1.PersonnelComparison.before:type_name -> hcm.service.v1.PersonnelComparison.BeforeEntry
+	7,  // 4: hcm.service.v1.PersonnelComparison.after:type_name -> hcm.service.v1.PersonnelComparison.AfterEntry
+	3,  // 5: hcm.service.v1.PersonnelComparison.posts:type_name -> hcm.service.v1.PersonnelComparePost
+	4,  // 6: hcm.service.v1.PersonnelComparison.records:type_name -> hcm.service.v1.PersonnelCompareHistory
+	5,  // 7: hcm.service.v1.PersonnelComparison.handovers:type_name -> hcm.service.v1.PersonnelCompareHandover
+	11, // 8: hcm.service.v1.PersonnelComparison.pair:type_name -> hcm.service.v1.RecordPairInventory
+	8,  // 9: hcm.service.v1.PersonnelComparison.checks:type_name -> hcm.service.v1.PersonnelComparison.ChecksEntry
+	12, // 10: hcm.service.v1.PersonnelComparison.proof:type_name -> hcm.service.v1.EntryOriginalRef
+	0,  // 11: hcm.service.v1.PersonnelPageCompare.ReadPersonnelPageCompare:input_type -> hcm.service.v1.PersonnelCompareQuery
+	1,  // 12: hcm.service.v1.PersonnelPageCompare.ReadPersonnelPageCompare:output_type -> hcm.service.v1.PersonnelCompareReply
+	12, // [12:13] is the sub-list for method output_type
+	11, // [11:12] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_page_compare_proto_init() }
@@ -836,6 +900,8 @@ func file_hcm_service_v1_personnel_page_compare_proto_init() {
 		return
 	}
 	file_hcm_service_v1_personnel_records_proto_init()
+	file_hcm_service_v1_personnel_page_draft_proto_init()
+	file_hcm_service_v1_personnel_daily_proto_init()
 	file_hcm_service_v1_personnel_verify_proto_init()
 	file_hcm_service_v1_personnel_page_compare_proto_msgTypes[1].OneofWrappers = []any{}
 	file_hcm_service_v1_personnel_page_compare_proto_msgTypes[2].OneofWrappers = []any{}

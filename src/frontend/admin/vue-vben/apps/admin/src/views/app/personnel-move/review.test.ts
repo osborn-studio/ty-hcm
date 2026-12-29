@@ -1,0 +1,79 @@
+// 异动审批、接收只取本步骤允许的栏位。
+import { expect, it, vi } from 'vitest';
+
+import { registration } from '../personnel/approval/registry';
+import { comparisonRows, review } from './review';
+
+const row = {
+  kind: 'MOVE',
+  caseId: '0001',
+  revision: 2,
+  version: '9007199254740999',
+};
+
+// 接收步骤仅有姓名、工号、日期、岗位，不能再查工资。
+it('异动登记到当前工作台，接收只显示四项', async () => {
+  expect(registration(row)?.route).toBe('PersonnelMove');
+  const reply = {
+    name: '示例',
+    staffNo: '0018',
+    date: '2027-01-01',
+    position: '前厅',
+  };
+  const read = vi.fn().mockResolvedValue(reply);
+  const pay = vi.fn();
+  const result = await review(row, read, pay);
+  expect(read).toHaveBeenCalledWith({
+    caseId: '0001',
+    revisionNo: '2',
+    expectedVersion: row.version,
+  });
+  expect(result.reply).toEqual(reply);
+  expect(pay).not.toHaveBeenCalled();
+});
+
+// 只有获准终审才能独立读前后金额，不从名册补回。
+function salaryFixture() {
+  const comparison = {
+    payComparison: true,
+    before: { company: '甲' },
+    after: { company: '乙' },
+  };
+  const pay = vi.fn().mockResolvedValue({
+    before: '018.50',
+    after: '3600.00',
+    unit: 'HOUR',
+    currency: 'CNY',
+    afterUnit: 'MONTH',
+    afterCurrency: 'USD',
+  });
+  return { comparison, pay };
+}
+// 核对独立的前后工资单位。
+it('按本单单独读取调薪对照，保留前后单位、币种及金额原文', async () => {
+  const { comparison, pay } = salaryFixture();
+  const data = await review(
+    row,
+    vi.fn().mockResolvedValue({ comparison }),
+    pay,
+  );
+  expect(pay).toHaveBeenCalledWith({
+    caseId: row.caseId,
+    requestId: expect.any(String),
+  });
+  expect(comparisonRows(comparison, data.pay, (k) => k)).toEqual([
+    { label: 'company', before: '甲', after: '乙' },
+    { label: 'salary', before: '018.50 CNY/hour', after: '3600.00 USD/month' },
+  ]);
+  expect(comparisonRows({}, data.pay, (k) => k)).toEqual([]);
+});
+
+// 缺工资明细不能确认已核对。
+it('工资对照不完整时不允许批准', async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValue({ comparison: { payComparison: true } });
+  await expect(
+    review(row, read, vi.fn().mockResolvedValue({ before: '1' })),
+  ).rejects.toThrow();
+});

@@ -1,7 +1,11 @@
 // 验证授权路由只来自服务端，空结果与失败均不得放宽访问范围。
 import { describe, expect, it } from 'vitest';
 
-import { loadGrantedRoutes, permissionCodes } from '../access-policy';
+import {
+  entryHome,
+  loadGrantedRoutes,
+  permissionCodes,
+} from '../access-policy';
 
 describe('服务端授权路由', () => {
   // 正常请求只保留当前可访问的页面。
@@ -37,4 +41,26 @@ describe('功能授权来源', () => {
     expect(permissionCodes(user)).toEqual(['hcm.role.list']);
     expect(permissionCodes({})).toEqual([]);
   });
+});
+
+// 在职人员也可能有本人入口，只有后端明确标明的专用会话才没有普通成员资料。
+it('仅接受专用根菜单下唯一的本人入口', async () => {
+  const child = { name: 'MyEntry', path: '/app/my-entry' };
+  const root = {
+    name: 'EntryHome',
+    path: '/app',
+    redirect: child.path,
+    children: [child],
+  };
+  const menu = async (row: typeof root) =>
+    loadGrantedRoutes(async () => ({ items: [row] }));
+  expect(entryHome(await menu(root))).toBe(child.path);
+  expect(entryHome(await menu({ ...root, name: 'Workspace' }))).toBeUndefined();
+  expect(
+    entryHome(await menu({ ...root, children: [child, child] })),
+  ).toBeUndefined();
+  expect(
+    entryHome(await menu({ ...root, redirect: '/app/other' })),
+  ).toBeUndefined();
+  expect(entryHome([])).toBeUndefined();
 });

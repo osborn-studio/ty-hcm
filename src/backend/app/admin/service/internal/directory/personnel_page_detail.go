@@ -118,12 +118,24 @@ func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) err
 
 // privateFields 按单项权限加载原值，任何失败都不返回部分详情。
 func (d pageDetail) privateFields() error {
-	for _, load := range []func() error{d.salary, d.photos, d.note, d.personal, d.profileActions} {
+	if err := d.salary(); err != nil {
+		return err
+	}
+	if d.editing {
+		return d.workActions()
+	}
+	// 工作经办无需查阅员工私人资料。
+	for _, load := range []func() error{d.photos, d.note, d.personal, d.profileActions} {
 		if err := load(); err != nil {
 			return err
 		}
 	}
 	d.noteAction()
+	return d.workActions()
+}
+
+// workActions 当日名册与草稿共用工作版本、动作与办理定位。
+func (d pageDetail) workActions() error {
 	d.buttons()
 	if len(d.item.Actions) > 0 {
 		d.item.EmploymentNo = d.job.EmploymentNo
@@ -178,7 +190,7 @@ func (d pageDetail) present(v DetailView, rows []*ent.HcmPerSegment) error {
 	}
 	for _, w := range v.Posts {
 		if s := byID[w.SegmentID]; s != nil {
-			d.item.Posts = append(d.item.Posts, d.post(s, postFields(w.Fields)))
+			d.item.Posts = append(d.item.Posts, d.activePost(s, postFields(w.Fields)))
 		}
 	}
 	// 没有历史权限时不构造历史结果。
@@ -326,7 +338,7 @@ func (d pageDetail) buttons() {
 		for _, p := range d.filePermits(q.Action) {
 			q.Objects = []string{p.row.ObjectID}
 			if d.actionAllowed(q, p) {
-				d.item.Actions = append(d.item.Actions, q.Action)
+				d.recordAction(q.Action, p.row.ObjectID)
 				break
 			}
 		}
@@ -342,4 +354,25 @@ func (d pageDetail) actionAllowed(q policy.Request, p filePermit) bool {
 		return d.matrix.Allows("handle", "salary", true) && salaryWriter(q, []policy.Grant{approvalGrant(q, p.profile, p.row)})
 	}
 	return approvalAllowed(q, p.profile, p.row)
+}
+
+// recordAction 只有原授权对象能用于提交，不能从门店号猜测对象。
+func (d pageDetail) recordAction(action, object string) {
+	if d.item.ActionObjects == nil {
+		d.item.ActionObjects = map[string]string{}
+	}
+	d.item.ActionObjects[action] = object
+	d.item.Actions = append(d.item.Actions, action)
+	version := fmt.Sprint(d.job.Version)
+	d.item.EmploymentVersion = &version
+}
+
+// activePost 原岗信息只随当天可见的任职返回，不补齐历史段。
+func (d pageDetail) activePost(s *ent.HcmPerSegment, fields map[string]string) *api.DailyPost {
+	p := d.post(s, fields)
+	if d.row.Request.State == "ACTIVE" && d.span.From == d.basis.Today && d.readable("position") {
+		p.SegmentNo = &s.SegmentNo
+		p.Fte = &s.Fte
+	}
+	return p
 }

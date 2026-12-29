@@ -177,3 +177,31 @@ export function oldFields(data: Partial<Old>) {
     last: data.until,
   };
 }
+
+// 新员工和已有档案分别从本次候选详情取值。
+function nameSides(task: NameTask) {
+  return [
+    {
+      title: 'newEmployee',
+      fields: task.subjectFields,
+      state: task.roster?.subjectPhotoState,
+      key: 'subjectPhotoState',
+    },
+    {
+      title: 'candidate',
+      fields: task.candidateFields,
+      state: task.roster?.candidatePhotoState,
+      key: 'candidatePhotoState',
+    },
+  ];
+}
+
+// 照片状态仅随对应的资料栏展示，不用候选摘要补姓名。
+export function nameColumns(task: NameTask) {
+  return nameSides(task).flatMap(({ title, fields, state, key }) => {
+    const values = nameFields(fields);
+    if (!Object.values(values).some(Boolean)) return [];
+    if (state) values[key] = state;
+    return [{ title, values }];
+  });
+}

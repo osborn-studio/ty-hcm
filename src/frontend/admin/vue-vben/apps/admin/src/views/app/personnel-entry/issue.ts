@@ -35,12 +35,16 @@ function employmentTerms(data: Values): Terms {
   };
 }
 
-// 代录原因只在 HR 代录时发送。
-export function issueContent(data: Values): Content {
+// 原工作由名册或已存草稿提供，代录原因只在 HR 代录时发送。
+export function issueContent(
+  data: Values,
+  rehireEmploymentNo?: string,
+): Content {
   const terms = employmentTerms(data);
   const proxy = data.mode === 'PROXY';
   return {
     terms,
+    rehireEmploymentNo,
     name: data.name?.trim() || undefined,
     login: data.login?.trim() || undefined,
     mode: data.mode,

@@ -1057,6 +1057,10 @@ func (x *DeskQuery) GetTo() string {
 // 同一条原单最多一条当前记录，历史单独回读。
 type WorkItem struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
+	BlockedKind      *string                `protobuf:"bytes,61,opt,name=blocked_kind,json=blockedKind,proto3,oneof" json:"blocked_kind,omitempty"`       // 当前受阻分类
+	BlockedReason    *string                `protobuf:"bytes,62,opt,name=blocked_reason,json=blockedReason,proto3,oneof" json:"blocked_reason,omitempty"` // 当前获权说明
+	DocumentKind     *string                `protobuf:"bytes,63,opt,name=document_kind,json=documentKind,proto3,oneof" json:"document_kind,omitempty"`    // 原件或关联改动类型
+	NextStep         *string                `protobuf:"bytes,64,opt,name=next_step,json=nextStep,proto3,oneof" json:"next_step,omitempty"`                // 处置后的去向
 	CaseId           int64                  `protobuf:"varint,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
 	Revision         int32                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	Version          int64                  `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
@@ -1128,6 +1132,34 @@ func (x *WorkItem) ProtoReflect() protoreflect.Message {
 // Deprecated: Use WorkItem.ProtoReflect.Descriptor instead.
 func (*WorkItem) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *WorkItem) GetBlockedKind() string {
+	if x != nil && x.BlockedKind != nil {
+		return *x.BlockedKind
+	}
+	return ""
+}
+
+func (x *WorkItem) GetBlockedReason() string {
+	if x != nil && x.BlockedReason != nil {
+		return *x.BlockedReason
+	}
+	return ""
+}
+
+func (x *WorkItem) GetDocumentKind() string {
+	if x != nil && x.DocumentKind != nil {
+		return *x.DocumentKind
+	}
+	return ""
+}
+
+func (x *WorkItem) GetNextStep() string {
+	if x != nil && x.NextStep != nil {
+		return *x.NextStep
+	}
+	return ""
 }
 
 func (x *WorkItem) GetCaseId() int64 {
@@ -1405,24 +1437,25 @@ func (x *WorkItem) GetPersonId() string {
 
 // 固定表单、待办与计数使用统一获权快照。
 type WorkDesk struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	BookId         string                 `protobuf:"bytes,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
-	Zone           string                 `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
-	Snapshot       string                 `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	Total          int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
-	Pending        int64                  `protobuf:"varint,5,opt,name=pending,proto3" json:"pending,omitempty"`
-	Mine           int64                  `protobuf:"varint,6,opt,name=mine,proto3" json:"mine,omitempty"`
-	Blocked        int64                  `protobuf:"varint,7,opt,name=blocked,proto3" json:"blocked,omitempty"`
-	Forms          []*WorkChoice          `protobuf:"bytes,8,rep,name=forms,proto3" json:"forms,omitempty"`
-	Items          []*WorkItem            `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
-	Evidence       []*WorkChoice          `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence,omitempty"`
-	Parents        []*WorkChoice          `protobuf:"bytes,11,rep,name=parents,proto3" json:"parents,omitempty"`
-	Handled        int64                  `protobuf:"varint,12,opt,name=handled,proto3" json:"handled,omitempty"`
-	CanConfigure   bool                   `protobuf:"varint,13,opt,name=can_configure,json=canConfigure,proto3" json:"can_configure,omitempty"`
-	Stores         map[string]string      `protobuf:"bytes,14,rep,name=stores,proto3" json:"stores,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 可见事项涉及的门店
-	OpeningObjects []string               `protobuf:"bytes,15,rep,name=opening_objects,json=openingObjects,proto3" json:"opening_objects,omitempty"`                                     // 名单启用核对授权对象号
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CanResolveBlocked *bool                  `protobuf:"varint,61,opt,name=can_resolve_blocked,json=canResolveBlocked,proto3,oneof" json:"can_resolve_blocked,omitempty"` // 仅当前具备受阻处置入口资格时存在
+	BookId            string                 `protobuf:"bytes,1,opt,name=book_id,json=bookId,proto3" json:"book_id,omitempty"`
+	Zone              string                 `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
+	Snapshot          string                 `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Total             int64                  `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Pending           int64                  `protobuf:"varint,5,opt,name=pending,proto3" json:"pending,omitempty"`
+	Mine              int64                  `protobuf:"varint,6,opt,name=mine,proto3" json:"mine,omitempty"`
+	Blocked           int64                  `protobuf:"varint,7,opt,name=blocked,proto3" json:"blocked,omitempty"`
+	Forms             []*WorkChoice          `protobuf:"bytes,8,rep,name=forms,proto3" json:"forms,omitempty"`
+	Items             []*WorkItem            `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
+	Evidence          []*WorkChoice          `protobuf:"bytes,10,rep,name=evidence,proto3" json:"evidence,omitempty"`
+	Parents           []*WorkChoice          `protobuf:"bytes,11,rep,name=parents,proto3" json:"parents,omitempty"`
+	Handled           int64                  `protobuf:"varint,12,opt,name=handled,proto3" json:"handled,omitempty"`
+	CanConfigure      bool                   `protobuf:"varint,13,opt,name=can_configure,json=canConfigure,proto3" json:"can_configure,omitempty"`
+	Stores            map[string]string      `protobuf:"bytes,14,rep,name=stores,proto3" json:"stores,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 可见事项涉及的门店
+	OpeningObjects    []string               `protobuf:"bytes,15,rep,name=opening_objects,json=openingObjects,proto3" json:"opening_objects,omitempty"`                                     // 名单启用核对授权对象号
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *WorkDesk) Reset() {
@@ -1453,6 +1486,13 @@ func (x *WorkDesk) ProtoReflect() protoreflect.Message {
 // Deprecated: Use WorkDesk.ProtoReflect.Descriptor instead.
 func (*WorkDesk) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_workflow_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *WorkDesk) GetCanResolveBlocked() bool {
+	if x != nil && x.CanResolveBlocked != nil {
+		return *x.CanResolveBlocked
+	}
+	return false
 }
 
 func (x *WorkDesk) GetBookId() string {
@@ -2058,8 +2098,12 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\x06matter\x18\x06 \x01(\tR\x06matter\x12\x19\n" +
 	"\bstore_id\x18\a \x01(\tR\astoreId\x12\x12\n" +
 	"\x04from\x18\b \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\t \x01(\tR\x02to\"\xcd\v\n" +
-	"\bWorkItem\x12\x17\n" +
+	"\x02to\x18\t \x01(\tR\x02to\"\xb1\r\n" +
+	"\bWorkItem\x12&\n" +
+	"\fblocked_kind\x18= \x01(\tH\x00R\vblockedKind\x88\x01\x01\x12*\n" +
+	"\x0eblocked_reason\x18> \x01(\tH\x01R\rblockedReason\x88\x01\x01\x12(\n" +
+	"\rdocument_kind\x18? \x01(\tH\x02R\fdocumentKind\x88\x01\x01\x12 \n" +
+	"\tnext_step\x18@ \x01(\tH\x03R\bnextStep\x88\x01\x01\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x03R\aversion\x12\x14\n" +
@@ -2085,29 +2129,34 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\apending\x18\x12 \x01(\bR\apending\x12\x12\n" +
 	"\x04mine\x18\x13 \x01(\bR\x04mine\x12\x18\n" +
 	"\ahandled\x18\x14 \x01(\bR\ahandled\x12(\n" +
-	"\remployee_name\x18\x15 \x01(\tH\x00R\femployeeName\x88\x01\x01\x12\x1e\n" +
-	"\bstaff_no\x18\x16 \x01(\tH\x01R\astaffNo\x88\x01\x01\x12\"\n" +
+	"\remployee_name\x18\x15 \x01(\tH\x04R\femployeeName\x88\x01\x01\x12\x1e\n" +
+	"\bstaff_no\x18\x16 \x01(\tH\x05R\astaffNo\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"store_name\x18\x17 \x01(\tH\x02R\tstoreName\x88\x01\x01\x12(\n" +
-	"\rposition_name\x18\x18 \x01(\tH\x03R\fpositionName\x88\x01\x01\x12\x1d\n" +
-	"\acontent\x18\x19 \x01(\tH\x04R\acontent\x88\x01\x01\x12!\n" +
-	"\tsubmitter\x18\x1a \x01(\tH\x05R\tsubmitter\x88\x01\x01\x12&\n" +
-	"\fsubmitted_at\x18\x1b \x01(\tH\x06R\vsubmittedAt\x88\x01\x01\x12,\n" +
-	"\x0frequired_action\x18\x1c \x01(\tH\aR\x0erequiredAction\x88\x01\x01\x12\x1f\n" +
-	"\bprogress\x18\x1d \x01(\tH\bR\bprogress\x88\x01\x01\x12\x1d\n" +
-	"\awaiting\x18\x1e \x01(\tH\tR\awaiting\x88\x01\x01\x12\"\n" +
+	"store_name\x18\x17 \x01(\tH\x06R\tstoreName\x88\x01\x01\x12(\n" +
+	"\rposition_name\x18\x18 \x01(\tH\aR\fpositionName\x88\x01\x01\x12\x1d\n" +
+	"\acontent\x18\x19 \x01(\tH\bR\acontent\x88\x01\x01\x12!\n" +
+	"\tsubmitter\x18\x1a \x01(\tH\tR\tsubmitter\x88\x01\x01\x12&\n" +
+	"\fsubmitted_at\x18\x1b \x01(\tH\n" +
+	"R\vsubmittedAt\x88\x01\x01\x12,\n" +
+	"\x0frequired_action\x18\x1c \x01(\tH\vR\x0erequiredAction\x88\x01\x01\x12\x1f\n" +
+	"\bprogress\x18\x1d \x01(\tH\fR\bprogress\x88\x01\x01\x12\x1d\n" +
+	"\awaiting\x18\x1e \x01(\tH\rR\awaiting\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"handled_at\x18\x1f \x01(\tH\n" +
-	"R\thandledAt\x88\x01\x01\x12\x1f\n" +
-	"\bdecision\x18  \x01(\tH\vR\bdecision\x88\x01\x01\x12\x1d\n" +
-	"\aopinion\x18! \x01(\tH\fR\aopinion\x88\x01\x01\x12&\n" +
-	"\fblocked_step\x18\" \x01(\tH\rR\vblockedStep\x88\x01\x01\x12(\n" +
-	"\rblocked_since\x18# \x01(\tH\x0eR\fblockedSince\x88\x01\x01\x12!\n" +
-	"\tsituation\x18$ \x01(\tH\x0fR\tsituation\x88\x01\x01\x12\x12\n" +
+	"handled_at\x18\x1f \x01(\tH\x0eR\thandledAt\x88\x01\x01\x12\x1f\n" +
+	"\bdecision\x18  \x01(\tH\x0fR\bdecision\x88\x01\x01\x12\x1d\n" +
+	"\aopinion\x18! \x01(\tH\x10R\aopinion\x88\x01\x01\x12&\n" +
+	"\fblocked_step\x18\" \x01(\tH\x11R\vblockedStep\x88\x01\x01\x12(\n" +
+	"\rblocked_since\x18# \x01(\tH\x12R\fblockedSince\x88\x01\x01\x12!\n" +
+	"\tsituation\x18$ \x01(\tH\x13R\tsituation\x88\x01\x01\x12\x12\n" +
 	"\x04kind\x18% \x01(\tR\x04kind\x12\x1f\n" +
 	"\vrevision_id\x18& \x01(\tR\n" +
 	"revisionId\x12 \n" +
-	"\tperson_id\x18' \x01(\tH\x10R\bpersonId\x88\x01\x01B\x10\n" +
+	"\tperson_id\x18' \x01(\tH\x14R\bpersonId\x88\x01\x01B\x0f\n" +
+	"\r_blocked_kindB\x11\n" +
+	"\x0f_blocked_reasonB\x10\n" +
+	"\x0e_document_kindB\f\n" +
+	"\n" +
+	"_next_stepB\x10\n" +
 	"\x0e_employee_nameB\v\n" +
 	"\t_staff_noB\r\n" +
 	"\v_store_nameB\x10\n" +
@@ -2130,8 +2179,9 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\n" +
 	"_situationB\f\n" +
 	"\n" +
-	"_person_id\"\xe2\x04\n" +
-	"\bWorkDesk\x12\x17\n" +
+	"_person_id\"\xaf\x05\n" +
+	"\bWorkDesk\x123\n" +
+	"\x13can_resolve_blocked\x18= \x01(\bH\x00R\x11canResolveBlocked\x88\x01\x01\x12\x17\n" +
 	"\abook_id\x18\x01 \x01(\tR\x06bookId\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12\x1a\n" +
 	"\bsnapshot\x18\x03 \x01(\tR\bsnapshot\x12\x14\n" +
@@ -2150,7 +2200,8 @@ const file_hcm_service_v1_workflow_proto_rawDesc = "" +
 	"\x0fopening_objects\x18\x0f \x03(\tR\x0eopeningObjects\x1a9\n" +
 	"\vStoresEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"a\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x16\n" +
+	"\x14_can_resolve_blocked\"a\n" +
 	"\tWorkQuery\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\x12\x1f\n" +
@@ -2257,6 +2308,7 @@ func file_hcm_service_v1_workflow_proto_init() {
 	}
 	file_hcm_service_v1_org_history_proto_init()
 	file_hcm_service_v1_workflow_proto_msgTypes[11].OneofWrappers = []any{}
+	file_hcm_service_v1_workflow_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

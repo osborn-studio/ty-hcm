@@ -19,8 +19,9 @@ import (
 
 // dailyRead 每次办理均重新绑定账号、选账、企业资料及字段版本。
 type dailyRead struct {
-	self  SelfAccess              // 当前认证与资料会话
-	input *api.DailyRosterRequest // 详情原定位
+	editing bool                    // 仅投影草稿经办需要的工作资料
+	self    SelfAccess              // 当前认证与资料会话
+	input   *api.DailyRosterRequest // 详情原定位
 
 	active         map[string]per.DailyWork         // 当前过滤后在职段
 	*rosterSession                                  // 本次共享读或受理事务

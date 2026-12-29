@@ -14,6 +14,7 @@ import (
 
 // movePayroll 只存受控政策键和本单新金额引用，不通过通用回执发送。
 type movePayroll struct {
+	Group     string `json:",omitempty"` // 仅用工类型变更同时换组时指定
 	Key       string // 接收工资组合
 	NewAmount bool   // 新单位或币种必须核实调薪资格
 	AmountID  int64  // 企业密封金额引用
@@ -191,7 +192,7 @@ func (v *termChange) writeGroup(log *changeBatch, segment int64) error {
 	}
 	dst := *v
 	dst.proof.Axis, dst.proof.Owner = "PAY_BASIS", v.proof.Target.Payor
-	if v.transfer.exit != nil {
+	if v.transfer != nil && v.transfer.exit != nil {
 		if err := dst.bindGroupJob(segment); err != nil {
 			return err
 		}

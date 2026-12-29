@@ -6403,6 +6403,12 @@ components:
                         type: string
                 handler:
                     type: string
+                segmentNo:
+                    type: string
+                fte:
+                    type: string
+                moveType:
+                    type: string
             description: 当日岗位和获权的岗位变动，不提供隐藏记录总数。
         DailyRecordDraft:
             type: object
@@ -6505,6 +6511,12 @@ components:
                 recordObjectId:
                     type: string
                 splitRevisions:
+                    type: object
+                    additionalProperties:
+                        type: string
+                employmentVersion:
+                    type: string
+                actionObjects:
                     type: object
                     additionalProperties:
                         type: string
@@ -7267,6 +7279,10 @@ components:
                 editable:
                     type: array
                     items:
+                        type: string
+                scopeObjects:
+                    type: object
+                    additionalProperties:
                         type: string
             description: 授权后分页。
         EntryPostQuery:
@@ -9380,6 +9396,8 @@ components:
         PersonnelApprovalAction:
             type: object
             properties:
+                resultOnly:
+                    type: boolean
                 action:
                     type: string
                 caseId:
@@ -9419,6 +9437,8 @@ components:
         PersonnelApprovalReceipt:
             type: object
             properties:
+                resultAction:
+                    type: string
                 caseId:
                     type: string
                 revisionId:
@@ -9882,11 +9902,15 @@ components:
         PersonnelCompareQuery:
             type: object
             properties:
+                blocked:
+                    type: boolean
                 caseId:
                     type: string
                 revisionNo:
                     type: string
                 expectedVersion:
+                    type: string
+                revisionId:
                     type: string
             description: 工作台选中的当前待办，编号和版本均为十进制文本。
         PersonnelCompareReply:
@@ -9902,6 +9926,12 @@ components:
                     type: string
                 comparison:
                     $ref: '#/components/schemas/PersonnelComparison'
+                draft:
+                    $ref: '#/components/schemas/PageRevisionRequest'
+                day:
+                    type: string
+                employee:
+                    $ref: '#/components/schemas/DailyRosterLine'
             description: 接收时只有前四项，终审另外按资料权限返回详情。
         PersonnelComparison:
             type: object
@@ -9965,6 +9995,8 @@ components:
                     type: array
                     items:
                         type: string
+                moveType:
+                    type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -10853,6 +10885,8 @@ components:
                     type: string
                 target:
                     $ref: '#/components/schemas/PersonnelMoveTarget'
+                promotion:
+                    type: boolean
             description: 不接受外部批准号、原薪资、目标状态或参与人。
         PersonnelMoveTarget:
             type: object
@@ -11254,6 +11288,12 @@ components:
                     type: array
                     items:
                         type: string
+                payGroup:
+                    type: string
+                payPolicyKey:
+                    type: string
+                amount:
+                    type: string
             description: 公司、工作地、原任职和审批依据由服务端核实。
         PersonnelResolutionItem:
             type: object
@@ -12670,6 +12710,8 @@ components:
         WorkDesk:
             type: object
             properties:
+                canResolveBlocked:
+                    type: boolean
                 bookId:
                     type: string
                 zone:
@@ -12780,6 +12822,14 @@ components:
         WorkItem:
             type: object
             properties:
+                blockedKind:
+                    type: string
+                blockedReason:
+                    type: string
+                documentKind:
+                    type: string
+                nextStep:
+                    type: string
                 caseId:
                     type: string
                 revision:

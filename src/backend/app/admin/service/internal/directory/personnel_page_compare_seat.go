@@ -13,6 +13,7 @@ import (
 
 // compareLedger 仅在本次锁内组装有权岗位的全量账。
 type compareLedger struct {
+	duty   string                        // 经办只用经办字段权限
 	scopes map[string]perstore.SeatScope // 企业内额度与岗位所在范围
 	limits []per.SeatLimit               // 核准容量期间
 	parts  []per.SeatPart                // 包括本单预占的有效切片
@@ -21,7 +22,7 @@ type compareLedger struct {
 
 // seatFacts 免占和支援无独立编制，禁止由份额推算人数。
 func (c *comparison) seatFacts() error {
-	l := compareLedger{scopes: map[string]perstore.SeatScope{}}
+	l := compareLedger{duty: c.duty(), scopes: map[string]perstore.SeatScope{}}
 	keys := l.collect(c.posts)
 	if len(keys) == 0 {
 		return nil
@@ -40,9 +41,12 @@ func (c *comparison) seatFacts() error {
 
 // collect 仅收集可以显示编制的范围。
 func (l *compareLedger) collect(posts []*comparePost) []string {
+	if l.duty == "" {
+		l.duty = "approvalView"
+	}
 	var keys []string
 	for _, p := range posts {
-		if !p.fields.Allows("approvalView", "balance", false) {
+		if !p.fields.Allows(l.duty, "balance", false) {
 			continue
 		}
 		p.row.Change = &p.change

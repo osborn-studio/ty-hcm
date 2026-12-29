@@ -1155,6 +1155,7 @@ func (x *PersonnelRuleRequest) GetChange() *RuleChange {
 // 只接受已保存的当前单据，提交人与候选人由服务端确定。
 type PersonnelApprovalAction struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
+	ResultOnly      bool                   `protobuf:"varint,61,opt,name=result_only,json=resultOnly,proto3" json:"result_only,omitempty"` // 预览入口按本人原请求号只读回查
 	Action          string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
 	CaseId          string                 `protobuf:"bytes,2,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
 	RevisionNo      string                 `protobuf:"bytes,3,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`
@@ -1204,6 +1205,13 @@ func (x *PersonnelApprovalAction) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PersonnelApprovalAction.ProtoReflect.Descriptor instead.
 func (*PersonnelApprovalAction) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PersonnelApprovalAction) GetResultOnly() bool {
+	if x != nil {
+		return x.ResultOnly
+	}
+	return false
 }
 
 func (x *PersonnelApprovalAction) GetAction() string {
@@ -1353,6 +1361,7 @@ func (x *PersonnelExitChange) GetRevoke() bool {
 // 预览与受理仅显示当前可见的审批结果，不返回材料正文。
 type PersonnelApprovalReceipt struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
+	ResultAction     *string                `protobuf:"bytes,61,opt,name=result_action,json=resultAction,proto3,oneof" json:"result_action,omitempty"` // 本人原请求已受理的动作
 	CaseId           string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
 	RevisionId       string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`
 	RevisionNo       string                 `protobuf:"bytes,3,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`
@@ -1412,6 +1421,13 @@ func (x *PersonnelApprovalReceipt) ProtoReflect() protoreflect.Message {
 // Deprecated: Use PersonnelApprovalReceipt.ProtoReflect.Descriptor instead.
 func (*PersonnelApprovalReceipt) Descriptor() ([]byte, []int) {
 	return file_hcm_service_v1_personnel_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PersonnelApprovalReceipt) GetResultAction() string {
+	if x != nil && x.ResultAction != nil {
+		return *x.ResultAction
+	}
+	return ""
 }
 
 func (x *PersonnelApprovalReceipt) GetCaseId() string {
@@ -5030,8 +5046,10 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\textension\x18\x03 \x01(\tR\textension\"\x89\x01\n" +
 	"\x14PersonnelRuleRequest\x12=\n" +
 	"\x06source\x18\x01 \x01(\v2%.hcm.service.v1.PersonnelMatchRequestR\x06source\x122\n" +
-	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xb2\x04\n" +
-	"\x17PersonnelApprovalAction\x12\x16\n" +
+	"\x06change\x18\x02 \x01(\v2\x1a.hcm.service.v1.RuleChangeR\x06change\"\xd3\x04\n" +
+	"\x17PersonnelApprovalAction\x12\x1f\n" +
+	"\vresult_only\x18= \x01(\bR\n" +
+	"resultOnly\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x03 \x01(\tR\n" +
@@ -5053,8 +5071,9 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"exitChange\"H\n" +
 	"\x13PersonnelExitChange\x12\x19\n" +
 	"\blast_day\x18\x01 \x01(\tR\alastDay\x12\x16\n" +
-	"\x06revoke\x18\x02 \x01(\bR\x06revoke\"\x87\b\n" +
-	"\x18PersonnelApprovalReceipt\x12\x17\n" +
+	"\x06revoke\x18\x02 \x01(\bR\x06revoke\"\xc3\b\n" +
+	"\x18PersonnelApprovalReceipt\x12(\n" +
+	"\rresult_action\x18= \x01(\tH\x00R\fresultAction\x88\x01\x01\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_id\x18\x02 \x01(\tR\n" +
 	"revisionId\x12\x1f\n" +
@@ -5089,7 +5108,8 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x0fassignment_last\x18\x17 \x01(\tR\x0eassignmentLast\x12@\n" +
 	"\n" +
 	"exit_items\x18\x18 \x03(\v2!.hcm.service.v1.PersonnelExitItemR\texitItems\x12R\n" +
-	"\x10resolution_items\x18\x19 \x03(\v2'.hcm.service.v1.PersonnelResolutionItemR\x0fresolutionItems\"\xc2\x04\n" +
+	"\x10resolution_items\x18\x19 \x03(\v2'.hcm.service.v1.PersonnelResolutionItemR\x0fresolutionItemsB\x10\n" +
+	"\x0e_result_action\"\xc2\x04\n" +
 	"\x14PersonnelRosterQuery\x12\x10\n" +
 	"\x03day\x18\x01 \x01(\tR\x03day\x12\x14\n" +
 	"\x05month\x18\x02 \x01(\tR\x05month\x12\x14\n" +
@@ -5692,6 +5712,7 @@ func file_hcm_service_v1_personnel_proto_init() {
 		(*PersonnelMatchReply_Candidates)(nil),
 	}
 	file_hcm_service_v1_personnel_proto_msgTypes[7].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_proto_msgTypes[17].OneofWrappers = []any{}
 	file_hcm_service_v1_personnel_proto_msgTypes[19].OneofWrappers = []any{}
 	file_hcm_service_v1_personnel_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}

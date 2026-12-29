@@ -6,19 +6,26 @@ import type { VbenFormSchema } from '#/adapter/form';
 import type { PaginationQuery } from '#/api';
 
 import {
+  computed,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
   ref,
   shallowRef,
 } from 'vue';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 
 import { $t } from '@vben/locales';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
 
+import { blockedText } from '../../workbench/pending/blocked/labels';
+import {
+  duration,
+  linkedDesk,
+  tabsFor,
+} from '../../workbench/pending/blocked/list';
 import {
   personnelGrid,
   PersonnelList,
@@ -32,8 +39,21 @@ import { t } from './labels';
 import { columnsFor, panels, registration } from './registry';
 
 const props = defineProps<{ tab: Tab }>();
+const active = ref<Tab>(props.tab); // 当前菜单内的页签
+const tabs = ref<{ key: string; label: string }[]>([]); // 待办获权统计
+const titleText = computed(() =>
+  active.value === 'blocked' ? blockedText('blocked') : t(props.tab),
+);
+// 加载失败和空列表分开显示。
+const emptyText = computed(() => {
+  if (active.value === 'blocked') return blockedText('empty');
+  return props.tab === 'pending' ? t('empty') : undefined;
+});
 const { approval } = usePersonnel(clear);
 const router = useRouter();
+const route = useRoute(); // 跳转时仅取页签和原单定位
+let link = route.query; // 只消费一次，避免刷新重复打开
+
 const page = deskPage(); // 当前查询
 const opening = shallowRef<Ticket>(); // 本次工作台告知的名单核对范围
 const total = ref(0); // 授权总数
@@ -82,7 +102,7 @@ const schema: VbenFormSchema[] = [
   // 公司日期按日历字符串提交。
   {
     fieldName: 'dates',
-    label: t(props.tab === 'handled' ? 'handledDate' : 'submittedDate'),
+    label: t(active.value === 'handled' ? 'handledDate' : 'submittedDate'),
     component: 'RangePicker',
     componentProps: { valueFormat: 'YYYY-MM-DD' },
   },
@@ -96,17 +116,24 @@ const widths: Record<string, number> = {
   opinion: 175,
   waiting: 180,
   requiredAction: 140,
+  blockedReason: 210,
+  blockedStep: 110,
+  blockedSince: 90,
   actions: 110,
 };
 
 // 文字列允许展开，较窄窗口保留操作列。
 function column(field: string) {
   const title =
-    props.tab === 'mine' && field === 'submittedAt' ? 'createdAt' : field;
+    active.value === 'mine' && field === 'submittedAt' ? 'createdAt' : field;
   const minWidth = widths[field] ?? 100;
   return {
     field,
-    title: t(title),
+    title:
+      active.value === 'blocked' &&
+      (field.startsWith('blocked') || field === 'submitter')
+        ? blockedText(field)
+        : t(title),
     minWidth,
     showOverflow: true,
     fixed: field === 'actions' ? ('right' as const) : undefined,
@@ -114,19 +141,49 @@ function column(field: string) {
   };
 }
 
+// 只消费当前查询接受的结果，不接受切换前迟到的旧链接。
+function updateTabs(data: DeskResponse) {
+  if (data.tab) active.value = data.tab;
+  const choices = tabsFor(props.tab, data);
+  tabs.value = choices.map(({ key, count }) => ({
+    key,
+    label: `${blockedText(key)} ${count}`,
+  }));
+  if (data.selected && active.value === 'blocked')
+    drawer.value?.open(data.selected);
+  link = {};
+}
+
+// 换页签沿用查询条件，快照和列重新取。
+function switchTab(key: string) {
+  if (key === active.value || (key !== 'pending' && key !== 'blocked')) return;
+  page.clear();
+  active.value = key;
+  opening.value = undefined;
+  void grid.grid.reloadData?.([]);
+  void grid.reload();
+}
+
+// 时长缺失不展示猜测值。
+function elapsed(since?: string) {
+  const value = duration(since);
+  return value ? blockedText(value[0], { count: value[1] }) : '';
+}
+
 // 筛选选项、表格和总数均取同一页。
 function accept(data: DeskResponse) {
+  updateTabs(data);
   error.value = '';
   zone.value = data.zone ?? '';
   total.value = Number(data.total ?? 0);
   stores.value = storeChoices(data.stores);
   const { openingObjects } = data;
   opening.value =
-    openingObjects?.length && props.tab === 'pending'
+    openingObjects?.length && active.value === 'pending'
       ? { openingObjects, kind: 'OPENING', title: t('OPENING') }
       : undefined;
   grid.setGridOptions({
-    columns: columnsFor(props.tab, data.items ?? []).map((field) =>
+    columns: columnsFor(active.value, data.items ?? []).map((field) =>
       column(field),
     ),
   });
@@ -136,9 +193,16 @@ function accept(data: DeskResponse) {
 async function load({ paging }: PaginationQuery) {
   const { page: current, pageSize = 20 } = personnelPaging(paging);
   const size = { page: current, pageSize };
-  const query = deskQuery(props.tab, filters.value, size, page.snapshot);
+  const requested = active.value;
+  const read = (tab: Tab) => {
+    const paging = tab === requested ? size : { ...size, page: 1 };
+    return readDesk(
+      approval,
+      deskQuery(tab, filters.value, paging, page.snapshot),
+    );
+  };
   try {
-    return await page.read(() => readDesk(approval, query), accept);
+    return await page.read(() => linkedDesk(requested, link, read), accept);
   } catch (error_) {
     error.value = personnelMessage(error_);
     total.value = 0;
@@ -151,6 +215,9 @@ async function load({ paging }: PaginationQuery) {
 function clear() {
   page.clear();
   drawer.value?.close();
+  link = {};
+  tabs.value = [];
+  active.value = props.tab;
   filters.value = {};
   stores.value = [];
   opening.value = undefined;
@@ -169,8 +236,21 @@ onDeactivated(() => {
   drawer.value?.close();
   void grid.grid.reloadData?.([]);
 });
+// 重入工作台时重新核验链接，不在已办理或我发起的菜单切换。
+function follow(query: typeof route.query) {
+  if (props.tab === 'pending') {
+    active.value = props.tab;
+    link = query;
+    drawer.value?.close();
+    page.clear();
+  }
+  void grid.reload();
+}
+onBeforeRouteUpdate((to) => {
+  if (props.tab === 'pending' && to.name === route.name) follow(to.query);
+});
 onActivated(() => {
-  if (inactive) void grid.reload();
+  if (inactive) follow(route.query);
   inactive = false;
 });
 onBeforeUnmount(() => page.clear());
@@ -183,7 +263,7 @@ function search(values: Record<string, unknown>) {
 
 // 仅展示获准的经办快捷动作。
 function shortcuts(row: Ticket) {
-  if (props.tab !== 'mine' || !registration(row)?.route) return [];
+  if (active.value !== 'mine' || !registration(row)?.route) return [];
   return (
     row.actions?.filter((a) => ['PROXY', 'REVISE', 'VERIFY'].includes(a)) ?? []
   );
@@ -197,13 +277,13 @@ function resume(row: Ticket, action: string) {
 </script>
 
 <template>
-  <PersonnelList>
+  <PersonnelList :tabs="tabs" :active="active" @update:active="switchTab">
     <template #query>
       <PersonnelQuery ref="form" :schema="schema" @search="search" />
     </template>
-    <Grid :table-title="t(tab)">
+    <Grid :table-title="titleText">
       <template #table-title>
-        <span class="text-base">{{ t(tab) }}</span>
+        <span class="text-base">{{ titleText }}</span>
         <span v-if="!error" class="text-muted-foreground ml-3 text-sm">{{
           $t('personnelDesk.total', { count: total })
         }}</span>
@@ -222,6 +302,12 @@ function resume(row: Ticket, action: string) {
           :value="registration(row)?.key"
         />
         <span v-else>{{ row.title }}</span>
+      </template>
+      <template #blockedSince="{ row }">
+        {{ elapsed(row.blockedSince) }}
+      </template>
+      <template #blockedReason="{ row }">
+        <span class="text-destructive">{{ row.blockedReason }}</span>
       </template>
       <template #progress="{ row }">
         <PersonnelTag
@@ -245,6 +331,7 @@ function resume(row: Ticket, action: string) {
       <!-- 接收步骤不额外拼接员工信息。 -->
       <template
         v-for="key in [
+          'blockedStep',
           'employeeName',
           'staffNo',
           'content',
@@ -260,7 +347,7 @@ function resume(row: Ticket, action: string) {
         #[key]="{ row }"
       >
         {{ row[key] }}
-        <span v-if="key === 'waiting' && row.situation">{{
+        <span v-if="key === 'waiting' && row.situation" class="ml-1">{{
           row.situation
         }}</span>
       </template>
@@ -291,7 +378,7 @@ function resume(row: Ticket, action: string) {
         <PersonnelState
           :state="error ? 'failed' : 'empty'"
           :message="error"
-          :empty-text="tab === 'pending' ? t('empty') : undefined"
+          :empty-text="emptyText"
           @retry="grid.reload()"
         />
       </template>
@@ -299,7 +386,7 @@ function resume(row: Ticket, action: string) {
     <template #overlays>
       <DeskDrawer
         ref="drawer"
-        :tab="tab"
+        :tab="active"
         :zone="zone"
         @refresh="grid.reload()"
       />

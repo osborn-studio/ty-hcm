@@ -48,6 +48,8 @@ message DailyRosterLine {
   string person_no = 24; // 有合拆权时的永久档案号
   string record_object_id = 25; // 当前已授权门店对象
   map<string,string> split_revisions = 26; // 可拆回档案号和原合并修订号
+  optional string employment_version = 28; // 办理异动或离职的工作版本
+  map<string,string> action_objects = 29; // 授权动作对应门店对象
   repeated DailyRecordDraft record_drafts = 27; // 当前经办可继续核实的未送审原单
   optional ExitOptions exit_options = 30; // 仅限当日可办理离职者
 }
@@ -118,4 +120,7 @@ message DailyPost {
   map<string, string> fields = 4;
   map<string, string> names = 5;
   string handler = 6;
+  optional string segment_no = 7; // 当前可办任职段
+  optional string fte = 8; // 该段核准的计量份额
+  optional string move_type = 9; // 历史任职变动名称
 }

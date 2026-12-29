@@ -73,9 +73,11 @@ export function dailyRequest(
   snapshot?: string,
 ): DailyQuery {
   const search = String(form.search ?? '').trim();
+  // 协议会省略空映射，首次查询和重置时保持正文一致。
+  const filters = submittedFilters(form);
   return {
     tab,
-    filters: submittedFilters(form),
+    ...(Object.keys(filters).length > 0 ? { filters } : {}),
     ...paging,
     ...(search && { search }),
     ...(form.day && typeof form.day === 'string' ? { day: form.day } : {}),
