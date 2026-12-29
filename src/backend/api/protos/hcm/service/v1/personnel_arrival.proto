@@ -13,6 +13,7 @@ message PersonnelArrivalReport {
 
 // 仅返回本次事实的固定编号、版本和状态，不投影内部凭据。
 message PersonnelArrivalReceipt {
+  optional string issue = 8; // 本次亲验即发生的锁期受阻
   string arrival_id = 1; // 报到事实编号
   string edition = 2;    // 事实版本
   string kind = 3;       // 事实类别：REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
@@ -64,11 +65,14 @@ message PersonnelArrivalVerify {
 
 // 回读当前原单上已登记的报到、消息和亲验事实。
 message PersonnelArrivalDetailRequest {
+  bool result_only = 2; // 已办结时只按本人操作查询结果
+  string request_id = 3; // 确认未入职或到岗执行请求号
   string case_id = 1; // 入职原单
 }
 
 // 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 message PersonnelArrivalDetailReply {
+  optional string zone = 16; // 本单账套时区
   string case_id = 1;                     // 入职原单
   string state = 2;                       // 当前状况
   string actual_day = 3;                  // 已登记的实际到岗日
@@ -78,11 +82,17 @@ message PersonnelArrivalDetailReply {
   string issue = 7;                       // 执行受阻原因类别
   string lock_basis = 8;                  // 受阻锁定依据摘要 JSON：原因、期间、公司与锁期
   string block_digest = 9;                // 受阻证据摘要
+  string business_day = 11; // 本账套当地业务日
+  repeated string actions = 12; // 当前授权的到岗动作
+  bool takeover_required = 13; // 原经办不能继续办理
+  optional string confirmed_by = 14; // 本次未入职确认人
+  optional bool released_seats = 15; // 本次有退还编制记录
   string version = 10;                    // 原单当前办理版本，报到和查验请求回传 expectedVersion
 }
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。
 message PersonnelArrivalFact {
+  optional string actor_name = 15; // 已授权事实的办理人姓名
   string id = 1;          // 事实编号
   string kind = 2;        // REPORT、MESSAGE、INSPECT、OBJECTION、MISMATCH、VERIFY 或 INVALID
   string edition = 3;     // 事实版本
@@ -93,6 +103,9 @@ message PersonnelArrivalFact {
   string reason = 8;       // 受控说明原文，按当前读取权限解封
   string actor = 9;        // 事实登记或核实自然人键
   string recorded_at = 10; // 事实登记时刻，RFC3339Nano
+  optional string prior_id = 12; // 被核实的原事实
+  optional bool pending = 13; // 消息或异议是否仍待核实
+  optional string request_id = 14; // 当前办理人自己的请求号
   string reference = 11;   // 服务端受控引用
 }
 

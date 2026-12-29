@@ -48,18 +48,21 @@ func (t *approvalTicket) arrivalActions(w Workflow, i *api.WorkItem) {
 	x.inspectionActions(w, i)
 }
 
-// inspectionActions 只有已到期且具备独立查验资格的人能进入亲验。
+// inspectionActions 提前到店可查验，按原日办理仍须到期。
 func (x *entryExecution) inspectionActions(w Workflow, i *api.WorkItem) {
 	t := x.approvalTicket
-	inspect := !t.Now.Before(x.current.DueAt) && x.entryOperator("DISPATCH") && !w.restrictLegacy(t, "DISPATCH")
+	inspect := x.entryOperator("DISPATCH") && !w.restrictLegacy(t, "DISPATCH")
 	if inspect {
 		i.Actions = append(i.Actions, "MISMATCH")
 	}
 	if !t.proxyReady() {
 		return
 	}
-	if inspect {
-		i.Actions = append(i.Actions, "ARRIVED", "ACTUAL_DATE", "CHANGE_PLAN")
+	if inspect && x.rescheduleArrivalPermit() {
+		i.Actions = append(i.Actions, "ACTUAL_DATE", "CHANGE_PLAN")
+	}
+	if inspect && !t.Now.Before(x.current.DueAt) {
+		i.Actions = append(i.Actions, "ARRIVED")
 	}
 	// 未入职可提前确认，单独按未到权限和整单报到事实判断。
 	if !w.restrictLegacy(t, "NO_SHOW") && x.entryOperator("NO_SHOW") && x.loadRegistered("NO_SHOW") == nil && x.mayRecordAbsence() == nil {

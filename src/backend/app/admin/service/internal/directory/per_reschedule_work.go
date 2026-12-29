@@ -12,6 +12,7 @@ import (
 
 // RescheduleWork 是一次企业锁和原单锁内的完整改期依据。
 type RescheduleWork struct {
+	source          *approvalTicket                        // 原单实际读取权限
 	NumberWaiting   bool                                   // 原单暂缺号额或号段待核
 	NumberExhausted bool                                   // 原单需要新号且已核尽
 	Root            *data.RescheduleRoot                   // 原单、已批修订、执行和指令
@@ -31,6 +32,7 @@ type RescheduleWork struct {
 	Issue           bool                                   // 现场异议尚未排除
 	Inspection      *ent.HcmPerArrival                     // 最近一次本人亲验
 	Employment      string                                 // 原批准用工类型
+	priorTrial      string                                 // 改期前有效试用末日
 	ProbationEnd    string                                 // 原批准试用止日
 	NoProbation     bool                                   // 原批准明确无试用
 	Vacancy         func(orgfacts.Period) ([]string, bool) // 0033 同套锁内只读试算

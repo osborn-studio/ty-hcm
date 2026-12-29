@@ -14,7 +14,8 @@ import (
 )
 
 // recordActions 已有合并来源时只提示拆回，不能重复合并。
-func (d pageDetail) recordActions(id int64) error {
+func (d pageDetail) recordActions(person *ent.HcmPerPerson) error {
+	id := person.ID
 	rows, err := d.Tx.HcmPerPerson.Query().Where(p.TenantID(d.job.TenantID), p.CanonicalID(id)).All(d.ctx)
 	if err != nil {
 		return err
@@ -33,11 +34,18 @@ func (d pageDetail) recordActions(id int64) error {
 	if err != nil {
 		return err
 	}
-	return d.recordStores(jobs, action)
+	return d.recordStores(jobs, recordCandidate{person, rows, action})
+}
+
+// recordCandidate 保留当前根和原档方向，不用工作号代替永久档案号。
+type recordCandidate struct {
+	root     *ent.HcmPerPerson   // 当前根
+	children []*ent.HcmPerPerson // 归入该根的原档
+	action   string              // 允许方向
 }
 
 // recordStores 批量加载两份档案在本账套中涉及的所有门店。
-func (d pageDetail) recordStores(jobs []*ent.HcmPerEmployment, action string) error {
+func (d pageDetail) recordStores(jobs []*ent.HcmPerEmployment, candidate recordCandidate) error {
 	companies := map[int64]string{}
 	for _, job := range jobs {
 		companies[job.ID] = job.EmployerKey
@@ -54,7 +62,7 @@ func (d pageDetail) recordStores(jobs []*ent.HcmPerEmployment, action string) er
 		t.body.Pair.Scope = append(t.body.Pair.Scope, w)
 	}
 	if d.recordAllowed(t) {
-		d.item.Actions = append(d.item.Actions, action)
+		return d.recordLinks(candidate)
 	}
 	return nil
 }
@@ -64,7 +72,9 @@ func (d pageDetail) recordAllowed(t *approvalTicket) bool {
 	q := d.row.Request
 	q.Menu = "personnel"
 	q.Action, q.Flow, q.Node, q.State, q.Group = "entry", "submit", "submit", "DRAFT", ""
-	t.body.Term = &perstore.TermProof{Axis: "RESOLUTION"}
+	if t.body.Term == nil {
+		t.body.Term = &perstore.TermProof{Axis: "RESOLUTION"}
+	}
 	t.termFields(&q)
 	if t.pairAuthority(d.me, q) == "" {
 		return false

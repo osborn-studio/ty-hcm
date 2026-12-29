@@ -54,6 +54,10 @@ func personnelStatus(err error) *kerr.Error {
 func personnelWorkflowStatus(err error) *kerr.Error {
 	var conflict directory.MatterConflict
 	switch {
+	case errors.Is(err, data.ErrDifferentCards):
+		return kerr.Conflict("PER_RECORD_CARD_MISMATCH", "两份档案的在用工资卡不同，请先按换卡流程核对。")
+	case errors.Is(err, data.ErrDifferentDocumentOwner):
+		return kerr.Conflict("PER_DOCUMENT_DUPLICATE", "该证件已登记在其他档案，请先核实人员归属。")
 	case errors.Is(err, directory.ErrPageChanged):
 		return kerr.Conflict("PER_CONFLICT", directory.ErrPageChanged.Error())
 	case errors.As(err, &conflict):

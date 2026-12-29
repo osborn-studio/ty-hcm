@@ -13,6 +13,7 @@ service PersonnelIntake {
 
 // 正式人员文件预检，每块最多 40 KiB。原上传号贯穿续传、预检和确认。
 message IntakeRequest {
+  bool options_only = 12; // 仅列获权模板和本人可续批次
   string object_id = 1;
   string request_id = 2;
   string template_key = 3;
@@ -29,6 +30,11 @@ message IntakeRequest {
 
 // 只公开本次原件可见的行号、去向和已核原单。
 message IntakeLine {
+  optional string registration = 7; // 本人获权预发的原登记
+  optional string name = 8; // 表内姓名
+  optional string store_name = 9; // 当期门店名称
+  optional string position_name = 10; // 岗位名称
+  optional string start = 11; // 本行入职日期
   int32 row = 1;
   string key = 2;
   string state = 3;
@@ -37,8 +43,41 @@ message IntakeLine {
   bool need_supervisor = 6;
 }
 
+// 核准模板或启用名单核对范围。
+message IntakeOption {
+  string object_id = 1;
+  string store = 2;
+  string store_name = 3;
+  optional string company = 4;
+  optional string template_key = 5;
+  string kind = 6; // ENTRY、HISTORY 或 HISTORY_CHECK
+}
+
+// 当前经办在本账套可继续的原批。
+message IntakeBatch {
+  string object_id = 1;
+  string request_id = 2;
+  string template_key = 3;
+  string state = 4;
+  string first_at = 5;
+  string deadline = 6;
+}
+
+// 仅提供表内定位及安全字典，不回显原文。
+message IntakeIssue {
+  int32 row = 1; // 原表行号
+  int32 column = 2; // 原表列号
+  string problem = 3; // 安全提示
+  string fix = 4; // 修正建议
+}
+
 // 模板与问题清单只在有对应权限时返回。
 message IntakeReply {
+  optional string first_at = 8; // 原批首传
+  repeated IntakeOption options = 9; // 按当日权限和模板用途
+  repeated IntakeBatch batches = 10; // 仍在原件期限内
+  optional string deadline = 6; // 按首传起算的统一截止时刻
+  repeated IntakeIssue issues = 7; // 与下载清单同一来源
   string state = 1;
   bytes content = 2;
   string snapshot = 3;

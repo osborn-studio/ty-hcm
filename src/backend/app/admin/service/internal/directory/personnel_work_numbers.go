@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"entgo.io/ent/dialect/sql"
 	"slices"
 	"time"
 
@@ -127,7 +128,7 @@ func (x *workIndex) persons() error {
 		ids = append(ids, v.PersonID)
 	}
 	// 此处禁止顺带加载备注和个人资料。
-	rows, err := x.db.HcmPerPerson.Query().Where(p.TenantID(x.tenant), p.IDIn(ids...)).
+	rows, err := x.db.HcmPerPerson.Query().Where(p.TenantID(x.tenant), p.Or(p.IDIn(ids...), x.canonicalNumbers(ids))).
 		Select(p.FieldID, p.FieldVersion, p.FieldPersonKey, p.FieldDisplayName, p.FieldState, p.FieldCanonicalID, p.FieldOriginBookID).All(x.ctx)
 	if err != nil {
 		return err
@@ -136,6 +137,24 @@ func (x *workIndex) persons() error {
 		x.people[r.ID] = r
 	}
 	return nil
+}
+
+// numberArgs 只接本次实际查出的工作和号主，不扩展到其他人员。
+func numberArgs(ids []int64) []any {
+	out := make([]any, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out
+}
+
+// canonicalNumbers 合并保留原工号所属人，在同一批人员查询中加载当前根。
+func (x *workIndex) canonicalNumbers(ids []int64) func(*sql.Selector) {
+	return func(q *sql.Selector) {
+		orig := sql.Table(p.Table).As("number_origin")
+		sub := sql.Select(orig.C(p.FieldCanonicalID)).From(orig).Where(sql.And(sql.EQ(orig.C(p.FieldTenantID), x.tenant), sql.In(orig.C(p.FieldID), numberArgs(ids)...), sql.EQ(orig.C(p.FieldState), "MERGED")))
+		q.Where(sql.In(q.C(p.FieldID), sub))
+	}
 }
 
 // assemble 每份工作即使查询日有号也须覆盖整个工作期，不能早断或晚补。
@@ -161,6 +180,9 @@ func (x *workIndex) assemble() error {
 // attach 同次采用的号主与工作任一归属不合都不能进入投影。
 func (x *workIndex) attach(w *workNumbers, v *ent.HcmPerStaffUse) bool {
 	root, former, o := x.people[v.PersonID], x.people[w.job.PersonID], x.owners[v.OwnerID]
+	if root != nil && root.State == "MERGED" && root.ID == w.job.PersonID && root.CanonicalID != nil {
+		root = x.people[*root.CanonicalID]
+	}
 	if o == nil || !validNumberRoot(root) {
 		return false
 	}

@@ -29,7 +29,12 @@ func (w Workflow) PreviewReschedule(ctx context.Context, in *api.ReschedulePrevi
 		if err != nil {
 			return err
 		}
+		if err = work.proposeTrial(in.ProbationEnd, in.GetDay()); err != nil {
+			return err
+		}
 		out = decide(work, in.GetDay())
+		// 只投影本次提出人获准的试用期与复核所需原件。
+		work.previewTerms(out, in.Day)
 		return nil
 	})
 	return out, err
@@ -76,6 +81,7 @@ func (x *workSession) fillReschedule(t *approvalTicket, w *RescheduleWork, day s
 	if err := x.fillRescheduleState(t, w, day); err != nil {
 		return err
 	}
+	w.source = t
 	w.Handle = t.currentOwner() && t.permit(t.me, "entry", "submit", "DRAFT")
 	w.Arrival = t.rescheduleArrivalPermit()
 	w.Original = w.Arrival && (&entryExecution{approvalTicket: t}).arrivalPermit()
@@ -101,7 +107,7 @@ func (x *workSession) fillRescheduleState(t *approvalTicket, w *RescheduleWork, 
 		return err
 	}
 	w.Recheck = recheck
-	return nil
+	return t.currentTrial(w)
 }
 
 // rescheduleBase 统一读取锁内核验现况和原批准条款。

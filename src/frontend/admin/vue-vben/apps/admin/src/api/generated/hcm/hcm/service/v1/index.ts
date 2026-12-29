@@ -2098,6 +2098,7 @@ export type PersonnelArrivalReceipt = {
   actualDay: string | undefined;
   arrivalId: string | undefined;
   edition: string | undefined;
+  issue?: string;
   kind: string | undefined;
   reportedDay: string | undefined;
   result: string | undefined;
@@ -2147,34 +2148,46 @@ export type PersonnelArrivalVerify = {
 // 回读当前原单上已登记的报到、消息和亲验事实。
 export type PersonnelArrivalDetailRequest = {
   caseId: string | undefined;
+  requestId: string | undefined;
+  resultOnly: boolean | undefined;
 };
 
 // 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
 export type PersonnelArrivalDetailReply = {
+  actions: string[] | undefined;
   actualDay: string | undefined;
   blockDigest: string | undefined;
+  businessDay: string | undefined;
   caseId: string | undefined;
   checkState: string | undefined;
+  confirmedBy?: string;
   executionState: string | undefined;
   facts: PersonnelArrivalFact[] | undefined;
   issue: string | undefined;
   lockBasis: string | undefined;
+  releasedSeats?: boolean;
   state: string | undefined;
+  takeoverRequired: boolean | undefined;
   version: string | undefined;
+  zone?: string;
 };
 
 // 单条事实只含编号、类别、版本、业务日和受控结果。
 export type PersonnelArrivalFact = {
   actor: string | undefined;
+  actorName?: string;
   actualDay: string | undefined;
   edition: string | undefined;
   id: string | undefined;
   inspected: boolean | undefined;
   kind: string | undefined;
+  pending?: boolean;
+  priorId?: string;
   reason: string | undefined;
   recordedAt: string | undefined;
   reference: string | undefined;
   reportedDay: string | undefined;
+  requestId?: string;
   result: string | undefined;
 };
 
@@ -2304,15 +2317,19 @@ export type DailyRosterLine = {
   noteVersion: string | undefined;
   // 获准办理资料业务的人员编号。
   personId: string | undefined;
+  personNo: string | undefined;
   // 已核用途的受控照片，按原日行和件版重验。
   photoTargets: DailyPhoto[] | undefined;
   photos: string[] | undefined;
   // 以下只在详情返回。
   posts: DailyPost[] | undefined;
   progress: string | undefined;
+  recordDrafts: DailyRecordDraft[] | undefined;
+  recordObjectId: string | undefined;
   reentering: boolean | undefined;
   salary: string | undefined;
   salaryUnit: string | undefined;
+  splitRevisions: { [key: string]: string } | undefined;
   support: string[] | undefined;
   // 获权支援店的显示名，与 support 顺序一致。
   supportNames: string[] | undefined;
@@ -2328,12 +2345,23 @@ export type DailyPost = {
   names: { [key: string]: string } | undefined;
 };
 
-// 只给原单和件版，不含文件地址。
+// 仅获权时给出受控查看定位。
 export type DailyPhoto = {
   assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   edition: string | undefined;
+};
+
+// 只给原单和件版，不含文件地址。
+export type DailyRecordDraft = {
+  caseId: string | undefined;
+  fromNumber: string | undefined;
+  kind: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  toNumber: string | undefined;
+  version: string | undefined;
 };
 
 // 导出后仅凭原受理号继续进度和下载。
@@ -2715,6 +2743,7 @@ export type IntakeRequest = {
   digest: string | undefined;
   keys: string[] | undefined;
   objectId: string | undefined;
+  optionsOnly: boolean | undefined;
   ordinal: number | undefined;
   requestId: string | undefined;
   size: string | undefined;
@@ -2728,16 +2757,54 @@ export type IntakeRequest = {
 export type IntakeLine = {
   caseId: string | undefined;
   key: string | undefined;
+  name?: string;
   needSupervisor: boolean | undefined;
+  positionName?: string;
+  registration?: string;
   row: number | undefined;
   shortage: boolean | undefined;
+  start?: string;
   state: string | undefined;
+  storeName?: string;
+};
+
+// 核准模板或启用名单核对范围。
+export type IntakeOption = {
+  company?: string;
+  kind: string | undefined;
+  objectId: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
+  templateKey?: string;
+};
+
+// 当前经办在本账套可继续的原批。
+export type IntakeBatch = {
+  deadline: string | undefined;
+  firstAt: string | undefined;
+  objectId: string | undefined;
+  requestId: string | undefined;
+  state: string | undefined;
+  templateKey: string | undefined;
+};
+
+// 仅提供表内定位及安全字典，不回显原文。
+export type IntakeIssue = {
+  column: number | undefined;
+  fix: string | undefined;
+  problem: string | undefined;
+  row: number | undefined;
 };
 
 // 模板与问题清单只在有对应权限时返回。
 export type IntakeReply = {
+  batches: IntakeBatch[] | undefined;
   content: string | undefined;
+  deadline?: string;
+  firstAt?: string;
+  issues: IntakeIssue[] | undefined;
   lines: IntakeLine[] | undefined;
+  options: IntakeOption[] | undefined;
   received: number | undefined;
   snapshot: string | undefined;
   state: string | undefined;
@@ -2880,6 +2947,7 @@ export type OldStaffDecision = {
 // 工号核对页只读回本次授权所需资料。
 export type OldStaffReply = {
   company: string | undefined;
+  companyName: string | undefined;
   content: string | undefined;
   extension: string | undefined;
   formerName: string | undefined;
@@ -2893,6 +2961,7 @@ export type OldStaffReply = {
   revisionId: string | undefined;
   state: string | undefined;
   store: string | undefined;
+  storeName: string | undefined;
   until: string | undefined;
   version: string | undefined;
 };
@@ -3144,8 +3213,13 @@ export type RecordPairInventory = {
 // 拆回时每项只能归回已批准的原档。
 export type RecordPairItem = {
   category: string | undefined;
+  name?: string;
+  original?: string;
   recipient: string | undefined;
   reference: string | undefined;
+  staffNumber?: string;
+  validFrom?: string;
+  validUntil?: string;
 };
 
 // 工作主号始终保留，以下为合并后每家公司优先使用的工号。
@@ -3166,6 +3240,7 @@ export type RecordPairArchive = {
 export type RecordPairJob = {
   active: boolean | undefined;
   company: string | undefined;
+  reference: string | undefined;
   staffNumber: string | undefined;
   stores: string[] | undefined;
   validFrom: string | undefined;
@@ -3803,6 +3878,7 @@ export type ProfileBasisRequest = {
 export type ProfileBasisReply = {
   basis: string | undefined;
   field: string | undefined;
+  materials: EntryOriginalRef[] | undefined;
   personId: string | undefined;
 };
 
@@ -3836,6 +3912,7 @@ export type CardBasisReply = {
   edition: string | undefined;
   holder: string | undefined;
   masked: string | undefined;
+  materials: EntryOriginalRef[] | undefined;
   pending: boolean | undefined;
   personId: string | undefined;
   photoEdition: string | undefined;
@@ -4085,6 +4162,7 @@ export type EntryReissueReply = {
 export type ReschedulePreviewRequest = {
   caseId: string | undefined;
   day: string | undefined;
+  probationEnd?: string;
   requestId: string | undefined;
   revisionId: string | undefined;
 };
@@ -4096,12 +4174,16 @@ export type ReschedulePreviewReply = {
   extraFrom: string | undefined;
   extraUntil: string | undefined;
   missing: string[] | undefined;
+  noProbation?: boolean;
+  originals: EntryOriginalRef[] | undefined;
+  probationEnd?: string;
 };
 
 // 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
 export type RescheduleSubmitRequest = {
   caseId: string | undefined;
   day: string | undefined;
+  probationEnd?: string;
   reason: string | undefined;
   requestId: string | undefined;
   revisionId: string | undefined;
@@ -4125,8 +4207,10 @@ export type RescheduleReadReply = {
   blocks: string[] | undefined;
   caseId: string | undefined;
   day: string | undefined;
+  entryState: string | undefined;
   generation: string | undefined;
   originalDay: string | undefined;
+  requestId: string | undefined;
   state: string | undefined;
 };
 

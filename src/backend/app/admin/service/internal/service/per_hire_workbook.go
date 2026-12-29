@@ -14,6 +14,7 @@ import (
 
 // HireWorkbook 从锁定的登记、前件和当前权限一次读齐本批核实结果。
 type HireWorkbook struct {
+	display bool                                                                                             // 预检页面需要目录名称
 	Repo    data.UploadRepo                                                                                  // 已配置当前经办的验签仓库
 	Intake  directory.ImportIntake                                                                           // 预检和选组共用同一原批
 	Inspect func(context.Context, *ent.Tx, []perfile.Row) (HireIndex, map[int]directory.ImportPermit, error) // 同事务内按登记查证
@@ -56,19 +57,28 @@ func (b HireWorkbook) review(ctx context.Context, report bool) (HirePreview, dat
 	var p HirePreview
 	var ref data.SecretRef
 	err := b.Repo.Workbook(ctx, b.Intake.Upload, func(c context.Context, tx *ent.Tx, src *data.ImportSource) error {
+		p.first, p.deadline = src.Ticket.First, src.Ticket.Deadline
 		s := directory.ImportSession{Intake: b.Intake, Tx: tx, Source: src}
 		// 只有通过完整核权的行才提供返聘或指回原登记的提示。
 		var e error
-		p.plan, ref, e = s.Check(c, func(rows []perfile.Row) (directory.ImportEvidence, error) {
-			x, grants, err := b.Inspect(c, tx, rows)
-			return directory.ImportEvidence{Index: x.Index, Permits: grants, Guide: p.workbookGuide(x)}, err
-		}, report)
-		return e
+		p.plan, ref, e = s.Check(c, b.inspection(c, tx, &p), report)
+		if e != nil || !b.display {
+			return e
+		}
+		return p.intakeNames(c, tx, b.Intake.Lookup)
 	})
 	if err != nil {
 		return HirePreview{}, data.SecretRef{}, err
 	}
 	return p, ref, nil
+}
+
+// inspection 仅允许原授权检查提供行资料。
+func (b HireWorkbook) inspection(c context.Context, tx *ent.Tx, p *HirePreview) directory.ImportInspection {
+	return func(rows []perfile.Row) (directory.ImportEvidence, error) {
+		x, grants, err := b.Inspect(c, tx, rows)
+		return directory.ImportEvidence{Index: x.Index, Permits: grants, Guide: p.workbookGuide(x)}, err
+	}
 }
 
 // workbookGuide 覆盖初检的许可结论，复用单人登记、同名同安排和账号相似核查。

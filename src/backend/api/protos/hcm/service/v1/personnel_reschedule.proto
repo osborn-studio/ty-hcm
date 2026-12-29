@@ -1,10 +1,12 @@
 syntax = "proto3";
 package hcm.service.v1;
+import "hcm/service/v1/personnel_verify.proto";
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
 // 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
 // 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
 message ReschedulePreviewRequest {
+  optional string probation_end = 5; // 随本次改期一并调整的试用末日
   string case_id = 1;     // 原入职单
   string revision_id = 2; // 原单已批修订
   string day = 3;         // 拟改的新业务日
@@ -13,6 +15,9 @@ message ReschedulePreviewRequest {
 
 // 受阻时逐条给出原因，缺额只列新增日，新增期间为半开区间。
 message ReschedulePreviewReply {
+  repeated EntryOriginalRef originals = 8; // 仅本次有效期复核所需原件
+  optional string probation_end = 6; // 预览采用的试用末日
+  optional bool no_probation = 7; // 原批准明确无试用
   string action = 1;           // 应走步骤，计划或实际、等待锁或编制
   repeated string blocks = 2;  // 每段锁的原因和交集
   repeated string missing = 3; // 新增日缺额明细
@@ -22,6 +27,7 @@ message ReschedulePreviewReply {
 
 // 提交只提出改期计划，原单已批修订不动，审批走本店现行入职规则。
 message RescheduleSubmitRequest {
+  optional string probation_end = 6; // 随本次改期一并调整的试用末日
   string case_id = 1;     // 原入职单
   string revision_id = 2; // 原单已批修订
   string day = 3;         // 拟改的新业务日
@@ -44,6 +50,8 @@ message RescheduleReadRequest {
 
 // 结果未知时只回查对应指令，新日与指令代次由服务端权威值给出。
 message RescheduleReadReply {
+  string request_id = 7; // 本次改期受理号
+  string entry_state = 8; // 原单执行结果，与改期结果分开
   string state = 1;                // 当前改期状态
   string case_id = 2;              // 关联单号
   string day = 3;                  // 已落实的新日

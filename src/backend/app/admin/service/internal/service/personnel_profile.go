@@ -27,6 +27,11 @@ func (s *Platform) ReadProfileBasis(ctx context.Context, in *api.ProfileBasisReq
 			repo := &profileProduction{session: session, target: directory.ProfileTarget{Person: person}, storeRepo: s.Materials(int64(access.User.TenantID))}
 			_, err = repo.LockProfile(session.Context(), session.Tx(), Correction{Field: field})
 			out.Basis = repo.basis
+			if err != nil || field == "PHONE" || len(repo.works) == 0 {
+				return err
+			}
+			// 只有本次有权更正的字段可取同用途证明。
+			out.Materials, err = materialSlots(session, data.MaterialDraftQuery{Person: person, Purpose: field, Subject: repo.subject, Company: repo.works[0].Use.Company, Basis: repo.basis})
 			return err
 		})
 		return out, err

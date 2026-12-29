@@ -31,6 +31,8 @@ type entryPayload struct {
 	TransferTo     *api.PersonnelAssignmentView `json:",omitempty"` // 接收事实
 	Term           *perstore.TermProof          `json:",omitempty"` // 异动固定资料，入职时省略
 	Owner          string                       // 原经办人稳定键
+	DateTrial      string                       `json:",omitempty"` // 关联改期拟调整的试用末日
+	PriorTrial     string                       `json:",omitempty"` // 当次改期前的试用末日
 	DateVisit      *dateVisit                   `json:",omitempty"` // 仅实际到岗改期冻结本次亲验签署
 	Profile        *profilePayload              `json:",omitempty"` // 姓名或证件的独立更正
 	// 原始受理的业务身份。

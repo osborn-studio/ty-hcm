@@ -11,7 +11,7 @@ import { PersonnelPhoto, PersonnelState } from '../shared';
 import Fields from './fields.vue';
 import { t } from './labels';
 import ReviewActions from './review-actions.vue';
-import { nameDecision } from './reviews';
+import { nameDecision, nameFields } from './reviews';
 
 const props = defineProps<{ row: Ticket }>();
 const emit = defineEmits<ResultEvents>();
@@ -94,8 +94,7 @@ async function lookup(input: Review) {
         <Fields
           title="newEmployee"
           :values="{
-            employeeName: row.employeeName,
-            staffNo: row.staffNo,
+            ...nameFields(task.subjectFields),
             subjectPhotoState: task.roster?.subjectPhotoState,
           }"
         />
@@ -103,6 +102,7 @@ async function lookup(input: Review) {
           title="candidate"
           :values="{
             employeeName: candidate?.displayName,
+            ...nameFields(task.candidateFields),
             candidatePhotoState: task.roster?.candidatePhotoState,
           }"
         />
