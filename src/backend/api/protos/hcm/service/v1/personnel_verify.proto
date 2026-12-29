@@ -178,6 +178,8 @@ message EntryVerificationView {
   optional string bank_verification = 20; // 审批只显示核验结果
   map<string,string> reasons = 21; // 退回说明
   map<string,string> cleared = 22; // 已清除日期
+  optional string employee_name = 23; // 本次获权审批的员工姓名
+  optional string phone = 24; // 审批授权及当前资料矩阵均允许的手机号
   string proxy_reason = 11; // 已签署的代录原因类别
 }
 

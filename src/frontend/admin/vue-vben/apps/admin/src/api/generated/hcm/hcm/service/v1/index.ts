@@ -2198,6 +2198,43 @@ export function createPersonnelAssignmentClient(
   return {
   };
 }
+// 工作台当前单据和任务代次。
+export type PersonnelReassignmentQuery = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  generation: number | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  revisionNo: string | undefined;
+  snapshot: string | undefined;
+};
+
+// 只列出本步独立合格的实际人。
+export type ReassignmentCandidate = {
+  canApprove: boolean | undefined;
+  name: string | undefined;
+  scopes: string[] | undefined;
+};
+
+// 按人去重计数后分页。
+export type PersonnelReassignmentReply = {
+  items: ReassignmentCandidate[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  total: string | undefined;
+};
+
+// 换审批人不允许手选，确认仍走原审批动作。
+export interface PersonnelReassignment {
+}
+
+export function createPersonnelReassignmentClient(
+  transport: ClientTransport,
+): PersonnelReassignment {
+  return {
+  };
+}
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 export type DailyRosterRequest = {
   day: string | undefined;
@@ -3370,11 +3407,13 @@ export type EntryVerificationView = {
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  employeeName?: string;
   handler?: string;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
+  phone?: string;
   progress?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;
@@ -3979,6 +4018,7 @@ export class ApiClient {
   private _personnelPages?: PersonnelPages;
   private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
+  private _personnelReassignment?: PersonnelReassignment;
   private _personnelRecords?: PersonnelRecords;
   private _personnelRelation?: PersonnelRelation;
   private _personnelStewards?: PersonnelStewards;
@@ -4046,6 +4086,10 @@ export class ApiClient {
 
   get personnelProfile(): PersonnelProfile {
     return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
+  }
+
+  get personnelReassignment(): PersonnelReassignment {
+    return this._personnelReassignment ??= createPersonnelReassignmentClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {

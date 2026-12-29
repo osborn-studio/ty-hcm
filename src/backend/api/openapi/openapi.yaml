@@ -2037,6 +2037,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/approvals/candidates:
+        post:
+            tags:
+                - PersonnelReassignment
+            operationId: PersonnelReassignment_ListReassignmentCandidates
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonnelReassignmentQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonnelReassignmentReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/approvals/change:
         post:
             tags:
@@ -7214,6 +7238,10 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                employeeName:
+                    type: string
+                phone:
+                    type: string
                 proxyReason:
                     type: string
             description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
@@ -10272,6 +10300,45 @@ components:
                     type: boolean
                     description: 不可计薪行，仅供核对：借调行不重复计薪，另含依据缺失、重叠或待核。
             description: 一行是同一人员在任职段内按计薪依据切出的月内片，所有首末日均含当天；只含获权片。
+        PersonnelReassignmentQuery:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                revisionNo:
+                    type: string
+                expectedVersion:
+                    type: string
+                generation:
+                    type: integer
+                    format: int32
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+                snapshot:
+                    type: string
+            description: 工作台当前单据和任务代次。
+        PersonnelReassignmentReply:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ReassignmentCandidate'
+                total:
+                    type: string
+                page:
+                    type: integer
+                    format: int32
+                pageSize:
+                    type: integer
+                    format: int32
+                snapshot:
+                    type: string
+            description: 按人去重计数后分页。
         PersonnelRelationRequest:
             type: object
             properties:
@@ -10772,6 +10839,18 @@ components:
                 reason:
                     type: string
             description: 手机号请求只允许区号、本地号码、原因及预取版本。
+        ReassignmentCandidate:
+            type: object
+            properties:
+                name:
+                    type: string
+                scopes:
+                    type: array
+                    items:
+                        type: string
+                canApprove:
+                    type: boolean
+            description: 只列出本步独立合格的实际人。
         RecordIdentityView:
             type: object
             properties:
@@ -11951,6 +12030,8 @@ tags:
       description: 页面动作均走统一的身份、授权和人事安全日志。
     - name: PersonnelProfile
       description: 在职共用资料的独立管理端入口。
+    - name: PersonnelReassignment
+      description: 卡住单据的独立处置人可查。
     - name: PersonnelRecords
       description: 档案双向核对独立于已停用的纠错来源。
     - name: PersonnelReissue

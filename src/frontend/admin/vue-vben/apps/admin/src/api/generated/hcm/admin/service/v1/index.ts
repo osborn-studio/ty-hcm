@@ -4169,6 +4169,54 @@ export type hcmservicev1_PersonnelAssignmentEndRelease = {
   until: string | undefined;
 };
 
+// 卡住单据的独立处置人可查。
+export interface PersonnelReassignment {
+  ListReassignmentCandidates(
+    request: hcmservicev1_PersonnelReassignmentQuery,
+  ): Promise<hcmservicev1_PersonnelReassignmentReply>;
+}
+
+export function createPersonnelReassignmentClient(
+  transport: ClientTransport,
+): PersonnelReassignment {
+  return {
+    ListReassignmentCandidates(request) {
+      const path = `/admin/v1/enterprise-personnel/approvals/candidates`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelReassignment',
+        method: 'ListReassignmentCandidates',
+      }) as Promise<hcmservicev1_PersonnelReassignmentReply>;
+    },
+  };
+}
+// 工作台当前单据和任务代次。
+export type hcmservicev1_PersonnelReassignmentQuery = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  generation: number | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  revisionNo: string | undefined;
+  snapshot: string | undefined;
+};
+
+// 按人去重计数后分页。
+export type hcmservicev1_PersonnelReassignmentReply = {
+  items: hcmservicev1_ReassignmentCandidate[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  total: string | undefined;
+};
+
+// 只列出本步独立合格的实际人。
+export type hcmservicev1_ReassignmentCandidate = {
+  canApprove: boolean | undefined;
+  name: string | undefined;
+  scopes: string[] | undefined;
+};
+
 // 正式日名册依据每日有效关系按人归并。
 export interface PersonnelDaily {
   ListDaily(
@@ -6972,11 +7020,13 @@ export type hcmservicev1_EntryVerificationView = {
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  employeeName?: string;
   handler?: string;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: hcmservicev1_EntryOriginalRef[] | undefined;
+  phone?: string;
   progress?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;
@@ -7054,6 +7104,7 @@ export class ApiClient {
   private _personnelPages?: PersonnelPages;
   private _personnelPreparation?: PersonnelPreparation;
   private _personnelProfile?: PersonnelProfile;
+  private _personnelReassignment?: PersonnelReassignment;
   private _personnelRecords?: PersonnelRecords;
   private _personnelReissue?: PersonnelReissue;
   private _personnelRelation?: PersonnelRelation;
@@ -7174,6 +7225,10 @@ export class ApiClient {
 
   get personnelProfile(): PersonnelProfile {
     return this._personnelProfile ??= createPersonnelProfileClient(this._transport);
+  }
+
+  get personnelReassignment(): PersonnelReassignment {
+    return this._personnelReassignment ??= createPersonnelReassignmentClient(this._transport);
   }
 
   get personnelRecords(): PersonnelRecords {

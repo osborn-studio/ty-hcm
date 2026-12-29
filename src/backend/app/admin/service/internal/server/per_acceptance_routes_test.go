@@ -320,7 +320,7 @@ func acceptanceRoutes(t *testing.T, specs map[string]acceptanceSpec) []acceptanc
 	defer cleanup.Finish(file.Close)
 	routes := acceptanceScan(bufio.NewScanner(file))
 	// 路径数量必须与预期表和验收口径完全一致，新增或删除入口都要先更新预期。
-	if len(routes) != len(specs) || len(routes) != 71 {
+	if len(routes) != len(specs) || len(routes) != 72 {
 		t.Fatalf("OpenAPI 人员路径 %d 条，预期 %d 条", len(routes), len(specs))
 	}
 	acceptanceBound(t, routes, specs)
@@ -643,7 +643,7 @@ func acceptanceCheck(t *testing.T, c acceptanceClient) {
 	checkAcceptanceUndocumented(t, c)
 }
 
-// TestPERAcceptanceRoutes 以真实 OpenAPI 的 71 条人员路径逐一核对协议方法、未登录、无权和非法请求。
+// TestPERAcceptanceRoutes 以真实 OpenAPI 的 72 条人员路径逐一核对协议方法、未登录、无权和非法请求。
 func TestPERAcceptanceRoutes(t *testing.T) {
 	acceptanceCheck(t, acceptanceSetup(t).client)
 }
@@ -697,6 +697,7 @@ func acceptancePageSpecs() map[string]acceptanceSpec {
 		"drafts/entry/read":    acceptanceDeny(`{` + target + `}`),
 		"drafts/revision/save": acceptanceHide(rev + `,"move":` + move + `}`),
 		"drafts/revision/void": acceptanceHide(rev + `,"requestId":"void-test","confirm":true}`),
+		"approvals/candidates": acceptanceHide(`{"caseId":"999999","revisionNo":"1","expectedVersion":"1","generation":1,"page":1,"pageSize":20}`),
 		"approvals/compare":    acceptanceHide(`{"caseId":"999999","revisionNo":"1","expectedVersion":"1"}`),
 	}
 }

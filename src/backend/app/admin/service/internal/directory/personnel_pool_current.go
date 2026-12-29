@@ -172,10 +172,15 @@ func (t *approvalTicket) receivedTask(r *ent.HcmTask) bool {
 	return r.StepNo == 1 && r.State == "APPROVED" && r.HandledBy != nil && r.AssigneeBindingID != nil && r.NodeCode == t.fixed.rule.Nodes[0].Code
 }
 
+// approvalSourceReady 入职审批与重派名单共用原件查看要求。
+func (t *approvalTicket) approvalSourceReady(s *poolAssignment) bool {
+	return t.sourceKind() != "ENTRY" || s != nil && s.ViewSet != ""
+}
+
 // canDecidePool 终审入职需本人原件查看资格，退回还需专门授权。
 func (t *approvalTicket) canDecidePool(action string, node flow.Node) bool {
 	p := t.pool
-	if action == "APPROVE" && t.sourceKind() == "ENTRY" && (p.chosen == nil || p.chosen.ViewSet == "") {
+	if action == "APPROVE" && !t.approvalSourceReady(p.chosen) {
 		return false
 	}
 	return p.live && p.chosen != nil && (action != "RETURN" || t.permit(t.me, "return", node.Code, "PENDING"))

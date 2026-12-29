@@ -24,7 +24,7 @@ type EntryReviewPage struct {
 	VerifiedAttachments []string                           // 本次审批可见的已核验附件项目
 }
 
-// ApprovalPage 按实际待办核实当前池和审批人，仅给出证件和已核验附件状态。
+// ApprovalPage 按实际待办核实当前池和审批人，逐项核准联系方式、证件和已核验附件状态。
 func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReviewPage, error) {
 	var page EntryReviewPage
 	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
@@ -42,16 +42,20 @@ func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReview
 		if err != nil {
 			return err
 		}
-		return page.approvalNotice(t)
+		return page.approvalNotice(t, a.Store)
 	})
 	return page, err
 }
 
 // approvalNotice 审批只给出材料通过状态、签署时的原因类别及确认状态。
-func (p *EntryReviewPage) approvalNotice(t *approvalTicket) error {
+func (p *EntryReviewPage) approvalNotice(t *approvalTicket, store data.SecretRepo) error {
 	d := t.pool.docket
 	p.State = VerifyState{Case: d.CaseID, Revision: d.RevisionID, Stage: d.Stage, Mode: d.FillMode, Version: d.Version, Epoch: d.FillEpoch}
 	if err := p.approvalDetails(t); err != nil {
+		return err
+	}
+	// 只从本人当前审批来源读取资料并留证。
+	if err := p.approvalContact(t, store); err != nil {
 		return err
 	}
 	if err := p.approvalAttachments(t); err != nil {

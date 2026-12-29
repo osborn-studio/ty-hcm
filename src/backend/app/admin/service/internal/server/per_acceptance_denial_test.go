@@ -69,7 +69,7 @@ func acceptanceSummary(t *testing.T, specs map[string]acceptanceSpec) {
 	checkAcceptanceCounts(t, count, added, work)
 }
 
-// originalSpecs 单独核对九项页面请求，保留原有各组的独立计数。
+// originalSpecs 单独核对十项页面请求，保留原有各组的独立计数。
 func originalSpecs(t *testing.T, specs map[string]acceptanceSpec) map[string]acceptanceSpec {
 	t.Helper()
 	original, group := maps.Clone(specs), map[string]int{}
@@ -78,8 +78,8 @@ func originalSpecs(t *testing.T, specs map[string]acceptanceSpec) map[string]acc
 		group[specs[name].kind]++
 		delete(original, name)
 	}
-	// 五项在门店授权处拒绝，四项隐藏原单。
-	if group[acceptanceKindDenied] != 5 || group[acceptanceKindHidden] != 4 {
+	// 五项在门店授权处拒绝，五项隐藏原单。
+	if group[acceptanceKindDenied] != 5 || group[acceptanceKindHidden] != 5 {
 		t.Fatalf("页面入口结果分布 %+v 与验收口径不符", group)
 	}
 	return original
@@ -101,7 +101,7 @@ func checkAcceptanceCounts(t *testing.T, count, added, work map[string]int) {
 	}
 }
 
-// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 71 条路径都只能得到认证拒绝。
+// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 72 条路径都只能得到认证拒绝。
 func TestPERAcceptanceDenialStaleSession(t *testing.T) {
 	e := acceptanceSetup(t)
 	routes := acceptanceRoutes(t, e.specs)
