@@ -58,8 +58,9 @@ const options = computed(() => allowed(ticket.value, page.value?.pool));
 const entry = computed(() => documentType(ticket.value) === 'ENTRY');
 // 只有没有处置按钮时才补充动态分派或暂停的提示。
 const hint = computed(() => {
-  if (review.value && page.value && !options.value.length)
+  if (review.value && page.value && options.value.length === 0)
     return reviewHint(ticket.value, page.value.pool);
+  return undefined;
 });
 const approvalStep = computed(() => situation.value === 'approval');
 const self = computed(() => ticket.value.mine && options.value.length === 0);
