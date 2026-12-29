@@ -20,6 +20,7 @@ import (
 
 // EntryRegistrationCommand 仅供发单服务调用，正文摘要由资料服务在受控边界按规范内容生成。
 type EntryRegistrationCommand struct {
+	assigned  bool                       // 登记号由服务端生成
 	intent    string                     // 正式入口由企业资料密钥签发的业务意图
 	Source    *api.PersonnelDraftRequest // 原核准来源及本次请求号
 	Direct    *api.PersonnelIssueRequest // 直接发起输入，锁内重新核权与安排
@@ -191,7 +192,7 @@ func (st *issueRequestState) planAt(ctx context.Context, tx *ent.Tx) (*EntryIssu
 	}
 	if in.GetDraft() == nil {
 		// 直接发起只按本次请求重算安排和账号归属。
-		e := &entrySession{workSession: w, input: &api.PersonnelDraftRequest{ObjectId: in.GetTerms().GetStore()}}
+		e := &entrySession{workSession: w, pageSelection: st.q.assigned, input: &api.PersonnelDraftRequest{ObjectId: in.GetTerms().GetStore()}}
 		return e.planDirect(st.s, in)
 	}
 	// 草稿发起按同一原稿和授权重算计划。

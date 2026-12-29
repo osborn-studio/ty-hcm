@@ -2,8 +2,13 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_issue.proto";
+import "hcm/service/v1/personnel_verify.proto";
+
 // 选账后经办人使用的入职准备与修订操作。
 service PersonnelPreparation {
+  rpc ChangeEntryArrangement(EntryArrangementChange) returns (EntryArrangementResult);
+  rpc ListEntryPosts(EntryPostQuery) returns (EntryPostPage);
   rpc CheckEntryLogin(EntryLoginQuery) returns (EntryLoginResult);
 }
 
@@ -17,4 +22,66 @@ message EntryLoginQuery {
 // 只给出账号办理提示。
 message EntryLoginResult {
   string state = 1; // NONE、EXISTING、DISABLED 或 TAKEN
+}
+
+// 入职、异动共享同一门店选岗。
+message EntryPostQuery {
+  string company = 1; // 雇主
+  string store = 2; // 门店
+  string day = 3; // 任职日
+  string employment = 4; // 用工类型
+  uint32 page = 5; // 页码
+  uint32 page_size = 6; // 每页数
+}
+
+// 核准岗位与当日可选上级。
+message EntryPostOption {
+  string position = 1; // 岗位键
+  string position_name = 2; // 岗位名称
+  string department = 3; // 部门
+  string department_name = 4; // 部门名称
+  string worksite = 5; // 地点
+  string worksite_name = 6; // 地点名称
+  string store = 7; // 所属组织
+  string store_name = 8; // 组织名称
+  optional int32 limit = 9; // 编制
+  optional int32 used = 10; // 已用
+  optional int32 held = 11; // 预占
+  optional int32 free = 12; // 可用
+  optional bool can_exempt = 13; // 可申请免占
+  repeated string suggested = 14; // 上级岗位人员键
+  string supervisor = 15; // 唯一建议
+  bool choose_supervisor = 16; // 多名须选
+  repeated string candidates = 17; // 授权手选人员键
+}
+
+// 只含可选工资组合，不含金额。
+message EntryPayOption {
+  string group = 1; // 工资组
+  string name = 2; // 名称
+  string currency = 3; // 币种
+  string unit = 4; // 单位
+  string policy_key = 5; // 异动工资政策键
+}
+
+// 授权后分页。
+message EntryPostPage {
+  repeated EntryPostOption items = 1; // 当页岗位
+  uint32 total = 2; // 有权总数
+  uint32 page = 3; // 当前页
+  uint32 page_size = 4; // 页长
+  repeated EntryPayOption groups = 5; // 门店工资组
+}
+
+// 用工安排整体调整，旧页必须先重新核对。
+message EntryArrangementChange {
+  EntryVerifyTarget target = 1; // 原单、当前修订、版本和填写代
+  PersonnelIssueTerms terms = 2; // 本次用工安排
+  string request_id = 3; // 请求号
+}
+
+// 受理结果只给当前版本及下一步。
+message EntryArrangementResult {
+  EntryVerifyTarget target = 1; // 更新后的办理版本
+  string stage = 2; // 待填写、待核验或待补交
 }

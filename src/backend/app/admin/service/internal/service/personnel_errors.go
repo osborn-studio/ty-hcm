@@ -56,6 +56,8 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 	switch {
 	case errors.As(err, &conflict):
 		return kerr.Conflict("PER_CONFLICT", conflict.Message())
+	case errors.Is(err, directory.ErrEntryCompanyChange):
+		return kerr.Conflict("PER_ENTRY_COMPANY_CHANGE", directory.ErrEntryCompanyChange.Error())
 	case errors.Is(err, directory.ErrExitRecheck):
 		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, perstore.ErrDutyMissing):

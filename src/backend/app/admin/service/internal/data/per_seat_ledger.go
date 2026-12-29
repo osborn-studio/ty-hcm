@@ -14,6 +14,7 @@ import (
 
 // seatLedger 现行占用包括已释放但仍有历史实占的行。
 type seatLedger struct {
+	held     []per.SeatPart // 仍在审批预留的切片
 	parts    []per.SeatPart // 有效切片
 	repeated []per.SeatPart // 本修订已登记切片
 }
@@ -119,16 +120,24 @@ func (q SeatOrder) collectParts(rows []*ent.HcmPerSeat, carry map[int64]int64) (
 		if err != nil {
 			return seatLedger{}, err
 		}
-		// 本修订的原片参与计算但不能再写一份。
-		if r.RevisionID == q.Document.RevisionID {
-			l.repeated = append(l.repeated, part)
-		}
-		l.parts = append(l.parts, part)
+		// 分列预留与本修订，保留全部有效片供送审。
+		l.include(part, r.RevisionID == q.Document.RevisionID, r.State == "HELD")
 	}
 	if len(carry) != 0 {
 		return seatLedger{}, orgfacts.ErrConflict
 	}
 	return l, nil
+}
+
+// include 本修订原片不重复写，预占子集单独供余额展示。
+func (l *seatLedger) include(part per.SeatPart, repeated, held bool) {
+	if repeated {
+		l.repeated = append(l.repeated, part)
+	}
+	if held {
+		l.held = append(l.held, part)
+	}
+	l.parts = append(l.parts, part)
 }
 
 // readPart 仅接受核准的一至上限的规范编号，旧制单位无法对应时先核实。

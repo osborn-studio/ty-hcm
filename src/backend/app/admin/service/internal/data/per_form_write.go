@@ -112,6 +112,10 @@ func (f EntryForm) CompleteReturns(confirm map[string]int64) bool {
 
 // returned 确认项核同一版，修改项核更高版。
 func (f EntryForm) returned(key string, item FormReturn, confirmed int64) bool {
+	// 用工安排单独确认，不开放本人改写。
+	if f.Content.ArrangementConfirmation(key) {
+		return confirmed == item.Edition
+	}
 	current := f.Content.Fields[key]
 	if !entryField(key) || item.Reason <= 0 && !f.Content.SharedConfirmation(key) && !f.Content.requiresRecollection(key) || current.Ref <= 0 || current.Edition <= 0 {
 		return false

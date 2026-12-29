@@ -52,6 +52,8 @@ var allowedActions = map[string]struct{}{
 	"CheckEntryLogin":           {},
 	"IssuePersonnelEntry":       {},
 	"ReissueEntry":              {},
+	"ListEntryPosts":            {},
+	"ChangeEntryArrangement":    {},
 	// 同名核对只记录固定方法名，不记录候选、证件或结论。
 	// 缺档原工号核对只允许固定动作名。
 	"PrepareOldStaff": {}, "UploadOldStaff": {}, "ListOldStaff": {}, "ViewOldStaff": {}, "ShowOldStaff": {}, "DecideOldStaff": {},

@@ -101,6 +101,7 @@ func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueReques
 		return nil, roles.ErrInvalid
 	}
 	// 单独发起按当前经办的请求号稳定分配登记号，原消息不变。
+	assigned := in.GetRegistration() == "" && in.GetDraft() == nil
 	in = s.numberEntry(in)
 	if !validDirectInput(in) && !validIssueInput(in) {
 		return nil, roles.ErrInvalid
@@ -114,7 +115,7 @@ func (s SelfAccess) IssueEntry(ctx context.Context, in *api.PersonnelIssueReques
 		return nil, roles.ErrInvalid
 	}
 	// 写事务统一经 RegisterEntry 在锁内重算计划、核对锁键并回查原命令。
-	id, plan, err := s.registerEntryPlan(ctx, EntryRegistrationCommand{Request: in, IssueSeal: seal, intent: intent})
+	id, plan, err := s.registerEntryPlan(ctx, EntryRegistrationCommand{Request: in, IssueSeal: seal, intent: intent, assigned: assigned})
 	if err != nil {
 		return nil, err
 	}

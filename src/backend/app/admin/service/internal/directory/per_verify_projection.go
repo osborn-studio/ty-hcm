@@ -144,6 +144,10 @@ func (x *VerifyWork) pageField(purpose, key string) bool {
 func (p *EntryReviewPage) include(x *VerifyWork, purpose string, q data.EntryUnsealQuery) {
 	if purpose == "PROXY" {
 		p.Checked = map[string]int64{}
+		// 只向具备安排读取权的代录人提供当前只读安排版次。
+		if q.Form.Content.ArrangementConfirmation("arrangement") && x.Fields.Matrix.Allows("arrange", "salary", false) {
+			p.Checked["arrangement"] = q.Form.Content.Offer
+		}
 		for _, key := range q.Allowed {
 			if item := q.Form.Content.Returns[key]; item.ReadOnly {
 				p.Checked[key] = item.Edition

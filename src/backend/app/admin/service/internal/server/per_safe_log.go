@@ -30,6 +30,10 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel/drafts/revision/save": path.Base(admin.OperationPersonnelPageDraftSavePersonnelPageRevision),
 	"/admin/v1/enterprise-personnel/drafts/revision/void": path.Base(admin.OperationPersonnelPageDraftVoidPersonnelPageRevision),
 	// 仅记录固定动作。
+	"/admin/v1/enterprise-personnel/drafts/arrange": path.Base(admin.OperationPersonnelPreparationChangeEntryArrangement),
+	// 仅记录固定动作。
+	"/admin/v1/enterprise-personnel/drafts/posts": path.Base(admin.OperationPersonnelPreparationListEntryPosts),
+	// 仅记录固定动作。
 	"/admin/v1/enterprise-personnel/drafts/login": path.Base(admin.OperationPersonnelPreparationCheckEntryLogin),
 	// 首次发单只记录固定方法名，草稿和登记内容不进入日志。
 	"/admin/v1/enterprise-personnel/drafts/issue": path.Base(admin.OperationPersonnelIssueIssuePersonnelEntry),

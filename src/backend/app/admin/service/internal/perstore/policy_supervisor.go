@@ -108,15 +108,24 @@ func (q Lookup) pickManager(ctx context.Context, db *ent.Client, v *ent.HcmPerPo
 // managerJobs 人员、雇佣、离职截止与任职段取交集，手选不得替换其中任一原号。
 func (q Lookup) managerJobs(db *ent.Client, v *ent.HcmPerPostVersion, r SupervisorRequest) *ent.HcmPerEmploymentQuery {
 	work := q.managerSegment(v)
-	rows := db.HcmPerEmployment.Query().Where(job.TenantID(q.Tenant), job.EmployerKey(v.EmployerKey), job.PersonIDNEQ(r.Subject),
-		job.ValidFromLTE(q.Day), job.Or(job.ValidUntilIsNil(), job.ValidUntilGT(q.Day)))
+	rows := q.eligibleJobs(db, v.EmployerKey, r.Subject)
+	// 指定时必须按本人和原任职段重新核实。
 	if r.Choice != (Supervisor{}) {
 		rows.Where(job.ID(r.Choice.Employment), job.PersonID(r.Choice.Person))
 		work = seg.And(work, seg.ID(r.Choice.Segment))
 	}
-	// 有效离职截止优先于尚未推进的任职状态。
 	return rows.Where(func(s *sql.Selector) {
 		s.Where(sql.In(s.C(job.FieldID), eligible(seg.Table, seg.FieldEmploymentID, work)))
+	})
+}
+
+// eligibleJobs 选岗和发单共用工作有效期、档案状态与有效离职截止。
+func (q Lookup) eligibleJobs(db *ent.Client, company string, subject int64) *ent.HcmPerEmploymentQuery {
+	rows := db.HcmPerEmployment.Query().Where(job.TenantID(q.Tenant), job.EmployerKey(company), job.PersonIDNEQ(subject),
+		job.ValidFromLTE(q.Day), job.Or(job.ValidUntilIsNil(), job.ValidUntilGT(q.Day)))
+	// 有效离职截止优先于尚未推进的任职状态。
+	return rows.Where(func(s *sql.Selector) {
+
 		s.Where(sql.In(s.C(job.FieldPersonID), eligible(person.Table, person.FieldID, person.And(person.TenantID(q.Tenant), person.State("ACTIVE"), person.CanonicalIDIsNil()))))
 		s.Where(sql.NotIn(s.C(job.FieldID), eligible(exit.Table, exit.FieldEmploymentID, exit.And(exit.TenantID(q.Tenant), exit.ClosedAtIsNil(), exit.LastDayLT(q.Day)))))
 	})
