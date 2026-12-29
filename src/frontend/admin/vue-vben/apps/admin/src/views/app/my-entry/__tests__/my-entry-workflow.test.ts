@@ -414,3 +414,51 @@ it('只显示代录时间和异议处理结果，不显示经办原因', async (
     status: 'myEntry.answerCORRECTED',
   });
 });
+
+// 拒绝单份材料与拒绝本人访问原单是不同结果。
+const rejectedPart = {
+  phase: 'BEGIN' as const,
+  requestId: crypto.randomUUID(),
+  size: '2',
+  extension: 'png',
+  digest: '合成摘要',
+};
+it.each([403, 404])(
+  '本人上传返回 %i 后回读仍获权的原单，保留已填文字',
+  async (code) => {
+    const page = await open({ ...current, allowed: ['name', 'bank.photo'] });
+    page.change('name', '尚未保存');
+    self.UploadMyEntryPhoto.mockRejectedValueOnce({ code });
+    await expect(page.upload('BANK_CARD', rejectedPart)).rejects.toMatchObject({
+      code,
+    });
+    expect(self.ReadMyEntry).toHaveBeenCalledTimes(2);
+    expect(page.values.value.name).toBe('尚未保存');
+    expect(page.failure.value).toBe('myEntry.uploadDenied');
+  },
+);
+it('上传拒绝后回读证实失权才清空', async () => {
+  const page = await open({ ...current, allowed: ['name', 'bank.photo'] });
+  page.change('name', '尚未保存');
+  self.UploadMyEntryPhoto.mockRejectedValueOnce({ code: 403 });
+  self.ReadMyEntry.mockRejectedValueOnce({ code: 404 });
+  await expect(page.upload('BANK_CARD', rejectedPart)).rejects.toBeDefined();
+  expect(page.view.value).toBeUndefined();
+  expect(page.values.value).toEqual({});
+  expect(page.failure.value).toBe('myEntry.denied');
+});
+
+it('上传拒绝后回读发现本单取消，不能保留原草稿', async () => {
+  const form = { ...current, allowed: ['name', 'bank.photo'] };
+  const page = await open(form);
+  page.change('name', '尚未保存');
+  self.UploadMyEntryPhoto.mockRejectedValueOnce({ code: 403 });
+  self.ReadMyEntry.mockResolvedValueOnce({
+    ...form,
+    stage: 'CANCELLED',
+    actions: [],
+  });
+  await expect(page.upload('BANK_CARD', rejectedPart)).rejects.toBeDefined();
+  expect(page.values.value).toEqual({});
+  expect(page.view.value).toBeUndefined();
+});
