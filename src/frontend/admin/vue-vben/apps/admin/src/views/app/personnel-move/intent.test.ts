@@ -238,3 +238,20 @@ it('用工类型变更换组但单位币种不变时沿用金额', () => {
   expect(result).toMatchObject({ payGroup: 'g3', payPolicyKey: 'new' });
   expect(result).not.toHaveProperty('amount');
 });
+
+// 原公司原工资组内调岗只换岗位，不能把原工资政策当成换组申请。
+it('同公司不换组的调岗只在目标里保留原工资组', () => {
+  const same = {
+    ...draft,
+    company: 'c',
+    store: '1',
+    targetObjectId: 'a',
+    group: { group: 'g', currency: 'CNY', unit: 'HOUR', policyKey: 'original' },
+  };
+  const move = build(same).move;
+  expect(move?.target?.payGroup).toBe('g');
+  expect(move).not.toHaveProperty('payPolicyKey');
+  expect(move).not.toHaveProperty('amount');
+  // 换雇主时即使组名相同仍使用接收公司的核准组合。
+  expect(build({ ...same, company: 'c2' }).move?.payPolicyKey).toBe('original');
+});

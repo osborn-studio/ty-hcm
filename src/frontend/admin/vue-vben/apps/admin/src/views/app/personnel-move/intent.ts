@@ -160,7 +160,11 @@ function primary(d: Draft) {
 // 仅在使用新工资组时携带相应政策。
 function payFields(d: Draft) {
   const change = ['RELATION', 'TRANSFER'].includes(d.kind);
-  const policy = change ? d.group?.policyKey : undefined;
+  // 同公司沿用原工资组只变更岗位，避免另发工资组合变更。
+  const current = d.employee.fields;
+  const sameGroup =
+    d.company === current?.company && d.group?.group === current?.payGroup;
+  const policy = change && !sameGroup ? d.group?.policyKey : undefined;
   return {
     ...amountFor(
       payRule(d.kind, d.employee, change ? d.group : undefined),
