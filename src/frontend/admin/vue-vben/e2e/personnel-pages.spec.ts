@@ -128,10 +128,14 @@ test('图51、52、54 资料负责人查看公司及门店设置', async ({ page
     '到岗确认人',
     '员工本人',
   ]) {
-    await expect(page.locator('thead th').filter({hasText: role})).toBeVisible();
+    await expect(
+      page.locator('thead th').filter({ hasText: role }),
+    ).toBeVisible();
   }
   await expect(page.getByText('资料名称待核对')).toHaveCount(0);
-  await expect(page.locator('th[scope=row]').filter({hasText:'证件号码'})).toBeVisible();
+  await expect(
+    page.locator('th[scope=row]').filter({ hasText: '证件号码' }),
+  ).toBeVisible();
   await page.getByText('一店', { exact: true }).first().click();
   await inspect(page, '52', '沿用公司设置');
   await page.getByText('修改记录', { exact: true }).first().click();
