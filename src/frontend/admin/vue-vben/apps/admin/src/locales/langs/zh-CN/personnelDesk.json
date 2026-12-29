@@ -25,6 +25,8 @@
   "submittedDate": "提交日期",
   "handledDate": "处理日期",
   "total": "共 {count} 件",
+  "emptyMine": "还没有发起过的单据",
+  "emptyHandled": "还没有办理过的单据",
   "empty": "现在没有要处理的事",
   "process": "处理",
   "view": "查看",

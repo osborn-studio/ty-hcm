@@ -25,6 +25,8 @@
   "submittedDate": "Submission date",
   "handledDate": "Processing date",
   "total": "{count} requests",
+  "emptyMine": "You have not submitted any requests yet",
+  "emptyHandled": "You have not processed any requests yet",
   "empty": "You have no pending tasks",
   "process": "Process",
   "view": "View",
