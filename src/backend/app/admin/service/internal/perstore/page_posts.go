@@ -38,7 +38,7 @@ func (q Lookup) PostOptions(ctx context.Context, db *ent.Client, company string)
 }
 
 // ManagerOptions 每个岗位只收集当日唯一有效的实际任职。
-func (q Lookup) ManagerOptions(ctx context.Context, db *ent.Client, posts []*ent.HcmPerPostVersion) (map[string][]string, error) {
+func (q Lookup) ManagerOptions(ctx context.Context, db *ent.Client, posts []*ent.HcmPerPostVersion, names map[string]string) (map[string][]string, error) {
 	if len(posts) == 0 {
 		return nil, nil
 	}
@@ -59,18 +59,19 @@ func (q Lookup) ManagerOptions(ctx context.Context, db *ent.Client, posts []*ent
 	if err != nil {
 		return nil, err
 	}
-	return managerKeys(ctx, db, jobs, rows)
+	return managerKeys(ctx, db, jobs, managerBatch{rows, names})
 }
 
 // managerKeys 多个任职段不能拼成一个上级选择。
-func managerKeys(ctx context.Context, db *ent.Client, jobs []*ent.HcmPerEmployment, rows []*ent.HcmPerSegment) (map[string][]string, error) {
+func managerKeys(ctx context.Context, db *ent.Client, jobs []*ent.HcmPerEmployment, batch managerBatch) (map[string][]string, error) {
+	rows, names := batch.rows, batch.names
 	ids := make([]int64, 0, len(jobs))
 	byJob := map[int64]int64{}
 	for _, j := range jobs {
 		ids = append(ids, j.PersonID)
 		byJob[j.ID] = j.PersonID
 	}
-	people, err := db.HcmPerPerson.Query().Where(person.IDIn(ids...)).Select(person.FieldID, person.FieldPersonKey).All(ctx)
+	people, err := db.HcmPerPerson.Query().Where(person.IDIn(ids...)).Select(person.FieldID, person.FieldPersonKey, person.FieldDisplayName).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +79,7 @@ func managerKeys(ctx context.Context, db *ent.Client, jobs []*ent.HcmPerEmployme
 	keys := map[int64]string{}
 	for _, p := range people {
 		keys[p.ID] = p.PersonKey
+		names[p.PersonKey] = p.DisplayName
 	}
 	return groupManagers(rows, byJob, keys), nil
 }
@@ -97,4 +99,15 @@ func groupManagers(rows []*ent.HcmPerSegment, jobs map[int64]int64, keys map[int
 		}
 	}
 	return out
+}
+
+// managerBatch 将本批授权的任职与姓名映射放在一起。
+type managerBatch struct {
+	rows  []*ent.HcmPerSegment // 参与选择的任职
+	names map[string]string    // 同一批人员的姓名
+}
+
+// EntryScopePosts 仅读取获权门店在核准名册中的归属。
+func (q Lookup) EntryScopePosts(ctx context.Context, db *ent.Client, stores []int64) ([]*ent.HcmPerPostVersion, error) {
+	return q.currentRoster(db).Where(post.OrgIDIn(stores...)).Select(post.FieldCompanyKey, post.FieldEmployerKey, post.FieldOrgID).All(ctx)
 }

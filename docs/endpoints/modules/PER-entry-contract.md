@@ -186,7 +186,7 @@
 | `POST /admin/v1/enterprise-personnel/drafts/revision/save` | [PageRevisionRequest](#msg-pagerevisionrequest) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 保存退回或撤回后的异动、离职新修订，状态 DRAFT |
 | `POST /admin/v1/enterprise-personnel/drafts/revision/void` | [PageRevisionRequest](#msg-pagerevisionrequest) | [PersonnelApprovalReceipt](#msg-personnelapprovalreceipt) | 丢弃未提交的当前修订，状态 VOID |
 
-**登录名预查和选岗**。`drafts/login` 唯一字段 `state`：NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用，缺少核实依据按占用提示，不显示他人资料。`drafts/posts` 返回 `page, pageSize, total, items, groups`。岗位项含 position、store、department、worksite 与对应的 Name，limit/used/held/free、canExempt，上级岗位人员键 suggested、唯一建议 supervisor 和多名须选的 chooseSupervisor，以及授权手选的 candidates。groups 含 group、name、unit、currency 和异动工资政策键 policyKey，不含金额。无权字段省略，余额仅供参考，提交时重算。
+**登录名预查和选岗**。`drafts/login` 唯一字段 `state`：NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用，缺少核实依据按占用提示，不显示他人资料。`drafts/posts` 传 `scopesOnly=true` 和可选的 `day`（默认账套当日），仅返回获权的 `scopes[]` 公司门店对。常规查询以 `organizationPath` 展示组织中文路径，以 `managers[].key` 对照 suggested 和 candidates，按岗位区分任职。`drafts/posts` 常规返回 `page, pageSize, total, items, groups`。岗位项含 position、store、department、worksite 与对应的 Name，limit/used/held/free、canExempt，上级岗位人员键 suggested、唯一建议 supervisor 和多名须选的 chooseSupervisor，以及授权手选的 candidates。groups 含 group、name、unit、currency 和异动工资政策键 policyKey，不含金额。无权字段省略，余额仅供参考，提交时重算。
 
 **存草稿和发起**。草稿由当前经办人在有入职办理权的门店操作，正文只含获权字段，姓名、登录名和工资等一起加密，保存不开户、不占编制、不登记在办。`content` 可传 `login`、`name`、`mode`、`proxyKind`、`proxyDetail`、`terms`，与正式发单字段同义，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号及 `revisionId`、`revisionNo`、`expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。正式发单把 `target` 原样放入[发单](#flow-1)的 `draft`，带原 `registration`，按完整安排、账号、确认和新请求号提交；开户后进入 FILL，失败仍可修改原稿。旧 CreatePersonnelDraft、SavePersonnelDraft 保持停用。删除草稿沿用 `drafts/void`，见[存量批次、草稿与回查](#ops-13)，删除后资料按原单作废计期，已发起的只能取消。待发起或已作废的登记号不可从 `drafts/issue` 省略草稿定位另开一单，待发起、已作废草稿不进入审批待办。两个窗口持同一版保存时只接受一次，另一窗口收到 409 与当前获权内容。字段权限变化后，原有无权字段不能通过省略来清空。
 
@@ -682,9 +682,11 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entrypagedraftrequest"></a>`EntryPageDraftRequest` | `requestId`、`target PersonnelDraftRequest`、`content EntryPageContent` |
 | <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
 | <a id="msg-entrypayoption"></a>`EntryPayOption` | `group`、`name`、`currency`、`unit`、`policyKey` |
-| <a id="msg-entrypostoption"></a>`EntryPostOption` | `position`、`positionName`、`department`、`departmentName`、`worksite`、`worksiteName`、`store`、`storeName`、`limit int32`、`used int32`、`held int32`、`free int32`、`canExempt boolean`、`suggested string[]`、`supervisor`、`chooseSupervisor boolean`、`candidates string[]` |
-| <a id="msg-entrypostpage"></a>`EntryPostPage` | `items EntryPostOption[]`、`total uint32`、`page uint32`、`pageSize uint32`、`groups EntryPayOption[]` |
-| <a id="msg-entrypostquery"></a>`EntryPostQuery` | `company`、`store`、`day`、`employment`、`page uint32`、`pageSize uint32` |
+| <a id="msg-entrypostoption"></a>`EntryPostOption` | `position`、`positionName`、`department`、`departmentName`、`worksite`、`worksiteName`、`store`、`storeName`、`limit int32`、`used int32`、`held int32`、`free int32`、`canExempt boolean`、`suggested string[]`、`supervisor`、`chooseSupervisor boolean`、`candidates string[]`、`organizationPath`、`managers EntryManagerOption[]` |
+| <a id="msg-entrymanageroption"></a>`EntryManagerOption` | `key`、`name`、`position`、`positionName` |
+| <a id="msg-entryscopeoption"></a>`EntryScopeOption` | `company`、`companyName`、`store`、`storeName` |
+| <a id="msg-entrypostpage"></a>`EntryPostPage` | `items EntryPostOption[]`、`total uint32`、`page uint32`、`pageSize uint32`、`groups EntryPayOption[]`、`scopes EntryScopeOption[]` |
+| <a id="msg-entrypostquery"></a>`EntryPostQuery` | `company`、`store`、`day`、`employment`、`page uint32`、`pageSize uint32`、`scopesOnly boolean` |
 | <a id="msg-entryproxyreason"></a>`EntryProxyReason` | `kind`、`detail` |
 | <a id="msg-entryproxysaverequest"></a>`EntryProxySaveRequest` | `target EntryVerifyTarget`、`requestId`、`submit boolean`、`updateMask string[]`、`values map<string>`、`checked map<string>`、`correctionReason` |
 | <a id="msg-entryproxyswitchrequest"></a>`EntryProxySwitchRequest` | `target EntryVerifyTarget`、`requestId`、`proxy boolean`、`reason EntryProxyReason` |

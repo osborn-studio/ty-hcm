@@ -5932,6 +5932,7 @@ export type hcmservicev1_EntryPostQuery = {
   employment: string | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopesOnly: boolean | undefined;
   store: string | undefined;
 };
 
@@ -5941,6 +5942,7 @@ export type hcmservicev1_EntryPostPage = {
   items: hcmservicev1_EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopes: hcmservicev1_EntryScopeOption[] | undefined;
   total: number | undefined;
 };
 
@@ -5954,6 +5956,8 @@ export type hcmservicev1_EntryPostOption = {
   free?: number;
   held?: number;
   limit?: number;
+  managers: hcmservicev1_EntryManagerOption[] | undefined;
+  organizationPath: string | undefined;
   position: string | undefined;
   positionName: string | undefined;
   store: string | undefined;
@@ -5965,6 +5969,14 @@ export type hcmservicev1_EntryPostOption = {
   worksiteName: string | undefined;
 };
 
+// 入职经办可见的上级任职。
+export type hcmservicev1_EntryManagerOption = {
+  key: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  positionName: string | undefined;
+};
+
 // 只含可选工资组合，不含金额。
 export type hcmservicev1_EntryPayOption = {
   currency: string | undefined;
@@ -5972,6 +5984,14 @@ export type hcmservicev1_EntryPayOption = {
   name: string | undefined;
   policyKey: string | undefined;
   unit: string | undefined;
+};
+
+// 同一获权门店和雇主组合。
+export type hcmservicev1_EntryScopeOption = {
+  company: string | undefined;
+  companyName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
 };
 
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
