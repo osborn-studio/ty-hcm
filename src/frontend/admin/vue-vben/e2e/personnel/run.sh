@@ -8,13 +8,25 @@ export TZ=UTC
 frontend=$(cd "$(dirname "$0")/../.." && pwd)
 backend=$(cd "$frontend/../../../backend" && pwd)
 folder="$frontend/e2e/personnel"
+# 不同工作树可用 PER_DB_PORT、PER_API_PORT、PER_WEB_PORT 分配独立三端口。
+export PGPORT=${PER_DB_PORT:-55610} PLAT_DIRECTORY_PORT=${PER_API_PORT:-7810}
+export PER_WEB_PORT=${PER_WEB_PORT:-5690}
+for port in "$PGPORT" "$PLAT_DIRECTORY_PORT" "$PER_WEB_PORT"; do
+  if [[ ! "$port" =~ ^[1-9][0-9]{3,4}$ || "$port" -gt 65535 ]]; then
+    echo '验收端口无效' >&2
+    exit 2
+  fi
+done
+if [[ "$PGPORT" == "$PLAT_DIRECTORY_PORT" || "$PGPORT" == "$PER_WEB_PORT" || "$PER_WEB_PORT" == "$PLAT_DIRECTORY_PORT" ]]; then
+  echo '验收端口不可重复' >&2
+  exit 2
+fi
 root=$(mktemp -d /tmp/per0018.XXXXXXXX)
-export PER_RUN="$root" PER_ORIGIN=http://127.0.0.1:5690
+export PER_RUN="$root" PER_ORIGIN=http://127.0.0.1:$PER_WEB_PORT
 export PER_PASSWORD=$(openssl rand -hex 20)
-export PGHOST=127.0.0.1 PGPORT=55610 PGUSER=per_browser
+export PGHOST=127.0.0.1 PGUSER=per_browser
 export PGPASSWORD=$(openssl rand -hex 20)
 export PLAT_TEST_DSN="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/plat_test?sslmode=disable"
-export PLAT_DIRECTORY_PORT=7810
 export TMPDIR="$root/tmp"
 mkdir "$TMPDIR" "$root/shots"
 echo "本次临时目录 $root"
@@ -96,7 +108,7 @@ vite() {
   env -u PER_PASSWORD -u PGPASSWORD -u PLAT_TEST_DSN VITE_AES_KEY="$VITE_AES_KEY" \
     VITE_GLOB_API_URL="$PER_ORIGIN" VITE_GLOB_SSE_URL="$PER_ORIGIN/events" \
     VITE_NITRO_MOCK=false nice -n 15 node ../../node_modules/vite/bin/vite.js \
-    --host 127.0.0.1 --port 5690 --strictPort >"$root/web.log" 2>&1 &
+    --host 127.0.0.1 --port "$PER_WEB_PORT" --strictPort >"$root/web.log" 2>&1 &
   web_pid=$!
   unset VITE_AES_KEY
   cd "$frontend"

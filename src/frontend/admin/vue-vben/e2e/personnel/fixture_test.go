@@ -18,7 +18,7 @@ import (
 // TestPersonnelBrowser 只在脚本新建的本机测试库创建一次性企业。
 func TestPersonnelBrowser(t *testing.T) {
 	root := os.Getenv("PER_RUN")
-	if root == "" || !strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:55610/plat_test?sslmode=disable") {
+	if root == "" || !strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:"+os.Getenv("PGPORT")+"/plat_test?sslmode=disable") {
 		t.Fatal("缺少专用测试库")
 	}
 	limit := int64(30)
@@ -139,7 +139,7 @@ func browserAdvance(t *testing.T, e *e2eCase, n int) {
 
 // browserServe 只监听回环地址，平台临时传输密钥仅经匿名描述符交给 Vite。
 func browserServe(t *testing.T, x *formal0037, root string) {
-	ln, err := net.Listen("tcp", "127.0.0.1:7810")
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", os.Getenv("PLAT_DIRECTORY_PORT")))
 	ensure(t, err)
 	service := http.Server{Handler: x.http, ReadHeaderTimeout: 10 * time.Second}
 	defer service.Close()
