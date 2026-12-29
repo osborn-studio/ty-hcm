@@ -107,10 +107,10 @@ func (t *approvalTicket) exitRelated() *api.ExitRelated {
 	return out
 }
 
-// followupEntry 已离职后根据当前交接业务授权给出入口。
+// followupEntry 批准后可按权核原清单，实际跟进件仅在离职确认后产生。
 func (p *pageTicket) followupEntry() bool {
 	t := p.t
-	if t.pool == nil || p.row.Tab != "已离职" {
+	if t.pool == nil || (p.row.Tab != "已离职" && p.row.Tab != "待离职") {
 		return false
 	}
 	q := followupRequest(t.workSession, t, p.doc, false)

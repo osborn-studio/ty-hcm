@@ -322,6 +322,7 @@ type PersonnelFollowupReply struct {
 	CaseId        string                   `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"` // 原单
 	Items         []*PersonnelFollowupItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`                 // 全部版本
 	Notes         []*PersonnelFollowupNote `protobuf:"bytes,3,rep,name=notes,proto3" json:"notes,omitempty"`                 // 追加说明
+	Handovers     []*ExitChecklistItem     `protobuf:"bytes,4,rep,name=handovers,proto3" json:"handovers,omitempty"`         // 有整单查看权时返回已批准的原交接清单
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -377,6 +378,90 @@ func (x *PersonnelFollowupReply) GetNotes() []*PersonnelFollowupNote {
 	return nil
 }
 
+func (x *PersonnelFollowupReply) GetHandovers() []*ExitChecklistItem {
+	if x != nil {
+		return x.Handovers
+	}
+	return nil
+}
+
+// 送审前已核完的交接项没有后续跟进号。
+type ExitChecklistItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`                                   // 事项名称
+	Note          string                 `protobuf:"bytes,2,opt,name=note,proto3" json:"note,omitempty"`                                     // 送审说明
+	OwnerName     string                 `protobuf:"bytes,3,opt,name=owner_name,json=ownerName,proto3" json:"owner_name,omitempty"`          // 送审时指定的负责人
+	Completed     bool                   `protobuf:"varint,4,opt,name=completed,proto3" json:"completed,omitempty"`                          // 送审时是否已核完
+	FollowupId    *string                `protobuf:"bytes,5,opt,name=followup_id,json=followupId,proto3,oneof" json:"followup_id,omitempty"` // 当前跟进事项
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExitChecklistItem) Reset() {
+	*x = ExitChecklistItem{}
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExitChecklistItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExitChecklistItem) ProtoMessage() {}
+
+func (x *ExitChecklistItem) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExitChecklistItem.ProtoReflect.Descriptor instead.
+func (*ExitChecklistItem) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ExitChecklistItem) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ExitChecklistItem) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *ExitChecklistItem) GetOwnerName() string {
+	if x != nil {
+		return x.OwnerName
+	}
+	return ""
+}
+
+func (x *ExitChecklistItem) GetCompleted() bool {
+	if x != nil {
+		return x.Completed
+	}
+	return false
+}
+
+func (x *ExitChecklistItem) GetFollowupId() string {
+	if x != nil && x.FollowupId != nil {
+		return *x.FollowupId
+	}
+	return ""
+}
+
 // 经办 HR 对当前事项逐项指定新的责任人。
 type PersonnelFollowupReassign struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -393,7 +478,7 @@ type PersonnelFollowupReassign struct {
 
 func (x *PersonnelFollowupReassign) Reset() {
 	*x = PersonnelFollowupReassign{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +490,7 @@ func (x *PersonnelFollowupReassign) String() string {
 func (*PersonnelFollowupReassign) ProtoMessage() {}
 
 func (x *PersonnelFollowupReassign) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +503,7 @@ func (x *PersonnelFollowupReassign) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupReassign.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupReassign) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PersonnelFollowupReassign) GetCaseId() string {
@@ -485,7 +570,7 @@ type PersonnelFollowupClose struct {
 
 func (x *PersonnelFollowupClose) Reset() {
 	*x = PersonnelFollowupClose{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +582,7 @@ func (x *PersonnelFollowupClose) String() string {
 func (*PersonnelFollowupClose) ProtoMessage() {}
 
 func (x *PersonnelFollowupClose) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +595,7 @@ func (x *PersonnelFollowupClose) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupClose.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupClose) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PersonnelFollowupClose) GetCaseId() string {
@@ -572,7 +657,7 @@ type PersonnelFollowupCorrect struct {
 
 func (x *PersonnelFollowupCorrect) Reset() {
 	*x = PersonnelFollowupCorrect{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -584,7 +669,7 @@ func (x *PersonnelFollowupCorrect) String() string {
 func (*PersonnelFollowupCorrect) ProtoMessage() {}
 
 func (x *PersonnelFollowupCorrect) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -597,7 +682,7 @@ func (x *PersonnelFollowupCorrect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupCorrect.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupCorrect) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *PersonnelFollowupCorrect) GetCaseId() string {
@@ -672,7 +757,7 @@ type PersonnelFollowupNoteRequest struct {
 
 func (x *PersonnelFollowupNoteRequest) Reset() {
 	*x = PersonnelFollowupNoteRequest{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -684,7 +769,7 @@ func (x *PersonnelFollowupNoteRequest) String() string {
 func (*PersonnelFollowupNoteRequest) ProtoMessage() {}
 
 func (x *PersonnelFollowupNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -697,7 +782,7 @@ func (x *PersonnelFollowupNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupNoteRequest.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupNoteRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PersonnelFollowupNoteRequest) GetCaseId() string {
@@ -769,7 +854,7 @@ type PersonnelFollowupReceipt struct {
 
 func (x *PersonnelFollowupReceipt) Reset() {
 	*x = PersonnelFollowupReceipt{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +866,7 @@ func (x *PersonnelFollowupReceipt) String() string {
 func (*PersonnelFollowupReceipt) ProtoMessage() {}
 
 func (x *PersonnelFollowupReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,7 +879,7 @@ func (x *PersonnelFollowupReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupReceipt.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{8}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PersonnelFollowupReceipt) GetFollowupId() string {
@@ -888,7 +973,7 @@ type PersonnelFollowupManualCheck struct {
 
 func (x *PersonnelFollowupManualCheck) Reset() {
 	*x = PersonnelFollowupManualCheck{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -900,7 +985,7 @@ func (x *PersonnelFollowupManualCheck) String() string {
 func (*PersonnelFollowupManualCheck) ProtoMessage() {}
 
 func (x *PersonnelFollowupManualCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[9]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -913,7 +998,7 @@ func (x *PersonnelFollowupManualCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupManualCheck.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupManualCheck) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{9}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PersonnelFollowupManualCheck) GetCaseId() string {
@@ -968,7 +1053,7 @@ type PersonnelFollowupDeliveryResult struct {
 
 func (x *PersonnelFollowupDeliveryResult) Reset() {
 	*x = PersonnelFollowupDeliveryResult{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1065,7 @@ func (x *PersonnelFollowupDeliveryResult) String() string {
 func (*PersonnelFollowupDeliveryResult) ProtoMessage() {}
 
 func (x *PersonnelFollowupDeliveryResult) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[10]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1078,7 @@ func (x *PersonnelFollowupDeliveryResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupDeliveryResult.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupDeliveryResult) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{10}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PersonnelFollowupDeliveryResult) GetCaseId() string {
@@ -1067,7 +1152,7 @@ type PersonnelFollowupDeliveryReceipt struct {
 
 func (x *PersonnelFollowupDeliveryReceipt) Reset() {
 	*x = PersonnelFollowupDeliveryReceipt{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1164,7 @@ func (x *PersonnelFollowupDeliveryReceipt) String() string {
 func (*PersonnelFollowupDeliveryReceipt) ProtoMessage() {}
 
 func (x *PersonnelFollowupDeliveryReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[11]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1177,7 @@ func (x *PersonnelFollowupDeliveryReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonnelFollowupDeliveryReceipt.ProtoReflect.Descriptor instead.
 func (*PersonnelFollowupDeliveryReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{11}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *PersonnelFollowupDeliveryReceipt) GetFollowupId() string {
@@ -1148,7 +1233,7 @@ type FollowupCandidate struct {
 
 func (x *FollowupCandidate) Reset() {
 	*x = FollowupCandidate{}
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1160,7 +1245,7 @@ func (x *FollowupCandidate) String() string {
 func (*FollowupCandidate) ProtoMessage() {}
 
 func (x *FollowupCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[12]
+	mi := &file_hcm_service_v1_personnel_followup_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1173,7 +1258,7 @@ func (x *FollowupCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowupCandidate.ProtoReflect.Descriptor instead.
 func (*FollowupCandidate) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{12}
+	return file_hcm_service_v1_personnel_followup_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FollowupCandidate) GetMemberId() string {
@@ -1230,11 +1315,21 @@ const file_hcm_service_v1_personnel_followup_proto_rawDesc = "" +
 	"\x05proof\x18\x02 \x01(\tR\x05proof\x12\x18\n" +
 	"\aedition\x18\x03 \x01(\tR\aedition\x12\x1f\n" +
 	"\vfollowup_id\x18\x04 \x01(\tR\n" +
-	"followupId\"\xab\x01\n" +
+	"followupId\"\xec\x01\n" +
 	"\x16PersonnelFollowupReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12;\n" +
 	"\x05items\x18\x02 \x03(\v2%.hcm.service.v1.PersonnelFollowupItemR\x05items\x12;\n" +
-	"\x05notes\x18\x03 \x03(\v2%.hcm.service.v1.PersonnelFollowupNoteR\x05notes\"\x8f\x02\n" +
+	"\x05notes\x18\x03 \x03(\v2%.hcm.service.v1.PersonnelFollowupNoteR\x05notes\x12?\n" +
+	"\thandovers\x18\x04 \x03(\v2!.hcm.service.v1.ExitChecklistItemR\thandovers\"\xb0\x01\n" +
+	"\x11ExitChecklistItem\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
+	"\x04note\x18\x02 \x01(\tR\x04note\x12\x1d\n" +
+	"\n" +
+	"owner_name\x18\x03 \x01(\tR\townerName\x12\x1c\n" +
+	"\tcompleted\x18\x04 \x01(\bR\tcompleted\x12$\n" +
+	"\vfollowup_id\x18\x05 \x01(\tH\x00R\n" +
+	"followupId\x88\x01\x01B\x0e\n" +
+	"\f_followup_id\"\x8f\x02\n" +
 	"\x19PersonnelFollowupReassign\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vfollowup_id\x18\x02 \x01(\tR\n" +
@@ -1335,31 +1430,33 @@ func file_hcm_service_v1_personnel_followup_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_followup_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_followup_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_hcm_service_v1_personnel_followup_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_hcm_service_v1_personnel_followup_proto_goTypes = []any{
 	(*PersonnelFollowupQuery)(nil),           // 0: hcm.service.v1.PersonnelFollowupQuery
 	(*PersonnelFollowupItem)(nil),            // 1: hcm.service.v1.PersonnelFollowupItem
 	(*PersonnelFollowupNote)(nil),            // 2: hcm.service.v1.PersonnelFollowupNote
 	(*PersonnelFollowupReply)(nil),           // 3: hcm.service.v1.PersonnelFollowupReply
-	(*PersonnelFollowupReassign)(nil),        // 4: hcm.service.v1.PersonnelFollowupReassign
-	(*PersonnelFollowupClose)(nil),           // 5: hcm.service.v1.PersonnelFollowupClose
-	(*PersonnelFollowupCorrect)(nil),         // 6: hcm.service.v1.PersonnelFollowupCorrect
-	(*PersonnelFollowupNoteRequest)(nil),     // 7: hcm.service.v1.PersonnelFollowupNoteRequest
-	(*PersonnelFollowupReceipt)(nil),         // 8: hcm.service.v1.PersonnelFollowupReceipt
-	(*PersonnelFollowupManualCheck)(nil),     // 9: hcm.service.v1.PersonnelFollowupManualCheck
-	(*PersonnelFollowupDeliveryResult)(nil),  // 10: hcm.service.v1.PersonnelFollowupDeliveryResult
-	(*PersonnelFollowupDeliveryReceipt)(nil), // 11: hcm.service.v1.PersonnelFollowupDeliveryReceipt
-	(*FollowupCandidate)(nil),                // 12: hcm.service.v1.FollowupCandidate
+	(*ExitChecklistItem)(nil),                // 4: hcm.service.v1.ExitChecklistItem
+	(*PersonnelFollowupReassign)(nil),        // 5: hcm.service.v1.PersonnelFollowupReassign
+	(*PersonnelFollowupClose)(nil),           // 6: hcm.service.v1.PersonnelFollowupClose
+	(*PersonnelFollowupCorrect)(nil),         // 7: hcm.service.v1.PersonnelFollowupCorrect
+	(*PersonnelFollowupNoteRequest)(nil),     // 8: hcm.service.v1.PersonnelFollowupNoteRequest
+	(*PersonnelFollowupReceipt)(nil),         // 9: hcm.service.v1.PersonnelFollowupReceipt
+	(*PersonnelFollowupManualCheck)(nil),     // 10: hcm.service.v1.PersonnelFollowupManualCheck
+	(*PersonnelFollowupDeliveryResult)(nil),  // 11: hcm.service.v1.PersonnelFollowupDeliveryResult
+	(*PersonnelFollowupDeliveryReceipt)(nil), // 12: hcm.service.v1.PersonnelFollowupDeliveryReceipt
+	(*FollowupCandidate)(nil),                // 13: hcm.service.v1.FollowupCandidate
 }
 var file_hcm_service_v1_personnel_followup_proto_depIdxs = []int32{
-	12, // 0: hcm.service.v1.PersonnelFollowupItem.candidates:type_name -> hcm.service.v1.FollowupCandidate
+	13, // 0: hcm.service.v1.PersonnelFollowupItem.candidates:type_name -> hcm.service.v1.FollowupCandidate
 	1,  // 1: hcm.service.v1.PersonnelFollowupReply.items:type_name -> hcm.service.v1.PersonnelFollowupItem
 	2,  // 2: hcm.service.v1.PersonnelFollowupReply.notes:type_name -> hcm.service.v1.PersonnelFollowupNote
-	3,  // [3:3] is the sub-list for method output_type
-	3,  // [3:3] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	4,  // 3: hcm.service.v1.PersonnelFollowupReply.handovers:type_name -> hcm.service.v1.ExitChecklistItem
+	4,  // [4:4] is the sub-list for method output_type
+	4,  // [4:4] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_followup_proto_init() }
@@ -1368,13 +1465,14 @@ func file_hcm_service_v1_personnel_followup_proto_init() {
 		return
 	}
 	file_hcm_service_v1_personnel_followup_proto_msgTypes[1].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_followup_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_followup_proto_rawDesc), len(file_hcm_service_v1_personnel_followup_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -2673,8 +2673,18 @@ export type PersonnelFollowupNote = {
 // 原单全部事项版本及说明，按稳定明细和版次排列。
 export type PersonnelFollowupReply = {
   caseId: string | undefined;
+  handovers: ExitChecklistItem[] | undefined;
   items: PersonnelFollowupItem[] | undefined;
   notes: PersonnelFollowupNote[] | undefined;
+};
+
+// 送审前已核完的交接项没有后续跟进号。
+export type ExitChecklistItem = {
+  completed: boolean | undefined;
+  followupId?: string;
+  note: string | undefined;
+  ownerName: string | undefined;
+  title: string | undefined;
 };
 
 // 经办 HR 对当前事项逐项指定新的责任人。

@@ -16,7 +16,8 @@ type followupPage struct {
 	followupWork
 	all, write bool
 	candidates []*api.FollowupCandidate
-	custom     map[string]*api.ExitHandover
+	custom     map[string]*api.ExitChecklistItem
+	checklist  []*api.ExitChecklistItem
 }
 
 // prepare 无整单权限的责任人仅可见本人的事项，不拆封其他交接资料。
@@ -38,7 +39,8 @@ func (p *followupPage) prepare(rows []*ent.HcmPerFollowup) error {
 	if !p.all || d.Kind != "EXIT" || p.t.body.Term == nil {
 		return nil
 	}
-	if slices.ContainsFunc(rows, func(row *ent.HcmPerFollowup) bool { return row.Kind == "CUSTOM" }) {
+	// 送审时已确认的事项不生成待办，仍属于已批准的原清单。
+	if (d.Stage == "APPROVED" || d.Stage == "COMPLETED" || len(rows) > 0) && slices.ContainsFunc(p.t.body.Term.Items, func(v perstore.ExitItem) bool { return v.Kind == "CUSTOM" }) {
 		return p.details()
 	}
 	return nil
@@ -66,11 +68,15 @@ func (p *followupPage) details() error {
 
 // indexCustom 系统来源不参与 HR 原稿的序号。
 func (p *followupPage) indexCustom(form *api.PersonnelExitIssue) {
-	p.custom = map[string]*api.ExitHandover{}
+	p.custom = map[string]*api.ExitChecklistItem{}
+	c := comparison{approvalTicket: p.t, doc: p.d}
 	n := 0
 	for _, v := range p.t.body.Term.Items {
 		if v.Kind == "CUSTOM" && n < len(form.Handovers) {
-			p.custom[v.Item] = form.Handovers[n]
+			h := form.Handovers[n]
+			item := &api.ExitChecklistItem{Title: h.Title, Note: h.Note, OwnerName: c.memberLabel(p.t.handoverMember(h.Owner)), Completed: h.GetCompleted()}
+			p.custom[v.Item] = item
+			p.checklist = append(p.checklist, item)
 			n++
 		}
 	}
@@ -100,6 +106,7 @@ func (p *followupPage) line(row *ent.HcmPerFollowup, owner data.FollowupOwner, d
 	if d != nil {
 		state = d.State
 	}
+	// 责任人换绑时仍保留原事项，不把新绑定人员当作原责任人。
 	item := followupItemReply(row, state)
 	if owner.Member > 0 {
 		item.OwnerMemberId = fmt.Sprint(owner.Member)
@@ -107,16 +114,24 @@ func (p *followupPage) line(row *ent.HcmPerFollowup, owner data.FollowupOwner, d
 			item.OwnerName = textPtr(m.Name)
 		}
 	}
-	// 自定义说明按原行定位，后续更正不会拿到别的事项的备注。
-	if v := p.custom[row.OriginLineKey]; v != nil && row.Kind == "CUSTOM" {
-		item.Title = textPtr(v.Title)
-		item.Note = textPtr(v.Note)
-	}
+	p.linkChecklist(row, item)
 	if row.SupersededAt == nil && p.write {
 		p.row, p.owner = row, owner
 		p.buttons(item, d)
 	}
 	return item
+}
+
+// linkChecklist 原交接项只关联最新的跟进件，历史更正仍可读到对应原文。
+func (p *followupPage) linkChecklist(row *ent.HcmPerFollowup, item *api.PersonnelFollowupItem) {
+	// 自定义说明按原行定位，后续更正不会拿到别的事项的备注。
+	if v := p.custom[row.OriginLineKey]; v != nil && row.Kind == "CUSTOM" {
+		item.Title = textPtr(v.Title)
+		item.Note = textPtr(v.Note)
+		if row.SupersededAt == nil {
+			v.FollowupId = textPtr(item.Id)
+		}
+	}
 }
 
 // buttons 候选与责任人自身的办结、追加和说明独立判断。

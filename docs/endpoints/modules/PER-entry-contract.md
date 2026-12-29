@@ -157,7 +157,7 @@
 
 当日员工详情有 `exit` 权才提供 `exitOptions`，`latestChange` 为最近变动日，`lockedThrough` 为有限锁期的最后一日，`permanentlyLocked` 表示有无止日的锁期。`owners[].owner` 供离职发起自填交接选人。待提交草稿由 `ReadPersonnelPageCompare` 按原经办和修订核权回填。写入结果未知时按原请求号、原版本和原内容回查，不更改请求正文。
 
-已离职行 `FOLLOWUP` 进入 `ReadPersonnelFollowups`。`title、note` 按整单交接权限从自填项原文提取，`ownerName` 核对当前成员及绑定。`notes[].followupId` 关联事项，`proofRef` 是凭据引用。`items[].actions` 按本人当前资格给出 `NOTE、CLOSE、CORRECT、REASSIGN、MANUAL_CHECK、MANUAL_RESULT`。改派传 `candidates[].memberId`，两个人工投递动作用事项 `version`。
+待离职和已离职行按 `FOLLOWUP` 进入 `ReadPersonnelFollowups`。有整单权限时，`handovers` 是批准的交接原清单，`completed` 仅表示送审时已核完，`ownerName` 是原负责人姓名。已产生跟进件的项目以 `followupId` 关联当前 `items[].id`，无编号时不提供办理动作。`title、note` 按整单交接权限从自填项原文提取，`ownerName` 核对当前成员及绑定。`notes[].followupId` 关联事项，`proofRef` 是凭据引用。`items[].actions` 按本人当前资格给出 `NOTE、CLOSE、CORRECT、REASSIGN、MANUAL_CHECK、MANUAL_RESULT`。改派传 `candidates[].memberId`，两个人工投递动作用事项 `version`。
 
 从最新交接详情取得事项版本和责任人。每个动作独立验权。已完成事项只能追加更正，不能覆写前件。以下投递动作仅登记本地处理，实际对外投递仍待处理。
 
@@ -917,7 +917,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelfollowupquery"></a>`PersonnelFollowupQuery` | `caseId` |
 | <a id="msg-personnelfollowupreassign"></a>`PersonnelFollowupReassign` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`ownerMemberId`、`proofRef`、`requestId` |
 | <a id="msg-personnelfollowupreceipt"></a>`PersonnelFollowupReceipt` | `followupId`、`edition`、`version`、`status`、`kind`、`routing`、`day`、`proofRef`、`priorId`、`correctionKey`、`deliveryState` |
-| <a id="msg-personnelfollowupreply"></a>`PersonnelFollowupReply` | `caseId`、`items PersonnelFollowupItem[]`、`notes PersonnelFollowupNote[]` |
+| <a id="msg-personnelfollowupreply"></a>`PersonnelFollowupReply` | `caseId`、`items PersonnelFollowupItem[]`、`notes PersonnelFollowupNote[]`、`handovers ExitChecklistItem[]` |
 | <a id="msg-personnelfteperiod"></a>`PersonnelFtePeriod` | `first`、`last`、`value` |
 | <a id="msg-personnelimportbatchrequest"></a>`PersonnelImportBatchRequest` | `objectId`、`requestId`、`batchId`、`digest` |
 | <a id="msg-personnelimportconfirmrequest"></a>`PersonnelImportConfirmRequest` | `batch PersonnelImportBatchRequest`、`commandId`、`selection` |
@@ -949,6 +949,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-exitrelated"></a>`ExitRelated` | `kind`、`caseId`、`revisionId`、`revisionNo`、`version`、`generation`、`state`、`execution`、`lastDay`、`actions[]`、`active boolean`、`executionVersion` |
 | <a id="msg-exitoptions"></a>`ExitOptions` | `businessDay`、`latestChange`、`lockedThrough`、`permanentlyLocked boolean`、`owners ExitOwner[]` |
 | <a id="msg-exitowner"></a>`ExitOwner` | `owner`、`name` |
+| <a id="msg-exitchecklistitem"></a>`ExitChecklistItem` | `title`、`note`、`ownerName`、`completed boolean`、`followupId` |
 | <a id="msg-followupcandidate"></a>`FollowupCandidate` | `memberId`、`name` |
 | <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts map<string>`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32`、`scopes ExitScope[]` |
 | <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`docketId`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`、`employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`generation`、`executionVersion`、`docketVersion`、`revisionId`、`draftTarget PersonnelDraftRequest`、`businessDay`、`purgeOn`、`purgeHold`、`handledBy`、`blockedReason`、`linked ExitRelated[]` |

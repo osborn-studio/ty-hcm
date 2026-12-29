@@ -42,6 +42,16 @@ message PersonnelFollowupReply {
   string case_id = 1;                         // 原单
   repeated PersonnelFollowupItem items = 2;   // 全部版本
   repeated PersonnelFollowupNote notes = 3;   // 追加说明
+  repeated ExitChecklistItem handovers = 4;  // 有整单查看权时返回已批准的原交接清单
+}
+
+// 送审前已核完的交接项没有后续跟进号。
+message ExitChecklistItem {
+  string title = 1;                // 事项名称
+  string note = 2;                 // 送审说明
+  string owner_name = 3;           // 送审时指定的负责人
+  bool completed = 4;              // 送审时是否已核完
+  optional string followup_id = 5; // 当前跟进事项
 }
 
 // 经办 HR 对当前事项逐项指定新的责任人。

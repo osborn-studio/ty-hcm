@@ -64,14 +64,24 @@ func TestPERPage0005ExitFollowup(t *testing.T) {
 	query := object{"caseId": draft["caseId"]}
 	// 接手人有单项读权，不得拿到其他人安排或办理能力。
 	item := exitFollowup51(t, c.checker, query, "1")
-	require.Empty(t, item["actions"])
-	require.Empty(t, item["candidates"])
+	checkOwnerOnly5(t, item, postFollowup38(t, c.checker, followupCall38{"detail", query}, 200))
 	perDirect(t, c.fixture, c.account, "handle")
 	item = exitFollowup51(t, c.checker, query, "1")
 	require.Contains(t, item["actions"], "CLOSE")
 	require.Equal(t, "交还钥匙", item["title"])
 	require.Equal(t, "验收后归档", item["note"])
 	require.NotEmpty(t, item["ownerName"])
+	detail := postFollowup38(t, c.checker, followupCall38{"detail", query}, 200)
+	require.Equal(t, item["id"], detail["handovers"].([]any)[0].(object)["followupId"])
+}
+
+// checkOwnerOnly5 未获整单授权时既不读原稿，也不列改派候选。
+func checkOwnerOnly5(t *testing.T, item, detail object) {
+	t.Helper()
+	require.Empty(t, detail["handovers"])
+	require.Empty(t, item["note"])
+	require.Empty(t, item["candidates"])
+	require.Empty(t, item["actions"])
 }
 
 // checkExitScopes5 对有权的离职行给出筛选编号和目录名。
@@ -121,4 +131,30 @@ func TestPERPage0005ExitReplace(t *testing.T) {
 	require.Equal(t, "EXIT_REPLACE", link["kind"])
 	require.Equal(t, sent["caseId"], link["caseId"])
 	require.Equal(t, true, link["active"])
+}
+
+// TestPERPage0005ExitChecklist 已批的原清单包含送审前即办结的项目，不虚构待办行号。
+func TestPERPage0005ExitChecklist(t *testing.T) {
+	c := followupIssue51(t)
+	q := c.issueInput50(t)
+	q["handovers"] = []object{{"title": "交还钥匙", "owner": "m2", "completed": true, "note": "合成验收"}}
+	draft := c.reader.call(t, issuePath50, q, 200)
+	sent := approvalConfirm(t, c.reader, approvalAction(draft, "SUBMIT"))
+	ready := approvalConfirm(t, c.checker, approvalAction(sent, "APPROVE"))
+	perDirect(t, c.fixture, c.account, "handle")
+	query := object{"caseId": draft["caseId"]}
+	before := postFollowup38(t, c.checker, followupCall38{"detail", query}, 200)
+	// 已核完的原事项不应冒用其他跟进件的编号。
+	require.NotEmpty(t, before["handovers"])
+	row := before["handovers"].([]any)[0].(object)
+	require.Equal(t, "交还钥匙", row["title"])
+	require.Equal(t, true, row["completed"])
+	require.NotContains(t, row, "followupId")
+	require.NotEmpty(t, row["ownerName"])
+	require.Equal(t, "合成验收", row["note"])
+	// 已完成清单和真正生成的跟进件分开。
+	c.actualCut51(t)
+	approvalConfirm(t, c.officer, entryAction(ready, "CONFIRM_EXIT"))
+	after := postFollowup38(t, c.checker, followupCall38{"detail", query}, 200)
+	require.Equal(t, before["handovers"], after["handovers"])
 }

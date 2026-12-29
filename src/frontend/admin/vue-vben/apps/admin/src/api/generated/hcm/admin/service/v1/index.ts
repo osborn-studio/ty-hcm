@@ -4889,6 +4889,7 @@ export type hcmservicev1_PersonnelFollowupQuery = {
 // 原单全部事项版本及说明，按稳定明细和版次排列。
 export type hcmservicev1_PersonnelFollowupReply = {
   caseId: string | undefined;
+  handovers: hcmservicev1_ExitChecklistItem[] | undefined;
   items: hcmservicev1_PersonnelFollowupItem[] | undefined;
   notes: hcmservicev1_PersonnelFollowupNote[] | undefined;
 };
@@ -4927,6 +4928,15 @@ export type hcmservicev1_PersonnelFollowupNote = {
   followupId: string | undefined;
   key: string | undefined;
   proof: string | undefined;
+};
+
+// 送审前已核完的交接项没有后续跟进号。
+export type hcmservicev1_ExitChecklistItem = {
+  completed: boolean | undefined;
+  followupId?: string;
+  note: string | undefined;
+  ownerName: string | undefined;
+  title: string | undefined;
 };
 
 // 经办 HR 对当前事项逐项指定新的责任人。

@@ -175,7 +175,7 @@ func (p *pageTicket) pageHandover(closed int) {
 	if !p.read("handover") {
 		return
 	}
-	// 自定义事项以交接确认为准。
+	// 送审已核完的自填项不生成跟进件，两批办结数互不重叠。
 	total, done := 0, 0
 	for _, v := range t.body.Term.Items {
 		if v.Kind != "CUSTOM" {
@@ -186,7 +186,7 @@ func (p *pageTicket) pageHandover(closed int) {
 			done++
 		}
 	}
-	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, max(done, closed)), total))
+	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, done+closed), total))
 }
 
 // pageResponses 只查实际代录修订，返回结果不含证据原文。

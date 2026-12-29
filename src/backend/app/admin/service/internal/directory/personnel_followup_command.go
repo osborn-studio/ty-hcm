@@ -304,7 +304,7 @@ func (p *followupPage) reply(rows []*ent.HcmPerFollowup, owners map[int64]data.F
 	if err != nil {
 		return nil, err
 	}
-	out := &api.PersonnelFollowupReply{CaseId: fmt.Sprint(d.CaseID)}
+	out := &api.PersonnelFollowupReply{CaseId: fmt.Sprint(d.CaseID), Handovers: p.checklist}
 	// 每个版本保留原编号、前件及受控依据，供页面核对最新链。
 	for _, row := range rows {
 		item := p.line(row, owners[row.ID], states[row.ID])

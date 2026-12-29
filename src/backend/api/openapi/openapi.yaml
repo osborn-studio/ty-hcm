@@ -7634,6 +7634,20 @@ components:
                         type: integer
                         format: int32
             description: 本人登录不了时由能看完整代录内容的 HR 逐项当面核对。
+        ExitChecklistItem:
+            type: object
+            properties:
+                title:
+                    type: string
+                note:
+                    type: string
+                ownerName:
+                    type: string
+                completed:
+                    type: boolean
+                followupId:
+                    type: string
+            description: 送审前已核完的交接项没有后续跟进号。
         ExitHandover:
             type: object
             properties:
@@ -10448,6 +10462,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/PersonnelFollowupNote'
+                handovers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ExitChecklistItem'
             description: 原单全部事项版本及说明，按稳定明细和版次排列。
         PersonnelFtePeriod:
             type: object
