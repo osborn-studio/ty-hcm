@@ -1,6 +1,6 @@
 # 员工与任职 · HTTP 接口与字段
 
-[146 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
+[149 个操作与实测请求](#http-0070) · [错误恢复](#errors) · [字段字典](#messages) · [办理时序与交付边界](PER-api-and-sequence.md)
 
 适用后端 `49391ec2`，同版 [OpenAPI](../../../src/backend/api/openapi/openapi.yaml) 在本地读取。独立选账服务只使用合成资料，真实写入关闭。下列分场景说明保留[第 4～6 批联合验收](../../../plans/756044/handover/0075-0077-acceptance.md)的 77 个人员操作和查用户、登录、组织发布 3 个平台操作。逐口表只统计人员操作。
 
@@ -171,6 +171,19 @@
 
 <a id="errors"></a>
 
+## 录入在职员工（图 35）
+
+六项操作都使用 POST，前缀为 `/admin/v1/enterprise-personnel-opening/`。按当前选账与门店授权办理。下方逐口表中的 `rule-ENTRY` 是拒绝探针，成功办理使用已双签的 HISTORY 模板键。
+
+1. `template` 传 `objectId`、`templateKey` 和 `requestId`，把 `content` 按 Base64 解码成 XLSX。保留表头和文本工号，每人每家公司各填一行。
+2. `preview` 附上填写后的 `content`。按人展示 `total`、`eligible`、`invalid`。按原表行号展示 `issues[].row/name/problem/fix`，没有姓名权限时省略姓名。不能解析的文件返回 400。能解析但无人可送时返回 `INVALID`，有可送人组时为 `ELIGIBLE`。预检不占编制。
+3. 点击送核后，对每个 `eligibleRows` 返回的首行各调一次 `submit`，沿用原请求、文件和预检 `snapshot`，增加数值 `firstRow`。单人文件仍可省略首行。每次受理整个人的全部公司行，返回 `PENDING`、十进制文本 `groupId` 和该人组的 `snapshot`。响应未明时原样重试。取消预检不发请求。
+4. 我的待办调用 `list`，传 `objectId`、`page`、`size`。每批的 `items[]` 含 `title`、`submitter`、`submittedAt`（RFC3339）、`people` 和不透明的 `batchKey`。按当前可核对人员计数，提交人、本人及需回避的同名候选不可核对。打开批次调用 `detail`，另传 `batchKey`。两页各自从 1 起，默认 20，最多 100，翻页带各自返回的 `version`，第一页省略空版本。`total` 分别为批次数和人数。
+5. `detail.items[]` 含 `groupId`、`snapshot`、`sameName` 及各公司 `rows[].fields`。键为 `name`、`staffNo`、`identity.number`、`company`、`store`、`position`、`relation`、`date`（YYYY-MM-DD）、`status`、`balance`（是否占用）、`exemptReason`。公司和店岗另有 `companyName/storeName/positionName`。按资料矩阵裁剪，原件在待核期内受控解封，每次查阅留痕。核对页不返回工资、卡号和原文件。启用受理仍沿用本店、全职、占编制的原业务限制。
+6. 核实同名候选后，每人调用一次 `review`。传 `objectId`、新 `requestId`、人组的 `groupId` 和 `snapshot`。无误传 `decision=PASS`，成功为 `APPLIED`。有问题传 `decision=RETURN` 并写 1～500 字的 `returnReason`，成功为 `RETURNED`。原提交人用 `returned=true` 查询 `list` 和 `detail`，按公司和工号定位退回行并读取原因。退回后原件用途终止，不再解封。改好源表后换请求号重新预检、送核。
+
+400 `PER_INVALID` 请检查模板、页长、首行及退回原因。403 `PER_FORBIDDEN` 请换有完整权限且无需回避的 HR。409 `PER_CONFLICT` 请回第一页或重做预检。503 `PER_UNAVAILABLE` 请稍后重试，提交和核对保留原请求号。
+
 ## 错误处理
 
 按 HTTP 状态与 `reason` 分支，优先展示服务端可显示的 `message`。下表列人员接口常见文案，同一原因可按业务条件细分。平台登录和组织发布分别按[平台](PLAT-api-and-sequence.md)与[组织](ORG-api-and-sequence.md)契约处理。
@@ -191,7 +204,7 @@
 
 <a id="http-0070"></a>
 
-## 146 个操作与实测请求
+## 149 个操作与实测请求
 
 [本人入口与账号](#ops-1) · [发单、归属与原号](#ops-2) · [核验与代录](#ops-3) · [到岗与改期](#ops-4) · [逐日交接](#ops-5) · [共用资料和换卡](#ops-6) · [档案合拆](#ops-7) · [异动与离职](#ops-8) · [审批与待办](#ops-9) · [名册、工作和文件](#ops-10) · [办理人与字段矩阵](#ops-11) · [新员工导入与名单启用](#ops-12) · [存量批次、草稿与回查](#ops-13) · [切换后停用的 17 个操作](#ops-14)
 

@@ -3,13 +3,14 @@ package directory
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
+
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"google.golang.org/protobuf/proto"
-	"slices"
-	"strconv"
 )
 
 // openingSheet 只在本次锁内保存已核表和按人索引。
@@ -61,6 +62,7 @@ func (s *openingSheet) index(rows []perfile.Row) error {
 		s.people[i] = append(s.people[i], r)
 		companies = append(companies, v["公司"])
 	}
+	// 统一读取本批的矩阵版。
 	var err error
 	s.fields, err = perstore.LoadFieldVersions(s.ctx, s.Tx.Client(), s.lookup.Tenant, companies)
 	return err
@@ -68,16 +70,8 @@ func (s *openingSheet) index(rows []perfile.Row) error {
 
 // reportOpening 先验当前模板与获权对象，再交付可以送核的完整组。
 func (x *openingSession) reportOpening() (*api.OpeningReply, error) {
-	s, err := x.readOpening()
+	s, err := x.checkedSheet()
 	if err != nil {
-		return nil, err
-	}
-	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), x.lookup, perfile.OpeningLayout)
-	if err != nil {
-		return nil, err
-	}
-	// 整批校验不写业务单据。
-	if err = s.inspect(t); err != nil {
 		return nil, err
 	}
 	if s.report.Invalid != 0 || len(s.people) > 1 {
@@ -133,16 +127,7 @@ func (s *openingSheet) clean(rows []perfile.Row, checks *openingChecks) bool {
 	s.row = rows[0]
 	for _, r := range rows {
 		// 模板、跨公司一致性和业务问题相互独立。
-		for _, issue := range r.Issues {
-			problem, fix := perfile.OpeningHint(issue)
-			s.issue(r, problem, fix)
-		}
-		if !s.sameProfile(r.Values) {
-			s.issue(r, "同一人的共用资料不一致", "核对各公司的姓名、手机、证件和银行卡")
-		}
-		if len(r.Issues) == 0 {
-			s.inspectRow(r, checks)
-		}
+		s.checkLine(r, checks)
 	}
 	if len(s.report.Issues) != start {
 		return false
@@ -152,6 +137,20 @@ func (s *openingSheet) clean(rows []perfile.Row, checks *openingChecks) bool {
 		checks.take(r)
 	}
 	return true
+}
+
+// checkLine 所有提示都保留原表行号。
+func (s *openingSheet) checkLine(r perfile.Row, checks *openingChecks) {
+	for _, issue := range r.Issues {
+		problem, fix := perfile.OpeningHint(issue)
+		s.issue(r, problem, fix)
+	}
+	if !s.sameProfile(r.Values) {
+		s.issue(r, "同一人的共用资料不一致", "核对各公司的姓名、手机、证件和银行卡")
+	}
+	if len(r.Issues) == 0 {
+		s.inspectRow(r, checks)
+	}
 }
 
 // issue 姓名独立受权，不复制错误原值。
@@ -167,21 +166,21 @@ func (s *openingSheet) issue(r perfile.Row, problem, fix string) {
 
 // selectOpening 多人文件按首行重算合格范围，只封存该人的工作簿。
 func (x *openingSession) selectOpening() error {
-	s, err := x.readOpening()
+	s, err := x.checkedSheet()
 	if err != nil {
 		return err
 	}
-	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), x.lookup, perfile.OpeningLayout)
-	if err != nil {
-		return err
-	}
-	// 原预检文件、提交身份及可采用人组必须一致。
-	if err = s.inspect(t); err != nil {
-		return err
-	}
-	if len(s.people) < 2 || s.report.Snapshot != x.in.Snapshot || !slices.Contains(s.report.EligibleRows, x.in.FirstRow) {
+	if !slices.Contains(s.report.EligibleRows, x.in.FirstRow) {
 		return roles.ErrConflict
 	}
+	// 单人文件可直接沿用原预检的个人凭据。
+	if len(s.people) == 1 {
+		return x.prepareSingle()
+	}
+	if s.report.Snapshot != x.in.Snapshot {
+		return roles.ErrConflict
+	}
+	// 已匹配的首行只对应一个人组。
 	for _, rows := range s.people {
 		if uint32(rows[0].Line) == x.in.FirstRow {
 			return s.selectPerson(rows)
@@ -209,8 +208,26 @@ func (s *openingSheet) selectPerson(rows []perfile.Row) error {
 
 // openingAttempt 每个人组独立防重，原文件请求号不因选组而改变。
 func (x *openingSession) openingAttempt() string {
-	if x.in.FirstRow == 0 {
+	// 第一人总从物理第二行开始，与兼容单人入口沿用相同的命令尝试号。
+	if x.in.FirstRow == 0 || x.in.FirstRow == 2 {
 		return x.in.RequestId
 	}
 	return orgDigest("opening-row", x.in.RequestId, fmt.Sprint(x.in.FirstRow))
+}
+
+// checkedSheet 预检和选组必须使用同一份核准表头和问题判定。
+func (x *openingSession) checkedSheet() (*openingSheet, error) {
+	s, err := x.readOpening()
+	if err != nil {
+		return nil, err
+	}
+	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), x.lookup, perfile.OpeningLayout)
+	if err != nil {
+		return nil, err
+	}
+	// 整批校验不写业务单据。
+	if err = s.inspect(t); err != nil {
+		return nil, err
+	}
+	return s, nil
 }

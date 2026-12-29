@@ -27,6 +27,15 @@ func (p *openingPage) actorRoots() (map[int64]bool, error) {
 
 // excludeWorks 验证每位在册员工的现职范围，新增人员不需要反查现职。
 func (p *openingPage) excludeWorks(items map[int64]*openingItem, denied, roots map[int64]bool) error {
+	people := openingRoots(items, denied, roots)
+	if len(people) == 0 {
+		return nil
+	}
+	return p.filterAreas(items, denied, people)
+}
+
+// openingRoots 筛除本人组后收集现档标识。
+func openingRoots(items map[int64]*openingItem, denied, roots map[int64]bool) []int64 {
 	var people []int64
 	for id, v := range items {
 		if roots[v.f.Person] {
@@ -36,9 +45,11 @@ func (p *openingPage) excludeWorks(items map[int64]*openingItem, denied, roots m
 			people = append(people, v.f.Person)
 		}
 	}
-	if len(people) == 0 {
-		return nil
-	}
+	return people
+}
+
+// filterAreas 现职主岗和人员范围整批匹配。
+func (p *openingPage) filterAreas(items map[int64]*openingItem, denied map[int64]bool, people []int64) error {
 	// 圈定本人、同名候选后再读取工作范围。
 	q := data.OpeningFactQuery{Tenant: p.lookup.Tenant, At: p.Now}
 	active, err := q.OpeningAreas(p.ctx, p.Tx, people)
@@ -81,6 +92,7 @@ func (p *openingPage) pageBooks(active map[int64][]per.ActionArea) (map[int64]*o
 	if err != nil {
 		return nil, err
 	}
+	// 绑定当前办理时刻，独立判定所有相关账套。
 	a := p.Actor
 	k := scopeproof.Key{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Epoch: a.Epoch, At: p.Now}
 	proofs, err := scopeproof.OpeningInspections(p.ctx, p.Tx.Client(), k)
@@ -100,6 +112,7 @@ func (p *openingPage) pageProofs(days map[int64]string, proofs map[int64]scopepr
 	if err != nil {
 		return nil, err
 	}
+	// 仅加载已经匹配的账套目录。
 	out := map[int64]*openingBookProof{}
 	for id, c := range cats {
 		q := p.access.q

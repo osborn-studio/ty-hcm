@@ -63,17 +63,23 @@ func (s SelfAccess) openingRead(ctx context.Context, in *api.OpeningPageRequest,
 		q := perstore.Lookup{Tenant: int64(j.Actor.TenantID), Book: j.Actor.BookID, Day: j.validToday(), Store: j.store}
 		p := &openingPage{openingSession: &openingSession{importSession: j, lookup: q}, inPage: in, action: action}
 		// 仅以当前范围重新计数，失效凭据不能翻页。
-		if err := p.load(); err != nil {
-			return err
-		}
-		if detail && len(p.people) == 0 {
-			return roles.ErrForbidden
-		}
-		if in.Version != "" && in.Version != p.version {
-			return roles.ErrConflict
-		}
-		return run(p)
+		return p.readCurrent(detail, run)
 	})
+}
+
+// readCurrent 直接访问无权批次时不透露原名单人数。
+func (p *openingPage) readCurrent(detail bool, run func(*openingPage) error) error {
+	in := p.inPage
+	if err := p.load(); err != nil {
+		return err
+	}
+	if detail && len(p.people) == 0 {
+		return roles.ErrForbidden
+	}
+	if in.Version != "" && in.Version != p.version {
+		return roles.ErrConflict
+	}
+	return run(p)
 }
 
 // openingWindow 先过滤再按人或批次分页，避免乘法溢出。
@@ -119,6 +125,7 @@ func (p *openingPage) tasks() (*api.OpeningListReply, error) {
 
 // handlers 展示提交人时只读原绑定所属企业的实名。
 func (p *openingPage) handlers(out *api.OpeningListReply, rows []*openingItem) error {
+	// 空页无需查询原绑定。
 	if len(rows) == 0 {
 		return nil
 	}
@@ -130,6 +137,7 @@ func (p *openingPage) handlers(out *api.OpeningListReply, rows []*openingItem) e
 	if err != nil {
 		return err
 	}
+	// 提交人缺名时不以账号替代。
 	for i, v := range rows {
 		out.Items[i].Submitter = handlerLabel(names, v.f.Binding)
 	}
@@ -159,10 +167,16 @@ func (v *openingItem) valid() bool {
 	if v.rev == nil || v.rev.CaseID != d.CaseID || v.rev.SubmittedAt == nil || len(v.lines) == 0 || f.Ref.Item != "TEMP" {
 		return false
 	}
+	return v.linesMatch() && d.RevisionID > 0 && f.Subject == d.SubjectKey && f.Facts == d.BasisDigest && f.Binding == d.OwnerBindingID
+}
+
+// linesMatch 原行不能来自别组或不同命令。
+func (v *openingItem) linesMatch() bool {
+	d, f := v.doc, v.f
 	for _, l := range v.lines {
-		if l.CommandID == nil || l.CaseID == nil || *l.CaseID != d.CaseID || l.GroupID != v.lines[0].GroupID || l.AttemptKey != f.Attempt || l.SubjectKey != f.Subject {
+		if l.CommandID == nil || *l.CommandID != *v.lines[0].CommandID || l.CaseID == nil || *l.CaseID != d.CaseID || l.GroupID != v.lines[0].GroupID || l.AttemptKey != f.Attempt || l.SubjectKey != f.Subject {
 			return false
 		}
 	}
-	return d.RevisionID > 0 && f.Subject == d.SubjectKey && f.Facts == d.BasisDigest && f.Binding == d.OwnerBindingID
+	return true
 }

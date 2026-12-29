@@ -92,7 +92,8 @@ func (x *openingSession) readOpeningDocket() error {
 		return roles.ErrForbidden
 	}
 	f := x.frozen
-	if f.Actor == x.access.q.Actor || f.Binding == x.binding || f.Facts != x.in.Snapshot || doc.BasisDigest != f.Facts {
+	// 与待办采用相同的自然人回避，在解封前拒绝核对本人。
+	if !x.independentChecker(f) || f.Facts != x.in.Snapshot || doc.BasisDigest != f.Facts {
 		return roles.ErrForbidden
 	}
 	x.lookup.Key = f.Template

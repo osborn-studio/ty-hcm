@@ -32,6 +32,15 @@ func (s SelfAccess) OpeningDetail(ctx context.Context, in *api.OpeningPageReques
 // details 先批量检查受控原件，再按当前矩阵投影。
 func (p *openingPage) details(rows []*openingItem) (*api.OpeningDetailReply, error) {
 	out := &api.OpeningDetailReply{Total: uint32(len(p.people)), Version: p.version}
+	reads, err := p.sources(rows)
+	if err != nil {
+		return nil, err
+	}
+	return p.render(out, rows, reads)
+}
+
+// sources 每份原件都按受理之初的命令核对。
+func (p *openingPage) sources(rows []*openingItem) ([]*data.OpeningRead, error) {
 	var reads []*data.OpeningRead
 	for _, v := range rows {
 		p.rev, p.frozen = v.rev, v.f
@@ -41,7 +50,11 @@ func (p *openingPage) details(rows []*openingItem) (*api.OpeningDetailReply, err
 	if err := p.vault.OpeningPages(p.ctx, p.Tx, reads); err != nil {
 		return nil, err
 	}
-	// 所有行都须匹配原件的真实公司和工号。
+	return reads, nil
+}
+
+// render 所有行都须匹配原件的真实公司和工号。
+func (p *openingPage) render(out *api.OpeningDetailReply, rows []*openingItem, reads []*data.OpeningRead) (*api.OpeningDetailReply, error) {
 	for i, v := range rows {
 		person, err := p.person(v, reads[i].Rows)
 		if err != nil {
@@ -63,14 +76,15 @@ func (p *openingPage) person(v *openingItem, rows []perfile.Row) (*api.OpeningPe
 	item := &api.OpeningPerson{GroupId: fmt.Sprint(v.lines[0].GroupID), Snapshot: v.f.Facts, SameName: proto.Bool(v.same || v.f.Duplicate)}
 
 	for i, r := range rows {
-		line := v.lines[i]
-		values := r.Values
+		// 回验原行的门店、公司和原号。
+		line, values := v.lines[i], r.Values
 		if len(r.Issues) != 0 || r.Line != int(line.RowNo) || line.CompanyKey != values["公司"] || values["门店"] != p.store {
 			return nil, roles.ErrConflict
 		}
 		if line.StaffNo == nil || *line.StaffNo != values["原工号"] {
 			return nil, roles.ErrConflict
 		}
+		// 复用计数前读取的同一个资料版。
 		version, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
 		if !ok {
 			return nil, roles.ErrForbidden
@@ -104,6 +118,7 @@ func (p *openingPage) labels(people []*api.OpeningPerson) error {
 			batch.Rows = append(batch.Rows, pageKeys(r.Fields))
 		}
 	}
+	// 空页不补名称。
 	if len(rows) == 0 {
 		return nil
 	}
@@ -111,7 +126,12 @@ func (p *openingPage) labels(people []*api.OpeningPerson) error {
 	if err != nil {
 		return err
 	}
-	// 用工类型已为核准模板中文原文。
+	openingLabels(rows, names)
+	return nil
+}
+
+// openingLabels 用工类型已为核准模板中文原文。
+func openingLabels(rows []*api.OpeningCompanyRow, names []data.NameKeys) {
 	for i, row := range rows {
 		for key, name := range pageLabels(row.Fields, names[i]) {
 			if key != "relation" {
@@ -119,7 +139,6 @@ func (p *openingPage) labels(people []*api.OpeningPerson) error {
 			}
 		}
 	}
-	return nil
 }
 
 // returns 原件用途已终止，仅回读修订决定与原受理行，不能借用核对权限解封。
@@ -139,6 +158,7 @@ func (p *openingPage) returns(rows []*openingItem) (*api.OpeningDetailReply, err
 			}
 			item.Rows = append(item.Rows, &api.OpeningCompanyRow{Fields: fields})
 		}
+		// 只回传定位信息和修改意见。
 		out.Items = append(out.Items, item)
 	}
 	return out, p.logViews(rows, "OPENING_RETURN")

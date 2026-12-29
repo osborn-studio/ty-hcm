@@ -31,23 +31,28 @@ func (s *openingSheet) openingChecks(t perstore.ImportTemplateRef) (*openingChec
 		return nil, err
 	}
 	c := &openingChecks{template: t.Company, options: options, posts: map[[2]string]*ent.HcmPerPostVersion{}, free: map[string]int32{}, owners: map[[2]string]string{}}
-	// 用正式号主查找，不把补缺行当新增占编。
+	if err = s.checkOwners(c); err != nil {
+		return nil, err
+	}
+	return c, s.checkSeats(c)
+}
+
+// checkOwners 用正式号主查找，不把补缺行当新增占编。
+func (s *openingSheet) checkOwners(c *openingChecks) error {
 	_, companies, numbers := openingPairs(slices.Concat(s.people...))
 	owners, err := s.openingOwnerRows(companies, numbers)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, v := range owners {
 		c.owners[[2]string{v.CompanyKey, v.StaffNo}] = v.SubjectKey
 	}
+	// 只有命中原号才比对所有者。
 	if len(c.owners) > 0 {
 		q := data.OpeningFactQuery{Tenant: s.lookup.Tenant, At: s.Now, Keys: s.vault.Keys}
 		c.profiles, err = q.OpeningOwners(s.ctx, s.Tx, slices.Collect(maps.Values(c.owners)))
-		if err != nil {
-			return nil, err
-		}
 	}
-	return c, s.checkSeats(c)
+	return err
 }
 
 // checkSeats 只在授权门店按启用日读实际岗位和余额。
@@ -67,6 +72,7 @@ func (s *openingSheet) checkSeats(c *openingChecks) error {
 	if err != nil {
 		return err
 	}
+	// 同一批额度按稳定岗位顺序绑定。
 	for i, r := range rows {
 		c.posts[[2]string{r.EmployerKey, r.PositionKey}] = r
 		c.free[r.QuotaKey] = balances[i].Free

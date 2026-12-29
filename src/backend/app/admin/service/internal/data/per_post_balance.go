@@ -27,6 +27,7 @@ func PostBalancesAt(ctx context.Context, tx *ent.Tx, posts []*ent.HcmPerPostVers
 		need := per.SeatNeed{Period: span, Quota: p.QuotaKey}
 		q.Jobs = append(q.Jobs, SeatJob{Need: need, Company: p.CompanyKey, Position: p.PositionKey, OrgID: p.OrgID, Share: p.QuotaKey, Occupancy: p.QuotaKey})
 	}
+	// 批量加载同一组岗位的已核额度和全部占用。
 	limits, err := q.limits(ctx, tx)
 	if err != nil {
 		return nil, err

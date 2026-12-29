@@ -3,8 +3,9 @@ package directory
 
 import (
 	"encoding/json"
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"strconv"
+
+	"go-wind-admin/app/admin/service/internal/data/ent"
 
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	l "go-wind-admin/app/admin/service/internal/data/ent/hcmperimportline"
@@ -25,6 +26,7 @@ func (p *openingPage) load() error {
 	if p.inPage.Returned {
 		stage, state = "RETURNED", "RETURNED"
 	}
+	// 授权后的账套和门店共同限制核对单。
 	q := p.lookup
 	docs, err := p.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.OrgID(org), d.Kind("REVIEW"), d.Stage(stage)).Order(ent.Desc(d.FieldID)).All(p.ctx)
 	if err != nil {
@@ -32,10 +34,8 @@ func (p *openingPage) load() error {
 	}
 	// 跳过非启用核对件和当前人应回避的组。
 	ids, items := p.candidates(docs)
-	if len(ids) > 0 {
-		if err = p.loadItems(ids, items, state); err != nil {
-			return err
-		}
+	if err = p.loadItems(ids, items, state); err != nil {
+		return err
 	}
 	return p.filter(ids, items)
 }
@@ -67,12 +67,20 @@ func (p *openingPage) independent(v *openingItem) bool {
 	if p.inPage.Returned {
 		return v.f.Actor == p.access.q.Actor && p.binding == v.f.Binding && v.f.User == p.Actor.UserID
 	}
-	a := per.ActionAuthority{Root: p.access.q.Actor}
-	return v.f.Binding != p.binding && a.Independent([]string{v.f.Actor, v.f.Subject})
+	return p.independentChecker(v.f)
+}
+
+// independentChecker 同一提交者换账号或核对本人，均不能读原件。
+func (x *openingSession) independentChecker(f openingFrozen) bool {
+	a := per.ActionAuthority{Root: x.access.q.Actor}
+	return f.Binding != x.binding && a.Independent([]string{f.Actor, f.Subject})
 }
 
 // loadItems 原行与修订必须来自本账套和同一办理阶段。
 func (p *openingPage) loadItems(ids []int64, items map[int64]*openingItem, state string) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	q := p.lookup
 	revisions, err := p.Tx.HcmRevision.Query().Where(rev.TenantID(q.Tenant), rev.BookID(q.Book), rev.IDIn(ids...), rev.ApprovalState(state)).All(p.ctx)
 	if err != nil {
@@ -81,11 +89,17 @@ func (p *openingPage) loadItems(ids []int64, items map[int64]*openingItem, state
 	for _, v := range revisions {
 		items[v.ID].rev = v
 	}
-	// 同次读取全部业务行，按原件顺序交付。
+	return p.loadLines(ids, items, state)
+}
+
+// loadLines 同次读取全部业务行，按原件顺序交付。
+func (p *openingPage) loadLines(ids []int64, items map[int64]*openingItem, state string) error {
+	q := p.lookup
 	lines, err := p.Tx.HcmPerImportLine.Query().Where(l.TenantID(q.Tenant), l.BookID(q.Book), l.RevisionIDIn(ids...), l.State(state)).Order(l.ByRowNo()).All(p.ctx)
 	if err != nil {
 		return err
 	}
+	// 先按修订归集，后批量取资料版。
 	var companies []string
 	for _, line := range lines {
 		v := items[*line.RevisionID]
@@ -151,6 +165,12 @@ func (p *openingPage) blocked(ids []int64, items map[int64]*openingItem) (map[in
 	if err != nil {
 		return nil, err
 	}
+	p.excludeCandidates(names, items, roots, denied)
+	return denied, p.excludeWorks(items, denied, roots)
+}
+
+// excludeCandidates 仅当前代的同名候选影响核对资格。
+func (p *openingPage) excludeCandidates(names []*ent.HcmPerReview, items map[int64]*openingItem, roots, denied map[int64]bool) {
 	for _, row := range names {
 		v := items[row.RevisionID]
 		if row.MatchEpoch == nil || *row.MatchEpoch != v.doc.MatchEpoch {
@@ -161,5 +181,5 @@ func (p *openingPage) blocked(ids []int64, items map[int64]*openingItem) (map[in
 			denied[row.RevisionID] = true
 		}
 	}
-	return denied, p.excludeWorks(items, denied, roots)
+
 }

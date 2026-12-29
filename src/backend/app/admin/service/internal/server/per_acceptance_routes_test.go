@@ -700,3 +700,26 @@ func acceptancePageSpecs() map[string]acceptanceSpec {
 		"approvals/compare":    acceptanceHide(`{"caseId":"999999","revisionNo":"1","expectedVersion":"1"}`),
 	}
 }
+
+// TestPERPage0004OpeningRoutes 启用名单使用独立的连字符前缀，不混入原 71 条斜杠路由。
+func TestPERPage0004OpeningRoutes(t *testing.T) {
+	const prefix = "/admin/v1/enterprise-personnel-opening/"
+	want := map[string]bool{"preview": true, "submit": true, "review": true, "template": true, "list": true, "detail": true}
+	raw, err := os.ReadFile(acceptanceOpenAPI(t))
+	ensure(t, err)
+	// 复用验收扫描器，只保留原始前缀对应的六项。
+	routes := acceptanceScan(bufio.NewScanner(strings.NewReader(strings.ReplaceAll(string(raw), prefix, acceptanceRoot+"opening/"))))
+	for _, r := range routes {
+		if !strings.HasPrefix(r.name, "opening/") {
+			continue
+		}
+		key := strings.TrimPrefix(r.name, "opening/")
+		if !want[key] || r.method != "POST" {
+			t.Fatalf("重复或未登记的启用路径 %s", r.name)
+		}
+		delete(want, key)
+	}
+	if len(want) != 0 {
+		t.Fatalf("缺失 %d 条启用路径", len(want))
+	}
+}

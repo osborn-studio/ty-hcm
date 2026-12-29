@@ -43,6 +43,7 @@ func (q OpeningFactQuery) pageRoots(ctx context.Context, tx *ent.Tx, ids []int64
 	if err != nil {
 		return nil, err
 	}
+	// 有效人员和已合并别名使用同一根。
 	roots := map[int64]int64{}
 	for _, v := range rows {
 		if v.CanonicalID != nil && v.State == "MERGED" {
@@ -51,6 +52,7 @@ func (q OpeningFactQuery) pageRoots(ctx context.Context, tx *ent.Tx, ids []int64
 			roots[v.ID] = v.ID
 		}
 	}
+	// 每个待核根都必须仍然有效。
 	for _, id := range ids {
 		if roots[id] != id {
 			return nil, roles.ErrConflict

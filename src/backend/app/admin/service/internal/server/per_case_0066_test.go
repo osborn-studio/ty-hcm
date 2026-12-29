@@ -74,8 +74,9 @@ func issueActions66() map[string]map[string]string {
 			"card/basis": "ReadCardBasis", "card/submit": "SubmitCard", "card/reviews": "ListCardReviews",
 			"card/return": "ReturnCard", "card/confirm": "ConfirmCard", "card/photo": "ReadCardPhoto", "card/display": "DisplayCardPhoto",
 			"identity": "ChangeProfileIdentity", "current": "ReadProfileCurrent", "material": "UploadProfileMaterial"},
-		"PersonnelEntry":       {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
-		"PersonnelReissue":     {"reopen": "ReissueEntry"},
+		"PersonnelEntry":   {"list": "ListMyEntries", "status": "ReadMyEntryStatus"},
+		"PersonnelReissue": {"reopen": "ReissueEntry"},
+		// 启用模板、待办和核对沿用同一个路径前缀。
 		"PersonnelOpeningPage": {"template": "TemplateOpening", "list": "ListOpening", "detail": "DetailOpening"},
 		"PersonnelOpening":     {"preview": "PreviewOpening", "submit": "SubmitOpening", "review": "ReviewOpening"},
 		"PersonnelLegacy":      {"receipt": "ReadLegacyReceipt"},

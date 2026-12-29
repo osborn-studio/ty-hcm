@@ -28,6 +28,12 @@ func OpeningInspections(ctx context.Context, db *ent.Client, k Key) (map[int64]I
 	if err != nil {
 		return nil, err
 	}
+	return data.openingResults()
+}
+
+// openingResults 在已加载范围中形成逐账套判定。
+func (data batch) openingResults() (map[int64]Inspection, error) {
+	var err error
 	out := map[int64]Inspection{}
 	for id, a := range data {
 		out[id], err = a.openingInspection()

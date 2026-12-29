@@ -102,7 +102,11 @@ func (x *openingSession) openingReplay(c *ent.HcmCommand, action string) (*api.O
 	if action == "PER_REVIEW" {
 		return x.replyOpening("APPLIED"), nil
 	}
-	// 人组选行的命令使用文件版本，回执必须还原当时的人组版本。
+	return x.submittedReply(rev)
+}
+
+// submittedReply 人组选行的命令使用文件版本，回执必须还原当时的人组版本。
+func (x *openingSession) submittedReply(rev int64) (*api.OpeningReply, error) {
 	if x.in.FirstRow > 0 {
 		r, e := x.Tx.HcmRevision.Get(x.ctx, rev)
 		if e != nil {
@@ -196,6 +200,7 @@ func (x *openingSession) openingUse(cmd int64, company string) data.SecretUse {
 // openingDocket 主单原件只存资料定位，不把工资写入主单。
 func (x *openingSession) openingDocket() error {
 	q, r := x.lookup, x.rev
+	// 按人组单独封存，单人文件保留原件。
 	raw := x.in.Content
 	if x.original != nil {
 		raw = x.original

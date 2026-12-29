@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 )
@@ -121,11 +122,11 @@ func TestPERPage0004OpeningDecisions(t *testing.T) {
 		require.Equal(t, "PENDING", sent["state"])
 		require.Equal(t, sent, x.reader.call(t, openingPath60+"submit", q, 200))
 	}
-	decideOpeningPage(t, x, q)
+	decideOpeningPage(t, x)
 }
 
 // decideOpeningPage 一人待改、一人采用，独立回执均可回读。
-func decideOpeningPage(t *testing.T, x *formal0037, q object) {
+func decideOpeningPage(t *testing.T, x *formal0037) {
 	ask := object{"objectId": "a", "page": 1, "size": 20}
 	list := x.checker.call(t, openingPath60+"list", ask, 200)
 	require.Len(t, list["items"], 1)
@@ -192,6 +193,7 @@ func TestPERPage0004OpeningFields(t *testing.T) {
 	(matrixRecord12{4001, "INDEPENDENT", matrix}).save(t, x.approvalEnv)
 	ask["version"], ask["page"] = first["version"], 2
 	x.checker.call(t, openingPath60+"detail", ask, 409)
+	// 第一页重新取当前版本。
 	delete(ask, "version")
 	ask["page"] = 1
 	item := x.checker.call(t, openingPath60+"detail", ask, 200)["items"].([]any)[0].(object)
@@ -227,4 +229,37 @@ func TestPERPage0004OpeningOwner(t *testing.T) {
 	out := x.reader.call(t, openingPath60+"preview", q, 200)
 	require.Equal(t, float64(1), out["invalid"])
 	require.Contains(t, out["issues"].([]any)[0].(object)["problem"], "原工号")
+}
+
+// TestPERPage0004OpeningSelf 核对人出现在名单内时不能阅读或确认本人组。
+func TestPERPage0004OpeningSelf(t *testing.T) {
+	x, job := prepareMissing60(t, "PHONE")
+	sent := submitSupplement60(t, x, supplementFile60(t, missingRow60()))
+	p := x.db.Client.HcmPerPerson.GetX(x.ctx, job.PersonID)
+	// 现有账号绑定为被核员工，必须在计数前整组排除。
+	binding := x.db.Client.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(x.checkerHR.User.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyX(x.ctx)
+	binding.Update().SetPersonKey(p.PersonKey).ExecX(x.ctx)
+	ask := object{"objectId": "a", "page": 1, "size": 20}
+	require.Empty(t, x.checker.call(t, openingPath60+"list", ask, 200)["items"])
+	ask["batchKey"] = sent["snapshot"]
+	x.checker.call(t, openingPath60+"detail", ask, 403)
+	x.checker.call(t, openingPath60+"review", openingCheck60(sent), 403)
+}
+
+// TestPERPage0004OpeningSingle 单人双公司也能按预检返回的首行送核，不要求前端分支。
+func TestPERPage0004OpeningSingle(t *testing.T) {
+	x := startFormal0037(t)
+	openingGrant60(t, x)
+	q := openingRequest60("rule-HISTORY", pairOpening60(t, x))
+	out := x.reader.call(t, openingPath60+"preview", q, 200)
+	require.Equal(t, float64(1), out["total"])
+	require.Equal(t, float64(1), out["eligible"])
+	require.Len(t, out["eligibleRows"], 1)
+	// 第二行不能单独受理。
+	q["firstRow"], q["snapshot"] = 3, out["snapshot"]
+	x.reader.call(t, openingPath60+"submit", q, 409)
+	q["firstRow"] = out["eligibleRows"].([]any)[0]
+	sent := x.reader.call(t, openingPath60+"submit", q, 200)
+	require.Equal(t, "APPLIED", x.checker.call(t, openingPath60+"review", openingCheck60(sent), 200)["state"])
+	assertGroup60(t, x)
 }

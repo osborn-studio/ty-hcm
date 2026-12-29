@@ -75,7 +75,7 @@ func (s SelfAccess) Opening(ctx context.Context, in *api.OpeningRequest, vault d
 	return out, err
 }
 
-// processOpening 预检只返回依赖凭据，提交重算后才能创建待核修订。
+// processOpening 预检返回问题与依赖凭据，提交重算后才能创建待核修订。
 func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) {
 	if step != "submit" && x.in.FirstRow != 0 {
 		return nil, roles.ErrInvalid
@@ -110,20 +110,27 @@ func (x *openingSession) sendOpening(step string) (*api.OpeningReply, error) {
 	if step != "submit" {
 		return nil, roles.ErrInvalid
 	}
+	// 多人预检按指定首行重算，单人沿用原提交。
 	if x.in.FirstRow > 0 {
 		if err := x.selectOpening(); err != nil {
 			return nil, err
 		}
 		defer clear(x.original)
-	} else {
-		if err := x.prepareOpening(x.in.Content); err != nil {
-			return nil, err
-		}
-		if x.in.Snapshot != x.frozen.Facts {
-			return nil, roles.ErrConflict
-		}
+	} else if err := x.prepareSingle(); err != nil {
+		return nil, err
 	}
 	return x.submitOpening()
+}
+
+// prepareSingle 沿用原单人快照，重复提交不得替换原件。
+func (x *openingSession) prepareSingle() error {
+	if err := x.prepareOpening(x.in.Content); err != nil {
+		return err
+	}
+	if x.in.Snapshot != x.frozen.Facts {
+		return roles.ErrConflict
+	}
+	return nil
 }
 
 // replyOpening 仅交付原组标识与当前办理状态。
