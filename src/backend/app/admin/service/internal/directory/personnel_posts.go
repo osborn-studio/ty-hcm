@@ -175,3 +175,18 @@ func suggestManagers(o *api.EntryPostOption, keys []string) {
 		o.Supervisor = keys[0]
 	}
 }
+
+// selectedSupervisor 原手选路径保持不变。新页面可选上级岗位的实际任职，再由 SupervisorAt 核权。
+func (e *entrySession) selectedSupervisor(key string, post *ent.HcmPerPostVersion, b issueBase) (perstore.Supervisor, error) {
+	pick, err := e.supervisorChoice(key, post, b.Day)
+	if err != roles.ErrConflict || !e.pageSelection || post.ReportsTo == nil {
+		return pick, err
+	}
+	// 仅替换岗位，日期、门店和雇主都取本单核准值。
+	b.Entry.Position = *post.ReportsTo
+	target, err := e.issuePost(b.Entry, b.Day)
+	if err != nil {
+		return perstore.Supervisor{}, err
+	}
+	return e.supervisorChoice(key, target, b.Day)
+}

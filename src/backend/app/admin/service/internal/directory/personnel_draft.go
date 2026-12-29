@@ -16,14 +16,15 @@ import (
 
 // entrySession 当前办理临时上下文，不得跨请求保留。
 type entrySession struct {
-	files        *entryFiles                // 材料操作仅在授权事务内关联
-	*workSession                            // 复用受理和审计
-	access       personnelRead              // 同事务授权依据
-	owner        flow.Actor                 // 当前真实经办人
-	input        *api.PersonnelDraftRequest // 来源与更新
-	company      string                     // 来源所属公司
-	store        string                     // 授权门店
-	digest       string                     // 核准原件摘要
+	pageSelection bool                       // 无号发起及修改时核对页面的建议岗位
+	files         *entryFiles                // 材料操作仅在授权事务内关联
+	*workSession                             // 复用受理和审计
+	access        personnelRead              // 同事务授权依据
+	owner         flow.Actor                 // 当前真实经办人
+	input         *api.PersonnelDraftRequest // 来源与更新
+	company       string                     // 来源所属公司
+	store         string                     // 授权门店
+	digest        string                     // 核准原件摘要
 }
 
 // Draft 读写请求使用相同的身份及范围核对，失败不回显局部结果。

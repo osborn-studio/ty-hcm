@@ -18,7 +18,7 @@ func (w *workSession) prepareEntry(s SelfAccess, store string) (*entrySession, e
 		return nil, err
 	}
 	// 直接发起不接受外部来源。
-	e := &entrySession{workSession: w, input: &api.PersonnelDraftRequest{ObjectId: store}}
+	e := &entrySession{workSession: w, pageSelection: true, input: &api.PersonnelDraftRequest{ObjectId: store}}
 	return e, e.entryAccess(s)
 }
 

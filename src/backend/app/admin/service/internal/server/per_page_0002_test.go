@@ -107,3 +107,15 @@ func TestPERPage0002Duplicate(t *testing.T) {
 	require.Equal(t, "PER_CONFLICT", out["reason"])
 	require.Contains(t, out["message"], got["caseId"])
 }
+
+// TestPERPage0002SuggestedIssue 无号发起时页面选中的上级必须按建议岗位重查。
+func TestPERPage0002SuggestedIssue(t *testing.T) {
+	x := startFormal0037(t)
+	importPost59(t, x)
+	q := issueBody34(x, "")
+	delete(q, "registration")
+	q["terms"].(object)["position"] = "post2"
+	q["terms"].(object)["supervisor"] = x.supervisor
+	got := x.reader.call(t, issuePath, q, 200)
+	require.NotEmpty(t, got["registration"])
+}

@@ -161,7 +161,7 @@ func (e *entrySession) issueSupervisor(post *ent.HcmPerPostVersion, b issueBase,
 	if err != nil {
 		return perstore.Supervisor{}, "", err
 	}
-	choice, err := e.supervisorChoice(chosen, post, b.Day)
+	choice, err := e.selectedSupervisor(chosen, post, b)
 	if err != nil {
 		return perstore.Supervisor{}, "", fmt.Errorf("choice: %w", err)
 	}

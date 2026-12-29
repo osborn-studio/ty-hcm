@@ -138,3 +138,33 @@ func TestPERPage0002Company(t *testing.T) {
 	require.Equal(t, "换公司请取消本单后重新发起", got["message"])
 	require.Equal(t, before.Version, x.db.Client.HcmPerDocket.GetX(x.ctx, v.d.ID).Version)
 }
+
+// TestPERPage0002ChangePost 真实选岗建议可直接用于换岗，个人字段无需重验。
+func TestPERPage0002ChangePost(t *testing.T) {
+	x := startFormal0037(t)
+	importPost59(t, x)
+	v := x.fill0037(t, x.register0037(t))
+	v.verifyAllEntries37(t)
+	body := object{"store": "4001", "company": "co1", "day": x.day, "page": 2, "pageSize": 1}
+	out := x.reader.call(t, "enterprise-personnel/drafts/posts", body, 200)
+	require.EqualValues(t, 2, out["total"])
+	p := out["items"].([]any)[0].(object)
+	require.Equal(t, "post2", p["position"])
+	require.Equal(t, x.supervisor, p["supervisor"])
+	// 岗位变化独立于证件、银行卡等本人字段。
+	q := arrangeRequest2(t, x, v)
+	q["terms"].(object)["position"] = p["position"]
+	q["terms"].(object)["supervisor"] = p["supervisor"]
+	got := x.reader.call(t, arrangePath2, q, 200)
+	require.Equal(t, "SUPPLEMENT", got["stage"])
+	checkRetainedFields2(t, x, v)
+}
+
+// checkRetainedFields2 未改变的十项核验全部保留。
+func checkRetainedFields2(t *testing.T, x *formal0037, v *intake0035) {
+	rows := x.db.Client.HcmPerReview.Query().Where(hcmperreview.RevisionID(v.d.RevisionID), hcmperreview.Kind("FIELD")).AllX(x.ctx)
+	require.Len(t, rows, 10)
+	for _, r := range rows {
+		require.NotEqual(t, "INVALID", r.State)
+	}
+}
