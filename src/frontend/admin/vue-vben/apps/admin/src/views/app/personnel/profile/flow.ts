@@ -5,22 +5,16 @@ import type { Assets, Field, Target } from './change';
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
 type Roster = PersonnelGroups['roster'];
-// 仅恢复经办人本次获权的已归单版本。
-interface Material {
-  category?: string; // 用途
-  sequence?: number; // 同类材料序号
-  assetId?: string; // 原件引用
-  edition?: string; // 当前版本
-}
-type Basis = {
-  materials?: Material[];
-} & Partial<PersonnelResult<Roster['ReadCardBasis']>>;
+// 已归单材料按实际办理回执读取，不自行补原件。
+type ProfileBasis = Partial<PersonnelResult<Roster['ReadProfileBasis']>>;
+type CardBasis = Partial<PersonnelResult<Roster['ReadCardBasis']>>;
+type Material = NonNullable<ProfileBasis['materials']>[number];
 type Reader = {
-  ReadCardBasis: (input: { personId: string }) => Promise<Basis>; // 卡依据
+  ReadCardBasis: (input: { personId: string }) => Promise<CardBasis>; // 卡依据
   ReadProfileBasis: (input: {
     field: string;
     personId: string;
-  }) => Promise<Basis>; // 资料依据
+  }) => Promise<ProfileBasis>; // 资料依据
 };
 export type Current = { assets: Assets; pending: boolean } & Target; // 待核状态
 
@@ -72,14 +66,14 @@ export async function loadBasis(
   const { personId, fields } = row;
   if (!personId) throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   const reply = await readBasis(api, personId, field);
-  if (!reply.basis || reply.personId !== personId)
+  const mismatch = 'field' in reply && reply.field && reply.field !== field;
+  if (!reply.basis || reply.personId !== personId || mismatch)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   const base = { ...previous(row, field), personId, today, name: fields?.name };
   return {
     ...base,
     basis: reply.basis,
-
-    pending: !!reply.pending,
+    pending: 'pending' in reply && !!reply.pending,
     assets: attached(field, reply.materials),
   };
 }

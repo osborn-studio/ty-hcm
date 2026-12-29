@@ -6,12 +6,23 @@ import { expect, it, vi } from 'vitest';
 import ProfilePanel from '../panel.vue';
 
 const save = vi.hoisted(() => vi.fn()); // 保存回执
+const correct = vi.hoisted(() => vi.fn()); // 证件申请
 const basis = vi.hoisted(() => vi.fn()); // 范围依据
-const values = { phone: '10000000002', reason: '本人申请' }; // 合成输入
+const values = {
+  phone: '10000000002',
+  reason: '本人申请',
+  kind: 'PASSPORT',
+  expiry: '2031-01-01',
+  value: 'TEST0002',
+}; // 合成输入
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('#/api', () => ({
   usePersonnel: () => ({
-    roster: { ReadProfileBasis: basis, ChangeProfilePhone: save },
+    roster: {
+      ReadProfileBasis: basis,
+      ChangeProfilePhone: save,
+      ChangeProfileIdentity: correct,
+    },
   }),
   personnelFailure: (error: { code: number }) => error.code,
   personnelCommand: (write: (data: object) => Promise<unknown>) => write,
@@ -44,10 +55,28 @@ const row = {
 };
 const read = vi.fn(async () => ({ ...row, fields: { phone: '10000000003' } }));
 
+// 合成的证件资料和当前经办人已归单的证明。
+const person = {
+  actions: ['requestIdentity'],
+  personId: '009',
+  fields: { 'identity.kind': 'PASSPORT', 'identity.number': 'TEST0001' },
+};
+const readIdentity = vi.fn(async () => person);
+function documentBasis(edition: string) {
+  return {
+    personId: '009',
+    field: 'ID',
+    basis: 'same',
+    materials: [{ category: 'PROOF', assetId: '03', sequence: 1, edition }],
+  };
+}
+
 // 文本内容用于验证新旧对照和操作入口。
-function mount() {
+function mount(entry: 'identity' | 'phone' = 'phone') {
   const host = document.createElement('div');
-  const app = createApp(ProfilePanel, { entry: 'phone', row, read });
+  const detail =
+    entry === 'phone' ? { row, read } : { row: person, read: readIdentity };
+  const app = createApp(ProfilePanel, { entry, ...detail });
   app.component('a-button', { template: '<button><slot/></button>' });
   // 补全全局注册，避免组件解析警告。
   for (const name of ['a-tabs', 'a-tab-pane', 'a-tag'])
@@ -105,5 +134,54 @@ it('结果未知时只查询，显示新取到的手机和未确认提示', asyn
   expect(host.textContent).toContain('personnelProfile.unknown');
   expect(host.textContent).not.toContain('personnelProfile.save');
   expect(save).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
+
+// 等待弹窗完成当前操作，再按可见的主按钮。
+async function pressWhen(host: HTMLElement, key: string) {
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain(`personnelProfile.${key}`),
+  );
+  host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+}
+
+// 专用冲突只引导经办人去合并，不能进入通用继续确认。
+it('证件重复时保留草稿、提示合并且阻止原号再次提交', async () => {
+  const reason = 'PER_DOCUMENT_DUPLICATE';
+  basis.mockResolvedValueOnce(documentBasis('1'));
+  correct.mockRejectedValueOnce({ code: 409, reason });
+  const { app, host } = mount('identity');
+  await pressWhen(host, 'uploaded');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.duplicate'),
+  );
+  expect(host.textContent).not.toContain(reason);
+  expect(host.textContent).toContain(values.value);
+  expect(
+    host.querySelector<HTMLButtonElement>('button:last-child')?.disabled,
+  ).toBe(true);
+  expect(readIdentity).not.toHaveBeenCalled();
+  expect(correct).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
+
+// 材料可以单独替换，冲突回读即使工作依据不变也要读新版本。
+it('证件更正冲突后核对最新的已归单证明版本', async () => {
+  basis
+    .mockResolvedValueOnce(documentBasis('8'))
+    .mockResolvedValueOnce(documentBasis('9'));
+  correct
+    .mockClear()
+    .mockRejectedValueOnce({ code: 409 })
+    .mockResolvedValueOnce({ state: 'PENDING' });
+  const { app, host } = mount('identity');
+  await pressWhen(host, 'uploaded');
+  await pressWhen(host, 'continue');
+  await pressWhen(host, 'submit');
+  await vi.waitFor(() => expect(correct).toHaveBeenCalledTimes(2));
+  expect(correct.mock.calls.map(([body]) => body.proofEdition)).toEqual([
+    '8',
+    '9',
+  ]);
   app.unmount();
 });
