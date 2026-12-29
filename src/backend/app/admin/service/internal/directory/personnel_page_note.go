@@ -87,7 +87,7 @@ func (d pageDetail) isCurrent() bool {
 
 // noteAction 只有可办时才返回原查询定位。
 func (d pageDetail) noteAction() {
-	if d.canNote() {
+	if d.item.NoteVersion != "" && d.canNote() {
 		d.item.NoteTarget = d.input
 		d.item.Actions = append(d.item.Actions, "note")
 	}

@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -59,10 +60,17 @@ func (d pageDetail) selectNote(rows []*ent.HcmPerNote) error {
 	if err != nil {
 		return err
 	}
-	d.item.NoteVersion = fmt.Sprint(chosen.Edition)
+	// 本版备注没有本工作用途时，不交付内容或可写版本。留痕失败仍然回滚。
 	if chosen.Edition > 0 && !chosen.Cleared {
-		return d.noteText(chosen.Edition)
+		err = d.noteText(chosen.Edition)
+		if errors.Is(err, roles.ErrForbidden) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 	}
+	d.item.NoteVersion = fmt.Sprint(chosen.Edition)
 	return nil
 }
 
