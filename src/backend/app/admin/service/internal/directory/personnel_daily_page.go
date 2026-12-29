@@ -17,14 +17,14 @@ func (s SelfAccess) Daily(ctx context.Context, in *api.DailyRosterRequest, vault
 		if err != nil {
 			return nil, err
 		}
+		r.input = in
 		return r.pageFor(q, in.Key)
 	})
 }
 
 // pageFor 对代表行生成只在当前登录、快照内有效的标记。
 func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply, error) {
-	b := r.basis
-	page, err := b.Page(q)
+	page, err := r.basis.Page(q)
 	if err != nil {
 		return nil, err
 	}
@@ -32,31 +32,34 @@ func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply
 		return nil, roles.ErrConflict
 	}
 	// 依同一快照还原当前页代表工作。
-	list, _, err := b.currentList(q)
+	list, _, err := r.basis.currentList(q)
 	if err != nil {
 		return nil, err
 	}
 	r.active = list.Active
-	lines := list.Window(page.Page, q.Size)
-	out, err := r.pageItems(page, lines, key)
+	out, err := r.pageItems(page, list, q, key)
 	// 离职原因只供已离职页签，本人详情和导出不沿用本次权限。
 	if err == nil && key == "" && q.Tab == "EXITED" {
-		err = r.dailyExitFields(lines, out.Items)
+		err = r.dailyExitFields(list.Window(page.Page, q.Size), out.Items)
 	}
 	return out, err
 }
 
 // pageItems 不可把另一页的行键拿到当前条件下读详情。
-func (r *dailyRead) pageItems(page DailyPage, lines []per.DailyLine, key string) (*api.DailyRosterReply, error) {
-	out := &api.DailyRosterReply{Total: int32(page.Total), Jobs: int32(page.Jobs), Segments: int32(page.Segments), Snapshot: page.Snapshot, Reset_: page.Reset, Page: int32(page.Page), Fte: page.FTE}
+func (r *dailyRead) pageItems(page DailyPage, list per.DailyList, q per.DailyQuery, key string) (*api.DailyRosterReply, error) {
+	lines := list.Window(page.Page, q.Size)
+	out := &api.DailyRosterReply{Day: list.Day, Total: int32(page.Total), Jobs: int32(page.Jobs), Segments: int32(page.Segments), Snapshot: page.Snapshot, Reset_: page.Reset, Page: int32(page.Page), Fte: page.FTE}
 	// 详情按同页获权的工作键重验。
 	if key != "" {
 		return r.selectedDetail(page, lines, key, out)
 	}
 	for i, line := range lines {
-		out.Items = append(out.Items, dailyDisplay(page.Items[i], line.Work, page.Snapshot))
+		row := dailyDisplay(page.Items[i], line.Work, page.Snapshot)
+		r.lineButtons(row, line)
+		out.Items = append(out.Items, row)
 	}
-	return out, r.labelPage(out.Items)
+	out.ExportFields, out.PartialExportFields = r.exportChoices(list)
+	return out, r.labelChoices(out, q)
 }
 
 // dailyDisplay 显示已投影字段，不把授权源以及工作定位回传客户端。

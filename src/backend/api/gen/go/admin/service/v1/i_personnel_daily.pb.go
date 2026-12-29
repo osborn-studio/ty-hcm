@@ -26,7 +26,7 @@ var File_admin_service_v1_i_personnel_daily_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_daily_proto_rawDesc = "" +
 	"\n" +
-	"(admin/service/v1/i_personnel_daily.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a\x1ehcm/service/v1/personnel.proto2\xba\x03\n" +
+	"(admin/service/v1/i_personnel_daily.proto\x12\x10admin.service.v1\x1a*hcm/service/v1/personnel_daily_query.proto\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a\x1ehcm/service/v1/personnel.proto2\xba\x03\n" +
 	"\x0ePersonnelDaily\x12\x87\x01\n" +
 	"\tListDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\"4\x82\xd3\xe4\x93\x02.:\x01*\")/admin/v1/enterprise-personnel-daily/list\x12\x8b\x01\n" +
 	"\vDetailDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel-daily/detail\x12\x8f\x01\n" +

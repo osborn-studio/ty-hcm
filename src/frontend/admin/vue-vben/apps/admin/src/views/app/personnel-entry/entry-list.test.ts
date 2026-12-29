@@ -1,0 +1,183 @@
+// 图 10 页面测试，替换表格和网络边界，验证查询、页签、行按钮及清场。
+import { createApp, nextTick } from 'vue';
+
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import EntryList from './index.vue';
+
+const port = vi.hoisted(() => ({
+  query: vi.fn(),
+  scopes: vi.fn(),
+  caps: vi.fn(),
+  clear: vi.fn(),
+  grid: vi.fn(),
+  reload: vi.fn(),
+  columns: vi.fn(),
+  remove: vi.fn(),
+  notice: vi.fn(),
+}));
+vi.mock('ant-design-vue', () => ({ notification: { info: port.notice } }));
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('./entry-action.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./entry-detail.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./issue-drawer.vue', () => ({
+  default: {
+    template: `<button class="finish" @click="$emit('done','002')" />`,
+  },
+}));
+vi.mock('./proxy/index.vue', () => ({
+  default: {
+    props: ['row'],
+    template: '<div>{{row.employeeName}} {{row.actions}}</div>',
+  },
+}));
+// 保留页面实际调用的查询函数和可选字段。
+vi.mock('#/adapter/vxe-table', () => ({
+  useVbenVxeGrid: (options: object) => {
+    port.grid(options);
+    return [
+      { template: '<div><slot name="toolbar-tools" /></div>' },
+      {
+        setGridOptions: port.columns,
+        reload: port.reload,
+        grid: { remove: port.remove },
+      },
+    ];
+  },
+}));
+vi.mock('#/api', () => ({
+  usePersonnel: (clear: () => void) => {
+    port.clear(clear);
+    return {
+      entry: { ListPersonnelEntries: port.query, ListEntryPosts: port.scopes },
+      roster: { PersonnelCapabilities: port.caps },
+    };
+  },
+  personnelFailure: (error: { code: number }) => error.code,
+  personnelMessage: () => '读取未成功',
+  personnelPaging: (page: object) => page,
+}));
+// 分页由 Vxe 代理传入，不使用全局缓存。
+vi.mock('#/views/app/personnel/shared', () => ({
+  personnelGrid: (_columns: unknown, load: unknown) => ({ load }),
+  PersonnelList: {
+    template:
+      '<section><slot name="query"/><slot/><slot name="overlays"/></section>',
+  },
+  PersonnelQuery: { template: '<div />' },
+  PersonnelState: { template: '<div />' },
+  PersonnelTag: { template: '<div />' },
+  PersonnelSteps: { template: '<div />' },
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  port.caps.mockResolvedValue({ items: [{ action: 'entry' }] });
+  port.scopes.mockResolvedValue({
+    scopes: [
+      {
+        company: '甲',
+        companyName: '甲公司',
+        editable: ['company', 'store', 'start'],
+        store: '0001',
+        storeName: '甲店',
+      },
+    ],
+  });
+});
+
+// 模拟已授权表单，独立验证撤权和跨页。
+function mount() {
+  const host = document.createElement('div');
+  const app = createApp(EntryList);
+  app.component('ATag', { template: '<span><slot/></span>' });
+  app.component('AButton', { template: '<button><slot/></button>' });
+  app.component('ASpace', { template: '<div><slot/></div>' });
+  app.mount(host);
+  const load = port.grid.mock.calls[0]?.[0].gridOptions.load;
+  return {
+    app,
+    host,
+    load: (page: number) => load({ paging: { page, pageSize: 20 } }),
+  };
+}
+
+// 范围切换阻止迟到响应重新展示操作。
+it('获权显示发起，清场后迟到的结果不重新显示', async () => {
+  const page = mount();
+  port.query.mockResolvedValue({
+    items: [{ caseId: '002', employeeName: '虚构姓名' }],
+    total: '1',
+    snapshot: '一',
+  });
+  await page.load(1);
+  await nextTick();
+  expect(page.host.textContent).toContain('personnelEntry.issue');
+  expect(port.scopes).toHaveBeenCalledWith({ scopesOnly: true });
+  const second = page.load(2);
+  port.clear.mock.calls[0]?.[0]();
+  const late = await second;
+  expect(late.items).toEqual([]);
+  expect(port.query).toHaveBeenLastCalledWith({
+    snapshot: '一',
+    page: 2,
+    pageSize: 20,
+  });
+  expect(port.remove).toHaveBeenCalledOnce();
+  expect(page.host.textContent).not.toContain('personnelEntry.issue');
+  page.app.unmount();
+});
+
+// 无权动作不得在请求失败后一并保留。
+it('查询失败不允许继续使用上一批发起入口', async () => {
+  const page = mount();
+  port.query
+    .mockResolvedValueOnce({ items: [], total: '0' })
+    .mockRejectedValueOnce({ code: 503 });
+  await page.load(1);
+  await page.load(1);
+  await nextTick();
+  expect(page.host.textContent).not.toContain('personnelEntry.issue');
+  page.app.unmount();
+});
+
+// 发起后立即代录，改工资和改回本人按钮仍须来自最新一行。
+it('发起后代录接收原单最新开放动作，不借用相邻员工权限', async () => {
+  const page = mount();
+  port.query.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({
+    items: [
+      { caseId: '001', employeeName: '甲', actions: ['EDIT_JOB'] },
+      { caseId: '002', employeeName: '乙', actions: ['BY_SELF'] },
+    ],
+  });
+  await page.load(1);
+  page.host.querySelector('button')?.click();
+  await nextTick();
+  page.host.querySelector<HTMLButtonElement>('.finish')?.click();
+  await page.load(1);
+  await nextTick();
+  expect(page.host.textContent).toContain('BY_SELF');
+  expect(page.host.textContent).not.toContain('EDIT_JOB');
+  expect(page.host.textContent).toContain('乙');
+  page.app.unmount();
+});
+
+// 只有可见范围没有填写权时继续保留查询区。
+it('公司门店可见但没有可填项时不开放发起', async () => {
+  port.scopes.mockResolvedValue({
+    scopes: [
+      {
+        company: '甲',
+        companyName: '甲公司',
+        store: '1',
+        storeName: '甲店',
+        editable: [],
+      },
+    ],
+  });
+  const page = mount();
+  port.query.mockResolvedValueOnce({ items: [] });
+  await page.load(1);
+  expect(page.host.textContent).not.toContain('personnelEntry.issue');
+  page.app.unmount();
+});

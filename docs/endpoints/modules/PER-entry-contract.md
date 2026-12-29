@@ -581,6 +581,14 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 ### 日名册与名称
 
+ReadFieldMatrix 和 ReadStewards 初次读取可只传 catalogOnly=true，companies 分别限于本人可设置资料权限、可指定负责人的公司和所属门店。再按公司键读单家公司，矩阵按 duty、field 查 permissions，editable=false 时 reason 给出原因。修改仍只传 data，不回传 permissions。ReadStewards 的 current 和 candidates 不重复，history 按发生时间倒序。FieldHistory 的 memberName 是修改人姓名。无法核实名称时显示缺失提示，不回退到账号。
+
+DetailDaily 的 fields 按权限提供 phone、identity.kind、identity.number、bank.holder、probationEnd、identity.missing / bank.missing（值为字符串 true）、identity.clearedOn / bank.clearedOn 和 identity.dueOn / bank.dueOn（业务日）。仅今日在职行使用现值。actions 还可包含 note、changePhone、requestName、requestIdentity、requestCard、MERGE、SPLIT。资料办理使用 personId，任职办理使用 employmentNo。发起和审批均由原接口再核权限。
+
+保存时将 noteTarget 原样放入 SavePersonnelNote.daily，不传旧 target，另传 requestId、expectedVersion（noteVersion）、updateMask=note 和 note 或 clear、confirm。冲突时以原详情重读，快照失效则重查列表。photoTargets 逐件给出 caseId、assetId、edition、category。ViewEntryMaterial 与 AckEntryMaterialView 都传前三个编号和 daily（原详情查询含 snapshot、key），已展示再回传 readKey。普通读取没有原件权。
+
+ListDaily 返回实际查询日 day、当前页签获权选项 filters[company/store/department/position/status].options（编号到中文名，编号原样传回）和全部命中行可导出的列 exportFields。partialExportFields 只列相同筛选和快照下部分行有权的列，不返回行数或对应门店。缩小筛选再查，整批受理仍要求每行有权。行 actions 中 DETAIL 打开详情，VIEW_ENTRY 按 caseId 查看原入职单，REHIRE 重新入职。names.status 为状态中文名。
+
 `POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用原请求、编号和错误。DailyRosterLine 的 `names` 只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
 
 授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。
@@ -653,9 +661,11 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 | 消息 | 字段 |
 | --- | --- |
+| <a id="msg-dailyphoto"></a>`DailyPhoto` | `caseId`、`assetId`、`edition`、`category` |
 | <a id="msg-dailypost"></a>`DailyPost` | `kind`、`from`、`lastDay`、`fields map<string>`、`names map<string>`、`handler` |
-| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]` |
-| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte` |
+| <a id="msg-dailyrosterline"></a>`DailyRosterLine` | `key`、`fields map<string>`、`progress`、`multiple boolean`、`reentering boolean`、`support string[]`、`names map<string>`、`supportNames string[]`、`posts DailyPost[]`、`events DailyPost[]`、`salary`、`salaryUnit`、`currency`、`photos string[]`、`noteVersion`、`note`、`companies map<string>`、`actions string[]`、`caseId`、`noteTarget DailyRosterRequest`、`personId`、`photoTargets DailyPhoto[]`、`employmentNo` |
+| <a id="msg-dailyoptions"></a>`DailyOptions` | `options map<string>` |
+| <a id="msg-dailyrosterreply"></a>`DailyRosterReply` | `snapshot`、`items DailyRosterLine[]`、`total int32`、`jobs int32`、`segments int32`、`page int32`、`reset boolean`、`fte`、`day`、`filters map<DailyOptions>`、`exportFields string[]`、`partialExportFields string[]` |
 | <a id="msg-dailyrosterrequest"></a>`DailyRosterRequest` | `day`、`tab`、`search`、`orderBy`、`descending boolean`、`page int32`、`size int32`、`snapshot`、`filters map<string>`、`key`、`fields string[]`、`requestId` |
 | <a id="msg-deskquery"></a>`DeskQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`matter`、`storeId`、`from`、`to` |
 | <a id="msg-directoryitem"></a>`DirectoryItem` | `id uint32`、`name`、`code`、`type`、`status`、`description`、`parentId uint32`、`leaderId uint32`、`orgUnitId uint32`、`sortOrder uint32`、`headcount uint32`、`path`、`leaderName`、`orgUnitName`、`version`、`isLegalEntity boolean`、`registrationNumber`、`taxId`、`address`、`phone`、`email`、`username`、`realname`、`password`、`orgUnitIds uint32[]`、`positionIds uint32[]`、`roleIds uint32[]`、`permissionIds uint32[]`、`memberIds uint32[]`、`protected boolean`、`primaryPositionId uint32` |
@@ -674,20 +684,20 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryloginquery"></a>`EntryLoginQuery` | `store`、`login`、`registration`、`company`、`name` |
 | <a id="msg-entryloginresult"></a>`EntryLoginResult` | `state`、`registration` |
 | <a id="msg-entrymaterialbody"></a>`EntryMaterialBody` | `content bytes`、`mediaType`、`extension`、`readKey` |
-| <a id="msg-entrymaterialviewack"></a>`EntryMaterialViewAck` | `caseId`、`assetId`、`edition`、`readKey` |
-| <a id="msg-entrymaterialviewrequest"></a>`EntryMaterialViewRequest` | `caseId`、`assetId`、`edition` |
+| <a id="msg-entrymaterialviewack"></a>`EntryMaterialViewAck` | `caseId`、`assetId`、`edition`、`readKey`、`daily DailyRosterRequest` |
+| <a id="msg-entrymaterialviewrequest"></a>`EntryMaterialViewRequest` | `caseId`、`assetId`、`edition`、`daily DailyRosterRequest` |
 | <a id="msg-entryoriginalref"></a>`EntryOriginalRef` | `assetId`、`edition`、`category`、`sequence int32` |
 | <a id="msg-entryownershipreply"></a>`EntryOwnershipReply` | `state`、`receipt`、`revisionId`、`version`、`message`、`conclusion`、`originalUserId uint32`、`suspendedUserId uint32`、`reason` |
 | <a id="msg-entryownershiprequest"></a>`EntryOwnershipRequest` | `caseId`、`revisionId`、`version`、`requestId`、`action`、`previous`、`reason`、`conclusion`、`originalUserId uint32`、`documentChecked boolean`、`historyChecked boolean`、`ownershipChecked boolean` |
 | <a id="msg-entrypagecontent"></a>`EntryPageContent` | `terms PersonnelIssueTerms`、`login`、`name`、`mode`、`proxyKind`、`proxyDetail` |
-| <a id="msg-entrypagedraftreply"></a>`EntryPageDraftReply` | `caseId`、`registration`、`target PersonnelDraftRequest`、`content EntryPageContent`、`message` |
+| <a id="msg-entrypagedraftreply"></a>`EntryPageDraftReply` | `caseId`、`registration`、`target PersonnelDraftRequest`、`content EntryPageContent`、`message`、`editable string[]`（与保存、发单同一资料矩阵，键名同正文及 terms 内栏位） |
 | <a id="msg-entrypagedraftrequest"></a>`EntryPageDraftRequest` | `requestId`、`target PersonnelDraftRequest`、`content EntryPageContent` |
 | <a id="msg-entrypagerecord"></a>`EntryPageRecord` | `at`、`action`、`handler` |
 | <a id="msg-entrypayoption"></a>`EntryPayOption` | `group`、`name`、`currency`、`unit`、`policyKey` |
 | <a id="msg-entrypostoption"></a>`EntryPostOption` | `position`、`positionName`、`department`、`departmentName`、`worksite`、`worksiteName`、`store`、`storeName`、`limit int32`、`used int32`、`held int32`、`free int32`、`canExempt boolean`、`suggested string[]`、`supervisor`、`chooseSupervisor boolean`、`candidates string[]`、`organizationPath`、`managers EntryManagerOption[]` |
 | <a id="msg-entrymanageroption"></a>`EntryManagerOption` | `key`、`name`、`position`、`positionName` |
-| <a id="msg-entryscopeoption"></a>`EntryScopeOption` | `company`、`companyName`、`store`、`storeName` |
-| <a id="msg-entrypostpage"></a>`EntryPostPage` | `items EntryPostOption[]`、`total uint32`、`page uint32`、`pageSize uint32`、`groups EntryPayOption[]`、`scopes EntryScopeOption[]` |
+| <a id="msg-entryscopeoption"></a>`EntryScopeOption` | `company`、`companyName`、`store`、`storeName`、`editable string[]`（该门店可填写栏位） |
+| <a id="msg-entrypostpage"></a>`EntryPostPage` | `items EntryPostOption[]`、`total uint32`、`page uint32`、`pageSize uint32`、`groups EntryPayOption[]`、`scopes EntryScopeOption[]`、`editable string[]`（当前选店可填写栏位） |
 | <a id="msg-entrypostquery"></a>`EntryPostQuery` | `company`、`store`、`day`、`employment`、`page uint32`、`pageSize uint32`、`scopesOnly boolean` |
 | <a id="msg-entryproxyreason"></a>`EntryProxyReason` | `kind`、`detail` |
 | <a id="msg-entryproxysaverequest"></a>`EntryProxySaveRequest` | `target EntryVerifyTarget`、`requestId`、`submit boolean`、`updateMask string[]`、`values map<string>`、`checked map<string>`、`correctionReason` |
@@ -709,15 +719,20 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 | 消息 | 字段 |
 | --- | --- |
+| <a id="msg-fieldcompany"></a>`FieldCompany` | `companyKey`、`name`、`stores FieldStore[]` |
+| <a id="msg-fieldstore"></a>`FieldStore` | `orgId uint32`、`name` |
+| <a id="msg-fieldpermission"></a>`FieldPermission` | `duty`、`field`、`editable bool`、`reason`、`allowed string[]`（none、read、write 中保存校验允许的值） |
+| <a id="msg-stewardmember"></a>`StewardMember` | `memberId uint32`、`name`、`store` |
+| <a id="msg-stewardrecord"></a>`StewardRecord` | `companyKey`、`companyName`、`actorId uint32`、`actorName`、`changedAt`、`reason`、`added StewardMember[]`、`removed StewardMember[]` |
 | <a id="msg-fieldchange"></a>`FieldChange` | `scope FieldScope`、`data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`updateMask`、`proof`、`requestKey`、`reason` |
 | <a id="msg-fieldcolumn"></a>`FieldColumn` | `duty`、`cells map<string>` |
 | <a id="msg-fielddifference"></a>`FieldDifference` | `duty`、`field`、`before`、`after` |
 | <a id="msg-fieldhistorypage"></a>`FieldHistoryPage` | `items FieldRecord[]`、`total` |
 | <a id="msg-fieldhistoryquery"></a>`FieldHistoryQuery` | `scope FieldScope`、`duty`、`field`、`memberId uint32`、`before`、`after`、`reason`、`from`、`until`、`page uint32`、`pageSize uint32` |
 | <a id="msg-fieldnoticelist"></a>`FieldNoticeList` | `changedAt string[]` |
-| <a id="msg-fieldpreview"></a>`FieldPreview` | `data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`differences FieldDifference[]`、`affected uint32[]`、`unchanged uint32[]`、`inProgress uint32`、`blocked uint32`、`proof`、`commandId`、`mandatoryViolation boolean`、`eligible uint32` |
-| <a id="msg-fieldrecord"></a>`FieldRecord` | `commandId`、`changedAt`、`memberId uint32`、`reason`、`mode`、`differences FieldDifference[]`、`affected uint32[]`、`companyVersion`、`storeVersion` |
-| <a id="msg-fieldscope"></a>`FieldScope` | `companyKey`、`orgId uint32` |
+| <a id="msg-fieldpreview"></a>`FieldPreview` | `data FieldColumn[]`、`mode`、`companyVersion`、`storeVersion`、`differences FieldDifference[]`、`affected uint32[]`、`unchanged uint32[]`、`inProgress uint32`、`blocked uint32`、`proof`、`commandId`、`mandatoryViolation boolean`、`eligible uint32`、`permissions FieldPermission[]`、`companies FieldCompany[]` |
+| <a id="msg-fieldrecord"></a>`FieldRecord` | `commandId`、`changedAt`、`memberId uint32`、`reason`、`mode`、`differences FieldDifference[]`、`affected uint32[]`、`companyVersion`、`storeVersion`、`memberName` |
+| <a id="msg-fieldscope"></a>`FieldScope` | `companyKey`、`orgId uint32`、`catalogOnly bool` |
 | <a id="msg-fixedrule"></a>`FixedRule` | `id`、`business`、`objectId`、`from`、`until`、`nodes FlowTarget[]`、`revision int32`、`name` |
 | <a id="msg-flowtarget"></a>`FlowTarget` | `mode`、`personKey`、`roleId uint32` |
 
@@ -840,8 +855,9 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelexititem"></a>`PersonnelExitItem` | `kind`、`sourceItem`、`periodKey`、`owner`、`state`、`proof`、`receipt`、`instruction`、`priorInstruction` |
 | <a id="msg-personnelexitrequest"></a>`PersonnelExitRequest` | `objectId`、`sourceKey`、`sourceVersion`、`lastDay`、`requestId` |
 | <a id="msg-personnelexportdownloadrequest"></a>`PersonnelExportDownloadRequest` | `requestId`、`batchId`、`version`、`digest` |
-| <a id="msg-personnelexportquery"></a>`PersonnelExportQuery` | `requestId` |
-| <a id="msg-personnelexportreply"></a>`PersonnelExportReply` | `requestId`、`batchId`、`state`、`kind`、`version`、`digest`、`generatedAt`、`expiresAt`、`issue`、`rows uint32` |
+| <a id="msg-personnelexportquery"></a>`PersonnelExportQuery` | `requestId`、`history bool`（查本人最近 24 小时记录时传 true，省略 requestId） |
+| <a id="msg-personnelexportreply"></a>`PersonnelExportReply` | `items PersonnelExportRecord[]`、`timeZone`（账套时区）、`requestId`、`batchId`、`state`、`kind`、`version`、`digest`、`generatedAt`、`expiresAt`、`issue`、`rows uint32` |
+| <a id="msg-personnelexportrecord"></a>`PersonnelExportRecord` | `tab`（新受理的日名册页签，旧批为空）、`requestId`、`batchId`、`state`、`createdAt`、`generatedAt`、`expiresAt`（三项时间 UTC）、`rows uint32`、`version`、`digest`、`issue`。COMPLETED 带原批下载定位，下载重验权限 |
 | <a id="msg-personnelexportrequest"></a>`PersonnelExportRequest` | `requestId`、`kind`、`roster PersonnelRosterQuery`、`payroll PersonnelPayrollQuery`、`fields string[]` |
 | <a id="msg-personnelfollowupclose"></a>`PersonnelFollowupClose` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`proofRef`、`requestId` |
 | <a id="msg-personnelfollowupcorrect"></a>`PersonnelFollowupCorrect` | `caseId`、`followupId`、`expectedEdition`、`expectedVersion`、`correctionKey`、`proofRef`、`differenceRef`、`requestId` |
@@ -880,7 +896,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-personnelmovepayreply"></a>`PersonnelMovePayReply` | `before`、`after`、`unit`、`currency`、`payGroup`、`afterUnit`、`afterCurrency`、`afterPayGroup` |
 | <a id="msg-personnelmoverequest"></a>`PersonnelMoveRequest` | `requestId`、`objectId`、`employmentNo`、`expectedVersion`、`effectiveOn`、`kind`、`reason`、`amount`、`targetKey`、`targetVersion`、`payPolicyKey`、`target PersonnelMoveTarget` |
 | <a id="msg-personnelmovetarget"></a>`PersonnelMoveTarget` | `grade`、`company`、`objectId`、`departmentId`、`position`、`relation`、`payGroup`、`occupy boolean`、`exemptReason`、`transferType` |
-| <a id="msg-personnelnoterequest"></a>`PersonnelNoteRequest` | `target PersonnelRosterTarget`、`requestId`、`expectedVersion`、`updateMask`、`note`、`clear boolean`、`confirm boolean` |
+| <a id="msg-personnelnoterequest"></a>`PersonnelNoteRequest` | `target PersonnelRosterTarget`、`requestId`、`expectedVersion`、`updateMask`、`note`、`clear boolean`、`confirm boolean`、`daily DailyRosterRequest` |
 | <a id="msg-personnelpagequery"></a>`PersonnelPageQuery` | `tab`、`page int32`、`pageSize int32`、`snapshot`、`keyword`、`companyKey`、`storeId`、`waiting`、`moveType`、`from`、`to` |
 | <a id="msg-personnelpagereply"></a>`PersonnelPageReply` | `items PersonnelPageRow[]`、`total`、`counts map<string>`（页签中文名到十进制件数）、`snapshot`、`page int32`、`pageSize int32` |
 | <a id="msg-personnelpagerow"></a>`PersonnelPageRow` | `caseId`、`revisionNo`、`version`、`docketId`、`tab`、`progress`、`waiting`、`situation`、`effectiveOn`、`actions string[]`、`employeeName`、`staffNo`、`storeName`、`positionName`、`relationName`、`filledBy`、`owner`、`moveType`、`content`、`exitReason`、`handover`、`otherStoreName`、`otherPositionName`、`generation`、`executionVersion`、`docketVersion`、`revisionId`、`draftTarget PersonnelDraftRequest` |
@@ -940,8 +956,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | 消息 | 字段 |
 | --- | --- |
 | <a id="msg-stewardchange"></a>`StewardChange` | `companyKey`、`memberIds uint32[]`、`expectedVersion`、`reason`、`requestKey`、`updateMask` |
-| <a id="msg-stewardlist"></a>`StewardList` | `memberIds uint32[]`、`version`、`needsBackup boolean`、`commandId` |
-| <a id="msg-stewardquery"></a>`StewardQuery` | `companyKey` |
+| <a id="msg-stewardlist"></a>`StewardList` | `memberIds uint32[]`、`version`、`needsBackup boolean`、`commandId`、`current StewardMember[]`、`candidates StewardMember[]`、`history StewardRecord[]`、`companies FieldCompany[]` |
+| <a id="msg-stewardquery"></a>`StewardQuery` | `companyKey`、`catalogOnly bool` |
 
 ### T
 

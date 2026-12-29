@@ -6356,6 +6356,26 @@ components:
                     type: array
                     items:
                         type: string
+        DailyOptions:
+            type: object
+            properties:
+                options:
+                    type: object
+                    additionalProperties:
+                        type: string
+            description: 仅包含可选编号与对应中文名称。
+        DailyPhoto:
+            type: object
+            properties:
+                caseId:
+                    type: string
+                assetId:
+                    type: string
+                edition:
+                    type: string
+                category:
+                    type: string
+            description: 只给原单和件版，不含文件地址。
         DailyPost:
             type: object
             properties:
@@ -6436,6 +6456,24 @@ components:
                     type: array
                     items:
                         type: string
+                caseId:
+                    type: string
+                    description: 待入职的入职单号。
+                noteTarget:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 获准写备注才返回，可原样交给保存接口。
+                personId:
+                    type: string
+                    description: 获准办理资料业务的人员编号。
+                photoTargets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DailyPhoto'
+                    description: 已核用途的受控照片，按原日行和件版重验。
+                employmentNo:
+                    type: string
+                    description: 办理异动、离职所需的雇佣号。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -6462,6 +6500,23 @@ components:
                     type: boolean
                 fte:
                     type: string
+                day:
+                    type: string
+                    description: 实际查询日。
+                filters:
+                    type: object
+                    additionalProperties:
+                        $ref: '#/components/schemas/DailyOptions'
+                    description: 键与请求的 filters 相同。
+                exportFields:
+                    type: array
+                    items:
+                        type: string
+                    description: 所有命中行共同获准的导出列。
+                partialExportFields:
+                    type: array
+                    items:
+                        type: string
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object
@@ -6926,6 +6981,10 @@ components:
                     type: string
                 readKey:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 客户端确认已完整展示本次查阅，同一查阅键只回执一次。
         EntryMaterialViewRequest:
             type: object
@@ -6936,6 +6995,10 @@ components:
                     type: string
                 edition:
                     type: string
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 日名册原件查阅按原行及当前职责重新定位。
             description: 核验用原件查看只按当前原单和文件版本定位，核看人、步骤和用途由服务器补齐。
         EntryOriginalRef:
             type: object
@@ -7032,6 +7095,10 @@ components:
                     type: string
                 content:
                     $ref: '#/components/schemas/EntryPageContent'
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 返回的定位可直接用于正式发单或删除。
         EntryPageDraftRequest:
             type: object
@@ -7143,6 +7210,10 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/EntryScopeOption'
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 授权后分页。
         EntryPostQuery:
             type: object
@@ -7283,6 +7354,10 @@ components:
                     type: string
                 storeName:
                     type: string
+                editable:
+                    type: array
+                    items:
+                        type: string
             description: 同一获权门店和雇主组合。
         EntryVerificationView:
             type: object
@@ -7502,6 +7577,18 @@ components:
                     additionalProperties:
                         type: string
             description: 职责列的完整设置，单格 none、read、write。
+        FieldCompany:
+            type: object
+            properties:
+                companyKey:
+                    type: string
+                name:
+                    type: string
+                stores:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldStore'
+            description: 仅返回可操作范围，不提供企业组织树。
         FieldDifference:
             type: object
             properties:
@@ -7561,6 +7648,22 @@ components:
                     items:
                         type: string
             description: 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
+        FieldPermission:
+            type: object
+            properties:
+                duty:
+                    type: string
+                field:
+                    type: string
+                editable:
+                    type: boolean
+                reason:
+                    type: string
+                allowed:
+                    type: array
+                    items:
+                        type: string
+            description: 控件选项来自保存校验，不接受客户端作为授权凭据。
         FieldPreview:
             type: object
             properties:
@@ -7603,6 +7706,14 @@ components:
                 eligible:
                     type: integer
                     format: uint32
+                permissions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldPermission'
+                companies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldCompany'
             description: 最新权限、差异和在途影响。
         FieldRecord:
             type: object
@@ -7631,6 +7742,8 @@ components:
                     type: string
                 storeVersion:
                     type: string
+                memberName:
+                    type: string
             description: 记录只读，不提供修改和删除入口。
         FieldScope:
             type: object
@@ -7640,7 +7753,18 @@ components:
                 orgId:
                     type: integer
                     format: uint32
+                catalogOnly:
+                    type: boolean
             description: 缺门店号表示公司。
+        FieldStore:
+            type: object
+            properties:
+                orgId:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+            description: 门店或单独核算的总部。
         FixedRule:
             type: object
             properties:
@@ -9640,10 +9764,40 @@ components:
         PersonnelExportQuery:
             type: object
             properties:
+                history:
+                    type: boolean
+                    description: 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
                 requestId:
                     type: string
                     description: 创建导出时使用的受理幂等号。
             description: 按原受理幂等号回查导出批次。
+        PersonnelExportRecord:
+            type: object
+            properties:
+                requestId:
+                    type: string
+                batchId:
+                    type: string
+                state:
+                    type: string
+                createdAt:
+                    type: string
+                generatedAt:
+                    type: string
+                expiresAt:
+                    type: string
+                rows:
+                    type: integer
+                    format: uint32
+                version:
+                    type: string
+                digest:
+                    type: string
+                issue:
+                    type: string
+                tab:
+                    type: string
+            description: 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
         PersonnelExportReply:
             type: object
             properties:
@@ -9678,6 +9832,14 @@ components:
                     type: integer
                     description: 导出数据行数。
                     format: uint32
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonnelExportRecord'
+                    description: history 模式按受理时间倒序。
+                timeZone:
+                    type: string
+                    description: 账套时区，记录时间均为 UTC。
             description: 返回导出批次状态、签发版本及受控问题。
         PersonnelExportRequest:
             type: object
@@ -10332,6 +10494,10 @@ components:
                     type: boolean
                 confirm:
                     type: boolean
+                daily:
+                    allOf:
+                        - $ref: '#/components/schemas/DailyRosterRequest'
+                    description: 与旧 target 互斥。
             description: 明确字段掩码，清空可选备注必须单独确认。
         PersonnelPageQuery:
             type: object
@@ -11701,13 +11867,67 @@ components:
                     type: boolean
                 commandId:
                     type: string
+                current:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                history:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardRecord'
+                companies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldCompany'
             description: 实际有效的负责人，不提供员工资料。
+        StewardMember:
+            type: object
+            properties:
+                memberId:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+                store:
+                    type: string
+            description: 负责人展示信息不包含账号、自然人键和手机号。
         StewardQuery:
             type: object
             properties:
                 companyKey:
                     type: string
+                catalogOnly:
+                    type: boolean
             description: 只传公司稳定键，操作者及账套由服务端复核。
+        StewardRecord:
+            type: object
+            properties:
+                companyKey:
+                    type: string
+                companyName:
+                    type: string
+                actorId:
+                    type: integer
+                    format: uint32
+                actorName:
+                    type: string
+                changedAt:
+                    type: string
+                reason:
+                    type: string
+                added:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                removed:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+            description: 只读整组变更，列出本次实际增撤。
         TemplateCatalog:
             type: object
             properties:

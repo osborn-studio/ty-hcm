@@ -130,7 +130,7 @@ func (x *rosterSession) persistDaily(q DailyOrder, a *exportAcceptance, f *Froze
 	}
 	b, e := x.saveExportBatch(a, cmd)
 	if e == nil {
-		e = x.recordDaily(a, cmd, b)
+		e = x.recordDaily(a, cmd, b, q.Export.Query.Tab)
 	}
 	if e != nil {
 		a.discard()
@@ -140,10 +140,13 @@ func (x *rosterSession) persistDaily(q DailyOrder, a *exportAcceptance, f *Froze
 }
 
 // recordDaily 额度取受理提交的原批，签发阶段不能再次扣减。
-func (x *rosterSession) recordDaily(a *exportAcceptance, cmd *ent.HcmCommand, b *ent.HcmPerBatch) error {
+func (x *rosterSession) recordDaily(a *exportAcceptance, cmd *ent.HcmCommand, b *ent.HcmPerBatch, tab string) error {
 	if e := x.linkAcceptanceManifest(a, cmd, b); e != nil {
 		return e
 	}
-	_, e := x.log(cmd, fmt.Sprint(b.ID), workLog{After: b.Version, Receipt: b.Digest})
+	if tab == "" {
+		tab = "ACTIVE"
+	}
+	_, e := x.log(cmd, fmt.Sprint(b.ID), workLog{After: b.Version, Receipt: b.Digest, Tab: tab})
 	return e
 }

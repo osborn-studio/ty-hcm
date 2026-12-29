@@ -75,6 +75,7 @@ message EntryScopeOption {
   string company_name = 2; // 公司名
   string store = 3; // 门店号
   string store_name = 4; // 门店名
+  repeated string editable = 5; // 该归属的可写栏位
 }
 
 // 只含可选工资组合，不含金额。
@@ -94,6 +95,7 @@ message EntryPostPage {
   uint32 page_size = 4; // 页长
   repeated EntryPayOption groups = 5; // 门店工资组
   repeated EntryScopeOption scopes = 6; // 仅 scopesOnly 返回
+  repeated string editable = 7; // 当前选店可写栏位
 }
 
 // 用工安排整体调整，旧页必须先重新核对。

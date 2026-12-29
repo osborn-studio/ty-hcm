@@ -135,6 +135,7 @@ func (v *View) gaps(nodes []orgperiod.Node, zone string, at time.Time) error {
 		n := nodes[i]
 		following := next[n.ID]
 		next[n.ID] = n.From
+		// 前后两版首尾相接时无需提前收回授权。
 		if n.Until == following {
 			continue
 		}

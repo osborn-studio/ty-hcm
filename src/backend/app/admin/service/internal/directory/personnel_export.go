@@ -30,7 +30,10 @@ func (s SelfAccess) ExportCreate(ctx context.Context, q *api.PersonnelExportRequ
 
 // ExportProgress 仅允许原人按原请求号读取持久进度并唤起未结任务。
 func (s SelfAccess) ExportProgress(ctx context.Context, q *api.PersonnelExportQuery) (*api.PersonnelExportReply, error) {
-	if q == nil || !validKey(q.RequestId) {
+	if q.GetHistory() && q.RequestId == "" {
+		return rosterWork(ctx, s, false, func(x *rosterSession) (*api.PersonnelExportReply, error) { return x.exportHistory(s) })
+	}
+	if q == nil || q.History || !validKey(q.RequestId) {
 		return nil, roles.ErrInvalid
 	}
 	out, err := rosterWork(ctx, s, false, func(x *rosterSession) (*api.PersonnelExportReply, error) {

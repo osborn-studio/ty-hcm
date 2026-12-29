@@ -1,0 +1,143 @@
+// 挂载真实详情抽屉，验证无权标题移除及办理参数。
+import { createApp } from 'vue';
+
+import { expect, it, vi } from 'vitest';
+
+import DetailDrawer from '../../detail-drawer.vue';
+
+// 只替换外围路由、网络和窗口。
+const view = vi.hoisted(() => vi.fn()); // 原件读取
+const ack = vi.hoisted(() => vi.fn()); // 展示确认
+const lookup = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('@vben/common-ui', () => ({
+  useVbenDrawer: () => [
+    { template: '<div><slot name="extra"/><slot/><slot name="footer"/></div>' },
+    { open: vi.fn(), close: vi.fn() },
+  ],
+}));
+vi.mock('#/api', () => ({
+  usePersonnel: () => ({
+    roster: { DetailDaily: lookup },
+    verify: { ViewEntryMaterial: view, AckEntryMaterialView: ack },
+  }),
+  personnelFailure: (e: { code: number }) => e.code,
+}));
+vi.mock('ant-design-vue', () => ({ notification: { error: vi.fn() } }));
+vi.mock('../../shared', () => ({
+  PersonnelPhoto: {
+    props: ['label', 'read', 'shown'],
+    template:
+      '<button class="photo" @click="read().then(reply=>shown(reply.readKey))">{{label}}</button>',
+  },
+  PersonnelTag: { template: '<span/>' },
+  PersonnelHistory: { template: '<div/>' },
+  PersonnelState: {
+    props: ['state', 'message'],
+    template:
+      '<section><slot v-if="state===\'ready\'"/>{{ message }}</section>',
+  },
+}));
+
+// 所有敏感资料均省略，服务端只允许本公司办理离职。
+function mount() {
+  const query = { key: 'selected', snapshot: 's', day: '2026-12-28' };
+  const app = createApp(DetailDrawer, { query, today: query.day });
+  const controls =
+    'a-button a-space a-tag a-dropdown a-menu a-menu-item a-tabs a-tab-pane';
+  for (const name of controls.split(' ')) {
+    app.component(name, {
+      template:
+        name === 'a-button' ? '<button><slot/></button>' : '<div><slot/></div>',
+    });
+  }
+  const host = document.createElement('div');
+  app.mount(host);
+  return { app, host, query };
+}
+
+// 断言最终渲染结果，不能依靠样式遮挡无权区域。
+it('无权卡证工资和备注连标题都没有，办理只传名册定位', async () => {
+  const item = {
+    key: 'selected',
+    fields: { name: '示例甲', staffNo: '0007' },
+    actions: ['exit'],
+  };
+  lookup.mockResolvedValueOnce({ snapshot: 's', items: [item] });
+  const { host, app, query } = mount();
+  await vi.waitFor(() => expect(host.textContent).toContain('示例甲'));
+  expect(lookup).toHaveBeenCalledWith(query);
+  expect(host.textContent).not.toContain('personnelDetail.pay');
+  expect(host.textContent).not.toContain('personnelDetail.note');
+  expect(host.textContent).not.toContain('personnelDetail.move');
+  host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+  expect(push).toHaveBeenCalledWith({
+    name: 'PersonnelExit',
+    query: { kind: 'exit', key: 'selected' },
+  });
+  app.unmount();
+});
+
+// 卡证只有提示时仍显示在对应资料区，缺失和已清除分开提醒。
+it('仅显示获权的证件待补、工资卡已清除和资料修改入口', async () => {
+  const fields = { 'identity.missing': 'true', 'bank.clearedOn': '2026-10-01' };
+  const item = {
+    key: 'selected',
+    fields,
+    actions: ['requestCard', 'requestIdentity'],
+  };
+  lookup.mockResolvedValueOnce({ snapshot: 's', items: [item] });
+  const { host, app } = mount();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelDetail.missingId'),
+  );
+  expect(host.textContent).toContain('personnelDetail.cleared');
+  expect(host.textContent).toContain('2026-10-01');
+  expect(host.textContent).toContain('personnelDetail.changeCard');
+  expect(host.textContent).toContain('personnelDetail.changeIdentity');
+  expect(host.textContent).not.toContain('personnelDetail.changePhone');
+  app.unmount();
+});
+
+// 当前受控原件的定位。
+const target = { caseId: '0001', assetId: '0002', edition: '3' };
+
+// 照片按需读取，授权和展示回执均带原始查询条件。
+it('点击照片后才读取，已显示时回传本次查阅凭据', async () => {
+  const photoTargets = [{ ...target, category: 'ID_FRONT' }];
+  lookup.mockResolvedValueOnce({
+    snapshot: 's',
+    items: [{ key: 'selected', photoTargets }],
+  });
+  view.mockResolvedValueOnce({ readKey: 'read' });
+  const { host, app, query } = mount();
+  await vi.waitFor(() => expect(host.querySelector('.photo')).toBeTruthy());
+  expect(view).not.toHaveBeenCalled();
+  expect(ack).not.toHaveBeenCalled();
+  host.querySelector<HTMLButtonElement>('.photo')?.click();
+  const shown = { ...target, daily: query, readKey: 'read' };
+  await vi.waitFor(() => expect(ack).toHaveBeenCalledWith(shown));
+  expect(view).toHaveBeenCalledWith({ ...target, daily: query });
+  app.unmount();
+});
+
+// 缺资料时只有获准申请对应事项才提供补齐入口。
+it('待补入口只传名册键与资料类型', async () => {
+  const fields = { 'bank.missing': 'true', 'identity.missing': 'true' };
+  const item = { key: 'selected', fields, actions: ['requestCard'] };
+  lookup.mockResolvedValueOnce({ snapshot: 's', items: [item] });
+  const { host, app } = mount();
+  const buttons = () =>
+    [...host.querySelectorAll('button')].filter(
+      (el) => el.textContent === 'personnelDetail.complete',
+    );
+  await vi.waitFor(() => expect(buttons()).toHaveLength(1));
+  buttons()[0]?.click();
+  expect(push).toHaveBeenCalledWith({
+    name: 'PersonnelRoster',
+    query: { key: 'selected', kind: 'card' },
+  });
+  app.unmount();
+});

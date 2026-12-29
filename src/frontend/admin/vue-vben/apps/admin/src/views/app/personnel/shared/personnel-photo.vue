@@ -30,7 +30,11 @@ const [Modal, modal] = useVbenModal({
   fullscreenButton: false,
   onOpened: load,
   onOpenChange(open) {
-    if (!open) viewer.clear();
+    // 弹层自行关闭时也同步恢复原比例，杜绝快速重开继承缩放。
+    if (!open) {
+      expanded.value = false;
+      viewer.clear();
+    }
   },
 });
 
@@ -125,12 +129,26 @@ defineExpose({ close });
         @load="loaded"
         @error="failed"
       ></object>
-      <canvas
-        v-show="!pdf"
-        ref="preview"
-        :aria-label="label"
-        class="max-h-[75vh] w-full object-contain"
-      ></canvas>
+      <!-- 放大只改变显示宽度，沿用本次回执绑定的画布。 -->
+      <div v-show="!pdf" class="max-h-[75vh] overflow-auto">
+        <canvas
+          ref="preview"
+          :aria-label="label"
+          :class="
+            expanded
+              ? 'w-[200%] max-w-none'
+              : 'max-h-[75vh] w-full object-contain'
+          "
+        ></canvas>
+      </div>
+      <a-button
+        v-if="visible && !pdf"
+        type="link"
+        :aria-pressed="expanded"
+        @click="expanded = !expanded"
+      >
+        {{ $t(expanded ? 'personnel.reduce' : 'personnel.enlarge') }}
+      </a-button>
       <a-button v-if="!visible" type="link" @click="load">
         {{ $t('personnel.view') }}
       </a-button>

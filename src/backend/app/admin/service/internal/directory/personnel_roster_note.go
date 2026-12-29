@@ -14,9 +14,17 @@ import (
 
 // RosterNote 选择、写权限和查询依赖都在排他锁中重验。
 func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest) (*api.PersonnelRosterItem, error) {
+	if in.GetDaily() != nil {
+		return s.saveDailyNote(ctx, in)
+	}
 	if in.GetTarget() == nil || !validKey(in.RequestId) {
 		return nil, roles.ErrInvalid
 	}
+	return s.saveRosterNote(ctx, in)
+}
+
+// saveRosterNote 旧名册仍按原查询、行键及版本重验。
+func (s SelfAccess) saveRosterNote(ctx context.Context, in *api.PersonnelNoteRequest) (*api.PersonnelRosterItem, error) {
 	return rosterTransaction(ctx, s, personnelCommand, func(x *rosterSession) (*api.PersonnelRosterItem, error) {
 		if err := x.load(s, in.Target.Query); err != nil {
 			return nil, err

@@ -354,6 +354,7 @@ type EntryPageDraftReply struct {
 	Target        *PersonnelDraftRequest `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`               // 本版定位
 	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`             // 版本冲突时提示核对最新内容
 	Content       *EntryPageContent      `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`             // 授权范围内的正文
+	Editable      []string               `protobuf:"bytes,6,rep,name=editable,proto3" json:"editable,omitempty"`           // 当前草稿可写栏位
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -423,6 +424,13 @@ func (x *EntryPageDraftReply) GetContent() *EntryPageContent {
 	return nil
 }
 
+func (x *EntryPageDraftReply) GetEditable() []string {
+	if x != nil {
+		return x.Editable
+	}
+	return nil
+}
+
 var File_hcm_service_v1_personnel_page_draft_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
@@ -459,13 +467,14 @@ const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12=\n" +
 	"\x06target\x18\x02 \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\x06target\x12:\n" +
-	"\acontent\x18\x03 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent\"\xe7\x01\n" +
+	"\acontent\x18\x03 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent\"\x83\x02\n" +
 	"\x13EntryPageDraftReply\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\"\n" +
 	"\fregistration\x18\x02 \x01(\tR\fregistration\x12=\n" +
 	"\x06target\x18\x03 \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\x06target\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12:\n" +
-	"\acontent\x18\x04 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent2\x94\x04\n" +
+	"\acontent\x18\x04 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent\x12\x1a\n" +
+	"\beditable\x18\x06 \x03(\tR\beditable2\x94\x04\n" +
 	"\x12PersonnelPageDraft\x12j\n" +
 	"\x19SavePersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12j\n" +
 	"\x19VoidPersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12b\n" +

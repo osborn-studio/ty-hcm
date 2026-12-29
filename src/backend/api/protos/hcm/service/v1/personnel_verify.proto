@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_daily_query.proto";
 import "hcm/service/v1/personnel_page.proto";
 
 import "hcm/service/v1/platform.proto";
@@ -70,6 +71,8 @@ message EntryMaterialViewRequest {
   string case_id = 1;
   string asset_id = 2;
   string edition = 3;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  DailyRosterRequest daily = 4;
 }
 
 // 完整返回的字节和本次查阅键。查阅键只在服务器记录完整传送后才可用于回执。
@@ -86,6 +89,8 @@ message EntryMaterialViewAck {
   string asset_id = 2;
   string edition = 3;
   string read_key = 4;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  DailyRosterRequest daily = 5;
 }
 
 // 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。

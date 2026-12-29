@@ -70,7 +70,7 @@ func (r personnelRead) storePairs(ctx context.Context, l perstore.Lookup, stores
 	if err != nil {
 		return nil, err
 	}
-	return r.scopeNames(ctx, l, scopeKeys(rows, fields))
+	return r.scopeNames(ctx, l, scopeKeys(rows, fields), fields)
 }
 
 // scopeKeys 同店多个岗位仅保留一条归属。
@@ -90,14 +90,16 @@ func scopeKeys(rows []*ent.HcmPerPostVersion, f perstore.FieldVersions) []data.N
 }
 
 // scopeNames 仅给已获权归属补名称。
-func (r personnelRead) scopeNames(ctx context.Context, l perstore.Lookup, keys []data.NameKeys) (*api.EntryPostPage, error) {
+func (r personnelRead) scopeNames(ctx context.Context, l perstore.Lookup, keys []data.NameKeys, fields perstore.FieldVersions) (*api.EntryPostPage, error) {
 	names, err := data.LoadPersonnelNames(ctx, r.db, data.NameBatch{Tenant: uint32(l.Tenant), Book: l.Book, Day: l.Day, Rows: keys})
 	if err != nil {
 		return nil, err
 	}
 	out := &api.EntryPostPage{}
 	for i, k := range keys {
-		out.Scopes = append(out.Scopes, &api.EntryScopeOption{Company: k.Company, CompanyName: names[i].Company, Store: k.Store, StoreName: names[i].Store})
+		orgID, _ := parseStore(k.Store)
+		v, _ := fields.Resolve(k.Company, int64(orgID))
+		out.Scopes = append(out.Scopes, &api.EntryScopeOption{Company: k.Company, CompanyName: names[i].Company, Store: k.Store, StoreName: names[i].Store, Editable: pageEditable(v.Matrix)})
 	}
 	return out, nil
 }

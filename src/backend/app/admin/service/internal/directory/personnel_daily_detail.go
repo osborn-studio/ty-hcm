@@ -27,6 +27,10 @@ func (r *dailyRead) detailFields(item *api.DailyRosterLine, w per.DailyWork) err
 			return err
 		}
 	}
+	// 已离职或历史查询不能回退到现用卡。
+	if a.Request.State != "ACTIVE" || r.span.From != r.basis.Today {
+		return nil
+	}
 	return r.detailBank(item, j, a.bankFields(w.Root, v.Matrix))
 }
 
@@ -54,6 +58,12 @@ func showDailyCard(item *api.DailyRosterLine, keys []string, raw []byte) error {
 		return roles.ErrConflict
 	}
 	values := map[string]string{"bank.name": card.Name, "bank.number": card.Number}
+	// 已核工资卡持卡人为员工本人。
+	if len(raw) > 0 {
+		values["bank.holder"] = item.Fields["name"]
+	} else {
+		item.Fields["bank.missing"] = "true"
+	}
 	for _, k := range keys {
 		item.Fields[k] = values[k]
 	}
@@ -63,7 +73,7 @@ func showDailyCard(item *api.DailyRosterLine, keys []string, raw []byte) error {
 // bankFields 每一列均须由本工作同一份完整授权放行。
 func (a DailyAssignment) bankFields(root string, m per.FieldMatrix) []string {
 	var keys []string
-	for _, key := range []string{"bank.name", "bank.number"} {
+	for _, key := range []string{"bank.name", "bank.number", "bank.holder"} {
 		if a.detailReadable(root, m, key) {
 			keys = append(keys, key)
 		}
@@ -74,7 +84,11 @@ func (a DailyAssignment) bankFields(root string, m per.FieldMatrix) []string {
 // detailReadable 按选中工作和字段逐项核对目录授权与资料矩阵。
 func (a DailyAssignment) detailReadable(root string, m per.FieldMatrix, key string) bool {
 	q := a.Request
-	q.Fields = map[string]string{key: "read"}
+	use := "read"
+	if key == "identity.photo" || key == "bank.photo" {
+		use = "original"
+	}
+	q.Fields = map[string]string{key: use}
 	return (per.FieldAccess{Subject: root}).AllowsVersion(q, a.Grants, m)
 }
 
@@ -88,6 +102,8 @@ func (r *dailyRead) detailNumber(item *api.DailyRosterLine, j *ent.HcmPerEmploym
 	}
 	if len(raw) > 0 {
 		item.Fields["identity.number"] = string(raw)
+	} else {
+		item.Fields["identity.missing"] = "true"
 	}
 	return nil
 }
