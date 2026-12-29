@@ -5268,6 +5268,12 @@ export type hcmservicev1_OpeningReply = {
 
 // 人事页面的待发起和待提交修订。
 export interface PersonnelPageDraft {
+  SavePersonnelPageRevision(
+    request: hcmservicev1_PageRevisionRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
+  VoidPersonnelPageRevision(
+    request: hcmservicev1_PageRevisionRequest,
+  ): Promise<hcmservicev1_PersonnelApprovalReceipt>;
   CreateEntryPageDraft(
     request: hcmservicev1_EntryPageDraftRequest,
   ): Promise<hcmservicev1_EntryPageDraftReply>;
@@ -5283,6 +5289,22 @@ export function createPersonnelPageDraftClient(
   transport: ClientTransport,
 ): PersonnelPageDraft {
   return {
+    SavePersonnelPageRevision(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/revision/save`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'SavePersonnelPageRevision',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
+    VoidPersonnelPageRevision(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/revision/void`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPageDraft',
+        method: 'VoidPersonnelPageRevision',
+      }) as Promise<hcmservicev1_PersonnelApprovalReceipt>;
+    },
     CreateEntryPageDraft(request) {
       const path = `/admin/v1/enterprise-personnel/drafts/entry/create`;
       const body = JSON.stringify(request);
@@ -5309,6 +5331,35 @@ export function createPersonnelPageDraftClient(
     },
   };
 }
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type hcmservicev1_PageRevisionRequest = {
+  assignment?: hcmservicev1_PersonnelAssignmentRequest;
+  assignmentEnd?: hcmservicev1_PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: hcmservicev1_PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: hcmservicev1_PersonnelMoveRequest;
+  relation?: hcmservicev1_PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type hcmservicev1_PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
 // 保存为整稿替换，读取只需定位。
 export type hcmservicev1_EntryPageDraftRequest = {
   content: hcmservicev1_EntryPageContent | undefined;
@@ -5977,20 +6028,6 @@ export function createPersonnelRelationClient(
     },
   };
 }
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type hcmservicev1_PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
 // 已选账的本店人事经办按原单已批修订预览、提交和回读入职改期。
 // 审批、退回和撤回仍走现有审批入口，本服务不另造审批。
 export interface PersonnelReschedule {

@@ -5,8 +5,32 @@ option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 import "hcm/service/v1/personnel.proto";
 import "hcm/service/v1/personnel_issue.proto";
 
+import "hcm/service/v1/personnel_assignment.proto";
+import "hcm/service/v1/personnel_relation.proto";
+import "hcm/service/v1/personnel_move.proto";
+import "hcm/service/v1/personnel_exit.proto";
+
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+message PageRevisionRequest {
+  string case_id = 1; // 原单号
+  string revision_id = 2; // 修订号
+  string revision_no = 3; // 修订代次
+  string expected_version = 4; // 当前修订版本
+  string request_id = 5; // 仅用于删除
+  bool confirm = 6; // 删除确认
+  oneof content {
+    PersonnelMoveRequest move = 7; // 转正、调薪、晋升或调动
+    PersonnelExitIssue exit = 8; // 离职及交接
+    PersonnelAssignmentRequest assignment = 9; // 兼岗或支援
+    PersonnelAssignmentEndRequest assignment_end = 10; // 提前结束
+    PersonnelRelationRequest relation = 11; // 用工类型
+  }
+}
+
 // 人事页面的待发起和待提交修订。
 service PersonnelPageDraft {
+  rpc SavePersonnelPageRevision(PageRevisionRequest) returns (PersonnelApprovalReceipt);
+  rpc VoidPersonnelPageRevision(PageRevisionRequest) returns (PersonnelApprovalReceipt);
   rpc CreateEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);
   rpc SaveEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);
   rpc ReadEntryPageDraft(EntryPageDraftRequest) returns (EntryPageDraftReply);

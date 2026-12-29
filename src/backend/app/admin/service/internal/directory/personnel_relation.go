@@ -45,8 +45,7 @@ func (w Workflow) CreateRelation(ctx context.Context, in *api.PersonnelRelationR
 	}
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERScope(ctx, data.MoveScope(in.EmploymentNo), true, func(x *workSession) error {
-		p := &perstore.TermProof{Axis: "RELATION", Day: in.EffectiveOn, Job: in.EmploymentNo, Service: "PER_MOVE", Value: in.Relation}
-		t, err := x.localTicket(in.ObjectId, in.ExpectedVersion, p)
+		t, err := x.pageRelation(in)
 		if err != nil {
 			return err
 		}

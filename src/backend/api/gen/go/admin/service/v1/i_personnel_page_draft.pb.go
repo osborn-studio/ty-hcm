@@ -26,25 +26,33 @@ var File_admin_service_v1_i_personnel_page_draft_proto protoreflect.FileDescript
 
 const file_admin_service_v1_i_personnel_page_draft_proto_rawDesc = "" +
 	"\n" +
-	"-admin/service/v1/i_personnel_page_draft.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a)hcm/service/v1/personnel_page_draft.proto2\xf8\x03\n" +
-	"\x12PersonnelPageDraft\x12\xa1\x01\n" +
+	"-admin/service/v1/i_personnel_page_draft.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a)hcm/service/v1/personnel_page_draft.proto\x1a\x1ehcm/service/v1/personnel.proto2\xd2\x06\n" +
+	"\x12PersonnelPageDraft\x12\xaa\x01\n" +
+	"\x19SavePersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel/drafts/revision/save\x12\xaa\x01\n" +
+	"\x19VoidPersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\">\x82\xd3\xe4\x93\x028:\x01*\"3/admin/v1/enterprise-personnel/drafts/revision/void\x12\xa1\x01\n" +
 	"\x14CreateEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReply\"=\x82\xd3\xe4\x93\x027:\x01*\"2/admin/v1/enterprise-personnel/drafts/entry/create\x12\x9d\x01\n" +
 	"\x12SaveEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReply\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel/drafts/entry/save\x12\x9d\x01\n" +
 	"\x12ReadEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReply\";\x82\xd3\xe4\x93\x025:\x01*\"0/admin/v1/enterprise-personnel/drafts/entry/readB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_page_draft_proto_goTypes = []any{
-	(*v1.EntryPageDraftRequest)(nil), // 0: hcm.service.v1.EntryPageDraftRequest
-	(*v1.EntryPageDraftReply)(nil),   // 1: hcm.service.v1.EntryPageDraftReply
+	(*v1.PageRevisionRequest)(nil),      // 0: hcm.service.v1.PageRevisionRequest
+	(*v1.EntryPageDraftRequest)(nil),    // 1: hcm.service.v1.EntryPageDraftRequest
+	(*v1.PersonnelApprovalReceipt)(nil), // 2: hcm.service.v1.PersonnelApprovalReceipt
+	(*v1.EntryPageDraftReply)(nil),      // 3: hcm.service.v1.EntryPageDraftReply
 }
 var file_admin_service_v1_i_personnel_page_draft_proto_depIdxs = []int32{
-	0, // 0: admin.service.v1.PersonnelPageDraft.CreateEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	0, // 1: admin.service.v1.PersonnelPageDraft.SaveEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	0, // 2: admin.service.v1.PersonnelPageDraft.ReadEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	1, // 3: admin.service.v1.PersonnelPageDraft.CreateEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	1, // 4: admin.service.v1.PersonnelPageDraft.SaveEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	1, // 5: admin.service.v1.PersonnelPageDraft.ReadEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	0, // 0: admin.service.v1.PersonnelPageDraft.SavePersonnelPageRevision:input_type -> hcm.service.v1.PageRevisionRequest
+	0, // 1: admin.service.v1.PersonnelPageDraft.VoidPersonnelPageRevision:input_type -> hcm.service.v1.PageRevisionRequest
+	1, // 2: admin.service.v1.PersonnelPageDraft.CreateEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	1, // 3: admin.service.v1.PersonnelPageDraft.SaveEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	1, // 4: admin.service.v1.PersonnelPageDraft.ReadEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	2, // 5: admin.service.v1.PersonnelPageDraft.SavePersonnelPageRevision:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	2, // 6: admin.service.v1.PersonnelPageDraft.VoidPersonnelPageRevision:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	3, // 7: admin.service.v1.PersonnelPageDraft.CreateEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	3, // 8: admin.service.v1.PersonnelPageDraft.SaveEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	3, // 9: admin.service.v1.PersonnelPageDraft.ReadEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	5, // [5:10] is the sub-list for method output_type
+	0, // [0:5] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

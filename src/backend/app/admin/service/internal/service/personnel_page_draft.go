@@ -8,6 +8,20 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 )
 
+// SavePersonnelPageRevision 保存当前异动或离职修订，送审仍走审批预览和确认。
+func (s *Platform) SavePersonnelPageRevision(ctx context.Context, q *api.PageRevisionRequest) (*api.PersonnelApprovalReceipt, error) {
+	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.PersonnelApprovalReceipt, error) {
+		return w.PageRevision(ctx, q, "SAVE")
+	})
+}
+
+// VoidPersonnelPageRevision 只作废尚未送审的当前修订。
+func (s *Platform) VoidPersonnelPageRevision(ctx context.Context, q *api.PageRevisionRequest) (*api.PersonnelApprovalReceipt, error) {
+	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.PersonnelApprovalReceipt, error) {
+		return w.PageRevision(ctx, q, "VOID")
+	})
+}
+
 // CreateEntryPageDraft 新建待发起原单。
 func (s *Platform) CreateEntryPageDraft(ctx context.Context, q *api.EntryPageDraftRequest) (*api.EntryPageDraftReply, error) {
 	return s.pageDraft(ctx, q, "CREATE")

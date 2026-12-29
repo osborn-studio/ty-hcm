@@ -20,9 +20,11 @@ func actions66() map[string]map[string]string {
 	out := baseActions66()
 	// 选账后的人事准备操作。
 	out["PersonnelPageDraft"] = map[string]string{
-		"drafts/entry/create": "CreateEntryPageDraft",
-		"drafts/entry/save":   "SaveEntryPageDraft",
-		"drafts/entry/read":   "ReadEntryPageDraft",
+		"drafts/revision/save": "SavePersonnelPageRevision",
+		"drafts/revision/void": "VoidPersonnelPageRevision",
+		"drafts/entry/create":  "CreateEntryPageDraft",
+		"drafts/entry/save":    "SaveEntryPageDraft",
+		"drafts/entry/read":    "ReadEntryPageDraft",
 	}
 	out["PersonnelPreparation"] = map[string]string{
 		"drafts/login": "CheckEntryLogin",

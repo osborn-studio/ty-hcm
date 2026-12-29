@@ -21,6 +21,185 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+type PageRevisionRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CaseId          string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                            // 原单号
+	RevisionId      string                 `protobuf:"bytes,2,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                // 修订号
+	RevisionNo      string                 `protobuf:"bytes,3,opt,name=revision_no,json=revisionNo,proto3" json:"revision_no,omitempty"`                // 修订代次
+	ExpectedVersion string                 `protobuf:"bytes,4,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 当前修订版本
+	RequestId       string                 `protobuf:"bytes,5,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`                   // 仅用于删除
+	Confirm         bool                   `protobuf:"varint,6,opt,name=confirm,proto3" json:"confirm,omitempty"`                                       // 删除确认
+	// Types that are valid to be assigned to Content:
+	//
+	//	*PageRevisionRequest_Move
+	//	*PageRevisionRequest_Exit
+	//	*PageRevisionRequest_Assignment
+	//	*PageRevisionRequest_AssignmentEnd
+	//	*PageRevisionRequest_Relation
+	Content       isPageRevisionRequest_Content `protobuf_oneof:"content"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PageRevisionRequest) Reset() {
+	*x = PageRevisionRequest{}
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PageRevisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PageRevisionRequest) ProtoMessage() {}
+
+func (x *PageRevisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PageRevisionRequest.ProtoReflect.Descriptor instead.
+func (*PageRevisionRequest) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *PageRevisionRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *PageRevisionRequest) GetRevisionId() string {
+	if x != nil {
+		return x.RevisionId
+	}
+	return ""
+}
+
+func (x *PageRevisionRequest) GetRevisionNo() string {
+	if x != nil {
+		return x.RevisionNo
+	}
+	return ""
+}
+
+func (x *PageRevisionRequest) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+func (x *PageRevisionRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *PageRevisionRequest) GetConfirm() bool {
+	if x != nil {
+		return x.Confirm
+	}
+	return false
+}
+
+func (x *PageRevisionRequest) GetContent() isPageRevisionRequest_Content {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *PageRevisionRequest) GetMove() *PersonnelMoveRequest {
+	if x != nil {
+		if x, ok := x.Content.(*PageRevisionRequest_Move); ok {
+			return x.Move
+		}
+	}
+	return nil
+}
+
+func (x *PageRevisionRequest) GetExit() *PersonnelExitIssue {
+	if x != nil {
+		if x, ok := x.Content.(*PageRevisionRequest_Exit); ok {
+			return x.Exit
+		}
+	}
+	return nil
+}
+
+func (x *PageRevisionRequest) GetAssignment() *PersonnelAssignmentRequest {
+	if x != nil {
+		if x, ok := x.Content.(*PageRevisionRequest_Assignment); ok {
+			return x.Assignment
+		}
+	}
+	return nil
+}
+
+func (x *PageRevisionRequest) GetAssignmentEnd() *PersonnelAssignmentEndRequest {
+	if x != nil {
+		if x, ok := x.Content.(*PageRevisionRequest_AssignmentEnd); ok {
+			return x.AssignmentEnd
+		}
+	}
+	return nil
+}
+
+func (x *PageRevisionRequest) GetRelation() *PersonnelRelationRequest {
+	if x != nil {
+		if x, ok := x.Content.(*PageRevisionRequest_Relation); ok {
+			return x.Relation
+		}
+	}
+	return nil
+}
+
+type isPageRevisionRequest_Content interface {
+	isPageRevisionRequest_Content()
+}
+
+type PageRevisionRequest_Move struct {
+	Move *PersonnelMoveRequest `protobuf:"bytes,7,opt,name=move,proto3,oneof"` // 转正、调薪、晋升或调动
+}
+
+type PageRevisionRequest_Exit struct {
+	Exit *PersonnelExitIssue `protobuf:"bytes,8,opt,name=exit,proto3,oneof"` // 离职及交接
+}
+
+type PageRevisionRequest_Assignment struct {
+	Assignment *PersonnelAssignmentRequest `protobuf:"bytes,9,opt,name=assignment,proto3,oneof"` // 兼岗或支援
+}
+
+type PageRevisionRequest_AssignmentEnd struct {
+	AssignmentEnd *PersonnelAssignmentEndRequest `protobuf:"bytes,10,opt,name=assignment_end,json=assignmentEnd,proto3,oneof"` // 提前结束
+}
+
+type PageRevisionRequest_Relation struct {
+	Relation *PersonnelRelationRequest `protobuf:"bytes,11,opt,name=relation,proto3,oneof"` // 用工类型
+}
+
+func (*PageRevisionRequest_Move) isPageRevisionRequest_Content() {}
+
+func (*PageRevisionRequest_Exit) isPageRevisionRequest_Content() {}
+
+func (*PageRevisionRequest_Assignment) isPageRevisionRequest_Content() {}
+
+func (*PageRevisionRequest_AssignmentEnd) isPageRevisionRequest_Content() {}
+
+func (*PageRevisionRequest_Relation) isPageRevisionRequest_Content() {}
+
 // 暂存只收页面可填写的字段，允许只指定公司和门店。
 type EntryPageContent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -36,7 +215,7 @@ type EntryPageContent struct {
 
 func (x *EntryPageContent) Reset() {
 	*x = EntryPageContent{}
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[0]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48,7 +227,7 @@ func (x *EntryPageContent) String() string {
 func (*EntryPageContent) ProtoMessage() {}
 
 func (x *EntryPageContent) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[0]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -61,7 +240,7 @@ func (x *EntryPageContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryPageContent.ProtoReflect.Descriptor instead.
 func (*EntryPageContent) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{0}
+	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *EntryPageContent) GetTerms() *PersonnelIssueTerms {
@@ -118,7 +297,7 @@ type EntryPageDraftRequest struct {
 
 func (x *EntryPageDraftRequest) Reset() {
 	*x = EntryPageDraftRequest{}
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[1]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -130,7 +309,7 @@ func (x *EntryPageDraftRequest) String() string {
 func (*EntryPageDraftRequest) ProtoMessage() {}
 
 func (x *EntryPageDraftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[1]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -143,7 +322,7 @@ func (x *EntryPageDraftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryPageDraftRequest.ProtoReflect.Descriptor instead.
 func (*EntryPageDraftRequest) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{1}
+	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EntryPageDraftRequest) GetRequestId() string {
@@ -181,7 +360,7 @@ type EntryPageDraftReply struct {
 
 func (x *EntryPageDraftReply) Reset() {
 	*x = EntryPageDraftReply{}
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -193,7 +372,7 @@ func (x *EntryPageDraftReply) String() string {
 func (*EntryPageDraftReply) ProtoMessage() {}
 
 func (x *EntryPageDraftReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_page_draft_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -206,7 +385,7 @@ func (x *EntryPageDraftReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryPageDraftReply.ProtoReflect.Descriptor instead.
 func (*EntryPageDraftReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{2}
+	return file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *EntryPageDraftReply) GetCaseId() string {
@@ -248,7 +427,26 @@ var File_hcm_service_v1_personnel_page_draft_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
 	"\n" +
-	")hcm/service/v1/personnel_page_draft.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\x1a$hcm/service/v1/personnel_issue.proto\"\xcd\x01\n" +
+	")hcm/service/v1/personnel_page_draft.proto\x12\x0ehcm.service.v1\x1a\x1ehcm/service/v1/personnel.proto\x1a$hcm/service/v1/personnel_issue.proto\x1a)hcm/service/v1/personnel_assignment.proto\x1a'hcm/service/v1/personnel_relation.proto\x1a#hcm/service/v1/personnel_move.proto\x1a#hcm/service/v1/personnel_exit.proto\"\xc3\x04\n" +
+	"\x13PageRevisionRequest\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
+	"\vrevision_id\x18\x02 \x01(\tR\n" +
+	"revisionId\x12\x1f\n" +
+	"\vrevision_no\x18\x03 \x01(\tR\n" +
+	"revisionNo\x12)\n" +
+	"\x10expected_version\x18\x04 \x01(\tR\x0fexpectedVersion\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x05 \x01(\tR\trequestId\x12\x18\n" +
+	"\aconfirm\x18\x06 \x01(\bR\aconfirm\x12:\n" +
+	"\x04move\x18\a \x01(\v2$.hcm.service.v1.PersonnelMoveRequestH\x00R\x04move\x128\n" +
+	"\x04exit\x18\b \x01(\v2\".hcm.service.v1.PersonnelExitIssueH\x00R\x04exit\x12L\n" +
+	"\n" +
+	"assignment\x18\t \x01(\v2*.hcm.service.v1.PersonnelAssignmentRequestH\x00R\n" +
+	"assignment\x12V\n" +
+	"\x0eassignment_end\x18\n" +
+	" \x01(\v2-.hcm.service.v1.PersonnelAssignmentEndRequestH\x00R\rassignmentEnd\x12F\n" +
+	"\brelation\x18\v \x01(\v2(.hcm.service.v1.PersonnelRelationRequestH\x00R\brelationB\t\n" +
+	"\acontent\"\xcd\x01\n" +
 	"\x10EntryPageContent\x129\n" +
 	"\x05terms\x18\x01 \x01(\v2#.hcm.service.v1.PersonnelIssueTermsR\x05terms\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x12\n" +
@@ -267,8 +465,10 @@ const file_hcm_service_v1_personnel_page_draft_proto_rawDesc = "" +
 	"\fregistration\x18\x02 \x01(\tR\fregistration\x12=\n" +
 	"\x06target\x18\x03 \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\x06target\x12\x18\n" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12:\n" +
-	"\acontent\x18\x04 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent2\xbc\x02\n" +
-	"\x12PersonnelPageDraft\x12b\n" +
+	"\acontent\x18\x04 \x01(\v2 .hcm.service.v1.EntryPageContentR\acontent2\x94\x04\n" +
+	"\x12PersonnelPageDraft\x12j\n" +
+	"\x19SavePersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12j\n" +
+	"\x19VoidPersonnelPageRevision\x12#.hcm.service.v1.PageRevisionRequest\x1a(.hcm.service.v1.PersonnelApprovalReceipt\x12b\n" +
 	"\x14CreateEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReply\x12`\n" +
 	"\x12SaveEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReply\x12`\n" +
 	"\x12ReadEntryPageDraft\x12%.hcm.service.v1.EntryPageDraftRequest\x1a#.hcm.service.v1.EntryPageDraftReplyB/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
@@ -285,31 +485,47 @@ func file_hcm_service_v1_personnel_page_draft_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_page_draft_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_page_draft_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_hcm_service_v1_personnel_page_draft_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_hcm_service_v1_personnel_page_draft_proto_goTypes = []any{
-	(*EntryPageContent)(nil),      // 0: hcm.service.v1.EntryPageContent
-	(*EntryPageDraftRequest)(nil), // 1: hcm.service.v1.EntryPageDraftRequest
-	(*EntryPageDraftReply)(nil),   // 2: hcm.service.v1.EntryPageDraftReply
-	(*PersonnelIssueTerms)(nil),   // 3: hcm.service.v1.PersonnelIssueTerms
-	(*PersonnelDraftRequest)(nil), // 4: hcm.service.v1.PersonnelDraftRequest
+	(*PageRevisionRequest)(nil),           // 0: hcm.service.v1.PageRevisionRequest
+	(*EntryPageContent)(nil),              // 1: hcm.service.v1.EntryPageContent
+	(*EntryPageDraftRequest)(nil),         // 2: hcm.service.v1.EntryPageDraftRequest
+	(*EntryPageDraftReply)(nil),           // 3: hcm.service.v1.EntryPageDraftReply
+	(*PersonnelMoveRequest)(nil),          // 4: hcm.service.v1.PersonnelMoveRequest
+	(*PersonnelExitIssue)(nil),            // 5: hcm.service.v1.PersonnelExitIssue
+	(*PersonnelAssignmentRequest)(nil),    // 6: hcm.service.v1.PersonnelAssignmentRequest
+	(*PersonnelAssignmentEndRequest)(nil), // 7: hcm.service.v1.PersonnelAssignmentEndRequest
+	(*PersonnelRelationRequest)(nil),      // 8: hcm.service.v1.PersonnelRelationRequest
+	(*PersonnelIssueTerms)(nil),           // 9: hcm.service.v1.PersonnelIssueTerms
+	(*PersonnelDraftRequest)(nil),         // 10: hcm.service.v1.PersonnelDraftRequest
+	(*PersonnelApprovalReceipt)(nil),      // 11: hcm.service.v1.PersonnelApprovalReceipt
 }
 var file_hcm_service_v1_personnel_page_draft_proto_depIdxs = []int32{
-	3, // 0: hcm.service.v1.EntryPageContent.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
-	4, // 1: hcm.service.v1.EntryPageDraftRequest.target:type_name -> hcm.service.v1.PersonnelDraftRequest
-	0, // 2: hcm.service.v1.EntryPageDraftRequest.content:type_name -> hcm.service.v1.EntryPageContent
-	4, // 3: hcm.service.v1.EntryPageDraftReply.target:type_name -> hcm.service.v1.PersonnelDraftRequest
-	0, // 4: hcm.service.v1.EntryPageDraftReply.content:type_name -> hcm.service.v1.EntryPageContent
-	1, // 5: hcm.service.v1.PersonnelPageDraft.CreateEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	1, // 6: hcm.service.v1.PersonnelPageDraft.SaveEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	1, // 7: hcm.service.v1.PersonnelPageDraft.ReadEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
-	2, // 8: hcm.service.v1.PersonnelPageDraft.CreateEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	2, // 9: hcm.service.v1.PersonnelPageDraft.SaveEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	2, // 10: hcm.service.v1.PersonnelPageDraft.ReadEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4,  // 0: hcm.service.v1.PageRevisionRequest.move:type_name -> hcm.service.v1.PersonnelMoveRequest
+	5,  // 1: hcm.service.v1.PageRevisionRequest.exit:type_name -> hcm.service.v1.PersonnelExitIssue
+	6,  // 2: hcm.service.v1.PageRevisionRequest.assignment:type_name -> hcm.service.v1.PersonnelAssignmentRequest
+	7,  // 3: hcm.service.v1.PageRevisionRequest.assignment_end:type_name -> hcm.service.v1.PersonnelAssignmentEndRequest
+	8,  // 4: hcm.service.v1.PageRevisionRequest.relation:type_name -> hcm.service.v1.PersonnelRelationRequest
+	9,  // 5: hcm.service.v1.EntryPageContent.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
+	10, // 6: hcm.service.v1.EntryPageDraftRequest.target:type_name -> hcm.service.v1.PersonnelDraftRequest
+	1,  // 7: hcm.service.v1.EntryPageDraftRequest.content:type_name -> hcm.service.v1.EntryPageContent
+	10, // 8: hcm.service.v1.EntryPageDraftReply.target:type_name -> hcm.service.v1.PersonnelDraftRequest
+	1,  // 9: hcm.service.v1.EntryPageDraftReply.content:type_name -> hcm.service.v1.EntryPageContent
+	0,  // 10: hcm.service.v1.PersonnelPageDraft.SavePersonnelPageRevision:input_type -> hcm.service.v1.PageRevisionRequest
+	0,  // 11: hcm.service.v1.PersonnelPageDraft.VoidPersonnelPageRevision:input_type -> hcm.service.v1.PageRevisionRequest
+	2,  // 12: hcm.service.v1.PersonnelPageDraft.CreateEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	2,  // 13: hcm.service.v1.PersonnelPageDraft.SaveEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	2,  // 14: hcm.service.v1.PersonnelPageDraft.ReadEntryPageDraft:input_type -> hcm.service.v1.EntryPageDraftRequest
+	11, // 15: hcm.service.v1.PersonnelPageDraft.SavePersonnelPageRevision:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	11, // 16: hcm.service.v1.PersonnelPageDraft.VoidPersonnelPageRevision:output_type -> hcm.service.v1.PersonnelApprovalReceipt
+	3,  // 17: hcm.service.v1.PersonnelPageDraft.CreateEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	3,  // 18: hcm.service.v1.PersonnelPageDraft.SaveEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	3,  // 19: hcm.service.v1.PersonnelPageDraft.ReadEntryPageDraft:output_type -> hcm.service.v1.EntryPageDraftReply
+	15, // [15:20] is the sub-list for method output_type
+	10, // [10:15] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_page_draft_proto_init() }
@@ -319,13 +535,24 @@ func file_hcm_service_v1_personnel_page_draft_proto_init() {
 	}
 	file_hcm_service_v1_personnel_proto_init()
 	file_hcm_service_v1_personnel_issue_proto_init()
+	file_hcm_service_v1_personnel_assignment_proto_init()
+	file_hcm_service_v1_personnel_relation_proto_init()
+	file_hcm_service_v1_personnel_move_proto_init()
+	file_hcm_service_v1_personnel_exit_proto_init()
+	file_hcm_service_v1_personnel_page_draft_proto_msgTypes[0].OneofWrappers = []any{
+		(*PageRevisionRequest_Move)(nil),
+		(*PageRevisionRequest_Exit)(nil),
+		(*PageRevisionRequest_Assignment)(nil),
+		(*PageRevisionRequest_AssignmentEnd)(nil),
+		(*PageRevisionRequest_Relation)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_page_draft_proto_rawDesc), len(file_hcm_service_v1_personnel_page_draft_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

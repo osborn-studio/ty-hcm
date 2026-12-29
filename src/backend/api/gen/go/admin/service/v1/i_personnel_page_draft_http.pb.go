@@ -23,18 +23,68 @@ const _ = http.SupportPackageIsVersion1
 const OperationPersonnelPageDraftCreateEntryPageDraft = "/admin.service.v1.PersonnelPageDraft/CreateEntryPageDraft"
 const OperationPersonnelPageDraftReadEntryPageDraft = "/admin.service.v1.PersonnelPageDraft/ReadEntryPageDraft"
 const OperationPersonnelPageDraftSaveEntryPageDraft = "/admin.service.v1.PersonnelPageDraft/SaveEntryPageDraft"
+const OperationPersonnelPageDraftSavePersonnelPageRevision = "/admin.service.v1.PersonnelPageDraft/SavePersonnelPageRevision"
+const OperationPersonnelPageDraftVoidPersonnelPageRevision = "/admin.service.v1.PersonnelPageDraft/VoidPersonnelPageRevision"
 
 type PersonnelPageDraftHTTPServer interface {
 	CreateEntryPageDraft(context.Context, *v1.EntryPageDraftRequest) (*v1.EntryPageDraftReply, error)
 	ReadEntryPageDraft(context.Context, *v1.EntryPageDraftRequest) (*v1.EntryPageDraftReply, error)
 	SaveEntryPageDraft(context.Context, *v1.EntryPageDraftRequest) (*v1.EntryPageDraftReply, error)
+	SavePersonnelPageRevision(context.Context, *v1.PageRevisionRequest) (*v1.PersonnelApprovalReceipt, error)
+	VoidPersonnelPageRevision(context.Context, *v1.PageRevisionRequest) (*v1.PersonnelApprovalReceipt, error)
 }
 
 func RegisterPersonnelPageDraftHTTPServer(s *http.Server, srv PersonnelPageDraftHTTPServer) {
 	r := s.Route("/")
+	r.POST("/admin/v1/enterprise-personnel/drafts/revision/save", _PersonnelPageDraft_SavePersonnelPageRevision0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel/drafts/revision/void", _PersonnelPageDraft_VoidPersonnelPageRevision0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/drafts/entry/create", _PersonnelPageDraft_CreateEntryPageDraft0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/drafts/entry/save", _PersonnelPageDraft_SaveEntryPageDraft0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel/drafts/entry/read", _PersonnelPageDraft_ReadEntryPageDraft0_HTTP_Handler(srv))
+}
+
+func _PersonnelPageDraft_SavePersonnelPageRevision0_HTTP_Handler(srv PersonnelPageDraftHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PageRevisionRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelPageDraftSavePersonnelPageRevision)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.SavePersonnelPageRevision(ctx, req.(*v1.PageRevisionRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelApprovalReceipt)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _PersonnelPageDraft_VoidPersonnelPageRevision0_HTTP_Handler(srv PersonnelPageDraftHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.PageRevisionRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelPageDraftVoidPersonnelPageRevision)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.VoidPersonnelPageRevision(ctx, req.(*v1.PageRevisionRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.PersonnelApprovalReceipt)
+		return ctx.Result(200, reply)
+	}
 }
 
 func _PersonnelPageDraft_CreateEntryPageDraft0_HTTP_Handler(srv PersonnelPageDraftHTTPServer) func(ctx http.Context) error {
@@ -107,6 +157,8 @@ type PersonnelPageDraftHTTPClient interface {
 	CreateEntryPageDraft(ctx context.Context, req *v1.EntryPageDraftRequest, opts ...http.CallOption) (rsp *v1.EntryPageDraftReply, err error)
 	ReadEntryPageDraft(ctx context.Context, req *v1.EntryPageDraftRequest, opts ...http.CallOption) (rsp *v1.EntryPageDraftReply, err error)
 	SaveEntryPageDraft(ctx context.Context, req *v1.EntryPageDraftRequest, opts ...http.CallOption) (rsp *v1.EntryPageDraftReply, err error)
+	SavePersonnelPageRevision(ctx context.Context, req *v1.PageRevisionRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
+	VoidPersonnelPageRevision(ctx context.Context, req *v1.PageRevisionRequest, opts ...http.CallOption) (rsp *v1.PersonnelApprovalReceipt, err error)
 }
 
 type PersonnelPageDraftHTTPClientImpl struct {
@@ -148,6 +200,32 @@ func (c *PersonnelPageDraftHTTPClientImpl) SaveEntryPageDraft(ctx context.Contex
 	pattern := "/admin/v1/enterprise-personnel/drafts/entry/save"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelPageDraftSaveEntryPageDraft))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelPageDraftHTTPClientImpl) SavePersonnelPageRevision(ctx context.Context, in *v1.PageRevisionRequest, opts ...http.CallOption) (*v1.PersonnelApprovalReceipt, error) {
+	var out v1.PersonnelApprovalReceipt
+	pattern := "/admin/v1/enterprise-personnel/drafts/revision/save"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelPageDraftSavePersonnelPageRevision))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelPageDraftHTTPClientImpl) VoidPersonnelPageRevision(ctx context.Context, in *v1.PageRevisionRequest, opts ...http.CallOption) (*v1.PersonnelApprovalReceipt, error) {
+	var out v1.PersonnelApprovalReceipt
+	pattern := "/admin/v1/enterprise-personnel/drafts/revision/void"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelPageDraftVoidPersonnelPageRevision))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

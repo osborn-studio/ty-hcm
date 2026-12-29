@@ -44,12 +44,14 @@ var allowedActions = map[string]struct{}{
 	"ChangeProfileIdentity": {},
 	"ReadProfileCurrent":    {},
 	// 入职准备仅记录固定动作。
-	"CreateEntryPageDraft": {},
-	"SaveEntryPageDraft":   {},
-	"ReadEntryPageDraft":   {},
-	"CheckEntryLogin":      {},
-	"IssuePersonnelEntry":  {},
-	"ReissueEntry":         {},
+	"CreateEntryPageDraft":      {},
+	"SaveEntryPageDraft":        {},
+	"ReadEntryPageDraft":        {},
+	"SavePersonnelPageRevision": {},
+	"VoidPersonnelPageRevision": {},
+	"CheckEntryLogin":           {},
+	"IssuePersonnelEntry":       {},
+	"ReissueEntry":              {},
 	// 同名核对只记录固定方法名，不记录候选、证件或结论。
 	// 缺档原工号核对只允许固定动作名。
 	"PrepareOldStaff": {}, "UploadOldStaff": {}, "ListOldStaff": {}, "ViewOldStaff": {}, "ShowOldStaff": {}, "DecideOldStaff": {},

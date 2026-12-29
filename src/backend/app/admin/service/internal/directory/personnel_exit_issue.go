@@ -115,14 +115,7 @@ func (t *approvalTicket) issuedExitReceipt(cmd *ent.HcmCommand) (*api.PersonnelA
 
 // issueDraft 首修订生成后仍在原事务内，登记、密封或审计失败时整笔回滚。
 func (t *approvalTicket) issueDraft(req flow.Request, in *api.PersonnelExitIssue) (*api.PersonnelApprovalReceipt, error) {
-	// 既有命令照常回读，新离职只接受已完成授权来源清点的企业。
-	if err := requireExitInventory(t.ctx, t.Tx, int64(t.Actor.TenantID)); err != nil {
-		return nil, err
-	}
-	if err := t.issueWork(in); err != nil {
-		return nil, err
-	}
-	change, err := t.loadTerm()
+	change, err := t.preparePageExit(in)
 	if err != nil {
 		return nil, err
 	}
@@ -135,4 +128,16 @@ func (t *approvalTicket) issueDraft(req flow.Request, in *api.PersonnelExitIssue
 		return nil, ErrConflict
 	}
 	return change.recordExitIssue(req, in)
+}
+
+// preparePageExit 与改稿共用来源清点、工作版本和交接核验。
+func (t *approvalTicket) preparePageExit(in *api.PersonnelExitIssue) (*termChange, error) {
+	// 既有命令照常回读，新离职只接受已完成授权来源清点的企业。
+	if err := requireExitInventory(t.ctx, t.Tx, int64(t.Actor.TenantID)); err != nil {
+		return nil, err
+	}
+	if err := t.issueWork(in); err != nil {
+		return nil, err
+	}
+	return t.loadTerm()
 }

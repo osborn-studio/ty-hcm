@@ -2830,6 +2830,45 @@ export function createPersonnelOpeningClient(
   return {
   };
 }
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type PageRevisionRequest = {
+  assignment?: PersonnelAssignmentRequest;
+  assignmentEnd?: PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: PersonnelMoveRequest;
+  relation?: PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
 // 暂存只收页面可填写的字段，允许只指定公司和门店。
 export type EntryPageContent = {
   login: string | undefined;
@@ -3279,30 +3318,6 @@ export type EntryReissueReply = {
   newCaseId: string | undefined;
 };
 
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
-// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
-export interface PersonnelRelation {
-}
-
-export function createPersonnelRelationClient(
-  transport: ClientTransport,
-): PersonnelRelation {
-  return {
-  };
-}
 // 入职改期只按关联单办，原单已批修订和各处编号一律十进制字符串。
 // 预览只按当前锁期、缺额和证件状态给出应走步骤，不产生任何写入。
 export type ReschedulePreviewRequest = {

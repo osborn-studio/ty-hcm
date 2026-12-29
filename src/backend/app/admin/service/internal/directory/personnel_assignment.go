@@ -21,13 +21,10 @@ func (w Workflow) CreateAssignment(ctx context.Context, in *api.PersonnelAssignm
 	}
 	var out *api.PersonnelApprovalReceipt
 	err := w.runPERScope(ctx, data.MoveScope(in.EmploymentNo), true, func(x *workSession) error {
-		p := &perstore.TermProof{Axis: in.Kind, Day: in.EffectiveOn, Last: in.LastDay, Job: in.EmploymentNo, Service: "PER_ADDITIONAL", Authority: "LOCAL"}
-		t, err := x.localTicket(in.ObjectId, in.ExpectedVersion, p)
+		t, err := x.pageAssignment(in)
 		if err != nil {
 			return err
 		}
-		// 在当前工作权限通过后，才能按选择解析接收门店。
-		t.selectAssignment(in)
 		out, err = t.requestMove(in)
 		return err
 	})

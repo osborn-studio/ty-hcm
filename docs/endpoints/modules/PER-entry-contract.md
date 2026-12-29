@@ -797,3 +797,14 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 | `drafts/void` | 在 `target` 中追加 `requestId`、`confirm=true`，直接提交该对象 | 原 VoidPersonnelDraft 的 VOID 回执。资料按原单作废计期，已发起只能取消 |
 
 `content` 可传 `login, name, mode, proxyKind, proxyDetail, terms`，与正式发单字段同义。日期 YYYY-MM-DD，工资 `amount` 用十进制文本，缺项省略。返回的 `target` 含 `origin=PAGE`、`objectId` 门店号、`sourceKey` 登记号、`sourceVersion` 原单号、`revisionId, revisionNo, expectedVersion`，各编号和版本均为十进制文本，目录编码按原值。写入同号同内容重放，异义或阶段已变返回 409。格式错误 400，越权 403。
+
+### 修改或删除待提交的异动、离职修订
+
+均为选账后的 POST，前缀 `/admin/v1/enterprise-personnel/`。目标字段 `caseId, revisionId, revisionNo, expectedVersion` 都是十进制文本，最后一项取当前修订回执的 `version`。只处理当前经办有权提交的正式异动和离职申请。
+
+| 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `drafts/revision/save` | 目标字段，另选一个完整建单请求放入 `move`、`assignment`、`assignmentEnd`、`relation` 或 `exit`。内层带新 `requestId`，内层 `expectedVersion` 是工作版本。日期 YYYY-MM-DD，工资为十进制文本 | `PersonnelApprovalReceipt` 中的原单号、修订号、代次、新版本和 DRAFT |
+| `drafts/revision/void` | 目标字段及 `requestId, confirm=true`，不带建单内容 | 同上，状态 VOID。仅丢弃未提交的当前稿，保留旧修订、审批意见和办理记录 |
+
+退回或撤回后，取自动生成的新修订改稿。保存后按原审批 `approvals/preview`、`approvals/change` 提交 SUBMIT，使用新版本和新的提交请求号，从第一步开始。不能换工作、原门店或异动类型。原单的账号、参与人和权限由服务端核对。格式不符返回 400，无权 403 或不可见 404，状态变化、版本过期或同号异义返回 409，请重新核对。
