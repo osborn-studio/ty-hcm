@@ -61,14 +61,10 @@ const [Grid, grid] = useVbenVxeGrid({
 // 只有服务端授权的全局动作才可见。
 async function toolbar(ticket: number) {
   const result = await api.roster.PersonnelCapabilities({});
-  if (ticket !== sequence) return;
-  abilities.value = (result.items ?? []).flatMap((item) => (item.action ? [item.action] : []));
-  if (!abilities.value.includes('entry')) {
-    scopes.value = directoryChoices();
-    return;
-  }
+  const actions = (result.items ?? []).flatMap((item) => (item.action ? [item.action] : []));
+  if (ticket !== sequence || !actions.includes('entry')) return { actions, choices: directoryChoices() };
   const reply = await api.entry.ListEntryPosts({ scopesOnly: true });
-  if (ticket === sequence) scopes.value = directoryChoices(reply.scopes);
+  return { actions, choices: directoryChoices(reply.scopes) };
 }
 
 // 换账或失权后不保留上一批数据。
@@ -92,8 +88,11 @@ async function load(query: PaginationQuery) {
   failure.value = '';
   try {
     const request = pageRequest(filters, active.value, paging, snapshot);
-    const [result] = await Promise.all([api.entry.ListPersonnelEntries(request), toolbar(ticket)]);
+    const [result, tools] = await Promise.all([api.entry.ListPersonnelEntries(request), toolbar(ticket)]);
     if (ticket !== sequence) return { items: [], total: 0 };
+    // 表格和工具栏同时成功后才切换到这一批授权。
+    abilities.value = tools.actions;
+    scopes.value = tools.choices;
     snapshot = result.snapshot ?? '';
     counts.value = result.counts ?? {};
     const items = result.items ?? [];
@@ -108,6 +107,8 @@ async function load(query: PaginationQuery) {
 // 只在翻页期间快照变化时自动回到首页。
 function handleFailure(error: unknown, page: number) {
   counts.value = {};
+  abilities.value = [];
+  grid.setGridOptions({ columns: [] });
   snapshot = '';
   if (personnelFailure(error) === 409 && page > 1) {
     notification.info({ message: label('refreshed') });
