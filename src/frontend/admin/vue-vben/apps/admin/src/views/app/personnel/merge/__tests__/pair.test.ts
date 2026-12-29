@@ -116,6 +116,7 @@ const items = [
   {
     category: 'BINDING',
     reference: 'old',
+    original: 'P1',
     recipient: 'P2',
     staffNumber: '0009',
     name: '原登录账号',
@@ -123,6 +124,7 @@ const items = [
   {
     category: 'SEGMENT',
     reference: 'history',
+    original: 'P1',
     recipient: 'P2',
     staffNumber: '0009',
     name: '示例乙店 · 收银',
@@ -164,12 +166,12 @@ const segment = {
   staffNumber: '0007',
 };
 
-// 记录的真实归属在 original，不能把目标号当原工号。
-it('撤销遵守清单原属，无权判断时不猜原档', () => {
+// 撤销时从当前根退回合并前的原档，工号按清单展示。
+it('撤销归回清单接收方，来源不符时不能提交', () => {
   const item = segment;
   const base = { ...pair, kind: 'SPLIT', fromNumber: 'P1', toNumber: 'P2' };
   expect(originalRows({ ...base, items: [item] }).at(-1)).toMatchObject({
-    side: 'FROM',
+    side: 'TO',
     staff: '0007',
   });
   const unknown = originalRows({
@@ -180,4 +182,25 @@ it('撤销遵守清单原属，无权判断时不猜原档', () => {
     unknown.map((row) => [row.key, row.side]),
   );
   expect(ownerProblem(unknown, assigned)).toEqual({ missing: true });
+});
+
+// 撤销时只核一次退回原档的工作、账号，分项按原始引用关联。
+it('按拆回原档的工作和账号引用去重，不错配合并后的现根', () => {
+  const archive = {
+    jobs: [{ ...job, reference: 'part' }],
+    activeBindings: ['user'],
+  };
+  const work = { ...segment, category: 'EMPLOYMENT' };
+  const account = { ...segment, category: 'BINDING', reference: 'user' };
+  const rows = originalRows({
+    kind: 'SPLIT',
+    fromNumber: 'P1',
+    toNumber: 'P2',
+    fromArchive: { jobs: [{ staffNumber: '0001' }] },
+    toArchive: archive,
+    items: [work, account, segment],
+  });
+  expect(rows).toHaveLength(4);
+  expect(rows.map((row) => row.side)).toEqual(['FROM', 'TO', 'TO', 'TO']);
+  expect(rows.at(-1)?.staff).toBe('0007');
 });

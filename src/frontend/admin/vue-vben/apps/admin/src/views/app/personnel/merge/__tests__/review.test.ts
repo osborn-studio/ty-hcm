@@ -108,3 +108,38 @@ it('预览中断不会被误判成已经送审', async () => {
   ).rejects.toMatchObject({ code: 503, preview: true });
   expect(call).toHaveBeenCalledTimes(1);
 });
+
+// 带省略字段的原始核对清单。
+const items = [
+  { category: 'BINDING', reference: '07', original: 'A', recipient: 'B' },
+  {
+    category: 'SEGMENT',
+    reference: '01',
+    original: 'A',
+    recipient: 'B',
+    staffNumber: '0001',
+    name: '合成姓名',
+    validFrom: '2025-02-04',
+  },
+];
+
+// 服务端对整份清单核对，预览及提交均不得补写省略的字段。
+it('预览及送审原样回传核对清单和原始顺序', async () => {
+  const snapshot = structuredClone(items);
+  const result = { ...pair, items };
+  const api = {
+    InspectPersonnelRecordPair: vi.fn().mockResolvedValue(result),
+    ReadPersonnelRecordIdentity: vi.fn(),
+  };
+  const loaded = await inspect(api, receipt);
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({ proof: 'approved' })
+    .mockResolvedValueOnce({ state: 'PENDING' });
+  await review(call, loaded, { ...choice }, 'request');
+  expect(call).toHaveBeenCalledTimes(2);
+  for (const [body] of call.mock.calls) {
+    expect(body.items).toBe(items);
+    expect(body.items).toStrictEqual(snapshot);
+  }
+});
