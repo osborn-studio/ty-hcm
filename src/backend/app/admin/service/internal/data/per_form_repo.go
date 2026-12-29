@@ -54,6 +54,7 @@ type FormReturn struct {
 
 // FormContent 落库值只保存受控引用及核验依赖。
 type FormContent struct {
+	ReviewOrigin map[string]int64              `json:"reviewOrigin,omitempty"` // 退撤换稿沿用的逐项原核验命令
 	Renewal      *per.ProxyRenewal             `json:"renewal,omitempty"`      // 共用资料重核前件
 	Retake       bool                          `json:"retake,omitempty"`       // 最后一份工作截止后已重置本单基线。
 	Revision     int64                         `json:"revision,omitempty"`     // 原件所属的业务修订

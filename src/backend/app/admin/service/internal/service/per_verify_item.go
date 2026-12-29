@@ -182,6 +182,10 @@ func (run *itemApply) check(actor ReviewActor, state directory.VerifyState) erro
 	}
 	rule := entryRuleFromState(state, actor)
 	p := run.itemCheck(actor)
+	// 本人稿可对沿用项发起定向补交，仍须按当版复核权限、代次和凭据。
+	if !p.Pass && state.Mode == "SELF" && conclusionOf(state, p.Field).Carried {
+		delete(rule.Results, p.Field)
+	}
 	reading, err := run.recognition()
 	if err != nil {
 		return err

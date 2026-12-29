@@ -56,7 +56,7 @@ func (t *approvalTicket) previewDeskSubmit(w Workflow, item *api.WorkItem) {
 		return
 	}
 	d := t.owners.docket
-	if d.Kind != "ENTRY" || d.Stage != "VERIFY" {
+	if d.Kind != "ENTRY" || t.verificationStep(d) != "VERIFY" {
 		return
 	}
 	// 复用原入口的经办、同名、资料、预留和候选核对，不签发凭据也不保存命令。

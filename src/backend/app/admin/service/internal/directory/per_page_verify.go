@@ -65,7 +65,12 @@ func (x *VerifyWork) previousReviews(out *api.EntryVerificationView) error {
 	t, d := x.t, x.Doc
 	var keys []string
 	for _, item := range out.Items {
-		if x.pageField("VERIFY", item.Item) {
+		// 有效期从证件原件派生，资料目录没有单独的有效期字段。
+		field := item.Item
+		if field == "identity.expiry" {
+			field = "identity.photo"
+		}
+		if x.pageField("VERIFY", field) {
 			keys = append(keys, item.Item)
 		}
 	}

@@ -248,3 +248,23 @@ func TestPER0063Proxy(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// TestPER0063ReturnedReviews 审批退回保留进度，经办有当前送审资格且同名已核完才列送审。
+func TestPER0063ReturnedReviews(t *testing.T) {
+	q, v := deskFixture("RETURNED")
+	v.Allowed = []string{"SUBMIT", "VERIFY"}
+	p, ok := q.Progress(v)
+	if !ok || p.Label != "审批退回" || !slices.Contains(p.Actions, "SUBMIT") || !slices.Contains(p.Actions, "VERIFY") {
+		t.Fatal("已核验的退回稿缺少核验或重新送审入口")
+	}
+	// 查重未完成或当前没有送审权限都不能操作。
+	q.NameReview = true
+	if p, _ := q.Progress(v); slices.Contains(p.Actions, "SUBMIT") {
+		t.Fatal("同名待核仍可送审")
+	}
+	q.NameReview = false
+	v.Allowed = []string{"VERIFY"}
+	if p, _ := q.Progress(v); slices.Contains(p.Actions, "SUBMIT") {
+		t.Fatal("无权送审")
+	}
+}

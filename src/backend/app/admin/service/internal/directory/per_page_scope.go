@@ -237,7 +237,7 @@ func (x *workSession) sortPages(rows []*pageTicket) {
 func (x *workSession) pageVerified(rows []*pageTicket) error {
 	checks := data.EntryReviews{Store: x.profileStore, Tenant: int64(x.Actor.TenantID), Book: x.Actor.BookID, Complete: map[int64]bool{}}
 	for _, p := range rows {
-		if p.doc.Kind == "ENTRY" && p.doc.Stage == "VERIFY" && p.item.Mine && p.t.pool != nil {
+		if p.doc.Kind == "ENTRY" && p.item.Mine && p.t.pool != nil && p.t.verificationStep(p.doc) == "VERIFY" {
 			checks.Complete[p.doc.RevisionID] = p.t.pool.complete
 		}
 	}

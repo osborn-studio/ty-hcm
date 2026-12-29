@@ -63,8 +63,9 @@ func (q DeskCase) verifyStep() DeskProgress {
 	p.Tab = "等 HR 核验"
 	if q.Stage == "RETURNED" {
 		p.Label, p.Next = "审批退回", "修改或请本人补交"
-		p.Actions = []string{"EDIT_JOB", "RETURN_FIELDS", "CANCEL"}
-	} else if q.NameReview {
+	}
+	// 退回和撤回均须独立核清新稿的同名候选。
+	if q.NameReview {
 		p.Waiting, p.Next, p.Actions = "另一位 HR", "核对同名员工", []string{"REVIEW_NAME", "VERIFY", "RETURN_FIELDS", "CANCEL"}
 	}
 	// 代录有误时必须先核实，不能带着异议送审。

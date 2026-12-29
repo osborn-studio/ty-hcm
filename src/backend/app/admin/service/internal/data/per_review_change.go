@@ -208,7 +208,7 @@ func (f *EntryForm) resumeReturnedReview() {
 // checkVersions 通过和退回均不能被追加核验覆盖，旧代审查件不可复活。
 func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx, form *materialForm) error {
 	// 先锁本单现行结论并确认本次项目未重复办理。
-	if err := q.checkCurrent(ctx, tx); err != nil {
+	if err := q.checkCurrent(ctx, tx, form.EntryForm); err != nil {
 		return err
 	}
 	// 证据、查看记录和电话说明分别按各自来源回查。
@@ -219,13 +219,13 @@ func (q EntryReviewCommand) checkVersions(ctx context.Context, tx *ent.Tx, form 
 }
 
 // checkCurrent 锁住现行结论，逐项必须有凭据且不能被同代覆盖。
-func (q EntryReviewCommand) checkCurrent(ctx context.Context, tx *ent.Tx) error {
+func (q EntryReviewCommand) checkCurrent(ctx context.Context, tx *ent.Tx, form EntryForm) error {
 	current, err := tx.HcmPerReview.Query().Where(r.TenantID(q.Tenant), r.BookID(q.Book), r.RevisionID(q.Target.Revision), r.Kind("FIELD")).ForUpdate().All(ctx)
 	if err != nil {
 		return err
 	}
 	// 经办改变时解除旧结论占用，保留原始核验行。
-	current, err = q.activeReviews(ctx, tx, current)
+	current, err = q.activeReviews(ctx, tx, current, form)
 	if err != nil {
 		return err
 	}
