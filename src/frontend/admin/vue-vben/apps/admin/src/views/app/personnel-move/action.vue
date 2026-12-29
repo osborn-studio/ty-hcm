@@ -67,7 +67,7 @@ const title = computed(() => {
   if (action !== 'APPLY') return t(action);
   return t('confirmEffect', {
     employee: props.row.employeeName ?? '',
-    kind: props.row.moveType ?? '',
+    kind: detail.value?.moveType ?? props.row.moveType ?? '',
   });
 });
 const hint = computed(() => t(`${action}_hint`));
@@ -188,7 +188,12 @@ onBeforeUnmount(clear);
     <div class="flex flex-col gap-3">
       <p>
         {{
-          [row.employeeName, row.staffNo, row.moveType, row.effectiveOn]
+          [
+            row.employeeName,
+            row.staffNo,
+            detail?.moveType ? undefined : row.moveType,
+            row.effectiveOn,
+          ]
             .filter(Boolean)
             .join(' · ')
         }}

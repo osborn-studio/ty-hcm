@@ -18,7 +18,7 @@ import { comparisonRows } from './review';
 import { problems } from './rules';
 
 const props = defineProps<{
-  detail: { conflicts?: string[] } & Comparison; // 当前版本核查
+  detail: Comparison; // 当前版本核查
   pay?: Pay; // 单独获准的前后工资
   zone?: string; // 公司时区
 }>();
@@ -42,9 +42,16 @@ const records = computed(
 );
 </script>
 <template>
+  <!-- 晋升换岗与普通调动共用变动轴，按原单名称展示。 -->
+  <p v-if="detail.moveType">
+    {{ t('moveType') }} {{ personnelLabel('move', detail.moveType) }}
+  </p>
   <PersonnelCompare :rows="rows" />
   <p v-if="detail.reason" class="whitespace-pre-wrap break-words">
     {{ t('reasonTitle') }} {{ detail.reason }}
+  </p>
+  <p v-if="detail.cancelReason" class="whitespace-pre-wrap break-words">
+    {{ t('cancelReason') }} {{ detail.cancelReason }}
   </p>
   <Fields
     v-for="(post, i) in detail.posts"
@@ -67,6 +74,8 @@ const records = computed(
       })
     "
   />
+  <!-- 仅展示可见的在办单，空列表不推断送审结果。 -->
+  <strong v-if="detail.conflicts?.length">{{ t('conflicts') }}</strong>
   <AAlert
     v-for="item in detail.conflicts"
     :key="item"
@@ -77,6 +86,9 @@ const records = computed(
     {{ t('numberCheck') }} {{ detail.numberCheck }}
   </p>
   <p v-if="detail.lockCheck">{{ t('lockCheck') }} {{ detail.lockCheck }}</p>
+  <!-- 锁期已经包含末日，按获准原文逐段列出。 -->
+  <strong v-if="detail.lockPeriods?.length">{{ t('lockPeriods') }}</strong>
+  <p v-for="(period, i) in detail.lockPeriods" :key="i">{{ period }}</p>
   <AAlert
     v-if="detail.lockCheck === '锁定期冲突'"
     type="warning"
