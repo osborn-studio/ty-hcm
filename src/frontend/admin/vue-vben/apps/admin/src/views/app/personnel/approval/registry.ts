@@ -17,7 +17,17 @@ interface Registration {
 // 通用变动审批投影。
 const comparePanel = defineAsyncComponent(() => import('./change-panel.vue'));
 
-// 受阻单据由 0015 在此另行登记，三个列表不挂载处置命令。
+// 仅在受阻页签使用，不列入事项下拉，也不挂通用同意和退回。
+const blockedPanel: Registration = {
+  key: 'BLOCKED',
+  title: '卡住的单据',
+  review: true,
+  panel: defineAsyncComponent(
+    () => import('../../workbench/pending/blocked/index.vue'),
+  ),
+};
+
+// 普通单据保持原有登记方式。
 export const panels: Registration[] = [
   {
     key: 'ENTRY_DATE',
@@ -111,11 +121,22 @@ export function registration(row: Ticket) {
 
 // 历史与经办视图只使用工作台返回的本人可见列。
 export function panelFor(tab: Tab, row: Ticket) {
+  if (tab === 'blocked') return blockedPanel;
   return tab === 'pending' ? registration(row) : undefined;
 }
 
 // 按线稿保留各入口的列顺序。
 const fields = {
+  blocked: [
+    'storeName',
+    'positionName',
+    'content',
+    'effectiveOn',
+    'blockedStep',
+    'blockedReason',
+    'blockedSince',
+    'submitter',
+  ],
   pending: [
     'storeName',
     'positionName',
