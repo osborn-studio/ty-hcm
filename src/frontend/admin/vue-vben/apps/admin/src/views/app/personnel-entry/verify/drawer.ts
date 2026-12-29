@@ -111,7 +111,7 @@ function lookup(flow: Flow, approval: Approval) {
 
 // 显示本版仍有效的草稿。更新后的单据需由经办人主动确认。
 function conflictRows(flow: Flow) {
-  return classify(flow.view.value?.items).pending.flatMap((row) => {
+  return classify(flow.view.value?.items).editable.flatMap((row) => {
     const key = row.item ?? '';
     const entry = flow.draft.value[key];
     if (!entry?.choice) return [];

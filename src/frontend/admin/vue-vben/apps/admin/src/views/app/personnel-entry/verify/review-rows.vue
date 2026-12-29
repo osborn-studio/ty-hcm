@@ -10,7 +10,7 @@ import {
   RadioGroup as ARadioGroup,
 } from 'ant-design-vue';
 
-import { classify, eligible, needsNote } from './decision';
+import { classify, eligible, needsNote, returnEligible } from './decision';
 import {
   advice,
   comparison,
@@ -64,12 +64,19 @@ const headers = computed(() => {
     'note',
   ];
 });
+// 有整单退回动作且至少一项允许退回时才显示操作列。
+const returnColumn = computed(
+  () =>
+    props.view.actions?.includes('RETURN_FIELDS') &&
+    passed.value.some((row) => row.item.canReturn),
+);
 const passedHeaders = computed(() => [
   'item',
   'content',
   'compare',
   ...(reviewers.value ? ['reviewer'] : []),
   'reviewedAt',
+  ...(returnColumn.value ? ['note'] : []),
 ]);
 
 // 改为退回时不把内部说明带给员工。
@@ -102,9 +109,11 @@ function confirm() {
 }
 
 // 已确认他人卡只可退回。
-function owner(data: Decision, value: Decision['owner']) {
+function owner(row: ReturnType<typeof project>, value: Decision['owner']) {
+  const data = row.data;
   data.owner = value;
-  if (value === 'other') choose(data, 'return');
+  if (value === 'other')
+    choose(data, row.item.canReturn ? 'return' : undefined);
 }
 </script>
 <template>
@@ -169,7 +178,7 @@ function owner(data: Decision, value: Decision['owner']) {
               v-if="row.key === 'bank.holder'"
               :disabled="busy"
               :value="row.data.owner"
-              @update:value="owner(row.data, $event)"
+              @update:value="owner(row, $event)"
             >
               <ARadio value="self">
                 {{
@@ -201,8 +210,9 @@ function owner(data: Decision, value: Decision['owner']) {
                 {{ label('pass') }}
               </ARadio>
               <ARadio
+                v-if="row.item.canReturn"
                 value="return"
-                :disabled="busy || !eligible(row.item, {}, seen)"
+                :disabled="busy || !returnEligible(row.item, seen)"
               >
                 {{ label('return') }}
               </ARadio>
@@ -270,7 +280,7 @@ function owner(data: Decision, value: Decision['owner']) {
     />
     <small class="text-muted-foreground">{{ label('kept') }}</small>
   </AModal>
-  <!-- 保留已核结论和时间，禁止同一代再次选择。 -->
+  <!-- 已通过项保留原结论和时间，沿用项仅可按授权退回。 -->
   <section
     v-if="passed.length > 0"
     class="bg-card overflow-x-auto rounded-md p-5"
@@ -291,6 +301,35 @@ function owner(data: Decision, value: Decision['owner']) {
           <td>{{ row.text }}</td>
           <td v-if="reviewers">{{ row.item.reviewer }}</td>
           <td>{{ verificationTime(row.item.decidedAt, view.zone) }}</td>
+          <td v-if="returnColumn" class="min-w-52">
+            <template v-if="row.item.canReturn">
+              <label class="inline-flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  :checked="row.data.choice === 'return'"
+                  :disabled="busy || !returnEligible(row.item, seen)"
+                  @change="
+                    choose(row.data, row.data.choice ? undefined : 'return')
+                  "
+                />
+                {{ label('return') }}
+              </label>
+              <div
+                v-if="!returnEligible(row.item, seen)"
+                class="text-xs text-orange-600"
+              >
+                {{ label('photoRequired') }}
+              </div>
+              <a-input
+                v-if="row.data.choice === 'return'"
+                v-model:value="row.data.note"
+                :disabled="busy"
+                :maxlength="500"
+                :aria-label="label('note')"
+                :placeholder="label('note')"
+              />
+            </template>
+          </td>
         </tr>
       </tbody>
     </table>

@@ -74,7 +74,9 @@ it('非居民证件逐项指向信息页，电话和登记表给出人工提示'
 });
 
 it('选择真实异人卡强制退回并清空原通过说明', async () => {
-  const { root, seen, draft, app } = render([{ ...row, item: 'bank.holder' }]);
+  const { root, seen, draft, app } = render([
+    { ...row, item: 'bank.holder', canReturn: true },
+  ]);
   seen.BANK_CARD = '已展示';
   Object.assign(draft['bank.holder'], {
     choice: 'pass',
@@ -152,5 +154,44 @@ it('核验结果按本单公司时区显示到分钟', () => {
     { zone: 'Asia/Shanghai' },
   );
   expect(root.textContent).toContain('2026-12-27 02:20');
+  app.unmount();
+});
+
+// 同一张单包括一项可退回的沿用结论和一项新核结论。
+function retainedReview() {
+  const passed = { ...row, state: 'PASSED' };
+  return render(
+    [
+      { ...passed, canReturn: true },
+      { ...passed, item: 'bank.holder' },
+    ],
+    { actions: ['RETURN_FIELDS'] },
+  );
+}
+
+it('已通过区只给获准的沿用项提供退回，撤选清空原因', async () => {
+  const { root, seen, draft, app } = retainedReview();
+  const box = root.querySelector<HTMLInputElement>('input[type=checkbox]');
+  expect(root.querySelectorAll('input')).toHaveLength(1);
+  expect(box?.disabled).toBe(true);
+  seen.ID_FRONT = '本次展示';
+  await nextTick();
+  expect(box?.disabled).toBe(false);
+  box?.dispatchEvent(new Event('change', { bubbles: true }));
+  await nextTick();
+  expect(draft.name).toMatchObject({ choice: 'return' });
+  expect(root.querySelectorAll('input')).toHaveLength(2);
+  box?.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(draft.name).toMatchObject({ choice: undefined, note: '' });
+  app.unmount();
+});
+
+it('本人待核项只显示获准的退回选项', () => {
+  const { root, app } = render([
+    row,
+    { ...row, item: 'bank.holder', canReturn: true },
+  ]);
+  expect(root.querySelectorAll('input[value=pass]')).toHaveLength(2);
+  expect(root.querySelectorAll('input[value=return]')).toHaveLength(1);
   app.unmount();
 });

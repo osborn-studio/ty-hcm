@@ -245,6 +245,10 @@ func browserStages(t *testing.T, x *formal0037) {
 			ensure(t, os.WriteFile(filepath.Join(os.Getenv("PER_RUN"), "applicant"), []byte(e.login), 0600))
 			continue
 		}
+		// 仅保留本次核验样本的合成专号，供本人补交，随隔离临时目录清理。
+		if n == 1 && intakeEnabled() {
+			ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "verify-applicant"), []byte(e.login), 0600))
+		}
 		browserAdvance(t, &e, n, intakeEnabled())
 	}
 }

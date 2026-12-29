@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, decide, eligible, evidence, summarize } from '../decision';
 
 const face = {
+  canReturn: true,
   item: 'name',
   state: 'PENDING',
   generation: 3,
@@ -121,4 +122,24 @@ describe('逐项人工决定', () => {
       readKey: '登记表',
     });
   });
+});
+
+it('已通过结论不能重新通过，获准退回仍需本次照片和原因', () => {
+  const kept = { ...face, state: 'PASSED', canReturn: true };
+  const back = { choice: 'return' as const, note: '请本人核对' };
+  expect(decide(kept, pass, shown)).toBeUndefined();
+  expect(decide(kept, back, {})).toBeUndefined();
+  expect(decide(kept, { ...back, note: '  ' }, shown)).toBeUndefined();
+  expect(decide({ ...kept, canReturn: false }, back, shown)).toBeUndefined();
+  expect(decide(kept, back, shown)).toMatchObject({
+    pass: false,
+    readKey: '正面',
+  });
+});
+
+it('普通待核项缺少退补标记时仍可核验，但不可退回', () => {
+  const back = { choice: 'return' as const, note: '请重新填写' };
+  const pending = { ...face, canReturn: undefined };
+  expect(decide(pending, pass, shown)?.pass).toBe(true);
+  expect(decide(pending, back, shown)).toBeUndefined();
 });

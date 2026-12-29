@@ -202,7 +202,8 @@ it('两项通过逐个保存，后一项等待新版照片真正展示', async (
 });
 
 it('退回需单独确认，整批一次提交，不把退回当保存', async () => {
-  const items = [item, { ...item, item: 'identity.number' }];
+  const allowed = { ...item, canReturn: true };
+  const items = [allowed, { ...allowed, item: 'identity.number' }];
   verify.ReadEntryVerification.mockResolvedValue({ ...view, items });
   const flow = await open();
   flow.draft.value.name = { choice: 'return', note: '请核对姓名' };
@@ -251,6 +252,10 @@ it('重新识别复用当前项和代次，不代替核验结论', async () => {
   expect(body).not.toHaveProperty('pass');
 });
 it('整批退回结果未知时从详情确认已转补交，不能再写入', async () => {
+  verify.ReadEntryVerification.mockResolvedValueOnce({
+    ...view,
+    items: [{ ...item, canReturn: true }],
+  });
   const flow = await open();
   flow.draft.value.name = { choice: 'return', note: '请本人重填' };
   verify.VerifyEntryItem.mockRejectedValue({ code: 503 });
@@ -266,5 +271,50 @@ it('整批退回结果未知时从详情确认已转补交，不能再写入', a
   expect(flow.view.value?.stage).toBe('SUPPLEMENT');
   expect(flow.pending.value).toBe(false);
   expect(flow.conflict.value).toBe(false);
+  expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
+});
+
+// 原审核人撤回后，只有手机号带回本次可退回的资格。
+async function reopenedPhone() {
+  const passed = { ...item, state: 'PASSED' };
+  const phone = { ...passed, item: 'phone', canReturn: true };
+  verify.ReadEntryVerification.mockResolvedValue({
+    ...view,
+    items: [passed, phone],
+    actions: ['RETURN_FIELDS'],
+  });
+  const flow = useVerification();
+  await flow.load(target.caseId);
+  return flow;
+}
+
+it('撤回后只退回获准的已通过手机，不覆盖无关结论', async () => {
+  const flow = await reopenedPhone();
+  expect(Object.keys(flow.draft.value)).toEqual(['phone']);
+  expect(flow.summary.value.submit).toBe(true);
+  flow.draft.value.phone = { choice: 'return', note: '请核对电话' };
+  expect(flow.summary.value.submit).toBe(false);
+  expect(flow.summary.value.returns).toBe(1);
+  verify.VerifyEntryItem.mockResolvedValue({ target, stage: 'SUPPLEMENT' });
+  await flow.sendBack();
+  expect(verify.VerifyEntryItem.mock.lastCall?.[0]).toMatchObject({
+    target,
+    returns: [{ item: 'phone', generation: 3, explanation: '请核对电话' }],
+  });
+});
+
+it('退回冲突后如已失去该项退回资格，清除选择和原因', async () => {
+  const flow = await reopenedPhone();
+  flow.draft.value.phone = { choice: 'return', note: '请核对电话' };
+  verify.VerifyEntryItem.mockRejectedValue({ code: 409 });
+  verify.ReadEntryVerification.mockResolvedValue({
+    ...view,
+    target: { ...target, version: '004' },
+    items: [{ ...item, item: 'phone', state: 'PASSED' }],
+  });
+  await flow.sendBack();
+  expect(flow.conflict.value).toBe(true);
+  expect(flow.summary.value.returns).toBe(0);
+  expect(flow.draft.value).not.toHaveProperty('phone');
   expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
 });
