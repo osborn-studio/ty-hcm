@@ -16,6 +16,7 @@ export type Employee = Omit<DailyRow, 'posts'> & {
 };
 export type Position = Option & { fte?: string }; // 兼岗核准用量
 export interface Draft {
+  restored?: boolean; // 初次读稿时重新核对候选
   employee: Employee; // 当次员工
   kind: Kind; // 异动类别
   today: string; // 公司当日

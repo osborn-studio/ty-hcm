@@ -13,8 +13,12 @@ export type Pay = Partial<PersonnelResult<ReadPay>>;
 type Label = (key: string) => string;
 
 // 有独立授权的调薪审批要求前后两边同时回读。
-export async function review(row: Ticket, read: Read, readPay: ReadPay) {
-  const request = target(row);
+export async function review(
+  row: Ticket | (ReturnType<typeof target> & { revisionId: string }),
+  read: Read,
+  readPay: ReadPay,
+) {
+  const request = 'expectedVersion' in row ? row : target(row);
   const reply = await read(request);
   if (!reply.comparison?.payComparison) return { reply };
   const pay = await readPay({

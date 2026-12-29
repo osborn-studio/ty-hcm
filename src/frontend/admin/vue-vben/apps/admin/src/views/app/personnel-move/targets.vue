@@ -17,8 +17,10 @@ import {
 import { dailySession } from '../personnel/roster-daily';
 import { directory, eligible } from './directory';
 import { t } from './presentation';
+import { recover } from './revision';
 
 const d = defineModel<Draft>({ required: true }); // 本次办理
+let saved = d.value.restored ? { ...d.value } : undefined; // 初次回填只匹配同一目标
 const api = usePersonnel(); // 父页负责统一清场
 const scopes = shallowRef(directory());
 const stores = computed(() => scopes.value.forCompany(d.value.company));
@@ -53,9 +55,25 @@ async function loadScopes() {
       day: d.value.day,
       scopesOnly: true,
     });
-    if (valid()) scopes.value = directory(reply.scopes);
+    if (valid()) applyScopes(reply);
   } catch (e) {
     if (valid()) error.value = personnelMessage(e);
+  }
+}
+
+// 门店对象与授权目录同批核对。
+function applyScopes(reply: {
+  scopes?: Parameters<typeof directory>[0];
+  scopeObjects?: Record<string, string>;
+}) {
+  const items = reply.scopes?.map((scope) => ({
+    ...scope,
+    objectId: reply.scopeObjects?.[scope.store ?? ''] ?? scope.objectId,
+  }));
+  scopes.value = directory(items);
+  if (saved?.targetObjectId) {
+    const id = saved.targetObjectId;
+    d.value.store = stores.value.find((item) => item.objectId === id)?.value;
   }
 }
 
@@ -103,6 +121,11 @@ async function loadPosts() {
   error.value = '';
   try {
     await options(valid);
+    if (valid() && saved) {
+      Object.assign(d.value, recover(saved, posts.value, groups.value));
+      department.value = d.value.post?.department;
+      saved = undefined;
+    }
   } catch (e) {
     if (valid()) error.value = personnelMessage(e);
   } finally {
