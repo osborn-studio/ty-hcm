@@ -31,11 +31,12 @@ func sameReviewer(row *ent.HcmPerReview, member, binding, epoch int64) bool {
 }
 
 // activeReviews 同一资料代次不能覆盖旧经办结论，给旧行保留带原编号的历史项键。
-func (q EntryReviewCommand) activeReviews(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerReview) ([]*ent.HcmPerReview, error) {
+func (q EntryReviewCommand) activeReviews(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerReview, form EntryForm) ([]*ent.HcmPerReview, error) {
 	var stale []int64
 	var current []*ent.HcmPerReview
 	for _, row := range rows {
-		if row.State != "INVALID" && !sameReviewer(row, q.Member, q.Binding, q.OwnerEpoch) {
+		// 保留前任签署及换稿后明确点名补交的旧决定，不覆盖原签署行。
+		if row.State != "INVALID" && (!sameReviewer(row, q.Member, q.Binding, q.OwnerEpoch) || q.returnCarried(form, row)) {
 			stale = append(stale, row.ID)
 			continue
 		}

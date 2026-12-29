@@ -28,6 +28,7 @@ type VerifyOwner struct {
 
 // VerifyConclusion 一项已落库的人工结论，作废行不参与。
 type VerifyConclusion struct {
+	Carried    bool      // 同一原单换稿时沿用的已通过结论
 	Item       string    // 核验项目键
 	Generation int32     // 结论代次
 	Pass       bool      // 通过或退回
@@ -106,7 +107,7 @@ func (x *VerifyWork) stateBase(form data.EntryForm) (VerifyState, error) {
 	if s.DuplicateClear, err = x.duplicatesClear(); err != nil {
 		return VerifyState{}, err
 	}
-	return s, x.fillConclusions(x.t.ctx, &s)
+	return s, x.fillConclusions(x.t.ctx, &s, form.Content)
 }
 
 // duplicatesClear 同名与重复结论只认整组候选均已核实为异人。
@@ -122,7 +123,7 @@ func (x *VerifyWork) duplicatesClear() (bool, error) {
 }
 
 // fillConclusions 取每项最高代的当前结论，作废行不参与。
-func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error {
+func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState, form data.FormContent) error {
 	d := x.Doc
 	rows, err := x.t.Tx.HcmPerReview.Query().Where(review.TenantID(d.TenantID), review.BookID(d.BookID),
 		review.RevisionID(d.RevisionID), review.Kind("FIELD"), review.StateNEQ("INVALID")).All(ctx)
@@ -135,6 +136,7 @@ func (x *VerifyWork) fillConclusions(ctx context.Context, s *VerifyState) error 
 			continue
 		}
 		item := conclusion(row)
+		item.Carried = form.CarriedReview(row)
 		item.Epoch = d.OwnerEpoch
 		s.Results = append(s.Results, item)
 		s.Generations[row.ObjectKey] = row.Generation
