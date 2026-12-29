@@ -14,3 +14,6 @@ export { default as PersonnelCompare } from './personnel-compare.vue';
 export { default as PersonnelHistory } from './personnel-history.vue';
 export { default as PersonnelHandover } from './personnel-handover.vue';
 export { default as PersonnelState } from './personnel-state.vue';
+
+// 提交前填写原因与确认。
+export { default as PersonnelReason } from './personnel-reason.vue';
