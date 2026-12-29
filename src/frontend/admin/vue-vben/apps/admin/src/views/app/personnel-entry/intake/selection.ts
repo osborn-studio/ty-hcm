@@ -11,7 +11,7 @@ export interface Issue {
 }
 
 // 问题清单不展开原行，不包含额外资料。
-export function issueRows(rows: Issue[]) {
+export function issueRows(rows: Partial<Issue>[]) {
   return rows.map(({ row, column, problem, fix }) => ({
     row,
     column,

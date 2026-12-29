@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Former } from './rehire/binding';
 import type { Field, Values } from './issue';
 // 图 11、12 的发起、修改和冲突处理。抽屉关闭后销毁本次编辑状态。
 import type { Directory } from './issue-schema';
@@ -25,12 +26,14 @@ import {
 } from './issue-schema';
 import { label } from './presentation';
 import { t } from './intake/labels';
+import FormerProfile from './rehire/profile.vue';
 import OldStaff from './rehire/old-staff.vue';
 import { priorIssue } from './rehire/rehire';
 import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';
 
 const props = defineProps<{
+  former?: Former; // 一次性原档
   directory: Directory; // 当前获权候选
   edit: boolean; // 修改已发单的安排
   row: EntryRow; // 列表当前行
@@ -77,7 +80,7 @@ const account = computed(() =>
 const job = computed(() => jobFields(options.value));
 const manager = computed(() => managerFields(options.value));
 const pay = computed(() => payFields(options.value));
-const title = computed(() => label(props.edit ? 'EDIT_JOB' : 'issue'));
+const title = computed(() => props.former?t('rehire'):label(props.edit ? 'EDIT_JOB' : 'issue'));
 const fields = ref<InstanceType<typeof EntryFields>[]>([]); // 实际显示的分区
 const sections = computed(() =>
   [
@@ -168,13 +171,14 @@ onMounted(() => {
       <div class="flex flex-col gap-3">
         <section class="bg-card flex items-center gap-3 rounded-md p-3">
           <a-button type="link" @click="drawer.close()">
-            ‹ {{ label('back') }}
+            ‹ {{ former?t('back'):label('back') }}
           </a-button>
           <strong>{{ title }}</strong>
           <PersonnelTag :value="row.progress ?? 'DRAFT'" />
         </section>
         <PersonnelSteps :current="0" />
-        <div v-if="!edit && !target && !row.draftTarget && !frozen && form.allowed.value.includes('login')" class="bg-card p-2">
+        <FormerProfile v-if="former" :former="former"/>
+        <div v-if="!former && !edit && !target && !row.draftTarget && !frozen && form.allowed.value.includes('login')" class="bg-card p-2">
           <a-button :disabled="busy || checking" type="link" @click="checkingOld=!checkingOld">{{t(checkingOld?'returnNew':'proofTitle')}}</a-button>
         </div>
         <!-- 顶部问题摘要，点击直达对应控件。 -->

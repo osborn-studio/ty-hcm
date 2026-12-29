@@ -1,6 +1,7 @@
 // 图 11、12 表单控制器，所有业务内容仅在抽屉内存活。
 import type { Detail, Draft, Field, PayGroup, Post, Values } from './issue';
 import type { Directory } from './issue-schema';
+import type { Former } from './rehire/binding';
 import type { EntryRow } from './list';
 
 import { computed, reactive, toRefs } from 'vue';
@@ -23,10 +24,13 @@ import {
   salaryValid,
 } from './issue';
 import { label } from './presentation';
+import { verifiedBinding } from './rehire/binding';
+import { t } from './intake/labels';
 import { directoryChoices, managerChoices, scopeFields } from './scopes';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
 interface Input {
+  former?:Former; // 已离职档案只带获权姓名
   row: EntryRow; // 原单
   edit: boolean; // 编辑安排
   directory: Directory; // 授权候选
@@ -282,7 +286,14 @@ class Editor {
       name,
       registration,
     });
-    return this.acceptLogin(result.state, registration ?? result.registration);
+    const key=registration??result.registration;
+    if(!this.input.former)return this.acceptLogin(result.state,key);
+    // 不把尚未绑定的登录名当作原员工。
+    const state=result.state??'';
+    this.acceptLogin(state==='DISABLED'&&key?'EXISTING':state,key);
+    if(verifiedBinding(state,this.registration,this.selectedAccount))return true;
+    this.notice={message:t('recheck')};
+    return false;
   }
 
   // 正式发起和修改均按审批前条件核验。
@@ -291,6 +302,8 @@ class Editor {
       (item) => item.group === this.values.payGroup,
     );
     const keys = checkTerms(this.values, this.post, group);
+    const last=this.input.former?.history.lastDay;
+    if(last && this.values.start && this.values.start<=last) keys.push('start');
     if (!this.input.edit) keys.push(...this.identityErrors());
     this.errors = keys.filter((key) => this.allowed.includes(key));
     // 未获权项不提示名称，避免必填项无法操作又没有下一步。
@@ -397,7 +410,8 @@ class Editor {
       });
       return { draft, values: resumeDraft(draft) };
     }
-    return { values: { mode: 'SELF', seat: 'COUNT' } };
+    const name=this.input.former?.profile.name;
+    return { values: { mode: 'SELF', seat: 'COUNT',...(name?{name}:{}) } };
   }
 
   // 仅唯一建议允许自动带入。

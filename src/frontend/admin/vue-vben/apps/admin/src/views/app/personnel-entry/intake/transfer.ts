@@ -33,7 +33,7 @@ export interface Preview extends Batch {
   state?: string; // 文件检查结果
   content?: string; // 脱敏清单
   snapshot?: string; // 当前检查版本
-  issues?: Issue[]; // 安全字典说明
+  issues?: Partial<Issue>[]; // 安全字典说明
   lines?: (Line & {
     registration?: string; // 预发登记号
     name?: string; // 授权姓名
@@ -49,8 +49,10 @@ export async function intakeOptions(
   kind: string,
 ) {
   const query = { optionsOnly: true, objectId: undefined };
-  const reply: Preview & { options?: Option[]; batches?: Batch[] } =
-    await api.TemplateIntake(query);
+  const reply = (await api.TemplateIntake(query)) as {
+    options?: Option[];
+    batches?: Batch[];
+  };
   const options = (reply.options ?? []).filter(
     (o) => o.kind === kind && o.objectId && o.templateKey,
   );
