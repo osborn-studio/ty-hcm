@@ -10,6 +10,10 @@ import { target } from '../../../personnel/approval/desk';
 import { allowed, reasonFor } from './actions';
 
 type Api = PersonnelGroups['approval'];
+type ApprovalApi = Pick<
+  Api,
+  'ChangePersonnelApproval' | 'PreviewPersonnelApproval'
+>;
 type Receipt = {
   resultAction?: string; // 回查命中的原操作
 } & PersonnelResult<Api['ChangePersonnelApproval']>;
@@ -144,11 +148,7 @@ async function preview(
 }
 
 // 同一张单据的所有处置共用点击锁和原号，结果未明只回查。
-export function resolution(
-  api: Pick<Api, 'ChangePersonnelApproval' | 'PreviewPersonnelApproval'>,
-  row: Ticket,
-  pool?: Pool,
-) {
+export function resolution(api: ApprovalApi, row: Ticket, pool?: Pool) {
   let action = ''; // 已送出的动作
   const send = personnelCommand<Decision, PreviewFailure | Receipt>(
     async ({ requestId, ...input }) => {
@@ -160,7 +160,11 @@ export function resolution(
     },
     (id) => lookup(api, row, action, id),
   );
-  // 预览失败在写入保护之外报告，避免被误认为结果未明。
+  return checked(send);
+}
+
+// 预览失败在写入保护之外报告，避免被误认为结果未明。
+function checked(send: (input: Decision) => Promise<PreviewFailure | Receipt>) {
   return async (input: Decision) => {
     const result = await send(input);
     if (result instanceof PreviewFailure) throw result;

@@ -74,11 +74,9 @@ export function readDesk(
 
 // 接收店只保留四项业务资料和办理命令所需定位。
 function deskRow(row: Ticket): Ticket {
-  if (row.blockedStep || row.blockedKind)
-    return {
-      ...row,
-      blockedReason: row.blockedReason || row.reason || row.situation,
-    };
+  // 仅经办人看到自己的获权受阻原因，接收确认仍用四列投影。
+  if (row.requiredAction !== '确认接收' && row.mine && row.blockedReason)
+    return { ...row, waiting: row.blockedReason, situation: row.nextStep };
   if (row.requiredAction !== '确认接收') return row;
   return {
     employeeName: row.employeeName,

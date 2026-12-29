@@ -43,17 +43,17 @@ it('单独查询受阻单据，不混入审批操作', () => {
 });
 
 // 处置表不显示没有获得的员工信息。
+const visibleRow = {
+  title: '员工入职',
+  staffNo: '0008',
+  content: '待入职',
+  blockedStep: '审批',
+  blockedReason: '当前没人能审批',
+  blockedSince: '2026-12-20T00:00:00Z',
+  submitter: '合成甲',
+};
 it('按图29的顺序显示有权列', () => {
-  const row = {
-    title: '员工入职',
-    staffNo: '0008',
-    content: '待入职',
-    blockedStep: '审批',
-    blockedReason: '当前没人能审批',
-    blockedSince: '2026-12-20T00:00:00Z',
-    submitter: '合成甲',
-  };
-  expect(columnsFor('blocked', [row])).toEqual([
+  expect(columnsFor('blocked', [visibleRow])).toEqual([
     'title',
     'staffNo',
     'content',
@@ -112,4 +112,22 @@ it('无权的受阻链接静默回普通待办，不打开详情', async () => {
   expect(data.selected).toBeUndefined();
   expect(tabsFor('pending', data)).toEqual([]);
   expect(calls).toEqual(['pending']);
+});
+
+// 接收确认仍限制为原来的四列，我发起的单据按获权受阻原因展示。
+it('受阻原因不放宽接收步骤，也不丢失我发起的原单提示', async () => {
+  const { deskPage } = await import('../../../personnel/approval/desk');
+  const base = {
+    blockedReason: '原审批人已离职',
+    blockedStep: '审批',
+    storeName: '原门店',
+  };
+  const data = await deskPage().read(async () => ({
+    items: [
+      { ...base, requiredAction: '确认接收' },
+      { ...base, mine: true },
+    ],
+  }));
+  expect(data.items[0]?.storeName).toBeUndefined();
+  expect(data.items[1]?.waiting).toBe('原审批人已离职');
 });

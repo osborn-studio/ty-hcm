@@ -91,13 +91,14 @@ function failed(cause: unknown) {
     return;
   }
   const code = personnelFailure(cause);
-  if (unknown.value || code === 503 || code === 'network') {
+  if (code === 409) {
+    dialog.value = false;
+    unknown.value = false;
+    emit('conflict');
+  } else if (unknown.value || code === 503 || code === 'network') {
     dialog.value = false;
     unknown.value = true;
     message.value = b('state.checking');
-  } else if (code === 409) {
-    dialog.value = false;
-    emit('conflict');
   } else {
     message.value = personnelMessage(cause);
   }
