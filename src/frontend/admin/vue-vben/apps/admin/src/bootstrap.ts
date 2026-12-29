@@ -14,6 +14,7 @@ import { setupVueQuery } from '#/plugins/vue-query';
 import { RequestClient } from '#/transport/rest';
 
 import { initComponentAdapter } from './adapter/component';
+import { initFormAdapter } from './adapter/form';
 import App from './app.vue';
 import { registerGlobComp } from './registerGlobComp';
 import { router } from './router';
@@ -23,6 +24,7 @@ import { watchBook } from './stores/book-monitor';
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
   await initComponentAdapter();
+  initFormAdapter();
 
   const app = createApp(App);
 
