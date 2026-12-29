@@ -1,5 +1,5 @@
 import type { Draft, Employee } from './issue';
-import type { RawRow, Row } from './list';
+import type { Link, RawRow, Row } from './list';
 
 // 图45、46把服务端的在办编号、清除期限与草稿映射为办理内容。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
@@ -27,11 +27,17 @@ export interface Editing {
 // 只对仍在办理且可撤回的关联单开放撤回。
 export function rowFor(source: RawRow): Row {
   const { linked: history, businessDay: today, ...row } = source;
-  const linked = history?.find((x) => x.active);
+  const linked = history?.find((x) => x.active && x.kind !== 'EXIT');
   const actions = [...(row.actions ?? [])];
   if (linked?.actions?.includes('WITHDRAW')) actions.push('WITHDRAW_CHANGE');
   if (linked?.actions?.includes('RECHECK_EXIT')) actions.push('RECHECK_EXIT');
   return { ...row, actions, today, linked, history, changePending: !!linked };
+}
+
+// 审批通过后仍可能执行受阻，两个状态都要保留。
+export function linkProgress(link: Link) {
+  const values = [link.state, link.execution].filter((x): x is string => !!x);
+  return [...new Set(values)];
 }
 
 // 暂缓优先于预计清除日，无字段不展示。

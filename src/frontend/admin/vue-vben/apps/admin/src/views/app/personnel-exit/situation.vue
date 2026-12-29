@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router';
 import { personnelLabel } from '#/api';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
-import { retention } from './detail';
+import { linkProgress, retention } from './detail';
 import { hasBlock } from './list';
 import { t } from './presentation';
 
@@ -38,7 +38,11 @@ const kinds: Record<string, string> = {
         personnelLabel('matter', kinds[link.kind] ?? link.kind)
       }}</span>
       <span>{{ link.lastDay }}</span>
-      <PersonnelTag :value="link.execution || link.state" />
+      <PersonnelTag
+        v-for="state in linkProgress(link)"
+        :key="state"
+        :value="state"
+      />
     </p>
     <p v-if="full && row.changePending" class="text-orange-600">
       {{ t('waiting') }}
