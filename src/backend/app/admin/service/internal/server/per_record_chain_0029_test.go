@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	emp "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	seg "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
 	u "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffuse"
 )
 
@@ -23,7 +24,8 @@ func pairPeople29(t *testing.T, x *formal0037) (*ent.HcmPerPerson, *ent.HcmPerPe
 
 // TestPER0029FormalMerge 只合并根关系，原工作及工号不得销号重发。
 func TestPER0029FormalMerge(t *testing.T) {
-	x := startFormalWith0037(t, formalOptions0037{Extend: pairCatalog29})
+	catalog := func(rows []object) []object { return detailCatalog5(pairCatalog29(rows)) }
+	x := startFormalWith0037(t, formalOptions0037{Extend: catalog})
 	a, b := pairPeople29(t, x)
 	pairOffice29(t, x)
 	db, ctx := x.db.Client, x.ctx
@@ -31,11 +33,65 @@ func TestPER0029FormalMerge(t *testing.T) {
 	q := object{"kind": "MERGE", "fromNumber": a.PersonNo, "toNumber": b.PersonNo, "objectId": "a", "reason": "合成归属核对", "requestId": rand.Text()}
 	merged := pairApply29(t, x, q)
 	require.Equal(t, "APPLIED", merged["execution"])
+	// 合并后只改变根关系，工作的号主和工号保持不变。
 	require.Equal(t, n, db.HcmPerStaffOwner.Query().CountX(ctx))
 	alias := db.HcmPerPerson.GetX(ctx, a.ID)
 	require.Equal(t, "MERGED", alias.State)
 	require.Equal(t, b.ID, *alias.CanonicalID)
 	pairNumbers29(t, x, b.ID, b.ID)
+	x.mergedDetails29(t)
+}
+
+// prepareMergedDay29 临时上级只用于报到，次日起仅用正式工作核查名册。
+func (x *formal0037) prepareMergedDay29(t *testing.T) {
+	t.Helper()
+	// 仅报到用的临时上级没有正式工号和状态轴，次日起不参与名册。
+	extra := x.db.Client.HcmPerSegment.Query().Where(seg.SegmentNo("SUP-CO2")).OnlyX(x.ctx)
+	tx, err := x.db.Client.Tx(x.ctx)
+	ensure(t, err)
+	defer func() { _ = tx.Rollback() }()
+	end := extra.ValidFrom.AddDate(0, 0, 1)
+	tx.HcmPerSegment.UpdateOneID(extra.ID).SetValidUntil(end).ExecX(x.ctx)
+	tx.HcmPerEmployment.UpdateOneID(extra.EmploymentID).SetValidUntil(end).ExecX(x.ctx)
+	ensure(t, tx.Commit())
+	m := formalMove7{formal0037: x, entry: extra.ValidFrom}
+	m.grant44(t, x.reader, "handle", "a")
+	m.advance7(t, 1)
+}
+
+// mergedDetails29 合并次日同一行的两个公司入口各自按原工作定位。
+func (x *formal0037) mergedDetails29(t *testing.T) {
+	t.Helper()
+	x.prepareMergedDay29(t)
+	// 按列表签发的两个键分别核对公司与工号。
+	q, item := x.mergedRow29(t)
+	require.Len(t, item["companies"], 2)
+	numbers := map[string]any{}
+	for key := range item["companies"].(object) {
+		q["key"] = key
+		detail := x.reader.call(t, dailyPath61+"detail", q, 200)
+		fields := detail["items"].([]any)[0].(object)["fields"].(object)
+		numbers[fields["company"].(string)] = fields["staffNo"]
+	}
+	require.Equal(t, object{"co1": "ST00001", "co2": "NT00001"}, numbers)
+}
+
+// mergedRow29 按列表返回的工号挑出合并档案，避免用单个工号筛掉另一家公司。
+func (x *formal0037) mergedRow29(t *testing.T) (object, object) {
+	t.Helper()
+	q := object{"tab": "ACTIVE"}
+	p := x.reader.call(t, dailyPath61+"list", q, 200)
+	for _, line := range p["items"].([]any) {
+		row := line.(object)
+		staff := row["fields"].(object)["staffNo"]
+		if staff == "ST00001" || staff == "NT00001" {
+			q["key"], q["snapshot"] = row["key"], p["snapshot"]
+			detail := x.reader.call(t, dailyPath61+"detail", q, 200)
+			return q, detail["items"].([]any)[0].(object)
+		}
+	}
+	t.Fatal("在职名册缺少合并后的员工")
+	return nil, nil
 }
 
 // pairApply29 先核原单，再独立终审，派发回查不能重复生效。
