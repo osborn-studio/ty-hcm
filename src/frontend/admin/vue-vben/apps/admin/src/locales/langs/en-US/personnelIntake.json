@@ -139,5 +139,8 @@
   "full": "All sent for review",
   "resumeSend": "Continue with {n} remaining",
   "verifyOther": "A different HR specialist must review. The submitter and employee cannot review their own records.",
-  "notSent": "{n} people remain. Check again if you close this window."
+  "notSent": "{n} people remain. Check again if you close this window.",
+  "reuse": "Verified. Reuse the existing account.",
+  "restore": "Verified. Restore access to My onboarding only when issued.",
+  "create": "No account yet. Create one when issuing onboarding."
 }

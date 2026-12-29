@@ -240,7 +240,7 @@ onMounted(() => {
               <a-button @click="flush(false)">
                 {{ label('checkLogin') }}
               </a-button>
-              {{ label(login || 'noAccount') }}
+              {{ ['reuse','restore','create'].includes(login)?t(login):label(login || 'noAccount') }}
               <a-checkbox
                 v-if="login === 'existing'"
                 :checked="form.selectedAccount.value"
@@ -374,6 +374,7 @@ onMounted(() => {
     "
   >
     <p>{{ summary }}</p>
+    <p v-if="['reuse','restore','create'].includes(login)">{{t(login)}}</p>
     <p>{{ label(edit ? 'changeHint' : proxy ? 'proxyHint' : 'sendHint') }}</p>
   </Confirm>
   <Discard

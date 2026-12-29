@@ -17,6 +17,7 @@ import { PersonnelUpload } from '#/views/app/personnel/shared';
 
 import EntryFields from '../entry-fields.vue';
 import { t } from '../intake/labels';
+import { resumeProof } from './binding';
 import { proofTransfer } from './rehire';
 import { approvedIssue, formerPeriod } from './resume';
 
@@ -36,7 +37,6 @@ const page = ref(1); // 页码
 const total = ref(0); // 核对单总数
 const busy = ref(false);
 const message = ref('');
-const submitted = new Map<string, Old['issue']>(); // 当前页已交的安排
 const dates = { valueFormat: 'YYYY-MM-DD' }; // 公司业务日
 const schema = computed<VbenFormSchema[]>(() => {
   const company = issue.value?.terms?.company;
@@ -146,10 +146,7 @@ async function progress(next: number) {
     });
     page.value = next;
     total.value = Number(result.total ?? 0);
-    rows.value = (result.items ?? []).map((item: Old) => ({
-      ...item,
-      issue: item.issue ?? submitted.get(item.revisionId ?? ''),
-    }));
+    rows.value = result.items ?? [];
   } catch (error) {
     failed(error);
   } finally {
@@ -164,16 +161,31 @@ function uploaded(value: unknown) {
     message.value = t('oldChanged');
     return;
   }
-  submitted.set(row.revisionId, issue.value);
   notification.success({ message: t('sentOld') });
   reset();
   void progress(1);
 }
 
+// 经办原稿逐次重读，不在列表缓存登录名或工资。
+async function retrieve(row: Old) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const fresh = await resumeProof(entry.ViewOldStaff, row);
+    if (row.state === 'RETURNED') await start(fresh);
+    else if (approvedIssue(fresh)) await complete(fresh);
+    else message.value = t('oldChanged');
+  } catch (error) {
+    failed(error);
+  } finally {
+    busy.value = false;
+  }
+}
+
 // 以原申请和请求号发单，系统仍会核验本人、原公司和号码。
 async function complete(row: Old) {
   const body = approvedIssue(row);
-  if (!body || busy.value) return;
+  if (!body) return;
   busy.value = true;
   try {
     const result = await entry.IssuePersonnelEntry(body);
@@ -230,17 +242,13 @@ async function complete(row: Old) {
         <a-tag v-if="item.state === 'PENDING'">{{ t('pendingOld') }}</a-tag>
         <template v-if="item.state === 'PASS'">
           <a-tag color="green">{{ t('passed') }}</a-tag>
-          <a-popconfirm
-            v-if="approvedIssue(item)"
-            :title="t('sendOld')"
-            @confirm="complete(item)"
-          >
+          <a-popconfirm :title="t('sendOld')" @confirm="retrieve(item)">
             <a-button :loading="busy">{{ t('resumeOld') }}</a-button>
           </a-popconfirm>
         </template>
         <template v-if="item.state === 'RETURNED'">
           <a-tag color="orange">{{ t('returned') }}</a-tag>
-          <a-button v-if="item.issue" @click="start(item)">{{
+          <a-button :disabled="busy" @click="retrieve(item)">{{
             t('supplement')
           }}</a-button>
         </template>

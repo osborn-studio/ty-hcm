@@ -38,10 +38,12 @@ onMounted(async () => {
   const query = takeDaily('rehire', props.rowKey);
   try {
     const paging = personnelPaging({}, 'size');
-    former.value = await readFormer(roster, query, {
+    const current = await readFormer(roster, query, {
       page: paging.page,
       size: paging.size ?? 20,
     });
+    if (!current.employmentNo) throw Object.assign(new Error(), { code: 409 });
+    former.value = current;
   } catch {
     notification.error({ message: t('chooseAgain') });
     back();
