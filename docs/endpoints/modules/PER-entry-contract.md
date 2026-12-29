@@ -590,7 +590,7 @@ POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号
 
 异动和离职原稿用 `ReadPersonnelPageCompare` 传 `caseId`、`revisionId`、`revisionNo` 和 `expectedVersion`（行的 version）。当前经办人可读 `draft`、账套日 `day` 和获权的 `employee`。免占说明仅从原稿引用回填。异动 `comparison.conflicts` 是本人可见的在办冲突单号数组，空值不代表送审一定通过。已提交异动沿用四项定位复核，返回获权的对照，省略草稿和名册。锁期冲突时 `lockPeriods` 给出包含末日的日期范围，取消复核人获准查看意见时可读 `cancelReason`。
 
-只查原请求结果也用 `ReadPersonnelPageCompare`。传本人原 `requestId` 和 `resultAction`，CREATE 加 `employmentNo`，SAVE 或 VOID 加 `caseId`、`revisionId` 和 `revisionNo`。SAVE 的请求号取内层申请。回查不带 `expectedVersion`，命中只返回 `result` 中的受理回执，不执行写入。
+只查原请求结果也用 `ReadPersonnelPageCompare`。传本人原 `requestId` 和 `resultAction`，异动和离职建单均用 CREATE 加 `employmentNo`，只认本人在当前账套对这份工作的受理记录，未命中或已无经办权返回 403，两类建单同时命中返回 409。SAVE 或 VOID 加 `caseId`、`revisionId` 和 `revisionNo`。SAVE 的请求号取内层申请。回查不带 `expectedVersion`，命中只返回 `result` 中的受理回执，不执行写入。
 
 ### 工作台
 
