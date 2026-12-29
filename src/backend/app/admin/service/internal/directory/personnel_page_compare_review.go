@@ -98,6 +98,10 @@ func (c *comparison) compareDays(days data.DateSpan) {
 		c.out.Date = &c.day
 		c.detail.Before = map[string]string{"date": days.Original}
 		c.detail.After = map[string]string{"date": days.Next}
+		if c.body.DateTrial != "" && c.body.DateTrial != c.body.PriorTrial {
+			c.detail.Before["probationEnd"] = c.body.PriorTrial
+			c.detail.After["probationEnd"] = c.body.DateTrial
+		}
 	}
 }
 
@@ -117,7 +121,11 @@ func (c *comparison) entryComparison() error {
 	if seat.Arrival == "" {
 		return nil
 	}
-	// 免占不构造虚假预占。
+	return c.entryPost(seat)
+}
+
+// entryPost 免占不构造虚假预占。
+func (c *comparison) entryPost(seat perstore.SeatProof) error {
 	c.day = seat.Arrival
 	n, err := c.rosterNeed(seat)
 	if err != nil {

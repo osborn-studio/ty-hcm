@@ -11,7 +11,7 @@ import { PersonnelPhoto, PersonnelState } from '../shared';
 import Fields from './fields.vue';
 import { t } from './labels';
 import ReviewActions from './review-actions.vue';
-import { oldDecision } from './reviews';
+import { oldDecision, oldFields } from './reviews';
 
 const props = defineProps<{ row: Ticket }>();
 const emit = defineEmits<ResultEvents>();
@@ -103,12 +103,7 @@ async function lookup(input: Review) {
     <template v-if="old">
       <Fields
         :values="{
-          employeeName: old.name,
-          formerName: old.formerName,
-          staffNo: old.number,
-          store: row.storeName,
-          first: old.from,
-          last: old.until,
+          ...oldFields(old),
           explanation: note,
         }"
       />

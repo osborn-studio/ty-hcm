@@ -48,7 +48,7 @@ func (x *workSession) submitDateChild(id int64, in *api.RescheduleSubmitRequest,
 		return nil, ErrConflict
 	}
 	// 同一请求号先回查原受理，未知状态不能当作首次提交。
-	key := orgDigest("RESCHEDULE", t[0].row.ID, in.GetDay(), in.GetReason())
+	key := dateIntent(t[0].row.ID, in)
 	req := dateRequest(t[0], in, key)
 	old, err := t[0].prior(req)
 	if err != nil || old != nil {
@@ -56,6 +56,9 @@ func (x *workSession) submitDateChild(id int64, in *api.RescheduleSubmitRequest,
 	}
 	w, err := x.rescheduleWork(id, in.GetRevisionId(), in.GetDay())
 	if err != nil {
+		return nil, err
+	}
+	if err = w.proposeTrial(in.ProbationEnd, in.Day); err != nil {
 		return nil, err
 	}
 	return x.submitDateResult(t[0], w, dateAccept{in: in, req: req, key: key}, decide(w, in.GetDay()))
@@ -162,7 +165,7 @@ func (x *workSession) createDateRevision(t *approvalTicket, w *RescheduleWork, c
 func datePayload(t *approvalTicket, w *RescheduleWork, caseID int64, day string) ([]byte, []byte, error) {
 	body := t.body.entryPayload
 	// 子单只保留本次新日期段，不继承原发号和占用键。
-	body.Issued = nil
+	body.Issued, body.DateTrial, body.PriorTrial = nil, w.ProbationEnd, w.priorTrial
 	if w.Fact != nil && w.Inspection != nil {
 		body.DateVisit = &dateVisit{Fact: w.Fact.ID, Inspection: w.Inspection.ID, Signer: w.Actor, ActorKey: t.personnelActor(w.Actor.BindingID)}
 	}

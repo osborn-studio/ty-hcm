@@ -37,5 +37,5 @@ func (t *entryExecution) matchAmendedRevision(id int64) error {
 		return ErrConflict
 	}
 	t.amendedDue = *rev.EffectiveAt
-	return nil
+	return t.applyTrial(rev.Payload)
 }

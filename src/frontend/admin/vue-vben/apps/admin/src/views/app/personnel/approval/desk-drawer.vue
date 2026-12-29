@@ -63,7 +63,9 @@ defineExpose({ open, close });
 
 <template>
   <Drawer
-    class="w-[720px] max-w-full"
+    :class="
+      row?.kind === 'OPENING' ? 'w-[min(95vw,1440px)]' : 'w-[720px] max-w-full'
+    "
     :title="t(tab === 'pending' ? 'drawer' : 'detail')"
   >
     <div v-if="row" class="flex flex-col gap-6">

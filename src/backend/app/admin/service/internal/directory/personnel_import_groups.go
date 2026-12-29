@@ -36,6 +36,7 @@ type ImportPlan struct {
 	Receive  int64                   // 上传账套
 	Groups   []ImportChoice          // 稳定次序
 	Snapshot string                  // 选择提交时重新比对
+	problems []ImportProblem         // 仅供原经办当次查看
 	report   []byte                  // 仅本次预检的问题位置和固定改法，不入组摘要
 	resume   map[string]ImportChoice // 未改内容的新人回读凭据及真实行，不向页面发布
 	progress string                  // 当前在内存中的选择及前件完整性
@@ -91,6 +92,7 @@ func (x ImportIndex) plan(p ImportPreflight, checked CheckedImport) (ImportPlan,
 			return ImportPlan{}, err
 		}
 	}
+
 	plan.progress = orgDigest(plan.Groups)
 	plan.Snapshot = plan.seal()
 	return plan, nil
@@ -104,6 +106,7 @@ func (p *ImportPlan) changedReport(rows []perfile.Row, facts map[int]perfile.Imp
 			changed[g.Key] = true
 		}
 	}
+	defer func() { p.captureProblems(rows) }()
 	if len(changed) == 0 {
 		return nil
 	}

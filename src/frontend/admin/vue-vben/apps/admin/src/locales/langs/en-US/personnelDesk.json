@@ -203,5 +203,17 @@
   "ownerConfirmed": "I verified that the card belongs to the employee",
   "back": "Back to list",
   "sameNameHint": "A name matches another employee. Check the identity.",
-  "allChecked": "I checked this employee’s details for every company"
+  "allChecked": "I checked this employee’s details for every company",
+  "people": "{count} people",
+  "waitingCheck": "Pending review",
+  "sameName": "Check matching name",
+  "correctDetails": "Correct",
+  "hasIssue": "Needs correction",
+  "summary": "{checked} reviewed, {returned} to be returned",
+  "batchSubmit": "Add {passed} to roster",
+  "batchConfirm": "Add {passed} to the active roster and apply headcount changes? Return {returned} for correction.",
+  "unconfirmed": "The outcome is still unclear. Check again later.",
+  "NO_COMPUTER": "Unable to use a computer",
+  "NO_LOGIN": "Unable to sign in",
+  "OTHER": "Other"
 }

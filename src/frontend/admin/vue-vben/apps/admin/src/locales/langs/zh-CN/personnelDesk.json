@@ -203,5 +203,17 @@
   "ownerConfirmed": "已核实是员工本人的银行卡",
   "back": "返回列表",
   "sameNameHint": "有同名员工，请核实是否为同一人。",
-  "allChecked": "已逐项核对该员工在各公司的资料"
+  "allChecked": "已逐项核对该员工在各公司的资料",
+  "people": "共 {count} 人",
+  "waitingCheck": "待核对",
+  "sameName": "同名，请核实",
+  "correctDetails": "无误",
+  "hasIssue": "有问题",
+  "summary": "已核对 {checked} 人，其中 {returned} 人有问题，会退回提交的人",
+  "batchSubmit": "确认 {passed} 人进入花名册",
+  "batchConfirm": "让 {passed} 人进入花名册吗？确认后直接在职并按安排占用编制，另有 {returned} 人退回修改。",
+  "unconfirmed": "尚未查到明确结果，请稍后再查。",
+  "NO_COMPUTER": "本人不方便用电脑",
+  "NO_LOGIN": "本人暂时登录不了",
+  "OTHER": "其他"
 }

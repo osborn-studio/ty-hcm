@@ -184,6 +184,7 @@ type PersonnelComparison struct {
 	Actions        []string                    `protobuf:"bytes,18,rep,name=actions,proto3" json:"actions,omitempty"`                                                                         // 终审当前动作，接收步仍按工作台返回
 	Generation     int32                       `protobuf:"varint,19,opt,name=generation,proto3" json:"generation,omitempty"`                                                                  // 当前办理代次
 	Proof          *EntryOriginalRef           `protobuf:"bytes,20,opt,name=proof,proto3,oneof" json:"proof,omitempty"`                                                                       // 资料更正归单证明，取件与展示须另验
+	ChangedFields  []string                    `protobuf:"bytes,21,rep,name=changed_fields,json=changedFields,proto3" json:"changed_fields,omitempty"`                                        // 上次送审后获权字段的差异
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -354,6 +355,13 @@ func (x *PersonnelComparison) GetGeneration() int32 {
 func (x *PersonnelComparison) GetProof() *EntryOriginalRef {
 	if x != nil {
 		return x.Proof
+	}
+	return nil
+}
+
+func (x *PersonnelComparison) GetChangedFields() []string {
+	if x != nil {
+		return x.ChangedFields
 	}
 	return nil
 }
@@ -675,7 +683,7 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"\t_staff_noB\a\n" +
 	"\x05_dateB\v\n" +
 	"\t_positionB\r\n" +
-	"\v_comparison\"\x9a\n" +
+	"\v_comparison\"\xc1\n" +
 	"\n" +
 	"\x13PersonnelComparison\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12G\n" +
@@ -703,7 +711,8 @@ const file_hcm_service_v1_personnel_page_compare_proto_rawDesc = "" +
 	"generation\x18\x13 \x01(\x05R\n" +
 	"generation\x12;\n" +
 	"\x05proof\x18\x14 \x01(\v2 .hcm.service.v1.EntryOriginalRefH\n" +
-	"R\x05proof\x88\x01\x01\x1a9\n" +
+	"R\x05proof\x88\x01\x01\x12%\n" +
+	"\x0echanged_fields\x18\x15 \x03(\tR\rchangedFields\x1a9\n" +
 	"\vBeforeEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +

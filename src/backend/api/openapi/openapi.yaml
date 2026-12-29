@@ -6216,6 +6216,10 @@ components:
                     description: 仅本代有权核卡的人员随原照核对，不用于列表或提示。
                 number:
                     type: string
+                oldBank:
+                    type: string
+                oldNumber:
+                    type: string
             description: 原照正文与一次性查看键，展示回执必须使用同一代次。
         CardPhotoRequest:
             type: object
@@ -7862,9 +7866,49 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        IntakeBatch:
+            type: object
+            properties:
+                objectId:
+                    type: string
+                requestId:
+                    type: string
+                templateKey:
+                    type: string
+                state:
+                    type: string
+                firstAt:
+                    type: string
+                deadline:
+                    type: string
+            description: 当前经办在本账套可继续的原批。
+        IntakeIssue:
+            type: object
+            properties:
+                row:
+                    type: integer
+                    format: int32
+                column:
+                    type: integer
+                    format: int32
+                problem:
+                    type: string
+                fix:
+                    type: string
+            description: 仅提供表内定位及安全字典，不回显原文。
         IntakeLine:
             type: object
             properties:
+                registration:
+                    type: string
+                name:
+                    type: string
+                storeName:
+                    type: string
+                positionName:
+                    type: string
+                start:
+                    type: string
                 row:
                     type: integer
                     format: int32
@@ -7879,9 +7923,41 @@ components:
                 needSupervisor:
                     type: boolean
             description: 只公开本次原件可见的行号、去向和已核原单。
+        IntakeOption:
+            type: object
+            properties:
+                objectId:
+                    type: string
+                store:
+                    type: string
+                storeName:
+                    type: string
+                company:
+                    type: string
+                templateKey:
+                    type: string
+                kind:
+                    type: string
+            description: 核准模板或启用名单核对范围。
         IntakeReply:
             type: object
             properties:
+                firstAt:
+                    type: string
+                options:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/IntakeOption'
+                batches:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/IntakeBatch'
+                deadline:
+                    type: string
+                issues:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/IntakeIssue'
                 state:
                     type: string
                 content:
@@ -7900,6 +7976,8 @@ components:
         IntakeRequest:
             type: object
             properties:
+                optionsOnly:
+                    type: boolean
                 objectId:
                     type: string
                 requestId:
@@ -9197,6 +9275,8 @@ components:
         PersonnelArrivalDetailReply:
             type: object
             properties:
+                zone:
+                    type: string
                 caseId:
                     type: string
                 state:
@@ -9217,18 +9297,36 @@ components:
                     type: string
                 blockDigest:
                     type: string
+                businessDay:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                takeoverRequired:
+                    type: boolean
+                confirmedBy:
+                    type: string
+                releasedSeats:
+                    type: boolean
                 version:
                     type: string
             description: 原单、报到事实、查验结论和受阻锁定依据按时间顺序回读，不返回人员资料正文。
         PersonnelArrivalDetailRequest:
             type: object
             properties:
+                resultOnly:
+                    type: boolean
+                requestId:
+                    type: string
                 caseId:
                     type: string
             description: 回读当前原单上已登记的报到、消息和亲验事实。
         PersonnelArrivalFact:
             type: object
             properties:
+                actorName:
+                    type: string
                 id:
                     type: string
                 kind:
@@ -9248,6 +9346,12 @@ components:
                 actor:
                     type: string
                 recordedAt:
+                    type: string
+                priorId:
+                    type: string
+                pending:
+                    type: boolean
+                requestId:
                     type: string
                 reference:
                     type: string
@@ -9313,6 +9417,8 @@ components:
         PersonnelArrivalReceipt:
             type: object
             properties:
+                issue:
+                    type: string
                 arrivalId:
                     type: string
                 edition:
@@ -9650,6 +9756,10 @@ components:
                     format: int32
                 proof:
                     $ref: '#/components/schemas/EntryOriginalRef'
+                changedFields:
+                    type: array
+                    items:
+                        type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -11596,6 +11706,14 @@ components:
         ReschedulePreviewReply:
             type: object
             properties:
+                originals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/EntryOriginalRef'
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
                 action:
                     type: string
                 blocks:
@@ -11614,6 +11732,8 @@ components:
         ReschedulePreviewRequest:
             type: object
             properties:
+                probationEnd:
+                    type: string
                 caseId:
                     type: string
                 revisionId:
@@ -11628,6 +11748,10 @@ components:
         RescheduleReadReply:
             type: object
             properties:
+                requestId:
+                    type: string
+                entryState:
+                    type: string
                 state:
                     type: string
                 caseId:
@@ -11664,6 +11788,8 @@ components:
         RescheduleSubmitRequest:
             type: object
             properties:
+                probationEnd:
+                    type: string
                 caseId:
                     type: string
                 revisionId:
