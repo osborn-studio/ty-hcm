@@ -14,6 +14,7 @@ import EntryFields from './entry-fields.vue';
 import { hasShortage } from './issue';
 import { accountFields, jobFields, managerFields, payFields } from './issue-schema';
 import { label } from './presentation';
+import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';
 
 const props = defineProps<{
@@ -28,6 +29,8 @@ const { values, post, groups, posts, target, state, errors, notice, login, dirty
 // 输入改变前后的候选均来自按日查岗。
 const options = computed(() => ({
   ...props.directory,
+  ...form.scopes.value,
+  managers: managerChoices(post.value?.managers),
   values: values.value,
   post: post.value,
   groups: groups.value,
@@ -51,7 +54,7 @@ const sections = computed(() =>
 // 按正在显示的公司、门店、岗位名称说明操作对象。
 const summary = computed(() =>
   label('summary', {
-    store: props.directory.stores?.find((item) => item.value === values.value.store)?.label ?? '',
+    store: options.value.stores?.find((item) => item.value === values.value.store)?.label ?? '',
     position: post.value?.positionName ?? '',
     start: values.value.start ?? '',
   }),
@@ -140,7 +143,7 @@ onMounted(() => {
             <section v-if="section.name === 'job' && post" class="bg-primary/5 rounded-md border p-4">
               <strong>{{ label('automatic') }}</strong>
               <div class="my-4 grid gap-4 md:grid-cols-3">
-                <div v-if="directory.organization">{{ label('organization') }}　{{ directory.organization }}</div>
+                <div v-if="post.organizationPath">{{ label('organization') }}　{{ post.organizationPath }}</div>
                 <div v-if="post.departmentName">{{ label('department') }}　{{ post.departmentName }}</div>
                 <div v-if="post.worksiteName">{{ label('worksite') }}　{{ post.worksiteName }}</div>
               </div>

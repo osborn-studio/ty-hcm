@@ -27,11 +27,15 @@ import IssueDrawer from './issue-drawer.vue';
 import { entryActions, entryFilters, entryTabs, pageRequest } from './list';
 import { columns, filler, label, queryFields, waitingCell } from './presentation';
 
+import { directoryChoices } from './scopes';
+
 const props = defineProps<Directory>(); // 授权候选
 // 其他任务的页面通过当前目录接入。未交付的页面不挂空弹窗。
 const pages = import.meta.glob<Component>(['./*/index.vue', '../workbench/pending/*/index.vue'], {
   import: 'default',
 });
+const scopes = shallowRef(directoryChoices()); // 当前账套已核准的公司和门店
+const directory = computed(() => ({ ...props, ...scopes.value }));
 const selected = shallowRef<{ action: string; row: EntryRow }>(); // 当前办理
 const detail = shallowRef<EntryRow>(); // 保留发起草稿的同时查看原单
 const instance = ref(0); // 每次办理重新创建弹窗
@@ -58,6 +62,12 @@ async function toolbar(ticket: number) {
   const result = await api.roster.PersonnelCapabilities({});
   if (ticket !== sequence) return;
   abilities.value = (result.items ?? []).flatMap((item) => (item.action ? [item.action] : []));
+  if (!abilities.value.includes('entry')) {
+    scopes.value = directoryChoices();
+    return;
+  }
+  const reply = await api.entry.ListEntryPosts({ scopesOnly: true });
+  if (ticket === sequence) scopes.value = directoryChoices(reply.scopes);
 }
 
 // 换账或失权后不保留上一批数据。
@@ -67,6 +77,7 @@ function clear() {
   selected.value = undefined;
   counts.value = {};
   abilities.value = [];
+  scopes.value = directoryChoices();
   snapshot = '';
   filters = {};
   grid.setGridOptions({ columns: [] });
@@ -155,13 +166,17 @@ function completed(id?: string) {
   <PersonnelList :active="active" :tabs="tabs" @update:active="switchTab">
     <template #steps><PersonnelSteps /></template>
     <template #query>
-      <PersonnelQuery :schema="queryFields(props.companies ?? [], props.stores ?? [])" @search="search" />
+      <PersonnelQuery
+        :key="JSON.stringify(scopes)"
+        :schema="queryFields(scopes.companies, scopes.stores)"
+        @search="search"
+      />
     </template>
     <Grid :table-title="label('title')">
       <template #toolbar-tools>
         <a-space>
           <a-button
-            v-if="abilities.includes('entry') && props.companies?.length && props.allowed?.length"
+            v-if="abilities.includes('entry') && scopes.companies.length && props.allowed?.length"
             type="primary"
             @click="open('issue')"
             >{{ label('issue') }}</a-button
@@ -220,7 +235,7 @@ function completed(id?: string) {
       <IssueDrawer
         v-if="selected && ['issue', 'EDIT', 'EDIT_JOB'].includes(selected.action)"
         :row="selected.row"
-        :directory="props"
+        :directory="directory"
         :edit="selected.action === 'EDIT_JOB'"
         @close="selected = undefined"
         @done="completed"

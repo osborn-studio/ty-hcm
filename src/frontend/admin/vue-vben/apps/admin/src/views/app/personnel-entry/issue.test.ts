@@ -114,3 +114,19 @@ it('登录名占用提示更换，已有和新开账号分开，换公司须取�
   expect(issueFailure({ code: 409, reason: 'PER_LOGIN_CONFLICT' })).toEqual({ hint: 'taken' });
   expect(issueFailure({ code: 409, reason: 'PER_ENTRY_COMPANY_CHANGE' })).toEqual({ hint: 'companyLocked' });
 });
+
+// 只读公司的获权店铺关系，不能拼接其他公司门店。
+it('目录去重并保留门店号文本，上级按任职显示姓名和岗位', async () => {
+  const { directoryChoices, managerChoices } = await import('./scopes');
+  const pair = { company: '002', companyName: '示例公司', store: '007', storeName: '甲店' };
+  expect(directoryChoices([pair, pair, { ...pair, store: '008', storeName: '乙店' }])).toEqual({
+    companies: [{ value: '002', label: '示例公司' }],
+    stores: [
+      { company: '002', value: '007', label: '甲店' },
+      { company: '002', value: '008', label: '乙店' },
+    ],
+  });
+  expect(managerChoices([{ key: '0002', name: '小乔', positionName: '店长' }, { key: '0003' }])).toEqual([
+    { value: '0002', label: '小乔（店长）' },
+  ]);
+});

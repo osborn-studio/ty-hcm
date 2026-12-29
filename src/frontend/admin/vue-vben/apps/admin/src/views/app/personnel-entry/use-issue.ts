@@ -10,6 +10,7 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, personnelPaging, usePersonnel } from '../../../api';
 import { arrangementValues } from './actions';
 import { checkTerms, issueContent, issueFailure, loginHint, salaryValid } from './issue';
+import { directoryChoices, managerChoices } from './scopes';
 import { label } from './presentation';
 import { resolveDraft, resumeDraft, sendOnce, updateTerms } from './session';
 
@@ -38,6 +39,7 @@ class Editor {
   login = ''; // 账号核对结果
   errors: Field[] = []; // 错误定位
   posts: Post[] = []; // 有效岗位
+  scopes: Directory = {}; // 按入职日读取的可选公司和门店
   groups: PayGroup[] = []; // 工资组
   sequence = 0; // 选岗请求代次
   readonly api = usePersonnel(); // 本页请求
@@ -97,10 +99,27 @@ class Editor {
     this.posts = [];
     this.groups = [];
     const { company, store, start: day, employment } = this.values;
-    if (!company || !store || !day) return;
+    if (!day) {
+      this.scopes = {};
+      return;
+    }
+    if (!company || !store) {
+      await this.loadDirectory(id, day);
+      return;
+    }
     try {
       await this.fetchPosts(id, { company, store, day, employment });
       if (id === this.sequence) this.suggest();
+    } catch (error) {
+      if (id === this.sequence) this.notice = { message: personnelMessage(error) };
+    }
+  }
+
+  // 入职日调整只查询本日获批的门店，不用客户端日期推算。
+  async loadDirectory(id: number, day: string) {
+    try {
+      const reply = await this.api.entry.ListEntryPosts({ day, scopesOnly: true });
+      if (id === this.sequence) this.scopes = directoryChoices(reply.scopes);
     } catch (error) {
       if (id === this.sequence) this.notice = { message: personnelMessage(error) };
     }
@@ -293,7 +312,8 @@ class Editor {
 
   // 对照只展示名称和业务值。
   display(key: Field, value: Values[Field]) {
-    const { companies, stores, managers } = this.input.directory;
+    const { companies, stores } = { ...this.input.directory, ...this.scopes };
+    const managers = managerChoices(this.post?.managers);
     if (value === undefined) return '';
     const names = { company: companies, store: stores, supervisor: managers };
     if (key === 'company' || key === 'store' || key === 'supervisor')
