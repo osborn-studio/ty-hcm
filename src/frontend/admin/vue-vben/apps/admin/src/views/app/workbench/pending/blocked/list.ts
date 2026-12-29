@@ -1,11 +1,10 @@
 // 工作台页签由同一份服务端授权统计决定。
 import type { DeskResponse, Tab } from '../../../personnel/approval/desk';
 
-// 新版明确返回权限，旧版仅非零的本人处置计数能证明入口可见。
+// 无权省略授权标记，不能用旧计数推断可见。
 export function tabsFor(tab: Tab, data: DeskResponse) {
   const { blocked = '0', pending = '0', canResolveBlocked } = data;
-  if (tab !== 'pending' || !(canResolveBlocked ?? /^[1-9]\d*$/.test(blocked)))
-    return [];
+  if (tab !== 'pending' || canResolveBlocked !== true) return [];
   return [
     { key: 'pending', count: pending },
     { key: 'blocked', count: blocked },
@@ -19,4 +18,32 @@ export function duration(since?: string, now = Date.now()) {
   if (minutes >= 1440) return ['days', Math.floor(minutes / 1440)] as const;
   if (minutes >= 60) return ['hours', Math.floor(minutes / 60)] as const;
   return ['minutes', minutes] as const;
+}
+
+// 入口参数只用于定位。先查普通待办，获得当前授权后再查询受阻单据。
+export async function linkedDesk(
+  current: Tab,
+  link: { caseId?: unknown; tab?: unknown },
+  read: (tab: Tab) => Promise<DeskResponse>,
+) {
+  let tab = current;
+  let data = await read(tab);
+  if (
+    current === 'pending' &&
+    link.tab === 'blocked' &&
+    data.canResolveBlocked
+  ) {
+    tab = 'blocked';
+    data = await read(tab);
+  }
+  // 处置资格收回时只返回普通待办。
+  if (tab === 'blocked' && !data.canResolveBlocked) {
+    tab = 'pending';
+    data = await read(tab);
+  }
+  const selected =
+    tab === 'blocked' && typeof link.caseId === 'string'
+      ? data.items?.find((item) => item.caseId === link.caseId)
+      : undefined;
+  return { ...data, tab, selected };
 }
