@@ -8,6 +8,7 @@ import Action from './action.vue';
 // 复用实际人事命令和表单动作，只替换远程调用。
 const calls = vi.hoisted(() => ({
   read: vi.fn(), // 编辑回查
+  pay: vi.fn(), // 原稿工资
   list: vi.fn(), // 单据名单
   remove: vi.fn(), // 删除
   preview: vi.fn(), // 审批预览或只读结果
@@ -20,6 +21,7 @@ vi.mock('#/api', async () => ({
   usePersonnel: () => ({
     move: {
       ListPersonnelMoves: calls.list,
+      ReadPersonnelMovePay: calls.pay,
       VoidPersonnelPageRevision: calls.remove,
     },
     approval: {
@@ -42,7 +44,7 @@ vi.mock('ant-design-vue', () => ({
 }));
 vi.mock('../personnel/shared', () => ({
   PersonnelState: { template: '<section><slot/></section>' },
-  PersonnelReason: { template: '<i/>' },
+  PersonnelReason: { methods: { close: vi.fn() }, template: '<i/>' },
   PersonnelTag: { template: '<i/>' },
 }));
 vi.mock('./checks.vue', () => ({ default: { template: '<i/>' } }));
@@ -102,6 +104,19 @@ it('确认生效使用对照返回的晋升名称，不按调动轴显示', asyn
   await vi.waitFor(() =>
     expect(host.textContent).toContain('personnel.move_PROMOTE'),
   );
+  app.unmount();
+});
+
+// 已审批调薪只能按执行授权核对本单，无须查询原稿工资。
+it.each(['APPLY', 'CONFIRM_CANCEL'])('%s 不额外读取工资', async (action) => {
+  calls.read.mockResolvedValueOnce({
+    comparison: { kind: 'PAY', payComparison: true },
+  });
+  calls.pay.mockRejectedValueOnce({ code: 403 });
+  const { app, host } = dialog(action);
+  await vi.waitFor(() => expect(calls.read).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(host.textContent).toContain(action));
+  expect(calls.pay).not.toHaveBeenCalled();
   app.unmount();
 });
 

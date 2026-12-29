@@ -36,14 +36,14 @@ function stale(): never {
 export async function readRevision(
   row: Row,
   read: Read,
-  pay: Move['ReadPersonnelMovePay'],
+  pay?: Move['ReadPersonnelMovePay'],
 ) {
   if (!row.revisionId) stale();
-  const result = await review(
-    { ...location(row), revisionId: row.revisionId },
-    read,
-    pay,
-  );
+  const request = { ...location(row), revisionId: row.revisionId };
+  // 已终审的执行单只查对照，原稿的工资授权不延伸到执行人。
+  const result = pay
+    ? await review(request, read, pay)
+    : { reply: await read(request), pay: undefined };
   const reply: Revision & typeof result.reply = result.reply;
   return { ...result, reply };
 }
