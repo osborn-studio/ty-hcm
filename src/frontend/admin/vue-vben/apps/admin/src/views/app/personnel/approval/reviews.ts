@@ -177,3 +177,28 @@ export function oldFields(data: Partial<Old>) {
     last: data.until,
   };
 }
+
+// 同名核对只展示详情授权的一侧，不用候选摘要补姓名。
+export function nameColumns(task: NameTask) {
+  const sides = [
+    {
+      title: 'newEmployee',
+      fields: task.subjectFields,
+      state: task.roster?.subjectPhotoState,
+      key: 'subjectPhotoState',
+    },
+    {
+      title: 'candidate',
+      fields: task.candidateFields,
+      state: task.roster?.candidatePhotoState,
+      key: 'candidatePhotoState',
+    },
+  ];
+  // 照片状态仅随对应的资料栏展示。
+  return sides.flatMap(({ title, fields, state, key }) => {
+    const values = nameFields(fields);
+    if (!Object.values(values).some(Boolean)) return [];
+    if (state) values[key] = state;
+    return [{ title, values }];
+  });
+}

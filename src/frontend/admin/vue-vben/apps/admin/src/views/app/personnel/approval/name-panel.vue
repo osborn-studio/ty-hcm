@@ -11,7 +11,7 @@ import { PersonnelPhoto, PersonnelState } from '../shared';
 import Fields from './fields.vue';
 import { t } from './labels';
 import ReviewActions from './review-actions.vue';
-import { nameDecision, nameFields } from './reviews';
+import { nameColumns, nameDecision } from './reviews';
 
 const props = defineProps<{ row: Ticket }>();
 const emit = defineEmits<ResultEvents>();
@@ -26,6 +26,8 @@ const candidate = computed(() =>
     (item) => item.candidateId === task.value?.candidateId,
   ),
 );
+// 没有对应的授权字段就不保留空栏。
+const columns = computed(() => nameColumns(task.value ?? {}));
 const photos = computed(
   () =>
     task.value?.originals?.filter((item) => item.assetId && item.edition) ?? [],
@@ -90,21 +92,16 @@ async function lookup(input: Review) {
   >
     <template v-if="task">
       <h3 class="font-semibold">{{ t('sameQuestion') }}</h3>
-      <div class="grid grid-cols-2 gap-4">
+      <div
+        v-if="columns.length"
+        class="grid gap-4"
+        :class="{ 'grid-cols-2': columns.length === 2 }"
+      >
         <Fields
-          title="newEmployee"
-          :values="{
-            ...nameFields(task.subjectFields),
-            subjectPhotoState: task.roster?.subjectPhotoState,
-          }"
-        />
-        <Fields
-          title="candidate"
-          :values="{
-            employeeName: candidate?.displayName,
-            ...nameFields(task.candidateFields),
-            candidatePhotoState: task.roster?.candidatePhotoState,
-          }"
+          v-for="column in columns"
+          :key="column.title"
+          :title="column.title"
+          :values="column.values"
         />
       </div>
       <Fields
