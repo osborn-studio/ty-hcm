@@ -30,6 +30,7 @@ const { roster } = usePersonnel();
 const t = (key: string) => $t('personnelDetail.' + key); // 备注词典
 const editing = ref(false); // 编辑模式
 const busy = ref(false); // 保存与回查共用锁
+const conflict = ref(false); // 最新版本未读到，禁止重发旧版本
 const unknown = ref(false); // 请求是否失去响应
 const editor = noteEditor(props.row); // 草稿
 const saved = ref(props.row.note ?? ''); // 当前可读备注
@@ -51,15 +52,20 @@ function cancel() {
 
 // 冲突必须先回读当前内容，不能拿旧版本再次提交。
 async function compare() {
+  conflict.value = true;
+  busy.value = true;
   try {
     const current = await props.read();
     if (current.noteVersion === undefined)
       throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
     editor.conflict(current);
+    conflict.value = false;
     saved.value = current.note ?? '';
   } catch (error) {
     const message = personnelMessage(error);
     if (message) notification.error({ message });
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -75,6 +81,7 @@ async function failure(error: unknown) {
 // 保存成功后确认新版本，再关闭编辑。
 async function save(confirm = false) {
   if (busy.value || !props.target) return;
+  if (conflict.value) return compare();
   busy.value = true;
   try {
     if (!unknown.value) sent.value = editor.request(confirm);
@@ -125,14 +132,14 @@ async function save(confirm = false) {
         v-model:value="editor.draft"
         :aria-label="t('note')"
         :rows="4"
-        :disabled="busy || unknown"
+        :disabled="busy || unknown || conflict"
       />
       <div class="mt-2 flex items-center justify-between">
         <span :class="{ 'text-destructive': editor.length > 500 }"
           >{{ editor.length }} / 500
           {{ editor.length > 500 ? t('limit') : '' }}</span
         >
-        <a-button v-if="unknown" :loading="busy" @click="save()">{{
+        <a-button v-if="unknown || conflict" :loading="busy" @click="save()">{{
           t('check')
         }}</a-button>
         <a-space v-else>

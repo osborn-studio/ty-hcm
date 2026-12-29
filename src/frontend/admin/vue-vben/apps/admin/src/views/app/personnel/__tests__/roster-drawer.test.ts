@@ -49,6 +49,7 @@ function responses() {
 
 // 只展示允许导出的列。
 function mount() {
+  responses();
   const query = { tab: 'ACTIVE', size: 20, page: 1, snapshot: 's' };
   const app = createApp(ExportDrawer, {
     query,
@@ -69,18 +70,16 @@ function mount() {
 
 // 请求结果未知时不再提交，回查必须使用原号。
 it('导出超时后再次点击只查原申请，预览不含姓名和未授权列', async () => {
-  responses();
   const { app, host } = mount();
   await vi.waitFor(() => expect(host.textContent).toContain('0008'));
   expect(host.textContent).not.toContain('示例甲');
   expect(host.querySelectorAll('input')).toHaveLength(1);
-  const button = 'footer button:last-child';
-  const action = host.querySelector<HTMLButtonElement>(button);
-  action?.click();
+  const action = host.querySelector('footer button:last-child');
+  action?.dispatchEvent(new Event('click'));
   await vi.waitFor(() =>
     expect(host.textContent).toContain('personnelRoster.check'),
   );
-  action?.click();
+  action?.dispatchEvent(new Event('click'));
   await vi.waitFor(() =>
     expect(service.PersonnelExportProgress).toHaveBeenCalledOnce(),
   );
