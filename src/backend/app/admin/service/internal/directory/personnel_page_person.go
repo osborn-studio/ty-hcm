@@ -18,6 +18,11 @@ func (d pageDetail) personal() error {
 	if !d.isCurrent() {
 		return d.retentionDates()
 	}
+	return d.currentDetails()
+}
+
+// currentContact 仅核查已有本工作资料用途的在职手机与证件种类。
+func (d pageDetail) currentContact() error {
 	if err := d.currentPhone(); err != nil {
 		return err
 	}
