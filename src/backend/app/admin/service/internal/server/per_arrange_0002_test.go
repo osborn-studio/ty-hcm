@@ -73,3 +73,55 @@ func checkReconfirm2(t *testing.T, x *formal0037, v *intake0035, f *fixture) {
 	f.call(t, "my-entry/declare", body, 409)
 	v.selfDeclare0037(t, f, view)
 }
+
+// TestPERPage0002Proxy 代录后的安排变化也需要重新签署，旧确认不再可用。
+func TestPERPage0002Proxy(t *testing.T) {
+	x, v := formalProxy0036(t)
+	x.submitProxy0036(t, v)
+	self := x.activateProxy0036(t, v)
+	selfProxyConfirm0035(t, v, self, v.selfRead0037(t, self))
+	q := arrangeRequest2(t, x, v)
+	q["terms"].(object)["amount"] = "7422"
+	got := x.reader.call(t, arrangePath2, q, 200)
+	require.Equal(t, "SUPPLEMENT", got["stage"])
+	// 经办只读核对后重新签送，由本人确认。
+	page := x.reader.call(t, verifyPath+"read", object{"purpose": "PROXY", "caseId": got["target"].(object)["caseId"]}, 200)
+	require.Contains(t, page["checked"], "arrangement")
+	submit := object{"target": page["target"], "submit": true, "requestId": rand.Text(), "checked": page["checked"]}
+	receipt := x.reader.call(t, verifyPath+"proxy/save", submit, 200)
+	require.Equal(t, "本人未确认", receipt["confirmation"])
+	checkRenewedProxy2(t, v, self)
+}
+
+// checkRenewedProxy2 两次签送和两次确认各留一份，重试不重复。
+func checkRenewedProxy2(t *testing.T, v *intake0035, f *fixture) {
+	view := v.selfRead0037(t, f)
+	require.Equal(t, "7422.00", view["offer"].(object)["amount"])
+	confirm, confirmed := confirmMyEntry(t, f, view)
+	require.Equal(t, confirmed["version"], v.selfRead0037(t, f)["version"])
+	require.Equal(t, "本人已确认", v.selfProxyStatus0035(t).Label())
+	retry := f.call(t, "my-entry/answer", confirm, 200)
+	require.Equal(t, confirmed["version"], retry["version"])
+	require.Equal(t, "", retry["state"])
+	require.Equal(t, 4, v.selfProxyEvents0035(t))
+}
+
+// TestPERPage0002Return 送审时拒绝改动，独立退回后仅修改新修订。
+func TestPERPage0002Return(t *testing.T) {
+	x := startFormal0037(t)
+	v := x.fill0037(t, x.register0037(t))
+	v.verifyAllEntries37(t)
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	x.reader.call(t, arrangePath2, arrangeRequest2(t, x, v), 409)
+	v.view(t, v.checker, sent)
+	back := approvalAction(sent, "RETURN")
+	back["reason"] = "安排需重新核实"
+	approvalConfirm(t, v.checker, back)
+	// 历史审批的冻结资料不再改写。
+	old := x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID)
+	q := arrangeRequest2(t, x, v)
+	q["terms"].(object)["amount"] = "7533"
+	got := x.reader.call(t, arrangePath2, q, 200)
+	require.Equal(t, "SUPPLEMENT", got["stage"])
+	require.Equal(t, old.Payload, x.db.Client.HcmRevision.GetX(x.ctx, old.ID).Payload)
+}
