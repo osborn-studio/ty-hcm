@@ -37,7 +37,7 @@ func (w Workflow) redispatchName(ctx context.Context, id int64, q *api.Personnel
 
 // answerRedispatch 校验当前经办、原单版本和受阻组生成，写入时留真实命令。
 func (t *approvalTicket) answerRedispatch(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	if !t.redispatchAllowed(q) {
+	if !t.redispatchAllowed(q) && !t.independentRedispatch(q) {
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
@@ -160,10 +160,12 @@ func (in nameRefreshInput) applyRefresh(d *ent.HcmPerDocket, st nameRefreshState
 
 // blockedGroup 只接受当前代全为受阻且无未结任务池的同名组。
 func (t *approvalTicket) blockedGroup(d *ent.HcmPerDocket) ([]*ent.HcmPerReview, []int64, error) {
-	// 当前代只读取受阻行，已处理或失效行不参与重派。
+	// 独立处置的无人退回没有签核人与结论，补足权限后由经办重新请人核对。
+	retry := hcmperreview.Or(hcmperreview.State("BLOCKED"), hcmperreview.And(hcmperreview.State("RETURNED"),
+		hcmperreview.ReasonRefNotNil(), hcmperreview.VerdictIsNil(), hcmperreview.CheckCommandIDIsNil(), hcmperreview.ProofIDIsNil()))
 	rows, err := t.Tx.HcmPerReview.Query().Where(hcmperreview.TenantID(d.TenantID), hcmperreview.BookID(d.BookID),
 		hcmperreview.RevisionID(d.RevisionID), hcmperreview.Kind("NAME"), hcmperreview.MatchEpoch(d.MatchEpoch),
-		hcmperreview.State("BLOCKED")).Order(hcmperreview.ByID()).All(t.ctx)
+		retry).Order(hcmperreview.ByID()).All(t.ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, nil, ErrConflict
 	}

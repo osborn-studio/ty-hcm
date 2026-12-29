@@ -11262,6 +11262,10 @@ components:
                     format: int32
                 snapshot:
                     type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
             description: 按人去重计数后分页。
         PersonnelRelationRequest:
             type: object

@@ -105,9 +105,9 @@ func (x *workSession) approvalQuery(ids []int64, byID map[int64]*ent.HcmCase, pa
 	q := x.Tx.HcmRevision.Query().Where(hcmrevision.TenantID(int64(x.Actor.TenantID)), hcmrevision.BookID(x.Actor.BookID),
 		hcmrevision.FormKeyIn("entry", "term", "transfer", "secondment", "exit", "resolution", "history", "profile"), hcmrevision.FormVersion("1")).Order(ent.Desc(hcmrevision.FieldID))
 	if !page {
-		return q.Where(hcmrevision.CaseIDIn(ids...))
+		return q.Where(hcmrevision.CaseIDIn(ids...)).Modify(joinBlockedNumber).HcmRevisionQuery
 	}
-	return q.Where(pageVersions(ids, byID)).Select(pageApprovalColumns()...).HcmRevisionQuery
+	return q.Where(pageVersions(ids, byID)).Select(pageApprovalColumns()...).Modify(joinBlockedNumber).HcmRevisionQuery
 }
 
 // currentApprovals 历史修订不参与当前指派。

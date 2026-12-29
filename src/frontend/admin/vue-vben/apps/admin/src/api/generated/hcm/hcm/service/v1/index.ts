@@ -2289,6 +2289,7 @@ export type ReassignmentCandidate = {
 
 // 按人去重计数后分页。
 export type PersonnelReassignmentReply = {
+  actions: string[] | undefined;
   items: ReassignmentCandidate[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;

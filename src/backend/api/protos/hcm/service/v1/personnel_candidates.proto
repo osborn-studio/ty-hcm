@@ -17,7 +17,7 @@ message PersonnelReassignmentQuery {
   int32 page = 5; // 页码从 1 起
   int32 page_size = 6; // 默认 20，最多 100
   string snapshot = 7; // 翻页时回传
-  string action = 8; // 留空查重派审批人，TAKEOVER 查接手人
+  string action = 8; // 留空查重派审批人，TAKEOVER 查接手人，NAME、CARD、OLD_STAFF、OPENING 查核对人
 }
 
 // 只列出本步独立合格的实际人。
@@ -37,4 +37,5 @@ message PersonnelReassignmentReply {
   int32 page = 3; // 当前页码
   int32 page_size = 4; // 实际页长
   string snapshot = 5; // 本次名单版本
+  repeated string actions = 61; // 核对资格重算后本人可做的处置动作
 }

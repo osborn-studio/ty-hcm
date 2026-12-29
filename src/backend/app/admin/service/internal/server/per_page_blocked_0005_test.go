@@ -88,3 +88,22 @@ func TestPERPage0005MoveLock(t *testing.T) {
 	a.db.Client.HcmPerPeriodLock.UpdateOne(lock).SetRevokedAt(time.Now().UTC()).AddVersion(1).ExecX(a.ctx)
 	require.Equal(t, []any{"RESTORE"}, blockedDetail5(t, a.officer, blocked)["actions"])
 }
+
+// TestPERPage0005NumberWait 补录撞号后，原审批即使有人也只能等待核号，不准终止。
+func TestPERPage0005NumberWait(t *testing.T) {
+	x := startFormal0037(t)
+	v := x.fillFormal0037(t, formalApplicant0037{})
+	sent := approvalConfirm(t, v.reader, approvalAction(v.draft, "SUBMIT"))
+	v.view(t, x.checker, sent)
+	agent := reviewAgent28(t, x, "m5", "recover", "exception_return")
+	q := object{"tab": "blocked"}
+	require.Empty(t, agent.call(t, approvalPath+"desk", q, 200)["items"])
+	x.freezeNumber0037(t, "co1")
+	// 对照真实号段和预留状态，不借其他公司的发号冲突。
+	page := agent.call(t, approvalPath+"desk", q, 200)
+	require.Equal(t, "1", page["total"])
+	row := page["items"].([]any)[0].(object)
+	require.Equal(t, "NUMBER_PENDING", row["blockedKind"])
+	require.Equal(t, []any{"VIEW_BLOCKED"}, row["actions"])
+	require.Empty(t, blockedDetail5(t, agent, sent)["actions"])
+}

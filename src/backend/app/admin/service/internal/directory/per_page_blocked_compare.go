@@ -26,6 +26,12 @@ func (t *approvalTicket) blockedCompare(in *api.PersonnelCompareQuery) (*api.Per
 	}
 	// 资料与执行资格分别复核，不能复用审批原件权限。
 	p := t.deskRow(i)
+	return p.readBlockedComparison()
+}
+
+// readBlockedComparison 资料只在资格和版本都通过后读取。
+func (p *pageTicket) readBlockedComparison() (*api.PersonnelCompareReply, error) {
+	t := p.t
 	if p.row.EffectiveOn == "" {
 		p.row.EffectiveOn = t.body.Data.GetArrivalDate()
 	}
@@ -104,6 +110,9 @@ func (p *pageTicket) blockedSeat(out map[string]string) {
 
 // blockedActions 结果未明只能回查，不签发继续或终止凭据。
 func (p *pageTicket) blockedActions() ([]string, error) {
+	if numberWaiting(p.item) {
+		return nil, nil
+	}
 	if p.item.Execution == "" {
 		return slices.DeleteFunc(slices.Clone(p.item.Actions), func(a string) bool { return a != "REASSIGN" && a != "SUSPEND" && a != "EXCEPTION_RETURN" }), nil
 	}
