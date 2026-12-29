@@ -9222,6 +9222,8 @@ components:
         PersonnelApprovalAction:
             type: object
             properties:
+                resultOnly:
+                    type: boolean
                 action:
                     type: string
                 caseId:
@@ -9261,6 +9263,8 @@ components:
         PersonnelApprovalReceipt:
             type: object
             properties:
+                resultAction:
+                    type: string
                 caseId:
                     type: string
                 revisionId:
@@ -9724,6 +9728,8 @@ components:
         PersonnelCompareQuery:
             type: object
             properties:
+                blocked:
+                    type: boolean
                 caseId:
                     type: string
                 revisionNo:
@@ -12472,6 +12478,8 @@ components:
         WorkDesk:
             type: object
             properties:
+                canResolveBlocked:
+                    type: boolean
                 bookId:
                     type: string
                 zone:
@@ -12582,6 +12590,14 @@ components:
         WorkItem:
             type: object
             properties:
+                blockedKind:
+                    type: string
+                blockedReason:
+                    type: string
+                documentKind:
+                    type: string
+                nextStep:
+                    type: string
                 caseId:
                     type: string
                 revision:

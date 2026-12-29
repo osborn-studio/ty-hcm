@@ -13,6 +13,7 @@ import (
 
 // deskPages 先按标准工作流取本人动作，再批量投影人员资料，最后统一筛选和计数。
 func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk) error {
+	out.CanResolveBlocked = x.blockedMenu()
 	all, err := x.approvalTickets(0)
 	if err != nil {
 		return err
@@ -61,6 +62,7 @@ func (t *approvalTicket) deskRow(i *api.WorkItem) *pageTicket {
 			p.duty = "arrivalView"
 		}
 	}
+	p.blockedView()
 	p.initRow()
 	return p
 }
@@ -148,12 +150,18 @@ func (p *pageTicket) deskOpinion() {
 // blockedReason 卡住时间取任务或执行指令的变更时间，不用查询时间替代。
 func (p *pageTicket) blockedReason() {
 	i := p.item
-	if !canResolveDesk(i) {
+	resolve := canResolveDesk(i)
+	if !resolve && !(i.Mine && p.ownerBlocked()) {
 		return
 	}
 	step, since := p.blockedStep()
 	i.BlockedStep, i.BlockedSince = proto.String(step), proto.String(since.UTC().Format(time.RFC3339))
-	i.RequiredAction = proto.String("处理受阻单据")
+	kind, reason := p.blockedKind()
+	i.BlockedKind, i.BlockedReason, i.DocumentKind = proto.String(kind), proto.String(reason), proto.String(p.blockedDocument())
+	i.Reason, i.NextStep = reason, proto.String(p.blockedNext())
+	if resolve {
+		i.RequiredAction = proto.String("处理受阻单据")
+	}
 }
 
 // blockedStep 审批与执行取各自最后更新时间。
@@ -182,7 +190,7 @@ func (p *pageTicket) blockedStep() (string, time.Time) {
 func canResolveDesk(i *api.WorkItem) bool {
 	for _, action := range i.Actions {
 		switch action {
-		case "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "RESTORE", "TERMINATE", "CHECK":
+		case "VIEW_BLOCKED", "SUSPEND", "REASSIGN", "EXCEPTION_RETURN", "RESTORE", "TERMINATE", "CHECK":
 			return true
 		}
 	}

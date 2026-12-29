@@ -1208,12 +1208,15 @@ export type DeskQuery = {
 export type WorkItem = {
   acceptNo: string | undefined;
   actions: string[] | undefined;
+  blockedKind?: string;
+  blockedReason?: string;
   blockedSince?: string;
   blockedStep?: string;
   business: string | undefined;
   caseId: string | undefined;
   content?: string;
   decision?: string;
+  documentKind?: string;
   effectiveOn: string | undefined;
   employeeName?: string;
   execution: string | undefined;
@@ -1224,6 +1227,7 @@ export type WorkItem = {
   issue: string | undefined;
   kind: string | undefined;
   mine: boolean | undefined;
+  nextStep?: string;
   opinion?: string;
   pending: boolean | undefined;
   personId?: string;
@@ -1252,6 +1256,7 @@ export type WorkDesk = {
   blocked: string | undefined;
   bookId: string | undefined;
   canConfigure: boolean | undefined;
+  canResolveBlocked?: boolean;
   evidence: undefined | WorkChoice[];
   forms: undefined | WorkChoice[];
   handled: string | undefined;
@@ -1458,6 +1463,7 @@ export type PersonnelApprovalAction = {
   proof: string | undefined;
   reason: string | undefined;
   requestId: string | undefined;
+  resultOnly: boolean | undefined;
   revisionNo: string | undefined;
   // 仅接手时指定新经办成员，绑定和资格由服务器重查。
   takeoverMemberId: number | undefined;
@@ -1488,6 +1494,7 @@ export type PersonnelApprovalReceipt = {
   proof: string | undefined;
   receivingEmploymentNo: string | undefined;
   resolutionItems: PersonnelResolutionItem[] | undefined;
+  resultAction?: string;
   revisionId: string | undefined;
   revisionNo: string | undefined;
   segmentNo: string | undefined;
@@ -3535,6 +3542,7 @@ export type ApprovalOriginalViewAck = {
 
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 export type PersonnelCompareQuery = {
+  blocked: boolean | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   revisionNo: string | undefined;
