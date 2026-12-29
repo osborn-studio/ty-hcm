@@ -96,3 +96,12 @@ it('没有审批凭据就停止并清空临时证件', async () => {
   expect(call).toHaveBeenCalledTimes(1);
   expect(input.temporaryNumber).toBe('');
 });
+
+// 预览失败尚未写入，允许回到核实表单。实际送审无回执时只许查询。
+it('预览中断不会被误判成已经送审', async () => {
+  const call = vi.fn().mockRejectedValueOnce({ code: 503 });
+  await expect(
+    review(call, context, { ...choice }, 'once'),
+  ).rejects.toMatchObject({ code: 503, preview: true });
+  expect(call).toHaveBeenCalledTimes(1);
+});

@@ -10,7 +10,13 @@ import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
-import { drafts, splitTarget, text as t } from './display';
+import {
+  drafts,
+  precheck,
+  companyName,
+  splitTarget,
+  text as t,
+} from './display';
 import Ownership from './ownership.vue';
 import {
   blocker,
@@ -58,7 +64,10 @@ const to = computed(
   () => context.value?.pair.toArchive?.jobs?.[0]?.staffNumber,
 );
 const rows = computed(() => originalRows(context.value?.pair ?? {}));
-const blocked = computed(() => context.value && blocker(context.value.pair));
+const blocked = computed(() => {
+  if (context.value) return blocker(context.value.pair);
+  if (!props.split) return precheck(props.row, other.value);
+});
 const ready = computed(() => {
   const item = context.value;
   const { from, to, selected, temporaryNumber } = choice.value;
@@ -143,7 +152,7 @@ function resume(draft: ReturnType<typeof drafts>[number]) {
 
 // 使用原合并修订或选中档案，不从工号推算方向。
 async function open() {
-  if (!(await form.validate()).valid) return;
+  if (blocked.value || !(await form.validate()).valid) return;
   reason.value = String((await form.getValues()).reason ?? '').trim();
   const data =
     mode.value &&
@@ -212,6 +221,13 @@ async function check() {
   }
 }
 
+// 预览与提交的网络中断分别处理。
+function isPreview(cause: unknown) {
+  return (
+    cause && typeof cause === 'object' && Reflect.get(cause, 'preview') === true
+  );
+}
+
 // 已知冲突废弃旧依据，结果不明只可回查。
 async function run(action: () => Promise<void>) {
   if (busy.value || (unknown.value && action !== check)) return;
@@ -222,6 +238,7 @@ async function run(action: () => Promise<void>) {
   } catch (cause) {
     const code = personnelFailure(cause);
     unknown.value ||=
+      !isPreview(cause) &&
       (action === send || (action === open && !receipt.value)) &&
       (code === 'network' || code === 503);
     if (code === 409 && receipt.value) clear();
@@ -302,7 +319,10 @@ onMounted(() => panel.open());
               </thead>
               <tbody class="divide-y">
                 <tr v-for="item in context.pair.companies" :key="item.company">
-                  <td>{{ t('staffNo') }}</td>
+                  <td>
+                    {{ companyName(item.company, row, other) }}
+                    {{ t('staffNo') }}
+                  </td>
                   <td>
                     {{
                       $t('personnelMerge.numberHint', {
@@ -356,6 +376,7 @@ onMounted(() => panel.open());
           v-if="!receipt"
           type="primary"
           :loading="busy"
+          :disabled="!!blocked"
           @click="run(open)"
           >{{ t('open') }}</a-button
         >

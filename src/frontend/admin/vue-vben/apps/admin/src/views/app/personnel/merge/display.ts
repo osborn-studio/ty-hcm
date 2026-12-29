@@ -117,3 +117,26 @@ export function drafts(row: RecordLine, split: boolean) {
     return [{ mode, receipt, other }];
   });
 }
+
+// 仅按名册实际在职状态和合并历史提示阻断，不按卡号片段推测是否同卡。
+export function precheck(here: RecordLine, other?: RecordLine) {
+  if (!other) return;
+  const rows = [here, other];
+  if (rows.some((row) => Object.keys(row.splitRevisions ?? {}).length > 0))
+    return 'merged';
+  const active = ['REGULAR', 'PROBATION', 'ACTIVE', '正式', '试用期', '在职'];
+  if (!rows.every((row) => active.includes(row.fields?.status ?? ''))) return;
+  const company = here.fields?.company;
+  if (company && company === other.fields?.company) return 'sameCompany';
+}
+
+// 合并后的公司现号必须按获权名称说明。
+export function companyName(
+  company: string | undefined,
+  here: RecordLine,
+  other?: RecordLine,
+) {
+  if (!company) return;
+  return [here, other].find((row) => row?.fields?.company === company)?.names
+    ?.company;
+}

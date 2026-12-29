@@ -77,3 +77,20 @@ it('从待补证原稿恢复合并方向，过滤错人、错事项和不完整�
     other: { personNo: 'P2' },
   });
 });
+
+// 两家公司按后台标识比对，显示时必须转成获权名称。
+it('同公司在职和已合并阻止开单，公司名称不能用后台值替代', async () => {
+  const { precheck, companyName } = await import('../display');
+  const active = { ...here, fields: { ...here.fields, status: 'REGULAR' } };
+  const second = {
+    ...other,
+    fields: { ...other.fields, status: 'ACTIVE', company: 'hidden-key' },
+  };
+  expect(precheck(active, second)).toBe('sameCompany');
+  expect(precheck({ ...here, splitRevisions: { P3: '01' } }, other)).toBe(
+    'merged',
+  );
+  expect(precheck(here, other)).toBeUndefined();
+  expect(companyName('hidden-key', here, other)).toBe('示例公司');
+  expect(companyName('no-key', here, other)).toBeUndefined();
+});

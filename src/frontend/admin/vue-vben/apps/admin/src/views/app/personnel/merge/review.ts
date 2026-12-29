@@ -109,6 +109,22 @@ function evidence(context: Context, choice: Choice) {
   };
 }
 
+// 核验失败尚未写入。不要把临时号码和请求正文带入错误。
+async function previewPair(call: Call, input: Parameters<Call>[0]) {
+  try {
+    return await call(input);
+  } catch (cause) {
+    const value = cause && typeof cause === 'object' ? cause : {};
+    const code = Reflect.get(value, 'code');
+    const reason = Reflect.get(value, 'reason');
+    throw Object.assign(new Error('PER_PREVIEW'), {
+      code,
+      preview: true,
+      reason,
+    });
+  }
+}
+
 // 同一次确认先预览后送审。预览失败绝不发写请求。
 export function review(
   call: Call,
@@ -119,7 +135,7 @@ export function review(
   return withTemporary(choice, async (input) => {
     const data = Object.assign(input, evidence(context, choice));
     const body = Object.assign(data, { action: action(context.receipt) });
-    const preview = await call(body);
+    const preview = await previewPair(call, body);
     // 写入请求与预览分开，两个对象在各自调用结束后都清空。
     return withTemporary(body, async (value) => {
       const submit = action(context.receipt, requestId, preview.proof);

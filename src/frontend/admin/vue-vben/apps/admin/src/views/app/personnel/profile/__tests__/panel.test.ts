@@ -86,3 +86,23 @@ it('冲突后回读失败只能重读，不能提交旧依据', async () => {
   expect(host.textContent).toContain('personnel.retry');
   app.unmount();
 });
+
+// 手机保存超时只读，不能通过再次点击重复更正。
+it('结果未知时只查询，显示新取到的手机和未确认提示', async () => {
+  basis.mockResolvedValue({ personId: '007', basis: 'v3' });
+  save.mockClear().mockRejectedValueOnce({ code: 503 });
+  const { app, host } = mount();
+  await vi.waitFor(() => expect(host.textContent).toContain('draft'));
+  const press = () =>
+    host.querySelector<HTMLButtonElement>('button:last-child')?.click();
+  press();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.check'),
+  );
+  press();
+  await vi.waitFor(() => expect(host.textContent).toContain('10000000003'));
+  expect(host.textContent).toContain('personnelProfile.unknown');
+  expect(host.textContent).not.toContain('personnelProfile.save');
+  expect(save).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
