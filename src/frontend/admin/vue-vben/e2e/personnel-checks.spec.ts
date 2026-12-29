@@ -17,7 +17,7 @@ import {
 } from './personnel/browser';
 
 desktop();
-// 两种账套均使用正式任职岗位，收权组不预置员工填报单。
+// 两种账套均使用正式任职岗位，收权组会先取消唯一待填单。
 const accessOnly = process.env.PER_CHECKS === 'access';
 test.skip(
   process.env.PER_LIFECYCLE !== '1' ||
@@ -49,7 +49,7 @@ async function detail(page: Page) {
 }
 
 test.describe('名册与补交', () => {
-  test.skip(accessOnly, '收权组不预置待填样本');
+  test.skip(accessOnly, '收权组原单供取消办理使用');
 
   // 相同任职在经办人会话可见工资。
   test('资料授权 经办查看原工资', async ({ page }) => {
@@ -272,8 +272,11 @@ test.describe('名册与补交', () => {
     await button(page, '导出').last().click();
     const response = await accepted;
     expect(response.ok()).toBe(true);
+    const { requestId } = await response.json();
+    expect(Boolean(requestId)).toBe(true);
     await downloadSheet(
       page,
+      requestId,
       titles.map((t) => t.trim()),
     );
   }
@@ -291,12 +294,43 @@ test.describe('名册与补交', () => {
     await expect.poll(() => row.boundingBox()).toEqual(before);
   });
 
-  // 签发任务可能仍在生成中，等本次首行提供下载。
-  async function downloadSheet(page: Page, titles: string[]) {
-    const ready = button(page, '下载').first();
-    await expect(ready).toBeEnabled({ timeout: 12_000 });
+  // 生成中的记录需要手动核对结果，全程不再次发起导出。
+  async function readyExport(page: Page) {
+    const row = page
+      .getByRole('dialog')
+      .locator('tbody tr')
+      .filter({ hasText: '花名册' })
+      .first();
+    const ready = row.getByRole('button', { name: /^下\s*载$/ });
+    const check = row.getByRole('button', { name: '核对结果' });
+    await expect
+      .poll(
+        async () => {
+          if ((await check.isVisible()) && (await check.isEnabled()))
+            await check.click();
+          return (await ready.isVisible()) && (await ready.isEnabled());
+        },
+        { timeout: 12_000 },
+      )
+      .toBe(true);
+    return ready;
+  }
+
+  // 下载申请号必须与本次回执一致，不接受历史文件。
+  async function downloadSheet(
+    page: Page,
+    requestId: string,
+    titles: string[],
+  ) {
+    await shot(page, 'export-check');
+    const ready = await readyExport(page);
     const file = page.waitForEvent('download');
+    const fetch = page.waitForRequest((r) =>
+      r.url().endsWith('/enterprise-personnel/exports/download'),
+    );
     await ready.click();
+    const ticket = await fetch;
+    expect(ticket.postDataJSON().requestId === requestId).toBe(true);
     const download = await file;
     expect(download.suggestedFilename()).toBe('花名册.xlsx');
     const path = await download.path();
@@ -309,6 +343,62 @@ test.describe('名册与补交', () => {
   }
 });
 
+// 取消后按原单号核对，不依赖员工是否已经填过姓名。
+async function entryCase(page: Page, previous?: string): Promise<string> {
+  const loaded = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel/entries/list'),
+  );
+  await (previous ? page.reload() : openPage(page, 'personnel/entry'));
+  const response = await loaded;
+  expect(response.status()).toBe(200);
+  const { items } = await response.json();
+  const matches = items.filter(
+    (row: { caseId: string; employeeName?: string }) =>
+      previous ? row.caseId === previous : row.employeeName === '合成填报员',
+  );
+  expect(matches.length).toBe(1);
+  const { caseId, progress } = matches[0];
+  expect(typeof caseId === 'string' && caseId.length > 0).toBe(true);
+  expect(progress).toBe(previous ? '已取消' : '待填写');
+  return caseId;
+}
+
+// 仅取消待填原单，已取消的历史记录不能再阻挡资料权限保存。
+async function cancelPending(page: Page) {
+  const original = await entryCase(page);
+  const row = page
+    .locator('tr.vxe-body--row')
+    .filter({ hasText: '合成填报员' });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: '取消办理' }).click();
+  await page.locator('textarea:visible').fill('本人已确认不再办理本次入职');
+  await button(page, '确定取消合成填报员的入职吗？').click();
+  const cancelled = page
+    .locator('tr.vxe-body--row')
+    .filter({ has: page.getByText('已取消', { exact: true }) });
+  await expect(cancelled).toHaveCount(1);
+  const current = await entryCase(page, original);
+  expect(current === original).toBe(true);
+  await expect(cancelled).toHaveCount(1);
+  await shot(page, '10-cancelled-access');
+}
+
+// 预览和正式保存都要排除已取消单，只取在办及阻挡数量。
+async function confirmMatrix(page: Page, action: 'preview' | 'save') {
+  const result = page.waitForResponse((r) =>
+    r.url().endsWith(`/enterprise-personnel-fields/${action}`),
+  );
+  await button(
+    page,
+    action === 'preview' ? '查看改动并保存' : '确认保存',
+  ).click();
+  const response = await result;
+  expect(response.status()).toBe(200);
+  const { blocked, inProgress } = await response.json();
+  expect(blocked ?? 0).toBe(0);
+  expect(inProgress ?? 0).toBe(0);
+}
+
 // 公司负责人经正式预览增减门店工资查看权。
 async function changeVisibility(page: Page, enabled: boolean) {
   const field = page
@@ -317,10 +407,10 @@ async function changeVisibility(page: Page, enabled: boolean) {
   const view = field.locator('td').nth(2).getByRole('checkbox').first();
   await expect(view).toBeEnabled();
   await view.setChecked(enabled);
-  await button(page, '查看改动并保存').click();
+  await confirmMatrix(page, 'preview');
   await page.locator('#field-change-reason').fill('联验门店查看范围变动');
   await shot(page, enabled ? 'grant' : 'revoke');
-  await button(page, '确认保存').click();
+  await confirmMatrix(page, 'save');
   await expect(page.locator('#field-change-reason')).toHaveCount(0);
 }
 
@@ -344,8 +434,9 @@ async function observeVersion(page: Page) {
 
 // 两个账号使用独立浏览器上下文，对方不做刷新或切换动作。
 test('保存后门店正打开的详情收回工资', async ({ browser, page }) => {
-  test.skip(!accessOnly, '需无在办单的收权专库');
+  test.skip(!accessOnly, '需先取消入职的收权专库');
   await login(page);
+  await cancelPending(page);
   await openPage(page, 'roles/personnel-fields');
   await changeVisibility(page, true);
   const other = await browser.newPage();
