@@ -21,7 +21,11 @@ export interface Group {
 }
 
 // 金额只从当前员工受权详情读取，变更口径时须同时具备调薪动作。
-export function payRule(kind: Kind, row: DailyRow, group?: Group) {
+export function payRule(
+  kind: Kind,
+  row: Pick<DailyRow, 'actions' | 'salary' | 'salaryUnit' | 'currency'>,
+  group?: Group,
+) {
   const { salaryUnit: unit, currency, salary } = row;
   const changed = group && (group.currency !== currency || group.unit !== unit);
   const required =
