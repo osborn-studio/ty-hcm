@@ -85,11 +85,7 @@ func (x *intakeIssuer) writable(ctx context.Context, g data.EntryRegistration) (
 	}
 	// 工资和安排不交给本人修改。
 	v := data.EntryIssue{Registration: g, Binding: x.job.Intake.Upload.Binding, Store: uint32(store), Start: x.row.Values["入职日期"], Mode: "SELF"}
-	for _, field := range []string{"name", "phone", "identity.kind", "identity.number", "identity.photo", "bank.name", "bank.number", "bank.photo"} {
-		if policy.Matrix.Allows("selfFill", field, true) {
-			v.Writable = append(v.Writable, field)
-		}
-	}
+	v.Writable = policy.Matrix.EntryWritable()
 	return v, nil
 }
 

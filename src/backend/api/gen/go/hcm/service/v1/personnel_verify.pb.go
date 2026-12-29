@@ -311,7 +311,7 @@ type EntryProxyUploadRequest struct {
 	Target        *EntryVerifyTarget     `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
 	RequestId     string                 `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Phase         string                 `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`        // BEGIN、PART 或 ATTACH
-	Category      string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"`  // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO 或 BANK_CARD
+	Category      string                 `protobuf:"bytes,4,opt,name=category,proto3" json:"category,omitempty"`  // ID_FRONT、ID_BACK、ID_BOTH、ID_INFO、BANK_CARD、ENTRY_FORM 或 OTHER
 	Sequence      int32                  `protobuf:"varint,5,opt,name=sequence,proto3" json:"sequence,omitempty"` // 同类序号
 	Edition       int64                  `protobuf:"varint,6,opt,name=edition,proto3" json:"edition,omitempty"`   // 服务端要求的下一版
 	Extension     string                 `protobuf:"bytes,7,opt,name=extension,proto3" json:"extension,omitempty"`
@@ -1317,6 +1317,10 @@ type EntryVerificationView struct {
 	EmployeeName       *string            `protobuf:"bytes,23,opt,name=employee_name,json=employeeName,proto3,oneof" json:"employee_name,omitempty"`                                               // 本次获权审批的员工姓名
 	Phone              *string            `protobuf:"bytes,24,opt,name=phone,proto3,oneof" json:"phone,omitempty"`                                                                                 // 审批授权及当前资料矩阵均允许的手机号
 	ProxyReason        string             `protobuf:"bytes,11,opt,name=proxy_reason,json=proxyReason,proto3" json:"proxy_reason,omitempty"`                                                        // 已签署的代录原因类别
+	Editable           []string           `protobuf:"bytes,25,rep,name=editable,proto3" json:"editable,omitempty"`                                                                                 // 代录可编辑键，values 缺值表示未填
+	Categories         []string           `protobuf:"bytes,26,rep,name=categories,proto3" json:"categories,omitempty"`                                                                             // 当前可上传的材料类别
+	ProxyDetail        *string            `protobuf:"bytes,27,opt,name=proxy_detail,json=proxyDetail,proto3,oneof" json:"proxy_detail,omitempty"`                                                  // 仅获权经办能看补充说明
+	Hints              map[string]string  `protobuf:"bytes,28,rep,name=hints,proto3" json:"hints,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`             // 允许比对的本版逐项提示，无机器读数
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -1517,6 +1521,34 @@ func (x *EntryVerificationView) GetProxyReason() string {
 		return x.ProxyReason
 	}
 	return ""
+}
+
+func (x *EntryVerificationView) GetEditable() []string {
+	if x != nil {
+		return x.Editable
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *EntryVerificationView) GetProxyDetail() string {
+	if x != nil && x.ProxyDetail != nil {
+		return *x.ProxyDetail
+	}
+	return ""
+}
+
+func (x *EntryVerificationView) GetHints() map[string]string {
+	if x != nil {
+		return x.Hints
+	}
+	return nil
 }
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。
@@ -1859,7 +1891,7 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\n" +
 	"decided_at\x18\x06 \x01(\tR\tdecidedAt\x12\x16\n" +
 	"\x06manual\x18\a \x01(\bR\x06manual\x12)\n" +
-	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\x99\x0e\n" +
+	"\x10recognition_hint\x18\b \x01(\tR\x0frecognitionHint\"\x90\x10\n" +
 	"\x15EntryVerificationView\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -1885,7 +1917,13 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\acleared\x18\x16 \x03(\v22.hcm.service.v1.EntryVerificationView.ClearedEntryR\acleared\x12(\n" +
 	"\remployee_name\x18\x17 \x01(\tH\x05R\femployeeName\x88\x01\x01\x12\x19\n" +
 	"\x05phone\x18\x18 \x01(\tH\x06R\x05phone\x88\x01\x01\x12!\n" +
-	"\fproxy_reason\x18\v \x01(\tR\vproxyReason\x1a9\n" +
+	"\fproxy_reason\x18\v \x01(\tR\vproxyReason\x12\x1a\n" +
+	"\beditable\x18\x19 \x03(\tR\beditable\x12\x1e\n" +
+	"\n" +
+	"categories\x18\x1a \x03(\tR\n" +
+	"categories\x12&\n" +
+	"\fproxy_detail\x18\x1b \x01(\tH\aR\vproxyDetail\x88\x01\x01\x12F\n" +
+	"\x05hints\x18\x1c \x03(\v20.hcm.service.v1.EntryVerificationView.HintsEntryR\x05hints\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
@@ -1907,6 +1945,10 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fClearedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"HintsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x16\n" +
 	"\x14_recognition_messageB\v\n" +
 	"\t_progressB\n" +
@@ -1916,7 +1958,8 @@ const file_hcm_service_v1_personnel_verify_proto_rawDesc = "" +
 	"\b_handlerB\x14\n" +
 	"\x12_bank_verificationB\x10\n" +
 	"\x0e_employee_nameB\b\n" +
-	"\x06_phone\"\x9d\x01\n" +
+	"\x06_phoneB\x0f\n" +
+	"\r_proxy_detail\"\x9d\x01\n" +
 	"\x12EntryVerifyReceipt\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x12\x14\n" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x12\n" +
@@ -1944,7 +1987,7 @@ func file_hcm_service_v1_personnel_verify_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_verify_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_hcm_service_v1_personnel_verify_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	(*EntryVerifyTarget)(nil),           // 0: hcm.service.v1.EntryVerifyTarget
 	(*EntryProxyReason)(nil),            // 1: hcm.service.v1.EntryProxyReason
@@ -1977,8 +2020,9 @@ var file_hcm_service_v1_personnel_verify_proto_goTypes = []any{
 	nil,                                 // 28: hcm.service.v1.EntryVerificationView.NamesEntry
 	nil,                                 // 29: hcm.service.v1.EntryVerificationView.ReasonsEntry
 	nil,                                 // 30: hcm.service.v1.EntryVerificationView.ClearedEntry
-	(*DailyRosterRequest)(nil),          // 31: hcm.service.v1.DailyRosterRequest
-	(*EntryPageRecord)(nil),             // 32: hcm.service.v1.EntryPageRecord
+	nil,                                 // 31: hcm.service.v1.EntryVerificationView.HintsEntry
+	(*DailyRosterRequest)(nil),          // 32: hcm.service.v1.DailyRosterRequest
+	(*EntryPageRecord)(nil),             // 33: hcm.service.v1.EntryPageRecord
 }
 var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	0,  // 0: hcm.service.v1.EntryProxySwitchRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
@@ -1987,8 +2031,8 @@ var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	20, // 3: hcm.service.v1.EntryProxySaveRequest.values:type_name -> hcm.service.v1.EntryProxySaveRequest.ValuesEntry
 	21, // 4: hcm.service.v1.EntryProxySaveRequest.checked:type_name -> hcm.service.v1.EntryProxySaveRequest.CheckedEntry
 	0,  // 5: hcm.service.v1.EntryProxyUploadRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	31, // 6: hcm.service.v1.EntryMaterialViewRequest.daily:type_name -> hcm.service.v1.DailyRosterRequest
-	31, // 7: hcm.service.v1.EntryMaterialViewAck.daily:type_name -> hcm.service.v1.DailyRosterRequest
+	32, // 6: hcm.service.v1.EntryMaterialViewRequest.daily:type_name -> hcm.service.v1.DailyRosterRequest
+	32, // 7: hcm.service.v1.EntryMaterialViewAck.daily:type_name -> hcm.service.v1.DailyRosterRequest
 	0,  // 8: hcm.service.v1.EntryItemVerifyRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
 	0,  // 9: hcm.service.v1.EntryDisputeResolveRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
 	0,  // 10: hcm.service.v1.EntryWitnessRequest.target:type_name -> hcm.service.v1.EntryVerifyTarget
@@ -2002,16 +2046,17 @@ var file_hcm_service_v1_personnel_verify_proto_depIdxs = []int32{
 	26, // 18: hcm.service.v1.EntryVerificationView.recognized_values:type_name -> hcm.service.v1.EntryVerificationView.RecognizedValuesEntry
 	27, // 19: hcm.service.v1.EntryVerificationView.arrangement:type_name -> hcm.service.v1.EntryVerificationView.ArrangementEntry
 	28, // 20: hcm.service.v1.EntryVerificationView.names:type_name -> hcm.service.v1.EntryVerificationView.NamesEntry
-	32, // 21: hcm.service.v1.EntryVerificationView.records:type_name -> hcm.service.v1.EntryPageRecord
+	33, // 21: hcm.service.v1.EntryVerificationView.records:type_name -> hcm.service.v1.EntryPageRecord
 	29, // 22: hcm.service.v1.EntryVerificationView.reasons:type_name -> hcm.service.v1.EntryVerificationView.ReasonsEntry
 	30, // 23: hcm.service.v1.EntryVerificationView.cleared:type_name -> hcm.service.v1.EntryVerificationView.ClearedEntry
-	0,  // 24: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	11, // 25: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	31, // 24: hcm.service.v1.EntryVerificationView.hints:type_name -> hcm.service.v1.EntryVerificationView.HintsEntry
+	0,  // 25: hcm.service.v1.EntryVerifyReceipt.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	11, // 26: hcm.service.v1.EntryWitnessRequest.ItemsEntry.value:type_name -> hcm.service.v1.EntryWitnessItem
+	27, // [27:27] is the sub-list for method output_type
+	27, // [27:27] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_verify_proto_init() }
@@ -2030,7 +2075,7 @@ func file_hcm_service_v1_personnel_verify_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_verify_proto_rawDesc), len(file_hcm_service_v1_personnel_verify_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

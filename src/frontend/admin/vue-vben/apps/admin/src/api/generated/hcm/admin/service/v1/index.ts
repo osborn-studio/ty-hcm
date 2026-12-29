@@ -4231,6 +4231,7 @@ export function createPersonnelReassignmentClient(
 }
 // 工作台当前单据和任务代次。
 export type hcmservicev1_PersonnelReassignmentQuery = {
+  action: string | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
@@ -4252,8 +4253,11 @@ export type hcmservicev1_PersonnelReassignmentReply = {
 // 只列出本步独立合格的实际人。
 export type hcmservicev1_ReassignmentCandidate = {
   canApprove: boolean | undefined;
+  memberId?: number;
   name: string | undefined;
   scopes: string[] | undefined;
+  store?: string;
+  storeName?: string;
 };
 
 // 正式日名册依据每日有效关系按人归并。
@@ -5984,6 +5988,7 @@ export type hcmservicev1_EntryPostQuery = {
   employment: string | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopesOnly: boolean | undefined;
   store: string | undefined;
 };
 
@@ -5993,6 +5998,7 @@ export type hcmservicev1_EntryPostPage = {
   items: hcmservicev1_EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopes: hcmservicev1_EntryScopeOption[] | undefined;
   total: number | undefined;
 };
 
@@ -6006,6 +6012,8 @@ export type hcmservicev1_EntryPostOption = {
   free?: number;
   held?: number;
   limit?: number;
+  managers: hcmservicev1_EntryManagerOption[] | undefined;
+  organizationPath: string | undefined;
   position: string | undefined;
   positionName: string | undefined;
   store: string | undefined;
@@ -6017,6 +6025,14 @@ export type hcmservicev1_EntryPostOption = {
   worksiteName: string | undefined;
 };
 
+// 入职经办可见的上级任职。
+export type hcmservicev1_EntryManagerOption = {
+  key: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  positionName: string | undefined;
+};
+
 // 只含可选工资组合，不含金额。
 export type hcmservicev1_EntryPayOption = {
   currency: string | undefined;
@@ -6026,15 +6042,26 @@ export type hcmservicev1_EntryPayOption = {
   unit: string | undefined;
 };
 
+// 同一获权门店和雇主组合。
+export type hcmservicev1_EntryScopeOption = {
+  company: string | undefined;
+  companyName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
+};
+
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type hcmservicev1_EntryLoginQuery = {
+  company: string | undefined;
   login: string | undefined;
+  name: string | undefined;
   registration: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type hcmservicev1_EntryLoginResult = {
+  registration?: string;
   state: string | undefined;
 };
 
@@ -6795,19 +6822,23 @@ export type hcmservicev1_MyEntryViewQuery = {
   caseId: string | undefined;
 };
 
-// MyEntryView 当前本人可见内容及后续动作。
+// 本人当前单据投影。
 export type hcmservicev1_MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
+  answerState?: string;
   caseId: string | undefined;
   cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
+  materials: hcmservicev1_MyEntryMaterial[] | undefined;
   message: string | undefined;
   mode?: string;
   next: string | undefined;
   offer: hcmservicev1_MyEntryOffer | undefined;
+  proxyAt?: string;
   reasons: { [key: string]: string } | undefined;
   records: hcmservicev1_EntryPageRecord[] | undefined;
   revision: string | undefined;
@@ -6843,6 +6874,15 @@ export type hcmservicev1_EntryPageRecord = {
   handler: string | undefined;
 };
 
+// MyEntryView 当前本人可见内容及后续动作。
+export type hcmservicev1_MyEntryMaterial = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+  status: string | undefined;
+};
+
 // MyEntryChange 一次保存或带真实性声明的提交。
 export type hcmservicev1_MyEntryChange = {
   action: string | undefined;
@@ -6866,6 +6906,7 @@ export type hcmservicev1_MyEntryReceipt = {
 
 // MyEntryUpload 声明、分块与合件共用同一上传意图。
 export type hcmservicev1_MyEntryUpload = {
+  assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   content: string | undefined;
@@ -6876,6 +6917,7 @@ export type hcmservicev1_MyEntryUpload = {
   ordinal: number | undefined;
   partDigest: string | undefined;
   phase: string | undefined;
+  readKey: string | undefined;
   requestId: string | undefined;
   revision: string | undefined;
   sequence: number | undefined;
@@ -6888,6 +6930,9 @@ export type hcmservicev1_MyEntryUploadReply = {
   assetEdition: string | undefined;
   assetId: string | undefined;
   commandId: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  readKey: string | undefined;
   received: number | undefined;
   state: string | undefined;
   uploadId: string | undefined;
@@ -7189,19 +7234,23 @@ export type hcmservicev1_EntryVerifyReadRequest = {
 export type hcmservicev1_EntryVerificationView = {
   arrangement: { [key: string]: string } | undefined;
   bankVerification?: string;
+  categories: string[] | undefined;
   checked: { [key: string]: string } | undefined;
   cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  editable: string[] | undefined;
   employeeName?: string;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: hcmservicev1_EntryOriginalRef[] | undefined;
   phone?: string;
   progress?: string;
+  proxyDetail?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;
   recognitionMessage?: string;

@@ -26,7 +26,9 @@ type EntryLoginQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Store         string                 `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`               // 办理门店
 	Login         string                 `protobuf:"bytes,2,opt,name=login,proto3" json:"login,omitempty"`               // 登录名
-	Registration  string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"` // 已核本人登记号，缺省时既有登录名按占用处理
+	Registration  string                 `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"` // 已核本人登记号，缺省可按公司、姓名核对
+	Company       string                 `protobuf:"bytes,4,opt,name=company,proto3" json:"company,omitempty"`           // 已选公司
+	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`                 // 经办人核实的姓名
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,10 +84,25 @@ func (x *EntryLoginQuery) GetRegistration() string {
 	return ""
 }
 
+func (x *EntryLoginQuery) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *EntryLoginQuery) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // 只给出账号办理提示。
 type EntryLoginResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"` // NONE、EXISTING、DISABLED 或 TAKEN
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`                     // NONE、EXISTING、DISABLED 或 TAKEN
+	Registration  *string                `protobuf:"bytes,2,opt,name=registration,proto3,oneof" json:"registration,omitempty"` // 仅新核对唯一命中时返回登记号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -127,15 +144,23 @@ func (x *EntryLoginResult) GetState() string {
 	return ""
 }
 
+func (x *EntryLoginResult) GetRegistration() string {
+	if x != nil && x.Registration != nil {
+		return *x.Registration
+	}
+	return ""
+}
+
 // 入职、异动共享同一门店选岗。
 type EntryPostQuery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Company       string                 `protobuf:"bytes,1,opt,name=company,proto3" json:"company,omitempty"`                    // 雇主
-	Store         string                 `protobuf:"bytes,2,opt,name=store,proto3" json:"store,omitempty"`                        // 门店
-	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                            // 任职日
-	Employment    string                 `protobuf:"bytes,4,opt,name=employment,proto3" json:"employment,omitempty"`              // 用工类型
-	Page          uint32                 `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`                         // 页码
-	PageSize      uint32                 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 每页数
+	Company       string                 `protobuf:"bytes,1,opt,name=company,proto3" json:"company,omitempty"`                          // 雇主
+	Store         string                 `protobuf:"bytes,2,opt,name=store,proto3" json:"store,omitempty"`                              // 门店
+	Day           string                 `protobuf:"bytes,3,opt,name=day,proto3" json:"day,omitempty"`                                  // 任职日
+	Employment    string                 `protobuf:"bytes,4,opt,name=employment,proto3" json:"employment,omitempty"`                    // 用工类型
+	Page          uint32                 `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`                               // 页码
+	PageSize      uint32                 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`       // 每页数
+	ScopesOnly    bool                   `protobuf:"varint,7,opt,name=scopes_only,json=scopesOnly,proto3" json:"scopes_only,omitempty"` // 仅查获权公司门店，日期缺省为当日
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -212,6 +237,13 @@ func (x *EntryPostQuery) GetPageSize() uint32 {
 	return 0
 }
 
+func (x *EntryPostQuery) GetScopesOnly() bool {
+	if x != nil {
+		return x.ScopesOnly
+	}
+	return false
+}
+
 // 核准岗位与当日可选上级。
 type EntryPostOption struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -232,6 +264,8 @@ type EntryPostOption struct {
 	Supervisor       string                 `protobuf:"bytes,15,opt,name=supervisor,proto3" json:"supervisor,omitempty"`                                      // 唯一建议
 	ChooseSupervisor bool                   `protobuf:"varint,16,opt,name=choose_supervisor,json=chooseSupervisor,proto3" json:"choose_supervisor,omitempty"` // 多名须选
 	Candidates       []string               `protobuf:"bytes,17,rep,name=candidates,proto3" json:"candidates,omitempty"`                                      // 授权手选人员键
+	OrganizationPath string                 `protobuf:"bytes,18,opt,name=organization_path,json=organizationPath,proto3" json:"organization_path,omitempty"`  // 当日上级组织至门店的中文路径
+	Managers         []*EntryManagerOption  `protobuf:"bytes,19,rep,name=managers,proto3" json:"managers,omitempty"`                                          // 建议和手选人员的当日岗位与姓名
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -385,6 +419,158 @@ func (x *EntryPostOption) GetCandidates() []string {
 	return nil
 }
 
+func (x *EntryPostOption) GetOrganizationPath() string {
+	if x != nil {
+		return x.OrganizationPath
+	}
+	return ""
+}
+
+func (x *EntryPostOption) GetManagers() []*EntryManagerOption {
+	if x != nil {
+		return x.Managers
+	}
+	return nil
+}
+
+// 入职经办可见的上级任职。
+type EntryManagerOption struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`                                       // 人员键
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                     // 姓名
+	Position      string                 `protobuf:"bytes,3,opt,name=position,proto3" json:"position,omitempty"`                             // 岗位键
+	PositionName  string                 `protobuf:"bytes,4,opt,name=position_name,json=positionName,proto3" json:"position_name,omitempty"` // 岗位名
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryManagerOption) Reset() {
+	*x = EntryManagerOption{}
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryManagerOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryManagerOption) ProtoMessage() {}
+
+func (x *EntryManagerOption) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryManagerOption.ProtoReflect.Descriptor instead.
+func (*EntryManagerOption) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *EntryManagerOption) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *EntryManagerOption) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *EntryManagerOption) GetPosition() string {
+	if x != nil {
+		return x.Position
+	}
+	return ""
+}
+
+func (x *EntryManagerOption) GetPositionName() string {
+	if x != nil {
+		return x.PositionName
+	}
+	return ""
+}
+
+// 同一获权门店和雇主组合。
+type EntryScopeOption struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Company       string                 `protobuf:"bytes,1,opt,name=company,proto3" json:"company,omitempty"`                            // 公司键
+	CompanyName   string                 `protobuf:"bytes,2,opt,name=company_name,json=companyName,proto3" json:"company_name,omitempty"` // 公司名
+	Store         string                 `protobuf:"bytes,3,opt,name=store,proto3" json:"store,omitempty"`                                // 门店号
+	StoreName     string                 `protobuf:"bytes,4,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`       // 门店名
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryScopeOption) Reset() {
+	*x = EntryScopeOption{}
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryScopeOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryScopeOption) ProtoMessage() {}
+
+func (x *EntryScopeOption) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryScopeOption.ProtoReflect.Descriptor instead.
+func (*EntryScopeOption) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *EntryScopeOption) GetCompany() string {
+	if x != nil {
+		return x.Company
+	}
+	return ""
+}
+
+func (x *EntryScopeOption) GetCompanyName() string {
+	if x != nil {
+		return x.CompanyName
+	}
+	return ""
+}
+
+func (x *EntryScopeOption) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *EntryScopeOption) GetStoreName() string {
+	if x != nil {
+		return x.StoreName
+	}
+	return ""
+}
+
 // 只含可选工资组合，不含金额。
 type EntryPayOption struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -399,7 +585,7 @@ type EntryPayOption struct {
 
 func (x *EntryPayOption) Reset() {
 	*x = EntryPayOption{}
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +597,7 @@ func (x *EntryPayOption) String() string {
 func (*EntryPayOption) ProtoMessage() {}
 
 func (x *EntryPayOption) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +610,7 @@ func (x *EntryPayOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryPayOption.ProtoReflect.Descriptor instead.
 func (*EntryPayOption) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EntryPayOption) GetGroup() string {
@@ -470,13 +656,14 @@ type EntryPostPage struct {
 	Page          uint32                 `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`                         // 当前页
 	PageSize      uint32                 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 页长
 	Groups        []*EntryPayOption      `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`                      // 门店工资组
+	Scopes        []*EntryScopeOption    `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`                      // 仅 scopesOnly 返回
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EntryPostPage) Reset() {
 	*x = EntryPostPage{}
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -488,7 +675,7 @@ func (x *EntryPostPage) String() string {
 func (*EntryPostPage) ProtoMessage() {}
 
 func (x *EntryPostPage) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -501,7 +688,7 @@ func (x *EntryPostPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryPostPage.ProtoReflect.Descriptor instead.
 func (*EntryPostPage) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EntryPostPage) GetItems() []*EntryPostOption {
@@ -539,6 +726,13 @@ func (x *EntryPostPage) GetGroups() []*EntryPayOption {
 	return nil
 }
 
+func (x *EntryPostPage) GetScopes() []*EntryScopeOption {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
 // 用工安排整体调整，旧页必须先重新核对。
 type EntryArrangementChange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -551,7 +745,7 @@ type EntryArrangementChange struct {
 
 func (x *EntryArrangementChange) Reset() {
 	*x = EntryArrangementChange{}
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -563,7 +757,7 @@ func (x *EntryArrangementChange) String() string {
 func (*EntryArrangementChange) ProtoMessage() {}
 
 func (x *EntryArrangementChange) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -576,7 +770,7 @@ func (x *EntryArrangementChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryArrangementChange.ProtoReflect.Descriptor instead.
 func (*EntryArrangementChange) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EntryArrangementChange) GetTarget() *EntryVerifyTarget {
@@ -611,7 +805,7 @@ type EntryArrangementResult struct {
 
 func (x *EntryArrangementResult) Reset() {
 	*x = EntryArrangementResult{}
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +817,7 @@ func (x *EntryArrangementResult) String() string {
 func (*EntryArrangementResult) ProtoMessage() {}
 
 func (x *EntryArrangementResult) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_preparation_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +830,7 @@ func (x *EntryArrangementResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntryArrangementResult.ProtoReflect.Descriptor instead.
 func (*EntryArrangementResult) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EntryArrangementResult) GetTarget() *EntryVerifyTarget {
@@ -657,13 +851,17 @@ var File_hcm_service_v1_personnel_preparation_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"\n" +
-	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"a\n" +
+	"*hcm/service/v1/personnel_preparation.proto\x12\x0ehcm.service.v1\x1a$hcm/service/v1/personnel_issue.proto\x1a%hcm/service/v1/personnel_verify.proto\"\x8f\x01\n" +
 	"\x0fEntryLoginQuery\x12\x14\n" +
 	"\x05store\x18\x01 \x01(\tR\x05store\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\"\n" +
-	"\fregistration\x18\x03 \x01(\tR\fregistration\"(\n" +
+	"\fregistration\x18\x03 \x01(\tR\fregistration\x12\x18\n" +
+	"\acompany\x18\x04 \x01(\tR\acompany\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"b\n" +
 	"\x10EntryLoginResult\x12\x14\n" +
-	"\x05state\x18\x01 \x01(\tR\x05state\"\xa3\x01\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12'\n" +
+	"\fregistration\x18\x02 \x01(\tH\x00R\fregistration\x88\x01\x01B\x0f\n" +
+	"\r_registration\"\xc4\x01\n" +
 	"\x0eEntryPostQuery\x12\x18\n" +
 	"\acompany\x18\x01 \x01(\tR\acompany\x12\x14\n" +
 	"\x05store\x18\x02 \x01(\tR\x05store\x12\x10\n" +
@@ -672,7 +870,9 @@ const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"employment\x18\x04 \x01(\tR\n" +
 	"employment\x12\x12\n" +
 	"\x04page\x18\x05 \x01(\rR\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x06 \x01(\rR\bpageSize\"\xda\x04\n" +
+	"\tpage_size\x18\x06 \x01(\rR\bpageSize\x12\x1f\n" +
+	"\vscopes_only\x18\a \x01(\bR\n" +
+	"scopesOnly\"\xc7\x05\n" +
 	"\x0fEntryPostOption\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\tR\bposition\x12#\n" +
 	"\rposition_name\x18\x02 \x01(\tR\fpositionName\x12\x1e\n" +
@@ -699,25 +899,39 @@ const file_hcm_service_v1_personnel_preparation_proto_rawDesc = "" +
 	"\x11choose_supervisor\x18\x10 \x01(\bR\x10chooseSupervisor\x12\x1e\n" +
 	"\n" +
 	"candidates\x18\x11 \x03(\tR\n" +
-	"candidatesB\b\n" +
+	"candidates\x12+\n" +
+	"\x11organization_path\x18\x12 \x01(\tR\x10organizationPath\x12>\n" +
+	"\bmanagers\x18\x13 \x03(\v2\".hcm.service.v1.EntryManagerOptionR\bmanagersB\b\n" +
 	"\x06_limitB\a\n" +
 	"\x05_usedB\a\n" +
 	"\x05_heldB\a\n" +
 	"\x05_freeB\r\n" +
-	"\v_can_exempt\"\x89\x01\n" +
+	"\v_can_exempt\"{\n" +
+	"\x12EntryManagerOption\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
+	"\bposition\x18\x03 \x01(\tR\bposition\x12#\n" +
+	"\rposition_name\x18\x04 \x01(\tR\fpositionName\"\x84\x01\n" +
+	"\x10EntryScopeOption\x12\x18\n" +
+	"\acompany\x18\x01 \x01(\tR\acompany\x12!\n" +
+	"\fcompany_name\x18\x02 \x01(\tR\vcompanyName\x12\x14\n" +
+	"\x05store\x18\x03 \x01(\tR\x05store\x12\x1d\n" +
+	"\n" +
+	"store_name\x18\x04 \x01(\tR\tstoreName\"\x89\x01\n" +
 	"\x0eEntryPayOption\x12\x14\n" +
 	"\x05group\x18\x01 \x01(\tR\x05group\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x12\n" +
 	"\x04unit\x18\x04 \x01(\tR\x04unit\x12\x1d\n" +
 	"\n" +
-	"policy_key\x18\x05 \x01(\tR\tpolicyKey\"\xc5\x01\n" +
+	"policy_key\x18\x05 \x01(\tR\tpolicyKey\"\xff\x01\n" +
 	"\rEntryPostPage\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.hcm.service.v1.EntryPostOptionR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\rR\x05total\x12\x12\n" +
 	"\x04page\x18\x03 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\rR\bpageSize\x126\n" +
-	"\x06groups\x18\x05 \x03(\v2\x1e.hcm.service.v1.EntryPayOptionR\x06groups\"\xad\x01\n" +
+	"\x06groups\x18\x05 \x03(\v2\x1e.hcm.service.v1.EntryPayOptionR\x06groups\x128\n" +
+	"\x06scopes\x18\x06 \x03(\v2 .hcm.service.v1.EntryScopeOptionR\x06scopes\"\xad\x01\n" +
 	"\x16EntryArrangementChange\x129\n" +
 	"\x06target\x18\x01 \x01(\v2!.hcm.service.v1.EntryVerifyTargetR\x06target\x129\n" +
 	"\x05terms\x18\x02 \x01(\v2#.hcm.service.v1.PersonnelIssueTermsR\x05terms\x12\x1d\n" +
@@ -743,36 +957,40 @@ func file_hcm_service_v1_personnel_preparation_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_preparation_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_preparation_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_hcm_service_v1_personnel_preparation_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_hcm_service_v1_personnel_preparation_proto_goTypes = []any{
 	(*EntryLoginQuery)(nil),        // 0: hcm.service.v1.EntryLoginQuery
 	(*EntryLoginResult)(nil),       // 1: hcm.service.v1.EntryLoginResult
 	(*EntryPostQuery)(nil),         // 2: hcm.service.v1.EntryPostQuery
 	(*EntryPostOption)(nil),        // 3: hcm.service.v1.EntryPostOption
-	(*EntryPayOption)(nil),         // 4: hcm.service.v1.EntryPayOption
-	(*EntryPostPage)(nil),          // 5: hcm.service.v1.EntryPostPage
-	(*EntryArrangementChange)(nil), // 6: hcm.service.v1.EntryArrangementChange
-	(*EntryArrangementResult)(nil), // 7: hcm.service.v1.EntryArrangementResult
-	(*EntryVerifyTarget)(nil),      // 8: hcm.service.v1.EntryVerifyTarget
-	(*PersonnelIssueTerms)(nil),    // 9: hcm.service.v1.PersonnelIssueTerms
+	(*EntryManagerOption)(nil),     // 4: hcm.service.v1.EntryManagerOption
+	(*EntryScopeOption)(nil),       // 5: hcm.service.v1.EntryScopeOption
+	(*EntryPayOption)(nil),         // 6: hcm.service.v1.EntryPayOption
+	(*EntryPostPage)(nil),          // 7: hcm.service.v1.EntryPostPage
+	(*EntryArrangementChange)(nil), // 8: hcm.service.v1.EntryArrangementChange
+	(*EntryArrangementResult)(nil), // 9: hcm.service.v1.EntryArrangementResult
+	(*EntryVerifyTarget)(nil),      // 10: hcm.service.v1.EntryVerifyTarget
+	(*PersonnelIssueTerms)(nil),    // 11: hcm.service.v1.PersonnelIssueTerms
 }
 var file_hcm_service_v1_personnel_preparation_proto_depIdxs = []int32{
-	3, // 0: hcm.service.v1.EntryPostPage.items:type_name -> hcm.service.v1.EntryPostOption
-	4, // 1: hcm.service.v1.EntryPostPage.groups:type_name -> hcm.service.v1.EntryPayOption
-	8, // 2: hcm.service.v1.EntryArrangementChange.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	9, // 3: hcm.service.v1.EntryArrangementChange.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
-	8, // 4: hcm.service.v1.EntryArrangementResult.target:type_name -> hcm.service.v1.EntryVerifyTarget
-	6, // 5: hcm.service.v1.PersonnelPreparation.ChangeEntryArrangement:input_type -> hcm.service.v1.EntryArrangementChange
-	2, // 6: hcm.service.v1.PersonnelPreparation.ListEntryPosts:input_type -> hcm.service.v1.EntryPostQuery
-	0, // 7: hcm.service.v1.PersonnelPreparation.CheckEntryLogin:input_type -> hcm.service.v1.EntryLoginQuery
-	7, // 8: hcm.service.v1.PersonnelPreparation.ChangeEntryArrangement:output_type -> hcm.service.v1.EntryArrangementResult
-	5, // 9: hcm.service.v1.PersonnelPreparation.ListEntryPosts:output_type -> hcm.service.v1.EntryPostPage
-	1, // 10: hcm.service.v1.PersonnelPreparation.CheckEntryLogin:output_type -> hcm.service.v1.EntryLoginResult
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	4,  // 0: hcm.service.v1.EntryPostOption.managers:type_name -> hcm.service.v1.EntryManagerOption
+	3,  // 1: hcm.service.v1.EntryPostPage.items:type_name -> hcm.service.v1.EntryPostOption
+	6,  // 2: hcm.service.v1.EntryPostPage.groups:type_name -> hcm.service.v1.EntryPayOption
+	5,  // 3: hcm.service.v1.EntryPostPage.scopes:type_name -> hcm.service.v1.EntryScopeOption
+	10, // 4: hcm.service.v1.EntryArrangementChange.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	11, // 5: hcm.service.v1.EntryArrangementChange.terms:type_name -> hcm.service.v1.PersonnelIssueTerms
+	10, // 6: hcm.service.v1.EntryArrangementResult.target:type_name -> hcm.service.v1.EntryVerifyTarget
+	8,  // 7: hcm.service.v1.PersonnelPreparation.ChangeEntryArrangement:input_type -> hcm.service.v1.EntryArrangementChange
+	2,  // 8: hcm.service.v1.PersonnelPreparation.ListEntryPosts:input_type -> hcm.service.v1.EntryPostQuery
+	0,  // 9: hcm.service.v1.PersonnelPreparation.CheckEntryLogin:input_type -> hcm.service.v1.EntryLoginQuery
+	9,  // 10: hcm.service.v1.PersonnelPreparation.ChangeEntryArrangement:output_type -> hcm.service.v1.EntryArrangementResult
+	7,  // 11: hcm.service.v1.PersonnelPreparation.ListEntryPosts:output_type -> hcm.service.v1.EntryPostPage
+	1,  // 12: hcm.service.v1.PersonnelPreparation.CheckEntryLogin:output_type -> hcm.service.v1.EntryLoginResult
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_preparation_proto_init() }
@@ -782,6 +1000,7 @@ func file_hcm_service_v1_personnel_preparation_proto_init() {
 	}
 	file_hcm_service_v1_personnel_issue_proto_init()
 	file_hcm_service_v1_personnel_verify_proto_init()
+	file_hcm_service_v1_personnel_preparation_proto_msgTypes[1].OneofWrappers = []any{}
 	file_hcm_service_v1_personnel_preparation_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -789,7 +1008,7 @@ func file_hcm_service_v1_personnel_preparation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_preparation_proto_rawDesc), len(file_hcm_service_v1_personnel_preparation_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

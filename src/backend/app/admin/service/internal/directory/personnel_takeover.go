@@ -198,6 +198,17 @@ func (t *approvalTicket) commitTakeover(op *perstore.Takeover, req flow.Request,
 
 // takeoverHistory 在同一企业锁下重读所有实际参与者和候选核对来源。
 func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
+	if err := t.transferHistory(op); err != nil {
+		return err
+	}
+	if t.row.FormKey == "entry" {
+		return t.reviewLatestNames(op)
+	}
+	return t.readNameCandidates(op)
+}
+
+// transferHistory 查询与执行共享同一组参与和放行依据。
+func (t *approvalTicket) transferHistory(op *perstore.Takeover) error {
 	var err error
 	op.Parties, err = perstore.LoadParties(t.ctx, t.Tx, op.Docket)
 	if err != nil {
@@ -209,11 +220,7 @@ func (t *approvalTicket) takeoverHistory(op *perstore.Takeover) error {
 	if err = op.ReadNames(t.ctx, t.Tx); err != nil {
 		return err
 	}
-	// 即使首稿尚无核对行，也按本次锁内的完整事实查重。
-	if t.row.FormKey == "entry" {
-		return t.reviewLatestNames(op)
-	}
-	return t.readNameCandidates(op)
+	return nil
 }
 
 // reviewLatestNames 以新组涉及的全部门店核验接手权限，再选独立核对人。

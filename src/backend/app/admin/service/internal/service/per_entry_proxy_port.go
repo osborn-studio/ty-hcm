@@ -142,9 +142,12 @@ func (p *entryVerifyPort) reason(ctx context.Context, tx *ent.Tx, form data.Entr
 	if err != nil {
 		return ProxyReason{}, err
 	}
-	var reason ProxyReason
+	var reason struct {
+		Kind   string // 原因类别
+		Detail string // 加密说明
+	}
 	err = json.Unmarshal([]byte(out["proxy.reason"]), &reason)
-	return reason, err
+	return ProxyReason{Kind: reason.Kind, Detail: reason.Detail}, err
 }
 
 // completeScope 组合稳定授权摘要和每项真实字段权限。

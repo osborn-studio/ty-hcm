@@ -83,6 +83,7 @@ func TestDirectWithoutRole(t *testing.T) {
 	if r.RoleID != 0 || r.ObjectID != "east" || r.RoleName != "个人直接授权" || !r.Until.Equal(d.ValidUntil) {
 		t.Fatal("直授来源或时限有误")
 	}
+	// 生效之前和截止瞬间均不能凭直授进入账套。
 	f.key.At = d.ValidFrom.Add(-time.Microsecond)
 	f.choices(0)
 	f.key.At = d.ValidUntil
