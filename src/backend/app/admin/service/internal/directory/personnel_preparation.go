@@ -105,7 +105,11 @@ func (e *entrySession) matchLogin(q *api.EntryLoginQuery) (*api.EntryLoginResult
 	if err != nil {
 		return nil, err
 	}
-	// 同名不能作为绑定依据。
+	return e.boundRegistration(q, id, taken)
+}
+
+// boundRegistration 同名不能作为绑定依据。
+func (e *entrySession) boundRegistration(q *api.EntryLoginQuery, id uint32, taken *api.EntryLoginResult) (*api.EntryLoginResult, error) {
 	rows, err := e.Tx.HcmPersonBinding.Query().Where(binding.UserID(int64(id)), binding.BoundAtLTE(e.Now), binding.EndedAtIsNil()).Limit(2).All(e.ctx)
 	if err != nil || len(rows) != 1 {
 		return taken, err

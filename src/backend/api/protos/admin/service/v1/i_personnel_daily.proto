@@ -2,6 +2,7 @@ syntax = "proto3";
 package admin.service.v1;
 option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
 
+import "hcm/service/v1/personnel_daily_query.proto";
 import "google/api/annotations.proto";
 import "hcm/service/v1/personnel_daily.proto";
 

@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func (m *pageDraft) pageFields(content *api.EntryPageContent, write bool) error 
 		var denied bool
 		// 仅遍历实际传入的值，嵌套安排单独逐字段处理。
 		msg.Range(func(field protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
-			if field.Message() != nil || m.matrix.Allows("handle", pageLeaves[field.JSONName()], write) {
+			if field.Message() != nil || pageFieldAllowed(m.matrix, field.JSONName(), write) {
 				return true
 			}
 			if write {
@@ -100,4 +101,33 @@ func pageDates(t *api.PersonnelIssueTerms) bool {
 		}
 	}
 	return true
+}
+
+// pageFieldAllowed 发单、草稿读写和输入控件使用同一个字段映射。
+func pageFieldAllowed(m per.FieldMatrix, key string, write bool) bool {
+	leaf, ok := pageLeaves[key]
+	return ok && m.Allows("handle", leaf, write)
+}
+
+// pageEditable 顺序固定，不把只读项或不可见项交给填写控件。
+func pageEditable(m per.FieldMatrix) []string {
+	var keys []string
+	for key := range pageLeaves {
+		if pageFieldAllowed(m, key, true) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// issuePageFields 按当前门店矩阵复验发起内容，不接受绕过暂存的越权值。
+func (e *entrySession) issuePageFields(in *api.PersonnelIssueRequest) error {
+	matrix, err := e.arrangementMatrix()
+	if err != nil {
+		return err
+	}
+	draft := pageDraft{matrix: matrix}
+	c := &api.EntryPageContent{Terms: in.Terms, Name: in.Name, Login: in.Login, Mode: in.Mode, ProxyKind: in.ProxyKind, ProxyDetail: in.ProxyDetail}
+	return draft.pageFields(c, true)
 }

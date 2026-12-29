@@ -937,6 +937,22 @@ export type OrgDecision = {
   route: string | undefined;
 };
 
+// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
+export type DailyRosterRequest = {
+  day: string | undefined;
+  descending: boolean | undefined;
+  fields: string[] | undefined;
+  filters: { [key: string]: string } | undefined;
+  key: string | undefined;
+  orderBy: string | undefined;
+  page: number | undefined;
+  requestId: string | undefined;
+  search: string | undefined;
+  size: number | undefined;
+  snapshot: string | undefined;
+  tab: string | undefined;
+};
+
 // 本人专供同名核实的新证件。身份证双面同件用 ID_BOTH，其他证件资料页用 ID_INFO。
 export type NameDocument = {
   category: string | undefined;
@@ -1600,6 +1616,8 @@ export type PersonnelRosterTarget = {
 export type PersonnelNoteRequest = {
   clear: boolean | undefined;
   confirm: boolean | undefined;
+  // 与旧 target 互斥。
+  daily: DailyRosterRequest | undefined;
   expectedVersion: string | undefined;
   note?: string;
   requestId: string | undefined;
@@ -1849,6 +1867,8 @@ export type PersonnelExportRequest = {
 
 // 按原受理幂等号回查导出批次。
 export type PersonnelExportQuery = {
+  // 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
+  history: boolean | undefined;
   // 创建导出时使用的受理幂等号。
   requestId: string | undefined;
 };
@@ -1877,6 +1897,8 @@ export type PersonnelExportReply = {
   generatedAt: string | undefined;
   // 受控问题代码，不含隐藏资料。
   issue: string | undefined;
+  // history 模式按受理时间倒序。
+  items: PersonnelExportRecord[] | undefined;
   // 导出类型：EXPORT 或 PAYROLL。
   kind: string | undefined;
   // 创建导出时使用的受理幂等号。
@@ -1885,7 +1907,23 @@ export type PersonnelExportReply = {
   rows: number | undefined;
   // 导出批次状态代码。
   state: string | undefined;
+  // 账套时区，记录时间均为 UTC。
+  timeZone: string | undefined;
   // 签发文件版本。
+  version: string | undefined;
+};
+
+// 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
+export type PersonnelExportRecord = {
+  batchId: string | undefined;
+  createdAt: string | undefined;
+  digest: string | undefined;
+  expiresAt: string | undefined;
+  generatedAt: string | undefined;
+  issue: string | undefined;
+  requestId: string | undefined;
+  rows: number | undefined;
+  state: string | undefined;
   version: string | undefined;
 };
 
@@ -2239,27 +2277,15 @@ export function createPersonnelReassignmentClient(
   return {
   };
 }
-// 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
-export type DailyRosterRequest = {
-  day: string | undefined;
-  descending: boolean | undefined;
-  fields: string[] | undefined;
-  filters: { [key: string]: string } | undefined;
-  key: string | undefined;
-  orderBy: string | undefined;
-  page: number | undefined;
-  requestId: string | undefined;
-  search: string | undefined;
-  size: number | undefined;
-  snapshot: string | undefined;
-  tab: string | undefined;
-};
-
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
   actions: string[] | undefined;
+  // 待入职的入职单号。
+  caseId: string | undefined;
   companies: { [key: string]: string } | undefined;
   currency: string | undefined;
+  // 办理异动、离职所需的雇佣号。
+  employmentNo: string | undefined;
   events: DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -2267,7 +2293,13 @@ export type DailyRosterLine = {
   // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
   names: { [key: string]: string } | undefined;
   note: string | undefined;
+  // 获准写备注才返回，可原样交给保存接口。
+  noteTarget: DailyRosterRequest | undefined;
   noteVersion: string | undefined;
+  // 获准办理资料业务的人员编号。
+  personId: string | undefined;
+  // 已核用途的受控照片，按原日行和件版重验。
+  photoTargets: DailyPhoto[] | undefined;
   photos: string[] | undefined;
   // 以下只在详情返回。
   posts: DailyPost[] | undefined;
@@ -2290,8 +2322,22 @@ export type DailyPost = {
   names: { [key: string]: string } | undefined;
 };
 
+// 只给原单和件版，不含文件地址。
+export type DailyPhoto = {
+  assetId: string | undefined;
+  caseId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+};
+
 // 导出后仅凭原受理号继续进度和下载。
 export type DailyRosterReply = {
+  // 实际查询日。
+  day: string | undefined;
+  // 所有命中行共同获准的导出列。
+  exportFields: string[] | undefined;
+  // 键与请求的 filters 相同。
+  filters: { [key: string]: DailyOptions } | undefined;
   fte: string | undefined;
   items: DailyRosterLine[] | undefined;
   jobs: number | undefined;
@@ -2300,6 +2346,11 @@ export type DailyRosterReply = {
   segments: number | undefined;
   snapshot: string | undefined;
   total: number | undefined;
+};
+
+// 仅包含可选编号与对应中文名称。
+export type DailyOptions = {
+  options: { [key: string]: string } | undefined;
 };
 
 // 正式日名册依据每日有效关系按人归并。
@@ -3250,6 +3301,7 @@ export type EntryPageDraftRequest = {
 export type EntryPageDraftReply = {
   caseId: string | undefined;
   content: EntryPageContent | undefined;
+  editable: string[] | undefined;
   message: string | undefined;
   registration: string | undefined;
   target: PersonnelDraftRequest | undefined;
@@ -3402,6 +3454,8 @@ export type EntryProxyUploadReply = {
 export type EntryMaterialViewRequest = {
   assetId: string | undefined;
   caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: DailyRosterRequest | undefined;
   edition: string | undefined;
 };
 
@@ -3417,6 +3471,8 @@ export type EntryMaterialBody = {
 export type EntryMaterialViewAck = {
   assetId: string | undefined;
   caseId: string | undefined;
+  // 日名册原件查阅按原行及当前职责重新定位。
+  daily: DailyRosterRequest | undefined;
   edition: string | undefined;
   readKey: string | undefined;
 };
@@ -3604,6 +3660,7 @@ export type EntryManagerOption = {
 export type EntryScopeOption = {
   company: string | undefined;
   companyName: string | undefined;
+  editable: string[] | undefined;
   store: string | undefined;
   storeName: string | undefined;
 };
@@ -3619,6 +3676,7 @@ export type EntryPayOption = {
 
 // 授权后分页。
 export type EntryPostPage = {
+  editable: string[] | undefined;
   groups: EntryPayOption[] | undefined;
   items: EntryPostOption[] | undefined;
   page: number | undefined;
@@ -4028,18 +4086,31 @@ export type MyEntryOffer = {
 };
 
 // MyEntryView 当前本人可见内容及后续动作。
+export type MyEntryMaterial = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+  status: string | undefined;
+};
+
+// 本人当前单据投影。
 export type MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
+  answerState?: string;
   caseId: string | undefined;
   cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
+  materials: MyEntryMaterial[] | undefined;
   message: string | undefined;
   mode?: string;
   next: string | undefined;
   offer: MyEntryOffer | undefined;
+  proxyAt?: string;
   reasons: { [key: string]: string } | undefined;
   records: EntryPageRecord[] | undefined;
   revision: string | undefined;
@@ -4072,6 +4143,7 @@ export type MyEntryReceipt = {
 
 // MyEntryUpload 声明、分块与合件共用同一上传意图。
 export type MyEntryUpload = {
+  assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   content: string | undefined;
@@ -4082,6 +4154,7 @@ export type MyEntryUpload = {
   ordinal: number | undefined;
   partDigest: string | undefined;
   phase: string | undefined;
+  readKey: string | undefined;
   requestId: string | undefined;
   revision: string | undefined;
   sequence: number | undefined;
@@ -4094,6 +4167,9 @@ export type MyEntryUploadReply = {
   assetEdition: string | undefined;
   assetId: string | undefined;
   commandId: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  readKey: string | undefined;
   received: number | undefined;
   state: string | undefined;
   uploadId: string | undefined;

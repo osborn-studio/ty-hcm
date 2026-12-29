@@ -800,7 +800,10 @@ func (e SelfEntry) ProxyRecord(ctx context.Context, tx *ent.Tx) (per.ProxyRecord
 // NextEdition 服务端计算下一版原件，不接受页面指定版本。
 func (e SelfEntry) NextEdition(category string, sequence int32) int64 {
 	c := e.Form.Content
-	// 工资卡独立计版。
+	// 登记表、其他材料和工资卡独立计版。
+	if materialUpload(category) {
+		return c.previous(UploadPlan{Category: category, Sequence: sequence}).Edition + 1
+	}
 	if category == "BANK_CARD" {
 		return c.Card.Edition + 1
 	}

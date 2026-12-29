@@ -2,6 +2,7 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_daily_query.proto";
 import "hcm/service/v1/name_review.proto";
 import "hcm/service/v1/platform.proto";
 import "hcm/service/v1/workflow.proto";
@@ -331,6 +332,8 @@ message PersonnelNoteRequest {
   optional string note = 5;
   bool clear = 6;
   bool confirm = 7;
+  // 与旧 target 互斥。
+  DailyRosterRequest daily = 8;
 }
 
 // 异动只接受核准来源。雇佣、正式批准和版本值不从前端输入。
@@ -613,6 +616,8 @@ message PersonnelExportRequest {
 
 // 按原受理幂等号回查导出批次。
 message PersonnelExportQuery {
+  // 仅查当前账号及绑定最近一天的花名册导出，不传受理号。
+  bool history = 2;
   // 创建导出时使用的受理幂等号。
   string request_id = 1;
 }
@@ -651,6 +656,24 @@ message PersonnelExportReply {
   string issue = 9;
   // 导出数据行数。
   uint32 rows = 10;
+  // history 模式按受理时间倒序。
+  repeated PersonnelExportRecord items = 11;
+  // 账套时区，记录时间均为 UTC。
+  string time_zone = 12;
+}
+
+// 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
+message PersonnelExportRecord {
+  string request_id = 1;
+  string batch_id = 2;
+  string state = 3;
+  string created_at = 4;
+  string generated_at = 5;
+  string expires_at = 6;
+  uint32 rows = 7;
+  string version = 8;
+  string digest = 9;
+  string issue = 10;
 }
 
 // 本人通过登录会话查询单据，不接受外部人员、账套或数据范围。

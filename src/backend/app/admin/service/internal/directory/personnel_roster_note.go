@@ -14,6 +14,9 @@ import (
 
 // RosterNote 选择、写权限和查询依赖都在排他锁中重验。
 func (s SelfAccess) RosterNote(ctx context.Context, in *api.PersonnelNoteRequest) (*api.PersonnelRosterItem, error) {
+	if in.GetDaily() != nil {
+		return s.saveDailyNote(ctx, in)
+	}
 	if in.GetTarget() == nil || !validKey(in.RequestId) {
 		return nil, roles.ErrInvalid
 	}
