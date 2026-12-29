@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,17 +61,33 @@ func connect(ctx context.Context, u *url.URL) (*Database, error) {
 	if err != nil {
 		return nil, errTarget
 	}
-	db.SetMaxOpenConns(10)
 	db.SetConnMaxLifetime(15 * time.Minute)
-	// 拒绝连接串与实际数据库不符的目标。
-	var name string
-	err = db.QueryRowContext(ctx, "SELECT current_database()").Scan(&name)
-	if err != nil || "/"+name != u.Path {
+	if err = configurePool(ctx, db, u.Path); err != nil {
 		_ = db.Close()
-		return nil, errTarget
+		return nil, err
 	}
 	driver := entsql.OpenDB(dialect.Postgres, db)
 	return &Database{Client: ent.NewClient(ent.Driver(driver)), db: db}, nil
+}
+
+// configurePool 复核实际数据库及总连接数，给维护和其他进程保留至少三分之二的容量。
+func configurePool(ctx context.Context, db *sql.DB, path string) error {
+	var name string
+	var total int
+	const q = "SELECT current_database(), current_setting('max_connections')::int"
+	if err := db.QueryRowContext(ctx, q).Scan(&name, &total); err != nil || "/"+name != path {
+		return errTarget
+	}
+	raw := os.Getenv("PLAT_DB_MAX_OPEN_CONNS")
+	if raw == "" {
+		raw = strconv.Itoa(min(30, total/3))
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 || limit > total/3 {
+		return errors.New("PLAT_DB_MAX_OPEN_CONNS 必须是正整数且不超过数据库总连接数的三分之一")
+	}
+	db.SetMaxOpenConns(limit)
+	return nil
 }
 
 // OpenTest 每次新建独立模式，测试结束仅移除本次创建的模式。

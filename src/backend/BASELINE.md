@@ -8,6 +8,8 @@
 
 ## 本机验收与复跑
 
+后端启动时可设置 `PLAT_DB_MAX_OPEN_CONNS`，限制每个连接池的最大打开连接数。未设置或留空时取 30 与 PostgreSQL `max_connections` 三分之一向下取整后的较小值。显式设置须为正整数且不超过 `max_connections` 的三分之一，否则启动失败。修改后须重启进程，多个进程共用实例时按总量预留维护连接。
+
 本轮使用 127.0.0.1 上独立的 PostgreSQL 17 实例。开发库 plat_dev 和自动化测试库 plat_test 隔离，数据库测试会创建独立模式。允许的数据库连接为 postgres 协议，主机限定 127.0.0.1。只支持默认连接参数或 sslmode=disable。btree_gist 扩展安装到 public，账号需要开发库对应的建表和扩展权限。
 
 | 步骤 | 在项目内的操作 | 通过标准 |
