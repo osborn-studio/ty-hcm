@@ -91,7 +91,9 @@ export function personnelFailure(error: unknown) {
   if ('__handledByAuthInterceptor' in error) return 401;
   if (!('code' in error) || typeof error.code !== 'number') return 'network';
   // 未登记的服务异常合并为暂不可用。
-  return [400, 401, 403, 404, 409, 429].includes(error.code) ? error.code : 503;
+  return [400, 401, 403, 404, 409, 413, 429].includes(error.code)
+    ? error.code
+    : 503;
 }
 
 // 分页、粒度及期间相互约束，后续页必须带首页快照。

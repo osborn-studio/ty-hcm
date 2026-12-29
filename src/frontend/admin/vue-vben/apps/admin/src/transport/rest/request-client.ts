@@ -24,6 +24,26 @@ import {
 } from './preset-interceptors';
 import { bindMethods, defaultIdGenerator, getDefaultErrorMsg } from './utils';
 
+// 人事限流只保留等待时间，不透传含凭据的原始响应头。
+function unwrapFailure(url: string, error: unknown) {
+  if (!error || typeof error !== 'object' || !('response' in error))
+    return error;
+  const response = error.response as AxiosResponse | undefined;
+  if (!response) return error;
+  // 其他接口沿用既有错误正文。
+  const personnel =
+    /^\/?admin\/v1\/(?:enterprise-personnel|my-entry|personnel-activation)(?:[-/]|$)/.test(
+      url,
+    );
+  if (personnel && response.status === 429)
+    return {
+      ...response.data,
+      code: 429,
+      retryAfter: response.headers?.['retry-after'],
+    };
+  return response.data;
+}
+
 class RequestClient {
   // ==========================
   // 静态单例管理
@@ -316,8 +336,7 @@ class RequestClient {
       ) {
         throw error;
       }
-      // @ts-expect-error 忽略类型检查
-      throw error.response ? error.response.data : error;
+      throw unwrapFailure(url, error);
     }
   }
 }

@@ -1,0 +1,39 @@
+// Vxe 代理沿用平台的 items、total 回包和分页栏。
+import type { VxeGridProps } from '../../../../adapter/vxe-table';
+
+import { PaginationQuery } from '../../../../transport/rest/pagination';
+
+type Loader<T> = (
+  query: PaginationQuery,
+) => Promise<{ items: T[]; total: number }>;
+interface PageEvent {
+  page: { currentPage: number; pageSize: number }; // Vxe 页码和页长
+}
+
+// 按服务端分页查询，禁止省略条数。
+function proxy<T>(load: Loader<T>) {
+  return {
+    query: ({ page }: PageEvent) =>
+      load(
+        new PaginationQuery({
+          paging: { page: page.currentPage, pageSize: page.pageSize },
+        }),
+      ),
+  };
+}
+
+// 页面通过 table-title、toolbar-tools 插槽提供标题和获权操作。
+export function personnelGrid<T>(
+  columns: VxeGridProps<T>['columns'],
+  load: Loader<T>,
+) {
+  return {
+    columns,
+    height: 'auto',
+    stripe: true,
+    rowConfig: { isHover: true },
+    toolbarConfig: { refresh: true, zoom: true, custom: true },
+    pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
+    proxyConfig: { ajax: proxy(load) },
+  };
+}
