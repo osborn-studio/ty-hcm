@@ -4,6 +4,8 @@ import type { Row } from './list';
 // 图46、47只在当前办理保留草稿与回查闭包。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
+import { personnelCommand } from '#/api';
+
 import { sendOnce } from '../personnel-entry/session';
 import { revisionTarget } from './issue';
 
@@ -13,6 +15,7 @@ type Receipt = PersonnelResult<Exit['IssuePersonnelExit']>;
 type Body = ReturnType<typeof draftBody>;
 export type Command = Parameters<Approval['ChangePersonnelApproval']>[0];
 interface Methods {
+  read: Approval['ReadPersonnelPageCompare']; // 原受理回执
   issue: Exit['IssuePersonnelExit']; // 初次保存
   save: Exit['SavePersonnelPageRevision']; // 修改当前修订
   preview: Approval['PreviewPersonnelApproval']; // 送审预览
@@ -43,12 +46,59 @@ export function approvalFlow(api: Pick<Methods, 'preview' | 'submit'>) {
   };
 }
 
-// 修订请求的请求号只放入离职正文。
+type Target = ReturnType<typeof revisionTarget>;
+type Query = Parameters<Methods['read']>[0];
+type Change = { body: Body; target: Target };
+
+// 写入前固定原工作或修订。结果未知时只读受理凭据，未查清继续锁定。
+function draftCommand<T extends object>(
+  read: Methods['read'],
+  locate: (input: T) => Query,
+  write: (input: { requestId: string } & T) => Promise<Receipt>,
+) {
+  let query: Query;
+  return personnelCommand<T, Receipt>(
+    (input) => {
+      query = locate(input);
+      return write(input);
+    },
+    async (requestId) => {
+      const { result } = await read({ ...query, requestId });
+      return result ? { done: true, value: result } : { done: false };
+    },
+  );
+}
+
+// 只传修订定位，旧版本和确认字段不能进入只读请求。
+function targetFor({ caseId, revisionId, revisionNo }: Target) {
+  return { caseId, revisionId, revisionNo };
+}
+
+// 作废只确认一次，后续核对使用原作废请求号。
+export function voidOnce(
+  write: Exit['VoidPersonnelPageRevision'],
+  read: Methods['read'],
+) {
+  const remove = draftCommand<Target>(
+    read,
+    (target) => ({ ...targetFor(target), resultAction: 'VOID' }),
+    (input) => write({ ...input, confirm: true }),
+  );
+  return (row: Row) => remove(revisionTarget(row));
+}
+
+// 建稿按工作定位，已有稿的请求号只写入内层离职申请。
 function saveOnce(api: Methods) {
-  type Change = { body: Body; target: ReturnType<typeof revisionTarget> };
-  const issue = sendOnce<Body, Receipt>(api.issue);
-  const change = sendOnce<Change, Receipt>(({ target, body, requestId }) =>
-    api.save({ ...target, exit: { ...body, requestId } }),
+  const issue = draftCommand<Body>(
+    api.read,
+    ({ employmentNo }) => ({ employmentNo, resultAction: 'CREATE' }),
+    api.issue,
+  );
+  const change = draftCommand<Change>(
+    api.read,
+    ({ target }) => ({ ...targetFor(target), resultAction: 'SAVE' }),
+    ({ target, body, requestId }) =>
+      api.save({ ...target, exit: { ...body, requestId } }),
   );
   return (body: Body, row?: Row) =>
     row ? change({ target: revisionTarget(row), body }) : issue(body);

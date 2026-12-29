@@ -1,7 +1,17 @@
 // 图46保存草稿与图47确认送审。
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { draftWorkflow } from './workflow';
+import { draftWorkflow, voidOnce } from './workflow';
+
+// 使用实际的请求号和回查状态机，只固定生成的标识。
+vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
+vi.mock('#/api', () => import('../../../api/composables/personnel-command'));
+beforeEach(() => {
+  vi.stubGlobal('crypto', { randomUUID: () => '同一次' });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // 请求号由公共方法注入，此处检查重试时的请求边界。
 vi.mock('../personnel-entry/session', () => ({
@@ -28,6 +38,7 @@ const row = {
 // 区分建稿、修订、预览和提交四个动作。
 function calls() {
   return {
+    read: vi.fn().mockResolvedValue({ result: row }),
     issue: vi.fn().mockResolvedValue(row),
     save: vi.fn().mockResolvedValue({ ...row, version: '9007199254740994' }),
     preview: vi.fn().mockResolvedValue({ proof: '本次预览' }),
@@ -102,4 +113,55 @@ it('提交超时重查原回执，已保存的内容不重办', async () => {
   expect(api.preview).toHaveBeenCalledTimes(1);
   expect(api.issue).toHaveBeenCalledTimes(1);
   expect(api.submit.mock.calls[0]).toEqual(api.submit.mock.calls[1]);
+});
+
+// 首次创建不含原单定位，查不到明确回执就继续只读。
+it('建稿超时只以原请求号和工作查回执，空回执不得继续送审', async () => {
+  const api = calls();
+  api.issue.mockRejectedValueOnce({ code: 503 });
+  api.read.mockResolvedValueOnce({});
+  const flow = draftWorkflow(api);
+  await expect(flow.save(input)).rejects.toMatchObject({ code: 503 });
+  await expect(flow.lookup()).rejects.toMatchObject({ code: 503 });
+  await flow.lookup();
+  const query = {
+    resultAction: 'CREATE',
+    employmentNo: '0002',
+    requestId: '同一次',
+  };
+  expect(api.read.mock.calls).toEqual([[query], [query]]);
+  expect(api.issue).toHaveBeenCalledTimes(1);
+  expect(api.submit).not.toHaveBeenCalled();
+  expect(flow.current()).toMatchObject(row);
+});
+
+// 查询不得向读取入口转发版本或草稿内容。
+const lookup = {
+  caseId: row.caseId,
+  revisionId: row.revisionId,
+  revisionNo: row.revisionNo,
+  requestId: '同一次',
+};
+
+it('修订超时只按内层原请求号和修订定位查询', async () => {
+  const api = calls();
+  api.save.mockRejectedValueOnce({ code: 503 });
+  const flow = draftWorkflow(api, row);
+  await expect(flow.save(input)).rejects.toMatchObject({ code: 503 });
+  await flow.lookup();
+  expect(api.save).toHaveBeenCalledTimes(1);
+  expect(api.save.mock.calls[0]?.[0].exit.requestId).toBe(lookup.requestId);
+  expect(api.read).toHaveBeenCalledWith({ ...lookup, resultAction: 'SAVE' });
+});
+
+// 作废回查不能再调用作废，也不能用列表中是否存在来猜结果。
+it('作废超时只查询作废受理凭据', async () => {
+  const api = calls();
+  const write = vi.fn().mockRejectedValueOnce({ code: 503 });
+  const remove = voidOnce(write, api.read);
+  await expect(remove(row)).rejects.toMatchObject({ code: 503 });
+  await remove(row);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(write.mock.calls[0]?.[0].requestId).toBe(lookup.requestId);
+  expect(api.read).toHaveBeenCalledWith({ ...lookup, resultAction: 'VOID' });
 });

@@ -15,7 +15,6 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 
 import EntryFields from '../personnel-entry/entry-fields.vue';
-import { sendOnce } from '../personnel-entry/session';
 import { takeover } from '../personnel-entry/takeover';
 import {
   actionBody,
@@ -26,9 +25,8 @@ import {
   resultHint,
 } from './actions';
 import Assignments from './assignments.vue';
-import { revisionTarget } from './issue';
 import { t } from './presentation';
-import { approvalFlow } from './workflow';
+import { approvalFlow, voidOnce } from './workflow';
 
 const props = defineProps<{ action: string; employee?: Employee; row: Row }>(); // 获权原单
 const emit = defineEmits<{ close: []; done: []; refresh: [] }>(); // 写入后回读
@@ -58,7 +56,10 @@ const review = approvalFlow({
   preview: api.approval.PreviewPersonnelApproval,
   submit: api.approval.ChangePersonnelApproval,
 });
-const remove = sendOnce(api.exit.VoidPersonnelPageRevision);
+const remove = voidOnce(
+  api.exit.VoidPersonnelPageRevision,
+  api.approval.ReadPersonnelPageCompare,
+);
 const [Modal, modal] = useVbenModal({
   onConfirm: confirm,
   onBeforeClose: () => !busy.value && !checking.value,
@@ -114,8 +115,7 @@ async function candidates() {
 
 // 确认后才删除。其他操作传入当前修订和预览结果。
 async function write() {
-  if (action === 'DELETE')
-    return remove({ ...revisionTarget(row), confirm: true });
+  if (action === 'DELETE') return remove(row);
   if (checking.value) return review.lookup();
   return review.approve(actionBody(row, action, values.value));
 }

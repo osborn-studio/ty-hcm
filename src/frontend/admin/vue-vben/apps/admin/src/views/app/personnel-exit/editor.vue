@@ -68,6 +68,7 @@ const error = ref(''); // 失败提示
 let submitting = false; // 回查原动作
 const workflow = draftWorkflow(
   {
+    read: api.approval.ReadPersonnelPageCompare,
     issue: api.exit.IssuePersonnelExit,
     save: api.exit.SavePersonnelPageRevision,
     preview: api.approval.PreviewPersonnelApproval,
