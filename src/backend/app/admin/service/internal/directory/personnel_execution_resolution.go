@@ -58,7 +58,15 @@ func (t *entryExecution) signClosure(q *api.PersonnelApprovalAction) error {
 	// 签署同时绑定处置人、当前指令和双人取消首签。
 	c := &t.closing
 	t.proof = orgDigest(t.Guard, e, q.Action, q.Reason, v.Actor, v.Instruction, v.Docket.Version, c.Basis, c.Parties, c.Waiting, c.Last)
-	if q.Action == "TERMINATE" && t.body.Issued != nil {
+	return t.signEntryDecision(q.Action)
+}
+
+// signEntryDecision 恢复核对失效的查验，终止还需按原单核对交接和出勤。
+func (t *entryExecution) signEntryDecision(action string) error {
+	if action == "RESTORE" {
+		return t.signRecheck()
+	}
+	if action == "TERMINATE" && t.body.Issued != nil {
 		if err := t.readStop(); err != nil {
 			return err
 		}
@@ -176,7 +184,7 @@ func (t *entryExecution) writeClosure(cmd *ent.HcmCommand, next flow.Execution, 
 	case "BLOCK":
 		return t.recordBlock(cmd, next)
 	case "RESTORE":
-		return t.registered.SetBlock(t.ctx, t.Tx, 0)
+		return t.restoreCheck(cmd)
 	case "CANCEL":
 		return t.newDecision(cmd, "CANCEL", "WAITING")
 	default:
