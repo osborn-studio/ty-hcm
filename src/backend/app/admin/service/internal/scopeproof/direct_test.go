@@ -10,6 +10,27 @@ import (
 	"time"
 )
 
+// TestPERPage0004Identity 账号、代次、企业及唯一成员同查，下一次仍需重验。
+func TestPERPage0004Identity(t *testing.T) {
+	f := setup(t)
+	f.catalog("v1")
+	f.direct(f.grant(f.role), "ALLOW")
+	f.db.MembershipRole.Delete().ExecX(f.ctx)
+	n := 0
+	f.db.Intercept(ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+		return ent.QuerierFunc(func(ctx context.Context, q ent.Query) (ent.Value, error) {
+			n++
+			return next.Query(ctx, q)
+		})
+	}))
+	// 身份、绑定、直授和成员角色各一批。
+	if s, err := principal(f.ctx, f.db, f.key); err != nil || s == nil || n > 4 {
+		t.Fatalf("身份读取次数 %d，错误 %v", n, err)
+	}
+	f.key.Epoch++
+	f.choices(0)
+}
+
 // TestPERPage0004Direct 仅直授的经办仍须校验目录，无有效分配时不应再查角色范围。
 func TestPERPage0004Direct(t *testing.T) {
 	f := setup(t)
