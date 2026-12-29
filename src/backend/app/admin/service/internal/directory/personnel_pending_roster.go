@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
@@ -19,6 +20,7 @@ import (
 
 // pendingRecords 限当次选账范围和日名册已授权原单，只保存办理标识及状态。
 type pendingRecords struct {
+	planDays     map[int64]string            // 各原修订已落实的新入职日
 	ctx          context.Context             // 原事务
 	db           *ent.Client                 // 锁内主库
 	tenant, book int64                       // 本次企业和受理账
@@ -176,11 +178,15 @@ func (x *pendingRecords) execution() error {
 		return roles.ErrConflict
 	}
 	rows, err := x.db.HcmExecution.Query().Where(exec.TenantID(x.tenant), exec.BookID(x.book), exec.RevisionIDIn(x.ids...)).
-		Select(exec.FieldID, exec.FieldRevisionID, exec.FieldVersion, exec.FieldState).All(x.ctx)
+		Select(exec.FieldID, exec.FieldTenantID, exec.FieldBookID, exec.FieldInputDigest, exec.FieldRevisionID, exec.FieldVersion, exec.FieldState).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 不能以一条正在执行的指令覆盖另一条已生效结果。
+	return x.pendingPlans(rows)
+}
+
+// pendingPlans 不能以一条正在执行的指令覆盖另一条已生效结果。
+func (x *pendingRecords) pendingPlans(rows []*ent.HcmExecution) error {
 	x.executions = map[int64]*ent.HcmExecution{}
 	for _, v := range rows {
 		if x.executions[v.RevisionID] != nil {
@@ -188,5 +194,8 @@ func (x *pendingRecords) execution() error {
 		}
 		x.executions[v.RevisionID] = v
 	}
-	return nil
+	// 名册获权后与入职列表采用同一代指令，不能信任上游附带的日期。
+	var err error
+	x.planDays, err = data.EntryPlanDays(x.ctx, x.db, rows)
+	return err
 }
