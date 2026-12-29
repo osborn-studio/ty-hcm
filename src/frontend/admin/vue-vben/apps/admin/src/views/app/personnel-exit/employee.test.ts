@@ -7,12 +7,10 @@ import { employeeLabel, initialEmployee, visibleJob } from './employee';
 it('按离职业务和行键取一次原查询，失效后不得重新搜索代选', async () => {
   const query = { day: '2026-12-24', key: 'once', snapshot: 'original' };
   const take = vi.fn().mockReturnValueOnce(query);
-  const read = vi
-    .fn()
-    .mockResolvedValue({
-      snapshot: 'original',
-      items: [{ key: 'once', actions: ['exit'] }],
-    });
+  const read = vi.fn().mockResolvedValue({
+    snapshot: 'original',
+    items: [{ key: 'once', actions: ['exit'] }],
+  });
   expect(await initialEmployee('once', take, read)).toMatchObject({
     key: 'once',
   });
