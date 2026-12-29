@@ -29,3 +29,28 @@ func TestPERPage0003CompareReceive(t *testing.T) {
 		t.Fatal("接收人应只收到姓名、工号、日期、岗位")
 	}
 }
+
+// TestPERPage0003ComparePart 兼岗的预占、岗位、人员、理由及提交事件来自真实工作。
+func TestPERPage0003ComparePart(t *testing.T) {
+	a := beginMove7(t, formalApplicant0037{Name: "合成兼岗员工"})
+	a.post7(t, 4001, true)
+	a.assignment7(t, false)
+	a.advance7(t, 1)
+	sent := a.part7(t, true)
+	stale := compareQuery(sent)
+	stale["expectedVersion"] = "987"
+	a.checker.call(t, comparePath, stale, 409)
+	row := a.checker.call(t, comparePath, compareQuery(sent), 200)
+	detail := row["comparison"].(object)
+	if row["name"] != "合成兼岗员工" || detail["reason"] != "根据实际工作安排办理" || detail["before"].(object)["position"] == detail["after"].(object)["position"] {
+		t.Fatal("变动前后安排或理由不全")
+	}
+	// 核对送审形成的真实预占，不能把本单重复扣减。
+	post := detail["posts"].([]any)[0].(object)
+	if post["change"] != "ADD" || post["position"] != "补充岗位" || post["first"] != a.date7(1) || post["shortage"] != float64(0) || post["held"] != float64(1) || post["capacity"] != float64(1) {
+		t.Fatal("兼岗日期或编制不符")
+	}
+	if detail["records"].([]any)[0].(object)["action"] != "SUBMIT" {
+		t.Fatal("遗漏送审记录")
+	}
+}

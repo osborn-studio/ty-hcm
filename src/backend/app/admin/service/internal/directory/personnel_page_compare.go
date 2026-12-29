@@ -59,7 +59,7 @@ func (t *approvalTicket) compareCurrent(in *api.PersonnelCompareQuery) (*api.Per
 	if t.fixed.rule.Nodes[t.Value.Step-1].Action == "receive" {
 		return t.compareReception()
 	}
-	return nil, ErrForbidden
+	return t.compareFinal()
 }
 
 // compareName 人员主档必须属于当前企业和获准办理对象。
@@ -91,12 +91,16 @@ func (t *approvalTicket) compareReception() (*api.PersonnelCompareReply, error) 
 	if !ok || !receiveFields(v.Matrix) {
 		return nil, ErrForbidden
 	}
-	// 员工和岗位均返回当前获准名称。
+	return t.receptionResult(target.Position)
+}
+
+// receptionResult 员工和岗位均返回当前获准名称。
+func (t *approvalTicket) receptionResult(position string) (*api.PersonnelCompareReply, error) {
 	name, err := t.compareName()
 	if err != nil {
 		return nil, err
 	}
-	labels, err := t.compareLabels(t.body.Term.Day, []data.NameKeys{{Position: target.Position}})
+	labels, err := t.compareLabels(t.body.Term.Day, []data.NameKeys{{Position: position}})
 	if err != nil {
 		return nil, err
 	}
