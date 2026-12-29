@@ -18,6 +18,9 @@ const service = vi.hoisted(() => ({
 vi.mock('#/api/composables/enterprise-roles', () => ({
   enterpriseRoles: service,
 }));
+vi.mock('../steward-panel.vue', () => ({
+  default: { template: '<div data-testid="steward-panel"></div>' },
+}));
 
 const row = {
   id: 7,
@@ -62,7 +65,12 @@ const source = {
   revision: 'verified',
 };
 const counts = { members: '1', rules: '0', tasks: '0', guardVersion: '81' };
-const global = { stubs: { ADrawer: { template: '<div><slot /></div>' } } };
+const global = {
+  stubs: {
+    ADrawer: { template: '<div><slot /></div>' },
+    StewardPanel: { template: '<div data-testid="steward-panel"></div>' },
+  },
+};
 
 describe('holo 角色详情', () => {
   beforeEach(() => {
@@ -98,6 +106,7 @@ describe('holo 角色详情', () => {
     await flushPromises();
     expect(view.text()).toContain(row.name);
     expect(view.find('[data-role-action]').exists()).toBe(false);
+    expect(view.find('[data-testid="steward-panel"]').exists()).toBe(false);
     view.unmount();
   });
 
@@ -204,6 +213,7 @@ it.each([
     await flushPromises();
     expect(view.get('[data-testid="role-base"]').text()).toContain('baseAdmin');
     expect(view.text()).toContain(expected);
+    expect(view.find('[data-testid="steward-panel"]').exists()).toBe(true);
     expect(view.text()).not.toContain('extraEmpty');
     expect(view.find('[data-role-action]').exists()).toBe(false);
     expect(view.emitted('denied')).toBeUndefined();

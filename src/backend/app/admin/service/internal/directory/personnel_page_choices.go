@@ -70,28 +70,49 @@ func fillOptions(out *api.DailyRosterReply, rows []*api.DailyRosterLine) {
 	}
 }
 
-// exportChoices 文件动作覆盖所有命中门店后，取授权列交集。
-func (r *dailyRead) exportChoices(list per.DailyList) []string {
-	if r.fileAllowed("export", r.dailyScope(list)) != nil {
-		return nil
-	}
-	keys := []string{"name", "staffNo", "company", "department", "store", "position", "relation", "status", "date", "payGroup", "phone"}
+// exportChoices 对整份已授权结果归集列，待入职空白列沿用受理规则。
+func (r *dailyRead) exportChoices(list per.DailyList) ([]string, []string) {
 	grants := r.filePermits("export")
-	// 手机另核独立资料授权，不取原文。
+	covered := r.coveredStores(r.dailyScope(list), grants)
+	if len(covered) == 0 {
+		return nil, nil
+	}
+	counts := map[string]int{}
+	// 只读已经过筛选的代表行与授权，不读取手机号和原件。
 	for _, line := range list.Lines {
 		w := line.Work
-		fields := w.Display()
-		if slices.Contains(keys, "phone") && r.canExportPhone(w, grants) {
-			fields["phone"] = ""
+		k := dailyIdentity(w)
+		if !covered[r.rows[k].Work.Fields["store"]] {
+			continue
 		}
-		keys = slices.DeleteFunc(keys, func(k string) bool { _, ok := fields[k]; return !ok })
+		for field := range w.ExportFields() {
+			counts[field]++
+		}
+		if r.canExportPhone(k, grants) {
+			counts["phone"]++
+		}
 	}
-	return keys
+	return exportSets(counts, len(list.Lines))
+}
+
+// exportSets 无权列不进入任一列表，部分授权不能直接提交。
+func exportSets(counts map[string]int, total int) ([]string, []string) {
+	var full, partial []string
+	for _, k := range []string{"name", "staffNo", "company", "department", "store", "position", "relation", "status", "date", "payGroup", "phone"} {
+		if counts[k] == 0 {
+			continue
+		}
+		if counts[k] == total {
+			full = append(full, k)
+		} else {
+			partial = append(partial, k)
+		}
+	}
+	return full, partial
 }
 
 // canExportPhone 与导出受理共用原工作、门店及资料版本。
-func (r *dailyRead) canExportPhone(w per.DailyWork, grants []filePermit) bool {
-	k := dailyIdentity(w)
+func (r *dailyRead) canExportPhone(k string, grants []filePermit) bool {
 	a := r.rows[k]
 	v, ok := r.versions.Resolve(a.Company, a.Org)
 	return ok && r.basis.phoneOwners[k].job > 0 && a.withFileGrants(grants).allowsPhone(v.Matrix, false)

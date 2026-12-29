@@ -6216,6 +6216,10 @@ components:
                     description: 仅本代有权核卡的人员随原照核对，不用于列表或提示。
                 number:
                     type: string
+                oldBank:
+                    type: string
+                oldNumber:
+                    type: string
             description: 原照正文与一次性查看键，展示回执必须使用同一代次。
         CardPhotoRequest:
             type: object
@@ -6513,6 +6517,10 @@ components:
                     items:
                         type: string
                     description: 所有命中行共同获准的导出列。
+                partialExportFields:
+                    type: array
+                    items:
+                        type: string
             description: 导出后仅凭原受理号继续进度和下载。
         DailyRosterRequest:
             type: object
@@ -7628,6 +7636,18 @@ components:
                     additionalProperties:
                         type: string
             description: 职责列的完整设置，单格 none、read、write。
+        FieldCompany:
+            type: object
+            properties:
+                companyKey:
+                    type: string
+                name:
+                    type: string
+                stores:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldStore'
+            description: 仅返回可操作范围，不提供企业组织树。
         FieldDifference:
             type: object
             properties:
@@ -7687,6 +7707,22 @@ components:
                     items:
                         type: string
             description: 公司内的状态提示，按当前绑定核验，不带姓名或改动内容。
+        FieldPermission:
+            type: object
+            properties:
+                duty:
+                    type: string
+                field:
+                    type: string
+                editable:
+                    type: boolean
+                reason:
+                    type: string
+                allowed:
+                    type: array
+                    items:
+                        type: string
+            description: 控件选项来自保存校验，不接受客户端作为授权凭据。
         FieldPreview:
             type: object
             properties:
@@ -7729,6 +7765,14 @@ components:
                 eligible:
                     type: integer
                     format: uint32
+                permissions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldPermission'
+                companies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldCompany'
             description: 最新权限、差异和在途影响。
         FieldRecord:
             type: object
@@ -7757,6 +7801,8 @@ components:
                     type: string
                 storeVersion:
                     type: string
+                memberName:
+                    type: string
             description: 记录只读，不提供修改和删除入口。
         FieldScope:
             type: object
@@ -7766,7 +7812,18 @@ components:
                 orgId:
                     type: integer
                     format: uint32
+                catalogOnly:
+                    type: boolean
             description: 缺门店号表示公司。
+        FieldStore:
+            type: object
+            properties:
+                orgId:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+            description: 门店或单独核算的总部。
         FixedRule:
             type: object
             properties:
@@ -9690,6 +9747,19 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                generation:
+                    type: integer
+                    format: int32
+                proof:
+                    $ref: '#/components/schemas/EntryOriginalRef'
+                changedFields:
+                    type: array
+                    items:
+                        type: string
             description: 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
         PersonnelDownloadRequest:
             type: object
@@ -9898,6 +9968,8 @@ components:
                 digest:
                     type: string
                 issue:
+                    type: string
+                tab:
                     type: string
             description: 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
         PersonnelExportReply:
@@ -11985,13 +12057,67 @@ components:
                     type: boolean
                 commandId:
                     type: string
+                current:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                history:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardRecord'
+                companies:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/FieldCompany'
             description: 实际有效的负责人，不提供员工资料。
+        StewardMember:
+            type: object
+            properties:
+                memberId:
+                    type: integer
+                    format: uint32
+                name:
+                    type: string
+                store:
+                    type: string
+            description: 负责人展示信息不包含账号、自然人键和手机号。
         StewardQuery:
             type: object
             properties:
                 companyKey:
                     type: string
+                catalogOnly:
+                    type: boolean
             description: 只传公司稳定键，操作者及账套由服务端复核。
+        StewardRecord:
+            type: object
+            properties:
+                companyKey:
+                    type: string
+                companyName:
+                    type: string
+                actorId:
+                    type: integer
+                    format: uint32
+                actorName:
+                    type: string
+                changedAt:
+                    type: string
+                reason:
+                    type: string
+                added:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+                removed:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/StewardMember'
+            description: 只读整组变更，列出本次实际增撤。
         TemplateCatalog:
             type: object
             properties:
@@ -12317,6 +12443,14 @@ components:
                     type: string
                 canConfigure:
                     type: boolean
+                stores:
+                    type: object
+                    additionalProperties:
+                        type: string
+                openingObjects:
+                    type: array
+                    items:
+                        type: string
             description: 固定表单、待办与计数使用统一获权快照。
         WorkDetail:
             type: object
@@ -12461,6 +12595,12 @@ components:
                 blockedSince:
                     type: string
                 situation:
+                    type: string
+                kind:
+                    type: string
+                revisionId:
+                    type: string
+                personId:
                     type: string
             description: 同一条原单最多一条当前记录，历史单独回读。
         WorkPreview:

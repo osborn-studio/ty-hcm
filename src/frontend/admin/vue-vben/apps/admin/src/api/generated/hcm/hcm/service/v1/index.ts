@@ -1219,15 +1219,18 @@ export type WorkItem = {
   handled: boolean | undefined;
   handledAt?: string;
   issue: string | undefined;
+  kind: string | undefined;
   mine: boolean | undefined;
   opinion?: string;
   pending: boolean | undefined;
+  personId?: string;
   positionName?: string;
   progress?: string;
   reason: string | undefined;
   requiredAction?: string;
   resultRef: string | undefined;
   revision: number | undefined;
+  revisionId: string | undefined;
   situation?: string;
   staffNo?: string;
   state: string | undefined;
@@ -1251,9 +1254,11 @@ export type WorkDesk = {
   handled: string | undefined;
   items: undefined | WorkItem[];
   mine: string | undefined;
+  openingObjects: string[] | undefined;
   parents: undefined | WorkChoice[];
   pending: string | undefined;
   snapshot: string | undefined;
+  stores: { [key: string]: string } | undefined;
   total: string | undefined;
   zone: string | undefined;
 };
@@ -1924,6 +1929,7 @@ export type PersonnelExportRecord = {
   requestId: string | undefined;
   rows: number | undefined;
   state: string | undefined;
+  tab: string | undefined;
   version: string | undefined;
 };
 
@@ -2355,6 +2361,7 @@ export type DailyRosterReply = {
   items: DailyRosterLine[] | undefined;
   jobs: number | undefined;
   page: number | undefined;
+  partialExportFields: string[] | undefined;
   reset: boolean | undefined;
   segments: number | undefined;
   snapshot: string | undefined;
@@ -2408,6 +2415,7 @@ export function createPersonnelExitClient(
 }
 // 只传公司稳定键，操作者及账套由服务端复核。
 export type StewardQuery = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
 };
 
@@ -2423,14 +2431,51 @@ export type StewardChange = {
 
 // 实际有效的负责人，不提供员工资料。
 export type StewardList = {
+  candidates: StewardMember[] | undefined;
   commandId: string | undefined;
+  companies: FieldCompany[] | undefined;
+  current: StewardMember[] | undefined;
+  history: StewardRecord[] | undefined;
   memberIds: number[] | undefined;
   needsBackup: boolean | undefined;
   version: string | undefined;
 };
 
+// 负责人展示信息不包含账号、自然人键和手机号。
+export type StewardMember = {
+  memberId: number | undefined;
+  name: string | undefined;
+  store: string | undefined;
+};
+
+// 只读整组变更，列出本次实际增撤。
+export type StewardRecord = {
+  actorId: number | undefined;
+  actorName: string | undefined;
+  added: StewardMember[] | undefined;
+  changedAt: string | undefined;
+  companyKey: string | undefined;
+  companyName: string | undefined;
+  reason: string | undefined;
+  removed: StewardMember[] | undefined;
+};
+
+// 仅返回可操作范围，不提供企业组织树。
+export type FieldCompany = {
+  companyKey: string | undefined;
+  name: string | undefined;
+  stores: FieldStore[] | undefined;
+};
+
+// 门店或单独核算的总部。
+export type FieldStore = {
+  name: string | undefined;
+  orgId: number | undefined;
+};
+
 // 缺门店号表示公司。
 export type FieldScope = {
+  catalogOnly: boolean | undefined;
   companyKey: string | undefined;
   orgId?: number;
 };
@@ -2467,6 +2512,7 @@ export type FieldPreview = {
   affected: number[] | undefined;
   blocked: number | undefined;
   commandId: string | undefined;
+  companies: FieldCompany[] | undefined;
   companyVersion: string | undefined;
   data: FieldColumn[] | undefined;
   differences: FieldDifference[] | undefined;
@@ -2474,9 +2520,19 @@ export type FieldPreview = {
   inProgress: number | undefined;
   mandatoryViolation: boolean | undefined;
   mode: string | undefined;
+  permissions: FieldPermission[] | undefined;
   proof: string | undefined;
   storeVersion: string | undefined;
   unchanged: number[] | undefined;
+};
+
+// 控件选项来自保存校验，不接受客户端作为授权凭据。
+export type FieldPermission = {
+  allowed: string[] | undefined;
+  duty: string | undefined;
+  editable: boolean | undefined;
+  field: string | undefined;
+  reason: string | undefined;
 };
 
 // 变更记录限现任负责人按公司和范围查询。
@@ -2502,6 +2558,7 @@ export type FieldRecord = {
   companyVersion: string | undefined;
   differences: FieldDifference[] | undefined;
   memberId: number | undefined;
+  memberName: string | undefined;
   mode: string | undefined;
   reason: string | undefined;
   storeVersion: string | undefined;
@@ -3211,231 +3268,6 @@ export function createPersonnelRecordsClient(
   return {
   };
 }
-// 工作台选中的当前待办，编号和版本均为十进制文本。
-export type PersonnelCompareQuery = {
-  caseId: string | undefined;
-  expectedVersion: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 接收时只有前四项，终审另外按资料权限返回详情。
-export type PersonnelCompareReply = {
-  comparison?: PersonnelComparison;
-  date?: string;
-  name?: string;
-  position?: string;
-  staffNo?: string;
-};
-
-// 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
-export type PersonnelComparison = {
-  after: { [key: string]: string } | undefined;
-  before: { [key: string]: string } | undefined;
-  cardCheck?: string;
-  checks: { [key: string]: string } | undefined;
-  explanation?: string;
-  handovers: PersonnelCompareHandover[] | undefined;
-  kind: string | undefined;
-  lockCheck?: string;
-  numberCheck?: string;
-  originalCaseId?: string;
-  pair?: RecordPairInventory;
-  payComparison?: boolean;
-  posts: PersonnelComparePost[] | undefined;
-  reason?: string;
-  records: PersonnelCompareHistory[] | undefined;
-  restore?: boolean;
-  selected?: string;
-};
-
-// 末日均含当天，无自然止日的岗位省略对应项。
-export type PersonnelComparePost = {
-  available?: number;
-  capacity?: number;
-  change?: string;
-  first?: string;
-  held?: number;
-  kind: string | undefined;
-  last?: string;
-  originalLast?: string;
-  position?: string;
-  proposedLast?: string;
-  segmentNo?: string;
-  shortage?: number;
-  store?: string;
-  used?: number;
-};
-
-// 仅展示流程事件的白名单字段。
-export type PersonnelCompareHistory = {
-  action: string | undefined;
-  actor: string | undefined;
-  at: string | undefined;
-  opinion?: string;
-};
-
-// 系统核查与自填交接分别列示。
-export type PersonnelCompareHandover = {
-  kind: string | undefined;
-  note?: string;
-  owner: string | undefined;
-  state: string | undefined;
-  title?: string;
-};
-
-// 只读审批详情，不签发动作凭据。
-export interface PersonnelPageCompare {
-}
-
-export function createPersonnelPageCompareClient(
-  transport: ClientTransport,
-): PersonnelPageCompare {
-  return {
-  };
-}
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
-// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
-export interface PersonnelRelation {
-}
-
-export function createPersonnelRelationClient(
-  transport: ClientTransport,
-): PersonnelRelation {
-  return {
-  };
-}
-// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
-export type PageRevisionRequest = {
-  assignment?: PersonnelAssignmentRequest;
-  assignmentEnd?: PersonnelAssignmentEndRequest;
-  caseId: string | undefined;
-  confirm: boolean | undefined;
-  exit?: PersonnelExitIssue;
-  expectedVersion: string | undefined;
-  move?: PersonnelMoveRequest;
-  relation?: PersonnelRelationRequest;
-  requestId: string | undefined;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 暂存只收页面可填写的字段，允许只指定公司和门店。
-export type EntryPageContent = {
-  login: string | undefined;
-  mode: string | undefined;
-  name: string | undefined;
-  proxyDetail: string | undefined;
-  proxyKind: string | undefined;
-  terms: PersonnelIssueTerms | undefined;
-};
-
-// 保存为整稿替换，读取只需定位。
-export type EntryPageDraftRequest = {
-  content: EntryPageContent | undefined;
-  requestId: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 返回的定位可直接用于正式发单或删除。
-export type EntryPageDraftReply = {
-  caseId: string | undefined;
-  content: EntryPageContent | undefined;
-  editable: string[] | undefined;
-  message: string | undefined;
-  registration: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 人事页面的待发起和待提交修订。
-export interface PersonnelPageDraft {
-}
-
-export function createPersonnelPageDraftClient(
-  transport: ClientTransport,
-): PersonnelPageDraft {
-  return {
-  };
-}
-// 不支持姓名模糊检索。日期为闭区间，名单变化后从第一页重新查询。
-export type PersonnelPageQuery = {
-  companyKey: string | undefined;
-  from: string | undefined;
-  keyword: string | undefined;
-  moveType: string | undefined;
-  page: number | undefined;
-  pageSize: number | undefined;
-  snapshot: string | undefined;
-  storeId: string | undefined;
-  tab: string | undefined;
-  to: string | undefined;
-  waiting: string | undefined;
-};
-
-// 只返回有权的字段，按单据类型选列。
-export type PersonnelPageRow = {
-  actions: string[] | undefined;
-  caseId: string | undefined;
-  content?: string;
-  docketId: string | undefined;
-  docketVersion: string | undefined;
-  draftTarget?: PersonnelDraftRequest;
-  effectiveOn: string | undefined;
-  employeeName?: string;
-  executionVersion: string | undefined;
-  exitReason?: string;
-  filledBy?: string;
-  generation: string | undefined;
-  handover?: string;
-  moveType?: string;
-  otherPositionName?: string;
-  otherStoreName?: string;
-  owner?: string;
-  positionName?: string;
-  progress: string | undefined;
-  relationName?: string;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-  situation: string | undefined;
-  staffNo?: string;
-  storeName?: string;
-  tab: string | undefined;
-  version: string | undefined;
-  waiting: string | undefined;
-};
-
-// 件数为十进制文本。
-export type PersonnelPageReply = {
-  counts: { [key: string]: string } | undefined;
-  items: PersonnelPageRow[] | undefined;
-  page: number | undefined;
-  pageSize: number | undefined;
-  snapshot: string | undefined;
-  total: string | undefined;
-};
-
-// 按选账、门店和办理授权读取页面，不接受客户端身份。
-export interface PersonnelPages {
-}
-
-export function createPersonnelPagesClient(
-  transport: ClientTransport,
-): PersonnelPages {
-  return {
-  };
-}
 // 入职单办理记录只列允许展示的动作，不传审计原文。
 export type EntryPageRecord = {
   action: string | undefined;
@@ -3675,6 +3507,235 @@ export type ApprovalOriginalViewAck = {
   readKey: string | undefined;
 };
 
+// 工作台选中的当前待办，编号和版本均为十进制文本。
+export type PersonnelCompareQuery = {
+  caseId: string | undefined;
+  expectedVersion: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 接收时只有前四项，终审另外按资料权限返回详情。
+export type PersonnelCompareReply = {
+  comparison?: PersonnelComparison;
+  date?: string;
+  name?: string;
+  position?: string;
+  staffNo?: string;
+};
+
+// 一张单据的一次冻结申请，原文、账户和工资均不从通用字段透传。
+export type PersonnelComparison = {
+  actions: string[] | undefined;
+  after: { [key: string]: string } | undefined;
+  before: { [key: string]: string } | undefined;
+  cardCheck?: string;
+  changedFields: string[] | undefined;
+  checks: { [key: string]: string } | undefined;
+  explanation?: string;
+  generation: number | undefined;
+  handovers: PersonnelCompareHandover[] | undefined;
+  kind: string | undefined;
+  lockCheck?: string;
+  numberCheck?: string;
+  originalCaseId?: string;
+  pair?: RecordPairInventory;
+  payComparison?: boolean;
+  posts: PersonnelComparePost[] | undefined;
+  proof?: EntryOriginalRef;
+  reason?: string;
+  records: PersonnelCompareHistory[] | undefined;
+  restore?: boolean;
+  selected?: string;
+};
+
+// 末日均含当天，无自然止日的岗位省略对应项。
+export type PersonnelComparePost = {
+  available?: number;
+  capacity?: number;
+  change?: string;
+  first?: string;
+  held?: number;
+  kind: string | undefined;
+  last?: string;
+  originalLast?: string;
+  position?: string;
+  proposedLast?: string;
+  segmentNo?: string;
+  shortage?: number;
+  store?: string;
+  used?: number;
+};
+
+// 仅展示流程事件的白名单字段。
+export type PersonnelCompareHistory = {
+  action: string | undefined;
+  actor: string | undefined;
+  at: string | undefined;
+  opinion?: string;
+};
+
+// 系统核查与自填交接分别列示。
+export type PersonnelCompareHandover = {
+  kind: string | undefined;
+  note?: string;
+  owner: string | undefined;
+  state: string | undefined;
+  title?: string;
+};
+
+// 只读审批详情，不签发动作凭据。
+export interface PersonnelPageCompare {
+}
+
+export function createPersonnelPageCompareClient(
+  transport: ClientTransport,
+): PersonnelPageCompare {
+  return {
+  };
+}
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type PageRevisionRequest = {
+  assignment?: PersonnelAssignmentRequest;
+  assignmentEnd?: PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: PersonnelMoveRequest;
+  relation?: PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type EntryPageDraftRequest = {
+  content: EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: EntryPageContent | undefined;
+  editable: string[] | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+  };
+}
+// 不支持姓名模糊检索。日期为闭区间，名单变化后从第一页重新查询。
+export type PersonnelPageQuery = {
+  companyKey: string | undefined;
+  from: string | undefined;
+  keyword: string | undefined;
+  moveType: string | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  storeId: string | undefined;
+  tab: string | undefined;
+  to: string | undefined;
+  waiting: string | undefined;
+};
+
+// 只返回有权的字段，按单据类型选列。
+export type PersonnelPageRow = {
+  actions: string[] | undefined;
+  caseId: string | undefined;
+  content?: string;
+  docketId: string | undefined;
+  docketVersion: string | undefined;
+  draftTarget?: PersonnelDraftRequest;
+  effectiveOn: string | undefined;
+  employeeName?: string;
+  executionVersion: string | undefined;
+  exitReason?: string;
+  filledBy?: string;
+  generation: string | undefined;
+  handover?: string;
+  moveType?: string;
+  otherPositionName?: string;
+  otherStoreName?: string;
+  owner?: string;
+  positionName?: string;
+  progress: string | undefined;
+  relationName?: string;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+  situation: string | undefined;
+  staffNo?: string;
+  storeName?: string;
+  tab: string | undefined;
+  version: string | undefined;
+  waiting: string | undefined;
+};
+
+// 件数为十进制文本。
+export type PersonnelPageReply = {
+  counts: { [key: string]: string } | undefined;
+  items: PersonnelPageRow[] | undefined;
+  page: number | undefined;
+  pageSize: number | undefined;
+  snapshot: string | undefined;
+  total: string | undefined;
+};
+
+// 按选账、门店和办理授权读取页面，不接受客户端身份。
+export interface PersonnelPages {
+}
+
+export function createPersonnelPagesClient(
+  transport: ClientTransport,
+): PersonnelPages {
+  return {
+  };
+}
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type EntryLoginQuery = {
   company: string | undefined;
@@ -3942,6 +4003,8 @@ export type CardPhotoReply = {
   bank: string | undefined;
   content: string | undefined;
   number: string | undefined;
+  oldBank?: string;
+  oldNumber?: string;
   photoEdition: string | undefined;
   photoId: string | undefined;
   viewKey: string | undefined;

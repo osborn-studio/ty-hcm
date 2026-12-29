@@ -64,6 +64,7 @@ func TestPERPage0005Note(t *testing.T) {
 	in := object{"daily": row["noteTarget"], "requestId": rand.Text(), "updateMask": "note", "expectedVersion": "0", "note": "早班"}
 	got := x.reader.call(t, rosterPath+"note", in, 200)
 	require.Equal(t, "1", got["version"])
+	// 旧快照仍有效时，冲突回查必须能读到最新备注。
 	again := x.reader.call(t, dailyPath61+"detail", q, 200)
 	require.Equal(t, "早班", again["items"].([]any)[0].(object)["note"])
 	_, fresh := detailRow5(t, x, "合成上级")

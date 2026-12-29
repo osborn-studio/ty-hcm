@@ -6,9 +6,9 @@ import { reactive } from 'vue';
 type Note = Pick<DailyRow, 'note' | 'noteVersion'>;
 
 class Editor {
+  private base: Note; // 最近确认的版本
   draft: string; // 当前输入
   latest?: Note; // 待核对版本
-  private base: Note; // 最近确认的版本
 
   // 只复制备注及其版本，不保留工资与照片。
   constructor(row: Note) {
@@ -16,16 +16,21 @@ class Editor {
     this.draft = row.note ?? '';
   }
 
-  // 使用完整字符计数，保留换行。
-  get length() {
-    return [...this.draft].length;
+  // 取消不改变详情其他内容。
+  cancel() {
+    this.keepDraft();
+    this.draft = this.base.note ?? '';
   }
 
-  // 左右对照与编辑框分别展示，最新值可为空。
-  get comparison() {
-    return this.latest
-      ? { before: this.latest.note ?? '', after: this.draft }
-      : undefined;
+  // 保存冲突只更新比较依据。
+  conflict(row: Note) {
+    this.latest = { note: row.note, noteVersion: row.noteVersion };
+  }
+
+  // 用户确认后才切到新版本，仍需主动保存。
+  keepDraft() {
+    if (this.latest) this.base = this.latest;
+    this.latest = undefined;
   }
 
   // 仅发送变动的备注，清空需要显式确认。
@@ -48,21 +53,16 @@ class Editor {
     };
   }
 
-  // 保存冲突只更新比较依据。
-  conflict(row: Note) {
-    this.latest = { note: row.note, noteVersion: row.noteVersion };
+  // 左右对照与编辑框分别展示，最新值可为空。
+  get comparison() {
+    return this.latest
+      ? { before: this.latest.note ?? '', after: this.draft }
+      : undefined;
   }
 
-  // 用户确认后才切到新版本，仍需主动保存。
-  keepDraft() {
-    if (this.latest) this.base = this.latest;
-    this.latest = undefined;
-  }
-
-  // 取消不改变详情其他内容。
-  cancel() {
-    this.keepDraft();
-    this.draft = this.base.note ?? '';
+  // 使用完整字符计数，保留换行。
+  get length() {
+    return [...this.draft].length;
   }
 }
 

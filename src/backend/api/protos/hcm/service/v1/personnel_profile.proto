@@ -182,6 +182,8 @@ message CardPhotoReply {
   // 仅本代有权核卡的人员随原照核对，不用于列表或提示。
   string bank = 5;
   string number = 6;
+  optional string old_bank = 7; // 仍可使用的原卡银行
+  optional string old_number = 8; // 原照核对时交付原卡号
 }
 
 // 仅登记客户端确认已完整展示的原照，不重新授权原件。

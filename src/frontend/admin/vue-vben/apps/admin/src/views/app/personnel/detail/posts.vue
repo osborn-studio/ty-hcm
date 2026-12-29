@@ -10,10 +10,10 @@ import { PersonnelHistory } from '../shared';
 import { postColumns, postValue } from './model';
 
 const props = defineProps<{
-  posts?: Post[]; // 当日获权岗位
   events?: Post[]; // 倒序岗位记录
+  posts?: Post[]; // 当日获权岗位
 }>();
-const t = (key: string) => $t('personnelDetail.' + key); // 岗位词典
+const t = (key: string) => $t(`personnelDetail.${key}`); // 岗位词典
 const columns = computed(() => postColumns(props.posts ?? [])); // 按获权数据决定表头
 const kinds: Record<string, string> = {
   PRIMARY: 'primary', // 主岗
@@ -58,7 +58,7 @@ const history = computed(() =>
 </script>
 
 <template>
-  <section v-if="columns.length" class="overflow-auto">
+  <section v-if="columns.length > 0" class="overflow-auto">
     <h3 class="mb-3 text-base font-semibold">{{ t('posts') }}</h3>
     <table class="w-full whitespace-nowrap text-left text-[13px]">
       <thead class="bg-muted">
@@ -78,8 +78,9 @@ const history = computed(() =>
                     ? 'cyan'
                     : 'purple'
               "
-              >{{ kind(post) }}</a-tag
             >
+              {{ kind(post) }}
+            </a-tag>
             <template v-else>{{ cell(post, key) }}</template>
           </td>
         </tr>

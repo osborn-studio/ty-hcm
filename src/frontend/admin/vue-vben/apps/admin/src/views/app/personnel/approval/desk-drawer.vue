@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import type { Tab, Ticket } from './desk';
+// 各业务面板只在抽屉打开期间存在，关闭即销毁原件和填写内容。
+import type { Pair } from './pair';
+
+import { computed, ref, shallowRef } from 'vue';
+
+import { useVbenDrawer } from '@vben/common-ui';
+
+import { PersonnelTag } from '../shared';
+import DecisionBar from './decision-bar.vue';
+import { deskTime } from './desk';
+import Fields from './fields.vue';
+import { t } from './labels';
+import { panelFor } from './registry';
+
+const props = defineProps<{ tab: Tab; zone: string }>();
+const emit = defineEmits<{ refresh: [] }>();
+const row = shallowRef<Ticket>(); // 仅保存本次选择
+const pair = shallowRef<Pair>(); // 当前双档核对，关闭即清理
+const current = shallowRef<Ticket>(); // 详情核准的最新动作
+const ready = ref(false); // 必看资料是否已齐备
+const conflict = ref(false); // 并发冲突必须重读
+const locked = ref(false); // 在途或正在回查
+const panel = computed(() => row.value && panelFor(props.tab, row.value));
+const [Drawer, drawer] = useVbenDrawer({
+  footer: false,
+  onBeforeClose: () => !locked.value,
+  onOpenChange(visible) {
+    if (!visible) row.value = undefined;
+    current.value = undefined;
+    pair.value = undefined;
+  },
+});
+
+// 每次重新打开按本行重新授权读取。
+function open(ticket: Ticket) {
+  row.value = ticket;
+  current.value = undefined;
+  pair.value = undefined;
+  ready.value = false;
+  conflict.value = false;
+  locked.value = false;
+  drawer.open();
+}
+
+// 撤权和离开页面立即清理。
+function close() {
+  locked.value = false;
+  row.value = undefined;
+  current.value = undefined;
+  pair.value = undefined;
+  drawer.close();
+}
+
+// 成功或冲突后的列表重查。
+function refresh() {
+  close();
+  emit('refresh');
+}
+defineExpose({ open, close });
+</script>
+
+<template>
+  <Drawer
+    :class="
+      row?.kind === 'OPENING' ? 'w-[min(95vw,1440px)]' : 'w-[720px] max-w-full'
+    "
+    :title="t(tab === 'pending' ? 'drawer' : 'detail')"
+  >
+    <div v-if="row" class="flex flex-col gap-6">
+      <a-alert
+        v-if="conflict"
+        type="warning"
+        show-icon
+        :message="t('conflict')"
+      >
+        <template #action>
+          <a-button type="primary" @click="refresh">
+            {{ t('latest') }}
+          </a-button>
+        </template>
+      </a-alert>
+      <template v-else>
+        <!-- 接收店只读专用面板的四项，不拼接提交人或原经办信息。 -->
+        <header class="flex flex-wrap items-center gap-3">
+          <h2 class="m-0 text-lg font-semibold">{{ row.title }}</h2>
+          <PersonnelTag v-if="row.progress" :value="row.progress" />
+          <span
+            v-if="row.requiredAction !== '确认接收'"
+            class="text-muted-foreground ml-auto"
+          >
+            {{ row.submitter }} {{ deskTime(row.submittedAt, zone) }}
+          </span>
+        </header>
+        <component
+          :is="panel.panel"
+          v-if="panel"
+          :row="row"
+          :zone="zone"
+          @ready="ready = $event"
+          @ticket="current = $event"
+          @pair="pair = $event"
+          @done="refresh"
+          @locked="locked = $event"
+          @conflict="conflict = true"
+        />
+        <!-- 经办及历史单据限于本人可见信息。 -->
+        <Fields
+          v-else
+          :values="{
+            employeeName: row.employeeName,
+            staffNo: row.staffNo,
+            store: row.storeName,
+            position: row.positionName,
+            content: row.content,
+            effectiveOn: row.effectiveOn,
+            waiting: row.waiting,
+            situation: row.situation,
+            decision: row.decision,
+            handledAt: deskTime(row.handledAt, zone),
+            opinion: row.opinion,
+          }"
+        />
+        <DecisionBar
+          v-if="tab === 'mine' || (panel && !panel.review)"
+          :row="current ?? row"
+          :tab="tab"
+          :ready="ready"
+          :pair="pair"
+          @locked="locked = $event"
+          @conflict="conflict = true"
+          @done="refresh"
+        />
+      </template>
+    </div>
+  </Drawer>
+</template>

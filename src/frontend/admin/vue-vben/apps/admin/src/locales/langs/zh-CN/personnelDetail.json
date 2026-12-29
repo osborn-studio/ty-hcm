@@ -76,5 +76,8 @@
   "changed": "名单已更新，请回花名册重新选择员工",
   "failed": "员工详情加载失败，请重试",
   "readonly": "该记录只读",
+  "complete": "补齐资料",
+  "passport": "护照",
+  "otherDocument": "其他证件",
   "idCard": "居民身份证"
 }

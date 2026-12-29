@@ -92,7 +92,8 @@ it('导出超时后再次点击只查原申请，预览不含姓名和未授权�
     expect(service.PersonnelExportProgress).toHaveBeenCalledOnce(),
   );
   expect(service.ExportDaily).toHaveBeenCalledOnce();
-  const { requestId } = service.ExportDaily.mock.calls[0]?.[0];
+  const requestId = service.ExportDaily.mock.calls[0]?.[0]?.requestId;
+  expect(requestId).toEqual(expect.any(String));
   expect(service.PersonnelExportProgress).toHaveBeenCalledWith({ requestId });
   app.unmount();
 });
@@ -102,6 +103,7 @@ it('部分门店可读时提示缩小范围且不提供受限列', async () => {
   service.ListDaily.mockResolvedValueOnce({
     snapshot: 's',
     total: 2,
+    partialExportFields: ['staffNo'],
     items: [
       { fields: { name: '示例', staffNo: '0008' } },
       { fields: { name: '示例乙' } },

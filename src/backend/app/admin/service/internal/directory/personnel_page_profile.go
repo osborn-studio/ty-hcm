@@ -31,6 +31,7 @@ func (d pageDetail) loadProfileActions() error {
 	if owner := d.basis.phoneOwners[dailyIdentity(d.row.Work)]; owner.person > 0 {
 		id = owner.person
 	}
+	// 归并到本人时仍须回避，不能以原工作另开申请。
 	person, err := p.Person(id)
 	if err != nil {
 		return err
@@ -38,9 +39,15 @@ func (d pageDetail) loadProfileActions() error {
 	if person.PersonKey == d.me.Person {
 		return nil
 	}
+	return d.personActions(p, id, person.PersonKey)
+}
+
+// personActions 只给至少有一项办理权的调用者返回人员编号。
+func (d pageDetail) personActions(p *ProfileSession, id int64, subject string) error {
+	var err error
 	before := len(d.item.Actions)
 	if d.isCurrent() {
-		err = d.editActions(p, id, person.PersonKey)
+		err = d.editActions(p, id, subject)
 	}
 	if err == nil && len(d.filePermits("resolve")) > 0 {
 		err = d.recordActions(id)
@@ -63,12 +70,10 @@ func (d pageDetail) editActions(p *ProfileSession, id int64, subject string) err
 	if err != nil || sent {
 		return err
 	}
+	// 共用资料要覆盖所有在职工作，并同时核对同人别名。
 	works, err := p.Works(id, p.Now())
-	if err != nil {
+	if err != nil || len(works) == 0 {
 		return err
-	}
-	if len(works) == 0 {
-		return nil
 	}
 	aliases, err := p.Aliases()
 	if err != nil {

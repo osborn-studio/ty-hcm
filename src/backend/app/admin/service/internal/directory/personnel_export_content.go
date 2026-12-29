@@ -62,11 +62,7 @@ func (x *rosterSession) fileAllowed(action string, scope exportScope) error {
 	if len(scope.stores) == 0 {
 		return roles.ErrForbidden
 	}
-	covered := map[string]bool{}
-	// 循环只在内存中逐份核对已加载的授权，不含查询。
-	for _, p := range x.filePermits(action) {
-		x.coverScope(p, scope, covered)
-	}
+	covered := x.coveredStores(scope, x.filePermits(action))
 	// 任一门店未被完整覆盖即拒绝。
 	for store := range scope.stores {
 		if !covered[store] {
@@ -74,6 +70,15 @@ func (x *rosterSession) fileAllowed(action string, scope exportScope) error {
 		}
 	}
 	return nil
+}
+
+// coveredStores 名册列提示和导出受理按相同门店、工资组与期间判定。
+func (x *rosterSession) coveredStores(scope exportScope, permits []filePermit) map[string]bool {
+	covered := map[string]bool{}
+	for _, p := range permits {
+		x.coverScope(p, scope, covered)
+	}
+	return covered
 }
 
 // coverScope 一份授权先按观察期整段核对，再只登记与其对象和工资组同时匹配的门店。

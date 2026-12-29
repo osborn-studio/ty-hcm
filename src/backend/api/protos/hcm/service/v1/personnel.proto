@@ -674,6 +674,7 @@ message PersonnelExportRecord {
   string version = 8;
   string digest = 9;
   string issue = 10;
+  string tab = 11; // 日名册受理页签，旧记录为空
 }
 
 // 本人通过登录会话查询单据，不接受外部人员、账套或数据范围。

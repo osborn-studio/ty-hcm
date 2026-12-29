@@ -57,6 +57,7 @@ func (x *workSession) record(q flow.Request, result, outcome string) (*ent.HcmCo
 
 // workLog 只保留请求依据的摘要、稳定编号和受理元数据。
 type workLog struct {
+	Tab          string `json:"tab,omitempty"` // 日名册页签，不含筛选条件
 	Revision     int32  // 原单修订
 	Before       int64  // 变更前版本
 	After        int64  // 当前版本

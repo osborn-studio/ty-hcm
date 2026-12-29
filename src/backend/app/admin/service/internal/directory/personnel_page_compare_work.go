@@ -48,6 +48,17 @@ func (t *approvalTicket) compareFinal() (*api.PersonnelCompareReply, error) {
 	if err := c.history(); err != nil {
 		return nil, err
 	}
+	return c.finishComparison()
+}
+
+// finishComparison 复提交提示和后续按钮只向当前审批人开放。
+func (c *comparison) finishComparison() (*api.PersonnelCompareReply, error) {
+	if err := c.submittedChanges(); err != nil {
+		return nil, err
+	}
+	var item api.WorkItem
+	c.poolActions(&item)
+	c.detail.Actions, c.detail.Generation = item.Actions, c.Value.Generation
 	return c.out, nil
 }
 
@@ -57,11 +68,7 @@ func (c *comparison) loadFields() error {
 	if err != nil {
 		return err
 	}
-	if c.body.Pair != nil {
-		for _, w := range c.body.Pair.Scope {
-			companies = append(companies, w.Company)
-		}
-	}
+	companies = c.relatedCompanies(companies)
 	c.fields, err = perstore.LoadFieldVersions(c.ctx, c.Tx.Client(), c.row.TenantID, companies)
 	if err != nil {
 		return err
@@ -82,7 +89,9 @@ func (c *comparison) allows(key string) bool { return c.base.Allows("approvalVie
 func (c *comparison) project() error {
 	switch {
 	case c.doc.Kind == "ENTRY":
-		return c.reviewChecks()
+		return c.entryComparison()
+	case c.doc.Kind == "IDENTITY" && c.body.Profile != nil:
+		return c.profileComparison(c.body.Profile)
 	case c.doc.Kind == "ENTRY_DATE":
 		return c.dateComparison()
 	case c.doc.Kind == "RESOLUTION" && c.body.Pair != nil && c.body.Term != nil:

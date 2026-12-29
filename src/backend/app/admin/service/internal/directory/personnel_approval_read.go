@@ -94,6 +94,9 @@ func (x *workSession) approvalBatch(ids []int64, byID map[int64]*ent.HcmCase, ow
 			return nil, err
 		}
 	}
+	if page {
+		x.deskOwners = owners
+	}
 	return x.currentApprovals(rows, byID, owners)
 }
 
