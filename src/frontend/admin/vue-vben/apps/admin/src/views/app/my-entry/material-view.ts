@@ -82,19 +82,35 @@ export function materialSources(
 }
 
 // 本人只看三种可读提示，不可用的连同标题一起隐藏。
-export function readingHints(row?: Entry) {
+export function readingHints(results?: Entry['hints']) {
   const hints: Record<string, string> = {};
   const words: Record<string, string> = {
     一致: 'matches',
     不一致: 'differs',
     看不清: 'unclear',
   };
-  for (const [key, text] of Object.entries(row?.hints ?? {})) {
-    const name = words[text];
+  for (const [key, text] of Object.entries(results ?? {})) {
+    // 有效期的比对基准是入职日，本人不填写证件有效期。
+    const name =
+      key === 'identity.expiry' && text === '不一致'
+        ? 'checkExpiry'
+        : words[text];
     if (name) hints[key] = entryLabel(name);
   }
   if (Object.keys(hints).length === 0) return;
   return { ...hints, ...photoHints(hints) };
+}
+
+// 只有已上传的证卡才可能补回提示，其他材料不触发查询。
+export function waitingForHints(row: Entry) {
+  const slots = uploadedSlots(row.materials);
+  const front = slots.includes('ID_FRONT') || slots.includes('ID_BOTH');
+  const back = slots.includes('ID_BACK') || slots.includes('ID_BOTH');
+  return Object.entries(row.hints ?? {}).some(([key, hint]) => {
+    if (hint !== '不可用') return false;
+    if (key.startsWith('bank.')) return slots.includes('BANK_CARD');
+    return key === 'identity.expiry' ? back : front;
+  });
 }
 
 // 分面列只汇总属于该面的提示。

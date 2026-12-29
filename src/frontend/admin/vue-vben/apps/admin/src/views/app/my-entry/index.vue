@@ -90,6 +90,10 @@ const stages = computed(() =>
 );
 const supplement = computed(() => can('SUPPLEMENT'));
 const canSubmit = computed(() => can('SUBMIT') || supplement.value);
+// 上传和确认页面就地显示后台提示，离开表单时停止查询。
+flow.followHints(
+  computed(() => canSubmit.value && (step.value >= 2 || supplement.value)),
+);
 const writable = computed(() => can('SAVE') || canSubmit.value);
 const canAnswer = computed(() => can('CONFIRM') || can('DISPUTE'));
 const missing = computed(() => missingEntry(data.value));
