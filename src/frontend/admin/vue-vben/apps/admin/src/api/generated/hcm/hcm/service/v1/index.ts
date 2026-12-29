@@ -2301,6 +2301,7 @@ export function createPersonnelReassignmentClient(
 }
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
+  actionObjects: { [key: string]: string } | undefined;
   actions: string[] | undefined;
   // 待入职的入职单号。
   caseId: string | undefined;
@@ -2308,6 +2309,7 @@ export type DailyRosterLine = {
   currency: string | undefined;
   // 办理异动、离职所需的雇佣号。
   employmentNo: string | undefined;
+  employmentVersion?: string;
   events: DailyPost[] | undefined;
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
@@ -2342,10 +2344,12 @@ export type DailyRosterLine = {
 export type DailyPost = {
   fields: { [key: string]: string } | undefined;
   from: string | undefined;
+  fte?: string;
   handler: string | undefined;
   kind: string | undefined;
   lastDay: string | undefined;
   names: { [key: string]: string } | undefined;
+  segmentNo?: string;
 };
 
 // 仅获权时给出受控查看定位。
@@ -3294,6 +3298,82 @@ export function createPersonnelRecordsClient(
   return {
   };
 }
+// 公司、工作地、原任职和审批依据由服务端核实。
+export type PersonnelRelationRequest = {
+  effectiveOn: string | undefined;
+  employmentNo: string | undefined;
+  exemptReason: string | undefined;
+  exemptSegments: string[] | undefined;
+  expectedVersion: string | undefined;
+  objectId: string | undefined;
+  occupy?: boolean;
+  reason: string | undefined;
+  relation: string | undefined;
+  requestId: string | undefined;
+};
+
+// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
+export interface PersonnelRelation {
+}
+
+export function createPersonnelRelationClient(
+  transport: ClientTransport,
+): PersonnelRelation {
+  return {
+  };
+}
+// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+export type PageRevisionRequest = {
+  assignment?: PersonnelAssignmentRequest;
+  assignmentEnd?: PersonnelAssignmentEndRequest;
+  caseId: string | undefined;
+  confirm: boolean | undefined;
+  exit?: PersonnelExitIssue;
+  expectedVersion: string | undefined;
+  move?: PersonnelMoveRequest;
+  relation?: PersonnelRelationRequest;
+  requestId: string | undefined;
+  revisionId: string | undefined;
+  revisionNo: string | undefined;
+};
+
+// 暂存只收页面可填写的字段，允许只指定公司和门店。
+export type EntryPageContent = {
+  login: string | undefined;
+  mode: string | undefined;
+  name: string | undefined;
+  proxyDetail: string | undefined;
+  proxyKind: string | undefined;
+  terms: PersonnelIssueTerms | undefined;
+};
+
+// 保存为整稿替换，读取只需定位。
+export type EntryPageDraftRequest = {
+  content: EntryPageContent | undefined;
+  requestId: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 返回的定位可直接用于正式发单或删除。
+export type EntryPageDraftReply = {
+  caseId: string | undefined;
+  content: EntryPageContent | undefined;
+  editable: string[] | undefined;
+  message: string | undefined;
+  registration: string | undefined;
+  target: PersonnelDraftRequest | undefined;
+};
+
+// 人事页面的待发起和待提交修订。
+export interface PersonnelPageDraft {
+}
+
+export function createPersonnelPageDraftClient(
+  transport: ClientTransport,
+): PersonnelPageDraft {
+  return {
+  };
+}
 // 入职单办理记录只列允许展示的动作，不传审计原文。
 export type EntryPageRecord = {
   action: string | undefined;
@@ -3537,6 +3617,7 @@ export type ApprovalOriginalViewAck = {
 export type PersonnelCompareQuery = {
   caseId: string | undefined;
   expectedVersion: string | undefined;
+  revisionId: string | undefined;
   revisionNo: string | undefined;
 };
 
@@ -3544,6 +3625,9 @@ export type PersonnelCompareQuery = {
 export type PersonnelCompareReply = {
   comparison?: PersonnelComparison;
   date?: string;
+  day?: string;
+  draft?: PageRevisionRequest;
+  employee?: DailyRosterLine;
   name?: string;
   position?: string;
   staffNo?: string;
@@ -3616,82 +3700,6 @@ export interface PersonnelPageCompare {
 export function createPersonnelPageCompareClient(
   transport: ClientTransport,
 ): PersonnelPageCompare {
-  return {
-  };
-}
-// 公司、工作地、原任职和审批依据由服务端核实。
-export type PersonnelRelationRequest = {
-  effectiveOn: string | undefined;
-  employmentNo: string | undefined;
-  exemptReason: string | undefined;
-  exemptSegments: string[] | undefined;
-  expectedVersion: string | undefined;
-  objectId: string | undefined;
-  occupy?: boolean;
-  reason: string | undefined;
-  relation: string | undefined;
-  requestId: string | undefined;
-};
-
-// 在原工作变更用工类型，沿用试用安排并按各段核算名额。
-export interface PersonnelRelation {
-}
-
-export function createPersonnelRelationClient(
-  transport: ClientTransport,
-): PersonnelRelation {
-  return {
-  };
-}
-// 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
-export type PageRevisionRequest = {
-  assignment?: PersonnelAssignmentRequest;
-  assignmentEnd?: PersonnelAssignmentEndRequest;
-  caseId: string | undefined;
-  confirm: boolean | undefined;
-  exit?: PersonnelExitIssue;
-  expectedVersion: string | undefined;
-  move?: PersonnelMoveRequest;
-  relation?: PersonnelRelationRequest;
-  requestId: string | undefined;
-  revisionId: string | undefined;
-  revisionNo: string | undefined;
-};
-
-// 暂存只收页面可填写的字段，允许只指定公司和门店。
-export type EntryPageContent = {
-  login: string | undefined;
-  mode: string | undefined;
-  name: string | undefined;
-  proxyDetail: string | undefined;
-  proxyKind: string | undefined;
-  terms: PersonnelIssueTerms | undefined;
-};
-
-// 保存为整稿替换，读取只需定位。
-export type EntryPageDraftRequest = {
-  content: EntryPageContent | undefined;
-  requestId: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 返回的定位可直接用于正式发单或删除。
-export type EntryPageDraftReply = {
-  caseId: string | undefined;
-  content: EntryPageContent | undefined;
-  editable: string[] | undefined;
-  message: string | undefined;
-  registration: string | undefined;
-  target: PersonnelDraftRequest | undefined;
-};
-
-// 人事页面的待发起和待提交修订。
-export interface PersonnelPageDraft {
-}
-
-export function createPersonnelPageDraftClient(
-  transport: ClientTransport,
-): PersonnelPageDraft {
   return {
   };
 }
@@ -3844,6 +3852,7 @@ export type EntryPostPage = {
   items: EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopeObjects: { [key: string]: string } | undefined;
   scopes: EntryScopeOption[] | undefined;
   total: number | undefined;
 };

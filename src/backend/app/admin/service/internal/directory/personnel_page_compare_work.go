@@ -16,6 +16,7 @@ import (
 
 // comparison 本次事务内的只读数据。
 type comparison struct {
+	handling        bool                       // 仅已核实原单编辑权的经办人
 	submission      int64                      // 关联单在原离职单登记的申请命令
 	job             *ent.HcmPerEmployment      // 已授权工作
 	*approvalTicket                            // 已核待办
@@ -82,8 +83,16 @@ func (c *comparison) loadFields() error {
 	return nil
 }
 
-// allows 终审只按审批职责查看。
-func (c *comparison) allows(key string) bool { return c.base.Allows("approvalView", key, false) }
+// duty 草稿不可借用终审的字段权限。
+func (c *comparison) duty() string {
+	if c.handling {
+		return "handle"
+	}
+	return "approvalView"
+}
+
+// allows 原店和调入店各按本次实际职责授权。
+func (c *comparison) allows(key string) bool { return c.base.Allows(c.duty(), key, false) }
 
 // project 只投影当前步骤所需的对应单种。
 func (c *comparison) project() error {
@@ -208,7 +217,7 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 		return err
 	}
 	// 未指定新岗时保持同一份已授权安排。
-	c.detail.Before = compareArrangement(c.base, names[0])
+	c.detail.Before = c.compareArrangement(c.base, names[0])
 	c.out.Position = compareText(c.detail.Before["position"])
 	c.detail.After = maps.Clone(c.detail.Before)
 	if target == nil {
@@ -222,7 +231,7 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 	if !ok {
 		return ErrForbidden
 	}
-	c.detail.After = compareArrangement(v.Matrix, names[1])
+	c.detail.After = c.compareArrangement(v.Matrix, names[1])
 	return nil
 }
 
@@ -253,10 +262,10 @@ func numericStore(store string) int64 {
 }
 
 // compareArrangement 仅获权项目出现在返回对象，工作地点跟随门店。
-func compareArrangement(m per.FieldMatrix, n data.NameKeys) map[string]string {
+func (c *comparison) compareArrangement(m per.FieldMatrix, n data.NameKeys) map[string]string {
 	out := map[string]string{"company": n.Company, "store": n.Store, "position": n.Position, "department": n.Department, "payGroup": n.PayGroup, "relation": n.Relation}
-	maps.DeleteFunc(out, func(k, _ string) bool { return !m.Allows("approvalView", k, false) })
-	if m.Allows("approvalView", "store", false) {
+	maps.DeleteFunc(out, func(k, _ string) bool { return !m.Allows(c.duty(), k, false) })
+	if m.Allows(c.duty(), "store", false) {
 		out["worksite"] = n.Worksite
 	}
 	return out

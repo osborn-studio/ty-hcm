@@ -96,6 +96,7 @@ message EntryPostPage {
   repeated EntryPayOption groups = 5; // 门店工资组
   repeated EntryScopeOption scopes = 6; // 仅 scopesOnly 返回
   repeated string editable = 7; // 当前选店可写栏位
+  map<string,string> scope_objects = 8; // 已获权门店键对应的目录对象
 }
 
 // 用工安排整体调整，旧页必须先重新核对。

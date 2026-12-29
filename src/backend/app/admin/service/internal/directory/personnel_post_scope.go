@@ -95,8 +95,12 @@ func (r personnelRead) scopeNames(ctx context.Context, l perstore.Lookup, keys [
 	if err != nil {
 		return nil, err
 	}
-	out := &api.EntryPostPage{}
+	out := &api.EntryPostPage{ScopeObjects: map[string]string{}}
+	// 对象编号只随通过公司和门店矩阵的可选项返回。
 	for i, k := range keys {
+		if id := r.issueObject(k.Store); id != "" {
+			out.ScopeObjects[k.Store] = id
+		}
 		orgID, _ := parseStore(k.Store)
 		v, _ := fields.Resolve(k.Company, int64(orgID))
 		out.Scopes = append(out.Scopes, &api.EntryScopeOption{Company: k.Company, CompanyName: names[i].Company, Store: k.Store, StoreName: names[i].Store, Editable: pageEditable(v.Matrix)})
@@ -151,4 +155,17 @@ func (p *postPage) addManagers(o *api.EntryPostOption, key string, ids []string)
 	for _, id := range ids {
 		o.Managers = append(o.Managers, &api.EntryManagerOption{Key: id, Name: p.names[id], Position: key, PositionName: p.titles[key]})
 	}
+}
+
+// issueObject 仍以该授权对象的当前目录与拒绝记录为准。
+func (r personnelRead) issueObject(store string) string {
+	for _, row := range r.proof.Rows {
+		if row.Kind != "STORE" || row.Key != store {
+			continue
+		}
+		if k, ok := r.matchStore(row.ObjectID, "entry"); ok && k == store {
+			return row.ObjectID
+		}
+	}
+	return ""
 }
