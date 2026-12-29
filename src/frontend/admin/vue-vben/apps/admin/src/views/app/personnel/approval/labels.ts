@@ -18,8 +18,14 @@ export function display(
   if (
     typeof value !== 'string' ||
     ![
+      'candidatePhotoState',
+      'CARD_BANK',
+      'CARD_HOLDER',
+      'CARD_NUMBER',
       'change',
+      'comparison',
       'confirmation',
+      'documentType',
       'lockCheck',
       'materials',
       'mode',
@@ -31,6 +37,7 @@ export function display(
       'seat',
       'selected',
       'state',
+      'subjectPhotoState',
       'verdict',
     ].includes(key)
   )

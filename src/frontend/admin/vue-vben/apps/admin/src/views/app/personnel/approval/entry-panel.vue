@@ -13,14 +13,18 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../shared';
-import { entryChecks, postFields } from './comparison';
+import { currentTicket, entryChecks } from './comparison';
 import { deskTime, entryFields, entryPhotos, target } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
 import { workFields } from './registry';
+import ReviewChecks from './review-checks.vue';
 
 const props = defineProps<{ row: Ticket; zone?: string }>();
-const emit = defineEmits<{ ready: [value: boolean] }>();
+const emit = defineEmits<{
+  ready: [value: boolean];
+  ticket: [value: Ticket];
+}>();
 const api = usePersonnel();
 const entry = shallowRef<Entry>(); // 审批投影
 const detail = shallowRef<Comparison>({}); // 当代核对结论
@@ -40,6 +44,7 @@ async function load() {
       api.approval.ReadPersonnelPageCompare(target(props.row)),
     ]);
     detail.value = reply.comparison ?? {};
+    emit('ticket', currentTicket(props.row, detail.value));
     photos.value = entryPhotos(data.originals ?? [], (ref) =>
       api.verify.AckApprovalOriginal({ ...ref, caseId }),
     );
@@ -76,16 +81,12 @@ async function shown(
       <Fields
         title="headcount"
         :values="{
+          seat: entry.arrangement?.seat,
           balance: entry.arrangement?.balance,
           exemptReason: entry.arrangement?.exemptReason,
         }"
       />
-      <Fields
-        v-for="(post, index) in detail.posts"
-        :key="index"
-        title="headcount"
-        :values="postFields(post)"
-      />
+      <ReviewChecks :detail="detail" entry />
       <Fields
         title="identity"
         :values="{

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 所有审批共用确认、退回原因、冲突和未知结果处理。
 import type { Decision, Tab, Ticket } from './desk';
+import type { Pair } from './pair';
 
 import { computed, ref } from 'vue';
 
@@ -12,17 +13,23 @@ import { PersonnelReason } from '../shared';
 import { change, commands } from './desk';
 import { t } from './labels';
 import { useOutcome } from './outcome';
+import { reviewPair } from './pair';
 import { receiptFound } from './registry';
 
-const props = defineProps<{ ready: boolean; row: Ticket; tab: Tab }>();
+const props = defineProps<{
+  pair?: Pair;
+  ready: boolean;
+  row: Ticket;
+  tab: Tab;
+}>();
 const emit = defineEmits<{
   conflict: [];
   done: [];
   locked: [value: boolean];
 }>();
-const { approval } = usePersonnel();
+const { approval, roster } = usePersonnel();
 const reason = ref<InstanceType<typeof PersonnelReason>>();
-const receive = computed(() => props.row.requiredAction === t('receive'));
+const receive = computed(() => props.row.requiredAction === '确认接收');
 const allowed = computed(() => commands(props.tab, props.row, props.ready));
 let last: Omit<Decision, 'requestId'>; // 只保留内存中的本次操作
 
@@ -40,7 +47,14 @@ async function lookup() {
 }
 const commit = personnelCommand<Omit<Decision, 'requestId'>, boolean>(
   async (input) => {
-    await change(approval, props.row, input);
+    await (props.pair && input.action === 'APPROVE'
+      ? reviewPair(
+          roster.ReviewPersonnelRecordPair,
+          props.row,
+          props.pair,
+          input.requestId,
+        )
+      : change(approval, props.row, input));
     return true;
   },
   lookup,
