@@ -105,6 +105,8 @@ message DailyRosterReply {
   // 所有命中行共同获准的导出列。
   repeated string export_fields = 11;
   repeated string partial_export_fields = 12; // 整个筛选结果中只有部分行可导出的列
+  // 普通详情和权限检查共用的不透明权限版本。
+  string access_version = 13;
 }
 
 // 仅包含可选编号与对应中文名称。

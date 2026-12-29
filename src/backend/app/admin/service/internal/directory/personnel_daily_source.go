@@ -42,6 +42,15 @@ func DailyRequest(in *api.DailyRosterRequest) per.DailyQuery {
 
 // readDay 每次查询逐项重算，旧快照只用于判定翻页失效。
 func (x *rosterSession) readDay(s SelfAccess, q per.DailyQuery, vault data.SecretRepo) (*dailyRead, error) {
+	r, err := x.startDay(s, q, vault)
+	if err != nil {
+		return nil, err
+	}
+	return r, r.populateDaily(q)
+}
+
+// startDay 普通名册与失权检查共用当前登录、选账、绑定和观察日。
+func (x *rosterSession) startDay(s SelfAccess, q per.DailyQuery, vault data.SecretRepo) (*dailyRead, error) {
 	binding, err := x.exportIdentity(s)
 	if err != nil {
 		return nil, err
@@ -60,7 +69,7 @@ func (x *rosterSession) readDay(s SelfAccess, q per.DailyQuery, vault data.Secre
 	r := &dailyRead{self: s, rosterSession: x, vault: vault, rows: map[string]DailyAssignment{}, jobs: map[string]*ent.HcmPerEmployment{}, pending: map[int64]*ent.HcmPerDocket{}}
 	// 进度与已建档分开，不能用在职资格取待入职资料。
 	r.basis = RosterBasis{Today: x.access.q.Date, Principal: x.exportObject(binding), observation: q.Day}
-	return r, r.populateDaily(q)
+	return r, nil
 }
 
 // populateDaily 权限、正式工作和待入职先分开读取，再统一按人统计。

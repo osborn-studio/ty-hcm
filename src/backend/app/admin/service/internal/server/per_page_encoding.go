@@ -21,6 +21,10 @@ func trimPage(r *stdhttp.Request, v any) (any, error) {
 
 // dailyJSON 仅裁剪详情扩展项，保留既有行默认值和旧客户端分页约定。
 func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
+	// 权限轮询没有分页语义，响应仅带版本。
+	if out.AccessVersion != "" && len(out.Items) == 0 {
+		return protojson.Marshal(out)
+	}
 	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
 	if err != nil {
 		return nil, err
@@ -28,6 +32,10 @@ func dailyJSON(out *api.DailyRosterReply) (json.RawMessage, error) {
 	var page map[string]json.RawMessage
 	if err = json.Unmarshal(raw, &page); err != nil {
 		return nil, err
+	}
+	// 列表未打开详情，不给轮询版本。
+	if out.AccessVersion == "" {
+		delete(page, "accessVersion")
 	}
 	return dailyItemsJSON(page, out)
 }

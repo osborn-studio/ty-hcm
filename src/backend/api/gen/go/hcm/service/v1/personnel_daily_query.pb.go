@@ -23,19 +23,21 @@ const (
 
 // 受理导出使用当前查询及列集，详情使用同一快照的工作引用。
 type DailyRosterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Day           string                 `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
-	Tab           string                 `protobuf:"bytes,2,opt,name=tab,proto3" json:"tab,omitempty"`
-	Search        string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`
-	OrderBy       string                 `protobuf:"bytes,4,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
-	Descending    bool                   `protobuf:"varint,5,opt,name=descending,proto3" json:"descending,omitempty"`
-	Page          int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
-	Size          int32                  `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`
-	Snapshot      string                 `protobuf:"bytes,8,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	Filters       map[string]string      `protobuf:"bytes,9,rep,name=filters,proto3" json:"filters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Key           string                 `protobuf:"bytes,10,opt,name=key,proto3" json:"key,omitempty"`
-	Fields        []string               `protobuf:"bytes,11,rep,name=fields,proto3" json:"fields,omitempty"`
-	RequestId     string                 `protobuf:"bytes,12,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Day        string                 `protobuf:"bytes,1,opt,name=day,proto3" json:"day,omitempty"`
+	Tab        string                 `protobuf:"bytes,2,opt,name=tab,proto3" json:"tab,omitempty"`
+	Search     string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`
+	OrderBy    string                 `protobuf:"bytes,4,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	Descending bool                   `protobuf:"varint,5,opt,name=descending,proto3" json:"descending,omitempty"`
+	Page       int32                  `protobuf:"varint,6,opt,name=page,proto3" json:"page,omitempty"`
+	Size       int32                  `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`
+	Snapshot   string                 `protobuf:"bytes,8,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	Filters    map[string]string      `protobuf:"bytes,9,rep,name=filters,proto3" json:"filters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Key        string                 `protobuf:"bytes,10,opt,name=key,proto3" json:"key,omitempty"`
+	Fields     []string               `protobuf:"bytes,11,rep,name=fields,proto3" json:"fields,omitempty"`
+	RequestId  string                 `protobuf:"bytes,12,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 仅详情可用，按已打开的行键和快照重验查看权。
+	AccessOnly    bool `protobuf:"varint,13,opt,name=access_only,json=accessOnly,proto3" json:"access_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -154,11 +156,18 @@ func (x *DailyRosterRequest) GetRequestId() string {
 	return ""
 }
 
+func (x *DailyRosterRequest) GetAccessOnly() bool {
+	if x != nil {
+		return x.AccessOnly
+	}
+	return false
+}
+
 var File_hcm_service_v1_personnel_daily_query_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_daily_query_proto_rawDesc = "" +
 	"\n" +
-	"*hcm/service/v1/personnel_daily_query.proto\x12\x0ehcm.service.v1\"\x9f\x03\n" +
+	"*hcm/service/v1/personnel_daily_query.proto\x12\x0ehcm.service.v1\"\xc0\x03\n" +
 	"\x12DailyRosterRequest\x12\x10\n" +
 	"\x03day\x18\x01 \x01(\tR\x03day\x12\x10\n" +
 	"\x03tab\x18\x02 \x01(\tR\x03tab\x12\x16\n" +
@@ -175,7 +184,9 @@ const file_hcm_service_v1_personnel_daily_query_proto_rawDesc = "" +
 	" \x01(\tR\x03key\x12\x16\n" +
 	"\x06fields\x18\v \x03(\tR\x06fields\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\f \x01(\tR\trequestId\x1a:\n" +
+	"request_id\x18\f \x01(\tR\trequestId\x12\x1f\n" +
+	"\vaccess_only\x18\r \x01(\bR\n" +
+	"accessOnly\x1a:\n" +
 	"\fFiltersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B/Z-go-wind-admin/api/gen/go/hcm/service/v1;hcmv1b\x06proto3"
