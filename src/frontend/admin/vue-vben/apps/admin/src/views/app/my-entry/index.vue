@@ -131,7 +131,8 @@ const state = computed(() => {
 // 不将大整数总数转成浮点数。
 const more = computed(
   () =>
-    /^\d+$/.test(total.value) && BigInt(page.value) * 20n < BigInt(total.value),
+    /^\d+$/.test(total.value) &&
+    BigInt(page.value) * BigInt(20) < BigInt(total.value),
 );
 const options = computed(() =>
   ids.value.map((value, index) => ({

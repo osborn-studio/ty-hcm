@@ -39,7 +39,7 @@
   "blockedTitle": "This change would block active cases",
   "blockedImpact": "{count} active cases would be affected. Assign them to someone with the required data access or keep the current setting.",
   "conflictTitle": "Another HR data owner updated these settings",
-  "conflictHint": "The latest server settings are shown below. Your draft and reason are preserved. Review them and preview again before confirming.",
+  "conflictHint": "The latest settings are shown below. Your draft and reason are preserved. Review them and preview again before confirming.",
   "latest": "Latest settings",
   "draft": "Pending draft",
   "unknown": "The save result is not confirmed. Reload before taking further action; do not save again.",

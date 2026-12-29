@@ -12,6 +12,8 @@ import { expect, it, vi } from 'vitest';
 import UserDrawer from '../user-drawer.vue';
 
 vi.mock('@vben/locales', () => ({
+  // 用户抽屉同时挂载员工专号激活入口，保留该组件使用的全局翻译。
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

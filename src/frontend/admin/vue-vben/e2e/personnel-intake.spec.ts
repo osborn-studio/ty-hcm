@@ -317,3 +317,39 @@ test('图19 已受理的原登记重复上传只能查原单', async ({ page }) 
   await expect(button(page, '确认导入')).toHaveCount(0);
   await shot(page, '19-repeat');
 });
+
+// 图 19、20 同一批原登记前八人先发，后两人补齐缺失金额再发。
+for (const [file, count] of [
+  ['first-ten.xlsx', 8],
+  ['fixed-two.xlsx', 2],
+] as const) {
+  test(`分批导入十人-本次 ${count} 人`, async ({ page }) => {
+    await login(page);
+    await openPage(page, 'personnel/entry');
+    await button(page, '批量导入').click();
+    await button(page, '已有模板，上传文件').click();
+    await upload(page, file);
+    const action = count === 8 ? '先导入可以的 8 人' : '确认导入';
+    await expect(button(page, action)).toBeEnabled();
+    if (count === 8)
+      await expect(page.getByText('有问题的 2 人').first()).toBeVisible();
+    await shot(page, `19-分批-${count}`);
+    await button(page, action).click();
+    await button(page, '确定导入').click();
+    await expect(page.getByText(`已导入 ${count} 人`)).toBeVisible();
+    await button(page, '去看等员工的').click();
+    await verifyBatch(page, count === 8 ? 8 : 10);
+  });
+}
+
+// 从入职列表核对姓名和待填写状态，不以弹窗统计替代实际发出的单据。
+async function verifyBatch(page: Page, count: number) {
+  const rows = page.locator('tr[rowid]').filter({ hasText: '合成分批' });
+  await expect(rows).toHaveCount(count);
+  for (const name of [...'甲乙丙丁戊己庚辛壬癸'].slice(0, count)) {
+    await expect(rows.filter({ hasText: `合成分批${name}` })).toContainText(
+      '待填写',
+    );
+  }
+  await shot(page, `20-分批-${count}`);
+}

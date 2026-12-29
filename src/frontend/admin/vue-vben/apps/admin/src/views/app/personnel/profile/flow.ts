@@ -86,7 +86,7 @@ export interface Slot {
 
 // 续传始终使用同一业务槽位与请求号。
 export function materialInput(target: Target, slot: Slot, part: MaterialPart) {
-  const edition = String(BigInt(slot.edition || '0') + 1n);
+  const edition = String(BigInt(slot.edition || '0') + BigInt(1));
   return {
     ...part,
     personId: target.personId,

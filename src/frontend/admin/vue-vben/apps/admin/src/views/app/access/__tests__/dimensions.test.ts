@@ -57,9 +57,12 @@ it('展示菜单资源、原子动作、已选范围、工资组和字段流程�
   expect(text).not.toContain('乙店');
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const stamp = new Date(rule.until ?? '');
-  const label = zoneLabel(zone, 'zh-CN', rule.until);
+  // zoneLabel 只收日期。时刻标签可带 UTC 偏移，但不能把时区编码当成中文名。
+  const label = zoneLabel(zone, 'zh-CN', rule.until?.slice(0, 10));
   expect(view.text()).toContain(label);
-  if (label !== zone) expect(view.text()).not.toContain(zone);
+  const withoutOffset = view.text().replaceAll('UTC+00:00', '');
+  if (label !== zone) expect(withoutOffset).not.toContain(zone);
+  if (zone === 'UTC') expect(view.text()).toContain('UTC+00:00');
   expect(view.text()).toContain(
     `${String(stamp.getHours()).padStart(2, '0')}:00:00`,
   );

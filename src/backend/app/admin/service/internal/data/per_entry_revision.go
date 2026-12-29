@@ -47,7 +47,7 @@ func revisionForm(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, nextID i
 		return nil, err
 	}
 	f.Content.Revision = nextID
-	return json.Marshal(f.Content)
+	return carryReviews(ctx, tx, d, f.Content)
 }
 
 // SameEntryDeclaration 比较声明覆盖的本人资料和整套原件。仅允许修订用途前缀变化，
