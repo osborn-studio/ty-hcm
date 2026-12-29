@@ -93,7 +93,7 @@
 
 ## 代录、异议与审批核验
 
-核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。手工和批量发单均在 `records` 显示一次“发起入职”，批量按该行建单时刻和原经办人展示。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。`APPROVER` 只在审批原件齐备且按当前审批池找不到合格人时返回。逐项核验未完成不提供 `SUBMIT`，与审批人资格单独判定。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
