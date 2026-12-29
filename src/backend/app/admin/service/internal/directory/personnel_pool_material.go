@@ -29,8 +29,9 @@ type ApprovalRevisions struct {
 
 // poolDocuments 本次事务的两级范围和入职必看材料。
 type poolDocuments struct {
-	fields   perstore.FieldVersion // 公司和门店的有效资料版。
-	complete bool                  // 材料服务已核实本修订必看件齐备。
+	receiving per.FieldMatrix       // 跨店列表按接收店独立投影。
+	fields    perstore.FieldVersion // 公司和门店的有效资料版。
+	complete  bool                  // 材料服务已核实本修订必看件齐备。
 }
 
 // poolMaterials 按本次工作台或具体办理批量核准资料，不能按单查询。
@@ -43,9 +44,14 @@ func (x *workSession) poolMaterials(all []*approvalTicket) error {
 	if err != nil {
 		return err
 	}
+	// 同一批资料版分别解析原店和接收店，不继承另一门店的策略。
 	for _, t := range all {
 		if t.pool != nil {
 			t.pool.fields, _ = versions.Resolve(t.record.CompanyKey, t.pool.docket.OrgID)
+			if id := t.pool.docket.OtherOrgID; id != nil {
+				other, _ := versions.Resolve(t.record.CompanyKey, *id)
+				t.pool.receiving = other.Matrix
+			}
 		}
 	}
 	return x.entryOriginals(q, all)

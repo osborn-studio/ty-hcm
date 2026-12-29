@@ -55,7 +55,7 @@ message PersonnelPageRow {
   string execution_version = 25; // 执行版本
   string docket_version = 26; // 登记版本
   string revision_id = 27; // 实际修订编号
-  PersonnelDraftRequest draft_target = 28; // 待发起原经办人的继续填写与删除定位
+  optional PersonnelDraftRequest draft_target = 28; // 待发起原经办人的继续填写与删除定位
 }
 
 // 件数为十进制文本。

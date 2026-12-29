@@ -69,6 +69,7 @@ func (x *workSession) unissuedTickets(revs []*ent.HcmRevision, cases map[int64]*
 		if c == nil || o == nil || c.CurrentNo != row.RevisionNo {
 			continue
 		}
+		// 先核对草稿原始归属，再收集该公司的授权。
 		t := &approvalTicket{ticket: &ticket{workSession: x, record: c, row: row}, owners: o}
 		if !t.unissuedTicket() {
 			continue

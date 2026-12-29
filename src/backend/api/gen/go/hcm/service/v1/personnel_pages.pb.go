@@ -176,7 +176,7 @@ type PersonnelPageRow struct {
 	ExecutionVersion  string                 `protobuf:"bytes,25,opt,name=execution_version,json=executionVersion,proto3" json:"execution_version,omitempty"`            // 执行版本
 	DocketVersion     string                 `protobuf:"bytes,26,opt,name=docket_version,json=docketVersion,proto3" json:"docket_version,omitempty"`                     // 登记版本
 	RevisionId        string                 `protobuf:"bytes,27,opt,name=revision_id,json=revisionId,proto3" json:"revision_id,omitempty"`                              // 实际修订编号
-	DraftTarget       *PersonnelDraftRequest `protobuf:"bytes,28,opt,name=draft_target,json=draftTarget,proto3" json:"draft_target,omitempty"`                           // 待发起原经办人的继续填写与删除定位
+	DraftTarget       *PersonnelDraftRequest `protobuf:"bytes,28,opt,name=draft_target,json=draftTarget,proto3,oneof" json:"draft_target,omitempty"`                     // 待发起原经办人的继续填写与删除定位
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -510,7 +510,7 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\tmove_type\x18\t \x01(\tR\bmoveType\x12\x12\n" +
 	"\x04from\x18\n" +
 	" \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\v \x01(\tR\x02to\"\xbe\t\n" +
+	"\x02to\x18\v \x01(\tR\x02to\"\xd4\t\n" +
 	"\x10PersonnelPageRow\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
@@ -546,8 +546,8 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\x11execution_version\x18\x19 \x01(\tR\x10executionVersion\x12%\n" +
 	"\x0edocket_version\x18\x1a \x01(\tR\rdocketVersion\x12\x1f\n" +
 	"\vrevision_id\x18\x1b \x01(\tR\n" +
-	"revisionId\x12H\n" +
-	"\fdraft_target\x18\x1c \x01(\v2%.hcm.service.v1.PersonnelDraftRequestR\vdraftTargetB\x10\n" +
+	"revisionId\x12M\n" +
+	"\fdraft_target\x18\x1c \x01(\v2%.hcm.service.v1.PersonnelDraftRequestH\rR\vdraftTarget\x88\x01\x01B\x10\n" +
 	"\x0e_employee_nameB\v\n" +
 	"\t_staff_noB\r\n" +
 	"\v_store_nameB\x10\n" +
@@ -563,7 +563,8 @@ const file_hcm_service_v1_personnel_pages_proto_rawDesc = "" +
 	"\f_exit_reasonB\v\n" +
 	"\t_handoverB\x13\n" +
 	"\x11_other_store_nameB\x16\n" +
-	"\x14_other_position_name\"\xb2\x02\n" +
+	"\x14_other_position_nameB\x0f\n" +
+	"\r_draft_target\"\xb2\x02\n" +
 	"\x12PersonnelPageReply\x126\n" +
 	"\x05items\x18\x01 \x03(\v2 .hcm.service.v1.PersonnelPageRowR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\tR\x05total\x12F\n" +

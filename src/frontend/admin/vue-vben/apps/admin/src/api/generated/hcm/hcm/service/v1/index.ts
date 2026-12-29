@@ -2873,7 +2873,7 @@ export type PersonnelPageRow = {
   content?: string;
   docketId: string | undefined;
   docketVersion: string | undefined;
-  draftTarget: PersonnelDraftRequest | undefined;
+  draftTarget?: PersonnelDraftRequest;
   effectiveOn: string | undefined;
   employeeName?: string;
   executionVersion: string | undefined;

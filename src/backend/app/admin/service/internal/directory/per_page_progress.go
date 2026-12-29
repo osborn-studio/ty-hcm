@@ -106,10 +106,10 @@ func (p *pageTicket) pageStores() {
 	}
 	if p.other && p.t.body.Term != nil && p.t.body.Term.Target != nil {
 		v := p.t.body.Term.Target
-		if p.read("store") {
+		if p.readOther("store") {
 			p.target.Store = v.Store
 		}
-		if p.read("position") {
+		if p.readOther("position") {
 			p.target.Position = v.Position
 		}
 	}
@@ -117,7 +117,15 @@ func (p *pageTicket) pageStores() {
 
 // read 缺少当前资料版时不返回字段。
 func (p *pageTicket) read(key string) bool {
+	if !p.home && p.other {
+		return p.readOther(key)
+	}
 	return p.t.pool != nil && p.t.pool.fields.Matrix.Allows(p.duty, key, false)
+}
+
+// readOther 不能用原门店资料版代替另一侧的字段授权。
+func (p *pageTicket) readOther(key string) bool {
+	return p.other && p.t.pool != nil && p.t.pool.receiving.Allows(p.duty, key, false)
 }
 
 // progress 一次判定同时决定件数、逐条进度、等待人和可操作项。
