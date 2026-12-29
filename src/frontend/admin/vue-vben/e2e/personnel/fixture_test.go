@@ -3,16 +3,19 @@ package server_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	org "go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
 	credential "go-wind-admin/app/admin/service/internal/data/ent/usercredential"
+	"go-wind-admin/app/admin/service/internal/scopecatalog"
 )
 
 // TestPersonnelBrowser 只在脚本新建的本机测试库创建一次性企业。
@@ -39,7 +42,27 @@ func TestPersonnelBrowser(t *testing.T) {
 	browserStages(t, x)
 	browserOffices(t, x)
 	browserAccounts(t, x)
+	browserLabels(t, x)
 	browserServe(t, x, root)
+}
+
+// browserLabels 给正式测试目录已有的工资组和工作地点补上业务名称，不改授权。
+func browserLabels(t *testing.T, x *formal0037) {
+	t.Helper()
+	catalogs, err := scopecatalog.LoadAll()
+	ensure(t, err)
+	for i := range catalogs {
+		c := &catalogs[i]
+		if c.TenantID == 1 && c.BookID == strconv.FormatInt(x.book.ID, 10) {
+			c.PayGroups = []scopecatalog.Label{{ID: "pay2", Name: "合成月薪组"}}
+			c.Worksites = []scopecatalog.Label{{ID: "S1", Name: "一店"}, {ID: "S2", Name: "二店"}}
+		}
+	}
+	data, err := json.Marshal(catalogs)
+	ensure(t, err)
+	path := filepath.Join(t.TempDir(), "catalog.json")
+	ensure(t, os.WriteFile(path, data, 0600))
+	t.Setenv("PLAT_SCOPE_CATALOG_FILE", path)
 }
 
 // browserCatalog 每种权限仍需分别核准。

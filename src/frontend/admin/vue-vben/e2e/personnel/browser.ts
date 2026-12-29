@@ -96,7 +96,7 @@ export async function shot(page: Page, figure: string) {
     animations: 'disabled', // 截取稳定界面
     mask: [
       mask,
-      page.getByText(/\d{10,}|^\d{6,}$/),
+      page.getByText(/\d{6,}/),
       page.locator('input[data-entry], [data-entry] input.ant-input'),
     ], // 隐去原件
     maskColor: '#e3e8ef', // 遮挡色

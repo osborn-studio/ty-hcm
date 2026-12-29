@@ -3,7 +3,14 @@ import type { Decision, Item, View } from './decision';
 
 import { $t } from '@vben/locales';
 
+import { displayTime } from '#/views/app/my-entry/display';
 import { entryLabel, entryValue } from '#/views/app/my-entry/shared/labels';
+import { deskTime } from '#/views/app/personnel/approval/desk';
+
+// 有公司时区时换算到当地，旧响应保留服务端返回的日期和时间。
+export function verificationTime(at?: string, zone?: string) {
+  return zone ? deskTime(at, zone) : displayTime(at);
+}
 
 // 核验页独立词条，复用填写页的字段名。
 export function label(

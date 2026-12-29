@@ -93,7 +93,7 @@
 
 ## 代录、异议与审批核验
 
-核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
+核验页用 `VERIFY`，撤回前可用 `DETAIL`。审批预览、提交和撤回核对预览返回的 `revisionId` 与 `target.revisionId`，请求照传 `target.caseId` 及顶层 `revisionNo`、`expectedVersion`、`generation`，按 `actions` 显示按钮。核验返回原单账套时区 `zone`（IANA 名称，例如 `Asia/Shanghai`）。`items[].decidedAt`、`submittedAt` 和 `records[].at` 均是带偏移的 RFC 3339 时刻，页面按 `zone` 转为当地时间，业务日期保持原值。核验另给最近交件 `submittedAt`、当日门店所选岗位余额 `positionFree`、审批退回意见 `approvalReason`。补交项的 `previousReason` 为最近退回说明，`reviewer` 和 `decidedAt` 属于本代。原件只在现版查看授权内提供定位，旧代不恢复。
 
 `numberStatus` 与审批预览的工号结论同源，只给沿用原工号、可申请新工号、暂时没有余量、五位工号已用尽、工号待核实。送审阻断 `blockers` 中 NUMBER、CAPACITY、CONFLICT、APPROVER、DUPLICATE 分别表示工号、指定门店岗位编制、冲突、无审批人、查重未完成。`APPROVER` 只在审批原件齐备且按当前审批池找不到合格人时返回。逐项核验未完成不提供 `SUBMIT`，与审批人资格单独判定。执行重验。查重 `duplicate` 为 NONE、REHIRE、EXISTING、MOVE、WAIT、CONTACT。只显示 `duplicateActions` 里返回的处理方式。REHIRE、EXISTING 分别按重新入职、第二家公司沿用原档案处理，已关联则继续核验。专号需转回原账号时走 drafts/ownership 保护与独立复核，禁止直接合并。MOVE 提示改办异动，WAIT_HR 等另一位 HR，CONTACT_HR 仅提示“请联系有权限的 HR 办理”，按接手转办。
 
@@ -578,17 +578,19 @@ TestPERPage0002Login、Posts、Arrange、Frozen、DraftSave、DraftFields、Draf
 
 ### 三类单据列表
 
-POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
+POST 请求的页码从 1 开始，默认每页 20 条，最多 100 条。编号和版本均用十进制文本，工号保留前导零。`keyword` 精确匹配姓名，异动和离职也可完整匹配工号。待填写新人尚未保存姓名时，手工发单和批量发单均按专用账号的发单姓名返回 `employeeName` 并支持完整匹配。无姓名查看权时不返回该字段，也不按姓名匹配。`from`、`to` 是含首尾的 YYYY-MM-DD，分别按入职日、异动生效日、最后工作日查询。入职和离职可传 `companyKey`，三者可传 `storeId`。入职可按返回的 `waiting` 筛选，异动可按 `moveType` 筛选转正、调店或调岗、晋升、调薪、临时支援、增加兼岗、结束兼岗、支援提前结束或变更用工类型。
 
 `tab` 省略为“全部”，其余可选值见 `counts`。入职分待发起、等员工、等 HR 核验、审批中、待到岗、已入职和已取消。异动和离职分待提交、审批中、待生效或待离职、没办成、已生效或已离职、已取消。翻页原样回送 `snapshot`，收到 409 `PER_CONFLICT`“名单已更新，请回到第一页”时清空旧快照重查。400 `PER_INVALID` 请检查筛选和页码，401 `SESSION_INVALID` 请重新登录，403 `PER_FORBIDDEN` 请重新核对账套和办理权限。无权字段省略，办理前服务端重验 `actions`。
 
 待发起入职可缺日期。原经办人使用 `draftTarget` 继续填写或删除草稿，页面原样回传其中的登记号、修订编号和版本。异动和离职的修改定位采用 `caseId`、`revisionId`、`revisionNo` 和 `version`。
 
+异动和离职列表的发起按钮读取 `PersonnelCapabilities.items`，同一动作至少有一个门店对象时显示。转正、晋升、调店调岗、调薪、支援及兼岗、变更用工类型、离职分别使用 `regularize`、`promote`、`transfer`、`pay_change`、`secondment`、`relation_change`、`exit`。仅有审批权不能发起。选定员工后以 `DetailDaily.actions`、`actionObjects` 为准，提交时复核当前授权、员工状态和关联门店。
+
 异动在 `审批卡住` 页签单独计数。按当次行上的 `actions` 显示按钮。DELETE 用 `drafts/revision/void`，APPLY、REQUEST_CANCEL、CONFIRM_CANCEL、BLOCK 分别按原审批动作 DISPATCH、CANCEL、CONFIRM_CANCEL、BLOCK 复验。待生效原单的首签人不能确认自己提出的取消。核准的锁期覆盖实际改写区间时，有权人可直接核查受阻。
 
 异动和离职原稿用 `ReadPersonnelPageCompare` 传 `caseId`、`revisionId`、`revisionNo` 和 `expectedVersion`（行的 version）。当前经办人可读 `draft`、账套日 `day` 和获权的 `employee`。免占说明仅从原稿引用回填。异动 `comparison.conflicts` 是本人可见的在办冲突单号数组，空值不代表送审一定通过。已提交异动沿用四项定位复核，返回获权的对照，省略草稿和名册。锁期冲突时 `lockPeriods` 给出包含末日的日期范围，取消复核人获准查看意见时可读 `cancelReason`。
 
-只查原请求结果也用 `ReadPersonnelPageCompare`。传本人原 `requestId` 和 `resultAction`，CREATE 加 `employmentNo`，SAVE 或 VOID 加 `caseId`、`revisionId` 和 `revisionNo`。SAVE 的请求号取内层申请。回查不带 `expectedVersion`，命中只返回 `result` 中的受理回执，不执行写入。
+只查原请求结果也用 `ReadPersonnelPageCompare`。传本人原 `requestId` 和 `resultAction`，异动和离职建单均用 CREATE 加 `employmentNo`，只认本人在当前账套对这份工作的受理记录，未命中或已无经办权返回 403，两类建单同时命中返回 409。SAVE 或 VOID 加 `caseId`、`revisionId` 和 `revisionNo`。SAVE 的请求号取内层申请。回查不带 `expectedVersion`，命中只返回 `result` 中的受理回执，不执行写入。
 
 ### 工作台
 
@@ -766,7 +768,7 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 | <a id="msg-entryproxyuploadrequest"></a>`EntryProxyUploadRequest` | `target EntryVerifyTarget`、`requestId`、`phase`、`category`、`sequence int32`、`edition`、`extension`、`size`、`digest`、`ordinal int32`、`content bytes`、`partDigest` |
 | <a id="msg-entryreissuereply"></a>`EntryReissueReply` | `newCaseId` |
 | <a id="msg-entryreissuerequest"></a>`EntryReissueRequest` | `caseId`、`endVersion`、`requestId` |
-| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32`、`identityNumber`、`identityKind` |
+| <a id="msg-entryverificationview"></a>`EntryVerificationView` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation`、`dispute`、`items EntryVerifyItemView[]`、`originals EntryOriginalRef[]`、`values map<string>`、`disputed string[]`、`checked map<string>`、`recognizedValues map<string>`、`recognitionMessage`、`arrangement map<string>`、`names map<string>`、`records EntryPageRecord[]`、`progress`、`waiting`、`handler`、`bankVerification`、`reasons map<string>`、`cleared map<string>`、`employeeName`、`phone`、`proxyReason`、`proxyDetail`、`editable string[]`、`categories string[]`、`hints map<string>`、`revisionNo`、`expectedVersion`、`actions string[]`、`submittedAt`、`positionFree int32`、`approvalReason`、`numberStatus`、`duplicate`、`duplicateActions string[]`、`blockers string[]`、`generation int32`、`identityNumber`、`identityKind`、`zone` |
 | <a id="msg-entryverifyitemview"></a>`EntryVerifyItemView` | `item`、`generation int32`、`state`、`verdict`、`explanation`、`decidedAt`、`manual boolean`、`recognitionHint`、`reviewer`、`previousReason` |
 | <a id="msg-entryverifyreadrequest"></a>`EntryVerifyReadRequest` | `caseId`、`purpose` |
 | <a id="msg-entryverifyreceipt"></a>`EntryVerifyReceipt` | `target EntryVerifyTarget`、`stage`、`mode`、`confirmation` |

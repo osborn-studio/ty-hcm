@@ -7582,6 +7582,7 @@ export type hcmservicev1_EntryVerificationView = {
   target: hcmservicev1_EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
   waiting?: string;
+  zone?: string;
 };
 
 // 单项核验结果，说明只向有权者解封。

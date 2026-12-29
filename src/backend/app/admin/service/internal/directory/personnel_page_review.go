@@ -52,6 +52,7 @@ func (a reviewPageAccess) details(store data.SecretRepo) (EntryPage, error) {
 	if err != nil {
 		return EntryPage{}, err
 	}
+	page.Zone = t.team.Book.TimeZone
 	// 进度与当前工作台取同一步骤。
 	if item := t.approvalItem(); item != nil {
 		progress, err := t.storedProgress(item)
@@ -166,6 +167,8 @@ func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.E
 	if err != nil {
 		return EntryPage{}, err
 	}
+	// 到岗、见证等用途即使不读办理记录，逐项结论仍按原单时区展示。
+	page.Zone = x.Zone
 	// 所有获权读取都先去除已清除的资料。
 	page.Cleared, err = q.ExcludeCleared(x.t.ctx, x.t.Tx)
 	return page, err

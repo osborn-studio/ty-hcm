@@ -10,6 +10,7 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 import { location } from './commands';
 import { kinds } from './list';
 import { review } from './review';
+import { overlaps } from './rules';
 
 type Read = PersonnelGroups['approval']['ReadPersonnelPageCompare'];
 type Move = PersonnelGroups['move'];
@@ -23,11 +24,7 @@ export interface Revision {
       target?: Partial<NonNullable<NonNullable<Intent['move']>['target']>>;
     } & Omit<NonNullable<Intent['move']>, 'target'>;
   } & Omit<Intent, 'move'>;
-  // 逐岗核查，包括已获权冲突。
-  comparison?: {
-    conflicts?: string[];
-    posts?: Comparison['posts'];
-  } & Omit<Comparison, 'posts'>;
+  comparison?: Comparison; // 逐岗核查，包括已获权冲突
 }
 
 // 旧定位和错误的原工作不能用于本次编辑。
@@ -68,24 +65,42 @@ export function submitRow(receipt: Receipt, prior?: Row): Row {
   };
 }
 
+// 原单明确免占而未列岗位时，仅允许按唯一的在岗记录恢复。
+function exemptions(relation: Intent['relation'], employee: Employee) {
+  if (relation?.occupy !== false || relation.exemptSegments?.length)
+    return relation?.exemptSegments;
+  const posts = overlaps(employee.posts ?? [], relation.effectiveOn ?? '');
+  if (posts.length !== 1 || !posts[0]?.segmentNo) stale();
+  return [posts[0].segmentNo];
+}
+
+// 未变更工资组时沿用原组，不把空字符串当作新组。
+function savedGroup(draft: NonNullable<Revision['draft']>, employee: Employee) {
+  const { move, relation } = draft;
+  const group = relation
+    ? relation.payGroup || employee.fields?.payGroup
+    : move?.target?.payGroup;
+  return group ? { group } : undefined;
+}
+
 // 新增兼岗、跨店调动均从原选择恢复，须再校验当日候选。
-function selection(draft: NonNullable<Revision['draft']>, original?: string) {
+function selection(draft: NonNullable<Revision['draft']>, employee: Employee) {
   const { move, assignment, relation } = draft;
   const reason = assignment?.exemptReason ?? relation?.exemptReason;
   const target = move?.target;
   const position = target?.position ?? assignment?.positionKey;
   const department = target?.departmentId ?? assignment?.departmentId;
-  const group = relation ? (relation.payGroup ?? original) : target?.payGroup;
+  // 免占说明只使用这份原稿返回的内容。
   return {
     restored: true,
     targetObjectId: target?.objectId ?? assignment?.targetObjectId,
     post: position ? { position, department } : undefined,
-    group: group ? { group } : undefined,
+    group: savedGroup(draft, employee),
     amount: move?.amount ?? relation?.amount,
     relation: relation?.relation,
     lastDay: assignment?.lastDay,
     occupy: target?.occupy ?? assignment?.occupy,
-    exemptSegments: relation?.exemptSegments,
+    exemptSegments: exemptions(relation, employee),
     exemptReason: target?.exemptReason ?? reason,
   };
 }
@@ -119,7 +134,7 @@ function restoreDraft({
   if (source?.employmentNo !== employee.employmentNo) stale();
   const { kind, day } = timing(draft, comparison);
   return {
-    ...selection(draft, employee.fields?.payGroup),
+    ...selection(draft, employee),
     employee,
     today,
     day: day ?? '',

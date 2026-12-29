@@ -14,6 +14,7 @@ export type Employee = {
     latestChange?: string; // 最近变动
     lockedThrough?: string; // 已锁至
     owners?: { name?: string; owner?: string }[]; // 可选负责人
+    permanentlyLocked?: boolean; // 无止日的锁定期
   };
   latestChange?: string; // 最近变动生效日期
   locks?: { from: string; to: string }[]; // 已锁期间
@@ -48,14 +49,17 @@ export function validDay(day: string) {
 // 只核对变动起日，支援结束和回店都不抬高下限。
 export function dateProblem(employee: Employee, day: string) {
   if (!validDay(day)) return 'badDate';
+  const options = employee.exitOptions;
+  if (options?.permanentlyLocked) return 'permanentLock';
   const starts = (employee.events ?? []).filter((e) =>
     ['PART_TIME', 'SECONDMENT'].includes(e.kind ?? ''),
   );
   if (
-    (employee.latestChange ?? '') > day ||
+    (options?.latestChange ?? employee.latestChange ?? '') > day ||
     starts.some((e) => e.from && e.from > day)
   )
     return 'beforeChange';
+  if (options?.lockedThrough && day <= options.lockedThrough) return 'locked';
   if (employee.locks?.some((x) => x.from <= day && day <= x.to))
     return 'locked';
 }
@@ -79,7 +83,9 @@ export function endings(employee: Employee, day: string) {
 }
 
 // 完成和未完成都必须由经办明确填写。
-function incomplete(x: Handover) {
+function incomplete(x: Handover, options?: Employee['exitOptions']) {
+  if (options && !options.owners?.some((o) => o.name && o.owner === x.owner))
+    return true;
   return (
     !x.title?.trim() || !x.note?.trim() || !x.owner || x.completed === undefined
   );
@@ -96,7 +102,8 @@ export function issueProblem(employee: Employee, draft: Draft) {
     return 'chooseAgain';
   if (!reasons.includes(draft.reason) || !draft.explanation.trim())
     return 'required';
-  if (draft.handovers.some((x) => incomplete(x))) return 'missingItem';
+  if (draft.handovers.some((x) => incomplete(x, employee.exitOptions)))
+    return 'missingItem';
   return dateProblem(employee, draft.lastDay);
 }
 

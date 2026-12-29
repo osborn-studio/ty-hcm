@@ -1,7 +1,13 @@
 // 单据登记规则与列表投影。
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
-import { columnsFor, panelFor, receiptFound, workFields } from '../registry';
+import {
+  amount,
+  columnsFor,
+  panelFor,
+  receiptFound,
+  workFields,
+} from '../registry';
 
 // 三个列表同用登记表，未登记单据不能误开入职。
 it('只在我的待办加载审批面板，卡住的单据独立处理', () => {
@@ -73,4 +79,21 @@ it('未知结果必须核实本人办理的同一单据和修订', () => {
       { ...row, handled: true, revision: 3, decision: '同意' },
     ]),
   ).toBe(false);
+});
+
+// 以本卡语言包渲染服务端的计薪周期，不改写金额精度。
+vi.mock('@vben/locales', async () => {
+  const { default: labels } = await import(
+    '../../../../../locales/langs/zh-CN/personnelDetail.json'
+  );
+  return {
+    $t: (key: string) =>
+      labels[key.replace('personnelDetail.', '') as keyof typeof labels],
+  };
+});
+it('审批入职以业务文字显示元、月、天和小时', () => {
+  expect(amount('6300.00', 'CNY', 'MONTH')).toBe('6300.00 元/月');
+  expect(amount('12.10', 'CNY', 'HOUR')).toBe('12.10 元/小时');
+  expect(amount('175', 'CNY', 'DAY')).toBe('175 元/天');
+  expect(amount('12.00')).toBe('12.00');
 });

@@ -2,14 +2,33 @@
 import { expect, it, vi } from 'vitest';
 
 import { registration } from '../personnel/approval/registry';
+import { t } from './presentation';
 import { comparisonRows, review } from './review';
 
-// 工资项目统一翻译后仍须保留英文周期和金额原文。
+// 对照表的列名来自异动页。币种和周期共用详情工资词条。
+const language = vi.hoisted(() => ({ english: false }));
 vi.mock('@vben/locales', async () => {
-  const labels = await import('#/locales/langs/en-US/personnelDetail.json');
+  const { default: english } = await import(
+    '../../../locales/langs/en-US/personnelDetail.json'
+  );
+  const { default: detail } = await import(
+    '../../../locales/langs/zh-CN/personnelDetail.json'
+  );
+  const { default: move } = await import(
+    '../../../locales/langs/zh-CN/personnelMove.json'
+  );
+  const labels: Record<string, Record<string, string>> = {
+    personnelDetail: detail,
+    english,
+    personnelMove: move,
+  };
   return {
-    $t: (key: string) =>
-      Reflect.get(labels.default, key.split('.').at(-1) ?? ''),
+    $t: (key: string) => {
+      const [page, name] = key.split('.');
+      if (language.english && page === 'personnelDetail')
+        return labels.english?.[name ?? ''] ?? key;
+      return labels[page ?? '']?.[name ?? ''] ?? key;
+    },
   };
 });
 
@@ -70,11 +89,11 @@ it('按本单单独读取调薪对照，保留前后单位、币种及金额原�
     caseId: row.caseId,
     requestId: expect.any(String),
   });
-  expect(comparisonRows(comparison, data.pay, (k) => k)).toEqual([
-    { label: 'company', before: '甲', after: '乙' },
-    { label: 'salary', before: '018.50 CNY/hour', after: '3600.00 USD/month' },
+  expect(comparisonRows(comparison, data.pay, t)).toEqual([
+    { label: '公司', before: '甲', after: '乙' },
+    { label: '工资金额', before: '018.50 元/小时', after: '3600.00 USD/月' },
   ]);
-  expect(comparisonRows({}, data.pay, (k) => k)).toEqual([]);
+  expect(comparisonRows({}, data.pay, t)).toEqual([]);
 });
 
 // 缺工资明细不能确认已核对。
@@ -85,4 +104,27 @@ it('工资对照不完整时不允许批准', async () => {
   await expect(
     review(row, read, vi.fn().mockResolvedValue({ before: '1' })),
   ).rejects.toThrow();
+});
+
+// 保留英文单位与原始金额的完整对照。
+it('英文计薪单位和原始金额一起显示', async () => {
+  const { comparison, pay } = salaryFixture();
+  const data = await review(
+    row,
+    vi.fn().mockResolvedValue({ comparison }),
+    pay,
+  );
+  language.english = true;
+  try {
+    expect(comparisonRows(comparison, data.pay, (k) => k)).toEqual([
+      { label: 'company', before: '甲', after: '乙' },
+      {
+        label: 'salary',
+        before: '018.50 CNY/hour',
+        after: '3600.00 USD/month',
+      },
+    ]);
+  } finally {
+    language.english = false;
+  }
 });

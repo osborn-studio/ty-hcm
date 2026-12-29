@@ -1,6 +1,7 @@
 // 原单回读绑定当前代次，不能凭姓名、工号重搜后误改。
 import { expect, it, vi } from 'vitest';
 
+import { build } from './intent';
 import { freshRow, readRevision, recover, resume, submitRow } from './revision';
 
 const row = {
@@ -138,6 +139,9 @@ it('晋升回填不变成调店，变更用工类型省略工资组时恢复原�
     kind: 'RELATION',
     group: { group: 'g' },
   });
+  // 未改组时原稿也可能返回空字符串，仍沿用原组。
+  const draft = { relation: { ...relation, payGroup: '' } };
+  expect(resume({ ...reply, draft }).group).toEqual({ group: 'g' });
 });
 
 // 独立查阅返回两侧金额，同一组工资资料用于回填。
@@ -181,5 +185,65 @@ it('用工类型改为月薪后重新打开仍保留拟改金额', () => {
   expect(recover(form, [], [group])).toMatchObject({
     group,
     amount: '3980.00',
+  });
+});
+
+// 单岗免占的旧稿可省略岗位清单，免占说明始终来自原稿。
+const labor = {
+  employmentNo: 'e',
+  relation: 'LABOR',
+  effectiveOn: '2027-01-03',
+  reason: '调整用工安排',
+  payGroup: '月薪组',
+  payPolicyKey: '约定月薪',
+  occupy: false,
+  exemptReason: '临时劳务安排',
+};
+
+// 仅取本次实际涉及的岗位，已经截止的兼岗不参与。
+const worker = {
+  ...employee,
+  actions: ['relation_change', 'pay_change'],
+  actionObjects: { relation_change: '本店' },
+  employmentVersion: '9',
+  fields: { ...employee.fields, relation: 'FULL_TIME' },
+  posts: [
+    { kind: 'PRIMARY', segmentNo: '0001' },
+    { kind: 'PART_TIME', segmentNo: '0002', lastDay: '2027-01-02' },
+  ],
+};
+const returned = {
+  employee: worker,
+  day: '2027-01-03',
+  draft: { relation: labor },
+  comparison: { payComparison: true },
+};
+
+// 修改退回稿时，计薪与编制选择不能相互覆盖。
+it('单岗免占原稿重新保存仍带原免占说明、工资组、政策和新金额', () => {
+  const form = resume(returned, { ...salary, after: '3890.50' });
+  const group = {
+    group: labor.payGroup,
+    policyKey: labor.payPolicyKey,
+    unit: 'MONTH',
+    currency: 'CNY',
+  };
+  const restored = recover(form, [], [group]);
+  expect(build({ ...form, ...restored }).relation).toMatchObject({
+    ...labor,
+    exemptSegments: ['0001'],
+    amount: '3890.50',
+  });
+});
+
+// 多岗缺少原选择时禁止擅自改为全部占用或全部免占。
+it('无法唯一定位免占岗位须重核，明确指定时按原选择回填', () => {
+  const posts = [...worker.posts, { kind: 'PART_TIME', segmentNo: '0003' }];
+  const value = { ...returned, employee: { ...worker, posts } };
+  expect(() => resume(value)).toThrow();
+  const relation = { ...labor, exemptSegments: ['0003'] };
+  expect(resume({ ...value, draft: { relation } })).toMatchObject({
+    exemptSegments: ['0003'],
+    exemptReason: labor.exemptReason,
   });
 });

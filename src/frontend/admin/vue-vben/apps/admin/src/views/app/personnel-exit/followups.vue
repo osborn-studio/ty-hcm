@@ -11,7 +11,7 @@ import {
   PersonnelState,
 } from '#/views/app/personnel/shared';
 
-import { entries, followupActions } from './followup';
+import { checklist, entries, followupActions } from './followup';
 import FollowupDialog from './followup-dialog.vue';
 import { t } from './presentation';
 
@@ -50,7 +50,7 @@ async function read() {
     const reply = await api.exit.ReadPersonnelFollowups({
       caseId: props.row.caseId,
     });
-    items.value = reply.items ?? [];
+    items.value = checklist(reply);
     notes.value = reply.notes ?? [];
   } catch (error_) {
     error.value = personnelMessage(error_);

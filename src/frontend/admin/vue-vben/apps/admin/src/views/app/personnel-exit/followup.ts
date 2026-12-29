@@ -40,9 +40,39 @@ const actions = new Set([
   'REASSIGN',
 ]);
 
+type Original = Partial<NonNullable<Reply['handovers']>[number]>;
+
+// 原清单只表达送审时的状态，无跟进件就没有任何办理动作。
+function originalItem({ title, ownerName, note, completed }: Original): Item {
+  let status = 'UNKNOWN';
+  if (completed !== undefined) status = completed ? 'CLOSED' : 'PENDING';
+  return { title, ownerName, note, kind: 'CUSTOM', status };
+}
+
+// 跟进件顺序和历史保持不变，只补原清单的标题和说明。
+export function checklist(reply: { handovers?: Original[]; items?: Item[] }) {
+  const originals = reply.handovers ?? [];
+  const current = reply.items ?? [];
+  const byId = new Map(
+    originals.filter((x) => x.followupId).map((x) => [x.followupId, x]),
+  );
+  const items = current.map((item) => {
+    const source = byId.get(item.id);
+    if (!source) return item;
+    byId.delete(item.id);
+    const title = item.title ?? source.title;
+    const note = item.note ?? source.note;
+    return { ...item, title, note };
+  });
+  const remaining = originals.filter(
+    (x) => !x.followupId || byId.has(x.followupId),
+  );
+  return [...items, ...remaining.map((x) => originalItem(x))];
+}
+
 // 完成后不能反向更新，前件只读。
 export function followupActions(item: Item) {
-  if (item.superseded) return [];
+  if (!item.id || item.superseded) return [];
   return (item.actions ?? []).filter(
     (key) => actions.has(key) && !(key === 'CLOSE' && item.status === 'CLOSED'),
   );
