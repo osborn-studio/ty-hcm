@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { StewardCandidate } from '../../permission/role/steward-session';
 // 资料权限主页面组合线稿 51～55，不在前端另设菜单或角色权限判断。
+import type { FieldCompany } from './field-catalog';
 import type { FieldCell } from './field-matrix';
 
 import {
@@ -20,6 +20,7 @@ import { notification } from 'ant-design-vue';
 import { usePersonnel } from '#/api';
 import { useBooks } from '#/views/app/books/use-books';
 
+import { readFieldCatalog } from './field-catalog';
 import HistoryView from './field-history.vue';
 import { matrixFields } from './field-label';
 import { countFieldChanges, setFieldCell } from './field-matrix';
@@ -30,20 +31,22 @@ import { FieldSession } from './field-session';
 const books = useBooks();
 const session = reactive(new FieldSession(usePersonnel().fields));
 const scope = ref<{ companyKey: string; orgId?: number }>({ companyKey: '' });
-const stores = ref<{ name: string; orgId: number }[]>([]);
-const members = ref<StewardCandidate[]>([]);
+const companies = ref<FieldCompany[]>([]);
 const notices = ref<string[]>([]);
 const tab = ref('settings');
 let noticeTimer: ReturnType<typeof setInterval> | undefined;
 
-// 当前公司名与账套候选一致，范围名称不显示稳定键。
+// 当前公司与门店名称只取资料权限目录。
+const currentCompany = computed(() =>
+  companies.value.find((row) => row.companyKey === scope.value.companyKey),
+);
+const stores = computed(() => currentCompany.value?.stores ?? []);
 const scopeName = computed(() => {
   if (scope.value.orgId)
     return (
       stores.value.find((row) => row.orgId === scope.value.orgId)?.name ?? ''
     );
-  const id = books.session.state.bookId;
-  return books.session.items.find((row) => row.id === id)?.name ?? '';
+  return currentCompany.value?.name ?? '';
 });
 const fields = computed(() => matrixFields(session.draft));
 const duties = computed(() =>
@@ -64,8 +67,7 @@ function clearSession() {
   session.source = undefined;
   session.draft = [];
   session.previewData = undefined;
-  stores.value = [];
-  members.value = [];
+  companies.value = [];
   notices.value = [];
 }
 usePersonnel(clearSession);
@@ -73,8 +75,12 @@ usePersonnel(clearSession);
 // 每次切换范围先清空旧内容，再读取新矩阵。
 async function selectScope(next: { companyKey: string; orgId?: number }) {
   scope.value = next;
-  tab.value = 'settings';
   await Promise.all([session.read(scope.value), loadNotices()]);
+}
+
+// 公司切换只使用目录返回的稳定键。
+function selectCompany(companyKey: string) {
+  if (companyKey !== scope.value.companyKey) void selectScope({ companyKey });
 }
 
 // 修改单个格子后作废旧预览，必须重新核对影响。
@@ -118,14 +124,25 @@ async function loadNotices() {
   }
 }
 
-// 当前账套确定后才允许发起本页请求。
+// 首次只取本人可设置的公司目录，再按公司键读取矩阵。
+async function loadCatalog() {
+  clearSession();
+  scope.value = { companyKey: '' };
+  try {
+    companies.value = await readFieldCatalog(usePersonnel().fields);
+    const companyKey = companies.value[0]?.companyKey;
+    if (companyKey) await selectScope({ companyKey });
+  } catch {
+    session.issue = 'readFailed';
+  }
+}
+
+// 账套变化只触发目录重读，不把账套编号当作公司键。
 watch(
   () => books.session.state.bookId,
-  async (companyKey) => {
-    clearSession();
-    if (!companyKey) return;
-    // 公司键与范围目录由后端补充后再发起读取，账套编号不作公司键猜测。
-    scope.value = { companyKey: '' };
+  (bookId) => {
+    if (bookId) void loadCatalog();
+    else clearSession();
   },
   { immediate: true },
 );
@@ -156,7 +173,15 @@ onBeforeUnmount(() => {
         <h3 class="mb-4 font-semibold">
           {{ $t('personnelFields.scopeTitle') }}
         </h3>
-        <p class="mb-3 font-medium">{{ scopeName }}</p>
+        <a-select
+          class="mb-3 w-full"
+          :value="scope.companyKey || undefined"
+          :options="
+            companies.map((row) => ({ value: row.companyKey, label: row.name }))
+          "
+          :placeholder="$t('personnelFields.select')"
+          @change="selectCompany"
+        />
         <a-button
           block
           :type="!scope.orgId ? 'primary' : 'text'"
@@ -176,12 +201,15 @@ onBeforeUnmount(() => {
           "
         >
           <span>{{ store.name }}</span>
-          <a-tag
-            v-if="scope.orgId === store.orgId && session.mode === 'INDEPENDENT'"
-          >
-            {{ $t('personnelFields.independent') }}
+          <a-tag v-if="scope.orgId === store.orgId">
+            {{
+              $t(
+                session.mode === 'INDEPENDENT'
+                  ? 'personnelFields.independent'
+                  : 'personnelFields.inherited',
+              )
+            }}
           </a-tag>
-          <a-tag v-else>{{ $t('personnelFields.inherited') }}</a-tag>
         </a-button>
       </aside>
       <main class="min-w-0 flex-1 overflow-y-auto">
@@ -190,7 +218,6 @@ onBeforeUnmount(() => {
           :scope="scope"
           :duties="duties"
           :fields="fields"
-          :members="members"
         />
         <template v-else>
           <a-alert class="mb-4" type="info" show-icon :message="scopeHint" />
@@ -244,7 +271,7 @@ onBeforeUnmount(() => {
                 v-else
                 :columns="session.draft"
                 :disabled="session.busy || session.mode === 'INHERIT'"
-                :editable="false"
+                :permissions="session.source?.permissions ?? []"
                 @change="changeCell"
               />
             </a-spin>

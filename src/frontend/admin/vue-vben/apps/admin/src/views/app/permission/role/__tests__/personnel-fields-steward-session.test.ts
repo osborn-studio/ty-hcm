@@ -12,12 +12,38 @@ const companyKey = 'company';
 // 候选人只按目录有效状态和本人回避筛选，不从前端推断 HR 权限。
 it('候选保留有效其他账号，不按角色名称过滤', () => {
   const rows = [
-    { id: 1, realname: '本人', status: 'NORMAL' },
-    { id: 2, realname: '人事甲', status: 'NORMAL' },
-    { id: 3, realname: '其他角色', status: 'NORMAL' },
-    { id: 4, realname: '停用', status: 'DISABLED' },
+    { memberId: 1, name: '本人', store: '甲店' },
+    { memberId: 2, name: '人事甲', store: '甲店' },
+    { memberId: 3, name: '其他角色', store: '乙店' },
+    { memberId: 4, name: '停用', store: '丙店' },
   ];
-  expect(stewardCandidates(rows, 1).map((row) => row.id)).toEqual([2, 3]);
+  expect(stewardCandidates(rows, 1).map((row) => row.memberId)).toEqual([
+    2, 3, 4,
+  ]);
+});
+
+it('目录只取可指定公司，现任候选和指定记录保留中文姓名', async () => {
+  const companies = [{ companyKey, name: '合成公司', stores: [] }];
+  const candidates = [{ memberId: 2, name: '人事甲', store: '甲店' }];
+  const history = [
+    {
+      companyKey,
+      companyName: '合成公司',
+      actorId: 9,
+      actorName: '系统管理员',
+      changedAt: '2026-12-28T10:00:00+08:00',
+      reason: '初次指定',
+      added: candidates,
+      removed: [],
+    },
+  ];
+  service.ReadStewards.mockResolvedValue({ companies, candidates, history });
+  const session = new StewardSession(service as never, 1);
+  await session.readCatalog();
+  expect(service.ReadStewards).toHaveBeenCalledWith({ catalogOnly: true });
+  expect(session.companies).toEqual(companies);
+  expect(session.candidates).toEqual(candidates);
+  expect(session.history).toEqual(history);
 });
 
 describe('负责人指定会话', () => {
@@ -41,9 +67,15 @@ describe('负责人指定会话', () => {
   });
 
   it('保存沿用版本与请求号并回读补足提示', async () => {
-    service.ReadStewards.mockResolvedValue({ memberIds: [2], version: '0007' });
+    service.ReadStewards.mockResolvedValue({
+      current: [{ memberId: 2, name: '人事甲', store: '甲店' }],
+      version: '0007',
+    });
     service.SetStewards.mockResolvedValue({
-      memberIds: [2, 3],
+      current: [
+        { memberId: 2, name: '人事甲', store: '甲店' },
+        { memberId: 3, name: '人事乙', store: '乙店' },
+      ],
       version: '0008',
       needsBackup: true,
     });
@@ -65,15 +97,58 @@ describe('负责人指定会话', () => {
     expect(session.needsBackup).toBe(true);
   });
 
+  it('快速切换公司时丢弃旧负责人名单', async () => {
+    const session = new StewardSession(service as never, 1);
+    let acceptFirst: ((value: any) => void) | undefined;
+    let acceptSecond: ((value: any) => void) | undefined;
+    service.ReadStewards.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          acceptFirst = resolve;
+        }),
+    ).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          acceptSecond = resolve;
+        }),
+    );
+    const first = session.read('first');
+    const second = session.read('second');
+    acceptSecond?.({
+      current: [{ memberId: 3, name: '新公司', store: '乙店' }],
+      version: 'second',
+    });
+    await second;
+    acceptFirst?.({
+      current: [{ memberId: 2, name: '旧公司', store: '甲店' }],
+      version: 'first',
+    });
+    await first;
+    expect(session.version).toBe('second');
+    expect(session.current[0]?.name).toBe('新公司');
+  });
+
   it('并发冲突保留选择和原因，重新读取后再确认', async () => {
-    service.ReadStewards.mockResolvedValue({ memberIds: [2, 3], version: '1' });
+    service.ReadStewards.mockResolvedValue({
+      current: [
+        { memberId: 2, name: '人事甲', store: '甲店' },
+        { memberId: 3, name: '人事乙', store: '乙店' },
+      ],
+      version: '1',
+    });
     const session = new StewardSession(service as never, 1);
     await session.read(companyKey);
     session.memberIds = [2, 4];
     session.reason = '调整分工';
     const requestKey = session.requestKey;
     service.SetStewards.mockRejectedValue({ code: 409 });
-    service.ReadStewards.mockResolvedValue({ memberIds: [3, 4], version: '2' });
+    service.ReadStewards.mockResolvedValue({
+      current: [
+        { memberId: 3, name: '人事乙', store: '乙店' },
+        { memberId: 4, name: '人事丙', store: '丙店' },
+      ],
+      version: '2',
+    });
     await session.save(companyKey);
     expect(session.issue).toBe('conflict');
     expect(session.version).toBe('2');

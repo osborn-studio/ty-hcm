@@ -30,7 +30,7 @@ export function makeHistoryQuery(
   page: number,
 ): HistoryQuery {
   return {
-    scope,
+    scope: { ...scope, catalogOnly: undefined },
     ...filters,
     ...personnelPaging({ page, pageSize: 20 }),
   };

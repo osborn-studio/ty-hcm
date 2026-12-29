@@ -22,6 +22,7 @@ function signature(rows: FieldColumn[], mode: string) {
 export class FieldSession {
   private readonly api: FieldsApi; // 已验收的资料权限接口
   private previewSignature = ''; // 本次预览对应的草稿指纹
+  private sequence = 0; // 范围代次，丢弃迟到响应
   busy = false; // 防止连点和重复提交
   draft: FieldColumn[] = []; // 当前未保存矩阵
   issue = ''; // 本地化提示键
@@ -59,7 +60,7 @@ export class FieldSession {
   private payload(scope: FieldScope): FieldChange {
     const independent = this.mode === 'INDEPENDENT';
     return {
-      scope,
+      scope: { ...scope, catalogOnly: undefined },
       data: independent ? this.draft : undefined,
       mode: this.mode,
       companyVersion: this.source?.companyVersion,
@@ -72,39 +73,43 @@ export class FieldSession {
   }
 
   // 409 先读最新设置，其他失败只提供回查且不换请求号。
-  private async saveFailed(error: unknown, scope: FieldScope) {
+  private async saveFailed(error: unknown, scope: FieldScope, ticket: number) {
     if ((error as { code?: number })?.code !== 409) {
       this.issue = 'unknown';
       return;
     }
     try {
-      this.source = await this.api.ReadFieldMatrix(scope);
+      const latest = await this.api.ReadFieldMatrix(scope);
+      if (ticket !== this.sequence) return;
+      this.source = latest;
       this.previewData = undefined;
       this.previewSignature = '';
       this.requestKey = crypto.randomUUID();
       this.issue = 'conflict';
     } catch {
-      this.issue = 'unknown';
+      if (ticket === this.sequence) this.issue = 'unknown';
     }
   }
 
   // 预览只提交矩阵和模式，不写业务事实。
   async preview(scope: FieldScope) {
     if (this.busy || !this.source) return;
+    const ticket = ++this.sequence;
     this.busy = true;
     this.issue = '';
     try {
       const result = await this.api.PreviewFieldMatrix(this.payload(scope));
-      this.acceptPreview(result);
+      if (ticket === this.sequence) this.acceptPreview(result);
     } catch {
-      this.issue = 'previewFailed';
+      if (ticket === this.sequence) this.issue = 'previewFailed';
     } finally {
-      this.busy = false;
+      if (ticket === this.sequence) this.busy = false;
     }
   }
 
   // 成功读取后建立新草稿，失败时由页面保留失败提示。
   async read(scope: FieldScope) {
+    const ticket = ++this.sequence;
     this.busy = true;
     this.issue = '';
     // 切换范围或读取失败都不能继续展示旧矩阵。
@@ -112,25 +117,28 @@ export class FieldSession {
     this.draft = [];
     this.previewData = undefined;
     try {
-      this.accept(await this.api.ReadFieldMatrix(scope));
+      const result = await this.api.ReadFieldMatrix(scope);
+      if (ticket === this.sequence) this.accept(result);
     } catch {
-      this.issue = 'readFailed';
+      if (ticket === this.sequence) this.issue = 'readFailed';
     } finally {
-      this.busy = false;
+      if (ticket === this.sequence) this.busy = false;
     }
   }
 
   // 保存必须具有有效预览、非空原因且草稿未再变化。
   async save(scope: FieldScope) {
     if (this.busy || !this.canSave) return;
+    const ticket = ++this.sequence;
     this.busy = true;
     try {
       const change = { ...this.payload(scope), proof: this.proof };
-      this.accept(await this.api.SaveFieldMatrix(change));
+      const result = await this.api.SaveFieldMatrix(change);
+      if (ticket === this.sequence) this.accept(result);
     } catch (error) {
-      await this.saveFailed(error, scope);
+      if (ticket === this.sequence) await this.saveFailed(error, scope, ticket);
     } finally {
-      this.busy = false;
+      if (ticket === this.sequence) this.busy = false;
     }
   }
 

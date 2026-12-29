@@ -20,7 +20,7 @@ it('按哪里、职责、资料、修改人、时间和原因查询', () => {
     2,
   );
   expect(result).toEqual({
-    scope: { companyKey: 'company', orgId: 8 },
+    scope: { companyKey: 'company', orgId: 8, catalogOnly: undefined },
     duty: 'operator',
     field: 'name',
     memberId: 7,
@@ -43,6 +43,7 @@ it('展开前后差异并保留原始总数和记录定位', () => {
         commandId: 'command',
         changedAt: '2026-12-28T10:00:00+08:00',
         memberId: 7,
+        memberName: '合成负责人',
         reason: '核对需要',
         mode: 'INDEPENDENT',
         companyVersion: '1',
@@ -60,6 +61,7 @@ it('展开前后差异并保留原始总数和记录定位', () => {
   expect(rows[0]).toMatchObject({
     commandId: 'command',
     memberId: 7,
+    memberName: '合成负责人',
     reason: '核对需要',
     field: 'name',
     before: 'read',

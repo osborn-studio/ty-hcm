@@ -1,6 +1,5 @@
 <script setup lang="ts">
 // 线稿 54 的修改记录查询，只读展示，没有修改和删除入口。
-import type { StewardCandidate } from '../../permission/role/steward-session';
 import type { FieldHistoryFilters, FieldHistoryRow } from './field-history';
 
 import { computed, ref, watch } from 'vue';
@@ -16,7 +15,6 @@ import { cellLabel, fieldLabel } from './field-label';
 const props = defineProps<{
   duties: string[]; // 当前服务端职责目录
   fields: string[]; // 当前服务端资料目录
-  members: StewardCandidate[]; // 修改人姓名目录
   scope: { companyKey: string; orgId?: number }; // 当前公司或门店
 }>();
 const api = usePersonnel();
@@ -27,6 +25,16 @@ const page = ref(1);
 const rows = ref<FieldHistoryRow[]>([]);
 const total = ref('0');
 let sequence = 0;
+
+// 修改人选项只从已返回历史记录提取，不读取通用用户目录。
+const memberOptions = computed(() => {
+  const people = new Map<number, string>();
+  for (const row of rows.value) {
+    const { memberId, memberName } = row.record;
+    if (memberId && memberName) people.set(memberId, memberName);
+  }
+  return [...people].map(([value, label]) => ({ value, label }));
+});
 
 // 筛选表单使用已注册组件，修改人按姓名选择后传成员账号。
 const schema = computed(() => [
@@ -39,10 +47,7 @@ const schema = computed(() => [
     componentProps: {
       allowClear: true,
       showSearch: true,
-      options: props.members.map((row) => ({
-        value: row.id,
-        label: [row.realname, row.username].filter(Boolean).join(' · '),
-      })),
+      options: memberOptions.value,
       placeholder: $t('personnelFields.select'),
     },
   },
@@ -122,12 +127,6 @@ function timeText(value?: string) {
   return value ? value.replace('T', ' ').slice(0, 16) : '';
 }
 
-// 修改人姓名来自同一通用目录，找不到时不显示原始账号。
-function memberName(id?: number) {
-  const row = props.members.find((item) => item.id === id);
-  return [row?.realname, row?.username].filter(Boolean).join(' · ');
-}
-
 // 分页总数仅用于控件，标题仍展示原始十进制文本。
 const pageTotal = computed(() =>
   Math.min(Number.MAX_SAFE_INTEGER, Number(total.value)),
@@ -193,7 +192,7 @@ watch(() => props.scope, load, { deep: true, immediate: true });
               {{ timeText(record.record.changedAt) }}
             </template>
             <template v-else-if="column.dataIndex === 'memberId'">
-              {{ memberName(record.record.memberId) }}
+              {{ record.record.memberName }}
             </template>
             <template v-else-if="column.dataIndex === 'duty'">
               {{ fieldLabel('duties', record.duty) }}

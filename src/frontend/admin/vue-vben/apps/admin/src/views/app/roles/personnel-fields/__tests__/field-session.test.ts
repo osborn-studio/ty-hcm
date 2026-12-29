@@ -58,6 +58,9 @@ describe('资料设置预览和保存', () => {
       reason: '门店核对需要',
       requestKey: preview.requestKey,
     });
+    const saved = service.SaveFieldMatrix.mock.calls[0]?.[0];
+    expect(saved).not.toHaveProperty('permissions');
+    expect(JSON.stringify(saved)).not.toContain('catalogOnly');
   });
 
   it('在办单据受影响时显示张数且禁止保存', async () => {
@@ -119,5 +122,29 @@ describe('资料设置预览和保存', () => {
     expect(session.source).toBeUndefined();
     expect(session.draft).toEqual([]);
     expect(session.previewData).toBeUndefined();
+  });
+
+  it('快速切换公司时丢弃旧范围的迟到矩阵', async () => {
+    const session = new FieldSession(service as never);
+    let acceptFirst: ((value: typeof current) => void) | undefined;
+    let acceptSecond: ((value: typeof current) => void) | undefined;
+    service.ReadFieldMatrix.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          acceptFirst = resolve;
+        }),
+    ).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          acceptSecond = resolve;
+        }),
+    );
+    const first = session.read({ companyKey: 'first' });
+    const second = session.read({ companyKey: 'second' });
+    acceptSecond?.({ ...current, companyVersion: 'second' });
+    await second;
+    acceptFirst?.({ ...current, companyVersion: 'first' });
+    await first;
+    expect(session.source?.companyVersion).toBe('second');
   });
 });

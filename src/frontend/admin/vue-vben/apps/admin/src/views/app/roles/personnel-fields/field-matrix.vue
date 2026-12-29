@@ -1,19 +1,20 @@
 <script setup lang="ts">
 // 线稿 51、52 的五职责矩阵，只渲染服务端返回的职责与资料。
+import type { FieldPermission } from './field-catalog';
 import type { FieldCell, FieldColumn } from './field-matrix';
 
 import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
+import { allowedCellStates } from './field-catalog';
 import { fieldLabel, matrixFields } from './field-label';
 
 const props = defineProps<{
   columns: FieldColumn[]; // 当前矩阵草稿或只读快照
   compareColumns?: FieldColumn[]; // 公司设置，用于标出门店差异
   disabled?: boolean; // 读取、预览或保存期间禁止编辑
-  editable?: boolean; // 后端已返回逐格编辑元数据
-  restrictions?: Record<string, string>; // 不可放开格子的服务端原因
+  permissions?: FieldPermission[]; // 每格能否编辑、允许值和中文原因
 }>();
 const emit = defineEmits<{
   change: [duty: string, field: string, value: FieldCell];
@@ -25,34 +26,41 @@ function value(column: FieldColumn, field: string) {
   return column.cells?.[field] ?? 'none';
 }
 
-// 勾选改必带看，取消看必取消改。
+// 勾选改必带看，取消看必取消改，目标值还须在允许子集内。
 function toggle(
   duty: string | undefined,
   field: string,
   kind: 'read' | 'write',
 ) {
   const column = props.columns.find((row) => row.duty === duty);
-  if (!props.editable || !column || props.disabled || restriction(duty, field))
-    return;
-  const current = value(column, field);
-  // 看和改分别归约，避免嵌套条件遗漏联动。
-  const next = kind === 'write' ? writeState(current) : readState(current);
+  if (!column) return;
+  const next = nextState(column, field, kind);
+  if (unavailable(duty, field, next)) return;
   emit('change', duty ?? '', field, next);
 }
 
-// 改状态切换后始终保留看。
-function writeState(current: string): FieldCell {
-  return current === 'write' ? 'read' : 'write';
-}
-
-// 看状态在显示与不显示之间切换。
-function readState(current: string): FieldCell {
+// 当前状态与点击的看改框共同确定目标状态。
+function nextState(column: FieldColumn, field: string, kind: 'read' | 'write') {
+  const current = value(column, field);
+  if (kind === 'write') return current === 'write' ? 'read' : 'write';
   return current === 'none' ? 'read' : 'none';
 }
 
-// 禁用原因来自接口补充，不在前端猜测权限。
+// 缺少元数据、禁改或目标值不允许时均不可点击。
+function unavailable(duty: string | undefined, field: string, next: FieldCell) {
+  const meta = props.permissions?.find(
+    (row) => row.duty === duty && row.field === field,
+  );
+  const allowed = allowedCellStates(props.permissions ?? [], duty, field);
+  return Boolean(props.disabled || !meta?.editable || !allowed.includes(next));
+}
+
+// 禁用原因使用服务端中文原文。
 function restriction(duty: string | undefined, field: string) {
-  return props.restrictions?.[`${duty}:${field}`] ?? '';
+  return (
+    props.permissions?.find((row) => row.duty === duty && row.field === field)
+      ?.reason ?? ''
+  );
 }
 
 // 门店独立设置与公司原值不同的单元格标黄。
@@ -112,9 +120,11 @@ function scopeHint(duty?: string) {
             <a-checkbox
               :checked="value(column, field) !== 'none'"
               :disabled="
-                !editable ||
-                disabled ||
-                Boolean(restriction(column.duty, field))
+                unavailable(
+                  column.duty,
+                  field,
+                  nextState(column, field, 'read'),
+                )
               "
               :title="restriction(column.duty, field)"
               :data-testid="`read-${column.duty}-${field}`"
@@ -126,9 +136,11 @@ function scopeHint(duty?: string) {
               class="ml-2"
               :checked="value(column, field) === 'write'"
               :disabled="
-                !editable ||
-                disabled ||
-                Boolean(restriction(column.duty, field))
+                unavailable(
+                  column.duty,
+                  field,
+                  nextState(column, field, 'write'),
+                )
               "
               :title="restriction(column.duty, field)"
               :data-testid="`write-${column.duty}-${field}`"

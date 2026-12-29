@@ -27,8 +27,22 @@ it('不可放开的格子不可点并显示中文原因，其他格子保持联�
   const view = mount(MatrixView, {
     props: {
       columns,
-      editable: true,
-      restrictions: { 'storeManager:name': '门店负责人不能仅凭门店身份修改' },
+      permissions: [
+        {
+          duty: 'operator',
+          field: 'name',
+          editable: true,
+          allowed: ['none', 'read', 'write'],
+          reason: '',
+        },
+        {
+          duty: 'storeManager',
+          field: 'name',
+          editable: false,
+          allowed: ['read'],
+          reason: '门店负责人不能仅凭门店身份修改',
+        },
+      ],
     },
     global,
   });
@@ -40,6 +54,29 @@ it('不可放开的格子不可点并显示中文原因，其他格子保持联�
 
   await view.get('[data-testid="write-operator-name"]').trigger('click');
   expect(view.emitted('change')).toEqual([['operator', 'name', 'write']]);
+});
+
+it('允许只看不能改时写框禁用，看框仍可切换', async () => {
+  const view = mount(MatrixView, {
+    props: {
+      columns: [{ duty: 'operator', cells: { name: 'read' } }],
+      permissions: [
+        {
+          duty: 'operator',
+          field: 'name',
+          editable: true,
+          allowed: ['none', 'read'],
+          reason: '只允许查看',
+        },
+      ],
+    },
+    global,
+  });
+  expect(
+    view.get('[data-testid="write-operator-name"]').attributes('disabled'),
+  ).toBeDefined();
+  await view.get('[data-testid="read-operator-name"]').trigger('click');
+  expect(view.emitted('change')).toEqual([['operator', 'name', 'none']]);
 });
 
 it('未提供逐格编辑元数据时所有格子只读', () => {

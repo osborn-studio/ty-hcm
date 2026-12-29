@@ -90,6 +90,9 @@
       "latest": "Latest owners",
       "unknown": "The assignment result is not confirmed. Reload before taking further action; do not save again.",
       "readFailed": "Could not load HR data owners. Try again.",
+      "history": "Assignment and removal history",
+      "added": "Assigned",
+      "removed": "Removed",
       "empty": "No members available"
     },
     "duties": {
