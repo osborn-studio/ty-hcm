@@ -124,3 +124,15 @@ it('失权、退出和菜单变化同步清理，注销监听后不再触发', a
   clearPersonnel();
   expect(clear).toHaveBeenCalledTimes(3);
 });
+
+// 迟到的失败不能误清理新账套的页面。
+it('旧权限错误晚到时不误清新页', async () => {
+  unary.mockRejectedValueOnce({ code: 403 });
+  const old = api.roster.ListDaily({ day: '2026-12-23', page: 1, size: 20 });
+  clearPersonnel();
+  const close = vi.fn();
+  const stop = onPersonnelClear(close);
+  await expect(old).rejects.toMatchObject({ name: 'AbortError' });
+  expect(close).not.toHaveBeenCalled();
+  stop();
+});

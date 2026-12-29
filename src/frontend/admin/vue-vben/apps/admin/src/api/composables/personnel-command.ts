@@ -67,12 +67,19 @@ export function personnelCommand<T extends object, R>(
     check();
     if (pending) return pending;
     ticket = requestTicket(ticket, input);
-    pending = execute(ticket, input, { write, read }).finally(() => {
+    const result = execute(ticket, input, { write, read });
+    pending = checkedResult(result, check).finally(() => {
       pending = undefined;
-      check();
     });
     return pending;
   };
+}
+
+// 只在写回成功结果前复核。鉴权失败由调用层清理并保留当次错误。
+async function checkedResult<R>(result: Promise<R>, check: () => void) {
+  const value = await result;
+  check();
+  return value;
 }
 
 // 新提交和回查使用同一标识。

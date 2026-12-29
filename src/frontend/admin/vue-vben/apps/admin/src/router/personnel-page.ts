@@ -26,6 +26,6 @@ export function registerPersonnelPages(pages: ComponentRecordType) {
     const component = '/app/' + path + '/index';
     pages['../views' + component + '.vue'] =
       pages['../views' + personnelPage(component) + '.vue'] ??
-      (() => import('../views/_core/fallback/not-found.vue'));
+      pages['../views/_core/fallback/not-found.vue']!;
   }
 }

@@ -115,3 +115,13 @@ it.each([
   expect(result).toContain(text);
   expect(result).not.toMatch(/PER_|敏感内容/);
 });
+
+// 请求自身触发清理时仍要向当前经办人说明失权原因。
+it('当次失权不被旧请求取消提示覆盖', async () => {
+  const save = async () => {
+    clearPersonnel();
+    throw Object.assign(new Error('失权'), { code: 403 });
+  };
+  const run = personnelCommand(save, vi.fn());
+  await expect(run({})).rejects.toMatchObject({ code: 403 });
+});

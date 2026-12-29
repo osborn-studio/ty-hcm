@@ -5,7 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { clearPersonnel } from '../../../../../stores/personnel';
 import { photoViewer } from '../photo-viewer';
 
-afterEach(() => vi.unstubAllGlobals());
+// 每项测试后还原解码器。
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // 画布使用替身记录绘制顺序。
 function setup() {
