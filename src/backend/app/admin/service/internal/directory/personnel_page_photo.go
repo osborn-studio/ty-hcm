@@ -166,10 +166,10 @@ func (d pageDetail) matchPhotos(files map[int64]dailyOriginal, ids []int64) ([]d
 }
 
 // DailyPicture 只签出原行获准照片，原件仓储在每个传送阶段重新构造授权。
-func (self SelfAccess) DailyPicture(ctx context.Context, in *api.DailyRosterRequest, store data.SecretRepo, q per.ViewRequest) (data.ViewRepo, per.ViewRequest, error) {
-	store.Session = self.personnelActor()
-	access := dailyAccess{self, in, store}
-	row, err := rosterWork(ctx, self, false, func(x *rosterSession) (*dailyOriginal, error) { return access.picture(x, q) })
+func (s SelfAccess) DailyPicture(ctx context.Context, in *api.DailyRosterRequest, store data.SecretRepo, q per.ViewRequest) (data.ViewRepo, per.ViewRequest, error) {
+	store.Session = s.personnelActor()
+	access := dailyAccess{s, in, store}
+	row, err := rosterWork(ctx, s, false, func(x *rosterSession) (*dailyOriginal, error) { return access.picture(x, q) })
 	if err != nil {
 		return data.ViewRepo{}, q, err
 	}
