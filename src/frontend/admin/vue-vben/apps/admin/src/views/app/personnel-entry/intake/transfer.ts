@@ -22,13 +22,14 @@ export interface Option {
   storeName?: string; // 门店显示名
   companyName?: string; // 公司显示名
 }
-interface Batch {
+export interface Batch {
+  templateKey?: string; // 已核准的原模板
   requestId?: string; // 原上传请求
   objectId?: string; // 原受理门店
   firstAt?: string; // 首次上传时间
   deadline?: string; // 文件与检查结果的共同截止时间
 }
-interface Preview extends Batch {
+export interface Preview extends Batch {
   state?: string; // 文件检查结果
   content?: string; // 脱敏清单
   snapshot?: string; // 当前检查版本
@@ -178,7 +179,7 @@ export function createBatch(
   api: Entry,
   scope: Option,
   batch: Batch = {},
-  check = () => {},
+  check = () => undefined as void,
 ) {
   return new Transfer(api, scope, batch, check);
 }

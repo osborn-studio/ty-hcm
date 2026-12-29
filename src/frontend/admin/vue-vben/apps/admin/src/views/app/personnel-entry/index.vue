@@ -205,6 +205,11 @@ function open(action: string, row: EntryRow = {}) {
   }
   selected.value = { action, row };
 }
+// 导入完成后按员工入职已有页签重查。
+function showWaiting(){
+  selected.value=undefined;
+  switchTab(entryTabs().find(item=>item.name==='employee')!.key);
+}
 // 核验关窗保留原页码，主动更新快照。
 function verified() {
   if (companion(selected.value?.action ?? '') !== 'verify') return;
@@ -371,6 +376,7 @@ function completed(id?: string) {
       <component
         :is="companionPage"
         v-else-if="selected && companionPage"
+        @waiting="showWaiting"
         :key="instance"
         v-bind="selected"
         :case-id="selected.row.caseId"
