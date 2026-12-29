@@ -44,7 +44,7 @@ async function profile(page: Page) {
 }
 
 // 用纯色图形模拟两种不同材料，不使用设备文件。
-async function syntheticImage(page: Page, slot: string) {
+export async function syntheticImage(page: Page, slot: string) {
   return page.evaluate(
     (color) => {
       const canvas = document.createElement('canvas');

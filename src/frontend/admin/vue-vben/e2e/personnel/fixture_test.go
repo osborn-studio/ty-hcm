@@ -26,9 +26,11 @@ func TestPersonnelBrowser(t *testing.T) {
 	}
 	x := browserSetup(t)
 	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
-	browserStages(t, x)
-	if branchEnabled() {
-		branchStages(t, x)
+	if !matrixEnabled() {
+		browserStages(t, x)
+		if branchEnabled() {
+			branchStages(t, x)
+		}
 	}
 	browserOffices(t, x)
 	// 只在第三组环境准备模板。
@@ -78,6 +80,9 @@ func browserLabels(t *testing.T, x *formal0037) {
 		c := &catalogs[i]
 		if c.TenantID == 1 && c.BookID == strconv.FormatInt(x.book.ID, 10) {
 			c.PayGroups = []scopecatalog.Label{{ID: "pay2", Name: "合成月薪组"}}
+			if matrixEnabled() {
+				c.PayGroups = append(c.PayGroups, scopecatalog.Label{ID: "pay3", Name: "合成兼职组"}, scopecatalog.Label{ID: "pay4", Name: "二店月薪组"})
+			}
 			c.Worksites = []scopecatalog.Label{{ID: "S1", Name: "一店"}, {ID: "S2", Name: "二店"}}
 		}
 	}
@@ -116,6 +121,9 @@ func browserOffices(t *testing.T, x *formal0037) {
 	a.grant7(t, other, "secondment_receive", "b")
 	a.grant7(t, x.reader, "handle", "b")
 	profileRule26(t, x)
+	if matrixEnabled() {
+		matrixDirectory(t, a, other)
+	}
 }
 
 // browserAccounts 使用随机初始口令替换这次隔离库中指定的合成账号口令。
