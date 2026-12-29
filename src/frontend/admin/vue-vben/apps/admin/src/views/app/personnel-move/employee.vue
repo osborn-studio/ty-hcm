@@ -6,6 +6,15 @@ import type { Kind } from './list';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import {
+  Alert as AAlert,
+  DatePicker as ADatePicker,
+  Form as AForm,
+  FormItem as AFormItem,
+  Radio as ARadio,
+  RadioGroup as ARadioGroup,
+} from 'ant-design-vue';
+
+import {
   personnelLabel,
   personnelMessage,
   personnelPaging,
@@ -31,6 +40,13 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
 const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
 const date = defineModel<string>('date'); // 公司日期原文
+const dates: Partial<Record<Kind, string>> = {
+  PROBATION: 'regularDate',
+  PART_TIME: 'partStart',
+  SECONDMENT: 'supportStart',
+  END_PART: 'partLast',
+  END_SUPPORT: 'supportEnd',
+};
 const employee = shallowRef<DailyRow>(); // 已复核详情
 const options = shallowRef<{ label: string; value: string }[]>([]); // 仅保留获权姓名和工号
 const available = computed(() => kindsFor(employee.value ?? {}));
@@ -117,7 +133,10 @@ async function select(key?: string) {
   clearTimeout(lookup);
   const valid = session.start();
   clearEmployee();
-  if (!key) return;
+  if (!key) {
+    busy.value = false;
+    return;
+  }
   const req = { ...query, key };
   busy.value = true;
   try {
@@ -183,7 +202,10 @@ onBeforeUnmount(() => {
             >{{ t('more') }}</a-button
           >
         </a-form-item>
-        <a-form-item required :label="t('effectiveOn')">
+        <a-form-item
+          required
+          :label="t((kind && dates[kind]) || 'effectiveOn')"
+        >
           <a-date-picker
             v-model:value="date"
             class="w-full"

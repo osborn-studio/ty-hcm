@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 图41以入职同款表格保留筛选和页签，办理时暂时隐藏列表。
 import type { PaginationQuery } from '#/api';
-import type { Filters, Row } from './list';
+import type { Draft, Employee as Worker } from './intent';
+import type { Filters, Row, Kind } from './list';
 
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -29,6 +30,7 @@ import { latestList } from '../personnel/roster-daily';
 import { pageRequest } from '../personnel-entry/list';
 import { directoryChoices } from '../personnel-entry/scopes';
 import Employee from './employee.vue';
+import Fields from './fields.vue';
 import {
   actionsFor,
   choices,
@@ -56,6 +58,40 @@ const tabs = computed(() =>
     label: [t(name), count].filter(Boolean).join(' '),
   })),
 );
+const person = shallowRef<Worker>(); // 本次办理员工
+const kind = ref<Kind>();
+const day = ref<string>();
+const today = ref(''); // 服务端返回的公司日期
+const draft = ref<Draft>(); // 仅在当前办理中存在
+
+// 换人清空原稿，不能复用授权或工资。
+function select(employee?: Worker, companyDay = '') {
+  person.value = employee;
+  today.value = companyDay;
+  kind.value = undefined;
+  draft.value = undefined;
+}
+
+// 切换类型销毁无关输入，换日期保留原因。
+watch(kind, (value) => {
+  const employee = person.value;
+  if (!employee || !value) {
+    draft.value = undefined;
+    return;
+  }
+  draft.value = {
+    employee,
+    kind: value,
+    day: day.value ?? '',
+    today: today.value,
+    reason: '',
+    company: employee.fields?.company,
+    store: employee.fields?.store,
+  };
+});
+watch(day, (value) => {
+  if (draft.value) draft.value.day = value ?? '';
+});
 let snapshot = ''; // 翻页时带回
 let ticket = 0;
 const latest = latestList<{ items: Row[]; total: number }>();
@@ -65,6 +101,7 @@ const [Grid, grid] = useVbenVxeGrid({
 
 // 权限变化时同时销毁列表和编辑上下文。
 function clear() {
+  select();
   ticket++;
   counts.value = {};
   stores.value = [];
@@ -150,6 +187,8 @@ watch(
 
 // 退出办理只清除本页所用的入口参数。
 function close() {
+  select();
+  day.value = undefined;
   editing.value = false;
   initial.value = undefined;
   if (route.query.key) void router.replace({ name: 'PersonnelMove' });
@@ -215,8 +254,12 @@ function close() {
       ><PersonnelTag :value="t('draft')" />
     </header>
     <Employee
+      v-model:kind="kind"
+      v-model:date="day"
+      @select="select"
       :initial="initial"
       :regularize="route.query.kind === 'regularize'"
     />
+    <Fields v-if="draft" :key="kind" v-model="draft" />
   </Page>
 </template>
