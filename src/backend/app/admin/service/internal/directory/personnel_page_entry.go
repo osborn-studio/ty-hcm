@@ -16,6 +16,7 @@ import (
 
 // EntryPage 附加投影不接受客户端自报的身份或角色。
 type EntryPage struct {
+	Zone        string                 // 原单账套时区，适用于本页所有时刻
 	Materials   []*api.MyEntryMaterial // 本人当前件
 	Hints       map[string]string      // 本人识别结论
 	ProxyAt     *string                // 代录提交时间

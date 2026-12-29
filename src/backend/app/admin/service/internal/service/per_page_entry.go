@@ -28,6 +28,10 @@ func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
 // applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。
 func applyReviewInfo(v *api.EntryVerificationView, p directory.EntryPage) {
 	v.Arrangement, v.Names, v.Records = p.Arrangement, p.Names, p.Records
+	if p.Zone != "" {
+		v.Zone = &p.Zone
+	}
+	// 退回说明和清除日期均沿用字段授权结果。
 	v.Reasons, v.Cleared = p.Reasons, clearedLabels(p.Cleared)
 	if p.Handler != "" {
 		v.Handler = &p.Handler

@@ -7,6 +7,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	c "go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 )
@@ -52,9 +53,32 @@ func (x *workSession) editReceipt(q *api.PersonnelCompareQuery) (*api.PersonnelA
 	r := x.request("PAGE", q.RequestId, "case:"+q.CaseId, nil)
 	r.ActorKey, r.ActionCode = x.personnelActor(x.me.BindingID), "PER_REVISION_"+q.ResultAction
 	if q.ResultAction == "CREATE" {
-		r.ActionCode, r.ObjectKey = "PER_MOVE_CREATE", "move:"+orgDigest(q.EmploymentNo)
+		return x.createdReceipt(r, orgDigest(q.EmploymentNo))
 	}
 	return x.findEditReceipt(q, r)
+}
+
+// createdReceipt 同一工作可办异动或离职，动作和对象前缀必须成对命中。
+func (x *workSession) createdReceipt(r flow.Request, digest string) (*api.PersonnelApprovalReceipt, error) {
+	cmd, err := x.Tx.HcmCommand.Query().Where(c.TenantID(int64(r.TenantID)), c.BookID(r.BookID), c.ActorKey(r.ActorKey),
+		c.RequestKey(r.RequestKey), c.Outcome("COMPLETED"), c.Or(
+			c.And(c.ActionCode("PER_MOVE_CREATE"), c.ObjectKey("move:"+digest)),
+			c.And(c.ActionCode("PER_EXIT_ISSUE"), c.ObjectKey("exit:"+digest)))).Only(x.ctx)
+	if ent.IsNotFound(err) {
+		return nil, ErrForbidden
+	}
+	// 两种建单用了同一请求号时，不能猜测经办人要查哪张。
+	if ent.IsNotSingular(err) {
+		return nil, ErrConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	t := &approvalTicket{ticket: &ticket{workSession: x}}
+	if cmd.ActionCode == "PER_EXIT_ISSUE" {
+		return t.issuedExitReceipt(cmd)
+	}
+	return t.moveReceipt(cmd)
 }
 
 // findEditReceipt 未命中的请求一律禁止，不能借错误码探知其他人的受理情况。
@@ -69,9 +93,6 @@ func (x *workSession) findEditReceipt(q *api.PersonnelCompareQuery, r flow.Reque
 	// 只读查询绝不能转入建单、改稿或删除。
 	if cmd == nil || cmd.Outcome != "COMPLETED" || cmd.ObjectKey != r.ObjectKey {
 		return nil, ErrForbidden
-	}
-	if q.ResultAction == "CREATE" {
-		return (&approvalTicket{ticket: &ticket{workSession: x}}).moveReceipt(cmd)
 	}
 	return x.revisionResult(q, cmd)
 }

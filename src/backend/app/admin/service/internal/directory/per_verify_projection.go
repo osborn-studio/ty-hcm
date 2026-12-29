@@ -91,9 +91,13 @@ func (p *EntryReviewPage) approvalResponse(t *approvalTicket) error {
 // ReviewPage 只有明示用途才加载本步授权的内容，保留不带用途的状态回读。
 func (x *VerifyWork) ReviewPage(ctx context.Context, purpose string, store data.SecretRepo) (EntryReviewPage, error) {
 	state, err := x.ReadVerifyState(ctx)
-	page := EntryReviewPage{State: state}
-	if err != nil || purpose == "" {
-		return page, err
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	// 只读核验状态也会返回结论时刻，未选择资料用途时同样需要业务时区。
+	page := EntryReviewPage{State: state, Page: EntryPage{Zone: x.Zone}}
+	if purpose == "" {
+		return page, nil
 	}
 	if purpose == "DETAIL" {
 		return x.entryDetails(store, page)

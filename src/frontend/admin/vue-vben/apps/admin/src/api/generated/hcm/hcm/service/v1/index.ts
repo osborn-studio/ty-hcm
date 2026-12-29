@@ -3675,6 +3675,7 @@ export type EntryVerificationView = {
   target: EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
   waiting?: string;
+  zone?: string;
 };
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。
