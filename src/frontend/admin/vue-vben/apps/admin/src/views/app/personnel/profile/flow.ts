@@ -27,6 +27,13 @@ function previous(row: DailyRow, field: Field) {
   return { kind: values['identity.kind'], identity: values['identity.number'] };
 }
 
+// 卡和其他更正采用各自的业务依据。
+function readBasis(api: Reader, personId: string, field: Field) {
+  return field === 'CARD'
+    ? api.ReadCardBasis({ personId })
+    : api.ReadProfileBasis({ personId, field });
+}
+
 // 按所选字段取得服务端对全部在职范围的一次核验。
 export async function loadBasis(
   api: Reader,
@@ -36,10 +43,7 @@ export async function loadBasis(
 ): Promise<Current> {
   const personId = row.personId;
   if (!personId) throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
-  const reply =
-    field === 'CARD'
-      ? await api.ReadCardBasis({ personId })
-      : await api.ReadProfileBasis({ personId, field });
+  const reply = await readBasis(api, personId, field);
   if (!reply.basis || reply.personId !== personId)
     throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return {

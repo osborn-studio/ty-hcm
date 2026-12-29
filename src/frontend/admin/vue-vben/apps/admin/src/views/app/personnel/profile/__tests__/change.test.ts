@@ -71,14 +71,16 @@ it('不能换持卡人或漏交新卡照片', () => {
 });
 
 // 补证和普通更正采用同一审批接口，材料完整度不同。
+// 虚构证件及有效期。
+const data = {
+  kind: 'CN_ID',
+  value: '000000200001010051',
+  expiry: '2030-02-01',
+  reason,
+  verified: true,
+};
+
 it('补证缺任何一面或证明时不能提交，护照只取资料页', () => {
-  const data = {
-    kind: 'CN_ID',
-    value: '000000200001010051',
-    expiry: '2030-02-01',
-    reason,
-    verified: true,
-  };
   const missing = { ...target, missing: true };
   const assets = { PROOF: upload, ID_FRONT: upload };
   expect(materialSlots('ID', true, 'PASSPORT')).toEqual(['ID_INFO', 'PROOF']);

@@ -107,23 +107,25 @@ it.each([true, false])('临时号码核对结束清空，成功状态 %s', async
 });
 
 // 两个原档都核对退回清单的岗位记录，不能漏掉已结束的账号。
+// 已结束的绑定和工作原归属。
+const items = [
+  {
+    category: 'BINDING',
+    reference: 'old',
+    recipient: 'P2',
+    staffNumber: '0009',
+    name: '原登录账号',
+  },
+  {
+    category: 'SEGMENT',
+    reference: 'history',
+    recipient: 'P2',
+    staffNumber: '0009',
+    name: '示例乙店 · 收银',
+  },
+];
+
 it('拆回时还须逐条核实已解除的绑定、任职段和任职原主', () => {
-  const items = [
-    {
-      category: 'BINDING',
-      reference: 'old',
-      recipient: 'P2',
-      staffNumber: '0009',
-      name: '原登录账号',
-    },
-    {
-      category: 'SEGMENT',
-      reference: 'history',
-      recipient: 'P2',
-      staffNumber: '0009',
-      name: '示例乙店 · 收银',
-    },
-  ];
   const rows = originalRows({
     ...pair,
     items,

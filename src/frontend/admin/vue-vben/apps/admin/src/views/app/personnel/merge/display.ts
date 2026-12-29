@@ -56,8 +56,8 @@ function jobs(
   return values?.map(format).filter(Boolean).join('\n');
 }
 
-// 统一组织单侧展示值，既不显示账号定位也不显示原始公司键。
-function column(row: RecordLine, context?: Context) {
+// 依据档案位置读取本方的展示回执。
+function source(row: RecordLine, context?: Context) {
   const pair = context?.pair;
   const from = row.personNo === pair?.fromNumber;
   const archive = from ? pair?.fromArchive : pair?.toArchive;
@@ -65,6 +65,12 @@ function column(row: RecordLine, context?: Context) {
   const number = from
     ? context?.identity.fromIdentity
     : context?.identity.toIdentity;
+  return { archive, use, number };
+}
+
+// 统一组织单侧展示值，既不显示账号定位也不显示原始公司键。
+function column(row: RecordLine, context?: Context) {
+  const { archive, use, number } = source(row, context);
   return {
     name: archive?.name || row.fields?.name, // 姓名
     staffNo:

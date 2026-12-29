@@ -49,18 +49,10 @@ function mount() {
   };
   const app = createApp(Panel, { row, split: true });
   const host = document.createElement('div');
-  for (const tag of [
-    'button',
-    'space',
-    'select',
-    'input',
-    'input-search',
-    'textarea',
-    'tag',
-    'switch',
-    'popconfirm',
-    'input-group',
-  ])
+  // 仅挂载外层注册控件。
+  const tags =
+    'button space select input input-search textarea tag switch popconfirm input-group';
+  for (const tag of tags.split(' '))
     app.component('a-' + tag, {
       template:
         tag === 'button' ? '<button><slot/></button>' : '<div><slot/></div>',
@@ -69,8 +61,8 @@ function mount() {
   return { host, app };
 }
 
-// 创建草稿后仍须逐条选择，不准跳过核实直接送审。
-it('撤销按原合并建草稿，空归属不送审', async () => {
+// 原合并与两份已封闭档案。
+function arrangeSplit() {
   open.mockResolvedValueOnce({
     caseId: '07',
     revisionId: '08',
@@ -86,6 +78,11 @@ it('撤销按原合并建草稿，空归属不送审', async () => {
     fromArchive: { jobs: [{ staffNumber: '0011' }] },
     toArchive: { jobs: [{ staffNumber: '0012' }] },
   });
+}
+
+// 创建草稿后仍须逐条选择，不准跳过核实直接送审。
+it('撤销按原合并建草稿，空归属不送审', async () => {
+  arrangeSplit();
   const { host, app } = mount();
   host.querySelector<HTMLButtonElement>('button:last-child')?.click();
   await vi.waitFor(() => expect(host.textContent).toContain('0011'));

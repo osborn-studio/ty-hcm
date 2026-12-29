@@ -58,6 +58,17 @@ it('在职时间显示最后工作日，正确跨闰日', () => {
   );
 });
 
+// 业务修订必须按文本保留。
+const expectedAction = {
+  action: 'SUBMIT',
+  caseId: '007',
+  revisionNo: '01',
+  expectedVersion: receipt.version,
+  generation: 2,
+  proof: 'fresh',
+  requestId: 'original',
+};
+
 // 无证明不写，提交必须沿用同一版，不能把输入、原号或审批回执带进无关字段。
 it('无请求号先预览，拿到证明后才由经办送审', async () => {
   const call = vi
@@ -69,15 +80,7 @@ it('无请求号先预览，拿到证明后才由经办送审', async () => {
     { state: 'PENDING' },
   );
   expect(call.mock.calls[0]![0].action.requestId).toBeUndefined();
-  expect(call.mock.calls[1]![0].action).toMatchObject({
-    action: 'SUBMIT',
-    caseId: '007',
-    revisionNo: '01',
-    expectedVersion: receipt.version,
-    generation: 2,
-    proof: 'fresh',
-    requestId: 'original',
-  });
+  expect(call.mock.calls[1]![0].action).toMatchObject(expectedAction);
   expect(call.mock.calls[1]![0].basis).toBe(pair.basis);
   expect(input.temporaryNumber).toBe('');
   expect(JSON.stringify(call.mock.calls)).not.toContain('000001');

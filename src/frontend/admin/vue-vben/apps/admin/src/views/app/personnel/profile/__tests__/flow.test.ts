@@ -26,14 +26,16 @@ it('依据当前人员和字段读取，待补卡不沿用旧值', async () => {
 });
 
 // 分阶段和重传保留材料调用的请求号。
+// 材料开始阶段。
+const part = {
+  phase: 'BEGIN' as const,
+  requestId: 'file',
+  size: '4',
+  digest: 'digest',
+  extension: 'png',
+};
+
 it('归单使用相应资料用途、当前依据和下一版', () => {
-  const part = {
-    phase: 'BEGIN' as const,
-    requestId: 'file',
-    size: '4',
-    digest: 'digest',
-    extension: 'png',
-  };
   const target = { personId: '007', basis: 'version' };
   expect(
     materialInput(
@@ -52,18 +54,20 @@ it('归单使用相应资料用途、当前依据和下一版', () => {
 });
 
 // 业务调用各自只收一种载荷。
+// 模拟三种独立办理入口。
+const api = {
+  ChangeProfilePhone: vi.fn(),
+  ChangeProfileIdentity: vi.fn(),
+  SubmitCard: vi.fn(),
+};
+const input = {
+  requestId: 'once',
+  personId: '007',
+  basis: 'v',
+  reason: '本人申请',
+};
+
 it('姓名、卡和手机号分别送审、送核和保存', async () => {
-  const api = {
-    ChangeProfilePhone: vi.fn(),
-    ChangeProfileIdentity: vi.fn(),
-    SubmitCard: vi.fn(),
-  };
-  const input = {
-    requestId: 'once',
-    personId: '007',
-    basis: 'v',
-    reason: '本人申请',
-  };
   await saveChange(api, { ...input, phone: '10000000001', region: '86' });
   await saveChange(api, { ...input, field: 'NAME', value: '示例乙' });
   await saveChange(api, {

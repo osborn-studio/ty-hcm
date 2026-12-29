@@ -41,14 +41,8 @@ export function openInput(
     mode === 'keepHere'
       ? [other.personNo, here.personNo]
       : [here.personNo, other.personNo];
-  if (
-    !fromNumber ||
-    !toNumber ||
-    fromNumber === toNumber ||
-    !objectId ||
-    !reason
-  )
-    return;
+  if (!fromNumber || !toNumber || fromNumber === toNumber) return;
+  if (!objectId || !reason) return;
   const input = { fromNumber, toNumber, reason, objectId };
   if (mode !== 'split') return { ...input, kind: 'MERGE' };
   const mergeRevisionId = here.splitRevisions?.[toNumber];
@@ -107,26 +101,25 @@ type Item = NonNullable<Inventory['items']>[number] &
     original?: string; // 原档
   };
 
+// 只忽略已在原工作与有效账号中完整列出的同一条记录。
+function represented(item: Item, archive?: Archive) {
+  const { category, reference } = item;
+  if (!reference) return true;
+  if (category === 'EMPLOYMENT')
+    return (
+      !item.name || archive?.jobs?.some((job) => job.reference === reference)
+    );
+  if (category === 'BINDING')
+    return archive?.activeBindings?.includes(reference);
+  return category !== 'SEGMENT';
+}
+
 // 重复的工作和账号只核一次，任职段与已结束绑定单独核。
 function additional(pair: Pair, item: Item, index: number): Original[] {
   const side = item.recipient === pair.toNumber ? 'TO' : 'FROM';
   const archive = side === 'TO' ? pair.toArchive : pair.fromArchive;
   const job = archive?.jobs?.[0];
-  if (
-    !item.reference ||
-    !['SEGMENT', 'BINDING', 'EMPLOYMENT'].includes(item.category ?? '')
-  )
-    return [];
-  if (
-    item.category === 'EMPLOYMENT' &&
-    (!item.name || archive?.jobs?.some((j) => j.reference === item.reference))
-  )
-    return [];
-  if (
-    item.category === 'BINDING' &&
-    archive?.activeBindings?.includes(item.reference)
-  )
-    return [];
+  if (represented(item, archive)) return [];
   const staff = item.staffNumber || job?.staffNumber;
   return [
     {

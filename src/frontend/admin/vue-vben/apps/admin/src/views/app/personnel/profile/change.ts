@@ -133,11 +133,13 @@ export function changeInput(
   const slots = materialSlots(field, target.missing, draft.kind);
   if (slots.some((key) => !assets[key]?.assetId || !assets[key]?.assetEdition))
     return;
-  const update =
-    field === 'PHONE'
-      ? mobile(target, draft)
-      : field === 'CARD'
-        ? card(target, draft, assets)
-        : identity(field, target, draft, assets);
+  const update = change(field, target, draft, assets);
   if (update) return { personId, basis, reason, ...update };
+}
+
+// 不混合不同办理用途的字段。
+function change(field: Field, target: Target, draft: Draft, assets: Assets) {
+  if (field === 'PHONE') return mobile(target, draft);
+  if (field === 'CARD') return card(target, draft, assets);
+  return identity(field, target, draft, assets);
 }

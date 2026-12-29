@@ -27,22 +27,27 @@ function input(fieldName: string, key: string, maxlength = 64): VbenFormSchema {
   };
 }
 
-// 可选证件均须填写有效期，过期说明按业务日校验。
-function documents(target: Target): VbenFormSchema[] {
+// 可选证件类型不显示后台枚举。
+function kindField(target: Target): VbenFormSchema {
   const options = ['CN_ID', 'PASSPORT'].map((value) => ({
     value,
     label: label(value),
   }));
-  const schema: VbenFormSchema[] = [
-    {
-      fieldName: 'kind',
-      component: 'Select',
-      label: label('kind'),
-      rules: 'selectRequired',
-      defaultValue: target.kind || 'CN_ID',
-      componentProps: { options },
-    },
-    input('value', 'ID'),
+  return {
+    fieldName: 'kind',
+    component: 'Select',
+    label: label('kind'),
+    rules: 'selectRequired',
+    defaultValue: target.kind || 'CN_ID',
+    componentProps: { options },
+  };
+}
+
+// 过期说明按业务日校验。
+function expiryFields(target: Target): VbenFormSchema[] {
+  const show = (values: Record<string, unknown>) =>
+    !!values.expiry && String(values.expiry) < (target.today ?? '');
+  return [
     {
       fieldName: 'expiry',
       component: 'DatePicker',
@@ -53,14 +58,18 @@ function documents(target: Target): VbenFormSchema[] {
     {
       ...input('expiryNote', 'expiryNote', 500),
       rules: undefined,
-      dependencies: {
-        triggerFields: ['expiry'],
-        show: (values) =>
-          !!values.expiry && values.expiry < (target.today ?? ''),
-      },
+      dependencies: { triggerFields: ['expiry'], show },
     },
   ];
-  // 无原件补证须核实本人。
+}
+
+// 缺证件的工作还需要核实本人。
+function documents(target: Target): VbenFormSchema[] {
+  const schema = [
+    kindField(target),
+    input('value', 'ID'),
+    ...expiryFields(target),
+  ];
   if (target.missing)
     schema.push({
       component: 'Checkbox',

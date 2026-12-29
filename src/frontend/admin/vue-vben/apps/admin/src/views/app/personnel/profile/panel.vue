@@ -165,34 +165,24 @@ function attached(category: string, receipt: unknown) {
   assets.value[category] = { assetId, assetEdition };
 }
 
+// 每项保留原值与输入，空缺项不从其他资料补回。
+function item(key: string, before?: string, after?: string) {
+  return { label: t(key), before, after };
+}
+
 // 展示获权现值和本次输入，缺项不恢复旧号。
 const rows = computed(() => {
   const prev = current.value;
   if (!prev) return [];
-  const item = (key: string, before?: string, after?: string) => ({
-    label: t(key),
-    before,
-    after,
-  });
-  if (field.value === 'NAME')
-    return [item('NAME', prev.name, draft.value.value)];
-  if (field.value === 'PHONE')
-    return [item('oldPhone', prev.phone, draft.value.phone)];
+  const { value, phone, number, kind } = draft.value;
+  if (field.value === 'NAME') return [item('NAME', prev.name, value)];
+  if (field.value === 'PHONE') return [item('oldPhone', prev.phone, phone)];
+  const empty = prev.missing ? t('missing') : undefined;
   if (field.value === 'CARD')
-    return [
-      item(
-        'oldCard',
-        prev.missing ? t('missing') : prev.number,
-        draft.value.number,
-      ),
-    ];
+    return [item('oldCard', empty || prev.number, number)];
   return [
-    item(
-      'kind',
-      prev.kind && documentName(prev.kind),
-      documentName(draft.value.kind),
-    ),
-    item('ID', prev.missing ? t('missing') : prev.identity, draft.value.value),
+    item('kind', prev.kind && documentName(prev.kind), documentName(kind)),
+    item('ID', empty || prev.identity, value),
   ];
 });
 
@@ -245,28 +235,23 @@ async function failed(cause: unknown) {
 }
 
 // 返回进度，禁止将换卡申请直接显示为在用卡。
+function status() {
+  if (field.value === 'PHONE') return 'saved';
+  if (field.value === 'CARD')
+    return current.value?.missing ? 'missingCard' : 'pending';
+  return 'submitted';
+}
+
+// 等待回执或发生冲突时不能提交。
 async function submit() {
-  if (
-    busy.value ||
-    !current.value ||
-    current.value.pending ||
-    conflict.value ||
-    unknown.value
-  )
-    return;
+  if (busy.value || conflict.value || unknown.value) return;
+  if (!current.value || current.value.pending) return;
   busy.value = true;
   try {
     const input = await collect();
     if (!input) return;
     await send(input);
-    done.value =
-      field.value === 'PHONE'
-        ? 'saved'
-        : field.value === 'CARD'
-          ? current.value.missing
-            ? 'missingCard'
-            : 'pending'
-          : 'submitted';
+    done.value = status();
     draft.value = {};
     assets.value = {};
   } catch (cause) {

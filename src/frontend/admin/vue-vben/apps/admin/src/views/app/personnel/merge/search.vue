@@ -20,19 +20,27 @@ const state = ref<'empty' | 'failed' | 'loading' | 'ready'>('ready'); // 查询�
 const error = ref(''); // 安全文案
 let serial = 0; // 拒绝迟到响应
 
+// 分页固定使用首页快照和查询日期。
+function pageQuery(page: number) {
+  const paging = personnelPaging({ page, pageSize: 20 }, 'size');
+  return dailyRequest(
+    {
+      search: page === 1 ? input.value : query.value.search,
+      day: page === 1 ? undefined : query.value.day,
+    },
+    'ALL',
+    paging,
+    page === 1 ? undefined : query.value.snapshot,
+  );
+}
+
 // 只在输入完整条件后查询，按授权结果分页。
 async function search(page = 1) {
   if (!input.value.trim()) return;
   const ticket = ++serial;
   state.value = 'loading';
   emit('select');
-  const paging = personnelPaging({ page, pageSize: 20 }, 'size');
-  const request = dailyRequest(
-    { search: input.value },
-    'ALL',
-    paging,
-    page === 1 ? undefined : query.value.snapshot,
-  );
+  const request = pageQuery(page);
   try {
     const result = await roster.ListDaily(request);
     if (ticket !== serial) return;
@@ -54,10 +62,8 @@ async function select(row: DailyRow) {
   const request = { ...query.value, key: row.key };
   state.value = 'loading';
   try {
-    const data: RecordLine = selectedDetail(
-      request,
-      await roster.DetailDaily(request),
-    );
+    const result = await roster.DetailDaily(request);
+    const data: RecordLine = selectedDetail(request, result);
     if (ticket !== serial) return;
     if (!data.personNo || data.personNo === props.here.personNo)
       throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
