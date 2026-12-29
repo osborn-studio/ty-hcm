@@ -16,7 +16,7 @@ func (m EntryMaterials) completeFields(ctx context.Context, tx *ent.Tx, f *mater
 			return nil, roles.ErrForbidden
 		}
 	}
-	if f.Stage != "SUPPLEMENT" && !(f.Stage == "FILL" && f.Mode == "SELF") {
+	if f.Stage != "SUPPLEMENT" && (f.Stage != "FILL" || f.Mode != "SELF") {
 		return values, nil
 	}
 	// 保持原始掩码不变，补齐后的临时副本仅用于配对校验和密封。

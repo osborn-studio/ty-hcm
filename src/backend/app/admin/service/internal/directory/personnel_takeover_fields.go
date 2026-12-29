@@ -104,12 +104,15 @@ func (t *approvalTicket) coverNameStores(op *perstore.Takeover, stores []int64) 
 func CandidateDockets(ctx context.Context, tx *ent.Tx, tenant int64) perstore.DocketFilter {
 	x := personnelImpact{tenant: tenant, tx: tx}
 	return func(rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
-		return x.inProgress(ctx, rows)
+		return x.inProgress(ctx, rows, docketFinished)
 	}
 }
 
+// docketConclusion 资料配置还需识别登记已经取消、审批修订仍保留的入职。
+type docketConclusion func(*ent.HcmPerDocket, *ent.HcmCase, *ent.HcmRevision, *ent.HcmExecution) bool
+
 // inProgress 在调用方事务内批量核对这些登记的原单、当前版及办结依据。
-func (x personnelImpact) inProgress(ctx context.Context, rows []*ent.HcmPerDocket) ([]*ent.HcmPerDocket, error) {
+func (x personnelImpact) inProgress(ctx context.Context, rows []*ent.HcmPerDocket, finished docketConclusion) ([]*ent.HcmPerDocket, error) {
 	refs := docketRefs{personnelImpact: x, roots: map[int64]*ent.HcmCase{}, versions: map[int64]*ent.HcmRevision{}, actions: map[int64]*ent.HcmExecution{}}
 	for _, row := range rows {
 		refs.cases = append(refs.cases, row.CaseID)
@@ -124,7 +127,7 @@ func (x personnelImpact) inProgress(ctx context.Context, rows []*ent.HcmPerDocke
 	}
 	var open []*ent.HcmPerDocket
 	for _, row := range rows {
-		if !docketFinished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
+		if !finished(row, refs.roots[row.CaseID], refs.versions[row.RevisionID], refs.actions[row.RevisionID]) {
 			open = append(open, row)
 		}
 	}
