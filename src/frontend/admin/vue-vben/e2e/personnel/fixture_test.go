@@ -21,24 +21,47 @@ func TestPersonnelBrowser(t *testing.T) {
 	if root == "" || !strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:"+os.Getenv("PGPORT")+"/plat_test?sslmode=disable") {
 		t.Fatal("缺少专用测试库")
 	}
+	x := browserSetup(t)
+	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
+	browserStages(t, x)
+	browserOffices(t, x)
+	// 只在第三组环境准备模板。
+	if intakeEnabled() {
+		browserTemplates(t, x)
+	}
+	browserAccounts(t, x)
+	browserServe(t, x, root)
+}
+
+// browserSetup 先准备正式账号、账套、启用员工和执行权限。
+func browserSetup(t *testing.T) *formal0037 {
 	limit := int64(30)
-	x := startFormalWith0037(t, formalOptions0037{Extend: browserCatalog, Limit: &limit})
+	options := formalOptions0037{Extend: browserCatalog, Limit: &limit}
+	if intakeEnabled() {
+		options.Entry = previousEntryDay(t)
+	}
+	x := startFormalWith0037(t, options)
 	// 在首份个人资料入库前一次性登记本轮所需的全部随机用途。
 	x.keys = keysFormal0037(t, "TEMP", "ASSET", "PHONE", "ID", "NAME", "CARD", "REASON", "READING", "PROFILE", "OFFER", "EXEMPT_REASON", "SALARY", "DECISION_REASON", "REPORT", "NOTE", "FIELD_REASON")
 	e2eService(t, x)
 	x.store = x.platform.Materials(1)
 	x.manager0037(t)
 	perDirect(t, x.fixture, x.account, "checkName")
-	perDirect(t, x.fixture, x.maker.User.UserID, "execute")
-	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
-	browserStages(t, x)
-	browserOffices(t, x)
-	browserAccounts(t, x)
-	browserServe(t, x, root)
+	// 第三组由办结上次入职的正式流程授予执行资格。
+	if intakeEnabled() {
+		browserFormer(t, x)
+	} else {
+		perDirect(t, x.fixture, x.maker.User.UserID, "execute")
+	}
+	return x
 }
 
 // browserCatalog 每种权限仍需分别核准。
 func browserCatalog(rows []object) []object {
+	// 复用已核准的离职和导入授权。
+	if intakeEnabled() {
+		rows = formalIntake57(formalExitCatalog52(rows))
+	}
 	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
 	return pairCatalog29(moveCatalog7(rows))
@@ -69,6 +92,10 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	reviewAgent28(t, x, "store", "storeView", "execute", "entry")
 	reviewAgent28(t, x, "plain")
 	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
+	// 处置人与发起、审批人分离。
+	if intakeEnabled() {
+		users = append(users, "reviewer_resolver")
+	}
 	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
 	ensure(t, err)
 	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {
@@ -131,10 +158,18 @@ func browserAdvance(t *testing.T, e *e2eCase, n int) {
 	e2eVerifyOriginals(t, e)
 	if n == 2 {
 		own := e2eDesk(t, x.reader, "mine", e.caseID)
-		approvalConfirm(t, x.reader, approvalAction(own, "SUBMIT"))
+		sent := approvalConfirm(t, x.reader, approvalAction(own, "SUBMIT"))
+		// 原审批池无人后才暂停，恢复权限不自动重派。
+		if intakeEnabled() {
+			browserSuspend(t, x, sent)
+		}
 		return
 	}
 	e2eSubmitAndApprove(t, e)
+	// 同一份受阻样本必须已有真实批准件。
+	if intakeEnabled() {
+		browserLock(t, e)
+	}
 }
 
 // browserServe 只监听回环地址，平台临时传输密钥仅经匿名描述符交给 Vite。
