@@ -1,9 +1,10 @@
 // 人工环境独占编译映射。匹配失败时停止，避免版本变化后用错时钟或授权。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const [, , backend, root] = process.argv;
+const [backend, root] = process.argv.slice(2);
 const base = join(backend, 'app/admin/service');
 const folder = fileURLToPath(new URL('.', import.meta.url));
 const path = join(root, 'overlay.json');
@@ -13,7 +14,7 @@ const { Replace } = JSON.parse(readFileSync(path, 'utf8'));
 function overlay(file, needle, replacement) {
   const original = join(base, file);
   const parts = readFileSync(original, 'utf8').split(needle);
-  if (parts.length !== 2) throw new Error('请复核人工环境映射 ' + file);
+  if (parts.length !== 2) throw new Error(`请复核人工环境映射 ${file}`);
   const copy = join(root, file.split('/').pop());
   writeFileSync(copy, parts.join(replacement));
   Replace[original] = copy;
