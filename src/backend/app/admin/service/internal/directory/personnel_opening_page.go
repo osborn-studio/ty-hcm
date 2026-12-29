@@ -167,7 +167,7 @@ func (v *openingItem) valid() bool {
 	if v.rev == nil || v.rev.CaseID != d.CaseID || v.rev.SubmittedAt == nil || len(v.lines) == 0 || f.Ref.Item != "TEMP" {
 		return false
 	}
-	return v.linesMatch() && d.RevisionID > 0 && f.Subject == d.SubjectKey && f.Facts == d.BasisDigest && f.Binding == d.OwnerBindingID
+	return v.storeAt(0) > 0 && v.linesMatch() && d.RevisionID > 0 && f.Subject == d.SubjectKey && f.Facts == d.BasisDigest && f.Binding == d.OwnerBindingID
 }
 
 // linesMatch 原行不能来自别组或不同命令。

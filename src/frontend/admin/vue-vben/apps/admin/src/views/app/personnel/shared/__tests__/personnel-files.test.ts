@@ -1,5 +1,6 @@
 // 真实组件结合内存上传任务，检查选择、续传、撤权与关闭。
 import { createApp, nextTick } from 'vue';
+
 import { expect, it, vi } from 'vitest';
 
 import { clearPersonnel } from '../../../../../stores/personnel';
@@ -14,6 +15,7 @@ vi.mock('../../../../../api', async () => ({
 }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('ant-design-vue', () => ({ notification: { error: vi.fn() } }));
+// 保留表单注册参数，触发真实的上传前检查。
 const capture = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../adapter/form', () => ({
   useVbenForm: (options: object) => {
@@ -40,6 +42,7 @@ it('按选择的材料上传，失权后隐藏续传按钮', async () => {
   expect(
     column.componentProps.beforeUpload(new File(['%PDF-1.7'], '证明.pdf')),
   ).toBe(false);
+  // 验证失败保留可续传入口，失权时清空。
   await vi.waitFor(() =>
     expect(host.textContent).toContain('personnel.resume'),
   );
@@ -58,6 +61,7 @@ it('详情默认只提供查看按钮，不发出预读', () => {
     shown: vi.fn(),
     label: '证件',
   });
+  // 页面只展示原件名称，不提前生成图片。
   app.component('a-button', { template: '<button><slot /></button>' });
   app.mount(host);
   expect(host.querySelector('img')).toBeNull();

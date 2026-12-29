@@ -8,6 +8,7 @@ import { $t } from '@vben/locales';
 
 import { notification } from 'ant-design-vue';
 
+// 上传只走注册表单和业务层。
 import { useVbenForm } from '../../../../adapter/form';
 import {
   materialUpload,
@@ -16,8 +17,8 @@ import {
 } from '../../../../api';
 
 const props = defineProps<{
-  label: string; // 资料名与序号
   imagesOnly?: boolean; // 原件仅接收照片
+  label: string; // 资料名与序号
   send: (part: MaterialPart) => Promise<unknown>; // 当前办理人、资料和版本已绑定
 }>();
 const emit = defineEmits<{ uploaded: [receipt: unknown] }>(); // 归单成功回执
@@ -45,7 +46,7 @@ async function resume() {
     clear();
     emit('uploaded', receipt);
   } catch (error) {
-    if (task !== current.value) return;
+    if (task !== current.value) return; // 已取消的上传不影响新文件
     busy.value = false;
     const code =
       error instanceof Error ? Reflect.get(error, 'code') : undefined;
@@ -75,6 +76,7 @@ const [Form] = useVbenForm({
       component: 'Upload',
       fieldName: 'material',
       label: props.label,
+      // 不让控件持有原文件或另发网络请求。
       componentProps: {
         accept: props.imagesOnly ? '.png,.jpg,.jpeg' : '.png,.jpg,.jpeg,.pdf',
         beforeUpload,
@@ -95,11 +97,11 @@ const [Form] = useVbenForm({
 <template>
   <div class="flex flex-wrap items-start gap-2">
     <Form />
-    <a-button v-if="current && !busy" type="link" @click="resume">{{
-      $t('personnel.resume')
-    }}</a-button>
-    <a-button v-if="current" type="link" @click="clear">{{
-      $t('personnel.cancel')
-    }}</a-button>
+    <a-button v-if="current && !busy" type="link" @click="resume">
+      {{ $t('personnel.resume') }}
+    </a-button>
+    <a-button v-if="current" type="link" @click="clear">
+      {{ $t('personnel.cancel') }}
+    </a-button>
   </div>
 </template>

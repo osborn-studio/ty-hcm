@@ -16,6 +16,7 @@ it.each([
   ['matter', 'ENTRY', '员工入职'],
   ['move', 'PROBATION', '转正'],
   ['status', 'PROBATION', '试用期'],
+  // 兼职在用工类型和异动中含义不同。
   ['relation', 'PART_TIME', '兼职工'],
   ['move', 'PART_TIME', '增加兼岗'],
   ['exitReason', 'DISMISSAL', '公司辞退'],

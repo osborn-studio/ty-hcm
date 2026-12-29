@@ -1,11 +1,15 @@
 // 合成解码器只返回尺寸，不生成真实照片或访问外部网络。
 import { effectScope } from 'vue';
+
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { clearPersonnel } from '../../../../../stores/personnel';
 import { photoViewer } from '../photo-viewer';
 
-afterEach(() => vi.unstubAllGlobals());
+// 每项测试后还原解码器。
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // 画布使用替身记录绘制顺序。
 function setup() {
@@ -15,13 +19,15 @@ function setup() {
   const canvas = Object.assign(document.createElement('canvas'), {
     getContext: () => ({ drawImage }),
   });
+  // 解码结果可追踪何时释放。
   vi.stubGlobal(
     'createImageBitmap',
     vi.fn().mockResolvedValue({ width: 60, height: 30, close }),
   );
   const read = vi.fn().mockResolvedValue({ content: 'AQID', readKey: '凭据' });
   const shown = vi.fn();
-  const viewer = scope.run(() => photoViewer(read, shown))!;
+  const viewer = scope.run(() => photoViewer(read, shown));
+  if (!viewer) throw new Error('缺少查看组件');
   return { scope, drawImage, close, canvas, read, shown, viewer };
 }
 
@@ -29,11 +35,12 @@ function setup() {
 it('关闭、切换标签和撤权都清空画布，重新查看必须重新读', async () => {
   const { scope, drawImage, canvas, read, shown, viewer, close } = setup();
   await viewer.open(canvas);
-  expect(drawImage.mock.invocationCallOrder[0]).toBeLessThan(
-    shown.mock.invocationCallOrder[0]!,
-  );
+  const [order] = shown.mock.invocationCallOrder;
+  if (!order) throw new Error('缺少展示回执');
+  expect(drawImage.mock.invocationCallOrder[0]).toBeLessThan(order);
   expect(shown).toHaveBeenCalledWith('凭据');
   expect(close).toHaveBeenCalledOnce();
+  // 依次模拟关闭、切走和授权收回。
   viewer.clear();
   expect(canvas.width).toBe(0);
   await viewer.open(canvas);

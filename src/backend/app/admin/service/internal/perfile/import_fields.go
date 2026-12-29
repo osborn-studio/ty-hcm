@@ -77,7 +77,7 @@ func importValueCode(key, v string) string {
 func importChoice(key, v string) string {
 	switch key {
 	case "用工类型":
-		return issueWhen(!slices.Contains([]string{"全职", "兼职工", "实习", "劳务"}, v), "VALUE")
+		return issueWhen(!per.IsKnownRelation(importRelation(v)), "VALUE")
 	case "员工状态":
 		return issueWhen(v != "试用期" && v != "正式", "VALUE")
 	case "是否占用编制", "没有试用期":
@@ -113,4 +113,17 @@ func (r *Row) conditions(cols []string) {
 	if exempt != (v["不占用的原因"] != "") {
 		r.add(slices.Index(cols, "不占用的原因")+1, "SEAT")
 	}
+}
+
+// importRelation 入职导入和在职启用共用同一份模板字典。
+func importRelation(name string) string {
+	return map[string]string{"全职": "FULL_TIME", "兼职工": "PART_TIME", "实习": "INTERN", "劳务": "LABOR"}[name]
+}
+
+// IssueTerms 仅还原原表选择，计薪单位和币种由核准政策补足。
+func (r Row) IssueTerms() per.IssueTerms {
+	v := r.Values
+	a := per.EntryArrangement{Company: v["公司"], Store: v["门店"], Position: v["岗位"], Relation: importRelation(v["用工类型"]), Start: v["入职日期"], TrialUntil: v["试用期结束日期"], PayAmount: v["工资金额"]}
+	capacity := map[string]string{"是": "COUNT", "否": "EXEMPT"}[v["是否占用编制"]]
+	return per.IssueTerms{Arrangement: a, PayGroup: v["工资组"], NoTrial: v["没有试用期"] == "是", Capacity: capacity, Reason: v["不占用的原因"]}
 }

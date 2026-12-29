@@ -24,9 +24,10 @@ func (x *workSession) pageRevisions(docs []*ent.HcmPerDocket, byID map[int64]*en
 	if err != nil {
 		return nil, err
 	}
+	// 正式审批和未发起稿使用同一份原单归属。
 	var all []*approvalTicket
 	if len(ids) > 0 {
-		all, err = x.approvalBatch(ids, byID, owners)
+		all, err = x.approvalBatch(ids, byID, owners, true)
 	}
 	if err != nil || len(pending) == 0 {
 		return all, err
@@ -50,7 +51,8 @@ func pageRevisionIDs(docs []*ent.HcmPerDocket) ([]int64, []int64) {
 
 // unissuedCases 当前原单、经办和两级资料矩阵按同一批公司核实。
 func (x *workSession) unissuedCases(ids []int64, byID map[int64]*ent.HcmCase, owners map[int64]*caseOwners) ([]*approvalTicket, error) {
-	revs, err := x.Tx.HcmRevision.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.CaseIDIn(ids...), r.ApprovalState("DRAFT"), r.FormKey("entry")).All(x.ctx)
+	revs, err := x.Tx.HcmRevision.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), pageVersions(ids, byID), r.ApprovalState("DRAFT"), r.FormKey("entry")).
+		Select(r.FieldID, r.FieldCaseID, r.FieldRevisionNo, r.FieldVersion, r.FieldApprovalState, r.FieldFormKey, r.FieldFlowRuleID, r.FieldSubjectKey, r.FieldOwnerBindingID, r.FieldOwnerMemberID, r.FieldTenantID, r.FieldBookID).All(x.ctx)
 	if err != nil {
 		return nil, err
 	}
