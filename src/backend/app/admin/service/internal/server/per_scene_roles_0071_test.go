@@ -42,8 +42,10 @@ func TestPER0071ArrivalRaw(t *testing.T) {
 	f := e.x.approvalAgent(t, "execute", "entry")
 	e2eSubmitAndApprove(t, &e)
 	entry := f.call(t, arrivalPath42+"detail", object{"caseId": e.caseID}, 200)
+	checkArrivalPage(t, &e, f)
 	desk := f.call(t, approvalPath+"desk", object{"tab": "pending"}, 200)
 	finishRole63(t, &e)
+	f.call(t, verifyPath+"read", object{"caseId": e.caseID, "purpose": "ARRIVAL"}, 403)
 	list := f.call(t, dailyPath61+"list", object{"day": e.x.day, "tab": "ACTIVE"}, 403)
 	detail := f.call(t, dailyPath61+"detail", dailyTarget63(t, &e), 403)
 	rawForbidden63(t, map[string]object{"entry": entry, "desk": desk, "list": list, "detail": detail}, "bank.number", "bank.photo", "salary", e.x.person.Card)
@@ -136,4 +138,22 @@ func rawForbidden63(t *testing.T, pages map[string]object, denied ...string) {
 			require.NotContains(t, raw, part, name)
 		}
 	}
+}
+
+// checkArrivalPage 到岗人从本人待办取查验字段和证件定位，不能借核验目的读取卡号。
+func checkArrivalPage(t *testing.T, e *e2eCase, f *fixture) {
+	q := object{"caseId": e.caseID, "purpose": "ARRIVAL"}
+	e.x.checker.call(t, verifyPath+"read", q, 403)
+	page := f.call(t, verifyPath+"read", q, 200)
+	values := page["values"].(object)
+	// 个人资料只允许四项，原件只能是证件。
+	require.Len(t, values, 4)
+	require.Equal(t, e.x.person.Identity, values["identity.number"])
+	require.Len(t, page["originals"], 1)
+	require.Equal(t, e.photos["ID_BOTH"].id, taskFile36(t, page, false)["assetId"])
+	// 到岗确认人不接收核验明细、薪资和银行资料。
+	for _, field := range []string{"store", "position", "date", "relation"} {
+		require.NotEmpty(t, page["arrangement"].(object)[field])
+	}
+	rawForbidden63(t, map[string]object{"查验": page}, "bank.", "salary", "payGroup", "recognizedValues", e.x.person.Card)
 }

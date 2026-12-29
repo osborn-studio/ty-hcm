@@ -6959,7 +6959,7 @@ export type hcmservicev1_EntryWitnessItem = {
 // 经办回读当前核验状态，只按原单定位。
 export type hcmservicev1_EntryVerifyReadRequest = {
   caseId: string | undefined;
-  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看。
+  // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
   purpose: string | undefined;
 };
 

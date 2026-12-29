@@ -868,6 +868,8 @@ salary 为工资十进制文本，salaryUnit、currency 为单位和币种，pho
 
 经办 HR 在 `POST /admin/v1/enterprise-personnel-verify/read` 中以 `caseId` 和 `purpose=DETAIL` 读取当前可见安排、进度和办理记录。只有当前经办绑定且具备相应阶段操作和字段权限，才能取得 `reasons` 中该项的退回说明。该用途不给原件入口或识别读数。员工在 `POST /admin/v1/my-entry/read` 读取本人退回说明，同项多条按顺序换行。说明均不含审批内部意见。资料已清除后，本人和核验资料页的 `cleared` 按获权字段返回“已清除 YYYY-MM-DD”，不再展示原值。
 
+到岗确认人用同一读取入口 `POST /admin/v1/enterprise-personnel-verify/read`，传 `caseId` 和 `purpose=ARRIVAL`。仅本人获准确认的待到岗原单可读。返回 `target、stage、mode、confirmation`，`values` 只含姓名、手机号、证件类型和号码，`originals` 只定位证件照，查看与展示回执仍走 `material/view`、`material/shown`。门店、岗位、日期、用工类型由 `arrangement` 和 `names` 展示。不返回工资、银行卡、识别内容和内部办理记录。无权或办理窗口已关闭时不得继续查验，403 返回列表，409 刷新状态。
+
 ### 审批页变动对照
 
 原单不存在返回 404，非当前待办人返回 403。成功时返回 200。在工作台按当前待办调用 `ReadPersonnelPageCompare`，审批提交仍走 `PreviewPersonnelApproval` 和 `ChangePersonnelApproval`。接收步骤只返回四项。终审按各店当前资料版返回 `comparison`，未授权项省略。编号和版本为十进制文本，业务日期为 YYYY-MM-DD，记录时间为带时区的 RFC3339。
