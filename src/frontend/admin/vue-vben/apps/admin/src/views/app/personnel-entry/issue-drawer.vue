@@ -210,7 +210,13 @@ onMounted(() => {
               @change="change"
             />
             <!-- 新建时核对本人账号。 -->
-            <a-space v-if="section.name === 'newCase'">
+            <a-space
+              v-if="
+                section.name === 'newCase' &&
+                form.allowed.value.includes('login') &&
+                form.allowed.value.includes('name')
+              "
+            >
               <a-button @click="flush(false)">{{
                 label('checkLogin')
               }}</a-button>

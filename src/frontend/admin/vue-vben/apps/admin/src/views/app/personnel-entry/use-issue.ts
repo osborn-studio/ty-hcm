@@ -263,6 +263,9 @@ class Editor {
     const keys = checkTerms(this.values, this.post, group);
     if (!this.input.edit) keys.push(...this.identityErrors());
     this.errors = keys.filter((key) => this.allowed.includes(key));
+    // 未获权项不提示名称，避免必填项无法操作又没有下一步。
+    if (keys.length && !this.errors.length)
+      this.notice = { message: label('editDenied') };
     if (keys.length || this.busy || this.checking || this.conflict)
       return false;
     return this.input.edit || this.checkLogin();
@@ -293,7 +296,11 @@ class Editor {
       this.notice = { message: label('draftScope') };
       return false;
     }
-    if (this.values.amount && !salaryValid(this.values.amount)) {
+    if (
+      this.allowed.includes('amount') &&
+      this.values.amount &&
+      !salaryValid(this.values.amount)
+    ) {
       this.errors = ['amount'];
       return false;
     }

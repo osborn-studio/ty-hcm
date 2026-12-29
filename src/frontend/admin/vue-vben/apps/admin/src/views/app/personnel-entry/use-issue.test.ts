@@ -254,3 +254,29 @@ it.each(['NONE', 'EXISTING'])(
     );
   },
 );
+
+// 缺少可办字段时不出现空白错误或越权字段名。
+it('只获部分填写项时不提示未获准的字段，也不静默提交', async () => {
+  const editor = useIssue(props, vi.fn());
+  await editor.read();
+  editor.change({ ...terms, login: 'example', name: '小乔' });
+  expect(await editor.prepare()).toBe(false);
+  expect(editor.errors.value).toEqual([]);
+  expect(editor.notice.value?.message).toBe('editDenied');
+  expect(entry.CheckEntryLogin).not.toHaveBeenCalled();
+});
+
+// 已展示机密项在另一位经办更新草稿并撤权后不再进入对照。
+it('失去工资权限后保存和冲突对照均不包含原工资', async () => {
+  const editor = useIssue(props, vi.fn());
+  editor.change({ ...terms, amount: '1200.20' });
+  entry.CreateEntryPageDraft.mockResolvedValue({ target, content: { terms } });
+  await editor.save(true);
+  const saved = entry.CreateEntryPageDraft.mock.calls[0]?.[0].content.terms;
+  expect(saved.amount).toBeUndefined();
+  editor.change({ amount: '1200.20' });
+  entry.SaveEntryPageDraft.mockRejectedValueOnce({ code: 409 });
+  entry.ReadEntryPageDraft.mockResolvedValue({ target, content: { terms } });
+  await editor.save(true);
+  expect(editor.comparison.value).toEqual([]);
+});
