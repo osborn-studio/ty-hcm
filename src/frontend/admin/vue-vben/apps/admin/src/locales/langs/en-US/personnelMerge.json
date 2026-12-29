@@ -70,6 +70,7 @@
   "blocked": "Unable to proceed. Check active jobs, prior merges, payroll cards and administrator handover.",
   "expired": "The supporting details or documents changed. Verify again and make new selections.",
   "failed": "Unable to load records. Try again.",
+  "draftUnknown": "The draft may have been saved. Close this window to refresh the roster and check employee details for a draft awaiting evidence before starting again.",
   "unknown": "The result is unknown. Check progress before proceeding.",
   "empty": "No matching record. Check the name or staff number.",
   "more": "Next page",
