@@ -9636,6 +9636,8 @@ components:
                     type: string
                 issue:
                     type: string
+                tab:
+                    type: string
             description: 我的花名册文件记录。只有已签发文件才有下载版本和摘要。
         PersonnelExportReply:
             type: object

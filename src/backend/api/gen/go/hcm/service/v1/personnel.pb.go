@@ -4595,6 +4595,7 @@ type PersonnelExportRecord struct {
 	Version       string                 `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`
 	Digest        string                 `protobuf:"bytes,9,opt,name=digest,proto3" json:"digest,omitempty"`
 	Issue         string                 `protobuf:"bytes,10,opt,name=issue,proto3" json:"issue,omitempty"`
+	Tab           string                 `protobuf:"bytes,11,opt,name=tab,proto3" json:"tab,omitempty"` // 日名册受理页签，旧记录为空
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4695,6 +4696,13 @@ func (x *PersonnelExportRecord) GetDigest() string {
 func (x *PersonnelExportRecord) GetIssue() string {
 	if x != nil {
 		return x.Issue
+	}
+	return ""
+}
+
+func (x *PersonnelExportRecord) GetTab() string {
+	if x != nil {
+		return x.Tab
 	}
 	return ""
 }
@@ -5392,7 +5400,7 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\x04rows\x18\n" +
 	" \x01(\rR\x04rows\x12;\n" +
 	"\x05items\x18\v \x03(\v2%.hcm.service.v1.PersonnelExportRecordR\x05items\x12\x1b\n" +
-	"\ttime_zone\x18\f \x01(\tR\btimeZone\"\xa4\x02\n" +
+	"\ttime_zone\x18\f \x01(\tR\btimeZone\"\xb6\x02\n" +
 	"\x15PersonnelExportRecord\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x19\n" +
@@ -5407,7 +5415,8 @@ const file_hcm_service_v1_personnel_proto_rawDesc = "" +
 	"\aversion\x18\b \x01(\tR\aversion\x12\x16\n" +
 	"\x06digest\x18\t \x01(\tR\x06digest\x12\x14\n" +
 	"\x05issue\x18\n" +
-	" \x01(\tR\x05issue\"A\n" +
+	" \x01(\tR\x05issue\x12\x10\n" +
+	"\x03tab\x18\v \x01(\tR\x03tab\"A\n" +
 	"\x0eMyEntriesQuery\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\rR\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\rR\bpageSize\"'\n" +
