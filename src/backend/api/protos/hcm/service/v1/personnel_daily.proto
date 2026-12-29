@@ -106,4 +106,5 @@ message DailyPost {
   string handler = 6;
   optional string segment_no = 7; // 当前可办任职段
   optional string fte = 8; // 该段核准的计量份额
+  optional string move_type = 9; // 历史任职变动名称
 }

@@ -13,6 +13,7 @@ import (
 
 // moveSelection 与 Term.Target 共同表示原单选择，不保存明文原因。
 type moveSelection struct {
+	Promotion  bool   `json:",omitempty"` // 晋升换岗仍走调岗审批
 	Department string // 经办选择的实际部门
 	Kind       string // 本公司或跨公司
 	PayrollKey string // 经办主动限定的工资组合，自动择组时为空

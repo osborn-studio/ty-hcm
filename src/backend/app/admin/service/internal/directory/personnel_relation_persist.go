@@ -23,7 +23,10 @@ func (w *relationWork) apply(log *changeBatch) error {
 	if err != nil {
 		return seatError(err)
 	}
-	// 试用起止及工资、工号均沿用，只有实际转占和类型续版记变更。
+	// 主岗换组须与新待遇同一修订提交，不改工号与原试用起止。
+	if err = w.writeRelationGroup(log); err != nil {
+		return err
+	}
 	for _, r := range held {
 		log.closeRow("SEAT", r.ID, r.Version)
 	}
@@ -51,6 +54,7 @@ func (w *relationWork) writeAxis(log *changeBatch) error {
 
 // relationSeats 变更日之前有免占期间的另开接续段，整段转占的保留原稳定段号。
 type relationSeats struct {
+	retained   []*ent.HcmPerSeat         // 同岗换组实际沿用的原片
 	history    []*transferPart           // 整段退占只标替代号，不改原件日期
 	whole, cut []predicate.HcmPerSegment // 两类原段的精确版本条件
 	prior      []*ent.HcmPerBasis        // 要随原段截止的任职依据
@@ -65,6 +69,9 @@ func (w *relationWork) seatChanges() relationSeats {
 	for i, p := range w.posts {
 		r := p.Post
 		if !r.SeatExempt && w.exemptRef(r) == nil {
+			if w.group != nil && r.ID == w.segment.ID {
+				c.keepPrimary(w, p)
+			}
 			continue
 		}
 		// 原来已免占且本次继续免占的段没有实占行可退。
@@ -106,7 +113,7 @@ func (c *relationSeats) apply(w *relationWork, log *changeBatch) error {
 	}
 	// 原段切分单独留存变更前版本。
 	for _, p := range w.posts {
-		if p.Post.SeatExempt || w.exemptRef(p.Post) != nil {
+		if p.Post.SeatExempt || w.exemptRef(p.Post) != nil || (w.group != nil && p.Post.ID == w.segment.ID) {
 			log.closeRow("SEGMENT", p.Post.ID, p.Post.Version)
 		}
 	}
@@ -126,7 +133,10 @@ func (c *relationSeats) continueChanges(w *relationWork, log *changeBatch) error
 	if err := x.endBasis(log, c.prior); err != nil {
 		return err
 	}
-	return w.continuePosts(log, c.next)
+	if err := w.continuePosts(log, c.next); err != nil {
+		return err
+	}
+	return c.carryPrimary(w)
 }
 
 // convert 版本和核准期间须仍匹配，先前已经转占、换版的任职不能再次切段。

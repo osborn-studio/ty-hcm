@@ -119,6 +119,7 @@ func (c *comparison) workChange() error {
 	// 只沿原单指定的工作取数。
 	p := c.body.Term
 	c.day, c.detail.Kind = p.Day, p.Axis
+	c.detail.MoveType = compareText(c.body.moveLabel())
 	if err := c.readWork(); err != nil {
 		return err
 	}
@@ -221,6 +222,9 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 	c.out.Position = compareText(c.detail.Before["position"])
 	c.detail.After = maps.Clone(c.detail.Before)
 	if target == nil {
+		if len(names) > 1 && c.body.Payroll != nil && c.allows("payGroup") {
+			c.detail.After["payGroup"] = names[1].PayGroup
+		}
 		if len(names) > 1 && c.allows("relation") {
 			c.detail.After["relation"] = names[1].Relation
 		}
@@ -239,7 +243,11 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 func (c *comparison) arrangementKeys(before data.NameKeys) []data.NameKeys {
 	keys := []data.NameKeys{before}
 	if c.body.Term.Axis == "RELATION" && c.body.Term.Target == nil {
-		return append(keys, data.NameKeys{Relation: c.body.Term.Value})
+		group := before.PayGroup
+		if r := c.body.Payroll; r != nil {
+			group = r.Group
+		}
+		return append(keys, data.NameKeys{Company: before.Company, Store: before.Store, PayGroup: group, Relation: c.body.Term.Value})
 	}
 	target := c.body.Term.Target
 	if target != nil {

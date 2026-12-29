@@ -15,6 +15,10 @@ func RelationBasis(b *ent.HcmPerBasis, r *ent.HcmPerSegment, p TermProof) ([]byt
 		return nil, "", roles.ErrConflict
 	}
 	e := original.entry
+	if p.Target != nil && r.Kind == "PRIMARY" {
+		// 换组只采用本次已核准的责任，保留原岗位和编制的归属。
+		e = p.Target.EntryProof
+	}
 	if e.Company != p.Company || e.Position != r.PositionKey || e.Quota != r.QuotaKey || e.PayGroup != r.PayGroup || e.Worksite != r.WorksiteKey {
 		return nil, "", roles.ErrConflict
 	}
