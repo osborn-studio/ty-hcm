@@ -56,7 +56,7 @@ func (t *approvalTicket) verifyDocketStage(d *ent.HcmPerDocket) bool {
 	if data.ArrivalRecheckStage(d.Stage) {
 		return true
 	}
-	return t.verificationStep(d) == "VERIFY" && int64(t.me.MembershipID) == d.OwnerMember && t.me.BindingID == d.OwnerBindingID
+	return (t.verificationStep(d) == "VERIFY" || t.activeProxy(d)) && int64(t.me.MembershipID) == d.OwnerMember && t.me.BindingID == d.OwnerBindingID
 }
 
 // Repo 查阅与逐件核验共用同一套实时职责和受控集合。
@@ -154,6 +154,12 @@ func (x *VerifyWork) attachmentPermit(fields map[string]string) bool {
 func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	d := t.owners.docket
 	// 归类由服务端按已绑定的原件确定，核验路由和仓储锁内均执行。
+	if t.activeProxy(d) && t.proxyOriginal(category) {
+		return true
+	}
+	if t.verificationStep(d) != "VERIFY" && !data.ArrivalRecheckStage(d.Stage) {
+		return false
+	}
 	if fields := per.AttachmentFields(category); fields != nil {
 		w, err := t.verifyLoad("verify")
 		return err == nil && w.attachmentPermit(fields)
@@ -201,4 +207,37 @@ func (t *approvalTicket) arrivalIdentityPermit(field string) bool {
 		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "execute", State: "READY", Actor: t.me.Person, Maker: t.body.Owner, Node: "execute", Flow: "confirm",
 		Objects: []string{t.body.Object}, Fields: map[string]string{field: verifyItemPurpose(field)}}
 	return t.storePermit(t.me, q, t.body.Store)
+}
+
+// activeProxy 仅限本单现经办代录，不从原件定位推断审批或到岗权限。
+func (t *approvalTicket) activeProxy(d *ent.HcmPerDocket) bool {
+	return d.FillMode == "PROXY" && t.currentOwner() && t.pool != nil && t.handlerPermit(t.me, "proxyFill", d.Stage)
+}
+
+// proxyOriginal 对每项混合内容核对同一代录授权，禁止拼接。
+func (t *approvalTicket) proxyOriginal(category string) bool {
+	d := t.owners.docket
+	fields := per.AttachmentFields(category)
+	if fields == nil {
+		fields = map[string]string{per.OriginalField(category): "original"}
+	}
+	for k := range fields {
+		if !t.pool.fields.Matrix.Allows("proxyFill", k, false) {
+			return false
+		}
+	}
+	q := t.approvalRequest(t.me, "proxyFill", "", d.Stage)
+	q.Flow, q.Fields = "", fields
+	return t.storePermit(t.me, q, t.body.Store)
+}
+
+// proxyFiles 使用当前槽位列出每份原件，包括仍待补另一面的身份证。
+func (x *VerifyWork) proxyFiles(c data.FormContent) []per.Original {
+	var out []per.Original
+	for _, file := range c.CurrentOriginals() {
+		if x.t.activeProxy(x.Doc) && x.t.proxyOriginal(file.Category) {
+			out = append(out, file)
+		}
+	}
+	return out
 }

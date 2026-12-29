@@ -25,6 +25,9 @@ func (a reviewPageAccess) permitted(k string) bool {
 		return false
 	}
 	// 到岗只能查看执行授权已核准的必看安排。
+	if a.action == "arrange" {
+		return true
+	}
 	if a.action == "arrivalView" {
 		return slices.Contains(per.ArrivalFields(), k)
 	}
@@ -98,6 +101,9 @@ func (a reviewPageAccess) arrangement(page *EntryPage, store data.SecretRepo) er
 		return err
 	}
 	page.Arrangement = visibleTerms(v, allowed)
+	if a.action == "arrange" {
+		editableTerms(v, page.Arrangement)
+	}
 	page.Names, err = EntryNames(t.ctx, t.Tx, a.doc, page.Arrangement)
 	return err
 }

@@ -27,6 +27,7 @@ type pageTicket struct {
 	target         data.NameKeys         // 另一侧获权岗位
 	facts          per.DeskCase          // 实际阶段
 	access         per.DeskAccess        // 动作交集
+	returnRefs     map[int64]int64       // 本版退回原因与核验命令
 	absenceBlocked bool                  // 原单有关联到店消息、异议或到岗事实
 	linked         bool                  // 关联改动仍在办理
 }
@@ -119,7 +120,7 @@ func (t *approvalTicket) pageScope(w Workflow) *pageTicket {
 	}
 	// 独立到岗人、执行人也只在本单允许范围内查看。
 	p.item = t.approvalItem()
-	if !p.home && !p.other && !p.executionView() {
+	if !p.home && !p.other && !p.executionView() && !p.transferView() {
 		return nil
 	}
 	if p.item == nil {

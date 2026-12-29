@@ -224,6 +224,83 @@ func (x *MyEntryOffer) GetNames() map[string]string {
 }
 
 // MyEntryView 当前本人可见内容及后续动作。
+type MyEntryMaterial struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Category      string                 `protobuf:"bytes,1,opt,name=category,proto3" json:"category,omitempty"`               // 归单类别
+	Sequence      int32                  `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`              // 同类序号
+	Edition       int64                  `protobuf:"varint,3,opt,name=edition,proto3" json:"edition,omitempty"`                // 当前版
+	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                   // 已交状态
+	AssetId       int64                  `protobuf:"varint,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"` // 本人取件定位
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MyEntryMaterial) Reset() {
+	*x = MyEntryMaterial{}
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MyEntryMaterial) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MyEntryMaterial) ProtoMessage() {}
+
+func (x *MyEntryMaterial) ProtoReflect() protoreflect.Message {
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MyEntryMaterial.ProtoReflect.Descriptor instead.
+func (*MyEntryMaterial) Descriptor() ([]byte, []int) {
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *MyEntryMaterial) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *MyEntryMaterial) GetSequence() int32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+func (x *MyEntryMaterial) GetEdition() int64 {
+	if x != nil {
+		return x.Edition
+	}
+	return 0
+}
+
+func (x *MyEntryMaterial) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *MyEntryMaterial) GetAssetId() int64 {
+	if x != nil {
+		return x.AssetId
+	}
+	return 0
+}
+
+// 本人当前单据投影。
 type MyEntryView struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CaseId        int64                  `protobuf:"varint,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
@@ -243,6 +320,10 @@ type MyEntryView struct {
 	Records       []*EntryPageRecord     `protobuf:"bytes,15,rep,name=records,proto3" json:"records,omitempty"`                                                                           // 本人公开办理记录
 	Handler       *string                `protobuf:"bytes,16,opt,name=handler,proto3,oneof" json:"handler,omitempty"`                                                                     // 当前经办人
 	Mode          *string                `protobuf:"bytes,17,opt,name=mode,proto3,oneof" json:"mode,omitempty"`                                                                           // 填写方
+	Materials     []*MyEntryMaterial     `protobuf:"bytes,19,rep,name=materials,proto3" json:"materials,omitempty"`                                                                       // 当前材料
+	Hints         map[string]string      `protobuf:"bytes,20,rep,name=hints,proto3" json:"hints,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`     // 本人提示
+	ProxyAt       *string                `protobuf:"bytes,21,opt,name=proxy_at,json=proxyAt,proto3,oneof" json:"proxy_at,omitempty"`                                                      // 代录提交时间
+	AnswerState   *string                `protobuf:"bytes,22,opt,name=answer_state,json=answerState,proto3,oneof" json:"answer_state,omitempty"`                                          // 本人回应或异议处置
 	Cleared       map[string]string      `protobuf:"bytes,18,rep,name=cleared,proto3" json:"cleared,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 已清除日期
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -250,7 +331,7 @@ type MyEntryView struct {
 
 func (x *MyEntryView) Reset() {
 	*x = MyEntryView{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -262,7 +343,7 @@ func (x *MyEntryView) String() string {
 func (*MyEntryView) ProtoMessage() {}
 
 func (x *MyEntryView) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[2]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -275,7 +356,7 @@ func (x *MyEntryView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryView.ProtoReflect.Descriptor instead.
 func (*MyEntryView) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{2}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *MyEntryView) GetCaseId() int64 {
@@ -397,6 +478,34 @@ func (x *MyEntryView) GetMode() string {
 	return ""
 }
 
+func (x *MyEntryView) GetMaterials() []*MyEntryMaterial {
+	if x != nil {
+		return x.Materials
+	}
+	return nil
+}
+
+func (x *MyEntryView) GetHints() map[string]string {
+	if x != nil {
+		return x.Hints
+	}
+	return nil
+}
+
+func (x *MyEntryView) GetProxyAt() string {
+	if x != nil && x.ProxyAt != nil {
+		return *x.ProxyAt
+	}
+	return ""
+}
+
+func (x *MyEntryView) GetAnswerState() string {
+	if x != nil && x.AnswerState != nil {
+		return *x.AnswerState
+	}
+	return ""
+}
+
 func (x *MyEntryView) GetCleared() map[string]string {
 	if x != nil {
 		return x.Cleared
@@ -423,7 +532,7 @@ type MyEntryChange struct {
 
 func (x *MyEntryChange) Reset() {
 	*x = MyEntryChange{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -435,7 +544,7 @@ func (x *MyEntryChange) String() string {
 func (*MyEntryChange) ProtoMessage() {}
 
 func (x *MyEntryChange) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[3]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -448,7 +557,7 @@ func (x *MyEntryChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryChange.ProtoReflect.Descriptor instead.
 func (*MyEntryChange) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{3}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MyEntryChange) GetCaseId() int64 {
@@ -533,7 +642,7 @@ type MyEntryReceipt struct {
 
 func (x *MyEntryReceipt) Reset() {
 	*x = MyEntryReceipt{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +654,7 @@ func (x *MyEntryReceipt) String() string {
 func (*MyEntryReceipt) ProtoMessage() {}
 
 func (x *MyEntryReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[4]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +667,7 @@ func (x *MyEntryReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryReceipt.ProtoReflect.Descriptor instead.
 func (*MyEntryReceipt) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{4}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *MyEntryReceipt) GetCaseId() int64 {
@@ -600,13 +709,15 @@ type MyEntryUpload struct {
 	Ordinal       int32                  `protobuf:"varint,13,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
 	Content       []byte                 `protobuf:"bytes,14,opt,name=content,proto3" json:"content,omitempty"`
 	PartDigest    string                 `protobuf:"bytes,15,opt,name=part_digest,json=partDigest,proto3" json:"part_digest,omitempty"`
+	AssetId       int64                  `protobuf:"varint,16,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"` // 本单材料号
+	ReadKey       string                 `protobuf:"bytes,17,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"`  // 本次展示回执键
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MyEntryUpload) Reset() {
 	*x = MyEntryUpload{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +729,7 @@ func (x *MyEntryUpload) String() string {
 func (*MyEntryUpload) ProtoMessage() {}
 
 func (x *MyEntryUpload) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[5]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,7 +742,7 @@ func (x *MyEntryUpload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryUpload.ProtoReflect.Descriptor instead.
 func (*MyEntryUpload) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{5}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *MyEntryUpload) GetCaseId() int64 {
@@ -739,6 +850,20 @@ func (x *MyEntryUpload) GetPartDigest() string {
 	return ""
 }
 
+func (x *MyEntryUpload) GetAssetId() int64 {
+	if x != nil {
+		return x.AssetId
+	}
+	return 0
+}
+
+func (x *MyEntryUpload) GetReadKey() string {
+	if x != nil {
+		return x.ReadKey
+	}
+	return ""
+}
+
 // MyEntryUploadReply 只返回进度和合件后的原件定位。
 type MyEntryUploadReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -748,13 +873,16 @@ type MyEntryUploadReply struct {
 	State         string                 `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
 	AssetId       int64                  `protobuf:"varint,5,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	AssetEdition  int64                  `protobuf:"varint,6,opt,name=asset_edition,json=assetEdition,proto3" json:"asset_edition,omitempty"`
+	ReadKey       string                 `protobuf:"bytes,7,opt,name=read_key,json=readKey,proto3" json:"read_key,omitempty"` // 仅供展示回执
+	Extension     string                 `protobuf:"bytes,8,opt,name=extension,proto3" json:"extension,omitempty"`            // 验真扩展名
+	Content       []byte                 `protobuf:"bytes,9,opt,name=content,proto3" json:"content,omitempty"`                // 受控内容
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MyEntryUploadReply) Reset() {
 	*x = MyEntryUploadReply{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +894,7 @@ func (x *MyEntryUploadReply) String() string {
 func (*MyEntryUploadReply) ProtoMessage() {}
 
 func (x *MyEntryUploadReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[6]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +907,7 @@ func (x *MyEntryUploadReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryUploadReply.ProtoReflect.Descriptor instead.
 func (*MyEntryUploadReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{6}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *MyEntryUploadReply) GetUploadId() int64 {
@@ -824,6 +952,27 @@ func (x *MyEntryUploadReply) GetAssetEdition() int64 {
 	return 0
 }
 
+func (x *MyEntryUploadReply) GetReadKey() string {
+	if x != nil {
+		return x.ReadKey
+	}
+	return ""
+}
+
+func (x *MyEntryUploadReply) GetExtension() string {
+	if x != nil {
+		return x.Extension
+	}
+	return ""
+}
+
+func (x *MyEntryUploadReply) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 // MyEntryAnswer 本人确认或逐项报错。
 type MyEntryAnswer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -841,7 +990,7 @@ type MyEntryAnswer struct {
 
 func (x *MyEntryAnswer) Reset() {
 	*x = MyEntryAnswer{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +1002,7 @@ func (x *MyEntryAnswer) String() string {
 func (*MyEntryAnswer) ProtoMessage() {}
 
 func (x *MyEntryAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[7]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +1015,7 @@ func (x *MyEntryAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryAnswer.ProtoReflect.Descriptor instead.
 func (*MyEntryAnswer) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{7}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *MyEntryAnswer) GetCaseId() int64 {
@@ -937,7 +1086,7 @@ type MyEntryAnswerReply struct {
 
 func (x *MyEntryAnswerReply) Reset() {
 	*x = MyEntryAnswerReply{}
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -949,7 +1098,7 @@ func (x *MyEntryAnswerReply) String() string {
 func (*MyEntryAnswerReply) ProtoMessage() {}
 
 func (x *MyEntryAnswerReply) ProtoReflect() protoreflect.Message {
-	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[8]
+	mi := &file_hcm_service_v1_personnel_self_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -962,7 +1111,7 @@ func (x *MyEntryAnswerReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyEntryAnswerReply.ProtoReflect.Descriptor instead.
 func (*MyEntryAnswerReply) Descriptor() ([]byte, []int) {
-	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{8}
+	return file_hcm_service_v1_personnel_self_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *MyEntryAnswerReply) GetCaseId() int64 {
@@ -1019,7 +1168,13 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\n" +
 	"NamesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\a\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x96\x01\n" +
+	"\x0fMyEntryMaterial\x12\x1a\n" +
+	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x1a\n" +
+	"\bsequence\x18\x02 \x01(\x05R\bsequence\x12\x18\n" +
+	"\aedition\x18\x03 \x01(\x03R\aedition\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x19\n" +
+	"\basset_id\x18\x05 \x01(\x03R\aassetId\"\xd5\t\n" +
 	"\vMyEntryView\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x18\n" +
@@ -1038,7 +1193,11 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\aconfirm\x18\x0e \x03(\v2(.hcm.service.v1.MyEntryView.ConfirmEntryR\aconfirm\x129\n" +
 	"\arecords\x18\x0f \x03(\v2\x1f.hcm.service.v1.EntryPageRecordR\arecords\x12\x1d\n" +
 	"\ahandler\x18\x10 \x01(\tH\x00R\ahandler\x88\x01\x01\x12\x17\n" +
-	"\x04mode\x18\x11 \x01(\tH\x01R\x04mode\x88\x01\x01\x12B\n" +
+	"\x04mode\x18\x11 \x01(\tH\x01R\x04mode\x88\x01\x01\x12=\n" +
+	"\tmaterials\x18\x13 \x03(\v2\x1f.hcm.service.v1.MyEntryMaterialR\tmaterials\x12<\n" +
+	"\x05hints\x18\x14 \x03(\v2&.hcm.service.v1.MyEntryView.HintsEntryR\x05hints\x12\x1e\n" +
+	"\bproxy_at\x18\x15 \x01(\tH\x02R\aproxyAt\x88\x01\x01\x12&\n" +
+	"\fanswer_state\x18\x16 \x01(\tH\x03R\vanswerState\x88\x01\x01\x12B\n" +
 	"\acleared\x18\x12 \x03(\v2(.hcm.service.v1.MyEntryView.ClearedEntryR\acleared\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -1048,13 +1207,19 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fConfirmEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a:\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"HintsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a:\n" +
 	"\fClearedEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\n" +
 	"\n" +
 	"\b_handlerB\a\n" +
-	"\x05_mode\"\xd5\x03\n" +
+	"\x05_modeB\v\n" +
+	"\t_proxy_atB\x0f\n" +
+	"\r_answer_state\"\xd5\x03\n" +
 	"\rMyEntryChange\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -1077,7 +1242,7 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\x0eMyEntryReceipt\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\x12\x14\n" +
-	"\x05stage\x18\x03 \x01(\tR\x05stage\"\x9a\x03\n" +
+	"\x05stage\x18\x03 \x01(\tR\x05stage\"\xd0\x03\n" +
 	"\rMyEntryUpload\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -1096,7 +1261,9 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\aordinal\x18\r \x01(\x05R\aordinal\x12\x18\n" +
 	"\acontent\x18\x0e \x01(\fR\acontent\x12\x1f\n" +
 	"\vpart_digest\x18\x0f \x01(\tR\n" +
-	"partDigest\"\xc2\x01\n" +
+	"partDigest\x12\x19\n" +
+	"\basset_id\x18\x10 \x01(\x03R\aassetId\x12\x19\n" +
+	"\bread_key\x18\x11 \x01(\tR\areadKey\"\x95\x02\n" +
 	"\x12MyEntryUploadReply\x12\x1b\n" +
 	"\tupload_id\x18\x01 \x01(\x03R\buploadId\x12\x1d\n" +
 	"\n" +
@@ -1104,7 +1271,10 @@ const file_hcm_service_v1_personnel_self_proto_rawDesc = "" +
 	"\breceived\x18\x03 \x01(\x05R\breceived\x12\x14\n" +
 	"\x05state\x18\x04 \x01(\tR\x05state\x12\x19\n" +
 	"\basset_id\x18\x05 \x01(\x03R\aassetId\x12#\n" +
-	"\rasset_edition\x18\x06 \x01(\x03R\fassetEdition\"\xdb\x01\n" +
+	"\rasset_edition\x18\x06 \x01(\x03R\fassetEdition\x12\x19\n" +
+	"\bread_key\x18\a \x01(\tR\areadKey\x12\x1c\n" +
+	"\textension\x18\b \x01(\tR\textension\x12\x18\n" +
+	"\acontent\x18\t \x01(\fR\acontent\"\xdb\x01\n" +
 	"\rMyEntryAnswer\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\x03R\x06caseId\x12\x1d\n" +
 	"\n" +
@@ -1132,41 +1302,45 @@ func file_hcm_service_v1_personnel_self_proto_rawDescGZIP() []byte {
 	return file_hcm_service_v1_personnel_self_proto_rawDescData
 }
 
-var file_hcm_service_v1_personnel_self_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_hcm_service_v1_personnel_self_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_hcm_service_v1_personnel_self_proto_goTypes = []any{
 	(*MyEntryViewQuery)(nil),   // 0: hcm.service.v1.MyEntryViewQuery
 	(*MyEntryOffer)(nil),       // 1: hcm.service.v1.MyEntryOffer
-	(*MyEntryView)(nil),        // 2: hcm.service.v1.MyEntryView
-	(*MyEntryChange)(nil),      // 3: hcm.service.v1.MyEntryChange
-	(*MyEntryReceipt)(nil),     // 4: hcm.service.v1.MyEntryReceipt
-	(*MyEntryUpload)(nil),      // 5: hcm.service.v1.MyEntryUpload
-	(*MyEntryUploadReply)(nil), // 6: hcm.service.v1.MyEntryUploadReply
-	(*MyEntryAnswer)(nil),      // 7: hcm.service.v1.MyEntryAnswer
-	(*MyEntryAnswerReply)(nil), // 8: hcm.service.v1.MyEntryAnswerReply
-	nil,                        // 9: hcm.service.v1.MyEntryOffer.NamesEntry
-	nil,                        // 10: hcm.service.v1.MyEntryView.ValuesEntry
-	nil,                        // 11: hcm.service.v1.MyEntryView.ReasonsEntry
-	nil,                        // 12: hcm.service.v1.MyEntryView.ConfirmEntry
-	nil,                        // 13: hcm.service.v1.MyEntryView.ClearedEntry
-	nil,                        // 14: hcm.service.v1.MyEntryChange.ValuesEntry
-	nil,                        // 15: hcm.service.v1.MyEntryChange.ConfirmEntry
-	(*EntryPageRecord)(nil),    // 16: hcm.service.v1.EntryPageRecord
+	(*MyEntryMaterial)(nil),    // 2: hcm.service.v1.MyEntryMaterial
+	(*MyEntryView)(nil),        // 3: hcm.service.v1.MyEntryView
+	(*MyEntryChange)(nil),      // 4: hcm.service.v1.MyEntryChange
+	(*MyEntryReceipt)(nil),     // 5: hcm.service.v1.MyEntryReceipt
+	(*MyEntryUpload)(nil),      // 6: hcm.service.v1.MyEntryUpload
+	(*MyEntryUploadReply)(nil), // 7: hcm.service.v1.MyEntryUploadReply
+	(*MyEntryAnswer)(nil),      // 8: hcm.service.v1.MyEntryAnswer
+	(*MyEntryAnswerReply)(nil), // 9: hcm.service.v1.MyEntryAnswerReply
+	nil,                        // 10: hcm.service.v1.MyEntryOffer.NamesEntry
+	nil,                        // 11: hcm.service.v1.MyEntryView.ValuesEntry
+	nil,                        // 12: hcm.service.v1.MyEntryView.ReasonsEntry
+	nil,                        // 13: hcm.service.v1.MyEntryView.ConfirmEntry
+	nil,                        // 14: hcm.service.v1.MyEntryView.HintsEntry
+	nil,                        // 15: hcm.service.v1.MyEntryView.ClearedEntry
+	nil,                        // 16: hcm.service.v1.MyEntryChange.ValuesEntry
+	nil,                        // 17: hcm.service.v1.MyEntryChange.ConfirmEntry
+	(*EntryPageRecord)(nil),    // 18: hcm.service.v1.EntryPageRecord
 }
 var file_hcm_service_v1_personnel_self_proto_depIdxs = []int32{
-	9,  // 0: hcm.service.v1.MyEntryOffer.names:type_name -> hcm.service.v1.MyEntryOffer.NamesEntry
+	10, // 0: hcm.service.v1.MyEntryOffer.names:type_name -> hcm.service.v1.MyEntryOffer.NamesEntry
 	1,  // 1: hcm.service.v1.MyEntryView.offer:type_name -> hcm.service.v1.MyEntryOffer
-	10, // 2: hcm.service.v1.MyEntryView.values:type_name -> hcm.service.v1.MyEntryView.ValuesEntry
-	11, // 3: hcm.service.v1.MyEntryView.reasons:type_name -> hcm.service.v1.MyEntryView.ReasonsEntry
-	12, // 4: hcm.service.v1.MyEntryView.confirm:type_name -> hcm.service.v1.MyEntryView.ConfirmEntry
-	16, // 5: hcm.service.v1.MyEntryView.records:type_name -> hcm.service.v1.EntryPageRecord
-	13, // 6: hcm.service.v1.MyEntryView.cleared:type_name -> hcm.service.v1.MyEntryView.ClearedEntry
-	14, // 7: hcm.service.v1.MyEntryChange.values:type_name -> hcm.service.v1.MyEntryChange.ValuesEntry
-	15, // 8: hcm.service.v1.MyEntryChange.confirm:type_name -> hcm.service.v1.MyEntryChange.ConfirmEntry
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	11, // 2: hcm.service.v1.MyEntryView.values:type_name -> hcm.service.v1.MyEntryView.ValuesEntry
+	12, // 3: hcm.service.v1.MyEntryView.reasons:type_name -> hcm.service.v1.MyEntryView.ReasonsEntry
+	13, // 4: hcm.service.v1.MyEntryView.confirm:type_name -> hcm.service.v1.MyEntryView.ConfirmEntry
+	18, // 5: hcm.service.v1.MyEntryView.records:type_name -> hcm.service.v1.EntryPageRecord
+	2,  // 6: hcm.service.v1.MyEntryView.materials:type_name -> hcm.service.v1.MyEntryMaterial
+	14, // 7: hcm.service.v1.MyEntryView.hints:type_name -> hcm.service.v1.MyEntryView.HintsEntry
+	15, // 8: hcm.service.v1.MyEntryView.cleared:type_name -> hcm.service.v1.MyEntryView.ClearedEntry
+	16, // 9: hcm.service.v1.MyEntryChange.values:type_name -> hcm.service.v1.MyEntryChange.ValuesEntry
+	17, // 10: hcm.service.v1.MyEntryChange.confirm:type_name -> hcm.service.v1.MyEntryChange.ConfirmEntry
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_hcm_service_v1_personnel_self_proto_init() }
@@ -1175,14 +1349,14 @@ func file_hcm_service_v1_personnel_self_proto_init() {
 		return
 	}
 	file_hcm_service_v1_personnel_page_proto_init()
-	file_hcm_service_v1_personnel_self_proto_msgTypes[2].OneofWrappers = []any{}
+	file_hcm_service_v1_personnel_self_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hcm_service_v1_personnel_self_proto_rawDesc), len(file_hcm_service_v1_personnel_self_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

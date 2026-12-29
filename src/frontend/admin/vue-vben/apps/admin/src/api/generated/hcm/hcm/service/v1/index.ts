@@ -2239,6 +2239,7 @@ export function createPersonnelAssignmentClient(
 }
 // 工作台当前单据和任务代次。
 export type PersonnelReassignmentQuery = {
+  action: string | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
@@ -2251,8 +2252,11 @@ export type PersonnelReassignmentQuery = {
 // 只列出本步独立合格的实际人。
 export type ReassignmentCandidate = {
   canApprove: boolean | undefined;
+  memberId?: number;
   name: string | undefined;
   scopes: string[] | undefined;
+  store?: string;
+  storeName?: string;
 };
 
 // 按人去重计数后分页。
@@ -3593,19 +3597,23 @@ export type EntryVerifyItemView = {
 export type EntryVerificationView = {
   arrangement: { [key: string]: string } | undefined;
   bankVerification?: string;
+  categories: string[] | undefined;
   checked: { [key: string]: string } | undefined;
   cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  editable: string[] | undefined;
   employeeName?: string;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   originals: EntryOriginalRef[] | undefined;
   phone?: string;
   progress?: string;
+  proxyDetail?: string;
   proxyReason: string | undefined;
   reasons: { [key: string]: string } | undefined;
   recognitionMessage?: string;
@@ -3643,13 +3651,16 @@ export type ApprovalOriginalViewAck = {
 
 // 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
 export type EntryLoginQuery = {
+  company: string | undefined;
   login: string | undefined;
+  name: string | undefined;
   registration: string | undefined;
   store: string | undefined;
 };
 
 // 只给出账号办理提示。
 export type EntryLoginResult = {
+  registration?: string;
   state: string | undefined;
 };
 
@@ -3660,6 +3671,7 @@ export type EntryPostQuery = {
   employment: string | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopesOnly: boolean | undefined;
   store: string | undefined;
 };
 
@@ -3673,6 +3685,8 @@ export type EntryPostOption = {
   free?: number;
   held?: number;
   limit?: number;
+  managers: EntryManagerOption[] | undefined;
+  organizationPath: string | undefined;
   position: string | undefined;
   positionName: string | undefined;
   store: string | undefined;
@@ -3682,6 +3696,22 @@ export type EntryPostOption = {
   used?: number;
   worksite: string | undefined;
   worksiteName: string | undefined;
+};
+
+// 入职经办可见的上级任职。
+export type EntryManagerOption = {
+  key: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  positionName: string | undefined;
+};
+
+// 同一获权门店和雇主组合。
+export type EntryScopeOption = {
+  company: string | undefined;
+  companyName: string | undefined;
+  store: string | undefined;
+  storeName: string | undefined;
 };
 
 // 只含可选工资组合，不含金额。
@@ -3699,6 +3729,7 @@ export type EntryPostPage = {
   items: EntryPostOption[] | undefined;
   page: number | undefined;
   pageSize: number | undefined;
+  scopes: EntryScopeOption[] | undefined;
   total: number | undefined;
 };
 
@@ -4103,18 +4134,31 @@ export type MyEntryOffer = {
 };
 
 // MyEntryView 当前本人可见内容及后续动作。
+export type MyEntryMaterial = {
+  assetId: string | undefined;
+  category: string | undefined;
+  edition: string | undefined;
+  sequence: number | undefined;
+  status: string | undefined;
+};
+
+// 本人当前单据投影。
 export type MyEntryView = {
   actions: string[] | undefined;
   allowed: string[] | undefined;
+  answerState?: string;
   caseId: string | undefined;
   cleared: { [key: string]: string } | undefined;
   confirm: { [key: string]: string } | undefined;
   epoch: string | undefined;
   handler?: string;
+  hints: { [key: string]: string } | undefined;
+  materials: MyEntryMaterial[] | undefined;
   message: string | undefined;
   mode?: string;
   next: string | undefined;
   offer: MyEntryOffer | undefined;
+  proxyAt?: string;
   reasons: { [key: string]: string } | undefined;
   records: EntryPageRecord[] | undefined;
   revision: string | undefined;
@@ -4147,6 +4191,7 @@ export type MyEntryReceipt = {
 
 // MyEntryUpload 声明、分块与合件共用同一上传意图。
 export type MyEntryUpload = {
+  assetId: string | undefined;
   caseId: string | undefined;
   category: string | undefined;
   content: string | undefined;
@@ -4157,6 +4202,7 @@ export type MyEntryUpload = {
   ordinal: number | undefined;
   partDigest: string | undefined;
   phase: string | undefined;
+  readKey: string | undefined;
   requestId: string | undefined;
   revision: string | undefined;
   sequence: number | undefined;
@@ -4169,6 +4215,9 @@ export type MyEntryUploadReply = {
   assetEdition: string | undefined;
   assetId: string | undefined;
   commandId: string | undefined;
+  content: string | undefined;
+  extension: string | undefined;
+  readKey: string | undefined;
   received: number | undefined;
   state: string | undefined;
   uploadId: string | undefined;

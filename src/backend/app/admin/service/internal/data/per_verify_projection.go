@@ -101,3 +101,19 @@ func (q EntryUnsealQuery) logReview(ctx context.Context, tx *ent.Tx, ids map[int
 	}
 	return tx.HcmPerViewLog.CreateBulk(rows...).Exec(ctx)
 }
+
+// CurrentOriginals 取当前槽位清单，顺序不受存储映射遍历顺序影响。
+func (c FormContent) CurrentOriginals() []per.Original {
+	out := slices.Clone(c.Originals.Files)
+	if c.Card.ID > 0 {
+		if set, err := c.cardSet(); err == nil {
+			out = append(out, set.Files...)
+		}
+	}
+	for _, category := range []string{per.CategoryEntryForm, per.CategoryOther} {
+		if f := c.Pictures[category+"/1"]; f.ID > 0 && c.currentMaterial(f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}

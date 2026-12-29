@@ -2,6 +2,7 @@
 // 外层只消费后台授权，不生成静态访问入口。
 import {
   computed,
+  defineAsyncComponent,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -10,14 +11,17 @@ import {
 } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { $t } from '@vben/locales';
 import { useAccessStore } from '@vben/stores';
 
 import { personnelApi } from '../../../api/personnel';
-import { hasRosterRoutes, withoutRoster } from './roster-access';
+import { hasRosterRoutes, isDailyMenu, withoutRoster } from './roster-access';
 import { forgetRoster, openRosterRow } from './roster-context';
 import RosterPanel from './roster-panel.vue';
 import { createRoster } from './use-roster';
 
+// 分组菜单只加载日名册，旧入口保留原有的只读返回流程。
+const DailyTable = defineAsyncComponent(() => import('./roster-table.vue'));
 const access = useAccessStore();
 const router = useRouter();
 const active = ref(true);
@@ -84,6 +88,7 @@ onActivated(() => {
 onBeforeUnmount(() => model.dispose());
 </script>
 <template>
-  <RosterPanel v-if="active && enabled" :model="model" @open="open" />
-  <p v-else role="status">当前没有名册访问权限</p>
+  <DailyTable v-if="active && enabled && isDailyMenu(access.accessRoutes)" />
+  <RosterPanel v-else-if="active && enabled" :model="model" @open="open" />
+  <p v-else role="status">{{ $t('personnel.denied') }}</p>
 </template>

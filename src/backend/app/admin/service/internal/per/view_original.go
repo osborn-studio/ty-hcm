@@ -56,7 +56,7 @@ func singleOriginalAllowed(purpose, category string) bool {
 		return !materialCategory(category)
 	case "CARD":
 		return category == "BANK_CARD"
-	case "VERIFY":
+	case "VERIFY", "SELF":
 		return true
 	}
 	return false
