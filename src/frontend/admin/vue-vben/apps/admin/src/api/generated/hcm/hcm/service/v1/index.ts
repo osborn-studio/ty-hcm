@@ -2200,6 +2200,7 @@ export function createPersonnelAssignmentClient(
 }
 // 工作台当前单据和任务代次。
 export type PersonnelReassignmentQuery = {
+  action: string | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
@@ -2212,8 +2213,11 @@ export type PersonnelReassignmentQuery = {
 // 只列出本步独立合格的实际人。
 export type ReassignmentCandidate = {
   canApprove: boolean | undefined;
+  memberId?: number;
   name: string | undefined;
   scopes: string[] | undefined;
+  store?: string;
+  storeName?: string;
 };
 
 // 按人去重计数后分页。

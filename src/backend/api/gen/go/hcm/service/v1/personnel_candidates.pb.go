@@ -33,6 +33,7 @@ type PersonnelReassignmentQuery struct {
 	Page            int32                  `protobuf:"varint,5,opt,name=page,proto3" json:"page,omitempty"`                                             // 页码从 1 起
 	PageSize        int32                  `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`                     // 默认 20，最多 100
 	Snapshot        string                 `protobuf:"bytes,7,opt,name=snapshot,proto3" json:"snapshot,omitempty"`                                      // 翻页时回传
+	Action          string                 `protobuf:"bytes,8,opt,name=action,proto3" json:"action,omitempty"`                                          // 留空查重派审批人，TAKEOVER 查接手人
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -116,12 +117,22 @@ func (x *PersonnelReassignmentQuery) GetSnapshot() string {
 	return ""
 }
 
+func (x *PersonnelReassignmentQuery) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
 // 只列出本步独立合格的实际人。
 type ReassignmentCandidate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                // 姓名
-	Scopes        []string               `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`                            // 本次负责范围
-	CanApprove    bool                   `protobuf:"varint,3,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"` // 当前能否审批
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                  // 姓名
+	Scopes        []string               `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`                              // 本次负责范围
+	CanApprove    bool                   `protobuf:"varint,3,opt,name=can_approve,json=canApprove,proto3" json:"can_approve,omitempty"`   // 当前能否审批
+	MemberId      *uint32                `protobuf:"varint,4,opt,name=member_id,json=memberId,proto3,oneof" json:"member_id,omitempty"`   // 仅接手返回经办成员号
+	StoreName     *string                `protobuf:"bytes,5,opt,name=store_name,json=storeName,proto3,oneof" json:"store_name,omitempty"` // 仅接手返回本单门店名
+	Store         *string                `protobuf:"bytes,6,opt,name=store,proto3,oneof" json:"store,omitempty"`                          // 本单门店编号
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -175,6 +186,27 @@ func (x *ReassignmentCandidate) GetCanApprove() bool {
 		return x.CanApprove
 	}
 	return false
+}
+
+func (x *ReassignmentCandidate) GetMemberId() uint32 {
+	if x != nil && x.MemberId != nil {
+		return *x.MemberId
+	}
+	return 0
+}
+
+func (x *ReassignmentCandidate) GetStoreName() string {
+	if x != nil && x.StoreName != nil {
+		return *x.StoreName
+	}
+	return ""
+}
+
+func (x *ReassignmentCandidate) GetStore() string {
+	if x != nil && x.Store != nil {
+		return *x.Store
+	}
+	return ""
 }
 
 // 按人去重计数后分页。
@@ -258,7 +290,7 @@ var File_hcm_service_v1_personnel_candidates_proto protoreflect.FileDescriptor
 
 const file_hcm_service_v1_personnel_candidates_proto_rawDesc = "" +
 	"\n" +
-	")hcm/service/v1/personnel_candidates.proto\x12\x0ehcm.service.v1\"\xee\x01\n" +
+	")hcm/service/v1/personnel_candidates.proto\x12\x0ehcm.service.v1\"\x86\x02\n" +
 	"\x1aPersonnelReassignmentQuery\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1f\n" +
 	"\vrevision_no\x18\x02 \x01(\tR\n" +
@@ -269,12 +301,21 @@ const file_hcm_service_v1_personnel_candidates_proto_rawDesc = "" +
 	"generation\x12\x12\n" +
 	"\x04page\x18\x05 \x01(\x05R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x1a\n" +
-	"\bsnapshot\x18\a \x01(\tR\bsnapshot\"d\n" +
+	"\bsnapshot\x18\a \x01(\tR\bsnapshot\x12\x16\n" +
+	"\x06action\x18\b \x01(\tR\x06action\"\xec\x01\n" +
 	"\x15ReassignmentCandidate\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x12\x1f\n" +
 	"\vcan_approve\x18\x03 \x01(\bR\n" +
-	"canApprove\"\xbc\x01\n" +
+	"canApprove\x12 \n" +
+	"\tmember_id\x18\x04 \x01(\rH\x00R\bmemberId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"store_name\x18\x05 \x01(\tH\x01R\tstoreName\x88\x01\x01\x12\x19\n" +
+	"\x05store\x18\x06 \x01(\tH\x02R\x05store\x88\x01\x01B\f\n" +
+	"\n" +
+	"_member_idB\r\n" +
+	"\v_store_nameB\b\n" +
+	"\x06_store\"\xbc\x01\n" +
 	"\x1aPersonnelReassignmentReply\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.hcm.service.v1.ReassignmentCandidateR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\tR\x05total\x12\x12\n" +
@@ -318,6 +359,7 @@ func file_hcm_service_v1_personnel_candidates_proto_init() {
 	if File_hcm_service_v1_personnel_candidates_proto != nil {
 		return
 	}
+	file_hcm_service_v1_personnel_candidates_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

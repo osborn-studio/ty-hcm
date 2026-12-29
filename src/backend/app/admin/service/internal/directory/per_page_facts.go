@@ -71,7 +71,7 @@ func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
 
 // pageReviews 只取当代同名原件，已核不同人不再阻挡。
 func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error {
-	rows, err := x.Tx.HcmPerReview.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.RevisionIDIn(ids...), r.KindIn("NAME", "FIELD"), r.StateNEQ("INVALID")).All(x.ctx)
+	rows, err := x.Tx.HcmPerReview.Query().Where(r.TenantID(int64(x.Actor.TenantID)), r.BookID(x.Actor.BookID), r.RevisionIDIn(ids...), r.KindIn("NAME", "FIELD"), r.StateNEQ("INVALID")).Modify(x.joinCandidateStores).HcmPerReviewQuery.All(x.ctx)
 	if err != nil {
 		return err
 	}
@@ -85,6 +85,7 @@ func (x *workSession) pageReviews(ids []int64, revs map[int64]*pageTicket) error
 		}
 		if v.Kind == "NAME" && valueOf(v.MatchEpoch) == p.doc.MatchEpoch && !nameReviewPassed(v) {
 			p.facts.NameReview = true
+			p.checkCandidateStores(v)
 		}
 	}
 	return x.pageResponses(revs)

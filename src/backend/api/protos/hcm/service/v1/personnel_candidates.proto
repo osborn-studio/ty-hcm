@@ -17,6 +17,7 @@ message PersonnelReassignmentQuery {
   int32 page = 5; // 页码从 1 起
   int32 page_size = 6; // 默认 20，最多 100
   string snapshot = 7; // 翻页时回传
+  string action = 8; // 留空查重派审批人，TAKEOVER 查接手人
 }
 
 // 只列出本步独立合格的实际人。
@@ -24,6 +25,9 @@ message ReassignmentCandidate {
   string name = 1; // 姓名
   repeated string scopes = 2; // 本次负责范围
   bool can_approve = 3; // 当前能否审批
+  optional uint32 member_id = 4; // 仅接手返回经办成员号
+  optional string store_name = 5; // 仅接手返回本单门店名
+  optional string store = 6; // 本单门店编号
 }
 
 // 按人去重计数后分页。

@@ -120,7 +120,7 @@ func (t *approvalTicket) pageScope(w Workflow) *pageTicket {
 	}
 	// 独立到岗人、执行人也只在本单允许范围内查看。
 	p.item = t.approvalItem()
-	if !p.home && !p.other && !p.executionView() {
+	if !p.home && !p.other && !p.executionView() && !p.transferView() {
 		return nil
 	}
 	if p.item == nil {

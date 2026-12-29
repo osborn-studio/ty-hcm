@@ -4192,6 +4192,7 @@ export function createPersonnelReassignmentClient(
 }
 // 工作台当前单据和任务代次。
 export type hcmservicev1_PersonnelReassignmentQuery = {
+  action: string | undefined;
   caseId: string | undefined;
   expectedVersion: string | undefined;
   generation: number | undefined;
@@ -4213,8 +4214,11 @@ export type hcmservicev1_PersonnelReassignmentReply = {
 // 只列出本步独立合格的实际人。
 export type hcmservicev1_ReassignmentCandidate = {
   canApprove: boolean | undefined;
+  memberId?: number;
   name: string | undefined;
   scopes: string[] | undefined;
+  store?: string;
+  storeName?: string;
 };
 
 // 正式日名册依据每日有效关系按人归并。

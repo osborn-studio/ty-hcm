@@ -10565,6 +10565,8 @@ components:
                     format: int32
                 snapshot:
                     type: string
+                action:
+                    type: string
             description: 工作台当前单据和任务代次。
         PersonnelReassignmentReply:
             type: object
@@ -11095,6 +11097,13 @@ components:
                         type: string
                 canApprove:
                     type: boolean
+                memberId:
+                    type: integer
+                    format: uint32
+                storeName:
+                    type: string
+                store:
+                    type: string
             description: 只列出本步独立合格的实际人。
         RecordIdentityView:
             type: object
