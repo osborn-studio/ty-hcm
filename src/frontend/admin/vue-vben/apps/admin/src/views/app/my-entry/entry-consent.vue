@@ -2,7 +2,11 @@
 // 只读项逐项核对、真实性声明及提交前确认。
 import { $t } from '@vben/locales';
 
-import { Checkbox as ACheckbox, Modal as AModal } from 'ant-design-vue';
+import {
+  Checkbox as ACheckbox,
+  CheckboxGroup as ACheckboxGroup,
+  Modal as AModal,
+} from 'ant-design-vue';
 
 import { entryLabel } from './shared/labels';
 
@@ -13,7 +17,7 @@ defineProps<{
   supplement: boolean; // 退回后的按钮名称
   busy: boolean; // 防止连点
 }>();
-defineEmits<{ submit: []; previous: []; dispute: [] }>();
+defineEmits<{ submit: []; previous: [] }>();
 const checked = defineModel<string[]>('checked', { required: true }); // 已逐项核准的内容
 const truth = defineModel<boolean>('truth', { required: true }); // 本单真实性声明
 const open = defineModel<boolean>('open', { required: true }); // 确认窗口

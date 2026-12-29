@@ -10,7 +10,7 @@ import { $t } from '@vben/locales';
 
 import { approvedRows } from './display';
 import EntryApproved from './entry-approved.vue';
-import { EntryProfile, EntryMaterials } from './shared';
+import { EntryMaterials, EntryProfile, materialKey } from './shared';
 
 const props = defineProps<{
   data: EntryData; // 草稿
@@ -28,6 +28,22 @@ const returned = computed(() => {
     Object.entries(data.values).filter(([key]) => keys.has(key)),
   );
   return { ...data, values };
+});
+// 只读重认也需要保留对应材料，避免把原件入口放在已通过区。
+const photos = computed(() => {
+  const { data } = props;
+  const visible = new Set([
+    ...data.allowed,
+    ...Object.keys(data.reasons ?? {}),
+  ]);
+  const values = {
+    ...returned.value.values,
+    'identity.kind': data.values['identity.kind'] ?? '',
+  };
+  const uploaded = data.uploaded?.filter((category) =>
+    visible.has(materialKey(category)),
+  );
+  return { ...returned.value, values, uploaded };
 });
 </script>
 
@@ -48,19 +64,7 @@ const returned = computed(() => {
   />
   <!-- 证件类型决定材料要求，补交页不开放未退回的原照。 -->
   <EntryMaterials
-    v-if="data.allowed.some((key) => key.endsWith('.photo'))"
-    :data="{
-      ...returned,
-      uploaded: data.uploaded?.filter((category) =>
-        data.allowed.includes(
-          category === 'BANK_CARD' ? 'bank.photo' : 'identity.photo',
-        ),
-      ),
-      values: {
-        ...returned.values,
-        'identity.kind': data.values['identity.kind'] ?? '',
-      },
-    }"
+    :data="photos"
     :sources="sources"
     :send="send"
     :errors="errors"

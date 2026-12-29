@@ -31,6 +31,7 @@ vi.mock('vue-router', () => ({
 vi.mock('ant-design-vue', () => ({
   Modal: { props: ['open'], template: '<aside v-if="open"><slot /></aside>' },
   Alert: { props: ['message'], template: '<p>{{message}}</p>' },
+  CheckboxGroup: { template: '<div><slot /></div>' },
   Checkbox: { template: '<label><slot /></label>' },
   notification: { success: vi.fn() },
 }));
@@ -112,4 +113,19 @@ it('取消状态不能展示草稿、办理意见或旧工资', async () => {
   expect(root.textContent).not.toMatch(
     /myEntry\.(audience|offer|personal|submit)/,
   );
+});
+
+// 在职员工只需核对在用照片时仍须看到对应材料名，不能出现补拍按钮。
+it('只有只读照片需重认时显示已交材料，其他已通过项只显示一遍', async () => {
+  await render({
+    stage: 'SUPPLEMENT',
+    actions: ['SUPPLEMENT', 'DISPUTE'],
+    mode: 'SELF',
+    values: { name: '合成甲', 'bank.photo': '1' },
+    reasons: { 'bank.photo': '在用照片已变化' },
+    confirm: { 'bank.photo': '001' },
+  });
+  expect(root.textContent).toContain('myEntry.BANK_CARD 1');
+  expect(root.querySelector('[data-entry="BANK_CARD"] button')).toBeNull();
+  expect(root.querySelectorAll('table.tasks tbody tr')).toHaveLength(1);
 });
