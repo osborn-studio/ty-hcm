@@ -1,7 +1,7 @@
 // 接口业务键只映射为本卡语言包名称，未知键不直接显示技术原文。
 import { $t } from '@vben/locales';
 
-import zh from '../../../../locales/langs/zh-CN/personnel-fields.json';
+import zh from '../../../../locales/langs/zh-CN/personnelFields.json';
 
 // 语言包按职责和资料分别登记。
 type LabelGroup = 'duties' | 'fields';
