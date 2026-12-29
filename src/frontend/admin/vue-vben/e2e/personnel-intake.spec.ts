@@ -221,7 +221,16 @@ test('核查在职员工 录入后详情', async ({ page }) => {
   await openPage(page, 'personnel');
   await button(page, '合成录入员').click();
   await expect(page.getByText('员工详情', { exact: true })).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await expect(
+    page.getByText('2020-01-03', { exact: true }).last(),
+  ).toBeVisible();
+  await expect(page.getByText('6,800.00 元/月', { exact: true })).toBeVisible();
+  await expect(page.getByText('合成银行', { exact: true })).toBeVisible();
+  // 只比较合成值，失败也不输出卡号或页面正文。
+  const card = page.getByText(['0000', '0000', '0002'].join(''), {
+    exact: true,
+  });
+  expect(await card.isVisible()).toBe(true);
   await shot(page, '35-detail');
   await expect(
     page.locator('header').filter({ hasText: '合成录入员' }),
@@ -258,15 +267,17 @@ async function checkEntry(page: Page, name: string) {
   await selectEntry(page, name);
   const detail = responseFor(page, 'enterprise-personnel-verify/read');
   await button(page, '查看').click();
-  const { arrangement, names, stage } = await detail;
+  const { arrangement, names, records, stage } = await detail;
   expect(stage).toBe('FILL');
   await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  await shot(page, name === '合成返聘员' ? '21-detail' : '19-detail');
+  expect(records?.length ?? 0).toBeGreaterThan(0);
   await expect(page.getByText('办理记录', { exact: true })).toBeVisible();
   await expect(
     page.getByText('发起入职', { exact: true }).last(),
   ).toBeVisible();
   await expect(page.getByText('待填写', { exact: true }).last()).toBeVisible();
-  await shot(page, name === '合成返聘员' ? '21-detail' : '19-detail');
+
   const terms = page.getByText('用工安排', { exact: true });
   await (arrangement?.date || names?.company
     ? expect(terms).toBeVisible()
