@@ -315,7 +315,7 @@ func (p *pageTicket) exitActions() {
 		return
 	}
 	t, r := p.t, p.row
-	if r.Tab == "已离职" && t.authorizedExit(workActor(t.me), "RESTORE_EXIT") {
+	if r.Tab == "已离职" && p.currentExit() && t.authorizedExit(workActor(t.me), "RESTORE_EXIT") {
 		r.Actions = append(r.Actions, "RESTORE_EXIT")
 	}
 	if r.Tab != "待离职" {
