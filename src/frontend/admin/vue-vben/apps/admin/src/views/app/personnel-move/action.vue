@@ -18,7 +18,14 @@ import {
 } from '../personnel/shared';
 import { takeover } from '../personnel-entry/takeover';
 import Checks from './checks.vue';
-import { actionBody, commit, prepare, voidBody } from './commands';
+import {
+  actionBody,
+  approvalResult,
+  commit,
+  prepare,
+  revisionResult,
+  voidBody,
+} from './commands';
 import { actionsFor } from './list';
 import { t } from './presentation';
 import { freshRow, readRevision } from './revision';
@@ -51,8 +58,17 @@ type Body = Parameters<
 const change = operation(
   (body: Body) => commit(body, api.approval.ChangePersonnelApproval),
   lookup,
+  (body) => approvalResult(body, api.approval.PreviewPersonnelApproval),
 );
-const remove = operation(api.move.VoidPersonnelPageRevision, lookup);
+// 删除后不再有可供查看的原稿，使用原请求查询作废回执。
+const remove = operation(api.move.VoidPersonnelPageRevision, lookup, (input) =>
+  revisionResult(
+    input,
+    input.requestId,
+    'VOID',
+    api.approval.ReadPersonnelPageCompare,
+  ),
+);
 const task = action === 'DELETE' ? remove : change;
 const unknown = computed(() => task.unknown.value);
 const stale = ref(false);
@@ -150,10 +166,7 @@ async function confirm(text?: string) {
   try {
     const receipt = await write(text);
     if (!valid() || !receipt) return;
-    notification.success({
-      message: t(action === 'REQUEST_CANCEL' ? 'other' : 'done'),
-    });
-    emit('done');
+    finish();
   } catch (error_) {
     if (valid()) failed(error_);
     if (needsReason) throw error_;
@@ -162,13 +175,25 @@ async function confirm(text?: string) {
   }
 }
 
-// 只查最新进度，结果不明时不重新预览。
+// 直接受理与查到原回执都刷新名单，取消首签仍需他人确认。
+function finish() {
+  notification.success({
+    message: t(action === 'REQUEST_CANCEL' ? 'other' : 'done'),
+  });
+  emit('done');
+}
+
+// 仅版本冲突或接手查看最新进度，接手不属于审批结果查询范围。
 async function check() {
+  if (busy.value) return;
+  const valid = session.start();
   busy.value = true;
   try {
-    await lookup();
+    if (!unknown.value || action === 'TAKE_OVER') return await lookup();
+    const receipt = await task.query();
+    if (valid() && receipt) finish();
   } catch (error_) {
-    failed(error_);
+    if (valid()) failed(error_);
   } finally {
     busy.value = false;
   }
