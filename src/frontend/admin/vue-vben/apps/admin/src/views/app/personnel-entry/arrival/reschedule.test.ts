@@ -99,6 +99,17 @@ it.each(['WAIT_SEATS', 'WAIT_LOCK', 'BLOCKED', 'CHECK_EXPIRY', 'RETURN_FIRST'])(
   },
 );
 
+// 保留核实日期及结论。
+function expectRecheck() {
+  expect(api.arrival.RecheckRescheduleExpiry).toHaveBeenCalledWith(
+    expect.objectContaining({
+      day,
+      conclusion: 'EXPIRED',
+      reason: '核对有效期',
+    }),
+  );
+}
+
 // 仅授权且已经看过原件的 HR 可以按本次日期追加核验。
 it('证件重核按原件展示、新日和结论办理', async () => {
   api.arrival.PreviewReschedule.mockResolvedValue({ action: 'CHECK_EXPIRY' });
@@ -115,14 +126,17 @@ it('证件重核按原件展示、新日和结论办理', async () => {
   model.shown.value = true;
   model.form.explanation = '核对有效期';
   await model.recheck('EXPIRED');
-  expect(api.arrival.RecheckRescheduleExpiry).toHaveBeenCalledWith(
-    expect.objectContaining({
-      day,
-      conclusion: 'EXPIRED',
-      reason: '核对有效期',
-    }),
-  );
+  expectRecheck();
 });
+
+// 按改期请求原号读取。
+function expectLookup(requestId: string) {
+  expect(api.arrival.SubmitReschedule).toHaveBeenCalledOnce();
+  expect(api.arrival.ReadReschedule).toHaveBeenCalledWith({
+    caseId: row.caseId,
+    requestId,
+  });
+}
 
 // 查原请求，不再次提交。两次办理结果不能合并。
 it('改期未知按原号查询，改期已落实和入职失败并列', async () => {
@@ -137,11 +151,7 @@ it('改期未知按原号查询，改期已落实和入职失败并列', async (
     entryState: 'BLOCKED',
   });
   await model.guard.query();
-  expect(api.arrival.SubmitReschedule).toHaveBeenCalledOnce();
-  expect(api.arrival.ReadReschedule).toHaveBeenCalledWith({
-    caseId: row.caseId,
-    requestId,
-  });
+  expectLookup(requestId);
   expect(model.result.value).toMatchObject({
     state: 'APPLIED',
     entryState: 'BLOCKED',

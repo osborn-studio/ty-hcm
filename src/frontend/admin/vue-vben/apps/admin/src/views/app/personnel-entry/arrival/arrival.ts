@@ -28,6 +28,7 @@ export interface Visit {
 
 // 仅取证件原件及线稿中的八项，排除代录原因和内部核验意见。
 export function identity(view: Entry) {
+  const categories = ['ID_FRONT', 'ID_BACK', 'ID_INFO', 'ID_BOTH'];
   const { values, names, arrangement } = view;
   return {
     name: values?.name, // 本人
@@ -40,12 +41,8 @@ export function identity(view: Entry) {
     mode: view.mode, // 填写方式
     photos:
       view.originals?.filter(
-        (item) =>
-          item.assetId &&
-          item.edition &&
-          ['ID_FRONT', 'ID_BACK', 'ID_INFO', 'ID_BOTH'].includes(
-            item.category ?? '',
-          ),
+        ({ assetId, edition, category }) =>
+          assetId && edition && categories.includes(category ?? ''),
       ) ?? [], // 当前版本证件照
   };
 }
@@ -56,22 +53,16 @@ export function photoAccess<T>(
   load: () => Promise<T>,
   ack: (key: string) => Promise<unknown>,
 ) {
-  // 先验再读，返回后再核当前窗口。
-  function check() {
+  // 查看与展示均在异步前后核实当前窗口。
+  async function guarded<R>(task: () => Promise<R>) {
     if (!valid()) throw new DOMException('查验已结束', 'AbortError');
+    const value = await task();
+    if (!valid()) throw new DOMException('查验已结束', 'AbortError');
+    return value;
   }
   return {
-    async read() {
-      check();
-      const result = await load();
-      check();
-      return result;
-    },
-    async shown(key: string) {
-      check();
-      await ack(key);
-      check();
-    },
+    read: () => guarded(load),
+    shown: (key: string) => guarded(() => ack(key)),
   };
 }
 
@@ -139,6 +130,31 @@ export function inspectable(row: EntryRow, detail: Arrival) {
   );
 }
 
+// 当地业务日期和原报到日都不能由计划日代替。
+function verified(view: Entry, detail: Arrival, visit: Visit) {
+  if (!visit.day || !visit.matched || !acknowledged(view)) return false;
+  if (visit.today && visit.day > visit.today) return false;
+  if (detail.actualDay && detail.actualDay !== visit.day) return false;
+  return !unresolved(detail) && !conflicting(detail);
+}
+
+// 当前详情优先于列表动作。
+function available(row: EntryRow, view: Entry, detail: Arrival) {
+  const allowed = (key: string) =>
+    !!(detail.actions ?? row.actions)?.includes(key);
+  const inspect = view.stage === 'ARRIVAL' && inspectable(row, detail);
+  return {
+    inspect, // 亲验窗口
+    actual: inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED')), // 现场日期
+    mismatch: inspect && allowed('MISMATCH'), // 提出差异
+    absent:
+      allowed('NO_SHOW') &&
+      detail.executionState === 'READY' &&
+      !visited(detail), // 未入职
+    allowed, // 本次可办动作
+  };
+}
+
 // 原日确认和按实改期互斥，计划改期不能代替实际到岗。
 export function choices(
   row: EntryRow,
@@ -146,31 +162,12 @@ export function choices(
   detail: Arrival,
   visit: Visit,
 ) {
-  const allowed = (key: string) =>
-    !!(detail.actions ?? row.actions)?.includes(key);
-  const inspect = view.stage === 'ARRIVAL' && inspectable(row, detail);
-  const actual = inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED'));
+  const { allowed, ...actions } = available(row, view, detail);
   const plan = view.arrangement?.date || row.effectiveOn;
-  // 无业务日的旧接口只在服务端明确允许原日确认时开放。
-  const date = !!visit.day && (!visit.today || visit.day <= visit.today);
-  const ready =
-    actual &&
-    date &&
-    visit.matched &&
-    acknowledged(view) &&
-    !unresolved(detail) &&
-    !conflicting(detail);
-  const valid =
-    ready && !!plan && (!detail.actualDay || detail.actualDay === visit.day);
+  const valid = !!plan && actions.actual && verified(view, detail, visit);
   return {
-    actual,
-    inspect, // 亲验窗口
+    ...actions,
     arrive: valid && allowed('ARRIVED') && plan === visit.day, // 正式入职
-    change: valid && allowed('ACTUAL_DATE') && plan !== visit.day, // 改期
-    absent:
-      allowed('NO_SHOW') &&
-      detail.executionState === 'READY' &&
-      !visited(detail), // 未入职
-    mismatch: inspect && allowed('MISMATCH'), // 待核实
+    change: valid && allowed('ACTUAL_DATE') && plan !== visit.day, // 按实申请
   };
 }

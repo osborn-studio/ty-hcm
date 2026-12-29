@@ -47,11 +47,8 @@ beforeEach(() => {
   });
 });
 
-// 只有查验人可以开亲验资料，当场对不上先保留实到和出勤交接。
-it('对不上通知经办，完成报到后不再允许未入职', async () => {
-  const actions = ['MISMATCH', 'NO_SHOW', 'ARRIVED', 'REPORT'];
-  const flow = useArrival({ ...row, actions });
-  const issues = useIssues(flow);
+// 现场报到推进原单版本。
+function reportBeforeMismatch(actions: string[]) {
   const ready = { ...detail, state: 'NONE', actions, facts: [] };
   api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(ready)
     .mockResolvedValueOnce({
@@ -65,6 +62,14 @@ it('对不上通知经办，完成报到后不再允许未入职', async () => {
     stage: 'ARRIVAL',
     target: row,
   });
+}
+
+// 只有查验人可以开亲验资料，当场对不上先保留实到和出勤交接。
+it('对不上通知经办，完成报到后不再允许未入职', async () => {
+  const actions = ['MISMATCH', 'NO_SHOW', 'ARRIVED', 'REPORT'];
+  const flow = useArrival({ ...row, actions });
+  const issues = useIssues(flow);
+  reportBeforeMismatch(actions);
   await flow.load();
   Object.assign(flow.form, { day: '2026-12-23', source: '签到簿' });
   await issues.mismatch(' 证件号码不同 ');
@@ -113,6 +118,23 @@ it('无通知权限或须接手时不请求通知、不代核', async () => {
   expect(api.arrival.VerifyPersonnelArrival).not.toHaveBeenCalled();
 });
 
+// 核实结论仅指向原事实。
+function expectResolution(
+  facts: { kind: string; priorId?: string; id?: string }[],
+) {
+  expect(
+    needsCorrection([...facts, { kind: 'VERIFY', priorId: mismatch.id }]),
+  ).toBe(true);
+  expect(
+    needsCorrection([...facts, { kind: 'VERIFY', priorId: message.id }]),
+  ).toBe(false);
+  expect(
+    unresolved({
+      facts: [...facts, { kind: 'INVALID', priorId: mismatch.id }],
+    }),
+  ).toBe(false);
+}
+
 // 核实一条不影响另一条。
 it('核实资料有误转终止重填，消息失效不能消除资料异议', async () => {
   const flow = useArrival(row);
@@ -129,17 +151,7 @@ it('核实资料有误转终止重填，消息失效不能消除资料异议', a
       reason: '修正资料',
     }),
   );
-  expect(
-    needsCorrection([...facts, { kind: 'VERIFY', priorId: mismatch.id }]),
-  ).toBe(true);
-  expect(
-    needsCorrection([...facts, { kind: 'VERIFY', priorId: message.id }]),
-  ).toBe(false);
-  expect(
-    unresolved({
-      facts: [...facts, { kind: 'INVALID', priorId: mismatch.id }],
-    }),
-  ).toBe(false);
+  expectResolution(facts);
 });
 
 // 锁期依据不展示内部键和对象编号。

@@ -76,15 +76,8 @@ async function open() {
   return flow;
 }
 
-// 先报到再以报到后版本亲验，正式执行用原审批版本。
-it('报到和亲验成功后才预览并执行入职', async () => {
-  const flow = await open();
-  api.arrival.ReportPersonnelArrival.mockResolvedValue({ arrivalId: '007' });
-  api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(
-    reported,
-  ).mockResolvedValue({ ...reported, state: 'INSPECTED' });
-  api.arrival.InspectPersonnelArrival.mockResolvedValue({ kind: 'INSPECT' });
-  await flow.confirm();
+// 报到和亲验使用不同的版本。
+function expectVisit() {
   expect(api.arrival.ReportPersonnelArrival).toHaveBeenCalledWith(
     expect.objectContaining({
       expectedVersion: '003',
@@ -98,6 +91,18 @@ it('报到和亲验成功后才预览并执行入职', async () => {
       match: true,
     }),
   );
+}
+
+// 先报到再以报到后版本亲验，正式执行用原审批版本。
+it('报到和亲验成功后才预览并执行入职', async () => {
+  const flow = await open();
+  api.arrival.ReportPersonnelArrival.mockResolvedValue({ arrivalId: '007' });
+  api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(
+    reported,
+  ).mockResolvedValue({ ...reported, state: 'INSPECTED' });
+  api.arrival.InspectPersonnelArrival.mockResolvedValue({ kind: 'INSPECT' });
+  await flow.confirm();
+  expectVisit();
   expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledWith(
     expect.objectContaining({
       action: 'DISPATCH',
@@ -110,6 +115,18 @@ it('报到和亲验成功后才预览并执行入职', async () => {
   expect(flow.options.value.inspect).toBe(false);
 });
 
+// 模拟提前到岗后的锁期判定。
+function earlyVisit(day: string, locked: boolean) {
+  const arrival = { ...reported, actualDay: day };
+  api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(
+    arrival,
+  ).mockResolvedValue({ ...arrival, state: 'INSPECTED' });
+  api.arrival.InspectPersonnelArrival.mockResolvedValue({
+    kind: 'INSPECT',
+    issue: locked ? 'PER_PERIOD_LOCK' : '',
+  });
+}
+
 // 按实改期必须先记录到店和亲验，亲验已锁时停止。
 it.each([true, false])(
   '亲验后按实改期，锁定为 %s 时不再取证件',
@@ -117,14 +134,7 @@ it.each([true, false])(
     const flow = await open();
     const day = '2026-12-22';
     flow.form.day = day;
-    const arrival = { ...reported, actualDay: day };
-    api.arrival.ReadPersonnelArrival.mockResolvedValueOnce(
-      arrival,
-    ).mockResolvedValue({ ...arrival, state: 'INSPECTED' });
-    api.arrival.InspectPersonnelArrival.mockResolvedValue({
-      kind: 'INSPECT',
-      issue: locked ? 'PER_PERIOD_LOCK' : '',
-    });
+    earlyVisit(day, locked);
     await flow.confirm();
     expect(flow.result.value).toBe(locked ? 'LOCKED' : '');
     expect(flow.inspected.value).toBe(!locked);
@@ -150,22 +160,26 @@ it('未入职只送有理由的核准动作', async () => {
   expect(flow.result.value).toBe('CANCELLED');
 });
 
-// 到岗详情收回操作后，列表旧动作不再有效。
-it('当前动作优先于旧列表，未入职回查只看本人结果', async () => {
-  api.arrival.ReadPersonnelArrival.mockResolvedValue({
-    ...detail,
-    actions: ['NO_SHOW'],
-  });
-  const flow = await open();
-  expect(flow.options.value.actual).toBe(false);
-  expect(api.verify.ReadEntryVerification).not.toHaveBeenCalled();
-  api.approval.ChangePersonnelApproval.mockRejectedValue({ code: 503 });
-  await flow.absent('电话确认未到店');
+// 按原号模拟未入职回执。
+function absenceReceipt() {
   const { requestId } = api.approval.ChangePersonnelApproval.mock.calls[0]![0];
   api.arrival.ReadPersonnelArrival.mockResolvedValue({
     executionState: 'TERMINATED',
     releasedSeats: true,
   });
+  return requestId;
+}
+
+// 到岗详情收回操作后，列表旧动作不再有效。
+it('当前动作优先于旧列表，未入职回查只看本人结果', async () => {
+  const onlyAbsent = { ...detail, actions: ['NO_SHOW'] };
+  api.arrival.ReadPersonnelArrival.mockResolvedValue(onlyAbsent);
+  const flow = await open();
+  expect(flow.options.value.actual).toBe(false);
+  expect(api.verify.ReadEntryVerification).not.toHaveBeenCalled();
+  api.approval.ChangePersonnelApproval.mockRejectedValue({ code: 503 });
+  await flow.absent('电话确认未到店');
+  const requestId = absenceReceipt();
   await flow.guard.query();
   expect(api.arrival.ReadPersonnelArrival).toHaveBeenLastCalledWith({
     caseId: row.caseId,
@@ -177,6 +191,16 @@ it('当前动作优先于旧列表，未入职回查只看本人结果', async (
   expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledOnce();
 });
 
+// 仅该次请求的报到已查实。
+function reportReceipt() {
+  const requestId =
+    api.arrival.ReportPersonnelArrival.mock.calls[0]![0].requestId;
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    ...reported,
+    facts: [{ kind: 'REPORT', requestId, id: '007' }],
+  });
+}
+
 // 收不到回执，换动作也不得写入。
 it('结果未知时只能按本人请求查事实，不重复报到', async () => {
   const flow = await open();
@@ -187,12 +211,7 @@ it('结果未知时只能按本人请求查事实，不重复报到', async () =
   await flow.confirm();
   await flow.guard.query();
   expect(flow.guard.pending.value).toBe(true);
-  const requestId =
-    api.arrival.ReportPersonnelArrival.mock.calls[0]![0].requestId;
-  api.arrival.ReadPersonnelArrival.mockResolvedValue({
-    ...reported,
-    facts: [{ kind: 'REPORT', requestId, id: '007' }],
-  });
+  reportReceipt();
   await flow.guard.query();
   expect(flow.guard.pending.value).toBe(false);
   expect(api.arrival.ReportPersonnelArrival).toHaveBeenCalledOnce();

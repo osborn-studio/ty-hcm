@@ -24,11 +24,8 @@ function createState() {
 
 // 查询失败不能把未查清的状态切回可提交。
 async function run(state: Watch, task: Lookup, query = false) {
-  if (
-    state.busy.value ||
-    (!query && (state.pending.value || state.conflict.value))
-  )
-    return;
+  const blocked = state.pending.value || state.conflict.value;
+  if (state.busy.value || (!query && blocked)) return;
   state.busy.value = true;
   state.error.value = '';
   try {
@@ -64,6 +61,20 @@ function track<T extends object, R>(
   };
 }
 
+// 回查和重读不执行原操作。
+async function lookup(state: Watch) {
+  await state.lookup?.();
+  state.lookup = undefined;
+  state.pending.value = false;
+}
+
+// 回读最新版本后再放行。
+async function reload(state: Watch, load: Lookup) {
+  if (state.pending.value) return;
+  await load();
+  state.conflict.value = false;
+}
+
 // 查询发生冲突时保留草稿，用户主动读取后才能解锁。
 export function operationGuard() {
   const state = createState();
@@ -74,24 +85,7 @@ export function operationGuard() {
       read: (id: string) => Promise<R | undefined>,
     ) => track(state, send, read),
     run: (task: Lookup) => run(state, task),
-    query: () =>
-      run(
-        state,
-        async () => {
-          await state.lookup?.();
-          state.lookup = undefined;
-          state.pending.value = false;
-        },
-        true,
-      ),
-    reload: (load: Lookup) =>
-      run(
-        state,
-        async () => {
-          await load();
-          state.conflict.value = false;
-        },
-        true,
-      ),
+    query: () => run(state, () => lookup(state), true),
+    reload: (load: Lookup) => run(state, () => reload(state, load), true),
   };
 }

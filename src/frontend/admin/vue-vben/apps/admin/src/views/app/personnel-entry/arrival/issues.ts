@@ -54,11 +54,8 @@ function mismatch(flow: Flow) {
       if (!flow.detail.value.actualDay && granted(flow, 'REPORT'))
         await report();
       if (!flow.options.value.mismatch) invalid(409);
-      await save({
-        ...factTarget(flow),
-        kind: 'MISMATCH',
-        reason: reason.trim(),
-      });
+      const issue = { kind: 'MISMATCH', reason: reason.trim() };
+      await save({ ...factTarget(flow), ...issue });
       flow.form.matched = false;
       await flow.refresh();
     });
@@ -100,14 +97,17 @@ function resolve(flow: Flow, pending: () => Fact[]) {
     });
 }
 
+// 接手完成前禁止处理原经办的消息。
+function pendingFacts(flow: Flow) {
+  const detail = flow.detail.value;
+  if (!granted(flow, 'VERIFY_DATE') || detail.takeoverRequired) return [];
+  return detail.facts?.filter((item) => item.id && item.pending) ?? [];
+}
+
 // 经办提示只含变动时刻，说明从有权回读的事实中取。
 export function useIssues(flow: Flow) {
   const changed = ref<string[]>([]);
-  const pending = computed(() => {
-    const detail = flow.detail.value;
-    if (!granted(flow, 'VERIFY_DATE') || detail.takeoverRequired) return [];
-    return detail.facts?.filter((item) => item.id && item.pending) ?? [];
-  });
+  const pending = computed(() => pendingFacts(flow));
   return {
     changed,
     pending, // 提示时间与当前待核

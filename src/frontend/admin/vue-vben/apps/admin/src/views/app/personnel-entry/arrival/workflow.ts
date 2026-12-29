@@ -68,6 +68,19 @@ async function load(state: State) {
   state.loaded.value = true;
 }
 
+// 亲验已经把原单转为受阻，不再使用原件。
+function acceptFact(state: State, receipt: unknown) {
+  if (
+    receipt &&
+    typeof receipt === 'object' &&
+    'issue' in receipt &&
+    receipt.issue === 'PER_PERIOD_LOCK'
+  ) {
+    state.result.value = 'LOCKED';
+    state.view.value = {};
+  }
+}
+
 // 命令只认当前用户同一受理的事实。
 export function factCommand<T extends object>(
   state: State,
@@ -75,16 +88,7 @@ export function factCommand<T extends object>(
 ) {
   return state.guard.command<T, boolean>(
     async (body) => {
-      const receipt = await send(body);
-      if (
-        receipt &&
-        typeof receipt === 'object' &&
-        'issue' in receipt &&
-        receipt.issue === 'PER_PERIOD_LOCK'
-      ) {
-        state.result.value = 'LOCKED';
-        state.view.value = {};
-      }
+      acceptFact(state, await send(body));
       return true;
     },
     async (id) => {
@@ -124,13 +128,8 @@ function inspection(state: State) {
     if (!arrivalId || detail.actualDay !== state.form.day) invalid(409);
     // 已完成的本次亲验不因后续预览重试而再次写入。
     if (state.inspected.value) return;
-    await send({
-      ...factTarget(state),
-      arrivalId,
-      personSeen: true,
-      originalSeen: true,
-      match: true,
-    });
+    const evidence = { personSeen: true, originalSeen: true, match: true };
+    await send({ ...factTarget(state), arrivalId, ...evidence });
     if (state.result.value === 'LOCKED') return;
     const latest = await refresh(state);
     state.inspected.value = latest.state === 'INSPECTED';
@@ -153,6 +152,13 @@ async function outcome(state: State, requestId: string) {
   return true;
 }
 
+// 正式受理前重新取签署依据。
+async function signed(state: State, body: Approval) {
+  const { proof } = await state.api.approval.PreviewPersonnelApproval(body);
+  if (!proof) invalid(409);
+  return { ...body, proof };
+}
+
 // 预览后沿用批准版本和指令版本，不将到岗事实版本当作审批版本。
 function execution(state: State) {
   const api = state.api.approval;
@@ -170,11 +176,7 @@ function execution(state: State) {
     },
     (id) => outcome(state, id),
   );
-  return async (body: Approval) => {
-    const { proof } = await api.PreviewPersonnelApproval(body);
-    if (!proof) invalid(409);
-    await submit({ ...body, proof });
-  };
+  return async (body: Approval) => submit(await signed(state, body));
 }
 
 // 正式执行必须有明确的原指令版本。

@@ -58,6 +58,11 @@ export function lockPeriods(blocks: string[] = []) {
   });
 }
 
+// 同一个弹窗的日期与说明。
+function draft(day: string) {
+  return reactive({ day, reason: '', probationEnd: '', explanation: '' });
+}
+
 // 按实改期锁定本次已查验的日期。
 function initial(row: EntryRow, actual: string) {
   return {
@@ -65,12 +70,7 @@ function initial(row: EntryRow, actual: string) {
     actual, // 原批准行和已核日期
     guard: operationGuard(), // 改期命令
     api: usePersonnel(), // 当前办理人
-    form: reactive({
-      day: actual,
-      reason: '',
-      probationEnd: '',
-      explanation: '',
-    }), // 改期草稿
+    form: draft(actual), // 改期草稿
     detail: shallowRef<Arrival>({}), // 当前资格
     proposal: shallowRef<Preview>(), // 本次预览
     result: shallowRef<Result>(), // 两次结果
@@ -123,6 +123,11 @@ async function preview(state: State) {
     body.probationEnd !== (state.form.probationEnd || undefined)
   )
     return;
+  applyPreview(state, proposal);
+}
+
+// 仅接受当前表单对应的预览。
+function applyPreview(state: State, proposal: Preview) {
   // 采用本次返回的试用期末日，后续更改必须重新预览。
   state.form.probationEnd = proposal.noProbation
     ? ''
@@ -207,6 +212,12 @@ function submission(state: State) {
     });
 }
 
+// 核验超时仅重查该日期是否已重核。
+async function readExpiry(state: State) {
+  await preview(state);
+  return state.proposal.value?.action === 'CHECK_EXPIRY' ? undefined : true;
+}
+
 // 结论只对应已展示的本次原件和拟入职日，换日期后须重核。
 function expiry(state: State) {
   const send = state.guard.command<
@@ -217,10 +228,7 @@ function expiry(state: State) {
       await state.api.arrival.RecheckRescheduleExpiry(body);
       return true;
     },
-    async () => {
-      await preview(state);
-      return state.proposal.value?.action === 'CHECK_EXPIRY' ? undefined : true;
-    },
+    () => readExpiry(state),
   );
   return (conclusion: 'CURRENT' | 'EXPIRED') =>
     state.guard.run(async () => {
@@ -241,15 +249,19 @@ function canCheck(state: State) {
   );
 }
 
+// 已提交、已锁定或改过日期的预览一律失效。
+function isCurrent(state: State) {
+  return (
+    state.key.value === key(state) &&
+    !state.result.value &&
+    !state.locked.value &&
+    valid(state)
+  );
+}
+
 // 单列实际日受阻办理，不能把该动作当作送审成功。
 function permissions(state: State) {
-  const current = computed(
-    () =>
-      state.key.value === key(state) &&
-      !state.result.value &&
-      !state.locked.value &&
-      valid(state),
-  );
+  const current = computed(() => isCurrent(state));
   const ready = computed(
     () =>
       current.value &&
