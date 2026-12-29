@@ -3,7 +3,8 @@ package directory
 
 import (
 	"encoding/json"
-	"strconv"
+	"maps"
+	"slices"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 
@@ -18,8 +19,8 @@ import (
 
 // load 预先缩小范围，不在循环里读取修订。
 func (p *openingPage) load() error {
-	org, err := strconv.ParseInt(p.store, 10, 64)
-	if err != nil {
+	stores := p.access.openingStores(p.action)
+	if len(stores) == 0 {
 		return roles.ErrForbidden
 	}
 	stage, state := "REVIEW", "PENDING"
@@ -28,12 +29,12 @@ func (p *openingPage) load() error {
 	}
 	// 授权后的账套和门店共同限制核对单。
 	q := p.lookup
-	docs, err := p.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.OrgID(org), d.Kind("REVIEW"), d.Stage(stage)).Order(ent.Desc(d.FieldID)).All(p.ctx)
+	docs, err := p.Tx.HcmPerDocket.Query().Where(d.TenantID(q.Tenant), d.BookID(q.Book), d.OrgIDIn(slices.Collect(maps.Values(stores))...), d.Kind("REVIEW"), d.Stage(stage)).Order(ent.Desc(d.FieldID)).All(p.ctx)
 	if err != nil {
 		return err
 	}
 	// 跳过非启用核对件和当前人应回避的组。
-	ids, items := p.candidates(docs)
+	ids, items := p.candidates(docs, stores)
 	if err = p.loadItems(ids, items, state); err != nil {
 		return err
 	}
@@ -41,12 +42,12 @@ func (p *openingPage) load() error {
 }
 
 // candidates 从冻结载荷取回原件定位，名单版本不能替代授权。
-func (p *openingPage) candidates(docs []*ent.HcmPerDocket) ([]int64, map[int64]*openingItem) {
+func (p *openingPage) candidates(docs []*ent.HcmPerDocket, stores map[string]int64) ([]int64, map[int64]*openingItem) {
 	var ids []int64
 	items := map[int64]*openingItem{}
 	for _, doc := range docs {
 		v := &openingItem{doc: doc}
-		if json.Unmarshal(doc.Form, &v.f) != nil || v.f.Ref.ID <= 0 || !p.independent(v) {
+		if json.Unmarshal(doc.Form, &v.f) != nil || v.f.Ref.ID <= 0 || !p.independent(v) || !v.f.covered(stores, doc.OrgID) {
 			continue
 		}
 		// 单人原协议无整表凭据，用本次核准版独立分组。
@@ -133,6 +134,7 @@ func (p *openingPage) filter(ids []int64, items map[int64]*openingItem) error {
 		p.people = append(p.people, v)
 		basis = append(basis, []any{id, v.rev.Version, v.same, versions})
 	}
+	p.markOpeningNames()
 	p.version = orgDigest(p.binding, p.inPage.BatchKey, p.action, p.store, basis)
 	return nil
 }
@@ -140,8 +142,8 @@ func (p *openingPage) filter(ids []int64, items map[int64]*openingItem) error {
 // versions 每行核对基础姓名与工号，单项敏感字段稍后另验。
 func (p *openingPage) versions(v *openingItem) [][2]int64 {
 	var out [][2]int64
-	for _, line := range v.lines {
-		f, ok := p.fields.Resolve(line.CompanyKey, v.doc.OrgID)
+	for i, line := range v.lines {
+		f, ok := p.fields.Resolve(line.CompanyKey, v.storeAt(i))
 		if ok && f.Matrix.Allows("handle", "name", false) && f.Matrix.Allows("handle", "staffNo", false) {
 			out = append(out, [2]int64{f.Company, f.Store})
 		}
@@ -182,4 +184,24 @@ func (p *openingPage) excludeCandidates(names []*ent.HcmPerReview, items map[int
 		}
 	}
 
+}
+
+// markOpeningNames 先筛选全部可查看的人组再标同名，不提示其他门店被隐藏的人。
+func (p *openingPage) markOpeningNames() {
+	byBatch := map[string]map[int]*openingItem{}
+	for _, v := range p.people {
+		f := v.f
+		if f.NameGroup == 0 {
+			continue
+		}
+		if byBatch[f.Batch] == nil {
+			byBatch[f.Batch] = map[int]*openingItem{}
+		}
+		// 同一批文件内同名标记须在分页前关联。
+		if first := byBatch[f.Batch][f.NameGroup]; first != nil {
+			first.same, v.same = true, true
+		} else {
+			byBatch[f.Batch][f.NameGroup] = v
+		}
+	}
 }

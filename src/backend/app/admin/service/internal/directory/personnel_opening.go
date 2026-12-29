@@ -39,20 +39,23 @@ type openingSession struct {
 
 // openingFrozen 保留原件引用和经办身份，不写入敏感原文。
 type openingFrozen struct {
-	Batch     string         `json:",omitempty"` // 合并展示所用文件凭据
-	Duplicate bool           `json:",omitempty"` // 文件内同名不同证件
-	Template  string         // 模板业务键
-	Facts     string         // 已核准依赖
-	Subject   string         // 归根标识
-	Actor     string         // 原经办人
-	Member    uint32         // 原成员
-	User      uint32         // 原账号
-	Epoch     int64          // 原账号代次
-	Binding   int64          // 实名绑定
-	Maker     string         // 原来源
-	Attempt   string         // 原尝试
-	Ref       data.SecretRef // 加密原件
-	Person    int64          // 已核在册人员，零表示首次建档
+	NameGroup     int            `json:",omitempty"` // 原文件内同名人员组的首行，用于获权后再计数
+	Stores        []int64        `json:",omitempty"` // 按原行排列的跨店授权范围
+	TemplateStore string         `json:",omitempty"` // 选择模板与永久号规则的原门店
+	Batch         string         `json:",omitempty"` // 合并展示所用文件凭据
+	Duplicate     bool           `json:",omitempty"` // 文件内同名不同证件
+	Template      string         // 模板业务键
+	Facts         string         // 已核准依赖
+	Subject       string         // 归根标识
+	Actor         string         // 原经办人
+	Member        uint32         // 原成员
+	User          uint32         // 原账号
+	Epoch         int64          // 原账号代次
+	Binding       int64          // 实名绑定
+	Maker         string         // 原来源
+	Attempt       string         // 原尝试
+	Ref           data.SecretRef // 加密原件
+	Person        int64          // 已核在册人员，零表示首次建档
 }
 
 // Opening 核对者仅能按原组办理，不能替换文件和适用政策。
@@ -153,6 +156,10 @@ func (x *openingSession) prepareOpening(raw []byte) error {
 	if err != nil || len(rows) == 0 || rows[0].Values["公司"] != t.Company {
 		return roles.ErrInvalid
 	}
+	// 先校验全部行的门店动作，再加载原号及在册人员。
+	if err = x.checkStores(rows); err != nil {
+		return err
+	}
 	if err = x.bindRows(rows); err != nil {
 		return err
 	}
@@ -168,7 +175,7 @@ func (x *openingSession) bindRows(rows []perfile.Row) error {
 	facts := map[int]perfile.ImportIdentity{}
 	for i, r := range rows {
 		v := r.Values
-		if len(r.Issues) > 0 || v["门店"] != x.store || !x.sameProfile(v) {
+		if len(r.Issues) > 0 || !x.sameProfile(v) {
 			return roles.ErrInvalid
 		}
 		a := perfile.ImportIdentity{Company: v["公司"], Subject: x.frozen.Subject, StaffNo: v["原工号"], Book: x.lookup.Book}
@@ -208,11 +215,11 @@ func (x *openingSession) addPart(i int, r perfile.Row, key string) error {
 // openingFacts 启用日决定岗位和工资组合的择期，不从真实入职日回溯占用。
 func (x *openingSession) openingFacts() error {
 	q, v := x.lookup, x.row.Values
-	rule, err := q.OpeningPolicy(x.ctx, x.Tx.Client(), v["公司"], x.frozen.Person > 0)
+	rule, err := q.OpeningPolicy(x.ctx, x.Tx.Client(), perstore.OpeningSite{Company: v["公司"], Store: v["门店"], Existing: x.frozen.Person > 0})
 	if err != nil {
 		return err
 	}
-	x.rule, q.Day = rule, rule.Day
+	x.rule, q.Day, q.Store = rule, rule.Day, v["门店"]
 	x.duty, err = q.Duty(x.ctx, x.Tx.Client(), perstore.DutyRequest{Company: v["公司"], Group: v["工资组"]})
 	if err != nil {
 		return err
@@ -230,18 +237,22 @@ func (x *openingSession) openingFacts() error {
 	return x.checkOpeningRow()
 }
 
-// checkOpeningRow 尚不能确认的行不许在新建时变成默认全职。
+// checkOpeningRow 启用只带入仍在进行的试用，历史试用日期照实保留。
 func (x *openingSession) checkOpeningRow() error {
-	v := x.row.Values
-	if fmt.Sprint(x.post.DepartmentID) != v["部门"] || v["入职日期"] > x.rule.Day.Format(time.DateOnly) || v["用工类型"] != "全职" || v["是否占用编制"] != "是" {
+	v, t := x.row.Values, x.row.IssueTerms()
+	day := x.rule.Day.Format(time.DateOnly)
+	if fmt.Sprint(x.post.DepartmentID) != v["部门"] || t.Arrangement.Start > day || !per.IsKnownRelation(t.Arrangement.Relation) || !t.ValidCapacity() || !t.ValidTrial() {
 		return roles.ErrConflict
 	}
-	status := map[string]string{"正式": "REGULAR", "试用期": "PROBATION"}[v["员工状态"]]
-	if status == "" || status != x.duty.Status {
+	// 对照启用首日的实际状态，不能套用新发入职单的默认值。
+	status := "正式"
+	if t.Arrangement.TrialUntil >= day {
+		status = "试用期"
+	}
+	if v["员工状态"] != status {
 		return roles.ErrConflict
 	}
-	_, err := per.EntryAmount(v["工资金额"])
-
+	_, err := per.EntryAmount(t.Arrangement.PayAmount)
 	return err
 }
 

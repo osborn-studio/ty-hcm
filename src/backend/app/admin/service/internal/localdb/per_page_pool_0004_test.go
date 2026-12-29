@@ -33,6 +33,7 @@ func checkPoolSetting(t *testing.T, raw string, limit int) {
 	require.NoError(t, err)
 	require.Equal(t, limit, db.db.Stats().MaxOpenConnections)
 	db.Close()
+	// 显式值超限时拒绝连接，不能退回默认值。
 	for _, value := range []string{"0", "-1", "1.5", "abc", strconv.Itoa(limit + 1)} {
 		t.Setenv("PLAT_DB_MAX_OPEN_CONNS", value)
 		db, err := OpenTest(t.Context(), raw)

@@ -62,6 +62,7 @@ func (m *Manager) retainBookRoles(ctx context.Context, a Actor) (Actor, error) {
 	if err != nil {
 		return Actor{}, ErrBookUnavailable
 	}
+	// 角色标识和原会话编码必须同时匹配。
 	var codes []string
 	err = m.db.Role.Query().Where(role.TenantIDEQ(a.TenantID), role.IDIn(ids...), role.CodeIn(a.Roles...)).
 		Select(role.FieldCode).Scan(ctx, &codes)

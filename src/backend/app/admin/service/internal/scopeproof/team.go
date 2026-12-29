@@ -4,7 +4,6 @@ import (
 	"context"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
-	"go-wind-admin/app/admin/service/internal/data/ent/role"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	"go-wind-admin/pkg/entgo/viewer"
@@ -32,12 +31,9 @@ type Team struct {
 
 // teamReader 仅在一次锁内读取期间存在。
 type teamReader struct {
-	reader                                    // 共用角色、菜单和组织依据
-	out      Team                             // 内存投影
-	readers  map[int64]*reader                // 每名成员独立计算
-	accounts map[uint32]*ent.User             // 有效账号
-	epochs   map[uint32]int64                 // 当前代次
-	bindings map[uint32]*ent.HcmPersonBinding // 当前绑定
+	reader                    // 共用角色、菜单和组织依据
+	out     Team              // 内存投影
+	readers map[int64]*reader // 每名成员独立计算
 }
 
 // TeamAt 只供事务内按固定规则计算可办范围，不切换当前账号。
@@ -46,7 +42,8 @@ func TeamAt(ctx context.Context, db *ent.Client, k Key) (Team, error) {
 		return Team{}, roles.ErrForbidden
 	}
 	x := teamReader{reader: reader{ctx: viewer.NewSystemViewerContext(ctx), db: db, k: k}}
-	for _, load := range []func() error{x.source, x.users, x.staff, x.grantRoles, x.business, x.directs, x.project} {
+	// 当前身份核实后才能装配团队授权。
+	for _, load := range []func() error{x.source, x.staff, x.grantRoles, x.business, x.directs, x.project} {
 		if err := load(); err != nil {
 			return Team{}, err
 		}
@@ -60,7 +57,7 @@ func TeamAt(ctx context.Context, db *ent.Client, k Key) (Team, error) {
 // source 先复核原登录、账套和企业，再读核准名单。
 func (x *teamReader) source() error {
 	k := x.k
-	if ok, err := x.verifyMember(); err != nil || !ok {
+	if ok, err := x.verifyMember(false); err != nil || !ok {
 		return roles.ErrForbidden
 	}
 	// 核实企业配置后才允许使用该企业的组织范围。
@@ -75,11 +72,7 @@ func (x *teamReader) source() error {
 
 // businessRoles 没有成员的启用角色也可供管理员配置，受保护管理员不能充当业务角色。
 func (x *teamReader) businessRoles() error {
-	ids, err := x.db.Role.Query().Where(role.TenantID(x.k.TenantID), role.DeletedAtIsNil(), role.StatusEQ(role.StatusOn)).IDs(x.ctx)
-	if err != nil {
-		return err
-	}
-	if err = x.loadRoles(ids); err != nil {
+	if err := x.loadRoles(nil); err != nil {
 		return err
 	}
 	x.out.Roles = x.roleNames

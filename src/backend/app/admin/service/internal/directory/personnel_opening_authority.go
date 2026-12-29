@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/orgclock"
@@ -125,10 +126,10 @@ func (x *openingSession) openingAuthority(action string, actor openingActor, ext
 func (x *openingSession) openingAreas(extra []per.ActionArea) ([]per.ActionArea, error) {
 	areas := make([]per.ActionArea, 0, len(x.parts)+len(extra))
 	for _, y := range x.parts {
-		if y.post == nil || y.post.EmployerKey == "" || x.store == "" {
+		if y.post == nil || y.post.EmployerKey == "" || y.post.OrgID <= 0 {
 			return nil, roles.ErrForbidden
 		}
-		areas = append(areas, per.ActionArea{Book: x.lookup.Book, Company: y.post.EmployerKey, Store: x.store})
+		areas = append(areas, per.ActionArea{Book: x.lookup.Book, Company: y.post.EmployerKey, Store: fmt.Sprint(y.post.OrgID)})
 	}
 	for _, v := range extra {
 		// 既有公司在其他账套的范围必须真实可定位。

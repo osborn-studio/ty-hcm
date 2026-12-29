@@ -29,7 +29,7 @@ func (q IssueTerms) Check(action string) (EntryArrangement, error) {
 	if action != "IMPORT" && action != "ISSUE" && action != "SUBMIT" {
 		return EntryArrangement{}, orgfacts.ErrInvalid
 	}
-	if !q.keys() || !validPay(a.PayAmount) || !q.trial() || !q.ValidCapacity() {
+	if !q.keys() || !validPay(a.PayAmount) || !q.ValidTrial() || !q.ValidCapacity() {
 		return EntryArrangement{}, orgfacts.ErrInvalid
 	}
 	// 金额的币种和单位只取核准工资组，不采纳填写人自报的展示字段。
@@ -84,8 +84,8 @@ func (q IssueTerms) supervisor() string {
 	return one
 }
 
-// trial 试用期按入职自然日核验，改期或改类型时不能沿用原判定。
-func (q IssueTerms) trial() bool {
+// ValidTrial 试用期按入职自然日核验，改期或改类型时不能沿用原判定。
+func (q IssueTerms) ValidTrial() bool {
 	a := q.Arrangement
 	if q.NoTrial && a.TrialUntil != "" || a.Relation == "FULL_TIME" && !q.NoTrial && a.TrialUntil == "" {
 		return false

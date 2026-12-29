@@ -78,6 +78,7 @@ func configurePool(ctx context.Context, db *sql.DB, path string) error {
 	if err := db.QueryRowContext(ctx, q).Scan(&name, &total); err != nil || "/"+name != path {
 		return errTarget
 	}
+	// 未显式指定时也按实例实际总量限制。
 	raw := os.Getenv("PLAT_DB_MAX_OPEN_CONNS")
 	if raw == "" {
 		raw = strconv.Itoa(min(30, total/3))
