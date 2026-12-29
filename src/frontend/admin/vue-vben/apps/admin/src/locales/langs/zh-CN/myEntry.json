@@ -202,5 +202,13 @@
   "renew": "重新核对",
   "needReview": "只需核对",
   "correctItems": "要补交的 {count} 项",
-  "activationTitle": "账号激活"
+  "activationTitle": "账号激活",
+  "errorChoose": "请先核对最新资料再办理",
+  "cardTitle": "你的入职单",
+  "fillAgain": "重新填写",
+  "dateNote": "这些由公司安排，这里不能改。",
+  "fillStep": "现在轮到你",
+  "pagePrevious": "上一页",
+  "pageNext": "下一页",
+  "allUploaded": "已上传"
 }

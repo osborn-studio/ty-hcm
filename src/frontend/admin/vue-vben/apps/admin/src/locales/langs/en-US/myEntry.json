@@ -202,5 +202,13 @@
   "renew": "Review again",
   "needReview": "Review only",
   "correctItems": "{count} items to correct",
-  "activationTitle": "Account activation"
+  "activationTitle": "Account activation",
+  "errorChoose": "Review the latest details before continuing.",
+  "cardTitle": "Your onboarding form",
+  "fillAgain": "Enter again",
+  "dateNote": "HR manages these details.",
+  "fillStep": "Your turn",
+  "pagePrevious": "Previous page",
+  "pageNext": "Next page",
+  "allUploaded": "Uploaded"
 }

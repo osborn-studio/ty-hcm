@@ -1,0 +1,96 @@
+<script setup lang="ts">
+// 代录核对与只读资料异议。只有明确可答复的动作才出现在窗口中。
+import type { EntryData } from './shared/fields';
+import type { PhotoSource } from '../personnel/shared/photo-viewer';
+
+import { computed, ref } from 'vue';
+
+import { $t } from '@vben/locales';
+
+import { Modal as AModal } from 'ant-design-vue';
+
+import { PersonnelReason } from '#/views/app/personnel/shared';
+
+import EntryReview from './entry-review.vue';
+import { entryFields, entryLabel, entryMaterials } from './shared';
+
+const props = defineProps<{
+  data: EntryData; // 可核对资料
+  actions: string[]; // 可用动作
+  answer: (fields?: string[], reason?: string) => boolean | Promise<boolean>; // 答复
+  busy: boolean; // 正在提交
+  sources?: Record<string, PhotoSource>; // 获准查看原件
+}>();
+const open = defineModel<boolean>('open', { required: true }); // 核对窗
+const reason = ref<InstanceType<typeof PersonnelReason>>(); // 共用原因弹窗
+const selected = ref<string[]>([]); // 本次有误项
+const options = computed(() => {
+  const fields = entryFields(props.data).map((row) => row.key);
+  const photos = entryMaterials(props.data)
+    .filter((row) => row.present)
+    .map((row) => row.key);
+  return [...new Set([...fields, ...photos])].map((value) => ({
+    value,
+    label: entryLabel(value),
+  }));
+});
+
+// 失败时保留原因，成功重读后由父组件同步关闭。
+async function dispute(text: string) {
+  if (!(await props.answer(selected.value, text)))
+    throw Object.assign(new Error('提交未完成'), { code: 409 });
+  open.value = false;
+}
+
+// 确认无误不附带已选择的异议项。
+async function confirm() {
+  if (await props.answer()) open.value = false;
+}
+</script>
+
+<template>
+  <a-modal
+    v-model:open="open"
+    :title="
+      $t(actions.includes('CONFIRM') ? 'myEntry.proxyTitle' : 'myEntry.recheck')
+    "
+    :width="940"
+    :footer="null"
+    :mask-closable="false"
+  >
+    <slot></slot>
+    <EntryReview :data="data" :sources="sources" />
+    <p>{{ $t('myEntry.proxyNote') }}</p>
+    <div class="flex flex-wrap justify-end gap-2">
+      <template v-if="actions.includes('DISPUTE')">
+        <a-select
+          v-model:value="selected"
+          mode="multiple"
+          class="min-w-52"
+          :placeholder="$t('myEntry.disputeFields')"
+          :options="options"
+        />
+        <a-button
+          :disabled="!selected.length || busy"
+          @click="reason?.open()"
+          >{{ $t('myEntry.dispute') }}</a-button
+        >
+      </template>
+      <a-button
+        v-if="actions.includes('CONFIRM')"
+        type="primary"
+        :loading="busy"
+        @click="confirm"
+        >{{ $t('myEntry.confirm') }}</a-button
+      >
+    </div>
+  </a-modal>
+  <PersonnelReason
+    v-if="actions.includes('DISPUTE')"
+    ref="reason"
+    :save="dispute"
+    :title="$t('myEntry.disputeSubmit')"
+    :label="$t('myEntry.disputeReason')"
+    :consequence="$t('myEntry.proxyNote')"
+  />
+</template>
