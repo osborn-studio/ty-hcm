@@ -80,3 +80,17 @@ it('待入职跳入职单，已离职只给获权人重新入职', () => {
   expect(rowActions({}, 'EXITED', true)).toEqual(['detail', 'rehire']);
   expect(rowActions({ reentering: true }, 'EXITED', true)).toEqual(['detail']);
 });
+
+// 后端返回的进度不直接显示在页面上。
+it('审批、改期和结果待核分别显示，缺少办理依据不展示入口', async () => {
+  const { progressKey, visibleActions } = await import('../roster-daily');
+  expect(progressKey('APPROVING')).toBe('PENDING');
+  expect(progressKey('STAFF_CHECK')).toBe('staffCheck');
+  expect(progressKey('RESCHEDULE_BLOCKED')).toBe('rescheduleBlocked');
+  expect(progressKey('RESULT_UNKNOWN')).toBe('CHECKING');
+  expect(visibleActions({ progress: 'APPROVING' }, 'PENDING')).toEqual([]);
+  expect(visibleActions({ key: 'k' }, 'EXITED')).toEqual(['detail']);
+  expect(visibleActions({ key: 'k', actions: ['rehire'] }, 'EXITED')).toContain(
+    'rehire',
+  );
+});

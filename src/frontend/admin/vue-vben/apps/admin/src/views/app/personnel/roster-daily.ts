@@ -136,3 +136,29 @@ export function entryTarget(row: DailyRow, action: string) {
     query: { caseId: row.fields?.caseId },
   };
 }
+
+// 名册的进度与办理进度词典对应，不把未知值显示给用户。
+const progress: Record<string, string> = {
+  APPROVING: 'PENDING', // 审批中
+  APPROVAL_BLOCKED: 'BLOCKED', // 审批受阻
+  PENDING_ARRIVAL: 'ARRIVAL', // 等待到岗
+  BLOCKED: 'ARRIVAL_LOCKED', // 实际日期受阻
+  STAFF_CHECK: 'staffCheck', // 工号待核
+  RESCHEDULING: 'DATE_PENDING', // 改期办理中
+  RESCHEDULE_BLOCKED: 'rescheduleBlocked', // 改期受阻
+  FAILED: 'FAILED', // 办理失败
+  RESULT_UNKNOWN: 'CHECKING', // 正在核对结果
+};
+
+// 未知进度走通用未设置文案。
+export function progressKey(value: string) {
+  return progress[value] ?? '';
+}
+
+// 只有能定位的获权行才展示办理入口。
+export function visibleActions(row: DailyRow, tab: string) {
+  return rowActions(row, tab, Boolean(row.actions?.includes('rehire'))).filter(
+    (action) =>
+      action === 'view' ? Boolean(row.fields?.caseId) : Boolean(row.key),
+  );
+}
