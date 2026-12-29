@@ -850,6 +850,8 @@ TestPER0018Disabled17，具备原权限仍返回 409 PER_LEGACY_DISABLED。
 
 ### 227752 日名册与名称
 
+图 34 使用 `POST /admin/v1/enterprise-personnel-daily/list`，请求示例 `{"day":"2026-12-28","tab":"EXITED","page":1,"size":20}`。按 PRD 6.3、6.12，已确认离职且最后工作日早于查询日的代表工作，在日期获权时返回 `items[].fields.lastDay`（YYYY-MM-DD），在名册动作和当前门店矩阵都允许时返回 `items[].fields.exitReason`（中文原因类别）。初始设置下经办 HR 可看，门店负责人不可看。缺少有效离职安排或无权时省略原因，不返回离职说明。该列不扩展导出权限。
+
 `POST /admin/v1/enterprise-personnel-daily/{list,detail,export}` 沿用上表请求、编号和错误。DailyRosterLine 新增 `names`，只提供 fields 已授权的 company、store、department、position、payGroup、relation 对应名称。supportNames 与 support 同序。查询 filters 仍传编号，组织按 day 当日版本，岗位取企业核准名称。文件按相同条件筛选后只写名称，缺名称显示“名称未设置”。
 
 授权目录的每个账套可增配 `"payGroups":[{"id":"g","name":"月薪组"}],"worksites":[{"id":"s","name":"东区"}]`，编号使用原业务编码文本，同类不重复，缺段兼容旧文件，缺号、重号或空名称拒绝加载。先升级程序再换目录，两个名称段只展示当前值，不授予权限。

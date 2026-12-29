@@ -154,11 +154,15 @@ func (p *pageTicket) exitFields(closed int) {
 		q := t.approvalRequest(t.me, "entry", "submit", "DRAFT")
 		q.Fields["exitReason"] = "read"
 		if t.storePermit(t.me, q, t.body.Store) {
-			label := map[string]string{"PERSONAL": "个人原因", "CONTRACT_END": "合同到期", "INTERNSHIP_END": "实习结束", "DISMISSAL": "公司辞退", "OTHER": "其他"}
-			p.row.ExitReason = proto.String(label[t.body.Term.Value])
+			p.row.ExitReason = proto.String(exitReasonLabel(t.body.Term.Value))
 		}
 	}
 	p.pageHandover(closed)
+}
+
+// exitReasonLabel 离职列表和花名册共同使用核准原因类别，不读取密封说明。
+func exitReasonLabel(code string) string {
+	return map[string]string{"PERSONAL": "个人原因", "CONTRACT_END": "合同到期", "INTERNSHIP_END": "实习结束", "DISMISSAL": "公司辞退", "OTHER": "其他"}[code]
 }
 
 // pageHandover 只返回进度数字，不包含资料和交接备注。

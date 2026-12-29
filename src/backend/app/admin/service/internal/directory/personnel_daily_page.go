@@ -31,12 +31,19 @@ func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply
 	if key != "" && q.Snapshot != page.Snapshot {
 		return nil, roles.ErrConflict
 	}
+	// 依同一快照还原当前页代表工作。
 	list, _, err := b.currentList(q)
 	if err != nil {
 		return nil, err
 	}
 	r.active = list.Active
-	return r.pageItems(page, list.Window(page.Page, q.Size), key)
+	lines := list.Window(page.Page, q.Size)
+	out, err := r.pageItems(page, lines, key)
+	// 离职原因只供已离职页签，本人详情和导出不沿用本次权限。
+	if err == nil && key == "" && q.Tab == "EXITED" {
+		err = r.dailyExitFields(lines, out.Items)
+	}
+	return out, err
 }
 
 // pageItems 不可把另一页的行键拿到当前条件下读详情。
