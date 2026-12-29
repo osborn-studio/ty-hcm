@@ -18,6 +18,7 @@ import { $t } from '@vben/locales';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelFailure, personnelPaging, usePersonnel } from '#/api';
 
+import DetailDrawer from './detail-drawer.vue';
 import ExportDrawer from './export-drawer.vue';
 import {
   dailyColumns,
@@ -318,6 +319,12 @@ function open(row: DailyRow, action: string) {
       </template>
     </Grid>
     <template #overlays>
+      <DetailDrawer
+        v-if="selected"
+        :query="selected"
+        @close="selected = undefined"
+        @refresh="search(filters)"
+      />
       <ExportDrawer
         ref="exporter"
         :query="query"

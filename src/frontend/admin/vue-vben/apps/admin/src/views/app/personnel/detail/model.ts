@@ -165,3 +165,9 @@ export function postColumns(rows: Post[]) {
 export function postValue(row: Post, key: string, unset: string) {
   return screenValue(row, key, unset);
 }
+
+// 只有当前公司日期可用且仍是试用期，才提示到期。
+export function probationDue(row: DailyRow, day?: string) {
+  const end = row.fields?.probationEnd;
+  return Boolean(isProbation(row) && day && end && day >= end);
+}

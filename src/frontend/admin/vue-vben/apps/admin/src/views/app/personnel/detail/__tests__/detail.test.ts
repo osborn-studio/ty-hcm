@@ -132,3 +132,14 @@ it('岗位按获权字段显示，无日期不推算结束日', async () => {
   expect(postValue(post, 'store', '未设置')).toBe('示例店');
   expect(postValue(post, 'position', '未设置')).toBe('');
 });
+
+// 试用期提醒只依据公司日期，既不推进状态也不补造权限。
+it('到期提醒由公司当天决定，历史查看不出现提醒', async () => {
+  const { probationDue } = await import('../model');
+  const row = { fields: { status: 'PROBATION', probationEnd: '2026-12-28' } };
+  expect(probationDue(row, '2026-12-27')).toBe(false);
+  expect(probationDue(row, '2026-12-28')).toBe(true);
+  expect(probationDue(row, undefined)).toBe(false);
+  expect(detailActions(row, true)).toEqual([]);
+  expect(row.fields.status).toBe('PROBATION');
+});

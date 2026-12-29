@@ -1,0 +1,260 @@
+<script setup lang="ts">
+// 从花名册抽屉内查看员工，每次打开或切换均按原快照重新核对。
+import type { DailyQuery, DailyRow } from './roster-daily';
+
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
+
+import { useVbenDrawer } from '@vben/common-ui';
+import { $t } from '@vben/locales';
+
+import { personnelFailure, usePersonnel } from '#/api';
+
+import Fields from './detail/fields.vue';
+import {
+  detailActions,
+  detailGroups,
+  detailReader,
+  probationDue,
+  profileTarget,
+  selectCompany,
+  selectedDetail,
+  writable,
+} from './detail/model';
+import NotePanel from './detail/note-panel.vue';
+import Posts from './detail/posts.vue';
+import { rosterTarget } from './roster-routes';
+import { PersonnelState, PersonnelTag } from './shared';
+
+const props = defineProps<{
+  query: DailyQuery; // 当前行及查询条件
+  today?: string; // 公司业务日期
+}>();
+const emit = defineEmits<{ close: []; refresh: [] }>();
+const t = (key: string) => $t('personnelDetail.' + key); // 详情文案
+const router = useRouter();
+const source = shallowRef(props.query); // 本次选中公司的定位
+const failure = ref(''); // 详情读取失败
+const changed = ref(false); // 快照不再可用
+const reader = detailReader(() => {
+  failure.value = '';
+}); // 切换工作时卸载原资料
+const { row } = reader;
+const { roster } = usePersonnel(close);
+const [Drawer, drawer] = useVbenDrawer({
+  onOpenChange(open) {
+    if (!open) {
+      reader.clear();
+      emit('close');
+    }
+  },
+});
+const current = computed(
+  () => !source.value.day || source.value.day === props.today,
+); // 公司当天
+const groups = computed(() =>
+  detailGroups(row.value ?? {}, $t('personnel.unset')),
+); // 获权分组
+const companies = computed(() => Object.entries(row.value?.companies ?? {})); // 仅显示获权公司
+const footer = computed(() =>
+  row.value ? detailActions(row.value, current.value) : [],
+); // 办理按钮
+const edits = computed(() =>
+  row.value && writable(row.value, current.value)
+    ? (row.value.actions ?? [])
+    : [],
+); // 资料动作
+const more = computed(() =>
+  ['merge', 'undoMerge'].filter((action) => edits.value.includes(action)),
+); // 仅展示可用合并入口
+
+// 只允许在原页、原查询、原快照内重新定位。
+async function read(query = source.value): Promise<DailyRow> {
+  return selectedDetail(query, await roster.DetailDaily(query));
+}
+
+// 切换时先卸载原始区域，迟到错误不能覆盖下一家公司。
+async function load(key?: string) {
+  if (!key) return;
+  const query = selectCompany(props.query, key);
+  source.value = query;
+  changed.value = false;
+  try {
+    await reader.load(() => read(query));
+  } catch (error) {
+    if (source.value !== query) return;
+    changed.value = personnelFailure(error) === 409;
+    failure.value = t(changed.value ? 'changed' : 'failed');
+  }
+}
+
+// 确认关闭后仍停在名册原来的行。
+function close() {
+  reader.clear();
+  drawer.close();
+}
+
+// 快照变化时只能先更新名册。
+function retry() {
+  if (!changed.value) return load(source.value.key);
+  close();
+  emit('refresh');
+}
+
+// 资料和办理入口统一携带选中工作，方法内不保存姓名或工号。
+function navigate(kind: string) {
+  const selected = row.value;
+  if (!selected?.key) return;
+  const target =
+    kind === 'move' || kind === 'regularize' || kind === 'exit'
+      ? rosterTarget(kind, selected.key)
+      : profileTarget(selected, kind);
+  close();
+  void router.push(target);
+}
+
+onMounted(() => {
+  drawer.open();
+  void load(source.value.key);
+});
+onBeforeUnmount(() => reader.clear());
+</script>
+
+<template>
+  <Drawer class="w-[720px] max-w-full" :title="t('title')">
+    <template #extra>
+      <a-dropdown v-if="more.length">
+        <a-button>{{ t('more') }} ﹀</a-button>
+        <template #overlay>
+          <a-menu
+            ><a-menu-item
+              v-for="action in more"
+              :key="action"
+              @click="navigate(action)"
+              >{{ t(action) }}</a-menu-item
+            ></a-menu
+          >
+        </template>
+      </a-dropdown>
+    </template>
+    <PersonnelState
+      :state="failure ? 'failed' : row ? 'ready' : 'loading'"
+      :message="failure"
+      @retry="retry"
+    >
+      <div v-if="row" :key="row.key" class="space-y-6 p-2">
+        <header class="flex items-center gap-3">
+          <div
+            v-if="row.fields?.name"
+            class="bg-primary text-primary-foreground grid size-12 place-items-center rounded-full text-lg"
+          >
+            {{ Array.from(row.fields.name).at(-1) }}
+          </div>
+          <div>
+            <div class="flex items-center gap-3 text-lg font-semibold">
+              {{ row.fields?.name }}
+              <PersonnelTag group="status" :value="row.fields?.status" />
+            </div>
+            <p v-if="row.fields?.staffNo" class="text-muted-foreground">
+              {{ t('staffNo') }} {{ row.fields.staffNo }}
+            </p>
+          </div>
+        </header>
+        <!-- 到期提醒不改变后端返回的试用期状态。 -->
+        <a-tag v-if="current && probationDue(row, today)" color="orange">{{
+          t('due')
+        }}</a-tag>
+        <section v-if="groups.basic.length">
+          <div class="heading">
+            <h3>{{ t('basic') }}</h3>
+            <a-space>
+              <a-button
+                v-if="edits.includes('phone')"
+                type="link"
+                @click="navigate('phone')"
+                >{{ t('changePhone') }}</a-button
+              >
+              <a-button
+                v-if="edits.includes('identity')"
+                type="link"
+                @click="navigate('identity')"
+                >{{ t('changeIdentity') }}</a-button
+              >
+            </a-space>
+          </div>
+          <Fields :cells="groups.basic" :row="row" />
+        </section>
+        <!-- 只挂载有获权内容的区域。 -->
+        <section v-if="groups.pay.length">
+          <div class="heading">
+            <h3>{{ t('pay') }}</h3>
+            <a-button
+              v-if="edits.includes('card')"
+              type="link"
+              @click="navigate('card')"
+              >{{ t('changeCard') }}</a-button
+            >
+          </div>
+          <Fields :cells="groups.pay" :row="row" />
+        </section>
+        <section v-if="companies.length > 1">
+          <h3>
+            {{ t('job') }}
+            <span class="text-muted-foreground ml-2 text-sm font-normal">{{
+              $t('personnelDetail.switch', { count: companies.length })
+            }}</span>
+          </h3>
+          <a-tabs :active-key="row.key" @change="load">
+            <a-tab-pane
+              v-for="[key, label] in companies"
+              :key="key"
+              :tab="label || $t('personnel.unset')"
+            />
+          </a-tabs>
+          <Fields v-if="groups.job.length" :cells="groups.job" :row="row" />
+        </section>
+        <!-- 关闭或换公司自动销毁备注编辑状态。 -->
+        <Posts :posts="row.posts" :events="row.events" />
+        <NotePanel
+          v-if="row.noteVersion !== undefined"
+          :row="row"
+          :read="read"
+        />
+      </div>
+    </PersonnelState>
+    <template #footer>
+      <div class="flex w-full flex-wrap items-center justify-between gap-2">
+        <span class="text-muted-foreground">
+          <template v-if="row?.key && companies.length > 1">{{
+            $t('personnelDetail.current', { company: row.companies?.[row.key] })
+          }}</template>
+        </span>
+        <a-space>
+          <a-button @click="close">{{ t('close') }}</a-button>
+          <a-button
+            v-for="action in footer"
+            :key="action"
+            :type="action === 'regularize' ? 'primary' : 'default'"
+            :danger="action === 'exit'"
+            @click="navigate(action)"
+            >{{ t(action) }}</a-button
+          >
+        </a-space>
+      </div>
+    </template>
+  </Drawer>
+</template>
+
+<style scoped>
+/* 区块操作与标题共用一行。 */
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+</style>
