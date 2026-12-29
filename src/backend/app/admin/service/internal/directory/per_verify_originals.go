@@ -202,10 +202,9 @@ func (t *approvalTicket) arrivalIdentityPermit(field string) bool {
 	if err != nil || pending {
 		return false
 	}
-	// 原件字段与实际执行动作在同一账套、门店和用途下核验。
-	q := policy.Request{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, Member: int64(t.me.MembershipID), At: t.Now,
-		Date: t.body.Data.GetArrivalDate(), Menu: "personnel", Action: "execute", State: "READY", Actor: t.me.Person, Maker: t.body.Owner, Node: "execute", Flow: "confirm",
-		Objects: []string{t.body.Object}, Fields: map[string]string{field: verifyItemPurpose(field)}}
+	// 到岗回避员工本人，不能把兼有亲验权限的原经办当成员工本人。
+	q := t.approvalRequest(t.me, "execute", "execute", "READY")
+	q.Fields = map[string]string{field: verifyItemPurpose(field)}
 	return t.storePermit(t.me, q, t.body.Store)
 }
 

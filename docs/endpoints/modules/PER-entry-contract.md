@@ -200,6 +200,8 @@
 
 **登录名预查和选岗**。`drafts/login` 的返回 `state`：NONE 无账号，EXISTING 已有，DISABLED 停用，TAKEN 被占用。只有本账套本门店经办本人已核登记、成员和绑定吻合才区分已有和停用，缺少核实依据按占用提示，不显示他人资料。单独发起传 `store、login、company、name`，只有绑定唯一且同一经办的未用登记正文和范围都吻合时，才附 `registration` 供发单选定已有账号。旧版传登记号查四态的回包不变。
 
+到岗查验的 `purpose=ARRIVAL` 和证件取件按执行授权回避员工本人，兼具查验资格的经办 HR 可查验，银行卡不随查验返回。
+
 **已有档案返聘**。`drafts/login` 在公司、门店、登录名、姓名之外加已离职名册的 `rehireEmploymentNo`。获权并核实原档时给 `eligibleFrom`（原工作截止后的首日）与 `binding`，`REUSE` 表示沿用唯一有效绑定（`EXISTING` 或 `DISABLED`），`CREATE` 表示从未绑定且登录可用（`NONE`）。凭据不足仅给 `TAKEN`。预查不分配 `registration`，新稿在 `content` 和发单请求均传原 `rehireEmploymentNo`，直接发单可省登记号。历史证件、卡到期和复制资格由发单事务按原工作和当前范围判断，不向经办预查返回历史资料。
 
 `drafts/posts` 传 `scopesOnly=true` 和可选的 `day`（默认账套当日），仅返回获权的 `scopes[]` 公司门店对。常规查询以 `organizationPath` 展示组织中文路径，以 `managers[].key` 对照 suggested 和 candidates，按岗位区分任职。`drafts/posts` 常规返回 `page, pageSize, total, items, groups`。岗位项含 position、store、department、worksite 与对应的 Name，limit/used/held/free、canExempt，上级岗位人员键 suggested、唯一建议 supervisor 和多名须选的 chooseSupervisor，以及授权手选的 candidates。groups 含 group、name、unit、currency 和异动工资政策键 policyKey，不含金额。无权字段省略，余额仅供参考，提交时重算。
