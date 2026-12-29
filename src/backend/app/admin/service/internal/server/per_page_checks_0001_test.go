@@ -119,7 +119,7 @@ func TestPERPage0001Disabled(t *testing.T) {
 	require.Equal(t, "WorkspaceHome", m["PersonnelHandled"])
 	require.NotContains(t, m, "PersonnelEntry")
 	stop := confirmInput(t, a.fixture, actionInput(detail(t, a.fixture, object{"id": a.account}), "DISABLE"))
-	a.fixture.call(t, changePath, stop, 200)
+	a.call(t, changePath, stop, 200)
 	_, code := entryGet(t, a.checker, "routes", "3")
 	require.Equal(t, 401, code)
 }

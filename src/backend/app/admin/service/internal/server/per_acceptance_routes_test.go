@@ -258,8 +258,10 @@ func acceptanceBaseSpecs() map[string]acceptanceSpec {
 }
 
 // acceptanceIssue 是发单和原册证明共用的同一份合成入职安排。
-const acceptanceIssue = `{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,` +
-	`"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}}`
+const acceptanceIssue = `{"registration":"reg-test","login":"applicant","name":"合成员工","mode":"SELF","requestId":"issue-test","confirmed":true,` + acceptanceTerms + `}`
+
+// acceptanceTerms 发单和修改安排采用相同的规范用工字段。
+const acceptanceTerms = `"terms":{"company":"co1","store":"4001","position":"post1","start":"2026-01-01","employment":"FULL_TIME","noProbation":true,"payGroup":"pay2","amount":"6300","seat":"COUNT"}`
 
 // acceptanceOwnershipSpecs 误开纠错及原号核准使用不存在的单据，不能取得原件或办理结果。
 func acceptanceOwnershipSpecs() map[string]acceptanceSpec {
@@ -285,6 +287,7 @@ func acceptanceSpecs() map[string]acceptanceSpec {
 	maps.Copy(all, acceptanceNameSpecs())
 	maps.Copy(all, acceptanceOwnershipSpecs())
 	maps.Copy(all, acceptanceMovementSpecs())
+	maps.Copy(all, acceptancePageSpecs())
 	// 未获任何人事授权时，件数与列表必须同为空。
 	for _, key := range []string{"entries/list", "moves/list", "exits/list"} {
 		all[key] = acceptanceOf(acceptanceEmpty, http.StatusOK, "", acceptanceKindEmpty)
@@ -317,7 +320,7 @@ func acceptanceRoutes(t *testing.T, specs map[string]acceptanceSpec) []acceptanc
 	defer cleanup.Finish(file.Close)
 	routes := acceptanceScan(bufio.NewScanner(file))
 	// 路径数量必须与预期表和验收口径完全一致，新增或删除入口都要先更新预期。
-	if len(routes) != len(specs) || len(routes) != 62 {
+	if len(routes) != len(specs) || len(routes) != 71 {
 		t.Fatalf("OpenAPI 人员路径 %d 条，预期 %d 条", len(routes), len(specs))
 	}
 	acceptanceBound(t, routes, specs)
@@ -640,7 +643,7 @@ func acceptanceCheck(t *testing.T, c acceptanceClient) {
 	checkAcceptanceUndocumented(t, c)
 }
 
-// TestPERAcceptanceRoutes 以真实 OpenAPI 的 62 条人员路径逐一核对协议方法、未登录、无权和非法请求。
+// TestPERAcceptanceRoutes 以真实 OpenAPI 的 71 条人员路径逐一核对协议方法、未登录、无权和非法请求。
 func TestPERAcceptanceRoutes(t *testing.T) {
 	acceptanceCheck(t, acceptanceSetup(t).client)
 }
@@ -674,5 +677,26 @@ func TestPER0066BoundMovement(t *testing.T) {
 			probe := acceptanceProbe{method: http.MethodPost, path: acceptanceRoot + name, body: spec.body, session: acceptanceValid}
 			acceptanceWant(t, probe, client.send(t, probe), acceptanceDeny(spec.body))
 		})
+	}
+}
+
+// acceptancePageSpecs 使用完整的页面请求区分无权门店与隐藏的原单。
+func acceptancePageSpecs() map[string]acceptanceSpec {
+	const target = `"target":{"origin":"PAGE","objectId":"4001","sourceKey":"999999","sourceVersion":"1"` + acceptanceRevision + `}`
+	const draft = `"requestId":"draft-test","content":{"terms":{"company":"co1","store":"4001"}}`
+	const rev = `{"caseId":"999999"` + acceptanceRevision
+	const arrange = `{"target":{"caseId":"999999","revisionId":"1","version":"1","fillEpoch":"1"},"requestId":"arrange-test",`
+	// 修订的 move 字段直接复用异动建单正文。
+	move := acceptanceMovementSpecs()["moves/create"].body
+	return map[string]acceptanceSpec{
+		"drafts/login":         acceptanceDeny(`{"store":"4001","login":"applicant"}`),
+		"drafts/posts":         acceptanceDeny(`{"store":"4001","company":"co1","day":"2026-01-01","employment":"LABOR","page":1}`),
+		"drafts/arrange":       acceptanceHide(arrange + acceptanceTerms + `}`),
+		"drafts/entry/create":  acceptanceDeny(`{` + draft + `}`),
+		"drafts/entry/save":    acceptanceDeny(`{` + draft + `,` + target + `}`),
+		"drafts/entry/read":    acceptanceDeny(`{` + target + `}`),
+		"drafts/revision/save": acceptanceHide(rev + `,"move":` + move + `}`),
+		"drafts/revision/void": acceptanceHide(rev + `,"requestId":"void-test","confirm":true}`),
+		"approvals/compare":    acceptanceHide(`{"caseId":"999999","revisionNo":"1","expectedVersion":"1"}`),
 	}
 }

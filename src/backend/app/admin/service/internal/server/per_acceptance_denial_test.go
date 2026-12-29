@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"maps"
 	"net/http"
 	"testing"
 )
@@ -13,7 +14,7 @@ func TestPERAcceptanceDenialOrder(t *testing.T) {
 		// 每条路径单独记录各种正文和会话下的实际状态，便于复查解析顺序。
 		t.Run(r.name, func(t *testing.T) { checkAcceptanceDenial(t, e.client, r, e.specs[r.name]) })
 	}
-	acceptanceSummary(t, e.specs)
+	acceptanceSummary(t, originalSpecs(t, e.specs))
 }
 
 // checkAcceptanceDenial 同一规范正文在未登录时只能得到认证拒绝，换用无业务授权会话按规范类别判定。
@@ -68,6 +69,22 @@ func acceptanceSummary(t *testing.T, specs map[string]acceptanceSpec) {
 	checkAcceptanceCounts(t, count, added, work)
 }
 
+// originalSpecs 单独核对九项页面请求，保留原有各组的独立计数。
+func originalSpecs(t *testing.T, specs map[string]acceptanceSpec) map[string]acceptanceSpec {
+	t.Helper()
+	original, group := maps.Clone(specs), map[string]int{}
+	// 只从副本中移除已核对的页面入口。
+	for name := range acceptancePageSpecs() {
+		group[specs[name].kind]++
+		delete(original, name)
+	}
+	// 五项在门店授权处拒绝，四项隐藏原单。
+	if group[acceptanceKindDenied] != 5 || group[acceptanceKindHidden] != 4 {
+		t.Fatalf("页面入口结果分布 %+v 与验收口径不符", group)
+	}
+	return original
+}
+
 // checkAcceptanceCounts 各组按独立声明的权限结果计数。
 func checkAcceptanceCounts(t *testing.T, count, added, work map[string]int) {
 	t.Helper()
@@ -84,7 +101,7 @@ func checkAcceptanceCounts(t *testing.T, count, added, work map[string]int) {
 	}
 }
 
-// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 62 条路径都只能得到认证拒绝。
+// TestPERAcceptanceDenialStaleSession 退出后的旧会话访问全部 71 条路径都只能得到认证拒绝。
 func TestPERAcceptanceDenialStaleSession(t *testing.T) {
 	e := acceptanceSetup(t)
 	routes := acceptanceRoutes(t, e.specs)

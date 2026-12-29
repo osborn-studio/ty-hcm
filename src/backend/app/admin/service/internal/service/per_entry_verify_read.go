@@ -194,3 +194,14 @@ func attachReading(v *api.EntryVerificationView, item *api.EntryVerifyItemView, 
 		v.RecognizedValues[item.Item] = text
 	}
 }
+
+// arrivalPage 仅交付查验身份、证件、用工安排和本人确认结果。
+func arrivalPage(ctx context.Context, w directory.Workflow, id int64) (*api.EntryVerificationView, error) {
+	page, err := w.ArrivalPage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	st := page.State
+	v := &api.EntryVerificationView{Target: verifyTargetView(st), Stage: st.Stage, Mode: st.Mode, Values: page.Values, Confirmation: confirmationLabel(st)}
+	return withOriginals(v, page), nil
+}

@@ -145,6 +145,9 @@ func (x *VerifyWork) reviewFields(f data.EntryForm, purpose string) data.EntryUn
 // pageField 当面核对已在入口核全套授权，代录和核验分别检查本次用途。
 func (x *VerifyWork) pageField(purpose, key string) bool {
 	switch purpose {
+	// 到岗人仅核对必看身份资料和证件，拒绝其他材料及卡片。
+	case "ARRIVAL":
+		return slices.Contains(per.ArrivalFields(), key) && x.Fields.Matrix.Allows("arrivalView", key, false)
 	case "WITNESS":
 		return x.Fields.Matrix.Allows("inPerson", key, false)
 	case "PROXY":

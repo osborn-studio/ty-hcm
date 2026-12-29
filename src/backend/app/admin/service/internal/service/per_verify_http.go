@@ -224,21 +224,30 @@ func (s *Platform) ReadEntryVerification(ctx context.Context, q *api.EntryVerify
 		if err != nil || caseID <= 0 {
 			return nil, roles.ErrInvalid
 		}
+		// 审批和到岗各用自己的查阅资格，不能取得经办视图。
+		if q.GetPurpose() == "ARRIVAL" {
+			return arrivalPage(ctx, w, caseID)
+		}
 		if q.GetPurpose() == "APPROVAL" {
 			return approvalPage(ctx, w, caseID)
 		}
-		// 其他页面从当前原单读取，每类用途在锁内单独核权。
-		var out *api.EntryVerificationView
-		err = w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
-			page, err := work.ReviewPage(ctx, q.GetPurpose(), s.reviewStore(work, q.GetPurpose()))
-			if err != nil {
-				return err
-			}
-			out, err = entryReviewView(page)
-			return err
-		})
-		return out, err
+		return s.handlerReview(ctx, w, caseID, q.GetPurpose())
 	})
+}
+
+// handlerReview 经办及当面核对按当前步骤逐项授权。
+func (s *Platform) handlerReview(ctx context.Context, w directory.Workflow, caseID int64, purpose string) (*api.EntryVerificationView, error) {
+	// 其他页面从当前原单读取，每类用途在锁内单独核权。
+	var out *api.EntryVerificationView
+	err := w.VerifyEntryRead(ctx, caseID, func(ctx context.Context, _ *ent.Tx, work *directory.VerifyWork) error {
+		page, err := work.ReviewPage(ctx, purpose, s.reviewStore(work, purpose))
+		if err != nil {
+			return err
+		}
+		out, err = entryReviewView(page)
+		return err
+	})
+	return out, err
 }
 
 // ViewApprovalOriginal 审批人查看本修订必看原件，任务和池行由服务端确定。
