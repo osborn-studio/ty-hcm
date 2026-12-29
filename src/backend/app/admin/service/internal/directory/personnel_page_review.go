@@ -2,6 +2,8 @@
 package directory
 
 import (
+	"slices"
+
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -21,6 +23,10 @@ type reviewPageAccess struct {
 func (a reviewPageAccess) permitted(k string) bool {
 	if !a.fields.Matrix.Allows(a.action, k, false) {
 		return false
+	}
+	// 到岗只能查看执行授权已核准的必看安排。
+	if a.action == "arrivalView" {
+		return slices.Contains(per.ArrivalFields(), k)
 	}
 	t, d := a.t, a.doc
 	if a.action == "verify" {
@@ -138,16 +144,19 @@ func (p *EntryReviewPage) approvalDetails(t *approvalTicket) error {
 func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.EntryUnsealQuery) (EntryPage, error) {
 	var page EntryPage
 	var err error
-	if purpose != "WITNESS" {
-		action := "verify"
-		if purpose == "PROXY" {
-			action = "proxyFill"
-		}
-		page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, action}).details(store)
-		if err != nil {
-			return EntryPage{}, err
-		}
+	// 到岗不取经办记录，其他用途仍分别核权。
+	switch purpose {
+	case "ARRIVAL":
+		err = (reviewPageAccess{x.t, x.Doc, x.Fields, "arrivalView"}).arrangement(&page, store)
+	case "VERIFY":
+		page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, "verify"}).details(store)
+	case "PROXY":
+		page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, "proxyFill"}).details(store)
 	}
+	if err != nil {
+		return EntryPage{}, err
+	}
+	// 所有获权读取都先去除已清除的资料。
 	page.Cleared, err = q.ExcludeCleared(x.t.ctx, x.t.Tx)
 	return page, err
 }

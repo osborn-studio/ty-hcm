@@ -1,0 +1,71 @@
+{
+  "范围": "227752 / 0004 · PRD 6.1～6.12 · 图 01～55 见 0004-线稿对照.md",
+  "实测环境": {
+    "日期": "2026-12-29 UTC",
+    "服务": "独立 Go 测试进程监听 127.0.0.1:57805，正式人员 HTTP 路由，六个登录会话，经回环网络请求。",
+    "数据库": "自建 PostgreSQL 55605",
+    "数据": "合成，真实办理关闭",
+    "结束": "已停止服务和库"
+  },
+  "列顺序": ["经办 HR", "审批人", "门店负责人", "到岗确认人", "普通员工", "待入职员工"],
+  "授权说明": "HR 经办，审批人独立审批，门店限本店获权字段，到岗人有执行权，普通员工为无人员业务授权的平台成员，待入职员工使用本人会话。",
+  "GET /admin/v1/routes": {
+    "X-Hcm-Personnel-Entry": "3",
+    "HTTP": [200, 200, 200, 200, 200, 200],
+    "菜单名": [
+      ["EnterpriseBooks", "PersonnelEntry", "PersonnelHandled", "PersonnelMine", "PersonnelPending", "PersonnelRelations", "PersonnelRoster", "WorkspaceHome"],
+      ["EnterpriseBooks", "PersonnelHandled", "PersonnelMine", "PersonnelPending", "WorkspaceHome"],
+      ["EnterpriseBooks", "PersonnelRelations", "PersonnelRoster", "WorkspaceHome"],
+      ["EnterpriseBooks", "PersonnelEntry", "PersonnelHandled", "PersonnelMine", "PersonnelPending", "PersonnelRelations", "WorkspaceHome"],
+      ["EnterpriseBooks"],
+      ["MyEntry"]
+    ]
+  },
+  "读表": "普通路径接 /admin/v1/enterprise-personnel/，短横路径接 /admin/v1/enterprise-personnel。每格为 HTTP 状态码，斜线后为 total。401 SESSION_INVALID，403 PER_FORBIDDEN，404 PER_NOT_FOUND。200/0 是可查询但没有可见行。",
+  "POST": {
+    "entries/list": ["200/1", "200/0", "200/0", "200/0", "403", "401"],
+    "moves/list": ["200/0", "200/0", "200/0", "200/0", "403", "401"],
+    "exits/list": ["200/0", "200/0", "200/0", "200/0", "403", "401"],
+    "approvals/desk": ["200/1", "200/1", "200/0", "200/0", "403", "401"],
+    "drafts/posts": ["200/1", "403", "403", "403", "403", "401"],
+    "drafts/login": ["200", "403", "403", "403", "403", "401"],
+    "drafts/entry/create": ["200", "403", "403", "403", "403", "401"],
+    "drafts/entry/save": ["200", "403", "403", "403", "403", "401"],
+    "drafts/entry/read": ["200", "403", "403", "403", "403", "401"],
+    "drafts/arrange": ["200", "403", "403", "403", "403", "401"],
+    "drafts/revision/save": ["200", "404", "404", "404", "403", "401"],
+    "drafts/revision/void": ["200", "404", "404", "404", "403", "401"],
+    "-daily/detail": ["200/1", "403", "200/1", "403", "403", "401"],
+    "-verify/read": ["403", "403", "403", "403", "403", "401"],
+    "approvals/compare": ["403", "200", "403", "403", "403", "401"]
+  },
+  "条件与回执": {
+    "列表和工作台": "同一张审批中入职单，三类列表不加筛选。工作台 HR 查 mine，其余查 pending。异动和离职非空样本引用原测试。",
+    "选岗与登录": "按同一公司、门店、日期及用工类型选岗。经办取得 1 项，预查未占用合成登录名返回 NONE。",
+    "草稿与安排": "经办发单前建、存、读。其余会话发单后试建并用原定位试存、读。修改安排均使用经办读取的本单 target。",
+    "退回修订": "经办另办真实异动，送审后由独立审批人退回，修订号 2。改生效日期后保存，版本推进。确认删除及同号重放均为 VOID。其余五人用既有规范请求的不存在单号，404 仅证明未返回对象，不能证明对存在单据的拒绝。",
+    "员工详情": "入职生效后，HR 和门店各用本人按姓名查询的快照和原条件。其余会话试读已存在的目标。",
+    "员工明细字段": {
+      "HR": ["bank.name", "bank.number", "company", "date", "department", "name", "payGroup", "position", "relation", "staffNo", "status", "store"],
+      "门店": ["name", "staffNo"]
+    },
+    "入职单详情": "表中 -verify/read 为审批中的 DETAIL。经办在 FILL 读 DETAIL 为 200，核验用 VERIFY，审批用 APPROVAL，到岗用 ARRIVAL，分别为 200。",
+    "审批对照": "审批中同一 caseId、revisionNo、expectedVersion。仅当前审批人获 ENTRY，未见卡号。审批核验不返回 values，身份证按原件查阅。",
+    "到岗": "独立到岗人查 -arrival/detail、-verify/read ARRIVAL 均为 200。后者有四项身份资料和证件原件定位，无卡号。办结后状态详情 409，查验资料 403，后者见 TestPER0071ArrivalRaw。"
+  },
+  "同一入职单": ["HR 建稿、改名保存、重读一致，drafts/issue 原单发起，state=FILL。", "HR drafts/arrange 将合成金额 6280 改为 6300。本人 my-entry/read 回读 6300.00。", "本人 my-entry/save，my-entry/photo 归单 ID_BOTH、BANK_CARD，my-entry/declare 提交。", "HR -verify/read VERIFY，逐件查看并确认展示，-verify/item/verify 十项由 PENDING 到 PASSED。", "HR approvals/preview、change 提交 SUBMIT，state=PENDING。独立审批人 approvals/compare 取得 ENTRY，APPROVAL 查阅并确认原件，APPROVE 后 execution=READY。", "到岗人查验。经办另获执行权后报到 REPORTED，亲验前执行预览 409，亲验 INSPECTED。", "DISPATCH 和原号重放均为 APPLIED。复核工作、首段、工号、占用和薪资。本人 my-entry/read 返回 COMPLETED。"],
+  "专项测试": {
+    "2cb005a1": {
+      "UTC perlive 通过": ["TestPERAcceptanceDenialOrder", "TestPERAcceptanceDenialStaleSession", "TestPERAcceptanceRoutes", "TestPER0002StrictSafeLogs", "TestPER0066Bindings", "TestPER0066Modes", "TestPER0072Contract", "TestPERContractRoutes", "TestPER0072Samples"],
+      "跳过": 0,
+      "入口": 71,
+      "操作样例": 146,
+      "新增未授权预期": {
+        "403": ["drafts/login", "drafts/posts", "drafts/entry/create", "drafts/entry/save", "drafts/entry/read"],
+        "404": ["drafts/arrange", "drafts/revision/save", "drafts/revision/void", "approvals/compare"]
+      }
+    },
+    "b0ea5f98": "图 18 到岗查验原先返回 403。TestPER0071ArrivalRaw 先失败后通过，限制在本次获准查验的待到岗单，办结即收回。",
+    "引用既有覆盖，未重跑": ["TestPERPage0001Move", "TestPERPage0001Exit", "TestPERPage0002DraftMove", "TestPERPage0003CompareReceive", "TestPERPage0003DetailRestricted"]
+  }
+}

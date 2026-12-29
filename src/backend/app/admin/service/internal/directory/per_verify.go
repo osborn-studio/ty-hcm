@@ -187,7 +187,12 @@ func (t *approvalTicket) verifyLoad(kind string) (*VerifyWork, error) {
 	if !t.handlerPermit(t.me, kind, state) {
 		return nil, ErrForbidden
 	}
-	// 资料矩阵按当前门店解析，供服务端逐项判断原件和卡的可见性。
+	return t.reviewWork()
+}
+
+// reviewWork 已核实本次办理资格后，按当前门店加载资料矩阵。
+func (t *approvalTicket) reviewWork() (*VerifyWork, error) {
+	d := t.owners.docket
 	fields, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, []string{d.CompanyKey})
 	if err != nil {
 		return nil, err
