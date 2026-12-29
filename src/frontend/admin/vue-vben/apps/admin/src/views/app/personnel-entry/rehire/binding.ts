@@ -14,13 +14,13 @@ export type Former = Awaited<ReturnType<typeof readFormer>>;
 export async function readFormer(
   api: Api,
   query?: DailyQuery,
-  paging = { page: 1, size: 20 },
+  paging?: { page: number; size: number },
 ) {
   if (!query?.key || !query.snapshot)
-    throw Object.assign(new Error(), { code: 409 });
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   const [data, today] = await Promise.all([
     api.DetailDaily(query),
-    api.ListDaily({ ...paging, tab: 'EXITED' }),
+    api.ListDaily({ page: 1, size: 20, ...paging, tab: 'EXITED' }),
   ]);
   const row = selectedDetail(query, data);
   return {
@@ -46,7 +46,7 @@ export function sourceBinding(current?: string, saved?: object) {
       ? saved.rehireEmploymentNo
       : undefined;
   if (previous && current && previous !== current)
-    throw Object.assign(new Error(), { code: 409 });
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   const rehireEmploymentNo =
     current || (typeof previous === 'string' ? previous : undefined);
   return rehireEmploymentNo ? { rehireEmploymentNo } : {};
@@ -63,7 +63,7 @@ export async function resumeProof(
     !expectedVersion ||
     !(state === 'PASS' || state === 'RETURNED')
   )
-    throw Object.assign(new Error(), { code: 409 });
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   const request = { revisionId, expectedVersion, issueOnly: true };
   const result: Old = await view(request);
   if (
@@ -72,12 +72,12 @@ export async function resumeProof(
     result.revisionId !== revisionId ||
     result.state !== state
   )
-    throw Object.assign(new Error(), { code: 409 });
+    throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
   return { ...row, issue: result.issue };
 }
 
 // 返聘绑定结论来自原档核验，不能把查无登录名直接当成新账号。
-export function accountAction(result: { state?: string; binding?: string }) {
+export function accountAction(result: { binding?: string; state?: string }) {
   if (result.binding === 'CREATE' && result.state === 'NONE') return 'create';
   if (result.binding !== 'REUSE') return;
   if (result.state === 'DISABLED') return 'restore';

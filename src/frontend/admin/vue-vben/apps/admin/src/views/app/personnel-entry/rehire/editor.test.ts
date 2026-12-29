@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 
 import { useIssue } from '../use-issue';
+
 const api = vi.hoisted(() => ({
   CheckEntryLogin: vi.fn(),
   IssuePersonnelEntry: vi.fn(),
@@ -44,7 +45,7 @@ it('停用原账号核清后恢复，核对、保存和发单都绑定同一份�
   );
   savedDraft();
   await form.save(true);
-  const saved = api.CreateEntryPageDraft.mock.calls[0]![0].content;
+  const saved = api.CreateEntryPageDraft.mock.calls[0]?.[0].content;
   expect(saved).toMatchObject({ rehireEmploymentNo: '000009', name: '合成甲' });
   expect(saved).not.toHaveProperty('phone');
   api.IssuePersonnelEntry.mockResolvedValue({});

@@ -5,7 +5,8 @@ import type { Option } from './transfer';
 import { computed } from 'vue';
 
 import { t } from './labels';
-const props = defineProps<{ options: Option[]; disabled?: boolean }>();
+
+const props = defineProps<{ disabled?: boolean; options: Option[] }>();
 const choice = defineModel<Option>();
 // 以选项序号作本地值，避免两个公司有同一家门店时混用模板。
 const items = computed(() =>

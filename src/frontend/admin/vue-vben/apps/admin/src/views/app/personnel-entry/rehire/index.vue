@@ -15,7 +15,7 @@ import { t } from '../intake/labels';
 import IssueDrawer from '../issue-drawer.vue';
 import { readFormer } from './binding';
 
-const props = defineProps<{ rowKey: string; directory: Directory }>();
+const props = defineProps<{ directory: Directory; rowKey: string }>();
 const emit = defineEmits<{ done: [id?: string] }>();
 const router = useRouter();
 const former = shallowRef<Former>(); // 仅限获准复用的旧资料
@@ -43,7 +43,8 @@ onMounted(async () => {
       page: paging.page,
       size: paging.size ?? 20,
     });
-    if (!current.employmentNo) throw Object.assign(new Error(), { code: 409 });
+    if (!current.employmentNo)
+      throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
     former.value = current;
   } catch {
     notification.error({ message: t('chooseAgain') });

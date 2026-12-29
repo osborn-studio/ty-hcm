@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // 只按实际人数汇总，启用名单同人多行按一人计。
 import { t } from './labels';
+
 defineProps<{
-  total: number;
   eligible: number;
   invalid: number;
   opening?: boolean;
+  total: number;
 }>();
 </script>
 <template>
@@ -24,8 +25,9 @@ defineProps<{
           'text-green-600': key === 'eligible',
           'text-red-600': key === 'invalid',
         }"
-        >{{ t('people', { n: count }) }}</strong
       >
+        {{ t('people', { n: count }) }}
+      </strong>
     </div>
   </div>
 </template>

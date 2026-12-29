@@ -28,7 +28,8 @@ it('只有本人经办的核准或退回案能按当前版取回原安排，过�
     .fn()
     .mockResolvedValueOnce({ ...row, issue })
     .mockResolvedValueOnce({ ...row, version: '03', issue });
-  expect((await resumeProof(view, row)).issue).toBe(issue);
+  const proof = await resumeProof(view, row);
+  expect(proof.issue).toBe(issue);
   expect(view).toHaveBeenCalledWith({
     expectedVersion: '02',
     revisionId: '007',

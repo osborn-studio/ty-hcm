@@ -25,7 +25,8 @@ it('问题文件下载只取预检的安全清单，未授权或非表格时无�
   const { capture, click } = observeDownload();
   try {
     downloadReport(reply, '合成问题清单');
-    const file = capture.mock.calls[0]![0] as Blob;
+    const file = capture.mock.calls[0]?.[0] as Blob;
+    expect(file).toBeInstanceOf(Blob);
     expect(await file.text()).toBe(report);
     expect(() => downloadReport({}, '合成问题清单')).toThrow();
     expect(() =>

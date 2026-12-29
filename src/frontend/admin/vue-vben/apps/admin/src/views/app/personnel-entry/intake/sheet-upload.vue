@@ -5,6 +5,7 @@ import { h, resolveComponent } from 'vue';
 import { useVbenForm } from '#/adapter/form';
 
 import { t } from './labels';
+
 const props = defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ file: [value: File] }>();
 const button = resolveComponent('a-button'); // 使用已注册控件

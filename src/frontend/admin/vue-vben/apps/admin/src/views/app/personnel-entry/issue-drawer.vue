@@ -33,9 +33,9 @@ import { managerChoices } from './scopes';
 import { useIssue } from './use-issue';
 
 const props = defineProps<{
-  former?: Former; // 一次性原档
   directory: Directory; // 当前获权候选
   edit: boolean; // 修改已发单的安排
+  former?: Former; // 一次性原档
   row: EntryRow; // 列表当前行
 }>();
 const emit = defineEmits<{
@@ -202,8 +202,9 @@ onMounted(() => {
             :disabled="busy || checking"
             type="link"
             @click="checkingOld = !checkingOld"
-            >{{ t(checkingOld ? 'returnNew' : 'proofTitle') }}</a-button
           >
+            {{ t(checkingOld ? 'returnNew' : 'proofTitle') }}
+          </a-button>
         </div>
         <!-- 顶部问题摘要，点击直达对应控件。 -->
         <div

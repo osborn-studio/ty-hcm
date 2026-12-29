@@ -41,10 +41,12 @@ export function splitLines(lines: Line[] = []) {
 // 必须使用此次预检的核实记录和快照，不可单凭选择结果发单。
 export function confirmBody(
   request: Parameters<PersonnelGroups['entry']['ConfirmIntake']>[0],
-  result: { snapshot?: string; lines?: Line[] },
+  result: { lines?: Line[]; snapshot?: string },
 ) {
-  const keys = splitLines(result.lines).ready.map((line) => line.key!);
-  if (!keys.length || !result.snapshot) return;
+  const keys = splitLines(result.lines).ready.flatMap((line) =>
+    line.key ? [line.key] : [],
+  );
+  if (keys.length === 0 || !result.snapshot) return;
   return { ...request, snapshot: result.snapshot, keys };
 }
 

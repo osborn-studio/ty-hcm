@@ -21,7 +21,8 @@ it('从已离职快照重读本人，原资料期限用公司当日，不用查�
       .mockResolvedValue({ snapshot: '旧快照', items: [row] }),
     ListDaily: vi.fn().mockResolvedValue({ day: '2026-12-12' }),
   };
-  expect((await readFormer(api, query)).reenter).toContain('bank');
+  const { reenter } = await readFormer(api, query);
+  expect(reenter).toContain('bank');
   expect(api.DetailDaily).toHaveBeenCalledWith(query);
   await expect(readFormer(api, undefined)).rejects.toMatchObject({ code: 409 });
   expect(api.DetailDaily).toHaveBeenCalledTimes(1);

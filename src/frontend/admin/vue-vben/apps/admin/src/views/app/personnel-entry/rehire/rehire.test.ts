@@ -1,7 +1,7 @@
 // 图21复用资料按当前业务日和本次授权裁剪。
 import { expect, it, vi } from 'vitest';
 
-import { formerProfile, proofTransfer, priorIssue } from './rehire';
+import { formerProfile, priorIssue, proofTransfer } from './rehire';
 
 const fields = {
   name: '合成员工',

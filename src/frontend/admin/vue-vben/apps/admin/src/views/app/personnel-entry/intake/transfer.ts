@@ -10,11 +10,11 @@ import { uploadSource } from './workbook';
 
 type Entry = Pick<
   PersonnelGroups['entry'],
-  | 'TemplateIntake'
   | 'BeginIntake'
+  | 'ConfirmIntake'
   | 'PartIntake'
   | 'PreviewIntake'
-  | 'ConfirmIntake'
+  | 'TemplateIntake'
 >;
 export interface Option {
   objectId: string; // 获权受理门店
@@ -35,13 +35,13 @@ export interface Preview extends Batch {
   content?: string; // 脱敏清单
   snapshot?: string; // 当前检查版本
   issues?: Partial<Issue>[]; // 安全字典说明
-  lines?: (Line & {
-    registration?: string; // 预发登记号
+  lines?: ({
     name?: string; // 授权姓名
-    storeName?: string; // 门店
     positionName?: string; // 岗位
+    registration?: string; // 预发登记号
     start?: string; // 入职日期
-  })[];
+    storeName?: string; // 门店
+  } & Line)[];
 }
 
 // 只请求办理范围，不在查询时预发登记。
@@ -51,8 +51,8 @@ export async function intakeOptions(
 ) {
   const query = { optionsOnly: true };
   const reply = (await api.TemplateIntake(query)) as {
-    options?: Option[];
     batches?: Batch[];
+    options?: Option[];
   };
   const options = (reply.options ?? []).filter(
     (o) => o.kind === kind && o.objectId && o.templateKey,
@@ -67,11 +67,11 @@ export function expired(deadline?: string) {
 
 // 一个实例只绑定一个文件和一次操作。
 class Transfer {
-  private source?: Awaited<ReturnType<typeof uploadSource>>; // 仅在传输中持有
-  private sent = false; // 已传完后仅回查预检
-  private verified: string[] = []; // 上次预检通过的核实记录
-  private pending: string[] = []; // 待回查的组
   private readonly id: string; // 原办理请求
+  private pending: string[] = []; // 待回查的组
+  private sent = false; // 已传完后仅回查预检
+  private source?: Awaited<ReturnType<typeof uploadSource>>; // 仅在传输中持有
+  private verified: string[] = []; // 上次预检通过的核实记录
   readonly state = shallowReactive({
     deadline: undefined as string | undefined, // 截止时刻
     firstAt: undefined as string | undefined, // 首次上传
@@ -91,61 +91,14 @@ class Transfer {
     this.times(batch);
   }
 
-  // 保留首次受理返回的时间。
-  private times(reply: Batch) {
-    this.state.deadline ??= reply.deadline;
-    this.state.firstAt ??= reply.firstAt;
-  }
-
-  // 每次网络操作之前核对会话。
-  private request() {
-    this.check();
-    return { objectId: this.scope.objectId, requestId: this.id };
-  }
-
-  // 把文件发给原受理门店，成功后立即释放。
-  async upload(file: File) {
-    if (this.sent) return this.preview();
-    if (this.source?.file !== file) this.source = await uploadSource(file);
-    const { header, send } = this.source;
-    await send(
-      () => this.begin(header),
-      async (part) => {
-        await this.api.PartIntake({ ...this.request(), ...part });
-      },
-    );
-    this.sent = true;
-    this.source = undefined;
-    await this.preview();
-  }
-
   // 原文件受理后才登记首次上传时间。
-  private async begin(header: { size: string; digest: string }) {
+  private async begin(header: { digest: string; size: string }) {
     const request = {
       ...this.request(),
       templateKey: this.scope.templateKey,
       ...header,
     };
     this.times(await this.api.BeginIntake(request));
-  }
-
-  // 仅在获准逐人核实为新人后提交登记号。
-  async verify(registration: string) {
-    if (registration && !this.state.unknown)
-      await this.preview([...new Set([...this.verified, registration])]);
-  }
-
-  // 重新预检成功才更新已核名单。
-  async preview(verified = this.verified) {
-    const result: Preview = await this.api.PreviewIntake({
-      ...this.request(),
-      verifiedNewRegistrations: verified,
-    });
-    this.check();
-    this.verified = verified;
-    this.times(result);
-    this.state.result = result;
-    if (this.state.unknown) this.receipt(result);
   }
 
   // 缺少明确结果时保留查询入口，不因一时没有结果而重办。
@@ -169,11 +122,36 @@ class Transfer {
     this.state.result = { lines };
   }
 
+  // 每次网络操作之前核对会话。
+  private request() {
+    this.check();
+    return { objectId: this.scope.objectId, requestId: this.id };
+  }
+
+  // 保留首次受理返回的时间。
+  private times(reply: Batch) {
+    this.state.deadline ??= reply.deadline;
+    this.state.firstAt ??= reply.firstAt;
+  }
+
+  // 重新预检成功才更新已核名单。
+  async preview(verified = this.verified) {
+    const result: Preview = await this.api.PreviewIntake({
+      ...this.request(),
+      verifiedNewRegistrations: verified,
+    });
+    this.check();
+    this.verified = verified;
+    this.times(result);
+    this.state.result = result;
+    if (this.state.unknown) this.receipt(result);
+  }
+
   // 确认丢失回执只做原批次预检。
   async submit() {
     if (this.state.unknown) return this.preview();
     if (expired(this.state.deadline))
-      throw Object.assign(new Error(), { code: 409 });
+      throw Object.assign(new Error('PER_CONFLICT'), { code: 409 });
     const query = {
       ...this.request(),
       verifiedNewRegistrations: this.verified,
@@ -190,6 +168,28 @@ class Transfer {
       throw error;
     }
   }
+
+  // 把文件发给原受理门店，成功后立即释放。
+  async upload(file: File) {
+    if (this.sent) return this.preview();
+    if (this.source?.file !== file) this.source = await uploadSource(file);
+    const { header, send } = this.source;
+    await send(
+      () => this.begin(header),
+      async (part) => {
+        await this.api.PartIntake({ ...this.request(), ...part });
+      },
+    );
+    this.sent = true;
+    this.source = undefined;
+    await this.preview();
+  }
+
+  // 仅在获准逐人核实为新人后提交登记号。
+  async verify(registration: string) {
+    if (registration && !this.state.unknown)
+      await this.preview([...new Set(this.verified).add(registration)]);
+  }
 }
 
 // 业务页面传入当前授权代次的校验函数。
@@ -197,7 +197,7 @@ export function createBatch(
   api: Entry,
   scope: Option,
   batch: Batch = {},
-  check = () => undefined as void,
+  check: () => void = () => undefined,
 ) {
   return new Transfer(api, scope, batch, check);
 }

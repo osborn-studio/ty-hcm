@@ -3,6 +3,7 @@
 import type { Former } from './binding';
 
 import { t } from '../intake/labels';
+
 defineProps<{ former: Former }>();
 </script>
 <template>
@@ -11,30 +12,30 @@ defineProps<{ former: Former }>();
     {{ t('account') }}
   </section>
   <a-card
-    v-if="Object.keys(former.profile).length || former.reenter.length"
+    v-if="Object.keys(former.profile).length > 0 || former.reenter.length > 0"
     :title="t('profile')"
   >
     <div class="grid gap-5 md:grid-cols-2">
       <div v-for="(value, key) in former.profile" :key="key">
-        <b>{{ t(String(key)) }}</b
-        >　{{ value }}
+        <b class="mr-4">{{ t(String(key)) }}</b>
+        {{ value }}
       </div>
     </div>
     <p v-for="key in former.reenter" :key="key" class="my-2 text-orange-700">
       {{ t(key) }}
     </p>
   </a-card>
-  <a-card v-if="Object.keys(former.history).length">
-    <template #title
-      >{{ t('history') }}
+  <a-card v-if="Object.keys(former.history).length > 0">
+    <template #title>
+      {{ t('history') }}
       <small class="text-muted-foreground ml-3 font-normal">{{
         t('reference')
-      }}</small></template
-    >
+      }}</small>
+    </template>
     <div class="grid gap-5 md:grid-cols-3">
       <div v-for="(value, key) in former.history" :key="key">
-        <b>{{ t(String(key)) }}</b
-        >　{{ value }}
+        <b class="mr-4">{{ t(String(key)) }}</b>
+        {{ value }}
       </div>
     </div>
     <p class="text-muted-foreground mb-0 mt-4">{{ t('numberHint') }}</p>
