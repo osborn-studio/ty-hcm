@@ -1,4 +1,5 @@
 import { bookEpoch } from '../../stores/book-epoch';
+import { clearPersonnel } from '../../stores/personnel';
 import { RequestClient } from './request-client';
 
 // 仅作用于当前浏览器上下文，整页重入前取消原账套在途请求。
@@ -7,6 +8,7 @@ export function releaseBookRequests() {
   const old = requests;
   requests = new AbortController();
   old.abort();
+  clearPersonnel();
 }
 
 // 即便底层适配器忽略取消，已失效的成功响应也不能回填旧状态。

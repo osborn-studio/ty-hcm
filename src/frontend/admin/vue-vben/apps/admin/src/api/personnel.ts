@@ -1,6 +1,8 @@
-// 只读人员服务入口，沿用当前管理端会话和选账标志。
+// 人员服务入口，沿用当前管理端会话和选账标志。
 import { useAccessStore } from '@vben/stores';
 
+import { onPersonnelClear } from '../stores/personnel';
+import { createPersonnelGroups } from './composables/personnel-groups';
 import { hcmApiClient } from './client';
 import { createPersonnelApi } from './composables/personnel';
 
@@ -15,8 +17,22 @@ function ready() {
   );
 }
 
-// 仅提供本批签认的三个读取操作。
+// 保留旧版只读花名册的三个方法。
 export const personnelApi = createPersonnelApi(
   hcmApiClient.enterprisePersonnel,
   ready,
 );
+
+// 仅复用生成服务实例，不缓存业务数据。
+let groups: ReturnType<typeof createPersonnelGroups> | undefined;
+
+// 组件外调用。
+export function fetchPersonnel() {
+  return (groups ??= createPersonnelGroups(hcmApiClient));
+}
+
+// 组件内注册同步失权清理，例如关闭抽屉、清空草稿。
+export function usePersonnel(clear?: () => void) {
+  if (clear) onPersonnelClear(clear);
+  return fetchPersonnel();
+}
