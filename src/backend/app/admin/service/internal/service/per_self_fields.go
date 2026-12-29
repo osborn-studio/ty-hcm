@@ -147,6 +147,14 @@ func (f EntryFacts) reconfirmed(edit EntryEdit) bool {
 	}
 	count := 0
 	for key, item := range content.Returns {
+		// 用工安排重认与个人字段的密文版本分开校验。
+		if content.ArrangementConfirmation(key) {
+			if edit.Confirm[key] != item.Edition {
+				return false
+			}
+			count++
+			continue
+		}
 		old := content.Fields[key]
 		// 只读版必须准确，其他项必须曾经或正在改动。
 		if item.ReadOnly {

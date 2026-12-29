@@ -26,24 +26,29 @@ var File_admin_service_v1_i_personnel_preparation_proto protoreflect.FileDescrip
 
 const file_admin_service_v1_i_personnel_preparation_proto_rawDesc = "" +
 	"\n" +
-	".admin/service/v1/i_personnel_preparation.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a*hcm/service/v1/personnel_preparation.proto2\xaf\x02\n" +
-	"\x14PersonnelPreparation\x12\x87\x01\n" +
+	".admin/service/v1/i_personnel_preparation.proto\x12\x10admin.service.v1\x1a\x1cgoogle/api/annotations.proto\x1a*hcm/service/v1/personnel_preparation.proto2\xd4\x03\n" +
+	"\x14PersonnelPreparation\x12\xa2\x01\n" +
+	"\x16ChangeEntryArrangement\x12&.hcm.service.v1.EntryArrangementChange\x1a&.hcm.service.v1.EntryArrangementResult\"8\x82\xd3\xe4\x93\x022:\x01*\"-/admin/v1/enterprise-personnel/drafts/arrange\x12\x87\x01\n" +
 	"\x0eListEntryPosts\x12\x1e.hcm.service.v1.EntryPostQuery\x1a\x1d.hcm.service.v1.EntryPostPage\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/drafts/posts\x12\x8c\x01\n" +
 	"\x0fCheckEntryLogin\x12\x1f.hcm.service.v1.EntryLoginQuery\x1a .hcm.service.v1.EntryLoginResult\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel/drafts/loginB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_preparation_proto_goTypes = []any{
-	(*v1.EntryPostQuery)(nil),   // 0: hcm.service.v1.EntryPostQuery
-	(*v1.EntryLoginQuery)(nil),  // 1: hcm.service.v1.EntryLoginQuery
-	(*v1.EntryPostPage)(nil),    // 2: hcm.service.v1.EntryPostPage
-	(*v1.EntryLoginResult)(nil), // 3: hcm.service.v1.EntryLoginResult
+	(*v1.EntryArrangementChange)(nil), // 0: hcm.service.v1.EntryArrangementChange
+	(*v1.EntryPostQuery)(nil),         // 1: hcm.service.v1.EntryPostQuery
+	(*v1.EntryLoginQuery)(nil),        // 2: hcm.service.v1.EntryLoginQuery
+	(*v1.EntryArrangementResult)(nil), // 3: hcm.service.v1.EntryArrangementResult
+	(*v1.EntryPostPage)(nil),          // 4: hcm.service.v1.EntryPostPage
+	(*v1.EntryLoginResult)(nil),       // 5: hcm.service.v1.EntryLoginResult
 }
 var file_admin_service_v1_i_personnel_preparation_proto_depIdxs = []int32{
-	0, // 0: admin.service.v1.PersonnelPreparation.ListEntryPosts:input_type -> hcm.service.v1.EntryPostQuery
-	1, // 1: admin.service.v1.PersonnelPreparation.CheckEntryLogin:input_type -> hcm.service.v1.EntryLoginQuery
-	2, // 2: admin.service.v1.PersonnelPreparation.ListEntryPosts:output_type -> hcm.service.v1.EntryPostPage
-	3, // 3: admin.service.v1.PersonnelPreparation.CheckEntryLogin:output_type -> hcm.service.v1.EntryLoginResult
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
+	0, // 0: admin.service.v1.PersonnelPreparation.ChangeEntryArrangement:input_type -> hcm.service.v1.EntryArrangementChange
+	1, // 1: admin.service.v1.PersonnelPreparation.ListEntryPosts:input_type -> hcm.service.v1.EntryPostQuery
+	2, // 2: admin.service.v1.PersonnelPreparation.CheckEntryLogin:input_type -> hcm.service.v1.EntryLoginQuery
+	3, // 3: admin.service.v1.PersonnelPreparation.ChangeEntryArrangement:output_type -> hcm.service.v1.EntryArrangementResult
+	4, // 4: admin.service.v1.PersonnelPreparation.ListEntryPosts:output_type -> hcm.service.v1.EntryPostPage
+	5, // 5: admin.service.v1.PersonnelPreparation.CheckEntryLogin:output_type -> hcm.service.v1.EntryLoginResult
+	3, // [3:6] is the sub-list for method output_type
+	0, // [0:3] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

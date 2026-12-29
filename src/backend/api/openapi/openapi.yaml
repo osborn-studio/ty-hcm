@@ -2247,6 +2247,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel/drafts/arrange:
+        post:
+            tags:
+                - PersonnelPreparation
+            operationId: PersonnelPreparation_ChangeEntryArrangement
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/EntryArrangementChange'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/EntryArrangementResult'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-personnel/drafts/create:
         post:
             tags:
@@ -6384,6 +6408,24 @@ components:
             type: object
             properties: {}
             description: 无参数的登录态请求与空响应。
+        EntryArrangementChange:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                terms:
+                    $ref: '#/components/schemas/PersonnelIssueTerms'
+                requestId:
+                    type: string
+            description: 用工安排整体调整，旧页必须先重新核对。
+        EntryArrangementResult:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/EntryVerifyTarget'
+                stage:
+                    type: string
+            description: 受理结果只给当前版本及下一步。
         EntryDisputeResolveRequest:
             type: object
             properties:

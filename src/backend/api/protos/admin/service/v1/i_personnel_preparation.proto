@@ -7,6 +7,9 @@ import "hcm/service/v1/personnel_preparation.proto";
 
 // 页面动作均走统一的身份、授权和人事安全日志。
 service PersonnelPreparation {
+  rpc ChangeEntryArrangement(hcm.service.v1.EntryArrangementChange) returns (hcm.service.v1.EntryArrangementResult) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/arrange" body: "*" };
+  }
   rpc ListEntryPosts(hcm.service.v1.EntryPostQuery) returns (hcm.service.v1.EntryPostPage) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel/drafts/posts" body: "*" };
   }

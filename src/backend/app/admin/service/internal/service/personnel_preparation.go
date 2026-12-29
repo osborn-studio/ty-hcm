@@ -62,3 +62,10 @@ func (s *Platform) ListEntryPosts(ctx context.Context, q *api.EntryPostQuery) (*
 		return a.EntryPosts(ctx, q)
 	})
 }
+
+// ChangeEntryArrangement 只接受当前选账会话，不接受代传办理人。
+func (s *Platform) ChangeEntryArrangement(ctx context.Context, q *api.EntryArrangementChange) (*api.EntryArrangementResult, error) {
+	return approvalCall(ctx, s, q, func(w directory.Workflow) (*api.EntryArrangementResult, error) {
+		return w.ChangeArrangement(ctx, q)
+	})
+}

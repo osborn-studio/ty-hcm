@@ -2,8 +2,12 @@ syntax = "proto3";
 package hcm.service.v1;
 option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
 
+import "hcm/service/v1/personnel_issue.proto";
+import "hcm/service/v1/personnel_verify.proto";
+
 // 选账后经办人使用的入职准备与修订操作。
 service PersonnelPreparation {
+  rpc ChangeEntryArrangement(EntryArrangementChange) returns (EntryArrangementResult);
   rpc ListEntryPosts(EntryPostQuery) returns (EntryPostPage);
   rpc CheckEntryLogin(EntryLoginQuery) returns (EntryLoginResult);
 }
@@ -67,4 +71,17 @@ message EntryPostPage {
   uint32 page = 3; // 当前页
   uint32 page_size = 4; // 页长
   repeated EntryPayOption groups = 5; // 门店工资组
+}
+
+// 用工安排整体调整，旧页必须先重新核对。
+message EntryArrangementChange {
+  EntryVerifyTarget target = 1; // 原单、当前修订、版本和填写代
+  PersonnelIssueTerms terms = 2; // 本次用工安排
+  string request_id = 3; // 请求号
+}
+
+// 受理结果只给当前版本及下一步。
+message EntryArrangementResult {
+  EntryVerifyTarget target = 1; // 更新后的办理版本
+  string stage = 2; // 待填写、待核验或待补交
 }

@@ -208,7 +208,7 @@ func (v *SelfView) expected(f EntryFacts, key string, item data.FormReturn) bool
 	if !item.ReadOnly {
 		return slices.Contains(v.Allowed, key)
 	}
-	if entryProfileKeys[key] == 0 || item.Edition <= 0 || item.Edition != f.Form.Content.Fields[key].Edition {
+	if !f.Form.Content.ArrangementConfirmation(key) && (entryProfileKeys[key] == 0 || item.Edition <= 0 || item.Edition != f.Form.Content.Fields[key].Edition) {
 		return false
 	}
 	v.Confirm[key] = item.Edition
@@ -222,6 +222,10 @@ func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, boo
 	}
 	if item.Recollect && f.Form.CanEdit(key) {
 		return "在职范围已变化，请重新填写资料并重拍证件和银行卡", true
+	}
+	// 只显示安排变化提示，不投影工资组、免占依据等内部字段。
+	if f.Form.Content.ArrangementConfirmation(key) {
+		return "用工安排已变化，请重新核对并确认", true
 	}
 	if f.Form.Content.SharedConfirmation(key) {
 		return "在用资料已变化，请核对并确认", len(item.More) == 0

@@ -5268,6 +5268,9 @@ export type hcmservicev1_OpeningReply = {
 
 // 页面动作均走统一的身份、授权和人事安全日志。
 export interface PersonnelPreparation {
+  ChangeEntryArrangement(
+    request: hcmservicev1_EntryArrangementChange,
+  ): Promise<hcmservicev1_EntryArrangementResult>;
   ListEntryPosts(
     request: hcmservicev1_EntryPostQuery,
   ): Promise<hcmservicev1_EntryPostPage>;
@@ -5280,6 +5283,14 @@ export function createPersonnelPreparationClient(
   transport: ClientTransport,
 ): PersonnelPreparation {
   return {
+    ChangeEntryArrangement(request) {
+      const path = `/admin/v1/enterprise-personnel/drafts/arrange`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelPreparation',
+        method: 'ChangeEntryArrangement',
+      }) as Promise<hcmservicev1_EntryArrangementResult>;
+    },
     ListEntryPosts(request) {
       const path = `/admin/v1/enterprise-personnel/drafts/posts`;
       const body = JSON.stringify(request);
@@ -5298,6 +5309,27 @@ export function createPersonnelPreparationClient(
     },
   };
 }
+// 用工安排整体调整，旧页必须先重新核对。
+export type hcmservicev1_EntryArrangementChange = {
+  requestId: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+  terms: hcmservicev1_PersonnelIssueTerms | undefined;
+};
+
+// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
+export type hcmservicev1_EntryVerifyTarget = {
+  caseId: string | undefined;
+  fillEpoch: string | undefined;
+  revisionId: string | undefined;
+  version: string | undefined;
+};
+
+// 受理结果只给当前版本及下一步。
+export type hcmservicev1_EntryArrangementResult = {
+  stage: string | undefined;
+  target: hcmservicev1_EntryVerifyTarget | undefined;
+};
+
 // 入职、异动共享同一门店选岗。
 export type hcmservicev1_EntryPostQuery = {
   company: string | undefined;
@@ -6428,14 +6460,6 @@ export type hcmservicev1_EntryProxySwitchRequest = {
   reason: hcmservicev1_EntryProxyReason | undefined;
   requestId: string | undefined;
   target: hcmservicev1_EntryVerifyTarget | undefined;
-};
-
-// 入职代录、逐项核验和当面核对共用的页面版本。长编号一律十进制字符串，旧页不得并写。
-export type hcmservicev1_EntryVerifyTarget = {
-  caseId: string | undefined;
-  fillEpoch: string | undefined;
-  revisionId: string | undefined;
-  version: string | undefined;
 };
 
 // 代录原因类别必选，其他类别须写明说明，由服务器密封保存。
