@@ -3478,6 +3478,15 @@ export type EntryMaterialViewAck = {
 };
 
 // 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+export type EntryReturnItem = {
+  explanation: string | undefined;
+  generation: number | undefined;
+  item: string | undefined;
+  otherOwner: boolean | undefined;
+  readKey: string | undefined;
+};
+
+// 同一请求只选单项判断或整批退回。
 export type EntryItemVerifyRequest = {
   expired?: boolean;
   explanation: string | undefined;
@@ -3488,6 +3497,8 @@ export type EntryItemVerifyRequest = {
   pass: boolean | undefined;
   readKey: string | undefined;
   requestId: string | undefined;
+  retryRecognition: boolean | undefined;
+  returns: EntryReturnItem[] | undefined;
   target: EntryVerifyTarget | undefined;
   verified: boolean | undefined;
 };
@@ -3537,31 +3548,42 @@ export type EntryVerifyItemView = {
   generation: number | undefined;
   item: string | undefined;
   manual: boolean | undefined;
-  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
+  previousReason?: string;
   recognitionHint: string | undefined;
+  // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
+  reviewer?: string;
   state: string | undefined;
   verdict: string | undefined;
 };
 
 // 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
 export type EntryVerificationView = {
+  actions: string[] | undefined;
+  approvalReason?: string;
   arrangement: { [key: string]: string } | undefined;
   bankVerification?: string;
+  blockers: string[] | undefined;
   categories: string[] | undefined;
   checked: { [key: string]: string } | undefined;
   cleared: { [key: string]: string } | undefined;
   confirmation: string | undefined;
   dispute: string | undefined;
   disputed: string[] | undefined;
+  duplicate?: string;
+  duplicateActions: string[] | undefined;
   editable: string[] | undefined;
   employeeName?: string;
+  expectedVersion?: string;
+  generation?: number;
   handler?: string;
   hints: { [key: string]: string } | undefined;
   items: EntryVerifyItemView[] | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
+  numberStatus?: string;
   originals: EntryOriginalRef[] | undefined;
   phone?: string;
+  positionFree?: number;
   progress?: string;
   proxyDetail?: string;
   proxyReason: string | undefined;
@@ -3570,7 +3592,9 @@ export type EntryVerificationView = {
   // 本修订核验经办人专用，键与核验项完全相同。
   recognizedValues: { [key: string]: string } | undefined;
   records: EntryPageRecord[] | undefined;
+  revisionNo?: string;
   stage: string | undefined;
+  submittedAt?: string;
   target: EntryVerifyTarget | undefined;
   values: { [key: string]: string } | undefined;
   waiting?: string;

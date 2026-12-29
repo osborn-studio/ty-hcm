@@ -94,6 +94,15 @@ message EntryMaterialViewAck {
 }
 
 // 逐项核验：通过或退回补交。照片和材料项必须带本次实际查看的查阅键，手机号项只带电话核实说明。
+message EntryReturnItem {
+  string item = 1; // 退回项目
+  int32 generation = 2; // 本次核验代次
+  string read_key = 3; // 对应原件展示键
+  string explanation = 4; // 员工可见说明
+  bool other_owner = 5; // 已确认为他人卡
+}
+
+// 同一请求只选单项判断或整批退回。
 message EntryItemVerifyRequest {
   EntryVerifyTarget target = 1;
   string request_id = 2;
@@ -105,6 +114,8 @@ message EntryItemVerifyRequest {
   string explanation = 8;    // 退回原因或例外说明
   bool other_owner = 9;      // 已确认为他人卡，只能退回
   bool owner_confirmed = 10; // 已向本人核实无印名卡
+  bool retry_recognition = 13; // 仅重试本项本版识别，不改变核验结论
+  repeated EntryReturnItem returns = 12; // 按同一目标版本原子退回
   optional bool expired = 11; // 证件有效期通过时必选，已过期须附核实情况及原因
 }
 
@@ -156,6 +167,8 @@ message EntryVerifyItemView {
   string decided_at = 6;   // RFC3339
   bool manual = 7;         // 人工替代识别
   // 仅获准核验时提供当前项提示，原文单独按资料授权，不作为人工结论。
+  optional string reviewer = 9; // 核验人
+  optional string previous_reason = 10; // 上次退回说明
   string recognition_hint = 8; // MATCH、DIFFERENCE、BLURRED、UNNAMED、EXPIRED、MANUAL
 }
 
@@ -189,6 +202,17 @@ message EntryVerificationView {
   repeated string editable = 25; // 代录可编辑键，values 缺值表示未填
   repeated string categories = 26; // 当前可上传的材料类别
   optional string proxy_detail = 27; // 仅获权经办能看补充说明
+  optional string revision_no = 29; // 送审修订代次
+  optional string expected_version = 30; // 送审修订版本
+  repeated string actions = 31; // 当前动作
+  optional string submitted_at = 32; // 最近交件时间
+  optional int32 position_free = 33; // 当日岗位余额
+  optional string approval_reason = 34; // 直属审批退回说明
+  optional string duplicate = 35; // 当前查重结论
+  repeated string duplicate_actions = 36; // 获权处理方式
+  optional string number_status = 37; // 工号检查结论
+  optional int32 generation = 39; // 当前审批任务代次
+  repeated string blockers = 38; // 送审阻断项
   map<string,string> hints = 28; // 允许比对的本版逐项提示，无机器读数
 }
 

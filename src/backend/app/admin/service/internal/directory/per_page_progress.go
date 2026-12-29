@@ -310,6 +310,16 @@ func (p *pageTicket) canPageSubmit() bool {
 	if t.pool == nil || p.facts.NameReview || p.doc.Kind == "ENTRY" && (p.doc.Stage != "VERIFY" || !t.pool.complete) {
 		return false
 	}
+	return t.hasPageApprover()
+}
+
+// hasPageApprover 候选试算不占用原单的正式选规和派单状态。
+func (source *approvalTicket) hasPageApprover() bool {
+	if source.pool == nil {
+		return false
+	}
+	t, pool := *source, *source.pool
+	t.fixed, t.pool = nil, &pool
 	if t.selectRule() != nil || t.approvalInputValid() != nil {
 		return false
 	}
