@@ -6,32 +6,17 @@ import type { PersonnelGroups, PersonnelResult } from '#/api';
 export type Roster = PersonnelGroups['roster'];
 type Inventory = PersonnelResult<Roster['InspectPersonnelRecordPair']>;
 type History = NonNullable<Inventory['fromArchive']>;
-// 原工作
-export type Job = {
-  reference?: string;
-} & Partial<NonNullable<History['jobs']>[number]>;
+// 清单分项直接沿用服务端类型，以免回传时补入空字段。
+type Item = NonNullable<Inventory['items']>[number];
+// 工作引用来自每一方的原工作清单。
+export type Job = Partial<NonNullable<History['jobs']>[number]>;
 type Archive = { jobs?: Job[] } & Partial<Omit<History, 'jobs'>>; // 单份档案
 export type Pair = {
   fromArchive?: Archive; // 转出档案
-  items?: Item[]; // 服务端逐条原归属
   toArchive?: Archive; // 接收档案
-} & Partial<Omit<Inventory, 'fromArchive' | 'items' | 'toArchive'>>;
-// 详情中可继续核实的本人原稿。
-export interface PendingPair {
-  caseId?: string; // 原单
-  revisionId?: string; // 修订定位
-  revisionNo?: string; // 修订顺序
-  version?: string; // 并发依据
-  kind?: string; // 合并或撤销
-  fromNumber?: string; // 转出档
-  toNumber?: string; // 接收档
-}
-export type RecordLine = {
-  personNo?: string; // 档案定位
-  recordDrafts?: PendingPair[]; // 本人原申请
-  recordObjectId?: string; // 办理门店
-  splitRevisions?: Record<string, string>; // 拆回原合并
-} & DailyRow;
+} & Partial<Omit<Inventory, 'fromArchive' | 'toArchive'>>;
+// 详情已包含永久档案号、门店、原合并修订和可续办的原稿。
+export type RecordLine = DailyRow;
 export type Mode = 'keepHere' | 'keepOther' | 'split';
 export type Side = 'FROM' | 'TO';
 export type Block =
@@ -108,35 +93,32 @@ function originalSide(side: Side, archive?: Archive): Original[] {
   return [...records, ...accounts];
 }
 
-// 分项回执补充已结束的账号和原岗位，不把业务引用当成展示文字。
-type Item = {
-  name?: string; // 原工作或账号名称
-  original?: string; // 原档
-} & Job &
-  NonNullable<Inventory['items']>[number];
-
 // 只忽略已在原工作与有效账号中完整列出的同一条记录。
 function represented(item: Item, archive?: Archive) {
   const { category, reference } = item;
   if (!reference) return true;
   if (category === 'EMPLOYMENT')
-    return (
-      !item.name || archive?.jobs?.some((job) => job.reference === reference)
-    );
+    return archive?.jobs?.some((job) => job.reference === reference);
   if (category === 'BINDING')
     return archive?.activeBindings?.includes(reference);
   return category !== 'SEGMENT';
 }
 
+// 撤销时 original 是拆回前的现根，recipient 才是合并前的原档。
+function originalOwner(pair: Pair, item: Item) {
+  if (!item.original || item.original !== pair.fromNumber) return;
+  if (!item.recipient || item.recipient !== pair.toNumber) return;
+  return pair.kind === 'SPLIT' ? 'TO' : 'FROM';
+}
+
 // 重复的工作和账号只核一次，任职段与已结束绑定单独核。
 function additional(pair: Pair, item: Item, index: number): Original[] {
-  const owner = item.original || item.recipient;
-  const side = owner === pair.toNumber ? 'TO' : 'FROM';
+  const owner = originalOwner(pair, item);
+  const side = owner ?? 'FROM';
   const archive = side === 'TO' ? pair.toArchive : pair.fromArchive;
+  if (represented(item, owner && archive)) return [];
   const job = archive?.jobs?.[0];
-  if (represented(item, archive)) return [];
-  const known = owner && [pair.fromNumber, pair.toNumber].includes(owner);
-  const staff = known ? item.staffNumber || job?.staffNumber : undefined;
+  const staff = owner && (item.staffNumber || job?.staffNumber);
   return [
     {
       key: `extra-${index}`,

@@ -35,11 +35,10 @@ function numbers(rows: Original[], side: string) {
     <tbody class="divide-y">
       <tr v-for="(row, i) in rows" :key="row.key">
         <td>
-          <template v-if="row.label">{{ row.label }}</template>
-          <template v-else>
-            {{ row.account ? t('account') : t('job') }}
-            {{ row.account || i + 1 }}
-          </template>
+          <!-- 归属清单的姓名可能相同，保留每条记录类型和序号。 -->
+          {{ row.account ? t('account') : t('job') }}
+          {{ row.account || i + 1 }}
+          <span v-if="row.label"> · {{ row.label }}</span>
           <p
             v-if="chosen[row.key] && chosen[row.key] !== row.side"
             role="alert"
