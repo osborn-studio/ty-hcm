@@ -136,14 +136,22 @@ export async function filterHandled(page: Page, matter: string, kind: string) {
   await shot(page, `28-已办筛选-${matter}`);
 }
 
-// 选项为虚拟滚动列表，逐项移动直到目标事项出现。
+// 先等已办首屏稳定，在查询区选择事项。末尾选项通过滚动虚拟列表显示。
 async function chooseMatter(page: Page, matter: string) {
-  await page.locator('.ant-select:visible').first().click();
+  await page.locator('tr[rowid]').filter({ hasText: matter }).first().waitFor();
+  const query = page
+    .locator('section')
+    .filter({ has: button(page, '搜索') })
+    .last();
+  await query.locator('.ant-select:visible').first().click();
   const list = page.locator('.ant-select-dropdown:visible');
   await expect(list).toBeVisible();
-  const target = list.getByText(matter, { exact: true });
-  for (let i = 0; i < 20 && !(await target.isVisible()); i++) {
-    await page.keyboard.press('ArrowDown');
+  const target = list
+    .locator('.ant-select-item-option')
+    .getByText(matter, { exact: true });
+  if (!(await target.isVisible())) {
+    await list.hover();
+    await page.mouse.wheel(0, 500);
   }
   await target.click();
 }
