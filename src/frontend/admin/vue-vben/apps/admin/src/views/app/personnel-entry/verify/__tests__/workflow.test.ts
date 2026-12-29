@@ -268,3 +268,48 @@ it('整批退回结果未知时从详情确认已转补交，不能再写入', a
   expect(flow.conflict.value).toBe(false);
   expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
 });
+
+// 原审核人撤回后，只有手机号带回本次可退回的资格。
+async function reopenedPhone() {
+  const passed = { ...item, state: 'PASSED' };
+  const phone = { ...passed, item: 'phone', canReturn: true };
+  verify.ReadEntryVerification.mockResolvedValue({
+    ...view,
+    items: [passed, phone],
+    actions: ['RETURN_FIELDS'],
+  });
+  const flow = useVerification();
+  await flow.load(target.caseId);
+  return flow;
+}
+
+it('撤回后只退回获准的已通过手机，不覆盖无关结论', async () => {
+  const flow = await reopenedPhone();
+  expect(Object.keys(flow.draft.value)).toEqual(['phone']);
+  expect(flow.summary.value.submit).toBe(true);
+  flow.draft.value.phone = { choice: 'return', note: '请核对电话' };
+  expect(flow.summary.value.submit).toBe(false);
+  expect(flow.summary.value.returns).toBe(1);
+  verify.VerifyEntryItem.mockResolvedValue({ target, stage: 'SUPPLEMENT' });
+  await flow.sendBack();
+  expect(verify.VerifyEntryItem.mock.lastCall?.[0]).toMatchObject({
+    target,
+    returns: [{ item: 'phone', generation: 3, explanation: '请核对电话' }],
+  });
+});
+
+it('退回冲突后如已失去该项退回资格，清除选择和原因', async () => {
+  const flow = await reopenedPhone();
+  flow.draft.value.phone = { choice: 'return', note: '请核对电话' };
+  verify.VerifyEntryItem.mockRejectedValue({ code: 409 });
+  verify.ReadEntryVerification.mockResolvedValue({
+    ...view,
+    target: { ...target, version: '004' },
+    items: [{ ...item, item: 'phone', state: 'PASSED' }],
+  });
+  await flow.sendBack();
+  expect(flow.conflict.value).toBe(true);
+  expect(flow.summary.value.returns).toBe(0);
+  expect(flow.draft.value).not.toHaveProperty('phone');
+  expect(verify.VerifyEntryItem).toHaveBeenCalledOnce();
+});

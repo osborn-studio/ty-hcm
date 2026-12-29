@@ -79,11 +79,11 @@ function preview(state: Slot, verify: Verify, row: View, file: Original) {
 function retained(state: Slot, row?: View) {
   const result: Drafts = {};
   const previous = state.view.value?.items ?? [];
-  for (const field of classify(row?.items).pending) {
+  for (const field of classify(row?.items).editable) {
     const key = field.item ?? '';
     const old = previous.find((item) => item.item === key);
     result[key] =
-      old && old.generation === field.generation
+      old && old.state === field.state && old.generation === field.generation
         ? (state.draft.value[key] ?? {})
         : {};
   }

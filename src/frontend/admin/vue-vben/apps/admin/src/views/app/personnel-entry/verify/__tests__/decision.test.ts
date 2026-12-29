@@ -122,3 +122,16 @@ describe('逐项人工决定', () => {
     });
   });
 });
+
+it('已通过结论不能重新通过，获准退回仍需本次照片和原因', () => {
+  const kept = { ...face, state: 'PASSED', canReturn: true };
+  const back = { choice: 'return' as const, note: '请本人核对' };
+  expect(decide(kept, pass, shown)).toBeUndefined();
+  expect(decide(kept, back, {})).toBeUndefined();
+  expect(decide(kept, { ...back, note: '  ' }, shown)).toBeUndefined();
+  expect(decide({ ...kept, canReturn: false }, back, shown)).toBeUndefined();
+  expect(decide(kept, back, shown)).toMatchObject({
+    pass: false,
+    readKey: '正面',
+  });
+});

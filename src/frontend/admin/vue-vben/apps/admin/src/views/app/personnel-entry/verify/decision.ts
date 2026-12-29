@@ -28,9 +28,12 @@ export function classify(rows: Item[] = []) {
   const passed = rows.filter((row) => row.item && row.state === 'PASSED');
   const issue = (row: Item) => doubtful.has(row.recognitionHint ?? '');
   const first = pending.filter((row) => issue(row));
+  const ordered = [...first, ...pending.filter((row) => !issue(row))];
   return {
-    pending: [...first, ...pending.filter((row) => !issue(row))],
+    pending: ordered,
     passed,
+    // 沿用的已通过项只供点名退回，不进入待核验列表。
+    editable: [...ordered, ...passed.filter((row) => row.canReturn)],
     issues: first.length,
   };
 }
@@ -58,11 +61,19 @@ function byNote(key: string, seen: Evidence) {
   return key === 'phone' || Boolean(category && !(category in seen));
 }
 
+// 沿用项仍须按本次展示的原件核对，不能沿用旧凭据。
+export function returnEligible(row: Item, seen: Evidence) {
+  if (!row.item || !row.generation) return false;
+  if (row.state !== 'PENDING' && !(row.state === 'PASSED' && row.canReturn))
+    return false;
+  return byNote(row.item, seen) || Boolean(evidence(row, seen));
+}
+
 // 持卡人有明确异人结论时只可退回。
 export function eligible(row: Item, draft: Decision, seen: Evidence) {
-  if (row.state !== 'PENDING' || !row.item || !row.generation) return false;
+  if (row.state !== 'PENDING') return false;
   if (row.item === 'bank.holder' && draft.owner === 'other') return false;
-  return byNote(row.item, seen) || Boolean(evidence(row, seen));
+  return returnEligible(row, seen);
 }
 
 // 人工核实与机器提示彼此独立，系统不代选结论。
@@ -78,7 +89,7 @@ export function needsNote(row: Item, draft: Decision, seen: Evidence) {
 
 // 通过还需补足有效期、持卡人两类专项判断。
 function checked(row: Item, draft: Decision, seen: Evidence) {
-  if (draft.choice === 'return') return eligible(row, {}, seen);
+  if (draft.choice === 'return') return returnEligible(row, seen);
   if (draft.choice !== 'pass' || !eligible(row, draft, seen)) return false;
   if (row.item === 'identity.expiry') return draft.expired !== undefined;
   if (row.item === 'bank.holder') return draft.owner === 'self';
@@ -110,8 +121,8 @@ export function decide(row: Item, draft: Decision, seen: Evidence) {
 
 // 有退回、缺项或无有效回执时不能提交审批。
 export function summarize(rows: Item[], drafts: Drafts, seen: Evidence) {
-  const { pending, passed } = classify(rows);
-  const selected = pending.filter((row) => drafts[row.item ?? '']?.choice);
+  const { editable, passed } = classify(rows);
+  const selected = editable.filter((row) => drafts[row.item ?? '']?.choice);
   const returns = selected.filter(
     (row) => drafts[row.item ?? '']?.choice === 'return',
   ).length;

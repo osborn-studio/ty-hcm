@@ -7,6 +7,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { input } from './personnel/applicant';
 import { button, desktop, login, openPage, shot } from './personnel/browser';
 import { review, verifyAgain } from './personnel/rehire';
 
@@ -294,4 +295,71 @@ test('受阻补验-核验送审再撤回', async ({ page }) => {
   await shot(page, '15-撤回保留核验');
   await page.getByText('返回员工入职').click();
   await expect(source).toContainText('待核验');
+});
+
+// 撤回后的本人稿，只点名已通过的手机号补交。
+test('撤回后退回本人补交手机号', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+  await source.getByRole('button', { name: /^核\s*验$/ }).click();
+  const phone = page.locator('tr').filter({
+    has: page.getByRole('rowheader', { exact: true, name: '手机号' }),
+  });
+  await expect(phone).toBeVisible();
+  await phone.getByRole('checkbox', { name: '退回' }).check();
+  await phone.locator('input.ant-input').fill('请核对本人联系电话');
+  await button(page, '退回本人补交 1 项').click();
+  await button(page, '确定退回').click();
+  await expect(source).toContainText('补交');
+});
+
+// 本人专号只修改退回项，其他已通过资料不重填。
+test('撤回后本人仅更改手机号', async ({ page }) => {
+  const root = process.env.PER_RUN;
+  if (!root || !/^\/tmp\/per0018\.\w+$/.test(root))
+    throw new Error('缺少隔离环境');
+  await login(
+    page,
+    await readFile(join(root, 'tmp', 'verify-applicant'), 'utf8'),
+  );
+  await expect(page.getByText('要补交的 1 项')).toBeVisible();
+  await expect(page.getByText('请核对本人联系电话').first()).toBeVisible();
+  await expect(page.locator('input[id^=entry-]:enabled:visible')).toHaveCount(
+    1,
+  );
+  await input(page, 'phone', '13900000087');
+  await page.getByRole('checkbox', { name: /我确认以上资料/ }).check();
+  await button(page, '提交补交内容').click();
+  await button(page, '确定提交').click();
+  await expect(page.getByText('HR 正在核对你的资料')).toBeVisible();
+});
+
+// 只断言项目名称及状态，不在失败消息内带入提交内容。
+function verifyPhoneOnly(items: { item: string; state: string }[]) {
+  expect(items.length).toBe(10);
+  expect(items.filter((r) => r.state === 'PASSED').length).toBe(9);
+  const pending = items.filter((r) => r.state === 'PENDING').map((r) => r.item);
+  expect(pending).toEqual(['phone']);
+}
+
+// 原单重开后仅手机为待核验，其他九项继续展示原结论。
+test('撤回后只重核手机号', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const source = page.locator('tr[rowid]').filter({ hasText: '合成核验员' });
+  const read = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel-verify/read'),
+  );
+  await source.getByRole('button', { name: /^核\s*验$/ }).click();
+  const response = await read;
+  const { items } = await response.json();
+  verifyPhoneOnly(items);
+  await expect(
+    page.getByRole('radio', { exact: true, name: '通过' }),
+  ).toHaveCount(1);
+  await expect(page.locator('tr:has(input[value=pass]) th')).toHaveText(
+    '手机号',
+  );
+  await shot(page, '15-只重核手机号');
 });
