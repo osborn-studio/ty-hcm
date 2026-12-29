@@ -75,7 +75,11 @@ function updateReason(event: Event) {
           <td class="p-3">{{ cellLabel(row.before) }}</td>
           <td class="text-primary p-3">{{ cellLabel(row.after) }}</td>
           <td class="p-3">
-            {{ $t('personnelFields.impactMembers', { count: preview.eligible ?? 0 }) }}
+            {{
+              $t('personnelFields.impactMembers', {
+                count: preview.eligible ?? 0,
+              })
+            }}
           </td>
         </tr>
       </tbody>

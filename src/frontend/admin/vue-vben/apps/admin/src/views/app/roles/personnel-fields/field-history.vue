@@ -135,7 +135,7 @@ const pageTotal = computed(() =>
 const state = computed(() => {
   if (busy.value) return 'loading';
   if (failed.value) return 'failed';
-  return rows.value.length ? 'ready' : 'empty';
+  return rows.value.length > 0 ? 'ready' : 'empty';
 });
 const columns = computed(() =>
   [
@@ -181,7 +181,12 @@ watch(() => props.scope, load, { deep: true, immediate: true });
             showSizeChanger: false,
           }"
           row-key="commandId"
-          @change="(pager: any) => { page = pager.current; load(); }"
+          @change="
+            (pager: any) => {
+              page = pager.current;
+              load();
+            }
+          "
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.dataIndex === 'changedAt'">

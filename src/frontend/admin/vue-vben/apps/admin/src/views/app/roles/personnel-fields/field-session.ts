@@ -1,7 +1,7 @@
+import type { FieldColumn, FieldPreview } from './field-matrix';
+
 // 资料权限编辑会话只保留当前公司的矩阵草稿、预览依据和修改原因。
 import type { PersonnelGroups } from '#/api';
-
-import type { FieldColumn, FieldPreview } from './field-matrix';
 
 // 生成请求类型由统一人事入口推导，页面不复制接口定义。
 type FieldsApi = PersonnelGroups['fields'];
@@ -36,20 +36,55 @@ export class FieldSession {
     this.api = api;
   }
 
-  // 成功读取后建立新草稿，失败时由页面保留失败提示。
-  async read(scope: FieldScope) {
-    this.busy = true;
-    this.issue = '';
-    // 切换范围或读取失败都不能继续展示旧矩阵。
-    this.source = undefined;
-    this.draft = [];
+  // 成功回执成为新的唯一服务端快照。
+  private accept(result: FieldPreview) {
+    this.source = result;
+    this.draft = copyColumns(result.data);
+    this.mode = result.mode ?? 'INHERIT';
     this.previewData = undefined;
+    this.previewSignature = '';
+    this.requestKey = crypto.randomUUID();
+    this.reason = '';
+    this.issue = '';
+  }
+
+  // 在办阻断和正常预览都保留服务端差异及影响范围。
+  private acceptPreview(result: FieldPreview) {
+    this.previewData = result;
+    this.previewSignature = signature(this.draft, this.mode);
+    this.issue = result.mandatoryViolation || result.blocked ? 'blocked' : '';
+  }
+
+  // 生成预览与保存共用的变更字段，继承模式不提交矩阵。
+  private payload(scope: FieldScope): FieldChange {
+    const independent = this.mode === 'INDEPENDENT';
+    return {
+      scope,
+      data: independent ? this.draft : undefined,
+      mode: this.mode,
+      companyVersion: this.source?.companyVersion,
+      storeVersion: this.source?.storeVersion,
+      updateMask: independent ? 'data,mode' : 'mode',
+      requestKey: this.requestKey,
+      reason: this.reason.trim(),
+      proof: undefined,
+    };
+  }
+
+  // 409 先读最新设置，其他失败只提供回查且不换请求号。
+  private async saveFailed(error: unknown, scope: FieldScope) {
+    if ((error as { code?: number })?.code !== 409) {
+      this.issue = 'unknown';
+      return;
+    }
     try {
-      this.accept(await this.api.ReadFieldMatrix(scope));
+      this.source = await this.api.ReadFieldMatrix(scope);
+      this.previewData = undefined;
+      this.previewSignature = '';
+      this.requestKey = crypto.randomUUID();
+      this.issue = 'conflict';
     } catch {
-      this.issue = 'readFailed';
-    } finally {
-      this.busy = false;
+      this.issue = 'unknown';
     }
   }
 
@@ -63,6 +98,23 @@ export class FieldSession {
       this.acceptPreview(result);
     } catch {
       this.issue = 'previewFailed';
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // 成功读取后建立新草稿，失败时由页面保留失败提示。
+  async read(scope: FieldScope) {
+    this.busy = true;
+    this.issue = '';
+    // 切换范围或读取失败都不能继续展示旧矩阵。
+    this.source = undefined;
+    this.draft = [];
+    this.previewData = undefined;
+    try {
+      this.accept(await this.api.ReadFieldMatrix(scope));
+    } catch {
+      this.issue = 'readFailed';
     } finally {
       this.busy = false;
     }
@@ -99,60 +151,8 @@ export class FieldSession {
     );
   }
 
-  // 成功回执成为新的唯一服务端快照。
-  private accept(result: FieldPreview) {
-    this.source = result;
-    this.draft = copyColumns(result.data);
-    this.mode = result.mode ?? 'INHERIT';
-    this.previewData = undefined;
-    this.previewSignature = '';
-    this.requestKey = crypto.randomUUID();
-    this.reason = '';
-    this.issue = '';
-  }
-
-  // 在办阻断和正常预览都保留服务端差异及影响范围。
-  private acceptPreview(result: FieldPreview) {
-    this.previewData = result;
-    this.previewSignature = signature(this.draft, this.mode);
-    this.issue = result.mandatoryViolation || result.blocked ? 'blocked' : '';
-  }
-
   // 预览凭证只来自最近一次服务端预览。
   private get proof() {
     return this.previewData?.proof ?? '';
-  }
-
-  // 生成预览与保存共用的变更字段，继承模式不提交矩阵。
-  private payload(scope: FieldScope): FieldChange {
-    const independent = this.mode === 'INDEPENDENT';
-    return {
-      scope,
-      data: independent ? this.draft : undefined,
-      mode: this.mode,
-      companyVersion: this.source?.companyVersion,
-      storeVersion: this.source?.storeVersion,
-      updateMask: independent ? 'data,mode' : 'mode',
-      requestKey: this.requestKey,
-      reason: this.reason.trim(),
-      proof: undefined,
-    };
-  }
-
-  // 409 先读最新设置，其他失败只提供回查且不换请求号。
-  private async saveFailed(error: unknown, scope: FieldScope) {
-    if ((error as { code?: number })?.code !== 409) {
-      this.issue = 'unknown';
-      return;
-    }
-    try {
-      this.source = await this.api.ReadFieldMatrix(scope);
-      this.previewData = undefined;
-      this.previewSignature = '';
-      this.requestKey = crypto.randomUUID();
-      this.issue = 'conflict';
-    } catch {
-      this.issue = 'unknown';
-    }
   }
 }

@@ -1,22 +1,29 @@
 <script setup lang="ts">
+import type { StewardCandidate } from '../../permission/role/steward-session';
 // 资料权限主页面组合线稿 51～55，不在前端另设菜单或角色权限判断。
 import type { FieldCell } from './field-matrix';
-import type { StewardCandidate } from '../../permission/role/steward-session';
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 
 import { Page } from '@vben/common-ui';
 import { $t } from '@vben/locales';
+
 import { notification } from 'ant-design-vue';
 
 import { usePersonnel } from '#/api';
 import { useBooks } from '#/views/app/books/use-books';
 
-
 import HistoryView from './field-history.vue';
 import { matrixFields } from './field-label';
-import MatrixView from './field-matrix.vue';
 import { countFieldChanges, setFieldCell } from './field-matrix';
+import MatrixView from './field-matrix.vue';
 import PreviewView from './field-preview.vue';
 import { FieldSession } from './field-session';
 
@@ -32,7 +39,9 @@ let noticeTimer: ReturnType<typeof setInterval> | undefined;
 // 当前公司名与账套候选一致，范围名称不显示稳定键。
 const scopeName = computed(() => {
   if (scope.value.orgId)
-    return stores.value.find((row) => row.orgId === scope.value.orgId)?.name ?? '';
+    return (
+      stores.value.find((row) => row.orgId === scope.value.orgId)?.name ?? ''
+    );
   const id = books.session.state.bookId;
   return books.session.items.find((row) => row.id === id)?.name ?? '';
 });
@@ -132,7 +141,7 @@ onBeforeUnmount(() => {
 <template>
   <Page auto-content-height>
     <a-alert
-      v-if="notices.length"
+      v-if="notices.length > 0"
       class="mb-3"
       type="info"
       show-icon
@@ -144,7 +153,9 @@ onBeforeUnmount(() => {
     </a-tabs>
     <div class="flex min-h-0 flex-1 gap-4 overflow-hidden">
       <aside class="bg-card w-64 shrink-0 overflow-y-auto rounded-md p-4">
-        <h3 class="mb-4 font-semibold">{{ $t('personnelFields.scopeTitle') }}</h3>
+        <h3 class="mb-4 font-semibold">
+          {{ $t('personnelFields.scopeTitle') }}
+        </h3>
         <p class="mb-3 font-medium">{{ scopeName }}</p>
         <a-button
           block
@@ -160,10 +171,14 @@ onBeforeUnmount(() => {
           block
           :type="scope.orgId === store.orgId ? 'primary' : 'text'"
           class="mb-2 flex items-center justify-between text-left"
-          @click="selectScope({ companyKey: scope.companyKey, orgId: store.orgId })"
+          @click="
+            selectScope({ companyKey: scope.companyKey, orgId: store.orgId })
+          "
         >
           <span>{{ store.name }}</span>
-          <a-tag v-if="scope.orgId === store.orgId && session.mode === 'INDEPENDENT'">
+          <a-tag
+            v-if="scope.orgId === store.orgId && session.mode === 'INDEPENDENT'"
+          >
             {{ $t('personnelFields.independent') }}
           </a-tag>
           <a-tag v-else>{{ $t('personnelFields.inherited') }}</a-tag>
@@ -233,18 +248,28 @@ onBeforeUnmount(() => {
                 @change="changeCell"
               />
             </a-spin>
-            <div v-if="session.issue === 'conflict'" class="mt-5 grid gap-4 xl:grid-cols-2">
+            <div
+              v-if="session.issue === 'conflict'"
+              class="mt-5 grid gap-4 xl:grid-cols-2"
+            >
               <section>
-                <h3 class="mb-2 font-semibold">{{ $t('personnelFields.latest') }}</h3>
+                <h3 class="mb-2 font-semibold">
+                  {{ $t('personnelFields.latest') }}
+                </h3>
                 <MatrixView :columns="session.source?.data ?? []" disabled />
               </section>
               <section>
-                <h3 class="mb-2 font-semibold">{{ $t('personnelFields.draft') }}</h3>
+                <h3 class="mb-2 font-semibold">
+                  {{ $t('personnelFields.draft') }}
+                </h3>
                 <MatrixView :columns="session.draft" disabled />
               </section>
             </div>
             <div class="mt-5 flex items-center gap-3">
-              <a-button :disabled="!changedCount || session.busy" @click="session.read(scope)">
+              <a-button
+                :disabled="!changedCount || session.busy"
+                @click="session.read(scope)"
+              >
                 {{ $t('personnelFields.discard') }}
               </a-button>
               <a-button
@@ -254,14 +279,19 @@ onBeforeUnmount(() => {
               >
                 {{ $t('personnelFields.previewSave') }}
               </a-button>
-              <span :class="changedCount ? 'text-warning' : 'text-muted-foreground'">
+              <span
+                :class="changedCount ? 'text-warning' : 'text-muted-foreground'"
+              >
                 {{
                   changedCount
                     ? $t('personnelFields.unsaved', { count: changedCount })
                     : $t('personnelFields.noChanges')
                 }}
               </span>
-              <a-button v-if="session.issue === 'unknown'" @click="session.read(scope)">
+              <a-button
+                v-if="session.issue === 'unknown'"
+                @click="session.read(scope)"
+              >
                 {{ $t('personnelFields.reload') }}
               </a-button>
             </div>

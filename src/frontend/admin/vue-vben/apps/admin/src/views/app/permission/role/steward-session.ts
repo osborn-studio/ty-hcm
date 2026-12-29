@@ -40,43 +40,6 @@ export class StewardSession {
     this.actor = actor;
   }
 
-  // 每次打开都读取最新整组负责人。
-  async read(companyKey: string) {
-    this.busy = true;
-    this.issue = '';
-    try {
-      this.accept(await this.api.ReadStewards({ companyKey }));
-    } catch {
-      this.issue = 'readFailed';
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  // 首次指定与取消后都至少保留两名不同人员。
-  validate() {
-    if (new Set(this.memberIds).size !== this.memberIds.length)
-      return 'duplicate';
-    if (this.memberIds.includes(this.actor)) return 'self';
-    if (this.memberIds.length < 2) return 'minimum';
-    return this.reason.trim() ? '' : 'reason';
-  }
-
-  // 整组保存只提交成员掩码，失败保留选择和原因。
-  async save(companyKey: string) {
-    if (this.busy || this.validate()) return;
-    this.busy = true;
-    this.issue = '';
-    try {
-      const result = await this.api.SetStewards(this.payload(companyKey));
-      this.accept(result);
-    } catch (error) {
-      await this.saveFailed(error, companyKey);
-    } finally {
-      this.busy = false;
-    }
-  }
-
   // 成功回执替换服务端与本地整组状态。
   private accept(result: StewardList) {
     this.assignedIds = [...(result.memberIds ?? [])];
@@ -116,5 +79,42 @@ export class StewardSession {
     } catch {
       this.issue = 'unknown';
     }
+  }
+
+  // 每次打开都读取最新整组负责人。
+  async read(companyKey: string) {
+    this.busy = true;
+    this.issue = '';
+    try {
+      this.accept(await this.api.ReadStewards({ companyKey }));
+    } catch {
+      this.issue = 'readFailed';
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // 整组保存只提交成员掩码，失败保留选择和原因。
+  async save(companyKey: string) {
+    if (this.busy || this.validate()) return;
+    this.busy = true;
+    this.issue = '';
+    try {
+      const result = await this.api.SetStewards(this.payload(companyKey));
+      this.accept(result);
+    } catch (error) {
+      await this.saveFailed(error, companyKey);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // 首次指定与取消后都至少保留两名不同人员。
+  validate() {
+    if (new Set(this.memberIds).size !== this.memberIds.length)
+      return 'duplicate';
+    if (this.memberIds.includes(this.actor)) return 'self';
+    if (this.memberIds.length < 2) return 'minimum';
+    return this.reason.trim() ? '' : 'reason';
   }
 }

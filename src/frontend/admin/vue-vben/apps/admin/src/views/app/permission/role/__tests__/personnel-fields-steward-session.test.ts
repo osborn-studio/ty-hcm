@@ -1,7 +1,7 @@
 // 指定 HR 负责人校验人数、本人回避、原因和并发重读。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { StewardSession, stewardCandidates } from '../steward-session';
+import { stewardCandidates, StewardSession } from '../steward-session';
 
 const service = vi.hoisted(() => ({
   ReadStewards: vi.fn(),

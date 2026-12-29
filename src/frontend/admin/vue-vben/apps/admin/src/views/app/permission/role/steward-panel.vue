@@ -6,11 +6,12 @@ import { computed, reactive, ref, watch } from 'vue';
 
 import { $t } from '@vben/locales';
 import { useUserStore } from '@vben/stores';
+
 import { notification } from 'ant-design-vue';
 
 import { usePersonnel } from '#/api';
 
-import { StewardSession, stewardCandidates } from './steward-session';
+import { stewardCandidates, StewardSession } from './steward-session';
 
 const props = withDefaults(
   defineProps<{
@@ -33,9 +34,7 @@ const options = computed(() =>
 );
 const validation = computed(() => session.validate());
 const validationText = computed(() =>
-  validation.value
-    ? $t(`personnelFields.stewards.${validation.value}`)
-    : '',
+  validation.value ? $t(`personnelFields.stewards.${validation.value}`) : '',
 );
 
 // 只有后端返回公司键才读取负责人，缺少候选时不开放指定。
@@ -52,7 +51,8 @@ async function load(companyKey: string) {
 // 保存前显示具体校验，成功后保留服务端补足提示。
 async function save() {
   attempted.value = true;
-  if (validation.value || !props.companyKey || !candidates.value.length) return;
+  if (validation.value || !props.companyKey || candidates.value.length === 0)
+    return;
   await session.save(props.companyKey);
   if (!session.issue)
     notification.success({ message: $t('personnelFields.stewards.saved') });
@@ -128,7 +128,11 @@ watch(
       <a-form-item
         :label="$t('personnelFields.reason')"
         :validate-status="attempted && !session.reason.trim() ? 'error' : ''"
-        :help="attempted && !session.reason.trim() ? $t('personnelFields.stewards.reason') : ''"
+        :help="
+          attempted && !session.reason.trim()
+            ? $t('personnelFields.stewards.reason')
+            : ''
+        "
       >
         <a-textarea
           v-model:value="session.reason"
@@ -141,7 +145,7 @@ watch(
         <a-button
           type="primary"
           :loading="session.busy"
-          :disabled="!companyKey || !candidates.length"
+          :disabled="!companyKey || candidates.length === 0"
           data-testid="steward-save"
           @click="save"
         >

@@ -44,6 +44,10 @@ it('不可放开的格子不可点并显示中文原因，其他格子保持联�
 
 it('未提供逐格编辑元数据时所有格子只读', () => {
   const view = mount(MatrixView, { props: { columns }, global });
-  expect(view.get('[data-testid="read-operator-name"]').attributes('disabled')).toBeDefined();
-  expect(view.get('[data-testid="write-operator-name"]').attributes('disabled')).toBeDefined();
+  expect(
+    view.get('[data-testid="read-operator-name"]').attributes('disabled'),
+  ).toBeDefined();
+  expect(
+    view.get('[data-testid="write-operator-name"]').attributes('disabled'),
+  ).toBeDefined();
 });

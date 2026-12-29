@@ -5,25 +5,23 @@ import zh from '../../../../locales/langs/zh-CN/personnel-fields.json';
 
 // 语言包按职责和资料分别登记。
 type LabelGroup = 'duties' | 'fields';
-const labels = zh.personnelFields as Record<
-  LabelGroup,
-  Record<string, string>
->;
+const labels = zh.personnelFields as Record<LabelGroup, Record<string, string>>;
 
 // 已登记键走当前语言，后端直接返回的中文业务名原样展示。
 export function fieldLabel(group: LabelGroup, value?: string) {
   if (!value) return $t('personnelFields.unset');
   if (Object.hasOwn(labels[group], value))
     return $t(`personnelFields.${group}.${value}`);
-  return /[\u3400-\u9FFF]/u.test(value)
-    ? value
-    : $t('personnelFields.unset');
+  return /[\u3400-\u9FFF]/u.test(value) ? value : $t('personnelFields.unset');
 }
 
 // 单元格状态统一转换为看改业务用语。
 export function cellLabel(value?: string) {
-  const key =
-    value === 'write' ? 'readWrite' : value === 'read' ? 'readOnly' : 'none';
+  const keys: Record<string, string> = {
+    read: 'readOnly',
+    write: 'readWrite',
+  };
+  const key = keys[value ?? ''] ?? 'none';
   return $t(`personnelFields.${key}`);
 }
 

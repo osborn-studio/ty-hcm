@@ -26,19 +26,28 @@ function value(column: FieldColumn, field: string) {
 }
 
 // 勾选改必带看，取消看必取消改。
-function toggle(duty: string | undefined, field: string, kind: 'read' | 'write') {
+function toggle(
+  duty: string | undefined,
+  field: string,
+  kind: 'read' | 'write',
+) {
   const column = props.columns.find((row) => row.duty === duty);
-  if (!props.editable || !column || props.disabled || restriction(duty, field)) return;
+  if (!props.editable || !column || props.disabled || restriction(duty, field))
+    return;
   const current = value(column, field);
-  const next =
-    kind === 'write'
-      ? current === 'write'
-        ? 'read'
-        : 'write'
-      : current === 'none'
-        ? 'read'
-        : 'none';
+  // 看和改分别归约，避免嵌套条件遗漏联动。
+  const next = kind === 'write' ? writeState(current) : readState(current);
   emit('change', duty ?? '', field, next);
+}
+
+// 改状态切换后始终保留看。
+function writeState(current: string): FieldCell {
+  return current === 'write' ? 'read' : 'write';
+}
+
+// 看状态在显示与不显示之间切换。
+function readState(current: string): FieldCell {
+  return current === 'none' ? 'read' : 'none';
 }
 
 // 禁用原因来自接口补充，不在前端猜测权限。
@@ -56,16 +65,17 @@ function differs(column: FieldColumn, field: string) {
 
 // 每类职责只显示 PRD 规定的适用范围。
 function scopeHint(duty?: string) {
-  const key =
-    duty === 'operator' || duty === 'HR'
-      ? 'operatorScope'
-      : duty === 'approver' || duty === 'APPROVER'
-        ? 'approverScope'
-        : duty === 'storeManager' || duty === 'STORE_MANAGER'
-          ? 'storeScope'
-          : duty === 'employee' || duty === 'SELF'
-            ? 'employeeScope'
-            : 'arrivalScope';
+  const scopes: Record<string, string> = {
+    APPROVER: 'approverScope',
+    HR: 'operatorScope',
+    SELF: 'employeeScope',
+    STORE_MANAGER: 'storeScope',
+    approver: 'approverScope',
+    employee: 'employeeScope',
+    operator: 'operatorScope',
+    storeManager: 'storeScope',
+  };
+  const key = scopes[duty ?? ''] ?? 'arrivalScope';
   return $t(`personnelFields.${key}`);
 }
 </script>
@@ -101,7 +111,11 @@ function scopeHint(duty?: string) {
           >
             <a-checkbox
               :checked="value(column, field) !== 'none'"
-              :disabled="!editable || disabled || Boolean(restriction(column.duty, field))"
+              :disabled="
+                !editable ||
+                disabled ||
+                Boolean(restriction(column.duty, field))
+              "
               :title="restriction(column.duty, field)"
               :data-testid="`read-${column.duty}-${field}`"
               @change="toggle(column.duty, field, 'read')"
@@ -111,7 +125,11 @@ function scopeHint(duty?: string) {
             <a-checkbox
               class="ml-2"
               :checked="value(column, field) === 'write'"
-              :disabled="!editable || disabled || Boolean(restriction(column.duty, field))"
+              :disabled="
+                !editable ||
+                disabled ||
+                Boolean(restriction(column.duty, field))
+              "
               :title="restriction(column.duty, field)"
               :data-testid="`write-${column.duty}-${field}`"
               @change="toggle(column.duty, field, 'write')"
