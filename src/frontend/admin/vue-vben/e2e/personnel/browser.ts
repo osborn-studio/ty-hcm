@@ -27,7 +27,8 @@ function environment() {
     PER_RUN: root,
   } = process.env;
   if (
-    origin !== 'http://127.0.0.1:5690' ||
+    !origin ||
+    !/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(origin) ||
     !password ||
     !root?.startsWith('/tmp/per0018.')
   ) {
@@ -51,7 +52,8 @@ export async function login(page: Page, user = 'unified_member') {
     r.url().endsWith('/admin/v1/login'),
   );
   await field.press('Enter');
-  expect((await result).status()).toBe(200);
+  const response = await result;
+  expect(response.status()).toBe(200);
   await page.waitForURL(/\/app\//, { timeout: 30_000 });
 }
 
@@ -83,6 +85,13 @@ export async function shot(page: Page, figure: string) {
   const mask = page.locator(
     'img,canvas,iframe,object,embed,input[type=password]',
   );
+  // 防止登录通知、加载蒙层挡住列头及可操作区域。
+  await page
+    .locator(
+      '.ant-notification-notice:visible, .ant-spin-spinning:visible, .vxe-loading.is--visible:visible',
+    )
+    .first()
+    .waitFor({ state: 'hidden' });
   await page.screenshot({
     animations: 'disabled', // 截取稳定界面
     mask: [
@@ -98,7 +107,7 @@ export async function shot(page: Page, figure: string) {
 // 两字按钮会插入空格，以屏幕所示中文准确匹配。
 export function button(page: Page, name: string) {
   return page.getByRole('button', {
-    name: new RegExp(`^${[...name].join('\\s*')}$`),
+    name: new RegExp(`^${[...name].join(String.raw`\s*`)}$`),
   });
 }
 
