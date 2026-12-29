@@ -16,6 +16,7 @@ import (
 
 // comparison 本次事务内的只读数据。
 type comparison struct {
+	submission      int64                      // 关联单在原离职单登记的申请命令
 	job             *ent.HcmPerEmployment      // 已授权工作
 	*approvalTicket                            // 已核待办
 	doc             *ent.HcmPerDocket          // 当前办理登记
@@ -141,7 +142,6 @@ func (c *comparison) personFields(w *workNumbers) {
 	if c.allows("date") {
 		c.out.Date = &c.day
 	}
-
 }
 
 // loadSegments 固定批次，先确定当前主岗，具体副岗再按冻结范围选择。
@@ -193,9 +193,8 @@ func (c *comparison) arrangement(j *ent.HcmPerEmployment) error {
 
 // arrangementLabels 两侧在业务日查同一批中文名，互不沿用权限。
 func (c *comparison) arrangementLabels(before data.NameKeys) error {
-	keys := c.arrangementKeys(before)
 	target := c.body.Term.Target
-	names, err := c.compareLabels(c.day, keys)
+	names, err := c.compareLabels(c.day, c.arrangementKeys(before))
 	if err != nil {
 		return err
 	}
@@ -204,8 +203,12 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 	c.out.Position = compareText(c.detail.Before["position"])
 	c.detail.After = maps.Clone(c.detail.Before)
 	if target == nil {
+		if len(names) > 1 && c.allows("relation") {
+			c.detail.After["relation"] = names[1].Relation
+		}
 		return nil
 	}
+	// 调入信息按目标店单独裁剪。
 	v, ok := c.fields.Resolve(target.Company, numericStore(target.Store))
 	if !ok {
 		return ErrForbidden
@@ -217,6 +220,9 @@ func (c *comparison) arrangementLabels(before data.NameKeys) error {
 // arrangementKeys 分别保留调动和兼岗选择的接收部门。
 func (c *comparison) arrangementKeys(before data.NameKeys) []data.NameKeys {
 	keys := []data.NameKeys{before}
+	if c.body.Term.Axis == "RELATION" && c.body.Term.Target == nil {
+		return append(keys, data.NameKeys{Relation: c.body.Term.Value})
+	}
 	target := c.body.Term.Target
 	if target != nil {
 		dept := c.body.AssignmentDept
@@ -259,10 +265,7 @@ func (c *comparison) attributes(rows []*ent.HcmPerTerm) {
 		}
 		c.detail.After[key] = p.Value
 	}
-	// 用工类型采用核准字典。
-	if p.Axis == "RELATION" && c.allows("relation") {
-		c.detail.After["relation"] = p.Value
-	}
+	// 金额查询单独按原薪资权限核验。
 	if c.changesAmount() && c.allows("salary") && c.allows("history.salary") {
 		yes := true
 		c.detail.PayComparison = &yes

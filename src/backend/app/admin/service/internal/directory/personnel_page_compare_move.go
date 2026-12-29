@@ -89,15 +89,13 @@ func (c *comparison) movePosts() error {
 	case c.relationMove():
 		return c.relationPosts()
 	case endAssignment(p.Axis):
-		for _, s := range c.segments {
-			if s.SegmentNo == p.Segment {
-				return c.closePost(s, p.Last)
-			}
-		}
-		return ErrConflict
+		return c.closeAssignment()
 	// 追加岗位与调动只有目标岗可能产生新增预占。
 	case p.Target != nil:
 		if p.Axis == "TRANSFER" {
+			if c.keepsSeat() {
+				return c.keepPost()
+			}
 			if err := c.transferPosts(); err != nil {
 				return err
 			}
@@ -105,6 +103,20 @@ func (c *comparison) movePosts() error {
 		return c.newPost()
 	}
 	return nil
+}
+
+// keepsSeat 沿用审批时同店同岗的占用判断，免占转实占不能沿用。
+func (c *comparison) keepsSeat() bool {
+	s, d := c.primary, c.body.Term.Target
+	old := MovePost{Company: c.doc.CompanyKey, Store: fmt.Sprint(s.OrgID), Position: s.PositionKey, Exempt: s.SeatExempt}
+	return old.sameOccupiedPost(MovePost{Company: d.Company, Store: d.Store, Position: d.Position, Exempt: d.SeatExempt})
+}
+
+// keepPost 同岗换组只列从生效日开始的延续占用。
+func (c *comparison) keepPost() error {
+	p := c.oldPost(c.primary)
+	p.need.Period.From = c.day
+	return c.appendPost(p, "", "")
 }
 
 // transferPosts 同公司只换主职，跨公司原雇佣同步结束兼岗。
@@ -251,4 +263,15 @@ func (c *comparison) finishPosts() error {
 		c.detail.Posts = append(c.detail.Posts, p.row)
 	}
 	return c.seatFacts()
+}
+
+// closeAssignment 结束具体副岗只匹配冻结段号。
+func (c *comparison) closeAssignment() error {
+	p := c.body.Term
+	for _, s := range c.segments {
+		if s.SegmentNo == p.Segment {
+			return c.closePost(s, p.Last)
+		}
+	}
+	return ErrConflict
 }

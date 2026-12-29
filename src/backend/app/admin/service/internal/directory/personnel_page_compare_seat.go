@@ -80,7 +80,12 @@ func (l *compareLedger) load(c *comparison, keys []string) error {
 
 // index 旧版单位按冻结来源换算，一份实际单位只算一席。
 func (l *compareLedger) index(c *comparison, rows []*ent.HcmPerSeat) error {
-	units, err := perstore.SeatUnits(c.ctx, c.Tx, rows, l.scopes)
+	var units map[int64]int32
+	var err error
+	// 仅有新增时才需解析单位用于分配。没有容量原件的旧岗只列退占影响。
+	if len(l.limits) > 0 {
+		units, err = perstore.SeatUnits(c.ctx, c.Tx, rows, l.scopes)
+	}
 	if err != nil {
 		return err
 	}
@@ -93,7 +98,7 @@ func (l *compareLedger) index(c *comparison, rows []*ent.HcmPerSeat) error {
 
 // project 首日余额与整段缺额分列；本单已预占的单位会由送审算法沿用。
 func (l *compareLedger) project(p *comparePost, day string) error {
-	if p.row.Change == nil || p.change == "NONE" {
+	if p.row.Change == nil || p.change == "NONE" || len(l.limits) == 0 && p.change != "ADD" {
 		return nil
 	}
 	if p.change == "ADD" || p.change == "KEEP" {

@@ -90,18 +90,20 @@ func (c *comparison) exitContent() error {
 
 // linkReason 仅从原单动作与当前关联受理定位密封原因。
 func (c *comparison) linkReason(l *exitLink) error {
+	var err error
+	c.submission, err = c.Tx.HcmCommand.Query().Where(cmd.TenantID(c.row.TenantID), cmd.BookID(c.row.BookID), cmd.ActionCode("PER_"+l.Action), cmd.ObjectKey(caseRef(l.Original)), cmd.ResultRef(fmt.Sprint(c.row.CaseID))).OnlyID(c.ctx)
+	if err != nil || !c.allows("exitReason") {
+		return err
+	}
+
 	var form struct {
 		Ref int64 `json:"reasonRef"` // 申请理由引用
 	}
 	if json.Unmarshal(c.doc.Form, &form) != nil || form.Ref <= 0 {
 		return ErrConflict
 	}
-	id, err := c.Tx.HcmCommand.Query().Where(cmd.TenantID(c.row.TenantID), cmd.BookID(c.row.BookID), cmd.ActionCode("PER_"+l.Action), cmd.ObjectKey(caseRef(l.Original)), cmd.ResultRef(fmt.Sprint(c.row.CaseID))).OnlyID(c.ctx)
-	if err != nil {
-		return err
-	}
 	// 每次解封重新核实申请冻结摘要。
-	note, err := c.readNote(form.Ref, id)
+	note, err := c.readNote(form.Ref, c.submission)
 	if err != nil {
 		return err
 	}
@@ -244,6 +246,9 @@ func (c *comparison) restorePost(last string) error {
 // exitReason 只在允许读取原因时回溯原说明。
 func (c *comparison) exitReason() error {
 	if !c.allows("exitReason") {
+		if c.body.ExitLink != nil && c.allows("opinion") {
+			return c.linkReason(c.body.ExitLink)
+		}
 		return nil
 	}
 	c.detail.Reason = compareText(c.body.Term.Value)
