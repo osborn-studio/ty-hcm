@@ -16,6 +16,7 @@ service PersonnelPageCompare {
 
 // 工作台选中的当前待办，编号和版本均为十进制文本。
 message PersonnelCompareQuery {
+  bool blocked = 61; // 仅查独立处置视图，不能作为审批权限
   string case_id = 1; // 单据号
   string revision_no = 2; // 修订序号
   string expected_version = 3; // 修订版本

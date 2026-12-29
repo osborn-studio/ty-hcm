@@ -168,6 +168,7 @@ func (m *pageDraft) loadPageDoc() error {
 
 // pageRef 只存不可逆的引用，所有工资与姓名留在密文中。
 type pageRef struct {
+	Rehire  string `json:"rehire,omitempty"`   // 一经选择不得跨人换稿
 	Key     string `json:"pageNumber"`         // 暂存登记号
 	Content int64  `json:"pageContent,string"` // 本版资料
 }

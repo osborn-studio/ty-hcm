@@ -130,6 +130,10 @@ message DeskQuery {
 
 // 同一条原单最多一条当前记录，历史单独回读。
 message WorkItem {
+  optional string blocked_kind = 61; // 当前受阻分类
+  optional string blocked_reason = 62; // 当前获权说明
+  optional string document_kind = 63; // 原件或关联改动类型
+  optional string next_step = 64; // 处置后的去向
   int64 case_id = 1;
   int32 revision = 2;
   int64 version = 3;
@@ -173,6 +177,7 @@ message WorkItem {
 
 // 固定表单、待办与计数使用统一获权快照。
 message WorkDesk {
+  optional bool can_resolve_blocked = 61; // 仅当前具备受阻处置入口资格时存在
   string book_id = 1;
   string zone = 2;
   string snapshot = 3;

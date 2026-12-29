@@ -6992,6 +6992,8 @@ components:
                     type: string
                 name:
                     type: string
+                rehireEmploymentNo:
+                    type: string
             description: 仅使用本企业已核登记判定归属，不能按姓名猜测本人。
         EntryLoginResult:
             type: object
@@ -6999,6 +7001,10 @@ components:
                 state:
                     type: string
                 registration:
+                    type: string
+                binding:
+                    type: string
+                eligibleFrom:
                     type: string
             description: 只给出账号办理提示。
         EntryManagerOption:
@@ -7136,6 +7142,8 @@ components:
                 proxyKind:
                     type: string
                 proxyDetail:
+                    type: string
+                rehireEmploymentNo:
                     type: string
             description: 暂存只收页面可填写的字段，允许只指定公司和门店。
         EntryPageDraftReply:
@@ -8672,6 +8680,30 @@ components:
                 number:
                     type: boolean
             description: 复核须逐项确认。
+        OldStaffOriginal:
+            type: object
+            properties:
+                registration:
+                    type: string
+                login:
+                    type: string
+                name:
+                    type: string
+                mode:
+                    type: string
+                proxyKind:
+                    type: string
+                proxyDetail:
+                    type: string
+                terms:
+                    $ref: '#/components/schemas/OldStaffTerms'
+                requestId:
+                    type: string
+                rehireEmploymentNo:
+                    type: string
+                confirmed:
+                    type: boolean
+            description: 只返回原发单实际填写的内容，未填默认值不得混入下一次请求。
         OldStaffPage:
             type: object
             properties:
@@ -8766,7 +8798,37 @@ components:
                     type: string
                 storeName:
                     type: string
+                issue:
+                    $ref: '#/components/schemas/OldStaffOriginal'
             description: 工号核对页只读回本次授权所需资料。
+        OldStaffTerms:
+            type: object
+            properties:
+                company:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                start:
+                    type: string
+                employment:
+                    type: string
+                probationEnd:
+                    type: string
+                noProbation:
+                    type: boolean
+                supervisor:
+                    type: string
+                seat:
+                    type: string
+                exemptReason:
+                    type: string
+                payGroup:
+                    type: string
+                amount:
+                    type: string
+            description: 原用工安排保留字段缺省，按原字段号与正式发单一一对应。
         OldStaffUpload:
             type: object
             properties:
@@ -8794,6 +8856,8 @@ components:
                     type: string
                 readKey:
                     type: string
+                issueOnly:
+                    type: boolean
             description: 本人、原册和查看凭据按修订重新核验。
         OpeningCompanyRow:
             type: object
@@ -9238,6 +9302,8 @@ components:
         PersonnelApprovalAction:
             type: object
             properties:
+                resultOnly:
+                    type: boolean
                 action:
                     type: string
                 caseId:
@@ -9277,6 +9343,8 @@ components:
         PersonnelApprovalReceipt:
             type: object
             properties:
+                resultAction:
+                    type: string
                 caseId:
                     type: string
                 revisionId:
@@ -9740,6 +9808,8 @@ components:
         PersonnelCompareQuery:
             type: object
             properties:
+                blocked:
+                    type: boolean
                 caseId:
                     type: string
                 revisionNo:
@@ -10544,6 +10614,8 @@ components:
                 terms:
                     $ref: '#/components/schemas/PersonnelIssueTerms'
                 requestId:
+                    type: string
+                rehireEmploymentNo:
                     type: string
                 confirmed:
                     type: boolean
@@ -12524,6 +12596,8 @@ components:
         WorkDesk:
             type: object
             properties:
+                canResolveBlocked:
+                    type: boolean
                 bookId:
                     type: string
                 zone:
@@ -12634,6 +12708,14 @@ components:
         WorkItem:
             type: object
             properties:
+                blockedKind:
+                    type: string
+                blockedReason:
+                    type: string
+                documentKind:
+                    type: string
+                nextStep:
+                    type: string
                 caseId:
                     type: string
                 revision:

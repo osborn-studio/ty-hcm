@@ -116,3 +116,17 @@ it('补齐材料时从获权依据取现版，替换继续递增版本', async (
   };
   expect(materialInput(target, slot, part).edition).toBe('90071992547409934');
 });
+
+// 不可把另一项更正的归单证明套到本次证件申请。
+it('依据中的字段与本次申请不符时要求重新读取', async () => {
+  const api = {
+    ReadCardBasis: vi.fn(),
+    ReadProfileBasis: vi.fn(async () => ({
+      field: 'NAME',
+      personId: '007',
+      basis: 'wrong',
+      materials,
+    })),
+  };
+  await expect(loadBasis(api, row, 'ID')).rejects.toMatchObject({ code: 409 });
+});

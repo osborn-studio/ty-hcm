@@ -26,26 +26,35 @@ func oldStaffKey(registration string) string { return orgDigest("OLD_STAFF", reg
 
 // PrepareOldStaff 原号只出现在独立证明案，发单请求无原号字段。
 func (a OldStaffAccess) PrepareOldStaff(ctx context.Context, q *api.OldStaffPreparation) (*api.OldStaffReply, error) {
-	if !validDirectInput(q.Issue) || !validKey(q.RequestId) || q.Company != q.Issue.Terms.Company {
+	if q.Issue == nil {
+		return nil, roles.ErrInvalid
+	}
+	q.Issue = a.numberEntry(q.Issue)
+	if q.Issue.GetRehireEmploymentNo() != "" || !validDirectInput(q.Issue) || !validKey(q.RequestId) || q.Company != q.Issue.Terms.Company {
 		return nil, roles.ErrInvalid
 	}
 	return oldStaffWork(ctx, a, func(s *oldStaffSession) (*api.OldStaffReply, error) {
-		e := &entrySession{workSession: s.work, input: &api.PersonnelDraftRequest{ObjectId: q.Issue.Terms.Store}}
-		plan, err := e.planDirect(a.SelfAccess, q.Issue)
-		if err != nil {
-			return nil, err
-		}
-		// 已有档案只能走正式返聘入口。
-		g := plan.Issue.Registration
-		if g.Case != 0 || g.Owner != nil {
-			return nil, ErrOldStaffTaken
-		}
-		x, err := s.prepare(q, g)
-		if err != nil {
-			return nil, err
-		}
-		return x.create(q)
+		return s.prepareOriginal(q)
 	})
+}
+
+// prepareOriginal 在同一次选账事务内复验登记号及原档。
+func (s *oldStaffSession) prepareOriginal(q *api.OldStaffPreparation) (*api.OldStaffReply, error) {
+	e := &entrySession{workSession: s.work, input: &api.PersonnelDraftRequest{ObjectId: q.Issue.Terms.Store}}
+	plan, err := e.planDirect(s.SelfAccess, q.Issue)
+	if err != nil {
+		return nil, err
+	}
+	// 已有档案只能走正式返聘入口。
+	g := plan.Issue.Registration
+	if g.Case != 0 || g.Owner != nil {
+		return nil, ErrOldStaffTaken
+	}
+	x, err := s.prepare(q, g)
+	if err != nil {
+		return nil, err
+	}
+	return x.create(q)
 }
 
 // prepare 身份来自与发单一致的登记解析，证明不能跨门店或跨企业挪用。
@@ -175,7 +184,7 @@ func (x *oldStaffCase) create(q *api.OldStaffPreparation) (*api.OldStaffReply, e
 		return nil, err
 	}
 	// 取得受理命令后才能密封说明，防止不同修订共用说明。
-	if err = x.sealNote(q.Note); err != nil {
+	if err = x.sealOriginal(q); err != nil {
 		return nil, err
 	}
 	if err = x.revision(root); err != nil {

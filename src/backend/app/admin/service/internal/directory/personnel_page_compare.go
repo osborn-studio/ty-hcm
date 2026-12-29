@@ -29,6 +29,10 @@ func (w Workflow) PageCompare(ctx context.Context, in *api.PersonnelCompareQuery
 		if e != nil {
 			return e
 		}
+		if in.Blocked {
+			out, e = t.blockedCompare(in)
+			return e
+		}
 		out, e = t.comparePage(in)
 		return e
 	})
