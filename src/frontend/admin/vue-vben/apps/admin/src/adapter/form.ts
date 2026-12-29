@@ -8,7 +8,8 @@ import type { ComponentType } from './component';
 import { setupVbenForm, useVbenForm as useForm, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
-setupVbenForm<ComponentType>({
+// 规则只在表单适配完成后统一注册。
+const formOptions: Parameters<typeof setupVbenForm<ComponentType>>[0] = {
   config: {
     // ant design vue组件库默认都是 v-model:value
     baseModelPropName: 'value',
@@ -37,7 +38,12 @@ setupVbenForm<ComponentType>({
       return true;
     },
   },
-});
+};
+
+// 表单会复制当前已登记的控件，必须等组件登记结束后再初始化。
+export function initFormAdapter() {
+  setupVbenForm<ComponentType>(formOptions);
+}
 
 const useVbenForm = useForm<ComponentType>;
 
