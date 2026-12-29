@@ -134,18 +134,25 @@ const saved = {
   state: 'DRAFT',
 };
 
-// 网络未知不能把原稿丢掉，点击查证不再创建。
-it('结果未明时原因仍在，原请求查到受理后只读最新列表', async () => {
-  calls.save.mockReset().mockRejectedValueOnce(new Error('network'));
-  calls.list.mockReset().mockResolvedValue({ items: [saved] });
-  calls.read.mockReset().mockResolvedValueOnce({ result: saved });
-  const { host, click, app } = await mount();
+// 模拟建单结果未知，先核对输入仍在再查证。
+async function queryCreation(error: unknown) {
+  calls.save.mockReset().mockRejectedValueOnce(error);
+  const editor = await mount();
+  const { host, click } = editor;
   click('.save');
   await vi.waitFor(() =>
     expect(host.textContent).toContain('personnelMove.QUERY'),
   );
   expect(host.querySelector('textarea')?.value).toBe('合成转正说明');
   click('.QUERY');
+  return editor;
+}
+
+// 网络未知不能把原稿丢掉，点击查证不再创建。
+it('结果未明时原因仍在，原请求查到受理后只读最新列表', async () => {
+  calls.list.mockReset().mockResolvedValue({ items: [saved] });
+  calls.read.mockReset().mockResolvedValueOnce({ result: saved });
+  const { host, app } = await queryCreation(new Error('network'));
   await vi.waitFor(() => expect(calls.list).toHaveBeenCalledOnce());
   expect(calls.read).toHaveBeenCalledWith({
     requestId: calls.save.mock.calls[0]?.[0].requestId,
@@ -159,13 +166,9 @@ it('结果未明时原因仍在，原请求查到受理后只读最新列表', a
 
 // 未查到结果时不能把任意同名名单行当作已受理。
 it('空回执只允许继续查原号，不恢复保存按钮', async () => {
-  calls.save.mockReset().mockRejectedValueOnce({ code: 503 });
   calls.list.mockClear();
   calls.read.mockReset().mockResolvedValue({});
-  const { host, click, app } = await mount();
-  click('.save');
-  await vi.waitFor(() => expect(host.textContent).toContain('.QUERY'));
-  click('.QUERY');
+  const { host, click, app } = await queryCreation({ code: 503 });
   await vi.waitFor(() => expect(calls.read).toHaveBeenCalledOnce());
   // 等待第一次空回执处理完毕，再次查证不属于连点。
   await vi.waitFor(() =>
@@ -188,7 +191,8 @@ async function editSaved() {
   const editor = await mount();
   editor.click('.save');
   await vi.waitFor(() => expect(calls.list).toHaveBeenCalledOnce());
-  const reason = editor.host.querySelector('textarea')!;
+  const reason = editor.host.querySelector('textarea');
+  if (!reason) throw new Error('未显示修改原因输入框');
   reason.value = '修改后的转正原因';
   reason.dispatchEvent(new Event('input'));
   await nextTick();
@@ -206,6 +210,7 @@ it('修改稿按内层请求号和原修订回查，命中后不重复改稿', a
   await vi.waitFor(() => expect(host.textContent).toContain('.QUERY'));
   click('.QUERY');
   await vi.waitFor(() => expect(calls.list).toHaveBeenCalledTimes(2));
+  // 核对的是原稿的定位，不用写入后的版本。
   const { caseId, revisionId, revisionNo } = saved;
   expect(calls.read).toHaveBeenCalledWith({
     requestId: calls.update.mock.calls[0]?.[0].move.requestId,
