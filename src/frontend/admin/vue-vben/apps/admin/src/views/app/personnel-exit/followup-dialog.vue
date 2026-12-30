@@ -144,6 +144,7 @@ onMounted(() => modal.open());
 </script>
 <template>
   <Modal
+    class="w-[620px] max-w-full"
     :title="[name, title, t(action)].filter(Boolean).join(' · ')"
     :confirm-text="t(checking ? 'QUERY' : failed ? 'latest' : 'save')"
     :confirm-loading="busy"
@@ -153,6 +154,7 @@ onMounted(() => modal.open());
     </p>
     <div :inert="checking || failed || busy">
       <EntryFields
+        single-column
         ref="fields"
         :schema="schema"
         :values="{ ...values }"

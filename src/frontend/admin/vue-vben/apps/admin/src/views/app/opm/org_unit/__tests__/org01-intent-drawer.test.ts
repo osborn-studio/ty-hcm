@@ -42,7 +42,7 @@ const tree: OrgTree = {
 } as OrgTree;
 
 // 挂载真实负责人表单，仅隔离 Drawer 的传送容器。
-function drawer(kind: 'CREATE' | 'LEADER' | 'RENAME' = 'LEADER') {
+function drawer(kind: 'CREATE' | 'DISABLE' | 'LEADER' | 'RENAME' = 'LEADER') {
   return mount(IntentDrawer, {
     attachTo: document.body,
     props: { all: [row], kind, leaders: true, row, tree },
@@ -227,5 +227,29 @@ it('未知结果不能误示为未提交', async () => {
     service.ApplyIntent.mock.calls[0],
   );
   expect(service.ApplyIntent).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
+
+// P73 组织停用时展示有权看的待到岗影响，禁止把拦截结果当成审批草稿。
+it('停用预览逐单说明影响且无提交动作', async () => {
+  service.PreviewIntent.mockResolvedValue({
+    route: 'BLOCKED',
+    issue: '请先核实待到岗安排',
+    review: {
+      guardVersion: '91',
+      warnings: ['一店 12 月 31 日待到岗', '二店 1 月 2 日待到岗'],
+    },
+  });
+  const view = drawer('DISABLE');
+  await view.get('[data-testid="intent-reason"]').setValue('停止营业');
+  await view.get('[data-testid="intent-preview"]').trigger('click');
+  await flushPromises();
+  expect(view.text()).toContain('请先核实待到岗安排');
+  expect(view.text()).toContain('一店 12 月 31 日待到岗');
+  expect(view.text()).toContain('二店 1 月 2 日待到岗');
+  expect(view.find('[data-testid="intent-confirm"]').exists()).toBe(false);
+  expect(service.WorkflowDesk).not.toHaveBeenCalled();
+  expect(service.WorkflowChange).not.toHaveBeenCalled();
+  expect(service.ApplyIntent).not.toHaveBeenCalled();
   view.unmount();
 });

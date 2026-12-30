@@ -114,3 +114,21 @@ it('代录按本单可写范围保存，回执失败仍保留本次输入', asyn
   );
   app.unmount();
 });
+
+// 最近交件时间与经办人由服务端维护，不随可写字段生成控件。
+it('代录编辑只读显示上次交件时刻', async () => {
+  const { host, app } = await mount({
+    mode: 'PROXY',
+    handler: '经办甲',
+    submittedAt: '2026-12-28T01:07:00Z',
+    zone: 'UTC',
+    editable: ['phone'],
+  });
+  try {
+    expect(host.textContent).toContain('经办甲');
+    expect(host.textContent).toContain('2026-12-28 01:07');
+    expect(host.querySelector('input[type=datetime-local]')).toBeNull();
+  } finally {
+    app.unmount();
+  }
+});

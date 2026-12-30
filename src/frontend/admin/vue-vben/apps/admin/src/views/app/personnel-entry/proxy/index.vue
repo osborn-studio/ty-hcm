@@ -28,9 +28,11 @@ import {
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import { photoHints } from '../../my-entry/material-view';
 import { unitText } from '../issue-schema';
 import { label } from '../presentation';
 import { sendOnce } from '../session';
+import { verificationTime } from '../verify/display';
 import {
   materialCategory,
   materialSlot,
@@ -167,7 +169,7 @@ function recognition(page: Detail) {
   const hints: Record<string, string> = {};
   for (const [key, hint] of Object.entries(proxyHints(page.hints)))
     hints[key] = label(hint);
-  return hints;
+  return { ...hints, ...photoHints(hints) };
 }
 
 // 归单重读保留仍然允许填写的未保存输入。
@@ -406,6 +408,10 @@ onMounted(() => {
             <div v-if="detail?.arrangement?.date || row.effectiveOn">
               {{ label('proxyDate') }}
               {{ detail?.arrangement?.date || row.effectiveOn }}
+            </div>
+            <div v-if="detail?.submittedAt">
+              {{ label('lastSubmitted') }}
+              {{ verificationTime(detail.submittedAt, detail.zone) }}
             </div>
             <div v-if="detail?.handler">
               {{ label('proxyHandler') }} {{ detail.handler }}

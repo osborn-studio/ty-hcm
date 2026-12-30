@@ -129,6 +129,7 @@
   "numberCheck": "工号检查",
   "headcount": "编制",
   "reasonTitle": "变动原因",
+  "conflictMissing": "有冲突的在办单据，请在员工异动中核对。",
   "conflicts": "冲突单据",
   "reviewAgain": "需要重新核对",
   "BLOCK": "转请核查",

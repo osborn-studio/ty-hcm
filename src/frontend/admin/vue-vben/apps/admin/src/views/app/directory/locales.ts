@@ -55,6 +55,8 @@ export const messages = {
     denied: '当前未获此项查看权限',
     deniedRole: '当前账号无权访问此目录。',
     welcome: '当前账号尚未获得目录访问权限，请联系管理员。',
+    personnelInUse:
+      '本组织仍有人事单据需要核实，请先检查入职、异动和离职办理情况。',
     conflict: '记录已变更或存在重复值，请刷新后重试。',
     error: '保存失败，请核对输入后重试。',
     roots: '根组织',
@@ -133,6 +135,8 @@ export const messages = {
     denied: 'You do not have permission to view this item',
     deniedRole: 'This directory is unavailable to your account.',
     welcome: 'Contact your administrator for directory access.',
+    personnelInUse:
+      'This organization has pending personnel records. Check onboarding, transfers and departures before continuing.',
     conflict: 'Conflicting edits or duplicate value. Refresh and retry.',
     error: 'Cannot save changes. Check the form and retry.',
     roots: 'Roots',

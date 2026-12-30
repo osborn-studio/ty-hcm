@@ -32,7 +32,13 @@ import {
 import { copyDraft, sameDraft } from './draft';
 import { employeeLabel, latestEmployee, visibleJob } from './employee';
 import EmployeePicker from './employee-picker.vue';
-import { dateProblem, draftBody, issueProblem, reasons } from './issue';
+import {
+  dateBounds,
+  dateProblem,
+  draftBody,
+  issueProblem,
+  reasons,
+} from './issue';
 import { t } from './presentation';
 import { draftWorkflow, queryOnly } from './workflow';
 
@@ -80,6 +86,10 @@ const workflow = draftWorkflow(
     : undefined,
 );
 
+// 选择员工后同时交代补办下限与锁期，禁选日也能了解依据。
+const bounds = computed(() =>
+  employee.value ? dateBounds(employee.value) : undefined,
+);
 // 分三列填写员工、末日和原因，说明独占一行。
 const [Form, form] = useVbenForm({
   commonConfig: { labelWidth: 110, componentProps: { class: 'w-full' } },
@@ -318,6 +328,22 @@ async function close() {
     </section>
     <div :inert="checking || busy || conflict" class="flex flex-col gap-3">
       <a-card :title="t('info')">
+        <p v-if="bounds?.permanent" class="mb-3" role="status">
+          {{ t('permanentLock') }}
+        </p>
+        <div
+          v-else-if="bounds?.first"
+          role="status"
+          class="mb-3 flex flex-wrap gap-4"
+        >
+          <span v-if="bounds.change">{{
+            t('changeDate', { day: bounds.change })
+          }}</span>
+          <span v-if="bounds.lock">{{
+            t('lockThrough', { day: bounds.lock })
+          }}</span>
+          <strong>{{ t('earliestDay', { day: bounds.first }) }}</strong>
+        </div>
         <Form>
           <template #employee>
             <EmployeePicker

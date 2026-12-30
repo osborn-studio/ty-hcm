@@ -30,6 +30,13 @@ export async function review(
   return { reply, pay };
 }
 
+// 冲突编号只用来关联授权的业务摘要，未下发摘要仍须阻止送审。
+export function conflictMessages(detail: Comparison, missing: string) {
+  return (detail.conflicts ?? []).map(
+    (id) => detail.checks?.[`conflict.${id}`]?.trim() || missing,
+  );
+}
+
 // 仅展示可读的业务项目。
 const fields = [
   'company',
@@ -41,6 +48,7 @@ const fields = [
   'payGroup',
   'status',
   'grade',
+  'exemptReason',
 ];
 // 单边缺值不回填。
 export function comparisonRows(

@@ -66,6 +66,7 @@ const keys: Record<string, string> = {
   'identity.kind': 'documentType',
   salary: 'salary',
   seat: 'seat',
+  exemptReason: 'exemptReason',
   phone: 'phone',
 };
 
@@ -96,6 +97,11 @@ export function changes(detail: Comparison, pay?: Pay) {
   return rows;
 }
 type Post = Partial<NonNullable<Comparison['posts']>[number]>;
+
+// 优先使用本次审批修订的免占依据，老单可使用审批用途的安排。
+export function exemption(detail: Comparison, original?: string) {
+  return detail.after?.exemptReason ?? original;
+}
 
 // 核验结论只取当代的附件和核卡结果。
 export function entryChecks(detail: Comparison) {

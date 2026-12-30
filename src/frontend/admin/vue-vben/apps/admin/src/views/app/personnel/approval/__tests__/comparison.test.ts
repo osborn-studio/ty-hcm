@@ -62,3 +62,23 @@ it('离职关联单即使仍归员工离职也保留本次申请原因', () => {
     '本人决定留下',
   );
 });
+
+// 入职和异动共用对照依据。其他字段不能进入免占说明。
+it('免占原因按原服务端字段呈现，日期和试用期不相互覆盖', async () => {
+  const { changes, entryChecks, exemption } = await import('../comparison');
+  const after = {
+    date: '2030-01-07',
+    probationEnd: '2030-03-06',
+    exemptReason: '劳务按次',
+    bank: '私有',
+  };
+  const before = { date: '2030-01-06', probationEnd: '2030-03-05' };
+  expect(changes({ before, after }).map((x) => x.key)).toEqual([
+    'date',
+    'probationEnd',
+    'exemptReason',
+  ]);
+  expect(exemption({ after }, '旧依据')).toBe('劳务按次');
+  expect(exemption({}, '原单')).toBe('原单');
+  expect(entryChecks({ after })).not.toHaveProperty('bank');
+});

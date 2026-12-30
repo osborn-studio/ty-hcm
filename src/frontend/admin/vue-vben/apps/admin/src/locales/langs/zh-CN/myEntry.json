@@ -220,6 +220,7 @@
   "matches": "一致",
   "checkExpiry": "证件在入职时可能已过期，请核对",
   "differs": "不一致",
+  "unnamed": "卡上没有印姓名，请向 HR 核实",
   "unclear": "看不清",
   "identity_expiry": "证件有效期",
   "bank_holder": "持卡人",

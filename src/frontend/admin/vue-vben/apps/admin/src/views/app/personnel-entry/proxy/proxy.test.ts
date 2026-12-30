@@ -254,3 +254,11 @@ it('登记表在共用登记表栏显示，按原件定位加载', () => {
   expect(slots.REGISTRATION).toBeDefined();
   expect(slots.ENTRY_FORM).toBeUndefined();
 });
+
+// 代录与本人共用未印名结论。
+it('代录保留未印姓名的持卡人结论', async () => {
+  const { proxyHints } = await import('./permissions');
+  expect(proxyHints({ 'bank.holder': '卡上没有姓名' })).toEqual({
+    'bank.holder': 'UNNAMED',
+  });
+});

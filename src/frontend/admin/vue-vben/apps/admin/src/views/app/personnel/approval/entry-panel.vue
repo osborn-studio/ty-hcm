@@ -13,7 +13,7 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../shared';
-import { currentTicket, entryChecks } from './comparison';
+import { currentTicket, entryChecks, exemption } from './comparison';
 import { deskTime, entryFields, entryPhotos, target } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
@@ -88,7 +88,7 @@ async function shown(
         :values="{
           seat: entry.arrangement?.seat,
           balance: entry.arrangement?.balance,
-          exemptReason: entry.arrangement?.exemptReason,
+          exemptReason: exemption(detail, entry.arrangement?.exemptReason),
         }"
       />
       <ReviewChecks :detail="detail" entry />

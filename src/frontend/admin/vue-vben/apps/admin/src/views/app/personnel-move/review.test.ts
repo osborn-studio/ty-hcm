@@ -128,3 +128,30 @@ it('英文计薪单位和原始金额一起显示', async () => {
     language.english = false;
   }
 });
+
+// 同一个调动在经办及终审必须能核对免占依据。
+it('劳务免占不丢原文和原因', () => {
+  const after = { exemptReason: '按次结算' };
+  expect(comparisonRows({ after }, undefined, (k) => k)).toContainEqual({
+    label: 'exemptReason',
+    before: undefined,
+    after: '按次结算',
+  });
+});
+// 冲突顺序由服务端给出，不把原始编号或其他单据的说明拼入页面。
+it('逐单匹配冲突摘要，缺项保留拦截和业务提示', async () => {
+  const { conflictMessages } = await import('./review');
+  const data = {
+    conflicts: ['25', '26', '27'],
+    checks: {
+      'conflict.25': '调薪 · 审批中',
+      'conflict.27': '支援 · 待生效',
+      'conflict.28': '无关',
+    },
+  };
+  expect(conflictMessages(data, '在办单据冲突')).toEqual([
+    '调薪 · 审批中',
+    '在办单据冲突',
+    '支援 · 待生效',
+  ]);
+});

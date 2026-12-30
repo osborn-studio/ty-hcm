@@ -51,3 +51,20 @@ it('中文和英文文案键一致，材料容量按 MiB，正文不出现原文
 it('已办结入职单的空安排不生成展示行', () => {
   expect(offerRows(null)).toEqual([]);
 });
+
+// 两种实名风险既要在汇总中出现，也要在换图后随同一张卡重新比对。
+it('持卡人不同和无印名不被卡号一致覆盖', async () => {
+  const { readingHints } = await import('../material-view');
+  for (const [result, key] of [
+    ['不一致', 'differs'],
+    ['卡上没有姓名', 'unnamed'],
+  ] as const) {
+    const hints = readingHints({
+      'bank.holder': result,
+      'bank.number': '一致',
+    });
+    expect(hints?.['bank.holder']).toBe(`myEntry.${key}`);
+    expect(hints?.BANK_CARD).toContain(`myEntry.bank_holder · myEntry.${key}`);
+  }
+  expect(readingHints({ 'bank.holder': '不可用' })).toBeUndefined();
+});

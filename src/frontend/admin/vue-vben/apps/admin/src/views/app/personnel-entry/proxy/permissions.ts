@@ -36,6 +36,7 @@ export function proxyHints(hints: Record<string, string> = {}) {
     ['一致', 'SAME'],
     ['不一致', 'DIFFERENCE'],
     ['不可用', 'MANUAL'],
+    ['卡上没有姓名', 'UNNAMED'],
     ['看不清', 'BLURRED'],
   ]);
   const result: Record<string, string> = {};

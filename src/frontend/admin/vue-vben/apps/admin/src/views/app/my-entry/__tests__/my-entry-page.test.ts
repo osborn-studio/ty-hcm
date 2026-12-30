@@ -171,3 +171,13 @@ it('下一步先保存本人草稿，失败保留输入，成功才展示上传�
   );
   expect(self.SaveMyEntry).toHaveBeenCalledTimes(2);
 });
+
+// 已入职和已终止以本人接口重新下发的金额与报到事实为准。
+it('完成后展示获权时薪，不能继续提交', async () => {
+  await render({
+    stage: 'COMPLETED',
+    offer: { amount: '32.00', currency: 'CNY', unit: 'HOUR' },
+  });
+  expect(root.textContent).toContain('32.00 CNY/myEntry.hour');
+  expect(root.textContent).not.toContain('myEntry.startFill');
+});

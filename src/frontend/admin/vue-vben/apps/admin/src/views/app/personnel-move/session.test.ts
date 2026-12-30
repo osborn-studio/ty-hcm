@@ -82,3 +82,17 @@ it('仅当前获准的原单可确认，缺额不阻断取消', () => {
   expect(confirmation({ actions: ['VIEW'] }, 'APPLY', {})).toBe(false);
   expect(confirmation(row, 'APPLY', {})).toBe(true);
 });
+
+// P118 核对原单进度与授权，不把期间锁当作取消禁令。
+it('待生效且有复核动作才可锁期取消，执行受阻、撤权均不可', () => {
+  const row = { progress: '待生效', actions: ['APPLY', 'CONFIRM_CANCEL'] };
+  const lock = { lockCheck: '锁定期冲突' };
+  expect(confirmation(row, 'CONFIRM_CANCEL', lock)).toBe(true);
+  expect(confirmation(row, 'APPLY', lock)).toBe(false);
+  expect(
+    confirmation({ ...row, progress: '执行受阻' }, 'CONFIRM_CANCEL', lock),
+  ).toBe(false);
+  expect(
+    confirmation({ ...row, actions: ['VIEW'] }, 'CONFIRM_CANCEL', lock),
+  ).toBe(false);
+});

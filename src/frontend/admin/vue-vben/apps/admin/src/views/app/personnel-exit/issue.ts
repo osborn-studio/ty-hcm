@@ -46,20 +46,51 @@ export function validDay(day: string) {
   );
 }
 
+// 已核准起日是可选日期，已锁至的当日不可选。只对公司返回的日历值做运算。
+function afterLock(day: string) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+// 分段锁可能相接或重叠。按起日推进到首个空档，不改变原顺序。
+function nextOpen(day: string | undefined, locks: Employee['locks'] = []) {
+  if (!day) return;
+  let first = day;
+  for (const { from, to } of [...locks].sort((a, b) =>
+    a.from.localeCompare(b.from),
+  )) {
+    if (from > first) break;
+    if (first <= to && validDay(to)) first = afterLock(to);
+  }
+  return first;
+}
+
+// 支援与兼岗的自然结束不算新的变动。未提供边界时不猜测。
+export function dateBounds(employee: Employee) {
+  const options = employee.exitOptions;
+  if (options?.permanentlyLocked) return { permanent: true };
+  const starts = (employee.events ?? [])
+    .filter((e) => ['PART_TIME', 'SECONDMENT'].includes(e.kind ?? ''))
+    .map((e) => e.from);
+  const dates = [options?.latestChange ?? employee.latestChange, ...starts];
+  const change = dates
+    .filter((d): d is string => !!d && validDay(d))
+    .sort()
+    .at(-1);
+  const lock = options?.lockedThrough;
+  const unlocked = lock && validDay(lock) ? afterLock(lock) : undefined;
+  const first = unlocked && (!change || unlocked > change) ? unlocked : change;
+  return { first: nextOpen(first, employee.locks), change, lock };
+}
+
 // 只核对变动起日，支援结束和回店都不抬高下限。
 export function dateProblem(employee: Employee, day: string) {
   if (!validDay(day)) return 'badDate';
-  const options = employee.exitOptions;
-  if (options?.permanentlyLocked) return 'permanentLock';
-  const starts = (employee.events ?? []).filter((e) =>
-    ['PART_TIME', 'SECONDMENT'].includes(e.kind ?? ''),
-  );
-  if (
-    (options?.latestChange ?? employee.latestChange ?? '') > day ||
-    starts.some((e) => e.from && e.from > day)
-  )
-    return 'beforeChange';
-  if (options?.lockedThrough && day <= options.lockedThrough) return 'locked';
+  const { permanent, change, lock } = dateBounds(employee);
+  if (permanent) return 'permanentLock';
+  if (change && day < change) return 'beforeChange';
+  if (lock && day <= lock) return 'locked';
   if (employee.locks?.some((x) => x.from <= day && day <= x.to))
     return 'locked';
 }

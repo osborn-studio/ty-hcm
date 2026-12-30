@@ -1,4 +1,6 @@
 // 图 10 的查询、页签和可见操作，目录键及版本始终使用原文。
+import type { Detail } from './issue';
+
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
 import zh from '../../../locales/langs/zh-CN/personnelEntry.json';
@@ -109,4 +111,55 @@ export function entryActions(row: EntryRow) {
 export function returnNotes(reasons: Record<string, string> = {}) {
   const lines = Object.values(reasons).flatMap((value) => value.split('\n'));
   return [...new Set(lines.map((line) => line.trim()).filter(Boolean))];
+}
+
+// 经办详情只接受按权返回的已清除标记，避免把其他字段或历史内容当作清除原因展示。
+export function clearedFields(cleared: Record<string, string> = {}) {
+  const fields = new Set([
+    'bank.holder',
+    'bank.name',
+    'bank.number',
+    'bank.photo',
+    'BANK_CARD',
+    'ID_BACK',
+    'ID_BOTH',
+    'ID_FRONT',
+    'ID_INFO',
+    'identity.expiry',
+    'identity.kind',
+    'identity.number',
+    'identity.photo',
+    'name',
+    'phone',
+    'registration',
+  ]);
+  return Object.entries(cleared).flatMap(([field, value]) =>
+    fields.has(field) && /^已清除 \d{4}-\d{2}-\d{2}$/.test(value)
+      ? [{ field, value }]
+      : [],
+  );
+}
+
+// 详情按原单返回的字段和材料逐个投影，禁止借用核验或当前在职记录。
+export function retainedEntry(row: Partial<Detail>, caseId?: string) {
+  const keys = ['identity.kind', 'identity.number', 'bank.name', 'bank.number'];
+  const fields = keys.flatMap((field) => {
+    const value = row.values?.[field];
+    return value && !row.cleared?.[field] ? [{ field, value }] : [];
+  });
+  const photos = (row.originals ?? []).flatMap(
+    ({ assetId, edition, category }) => {
+      if (!caseId || !assetId || !edition || !category) return [];
+      if (
+        !['BANK_CARD', 'ID_BACK', 'ID_BOTH', 'ID_FRONT', 'ID_INFO'].includes(
+          category,
+        )
+      )
+        return [];
+      const field = category === 'BANK_CARD' ? 'bank.photo' : 'identity.photo';
+      if (row.cleared?.[field]) return [];
+      return [{ category, target: { caseId, assetId, edition } }];
+    },
+  );
+  return { fields, photos };
 }

@@ -120,3 +120,27 @@ it('按图 51 展示五项职责，保留原列对应的权限', () => {
   );
   expect(source.map((column) => column.duty)).toEqual(duties);
 });
+
+// 触屏和键盘用户无需悬停禁用格，即可查看服务端给出的限制和在办数量。
+it('禁改格的在办影响说明直接可读', () => {
+  const reason = '已有两张单正在核验';
+  const view = mount(MatrixView, {
+    props: {
+      columns,
+      permissions: [
+        {
+          duty: 'operator',
+          field: 'name',
+          editable: false,
+          allowed: ['read'],
+          reason,
+        },
+      ],
+    },
+    global,
+  });
+  expect(view.text()).toContain(reason);
+  expect(
+    view.get('[data-testid="read-operator-name"]').attributes('disabled'),
+  ).toBeDefined();
+});

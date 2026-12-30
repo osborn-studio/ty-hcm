@@ -6,6 +6,7 @@ import { ref } from 'vue';
 
 import { personnelCommand, personnelFailure } from '#/api';
 
+import zh from '../../../locales/langs/zh-CN/personnelMove.json';
 import { problems } from './rules';
 
 // 写入时捕获原始请求，回查不能使用表单后续变动的内容。
@@ -88,10 +89,11 @@ export function submission(row: Row, detail?: { actions?: string[] } & Checks) {
   );
 }
 
-// 生效需全部检查通过，取消只检查锁定日期，不要求重新占用编制。
+// 锁期仍允许待生效原单双签取消，受阻后的处置不得从这里发起。
 export function confirmation(row: Row, action: string, detail?: Checks) {
-  if (!detail || detail.lockCheck === '锁定期冲突') return false;
-  if (!row.actions?.includes(action)) return false;
+  if (!detail || !row.actions?.includes(action)) return false;
+  if (detail.lockCheck === '锁定期冲突')
+    return action === 'CONFIRM_CANCEL' && row.progress === zh.ready;
   if (action === 'APPLY') return !problems(detail).blocked;
   return action === 'CONFIRM_CANCEL';
 }

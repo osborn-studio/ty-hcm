@@ -111,10 +111,12 @@ export function useIntent(
       if (
         !d.review ||
         d.review.guardVersion !== q.guardVersion ||
-        !['APPROVAL', 'DIRECT'].includes(d.route ?? '')
+        !['APPROVAL', 'BLOCKED', 'DIRECT'].includes(d.route ?? '')
       )
         throw new Error('stale');
-      current = q;
+      // 受影响单据只供核对，不创建可提交的意图或沿用上次的审批范围。
+      current = d.route === 'BLOCKED' ? undefined : q;
+      desk.value = undefined;
       decision.value = d;
       stage.value = 'review';
       if (d.route === 'APPROVAL') {
@@ -157,7 +159,13 @@ export function useIntent(
   }
   function confirm() {
     const q = current;
-    if (!q || busy.value || !decision.value) return;
+    if (
+      !q ||
+      busy.value ||
+      !decision.value ||
+      decision.value.route === 'BLOCKED'
+    )
+      return;
     if (decision.value.route === 'DIRECT')
       return run(async () => {
         const result = await enterpriseOrg.ApplyIntent(q);
