@@ -93,9 +93,10 @@ test('离职末日', async ({ page }) => {
   await openPage(page, 'personnel');
   await page.reload();
   await expect(button(page, leaver)).toBeVisible({ timeout: 12_000 });
-  await expect(page.locator('tr').filter({ hasText: leaver })).toContainText(
-    '正式',
-  );
+  const active = page.locator('tr.vxe-body--row').filter({ hasText: leaver });
+  await expect(active).toHaveCount(1);
+  await expect(active).toContainText('ST00003');
+  await expect(active).toContainText('待离职');
   await shot(page, '45-active');
 });
 

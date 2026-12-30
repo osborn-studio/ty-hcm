@@ -36,8 +36,10 @@ func TestPersonnelBrowser(t *testing.T) {
 // browserSeed 只生成合成资料，常驻环境在这里备份，不进入临时服务。
 func browserSeed(t *testing.T, stages func(*testing.T, *formal0037)) *formal0037 {
 	x := browserSetup(t)
+	roundStart(t, x)
+	roundBeforeIssue(t, x)
 	// 单独准备各阶段原单，主线受阻时仍能实测后续页面。
-	if !matrixEnabled() {
+	if !matrixEnabled() && !roundStandalone() {
 		stages(t, x)
 	}
 	// 分支样本另行准备，保留普通样本的原始单号。
@@ -49,6 +51,9 @@ func browserSeed(t *testing.T, stages func(*testing.T, *formal0037)) *formal0037
 	if intakeEnabled() {
 		browserTemplates(t, x)
 	}
+	if roundMode() == "supervisor" {
+		roundImport(t, x)
+	}
 	browserAccounts(t, x)
 	browserLabels(t, x)
 	return x
@@ -57,6 +62,10 @@ func browserSeed(t *testing.T, stages func(*testing.T, *formal0037)) *formal0037
 // browserSetup 先准备正式账号、账套、启用员工和执行权限。
 func browserSetup(t *testing.T) *formal0037 {
 	limit := int64(30)
+	// 上级占满唯一名额。不得由其他待审批入职样本占用。
+	if roundMode() == "exempt" || roundMode() == "full" {
+		limit = 1
+	}
 	options := formalOptions0037{Extend: browserCatalog, Limit: &limit}
 	if intakeEnabled() || branchEnabled() {
 		options.Entry = previousEntryDay(t)
@@ -127,10 +136,15 @@ func browserCatalog(rows []object) []object {
 		}
 		rows = formalIntake57(rows)
 	}
+	// 只发布批量登记目录，不启用受阻模板和原离职工作。
+	if roundMode() == "supervisor" {
+		rows = formalIntake57(rows)
+	}
 	rows = detailCatalog5(photoStoreCatalog63(e2eCatalog(rows)))
 	if os.Getenv("PER_CHECKS") == "access" {
 		checkStoreGrant(rows)
 	}
+	rows = roundOwnerCatalog(rows)
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		return employmentCatalog(rows)
@@ -171,13 +185,17 @@ func browserOffices(t *testing.T, x *formal0037) {
 func browserAccounts(t *testing.T, x *formal0037) {
 	for _, action := range []string{"handle", "export", "export_download", "note", "phone_edit", "card_edit"} {
 		// 延后组需要核对第三天的名册，由离职分组按完整业务期单独授权。
+		if roundNeedsTerm(action) {
+			roundGrant(t, x, action)
+			continue
+		}
 		if action == "handle" && exitDelayEnabled() {
 			continue
 		}
 		perDirect(t, x.fixture, x.maker.User.UserID, action)
 	}
-	second := reviewAgent28(t, x, "second", "handle", "card_check", "verify")
-	reviewAgent28(t, x, "store", "storeView", "execute", "entry")
+	second := roundAgent(t, x, "second", "handle", "card_check", "verify")
+	roundAgent(t, x, "store", "storeView", "execute", "entry")
 	reviewAgent28(t, x, "plain")
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentSetup(t, x, second)
@@ -200,12 +218,13 @@ func browserAccounts(t *testing.T, x *formal0037) {
 		reviewAgent28(t, x, "arrival", "entry", "execute", "handle")
 		users = append(users, "reviewer_arrival")
 	}
+	users = roundAccounts(t, x, users)
+	browserStewards(t, x, second)
 	hash, err := x.auth.OnboardPassword(encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")))
 	ensure(t, err)
 	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {
 		t.Fatal("验收账号未配齐")
 	}
-	browserStewards(t, x, second)
 }
 
 // browserStewards 核准管理资格后设置两名负责人。
@@ -240,6 +259,9 @@ func browserActivate(t *testing.T, x *formal0037, login string) {
 // browserStages 按正式页面接口发单、申报、核验和送审，保留每个阶段的独立样本。
 func browserStages(t *testing.T, x *formal0037) {
 	for n, name := range []string{"合成填报员", "合成核验员", "合成审批员", "合成报到员"} {
+		if n == 2 && (roundMode() == "exempt" || roundMode() == "full") {
+			return
+		}
 		// 收权组先取消唯一待填单，再检查改权限。名册组用原单补交。
 		if mode := os.Getenv("PER_CHECKS"); n > 0 && (mode == "access" || mode == "1") {
 			return
@@ -258,6 +280,9 @@ func browserStages(t *testing.T, x *formal0037) {
 			ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "verify-applicant"), []byte(e.login), 0600))
 		}
 		browserAdvance(t, &e, n, intakeEnabled())
+		if n == 3 && roundOwner() {
+			roundVisit = approvedVisit(t, &e)
+		}
 	}
 }
 
@@ -340,6 +365,9 @@ func browserCommand(t *testing.T, x *formal0037, root string) bool {
 	}
 	if intakeEnabled() && os.Getenv("PER_CHECK_ACCESS") == "1" {
 		browserApprovalAccess(t, root)
+	}
+	if roundMode() != "" {
+		roundCommand(t, x, root)
 	}
 	target := filepath.Join(root, "activate")
 	if _, err := os.Stat(target); os.IsNotExist(err) {

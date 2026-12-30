@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test';
 
 import { Buffer } from 'node:buffer';
+import process from 'node:process';
 
 import { expect } from '@playwright/test';
 
@@ -57,7 +58,7 @@ async function profile(page: Page) {
 }
 
 // 已带出的证件类型和银行卡不能在核对前覆盖。
-async function returningProfile(page: Page, change: boolean) {
+export async function returningProfile(page: Page, change: boolean) {
   await button(page, '去填写').click();
   await originalField(page, 'name', '合成返聘员');
   await expect(
@@ -135,19 +136,34 @@ export async function fillSelf(page: Page) {
   await upload(page);
 }
 
+// 旧版返聘按两单切换。第二轮以已截止的历史工作为前置，旧单不得出现在本人入口。
+async function returningOrder(page: Page, company: string) {
+  const selector = page.locator('header .ant-select-selector');
+  if (['bank', 'rehire', 'trip'].includes(process.env.PER_ROUND ?? '')) {
+    await expect(button(page, '去填写')).toHaveCount(1);
+    await expect(selector).toHaveCount(0);
+  } else {
+    await selector.click();
+    await page
+      .locator('.ant-select-item-option:visible')
+      .filter({ hasText: '入职单 2' })
+      .click();
+    await expect(page.locator('header .ant-select-selection-item')).toHaveText(
+      '入职单 2',
+    );
+  }
+  await expect(page.getByText(company, { exact: false }).first()).toBeVisible();
+}
+
 // 返聘时使用原登录和同一合成证件，更改手机、核对原工资卡并重传材料。
-export async function fillReturning(page: Page, change: boolean) {
+export async function fillReturning(
+  page: Page,
+  change: boolean,
+  company: string,
+) {
   await login(page, 'joiner1');
   await page.waitForLoadState('networkidle');
-  // 原账号同时可见两次入职单，先切换至本次新单。
-  await page.locator('header .ant-select-selector').click();
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: '入职单 2' })
-    .click();
-  await expect(page.locator('header .ant-select-selection-item')).toHaveText(
-    '入职单 2',
-  );
+  await returningOrder(page, company);
   await shot(page, '21-account');
   await returningProfile(page, change);
   await upload(page);

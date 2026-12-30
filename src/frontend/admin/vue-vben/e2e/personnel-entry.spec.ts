@@ -1,6 +1,8 @@
 // 0018 · 从平台登录进入真实发单页面，不替换路由和人员接口。
 import type { Page, Response } from '@playwright/test';
 
+import process from 'node:process';
+
 import { expect, test } from '@playwright/test';
 
 import { fillSelf } from './personnel/applicant';
@@ -15,6 +17,10 @@ import {
 } from './personnel/browser';
 
 desktop();
+// 仅在第二轮的两份独立满编库中变更对照条件。
+const exempt = process.env.PER_ROUND === 'exempt';
+const full = process.env.PER_ROUND === 'full';
+const supervisor = process.env.PER_ROUND === 'supervisor';
 
 // 主线跨账号办理，每个步骤必须成功才能进入下一步。
 test.describe.configure({ mode: 'serial' });
@@ -37,6 +43,7 @@ test('经办 HR 登录后可为一店发起员工入职', async ({ page }) => {
   await expect(page.locator('#entry-name')).toBeVisible();
   await shot(page, '11');
   await arrange(page, day);
+  if (exempt) await exemption(page);
   await send(page);
   await activate();
 });
@@ -51,10 +58,35 @@ async function arrange(page: Page, day: string) {
   await choose(page, 'store', '一店');
   await choose(page, 'position', '合成店员');
   await choose(page, 'employment', '全职');
-  await page.locator('#entry-noProbation').check();
+  if (exempt || full)
+    await expect(page.locator('input[value=EXEMPT]')).toHaveCount(0);
+  if (exempt) {
+    await choose(page, 'employment', '劳务');
+    await page.getByRole('radio', { exact: true, name: '否' }).check();
+  } else await page.locator('#entry-noProbation').check();
   await choose(page, 'payGroup');
   await page.locator('#entry-amount').fill('6300');
   await button(page, '核对本人账号').click();
+}
+
+// 免占必须填单独的原因。未填时不得出现确认页，也不能发出写请求。
+async function exemption(page: Page) {
+  const action = button(page, '发给员工填写');
+  const reason = page.locator('#entry-exemptReason');
+  await expect(reason).toBeVisible();
+  await expect(reason).toHaveValue('');
+  await expect(page.getByText(/开通账号|发起时一并开通/).first()).toBeVisible();
+  let writes = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/drafts/issue')) writes++;
+  });
+  if (await action.isEnabled()) {
+    await action.click();
+    await expect(page.getByText(/请.*原因|必填/).first()).toBeVisible();
+  }
+  await expect(page.getByText('发给合成新同事填写吗？')).toHaveCount(0);
+  expect(writes).toBe(0);
+  await reason.fill('按人次独立计费的劳务，不占门店编制');
 }
 
 // 发起后必须实际收到后台回执才启动激活。
@@ -109,9 +141,10 @@ async function saveReview(page: Page) {
     page.waitForResponse(allPassed, { timeout: 45_000 }),
     button(page, '保存核验结果').click(),
   ]);
-  await expect(button(page, '核验通过，提交审批')).toBeEnabled({
-    timeout: 20_000,
-  });
+  if (!full && !supervisor)
+    await expect(button(page, '核验通过，提交审批')).toBeEnabled({
+      timeout: 20_000,
+    });
   const body = await response.json();
   const { zone, items } = body.data ?? body;
   expect(zone).toBeTruthy();
@@ -177,9 +210,22 @@ test('新同事逐项核验送审', async ({ page }) => {
   await expect(page.getByText(/没有符合条件的审批人/)).toHaveCount(0);
   await shot(page, '13-main');
   await verify(page);
-  await submitForApproval(page);
+  await (full ? blockedByQuota(page) : submitForApproval(page));
   expect(errors).toEqual([]);
 });
+
+// 已核通过十项，仍无名额。重新进入同一张单才能确认资格尚未恢复。
+async function blockedByQuota(page: Page) {
+  await page.getByText('返回员工入职').click();
+  await expect(entryRow(page)).toContainText('待核验');
+  await entryRow(page)
+    .getByRole('button', { name: /^核\s*验$/ })
+    .click();
+  await expect(page.getByText('核验结果', { exact: true })).toBeVisible();
+  await expect(page.getByText(/编制|名额/).first()).toBeVisible();
+  await expect(button(page, '核验通过，提交审批')).toBeDisabled();
+  await expect(button(page, '撤回审批')).toHaveCount(0);
+}
 
 // 只能由独立审批人对这张新单确认同意。
 test('新同事独立审批', async ({ page }) => {
@@ -263,5 +309,26 @@ async function checkRoster(page: Page) {
     entryRow(page).getByText('ST00001', { exact: true }),
   ).toBeVisible();
   await expect(entryRow(page)).toContainText('合成月薪组');
+  if (exempt) await expect(entryRow(page)).toContainText('劳务');
   await shot(page, '33-main');
 }
+
+// 与正常新单相同的十项全部通过时，待选上级的导入单仍须明确提示补选，且不能送审。
+test('R2 P57 导入待选上级不能送审', async ({ page }) => {
+  test.skip(!supervisor);
+  await login(page);
+  await openPage(page, 'personnel/entry');
+  const record = page
+    .locator('tr.vxe-body--row')
+    .filter({ hasText: '合成多选员' });
+  await expect(record).toHaveCount(1);
+  await record.getByRole('button', { name: /核\s*验/ }).click();
+  await verify(page);
+  await expect(
+    page.getByText(/请先在用工安排中补选上级，再提交审批/).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { disabled: false, name: '核验通过，提交审批' }),
+  ).toHaveCount(0);
+  await expect(button(page, '撤回审批')).toHaveCount(0);
+});

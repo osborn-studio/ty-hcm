@@ -17,6 +17,9 @@ import {
 } from './personnel/browser';
 
 desktop();
+// 导入缺上级与普通代录必须分别核对本人姓名。
+const proxyName =
+  process.env.PER_ROUND === 'supervisor' ? '合成多选员' : '合成填报员';
 test.skip(
   process.env.PER_EXIT_DELAY !== '1' ||
     process.env.PER_EXIT !== '1' ||
@@ -69,9 +72,7 @@ test('图12 发单前的必填提示', async ({ page }) => {
 test('图17 经办改为代录', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/entry');
-  const row = page
-    .locator('tr.vxe-body--row')
-    .filter({ hasText: '合成填报员' });
+  const row = page.locator('tr.vxe-body--row').filter({ hasText: proxyName });
   await expect(row).toContainText('待填写');
   await row.getByRole('button', { name: '改为代录' }).click();
   await choose(page, 'proxyKind', '本人不方便用电脑');
@@ -105,7 +106,7 @@ test('图55 公司权限预览阻止在办单失权', async ({ page }) => {
 
 // 草稿成功并回读后再上传两份材料，分别确认不刷新页面就能重拍。
 async function proxyProfile(page: Page) {
-  await enterProfile(page, '合成填报员');
+  await enterProfile(page, proxyName);
   const refreshed = page.waitForResponse((r) =>
     r.url().endsWith('/enterprise-personnel-verify/read'),
   );
@@ -122,9 +123,7 @@ async function proxyProfile(page: Page) {
 test('图17 代录资料与材料', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/entry');
-  const row = page
-    .locator('tr.vxe-body--row')
-    .filter({ hasText: '合成填报员' });
+  const row = page.locator('tr.vxe-body--row').filter({ hasText: proxyName });
   await row.getByRole('button', { name: /^代\s*录$/ }).click();
   await proxyProfile(page);
   // 只勾选代录抽屉内的核对项，列表页签也有按下状态。
