@@ -142,6 +142,20 @@ describe('个人数据范围展示', () => {
     expect(view.findAll('[data-personal="row"]')).toHaveLength(1);
   });
 
+  // 权限明细仍是服务端返回的原行，页面翻译默认动作名。
+  it('任职执行项不显示技术动作名且保留原范围', async () => {
+    const original = scopeRow({
+      itemName: '异动term_execute',
+      itemId: 'per.term_execute',
+    });
+    mine.mutateAsync.mockResolvedValue({ items: [original] });
+    const view = mountScopes();
+    await settle();
+    expect(view.text()).toContain('personnelMove.termExecute');
+    expect(view.text()).not.toContain('term_execute');
+    expect(view.vm.snapshot).toEqual([original]);
+  });
+
   // 名称无法由同版稳定键唯一补齐时，普通页面显示待核对且不暴露标识。
   it('名称缺省显示资料待核对，数据层稳定标识不丢失', async () => {
     const original = scopeRow({

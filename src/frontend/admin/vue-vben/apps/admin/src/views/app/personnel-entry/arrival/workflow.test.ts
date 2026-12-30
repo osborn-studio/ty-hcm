@@ -29,6 +29,7 @@ const row = {
   actions: ['ARRIVED', 'ACTUAL_DATE', 'NO_SHOW'],
   progress: '待到岗',
   caseId: '9007199254740993',
+  revisionId: '010', // 已批修订
   revisionNo: '02',
   version: '008',
   effectiveOn: '2026-12-23',
@@ -55,7 +56,11 @@ beforeEach(() => {
   api.verify.ReadEntryVerification.mockResolvedValue({
     stage: 'ARRIVAL',
     mode: 'SELF',
-    target: { caseId: row.caseId },
+    target: {
+      caseId: row.caseId,
+      revisionId: row.revisionId,
+      version: detail.version,
+    },
   });
   api.arrival.ReadPersonnelArrival.mockResolvedValue(detail);
   api.approval.PreviewPersonnelApproval.mockResolvedValue({
@@ -243,6 +248,16 @@ it('未入职成功立即按原号读回确认人和编制', async () => {
 // 亲验超时后查回本人原件查验事实，下一步只执行入职。
 it('已查到本次亲验不得重新亲验', async () => {
   api.arrival.ReadPersonnelArrival.mockResolvedValue(reported);
+  // 已报到的原件使用受理报到后的版本。
+  api.verify.ReadEntryVerification.mockResolvedValue({
+    stage: 'ARRIVAL',
+    mode: 'SELF',
+    target: {
+      caseId: row.caseId,
+      revisionId: row.revisionId,
+      version: reported.version,
+    },
+  });
   const flow = await open();
   api.arrival.InspectPersonnelArrival.mockRejectedValue({ code: 503 });
   await flow.confirm();
@@ -345,4 +360,65 @@ it('两面原件都结束传送后才解除暂缓，电子件失败不伪造已�
   await waiting;
   expect(flow.options.value.arrive).toBe(true);
   expect(shown).not.toHaveBeenCalled();
+});
+
+// 改期终态不改变查验用途，审批修订、原单、执行三个版本不能混用。
+const revised = { ...row, revisionId: '010', docketVersion: detail.version };
+const target = {
+  caseId: row.caseId,
+  revisionId: '010',
+  version: detail.version,
+};
+it.each([
+  'ARRIVAL_PLAN',
+  'DATE_APPROVED',
+  'DATE_RETURNED',
+  'DATE_WITHDRAWN',
+  'DATE_STOPPED',
+])('%s 使用最新原单重新亲验', async (stage) => {
+  api.verify.ReadEntryVerification.mockResolvedValue({
+    stage,
+    target,
+    mode: 'SELF',
+  });
+  const flow = useArrival(revised);
+  await flow.load();
+  expect(flow.options.value.inspect).toBe(true);
+  expect(flow.options.value.arrive).toBe(false);
+  expect(api.verify.ReadEntryVerification).toHaveBeenCalledWith({
+    caseId: row.caseId,
+    purpose: 'ARRIVAL',
+  });
+});
+
+// 在审、旧原单或另一版未经本页确认，拒绝沿用原件与查验结果。
+it.each([
+  ['DATE_PENDING', target],
+  ['ARRIVAL', { ...target, version: row.version }],
+  ['DATE_APPROVED', { ...target, revisionId: '009' }],
+  ['DATE_STOPPED', { ...target, version: row.executionVersion }],
+] as const)('版本不符或%s在审不能查验', async (stage, value) => {
+  api.verify.ReadEntryVerification.mockResolvedValue({
+    stage,
+    target: value,
+    mode: 'SELF',
+  });
+  const flow = useArrival(revised);
+  await flow.load();
+  expect(flow.guard.conflict.value).toBe(true);
+  expect(flow.options.value.inspect).toBe(false);
+});
+
+// 同名核对属于独立业务前置，即使预览冲突也要写清办理办法。
+it('同名未核显示先核同名，同时锁住旧版操作', async () => {
+  const flow = await open();
+  await flow.guard.run(async () => {
+    throw Object.assign(new Error('同名待核'), {
+      code: 409,
+      reason: 'PER_NAME_RECHECK',
+    });
+  });
+  expect(flow.guard.conflict.value).toBe(true);
+  expect(flow.guard.error.value).toContain('nameRecheck');
+  expect(flow.options.value.inspect).toBe(false);
 });

@@ -150,6 +150,17 @@ const labels = {
   },
   // 按字段区分同名值
   action: {
+    // 审批对照按本单事件列办理历史，不把动作编码当作姓名。
+    SUSPEND: 'action_SUSPEND',
+    BLOCK: 'action_BLOCK',
+    RESTORE: 'action_RESTORE',
+    DISPATCH: 'action_DISPATCH',
+    CHECK: 'action_CHECK',
+    EXCEPTION_RETURN: 'action_EXCEPTION_RETURN',
+    RESCHEDULE: 'action_RESCHEDULE',
+    CANCEL_EXIT: 'action_CANCEL_EXIT',
+    RESTORE_EXIT: 'action_RESTORE_EXIT',
+    RESCHEDULE_EXIT: 'action_RESCHEDULE_EXIT',
     SUBMIT: 'action_SUBMIT',
     APPROVE: 'action_APPROVE',
     APPROVED: 'action_APPROVE',

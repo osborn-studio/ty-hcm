@@ -27,7 +27,12 @@ vi.mock('#/api', async () => ({
   usePersonnel: () => api,
 }));
 
-const row = { caseId: '19', progress: '待到岗', actions: ['VERIFY_DATE'] };
+const row = {
+  caseId: '19',
+  revisionId: '007',
+  progress: '待到岗',
+  actions: ['VERIFY_DATE'],
+};
 const mismatch = { kind: 'MISMATCH', id: '001', pending: true };
 const message = { kind: 'MESSAGE', id: '002', pending: true };
 const detail = {
@@ -61,7 +66,7 @@ function reportBeforeMismatch(actions: string[]) {
     .mockResolvedValue({ ...ready, state: 'REPORTED', facts: [mismatch] });
   api.verify.ReadEntryVerification.mockResolvedValue({
     stage: 'ARRIVAL',
-    target: row,
+    target: { ...row, version: detail.version },
   });
 }
 

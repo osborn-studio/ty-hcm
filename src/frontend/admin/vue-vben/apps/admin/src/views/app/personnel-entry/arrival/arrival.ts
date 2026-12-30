@@ -120,6 +120,18 @@ export function acknowledged(view: Entry) {
   );
 }
 
+// 仅允许已结束的改期或原计划进入到岗查验，在审、受阻仍不可看原件。
+export function arrivalStage(stage?: string) {
+  return [
+    'ARRIVAL',
+    'ARRIVAL_PLAN',
+    'DATE_APPROVED',
+    'DATE_RETURNED',
+    'DATE_STOPPED',
+    'DATE_WITHDRAWN',
+  ].includes(stage ?? '');
+}
+
 // 原动作和原单状态共同决定是否还在查验窗口。
 export function inspectable(row: EntryRow, detail: Arrival) {
   return (
@@ -143,7 +155,7 @@ function verified(view: Entry, detail: Arrival, visit: Visit) {
 function available(row: EntryRow, view: Entry, detail: Arrival) {
   const allowed = (key: string) =>
     !!(detail.actions ?? row.actions)?.includes(key);
-  const inspect = view.stage === 'ARRIVAL' && inspectable(row, detail);
+  const inspect = arrivalStage(view.stage) && inspectable(row, detail);
   const confirm = inspect && (allowed('ACTUAL_DATE') || allowed('ARRIVED'));
   return {
     inspect,

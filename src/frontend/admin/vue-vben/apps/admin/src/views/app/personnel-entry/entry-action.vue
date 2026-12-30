@@ -31,10 +31,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; done: [caseId?: string]; refresh: [] }>();
 const api = usePersonnel();
-const { data: members, next } = takeover(
-  props.row,
-  api.approval.ListReassignmentCandidates,
-);
+const {
+  data: members,
+  next,
+  selectable,
+} = takeover(props.row, api.approval.ListReassignmentCandidates);
 const cause = ref<InstanceType<typeof PersonnelReason>>();
 const fields = ref<InstanceType<typeof EntryFields>>();
 const form = ref<{ member?: number; reason?: string } & Values>({});
@@ -193,9 +194,15 @@ async function cancel(reason: string) {
 // 其他动作确认失败后停留在当前对话框。
 async function confirm() {
   if (conflict.value) return emit('close');
-  if (props.action === 'TAKE_OVER' && members.items.length === 0) return;
   const validation = await fields.value?.validate();
   if (validation && !validation.valid) return;
+  // 表单同步后重验选择，回查原结果时不重新选人。
+  if (
+    props.action === 'TAKE_OVER' &&
+    !checking.value &&
+    !selectable(form.value.member)
+  )
+    return;
   try {
     await perform(form.value.reason);
   } catch (error) {
@@ -279,6 +286,9 @@ onMounted(() => {
         @change="Object.assign(form, $event)"
       />
       <template v-if="action === 'TAKE_OVER' && !conflict">
+        <p v-if="members.items.some((x) => x.disabled)" role="alert">
+          {{ label('sameCandidate') }}
+        </p>
         <p v-if="members.loading">{{ label('loadingMembers') }}</p>
         <button
           v-else-if="members.more"

@@ -52,7 +52,7 @@
     "checking": "Checking the result",
     "failed": "Processing failed",
     "dateChange": "Start date change blocked",
-    "arrivalLock": "Actual arrival date locked",
+    "arrivalLock": "A period covered by the date change is locked",
     "moveLock": "Transfer date locked",
     "numberPending": "Staff number pending verification or reserved",
     "exhausted": "No new staff numbers available",

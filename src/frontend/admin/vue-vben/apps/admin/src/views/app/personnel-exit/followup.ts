@@ -89,13 +89,20 @@ function state(item: Item) {
     : 'UNKNOWN';
 }
 
+// 人工办结时后端以办结人填写的依据替换原引用，其他用途不可将引用当作文字。
+function completedNote(item: Item) {
+  if (item.routing !== 'MANUAL' || item.status !== 'CLOSED') return item.note;
+  const parts = [item.note, item.proofRef].filter(Boolean);
+  return [...new Set(parts)].join(' · ') || undefined;
+}
+
 // 仅展示获权的业务说明，不把证据编号作为说明。
 export function entries(items: Item[]) {
   return items.map((item) => ({
     title: item.title,
     kind: item.kind,
     owner: item.ownerName,
-    note: item.note,
+    note: completedNote(item),
     state: state(item),
   }));
 }

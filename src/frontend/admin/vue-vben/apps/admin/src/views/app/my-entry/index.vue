@@ -69,6 +69,7 @@ const {
   conflict,
   blocked,
   failure,
+  inaccessible,
   pending,
   confirmKeys,
   ready,
@@ -160,11 +161,30 @@ async function open(id?: string, paging = page.value) {
   if (blocked.value || !(await leave.ask())) return;
   reset();
   await flow.load(id, paging);
+  showReview();
+}
+
+// 读取失败只重试原选择，不从第一页的历史单开始。
+async function retry() {
+  if (blocked.value) return;
+  await flow.retry();
+  showReview();
+}
+
+// 核对窗口跟随重新授权后的当前单。
+function showReview() {
   const row = view.value;
   dateOpen.value = Boolean(
     row?.offer?.previousStart && row.offer.previousStart !== row.offer.start,
   );
   answerOpen.value = can('CONFIRM') && !dateOpen.value;
+}
+
+// 答复会更新版本并卸载旧弹窗，父页面负责收起新版本的核对窗。
+async function answer(fields?: string[], reason?: string) {
+  const accepted = await flow.answer(fields, reason);
+  if (accepted) answerOpen.value = false;
+  return accepted;
 }
 
 // 页面重开时只接受当前本人单号，不能跳到他人单据。
@@ -272,11 +292,19 @@ watch(
 <template>
   <Page auto-content-height>
     <main ref="root" class="my-entry">
+      <!-- 原单失权后不再重试，只有本人选择返回才重新打开首页。 -->
+      <div v-if="inaccessible" role="alert" class="py-8 text-center">
+        {{ failure }}
+        <a-button type="link" @click="open(undefined, 1)">
+          {{ $t('myEntry.back') }}
+        </a-button>
+      </div>
       <PersonnelState
+        v-else
         :state="state"
         :message="failure"
         :empty-text="$t('myEntry.empty')"
-        @retry="initial"
+        @retry="retry"
       >
         <template v-if="view">
           <header>
@@ -539,7 +567,7 @@ watch(
             v-model:open="answerOpen"
             :data="data"
             :actions="view.actions ?? []"
-            :answer="flow.answer"
+            :answer="answer"
             :busy="blocked"
           >
             <p>{{ summary }}</p>

@@ -21,7 +21,7 @@ const row = shallowRef<Ticket>(); // 仅保存本次选择
 const pair = shallowRef<Pair>(); // 当前双档核对，关闭即清理
 const current = shallowRef<Ticket>(); // 详情核准的最新动作
 const ready = ref(false); // 必看资料是否已齐备
-const conflict = ref(false); // 并发冲突必须重读
+const conflict = ref(''); // 并发冲突必须重读
 const locked = ref(false); // 在途或正在回查
 // 抽屉与列表使用同一事项，已办确认前也能看清是在拆回。
 const matter = computed(() => row.value && specificMatter(row.value));
@@ -42,9 +42,14 @@ function open(ticket: Ticket) {
   current.value = undefined;
   pair.value = undefined;
   ready.value = false;
-  conflict.value = false;
+  conflict.value = '';
   locked.value = false;
   drawer.open();
+}
+
+// 仅透传本地翻译的提示，名单分组受理失败不当作整批失败。
+function showConflict(message?: string) {
+  conflict.value = message || t('conflict');
 }
 
 // 撤权和离开页面立即清理。
@@ -76,12 +81,7 @@ defineExpose({ open, close });
     "
   >
     <div v-if="row" class="flex flex-col gap-6">
-      <a-alert
-        v-if="conflict"
-        type="warning"
-        show-icon
-        :message="t('conflict')"
-      >
+      <a-alert v-if="conflict" type="warning" show-icon :message="conflict">
         <template #action>
           <a-button type="primary" @click="refresh">
             {{ t('latest') }}
@@ -113,7 +113,7 @@ defineExpose({ open, close });
           @close="close"
           @done="refresh"
           @locked="locked = $event"
-          @conflict="conflict = true"
+          @conflict="showConflict"
         />
         <!-- 经办及历史单据限于本人可见信息。 -->
         <Fields
@@ -142,7 +142,7 @@ defineExpose({ open, close });
           :ready="ready"
           :pair="pair"
           @locked="locked = $event"
-          @conflict="conflict = true"
+          @conflict="showConflict"
           @done="refresh"
         />
       </template>

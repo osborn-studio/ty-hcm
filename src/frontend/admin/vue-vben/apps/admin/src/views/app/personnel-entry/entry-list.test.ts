@@ -19,6 +19,7 @@ const port = vi.hoisted(() => ({
   reload: vi.fn(),
   columns: vi.fn(),
   remove: vi.fn(),
+  pager: { total: 0, currentPage: 1 }, // Vxe 独立于行数据维护分页
   notice: vi.fn(),
 }));
 // 每次挂载前设置入口，普通列表和名册转入使用同一套路由。
@@ -51,7 +52,10 @@ vi.mock('#/adapter/vxe-table', () => ({
       {
         setGridOptions: port.columns,
         reload: port.reload,
-        grid: { remove: port.remove },
+        grid: {
+          remove: port.remove,
+          getProxyInfo: () => ({ pager: port.pager }),
+        },
       },
     ];
   },
@@ -219,5 +223,14 @@ it('公司门店可见但没有可填项时不开放发起', async () => {
   port.query.mockResolvedValueOnce({ items: [] });
   await page.load(1);
   expect(page.host.textContent).not.toContain('personnelEntry.issue');
+  page.app.unmount();
+});
+
+// 单独读核验遇到撤权时，没有后续列表回包帮助重置分页。
+it('核验失权清空原行时同步清除旧页码和总数', async () => {
+  const page = mount();
+  Object.assign(port.pager, { total: 24, currentPage: 2 });
+  port.clear.mock.calls[0]?.[0]();
+  expect(port.pager).toEqual({ total: 0, currentPage: 1 });
   page.app.unmount();
 });

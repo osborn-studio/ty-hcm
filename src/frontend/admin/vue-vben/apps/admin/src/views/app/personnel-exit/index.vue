@@ -47,6 +47,20 @@ async function reload() {
   return (await list.value?.reload()) ?? [];
 }
 
+// 办结后同步刷新抽屉中的交接进度，不保留已经移出当前页或失权的单据。
+async function refreshDetail() {
+  const current = detail.value;
+  if (!current?.caseId) return;
+  const items = await reload();
+  if (detail.value !== current) return;
+  detail.value = items.find(
+    (row) =>
+      row.caseId === current.caseId &&
+      row.revisionId === current.revisionId &&
+      actionsFor(row).includes('FOLLOWUP'),
+  );
+}
+
 // 只有明确成功或已处理的动作返回列表。
 function done() {
   close();
@@ -105,29 +119,32 @@ function open(action: string, row?: Row) {
 }
 </script>
 <template>
-  <ExitList v-show="!editing" ref="list" @open="open" @clear="clear" />
-  <Editor
-    v-if="editing"
-    :key="epoch"
-    v-bind="editing"
-    :reload="reload"
-    @close="close"
-    @refresh="reload"
-    @reopen="reopen"
-  />
-  <ExitDetail
-    v-if="detail"
-    :key="epoch"
-    :row="detail"
-    @close="close"
-    @refresh="reload"
-  />
-  <ActionDialog
-    v-if="selected"
-    :key="epoch"
-    v-bind="selected"
-    @done="done"
-    @close="close"
-    @refresh="reload"
-  />
+  <!-- 路由过渡必须有稳定的元素根，切换查询条件时列表仍保持挂载。 -->
+  <div class="h-full">
+    <ExitList v-show="!editing" ref="list" @open="open" @clear="clear" />
+    <Editor
+      v-if="editing"
+      :key="epoch"
+      v-bind="editing"
+      :reload="reload"
+      @close="close"
+      @refresh="reload"
+      @reopen="reopen"
+    />
+    <ExitDetail
+      v-if="detail"
+      :key="epoch"
+      :row="detail"
+      @close="close"
+      @refresh="refreshDetail"
+    />
+    <ActionDialog
+      v-if="selected"
+      :key="epoch"
+      v-bind="selected"
+      @done="done"
+      @close="close"
+      @refresh="reload"
+    />
+  </div>
 </template>

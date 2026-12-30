@@ -24,13 +24,20 @@ export interface Editing {
   row: Row; // 最新定位
 }
 
+// 仅显示当前获权经办人的补核要求，不以浏览器日期推断。
+export function requiresRecheck(link: Link) {
+  return (
+    link.active === true && link.actions?.includes('RECHECK_EXIT') === true
+  );
+}
+
 // 只对仍在办理且可撤回的关联单开放撤回。
 export function rowFor(source: RawRow): Row {
   const { linked: history, businessDay: today, ...row } = source;
   const linked = history?.find((x) => x.active && x.kind !== 'EXIT');
   const actions = [...(row.actions ?? [])];
   if (linked?.actions?.includes('WITHDRAW')) actions.push('WITHDRAW_CHANGE');
-  if (linked?.actions?.includes('RECHECK_EXIT')) actions.push('RECHECK_EXIT');
+  if (linked && requiresRecheck(linked)) actions.push('RECHECK_EXIT');
   return { ...row, actions, today, linked, history, changePending: !!linked };
 }
 

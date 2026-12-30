@@ -563,3 +563,23 @@ it('识别不可用时限次查询，离开表单立即停止', async () => {
     vi.useRealTimers();
   }
 });
+
+// 本人持有两张单，重试要重新检查原选择仍获权，不能默认退到第一张。
+it('返聘单读取失败后只重试所选单，撤权后不读取其他单', async () => {
+  const page = await open();
+  const next = { ...current, caseId: '00002' };
+  self.ListMyEntries.mockResolvedValue({ items: [current, next] });
+  self.ReadMyEntryStatus.mockResolvedValue({
+    caseId: next.caseId,
+    accessState: 'ACTIVE',
+  });
+  self.ReadMyEntry.mockRejectedValueOnce({ code: 503 }).mockResolvedValue(next);
+  await page.load(next.caseId);
+  expect(page.view.value).toBeUndefined();
+  await page.retry();
+  expect(page.view.value?.caseId).toBe(next.caseId);
+  self.ListMyEntries.mockResolvedValue({ items: [current] });
+  await page.retry();
+  expect(page.view.value).toBeUndefined();
+  expect(self.ReadMyEntry).toHaveBeenCalledTimes(3);
+});

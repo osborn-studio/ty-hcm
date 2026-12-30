@@ -153,5 +153,15 @@
   "loading": "Loading",
   "retry": "Retry",
   "reason": "Reason",
-  "reasonRequired": "Enter a reason."
+  "reasonRequired": "Enter a reason.",
+  "action_SUSPEND": "Processing paused",
+  "action_BLOCK": "Processing blocked",
+  "action_RESTORE": "Processing resumed",
+  "action_DISPATCH": "Confirmed effective",
+  "action_CHECK": "Reviewed",
+  "action_EXCEPTION_RETURN": "Returned for correction",
+  "action_RESCHEDULE": "Requested start date change",
+  "action_CANCEL_EXIT": "Requested exit cancellation",
+  "action_RESTORE_EXIT": "Requested exit correction",
+  "action_RESCHEDULE_EXIT": "Requested exit date change"
 }

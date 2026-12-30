@@ -160,5 +160,9 @@
   "notFound": "请返回列表查看本次办理进度。",
   "receiveStep": "接下来由接收店负责人确认接收，再由审批人审批。",
   "approvalStep": "接下来由审批人审批。",
-  "approved": "请按原定日期确认生效，确认前花名册不变。"
+  "approved": "请按原定日期确认生效，确认前花名册不变。",
+  "termExecute": "确认任职条件变更生效",
+  "supportExecute": "确认支援或兼岗生效",
+  "transferExecute": "确认调动生效",
+  "payExecute": "确认调薪生效"
 }

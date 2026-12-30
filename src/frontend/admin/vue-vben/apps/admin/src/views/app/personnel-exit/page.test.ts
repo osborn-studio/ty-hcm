@@ -9,6 +9,7 @@ const port = vi.hoisted(() => ({
   read: vi.fn(),
   clear: vi.fn(),
   replace: vi.fn(),
+  reload: vi.fn(), // 列表刷新后的最新授权行
 }));
 const route = reactive<{ name: string; query: Record<string, string> }>({
   name: 'PersonnelExit',
@@ -36,10 +37,13 @@ vi.mock('./exit-list.vue', () => ({
         revisionId: '02',
         revisionNo: '3',
         version: '4',
-        actions: ['EDIT'],
+        actions: ['EDIT', 'FOLLOWUP'],
+        handover: '6/7', // 办结前
       },
     }),
-    template: "<button @click=\"$emit('open','EDIT',row)\">列表</button>",
+    methods: { reload: () => port.reload() },
+    template:
+      "<div><button @click=\"$emit('open','EDIT',row)\">列表</button><button class='follow' @click=\"$emit('open','FOLLOWUP',row)\">交接</button></div>",
   },
 }));
 vi.mock('./editor.vue', () => ({
@@ -49,7 +53,13 @@ vi.mock('./editor.vue', () => ({
   },
 }));
 vi.mock('./action-dialog.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('./exit-detail.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./exit-detail.vue', () => ({
+  default: {
+    props: ['row'],
+    template:
+      "<button class='refresh' @click=\"$emit('refresh')\">{{row.handover}}</button>",
+  },
+}));
 
 // 入口只交给办理页随机键，清场后移除。
 it('花名册带入一次性原行，失权后关闭办理', async () => {
@@ -84,5 +94,42 @@ it('继续填写用原修订定位取稿，页面回填获权说明', async () =
     revisionNo: '3',
     expectedVersion: '4',
   });
+  app.unmount();
+});
+
+// 同窗跳转受 Vben 页面过渡托管，片段根会让离场完成回调丢失。
+it('从名册进入离职编辑及退出时保持同一个可过渡根节点', async () => {
+  route.query = { kind: 'exit', key: 'once' };
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  const root = host.firstElementChild;
+  expect(host.childElementCount).toBe(1);
+  expect(root?.textContent).toContain('办理once');
+  port.clear.mock.calls.at(-1)?.[0]();
+  await nextTick();
+  expect(host.firstElementChild).toBe(root);
+  expect(root?.textContent).toContain('列表');
+  app.unmount();
+});
+
+// 详情与列表使用同一已授权回包，不能只更新抽屉下方的七项。
+it('交接最后一项办结后当前抽屉总数回读，原行不再可见时关闭', async () => {
+  route.query = {};
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  host.querySelector<HTMLButtonElement>('.follow')?.click();
+  await nextTick();
+  expect(host.textContent).toContain('6/7');
+  port.reload
+    .mockResolvedValueOnce([
+      { caseId: '1', revisionId: '02', actions: ['FOLLOWUP'], handover: '7/7' },
+    ])
+    .mockResolvedValueOnce([]);
+  host.querySelector<HTMLButtonElement>('.refresh')?.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('7/7'));
+  host.querySelector<HTMLButtonElement>('.refresh')?.click();
+  await vi.waitFor(() => expect(host.querySelector('.refresh')).toBeNull());
   app.unmount();
 });

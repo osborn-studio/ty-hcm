@@ -155,3 +155,18 @@ it('逐单匹配冲突摘要，缺项保留拦截和业务提示', async () => {
     '支援 · 待生效',
   ]);
 });
+
+// 本人范围只改已识别的异动授权默认名，不改名称、成员、对象或任何权限。
+it('工作台按事项标识显示调动和支援执行权限', async () => {
+  const { moveScopeName } = await import('./scope-name');
+  expect(moveScopeName('per.term_execute', '异动term_execute')).toBe(
+    'termExecute',
+  );
+  expect(
+    moveScopeName('per.secondment_execute', '异动secondment_execute'),
+  ).toBe('supportExecute');
+  expect(moveScopeName('per.term_execute', '自定授权名')).toBeUndefined();
+  expect(
+    moveScopeName('other.term_execute', '异动term_execute'),
+  ).toBeUndefined();
+});

@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router';
 import { personnelLabel } from '#/api';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
-import { linkProgress, retention } from './detail';
+import { linkProgress, requiresRecheck, retention } from './detail';
 import { hasBlock } from './list';
 import { t } from './presentation';
 
@@ -38,6 +38,9 @@ const kinds: Record<string, string> = {
         personnelLabel('matter', kinds[link.kind] ?? link.kind)
       }}</span>
       <span>{{ link.lastDay }}</span>
+      <a-tag v-if="requiresRecheck(link)" color="orange">
+        {{ t('requiresRecheck') }}
+      </a-tag>
       <PersonnelTag
         v-for="state in linkProgress(link)"
         :key="state"

@@ -180,3 +180,19 @@ it('按跟进号衔接当前状态与候选，保留更正前件和不需跟进�
   expect(followupActions(rows[1] ?? {})).toEqual(['REASSIGN']);
   expect(entries(rows)[2]?.state).toBe('CLOSED');
 });
+
+// 只有人工办结后的依据才是可阅读的业务文字。
+it('原项与更正各自显示办结说明，系统依据和未办结引用不展示', () => {
+  const rows = entries([
+    { ...prior, proofRef: '原办结说明' },
+    { ...next, proofRef: '新办结说明' },
+    { ...item, routing: 'SYSTEM', proofRef: '内部编号' },
+    { ...item, status: 'PENDING', proofRef: '尚未结清' },
+  ]);
+  expect(rows.map((row) => row.note)).toEqual([
+    '原办结说明',
+    '补充核对 · 新办结说明',
+    undefined,
+    undefined,
+  ]);
+});

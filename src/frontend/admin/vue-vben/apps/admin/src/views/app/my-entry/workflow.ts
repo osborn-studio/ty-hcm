@@ -123,11 +123,23 @@ function operationState() {
   const busy = ref(false); // 保存与加载防连点
   const pending = ref(false); // 未查清时只允许查询
   const failure = ref(''); // 可公开的错误提示
+  const inaccessible = ref(false); // 失权后只能明确返回本人入口
   const serial = ref(0); // 取消迟到的读操作
+  const selected = ref<string>(); // 仅在内存保留当前选择，用于失败重读
   const ids = ref<string[]>([]); // 本人可打开的单据
   const page = ref(1); // 列表当前页
   const total = ref('0'); // 总数按文本处理
-  return { busy, pending, failure, serial, ids, page, total };
+  return {
+    busy,
+    pending,
+    failure,
+    serial,
+    ids,
+    page,
+    total,
+    selected,
+    inaccessible,
+  };
 }
 
 // 本次只读确认与真实性声明同步验证。
@@ -175,7 +187,8 @@ function selectEntry(
   state.page.value = page;
   state.total.value = list.total ?? '0';
   if (id && !state.ids.value.includes(id)) denied();
-  return id ?? state.ids.value[0];
+  state.selected.value = id ?? state.ids.value[0];
+  return state.selected.value;
 }
 
 // 传输层先清场再抛出本次拒绝；已有新页面时不得污染后续请求。
@@ -186,10 +199,17 @@ function rejectedHere(state: State, stamp: number, error: unknown) {
   return justCleared && (code === 403 || code === 404);
 }
 
+// 记住列表请求本身的目标，断网重试不回到前一页。
+function remember(state: State, id: string | undefined, page: number) {
+  state.selected.value = id;
+  state.page.value = page;
+}
+
 // 只从本人列表打开单据。清场、后一次选择都会废弃旧请求。
 function readers(state: State, self: Self, clear: () => void) {
   return async (id?: string, page = state.page.value) => {
     clear();
+    remember(state, id, page);
     const stamp = state.serial.value;
     const current = () => stamp === state.serial.value;
     state.busy.value = true;
@@ -226,6 +246,8 @@ function readError(state: State, error: unknown) {
   if (code === 403 || code === 404 || code === 401) {
     replace(state);
     state.ids.value = [];
+    state.selected.value = undefined;
+    state.inaccessible.value = true;
     state.failure.value = $t('myEntry.denied');
   } else state.failure.value = $t('myEntry.loadError');
 }
@@ -541,6 +563,8 @@ function uploader(
 // 清除所有本地内容并阻止迟到的本人资料回填。
 function clearEntry(state: State) {
   state.serial.value++;
+  state.inaccessible.value = false;
+  state.selected.value = undefined;
   replace(state);
   state.ids.value = [];
   state.uploaded.value = [];
@@ -567,6 +591,7 @@ export function useMyEntry() {
   const { self } = usePersonnel(clear);
   const reload = refresh(state, self);
   const write = writer(state, self, reload);
+  const load = readers(state, self, clear); // 选择和重试走同一授权列表
   // 编排本人页面的受控读写。
   return {
     ...state,
@@ -575,7 +600,8 @@ export function useMyEntry() {
     followHints: (active: Ref<boolean>) => observeHints(state, self, active),
     save: () => saveDraft(state, write),
     declare: () => declareDraft(state, write),
-    load: readers(state, self, clear),
+    load,
+    retry: () => load(state.selected.value),
     change: changeField(state),
     answer: response(state, write),
     lookup: lookupResult(state, reload),

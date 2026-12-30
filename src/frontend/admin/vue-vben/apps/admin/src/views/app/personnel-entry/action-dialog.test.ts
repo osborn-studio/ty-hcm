@@ -149,3 +149,39 @@ it.each([false, true])('候选为空或版本过期时停留提示 %s', async (s
   expect(page.host.textContent).not.toContain('顾甲');
   page.app.unmount();
 });
+
+// 后端只给了相同姓名和门店时，不能按序号猜选接手人。
+it('重名且同门店的候选不能盲选，其他门店同名仍可辨识', async () => {
+  const { takeover } = await import('./takeover');
+  const list = vi.fn().mockResolvedValue({
+    items: [
+      { memberId: 10, name: '合成甲', storeName: '一店' },
+      { memberId: 11, name: '合成甲', storeName: '一店' },
+      { memberId: 12, name: '合成甲', storeName: '二店' },
+    ],
+  });
+  const page = takeover({ caseId: '001' }, list);
+  await page.next();
+  expect(page.data.items.map((x) => !!x.disabled)).toEqual([true, true, false]);
+});
+
+// 第二页同名时，第一页已选中的旧值同样需要重新辨认。
+it('续页同名同店重验已经选中的接手人', async () => {
+  const { takeover } = await import('./takeover');
+  const person = { name: '合成经办人', storeName: '合成店' };
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({
+      snapshot: '快照',
+      total: '101',
+      items: [{ ...person, memberId: 15 }],
+    })
+    .mockResolvedValue({ items: [{ ...person, memberId: 18 }] });
+  const page = takeover({ caseId: '01' }, list);
+  await page.next();
+  expect(page.selectable(15)).toBe(true);
+  await page.next();
+  expect(page.selectable(15)).toBe(false);
+  expect(page.selectable(18)).toBe(false);
+  expect(page.selectable(23)).toBe(false);
+});

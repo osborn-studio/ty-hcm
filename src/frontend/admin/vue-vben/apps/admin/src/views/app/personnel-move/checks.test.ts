@@ -46,10 +46,15 @@ it('详情显示晋升和获准的取消原因，与变动原因分开', () => {
 });
 
 // 在办单和锁定日期按原文逐条展示，工号核验与日期锁定独立。
-it('保留冲突单前导零及全部锁定起止日', () => {
+it('授权摘要中的完整工号与全部锁定起止日逐字保留', () => {
   const periods = ['2027-01-01 至 2027-01-31', '2027-02-01 至 长期'];
   const text = render({
-    conflicts: ['000012', '9007199254740999'],
+    conflicts: ['51', '52'],
+    // 内部编号只用于对齐本次获权的摘要。
+    checks: {
+      'conflict.51': '调店 · 工号 000012 · 待生效',
+      'conflict.52': '调薪 · 工号 9007199254740999 · 审批中',
+    },
     lockCheck: '锁定期冲突',
     lockPeriods: periods,
   });
@@ -66,4 +71,15 @@ it('冲突为空时不展示空栏或许诺送审通过', () => {
   expect(text).not.toContain('冲突单据');
   expect(text).not.toContain('锁定期间');
   expect(text).not.toContain('可以提交');
+});
+
+// 缺摘要时保留阻断，不输出用于关联的技术编号或未命中内容。
+it('未授权工号时只能显示冲突提示', () => {
+  const text = render({
+    conflicts: ['001'],
+    checks: { 'conflict.002': '无关工号' },
+  });
+  expect(text).toContain(zh.conflictMissing);
+  expect(text).not.toContain('001');
+  expect(text).not.toContain('无关工号');
 });
