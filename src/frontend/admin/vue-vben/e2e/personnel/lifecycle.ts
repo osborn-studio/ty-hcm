@@ -69,8 +69,12 @@ export async function approve(page: Page, name: string, figure: string) {
   await page.locator('.ant-popover:visible .ant-btn-primary').click();
   await expect(button(page, '同意')).toHaveCount(0);
   await openPage(page, 'workbench/handled');
-  const row = page.locator('tr').filter({ hasText: name }).first();
-  await expect(row).toContainText('同意');
+  // 退回重送后保留原退回行，单独核对本次同意，不能按已办顺序猜测。
+  const handled = page.locator('tr').filter({ hasText: name });
+  if (name === '姓名证件更正' && figure === '40-审批') {
+    await expect(handled.filter({ hasText: '退回' }).first()).toBeVisible();
+    await expect(handled.filter({ hasText: '同意' }).first()).toBeVisible();
+  } else await expect(handled.first()).toContainText('同意');
   await shot(page, `${figure}-handled`);
 }
 

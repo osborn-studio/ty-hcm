@@ -28,6 +28,14 @@ func previousEntryDay(t *testing.T) string {
 func browserFormer(t *testing.T, x *formal0037) {
 	job := x.employ0037(t, formalApplicant0037{Name: "合成返聘员"})
 	a := x.prepareExit52(t, job)
+	// 返聘往返按雇主发布离职流程，恢复和批准职责分开核准。
+	if roundMode() == "trip" {
+		a.publishExitRule52(t, "co2")
+	}
+	if roundMode() == "restore" {
+		a.grant52(t, x.maker.User.UserID, "restore_exit")
+		a.grant52(t, x.account, "restore_exit_approve")
+	}
 	a.grant52(t, a.account, "confirm_exit")
 	a.grant52(t, a.maker.User.UserID, "roster")
 	a.last = job.ValidFrom
@@ -139,4 +147,15 @@ func browserApprovalAccess(t *testing.T, root string) {
 		originalUse0015(t, action == "restore")
 		ensure(t, os.Rename(file, file+".done"))
 	}
+}
+
+// roundImport 乙公司现有两位有效候选，正式预发第一行不选上级，另一行漏工资作对照。
+func roundImport(t *testing.T, x *formal0037) {
+	sheets := publishIntake58(t, x, 2, 0)
+	rows := sheets[0].Rows
+	rows[1] = []string{rows[1][0], "合成多选员", "", "co2", "4001", "post2", "全职", "pay2", "6250.00", x.day, "", "是", "是", ""}
+	rows[2] = []string{rows[2][0], "合成待改员", "", "co1", "4001", "post1", "全职", "pay2", "", x.day, "", "是", "是", ""}
+	raw, err := perfile.Workbook(sheets)
+	ensure(t, err)
+	ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "supervisor.xlsx"), raw, 0600))
 }

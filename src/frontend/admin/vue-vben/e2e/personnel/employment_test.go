@@ -71,19 +71,22 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 		a.publishExitRule52(t, "co1")
 	}
 	browserExitGrants(t, a)
+	roundExitReady(t, a)
 }
 
 // employmentStaff 独立走完送审、核验报到和生效，双方各自有原始入职修订。
 func employmentStaff(t *testing.T, x *formal0037) {
 	employmentSupervisor(t, x)
-	x.employ0037(t, formalApplicant0037{Name: "合成归档甲", Card: "000012345678"})
+	first := x.employ0037(t, formalApplicant0037{Name: "合成归档甲", Card: "000012345678"})
+	roundOpening(t, x, first)
 	x.employ0037(t, formalApplicant0037{Name: "合成归档乙", Company: "co2", Card: "000012345678"})
 	x.employ0037(t, formalApplicant0037{Name: "合成异动员"})
 	if matrixEnabled() {
 		matrixEmployees(t, x)
 		return
 	}
-	x.employ0037(t, formalApplicant0037{Name: "合成离职员"})
+	job := x.employ0037(t, formalApplicant0037{Name: "合成离职员"})
+	roundExitSample(x, job)
 }
 
 // employmentOffice 两家公司都在一店任职，二店作为临时接收门店。

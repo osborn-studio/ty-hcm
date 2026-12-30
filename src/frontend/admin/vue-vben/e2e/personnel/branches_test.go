@@ -55,7 +55,7 @@ func branchCommand(t *testing.T, x *formal0037, root string) {
 		// 浏览器登录会结束原来会话，重新以本次隔离环境的经办账号登录。
 		x.reader.token = e2eLogin(t, x.reader, "unified_member", os.Getenv("PER_PASSWORD"))
 		a := approvedVisit(t, branchStop)
-		arrivalLock44(t, x, a, x.day)
+		roundLock = arrivalLock44(t, x, a, x.day)
 		report := a.report42(t, x.day, "97")
 		a.inspect42(t, report["arrivalId"].(string), 200)
 		ensure(t, os.Rename(lock, filepath.Join(root, "locked")))

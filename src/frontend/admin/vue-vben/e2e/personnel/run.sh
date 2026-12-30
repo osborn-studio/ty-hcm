@@ -40,9 +40,9 @@ cleanup() {
   if [[ -f "$root/db/postmaster.pid" ]]; then
     pg_ctl -D "$root/db" -m fast -w stop >/dev/null || return
   fi
-  # 仅保留临时目录下主动遮挡后的截图。
+  # 仅保留主动遮挡后的截图和不带表单值的步骤记录。
   rm -rf "$root/db" "$TMPDIR" "$root/server" "$root/results" "$root/"*.log \
-    "$root"/{activate,active,advanced,applicant,next-day,overlay.json,stop,vite}
+    "$root"/{activate,active,advanced,applicant,next-day,overlay.json,round.in,round.tmp,round.done,stop,vite}
 }
 
 # 并行测速时不启动新的编译和测试。
@@ -143,8 +143,24 @@ vite() {
 # 禁用失败回放，避免把凭据、原件或页面快照保留到项目。
 check_pages() {
   available || return 1
-  nice -n 15 pnpm exec playwright test e2e/personnel-*.spec.ts --workers=1 \
+  local files=(e2e/personnel-*.spec.ts)
+  if [[ -n ${round_spec:-} ]]; then files=("e2e/personnel-$round_spec.spec.ts"); fi
+  nice -n 15 pnpm exec playwright test "${files[@]}" --workers=1 \
     --timeout=150000 --output="$root/results" --trace=off "$@"
+}
+
+# 同一组依次执行指定文件和标题，未命中直接失败，不扩展为全部测试。
+stages() {
+  local step round_spec pattern
+  [[ -n ${PER_ROUND:-} && $# -gt 0 ]] || return 2
+  for step in "$@"; do
+    round_spec=${step%%:*}
+    pattern='.'
+    if [[ $step == *:* ]]; then pattern=${step#*:}; fi
+    [[ $round_spec =~ ^[a-z-]+$ && -n "$pattern" ]] || return 2
+    echo "本次阶段 $step"
+    check_pages --grep "$pattern" --reporter=./e2e/personnel/round-reporter.ts
+  done
 }
 
 # 在同一份数据上复查时以测试标题筛选，主线仅首轮发起。
@@ -154,6 +170,11 @@ main() {
   database
   serve
   vite
+  if [[ ${1:-} == --stages ]]; then
+    shift
+    stages "$@"
+    return
+  fi
   if [[ ${1:-} != --interactive ]]; then
     check_pages "$@"
     return

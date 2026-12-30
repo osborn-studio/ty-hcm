@@ -43,7 +43,7 @@ async function fillDay(page: Page, day: string, index = 0) {
 }
 
 // 表单标签和选项都从当前可见区域取。
-async function choose(page: Page, label: string, value: string) {
+export async function choose(page: Page, label: string, value: string) {
   const field = page.locator('.ant-form-item:visible').filter({
     has: page.locator('label').filter({ hasText: new RegExp(`^${label}$`) }),
   });

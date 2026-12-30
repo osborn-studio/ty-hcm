@@ -31,7 +31,7 @@ test('返聘全程 发给原账号', async ({ page }) => {
 test(
   change ? '返聘全程 同银行换卡后本人重新提交' : '返聘全程 本人重新提交',
   async ({ page }) => {
-    await fillReturning(page, change);
+    await fillReturning(page, change, company);
   },
 );
 

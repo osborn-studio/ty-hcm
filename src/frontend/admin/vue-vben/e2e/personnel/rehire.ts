@@ -19,7 +19,7 @@ async function supervisor(page: Page) {
 }
 
 // 对照原档后填写新的工作安排，不复用旧工资。
-async function rehireTerms(page: Page, day: string, company: string) {
+export async function rehireTerms(page: Page, day: string, company: string) {
   await expect(page.locator('#entry-name')).toHaveValue('合成返聘员');
   await expect(page.locator('#entry-amount')).toBeEmpty();
   await page.locator('#entry-login').fill('joiner1');

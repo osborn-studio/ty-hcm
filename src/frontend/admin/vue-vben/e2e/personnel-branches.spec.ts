@@ -16,6 +16,7 @@ import {
   shot,
 } from './personnel/browser';
 import { rehire, review } from './personnel/rehire';
+import { pick } from './personnel/retest';
 
 desktop();
 test.skip(process.env.PER_BRANCH_FIXTURE !== '1', '仅在入职分支隔离环境运行');
@@ -386,8 +387,7 @@ async function previewDay(page: Page) {
   await button(page, '申请改入职日期').click();
   await page.waitForLoadState('networkidle');
   await shot(page, '18-date-entry');
-  await page.locator('[role=dialog] .ant-picker input').first().click();
-  await page.locator(`.ant-picker-cell[title="${next}"]:visible`).click();
+  await pick(page, next);
   await page.locator('textarea:visible').fill('本人和门店确认推迟一天报到');
   const preview = page.waitForResponse((r) =>
     r.url().endsWith('/enterprise-personnel-reschedule/preview'),

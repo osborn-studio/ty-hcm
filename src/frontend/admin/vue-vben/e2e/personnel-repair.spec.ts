@@ -16,6 +16,7 @@ import {
 import { exitRow } from './personnel/exit';
 import { stopChange } from './personnel/moves';
 import { sample, syntheticOriginal } from './personnel/ocr';
+import { fresh } from './personnel/retest';
 
 desktop();
 test.skip(process.env.PER_REPAIR !== '1', '只在本轮独立合成库选择相应阶段执行');
@@ -32,6 +33,7 @@ async function searchApproval(
   await button(page, '搜索').click();
   const row = page.locator('tr.vxe-body--row').filter({ hasText: name });
   await expect(row).toHaveCount(1);
+  await expect(row.getByText(name, { exact: true }).first()).toBeVisible();
   const id = await row.getAttribute('rowid');
   await page
     .locator(`tr[rowid="${id}"]`)
@@ -49,6 +51,10 @@ for (const [code, name, reason] of [
   test(`${code} 独立审批可核对免占依据`, async ({ page }) => {
     await searchApproval(page, name);
     await expect(page.getByText(reason, { exact: true }).first()).toBeVisible();
+    if (code === 'P41')
+      await expect(
+        page.getByText('双方确认按新合同办理', { exact: true }).first(),
+      ).toBeVisible();
   });
 }
 
@@ -89,22 +95,76 @@ async function requestCard(page: Page, name: string) {
   await expect(dialog.getByRole('status')).toContainText('核对通过前仍用原卡');
 }
 
-// 换卡结果必须由原名册回读，布尔断言避免失败日志泄露原号码。
-async function cardInUse(page: Page, changed: boolean) {
+// 双雇主在本轮先通过实际合并取得，两个标签页都必须回读。
+const dualCard = process.env.PER_ROUND === 'both-card';
+const cardOwner = dualCard ? '合成归档乙' : '合成异动员';
+
+// 换卡前后核对精确旧号与目标号，只对布尔值断言。
+async function cardInUse(page: Page, changed: boolean, original?: string) {
   await page.reload();
-  await button(page, '合成异动员').first().click();
+  await button(page, cardOwner).first().click();
   const drawer = page.getByRole('dialog').last();
-  await expect(
-    drawer.getByText('银行卡号', { exact: true }).first(),
-  ).toBeVisible();
-  const text = await drawer.innerText();
-  expect(text.includes('合成新银行')).toBe(changed);
-  expect(text.replaceAll(' ', '').includes(sample(8).number)).toBe(changed);
+  const number = drawer
+    .locator('dt')
+    .filter({ hasText: '银行卡号' })
+    .locator('..')
+    .locator('dd');
+  await expect(number).toBeVisible();
+  const current = await number.innerText();
+  const old = original ?? current.trim();
+  expect(/^\d{12,19}$/.test(old) && old !== sample(8).number).toBe(true);
+  for (const company of dualCard
+    ? ['合成甲公司', '合成乙公司']
+    : ['合成甲公司']) {
+    if (dualCard) await page.getByRole('tab', { name: company }).click();
+    await expect(drawer).toContainText(company);
+    const value = await number.innerText();
+    expect(value.trim() === (changed ? sample(8).number : old)).toBe(true);
+    const text = await drawer.innerText();
+    expect(text.includes('合成新银行')).toBe(changed);
+  }
+  return old;
+}
+
+// 二店接收人无一店姓名及换卡权限，禁止利用待办条件探知申请人。
+async function noCardName(page: Page) {
+  await login(page, 'reviewer_receiver');
+  await openPage(page, 'workbench/pending');
+  const input = page.getByPlaceholder('请输入姓名或工号');
+  await expect(input).toBeVisible();
+  for (const q of ['', cardOwner]) {
+    await input.fill(q);
+    await button(page, '搜索').click();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText(/暂时无法|读取失败/)).toHaveCount(0);
+    await expect(
+      page
+        .locator('tr[rowid]')
+        .filter({ hasText: /核对银行卡|合成异动员|合成归档乙/ }),
+    ).toHaveCount(0);
+    await expect(page.locator('canvas:visible')).toHaveCount(0);
+  }
+}
+
+// 有完整字段权限且未填姓名的对照，只有唯一换卡单时才允许进入。
+async function unfilteredCard(page: Page) {
+  await login(page, 'reviewer_second');
+  await openPage(page, 'workbench/pending');
+  await expect(page.getByPlaceholder('请输入姓名或工号')).toBeEmpty();
+  const row = page.getByRole('row').filter({ hasText: /核对银行卡|工资卡/ });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: /处\s*理/ }).click();
+  await expect(page.getByText(cardOwner, { exact: true }).last()).toBeVisible();
 }
 
 // 独立人实际核图后决定。查看原件前和未确认持卡人时都不能核准。
 async function reviewCard(page: Page, pass: boolean) {
-  await searchApproval(page, '合成异动员', 'reviewer_second');
+  await (process.env.PER_ROUND === 'plain-card'
+    ? unfilteredCard(page)
+    : searchApproval(page, cardOwner, 'reviewer_second'));
+  await expect(
+    page.getByText('合成新银行', { exact: true }).first(),
+  ).toBeVisible();
   await expect(page.locator('canvas:visible')).toHaveCount(1);
   const confirm = button(page, '确定').last();
   await expect(confirm).toBeDisabled();
@@ -123,7 +183,10 @@ async function reviewCard(page: Page, pass: boolean) {
     await button(page, '退回给经办人').last().click();
   }
   await expect(
-    page.locator('tr[rowid]').filter({ hasText: '合成异动员' }),
+    page.locator('tr[rowid]').filter({ hasText: cardOwner }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('tr[rowid]').filter({ hasText: '核对银行卡' }),
   ).toHaveCount(0);
 }
 
@@ -134,15 +197,17 @@ for (const code of ['P66', 'P84']) {
       browser,
       page,
     }) => {
-      await requestCard(page, '合成异动员');
-      await cardInUse(page, false);
+      await requestCard(page, cardOwner);
+      const old = await cardInUse(page, false);
+      if (process.env.PER_ROUND === 'plain-card' || dualCard)
+        await fresh(page, noCardName);
       const checker = await browser.newPage();
       try {
         await reviewCard(checker, decision === '核准');
       } finally {
         await checker.close();
       }
-      await cardInUse(page, decision === '核准');
+      await cardInUse(page, decision === '核准', old);
     });
   }
 }
@@ -243,7 +308,7 @@ async function cancelled(page: Page) {
 // 第 30 天实际开图并取得回执，不能只看见按钮就认定仍有原件。
 test('P81 第30日按原单查看证卡', async ({ page }) => {
   const drawer = await cancelled(page);
-  for (const label of ['身份证人像面', '银行卡照片']) {
+  for (const label of [/^身份证两面\s*1$/, /^银行卡照片\s*1$/]) {
     const shown = page.waitForResponse((r) =>
       r.url().endsWith('/material/shown'),
     );
@@ -264,7 +329,7 @@ test('P81 第31日原单逐字段显示清除', async ({ page }) => {
     ).toBeVisible();
   }
   await expect(
-    drawer.getByRole('button', { name: /身份证人像面|银行卡照片/ }),
+    drawer.getByRole('button', { name: /身份证人像面|身份证两面|银行卡照片/ }),
   ).toHaveCount(0);
   await expect(
     drawer.locator('dt').filter({ hasText: /证件号码|银行卡号/ }),
@@ -327,13 +392,27 @@ test('P94 退回后由合格经办接手', async ({ page }) => {
   await dialog.locator('.ant-select-selector').click();
   const candidate = page.locator('.ant-select-item-option:visible');
   await expect(candidate).toHaveCount(1);
+  await expect(candidate).toContainText(/合成复审人.*一店/);
   await candidate.click();
   await dialog.getByRole('button', { name: /接\s*手/ }).click();
   const reason = page.getByRole('dialog').last();
   await reason.locator('textarea').fill('原经办已离任，按原考核材料继续核实');
   await reason.getByRole('button', { name: /接\s*手/ }).click();
+  // 当前处理完毕后表格会重新分配行号，按同一人与事项回查修改入口。
+  await expect(reason).toHaveCount(0);
+  await page.reload();
+  const current = page
+    .locator('tr[rowid]')
+    .filter({ hasText: '合成转正员' })
+    .filter({ hasText: '待提交' })
+    .first();
+  await expect(current).toContainText('转正');
+  const currentId = await current.getAttribute('rowid');
   await expect(
-    row.getByRole('button', { name: /修\s*改/ }).last(),
+    page
+      .locator(`tr[rowid="${currentId}"]`)
+      .getByRole('button', { name: /修\s*改/ })
+      .last(),
   ).toBeVisible();
 });
 
@@ -389,21 +468,33 @@ test('P82 到期未结清时原离职单展示暂缓依据', async ({ page }) =>
 test('P73 岗位停用列出待到岗影响并保留编辑', async ({ page }) => {
   await login(page, 'operator');
   await openPage(page, 'opm/position');
+  // 同名岗位按编码与固定列行标识去重，不能停用同名的另一家公司岗位。
   const post = page
-    .getByTestId('directory-page')
-    .locator('tbody tr:visible')
-    .filter({ hasText: '合成店员' });
-  await expect(post).toHaveCount(1);
-  await post.getByTestId('edit').click();
-  await page.getByTestId('field-status').click();
+    .locator('tr[rowid]:visible')
+    .filter({ hasText: '合成店员' })
+    .filter({ hasText: /\bpost1\b/ });
+  await expect(post.first()).toBeVisible();
+  const ids = await post.evaluateAll((rows) =>
+    rows.map((row) => row.getAttribute('rowid')),
+  );
+  expect(new Set(ids).size).toBe(1);
   await page
-    .locator('.ant-select-dropdown:visible')
-    .getByText('停用', { exact: true })
+    .locator(`tr[rowid="${ids[0]}"]`)
+    .getByTestId('edit')
+    .last()
+    .click();
+  await page
+    .getByTestId('field-status')
+    .locator('.ant-select-selector')
+    .click();
+  await page
+    .locator('.ant-select-item-option:visible')
+    .filter({ hasText: '停用' })
     .click();
   const saved = page.waitForResponse(
     (r) => r.request().method() === 'PUT' && /\/positions\/\d+$/.test(r.url()),
   );
-  await page.getByTestId('save').click();
+  await button(page, '保存').last().click();
   const result = await saved;
   expect(result.status()).toBe(409);
   const message = page.locator('.ant-alert-error:visible').last();
