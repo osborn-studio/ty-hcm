@@ -16,29 +16,30 @@ import (
 
 // pageTicket 仅在本次选账事务持有明细。
 type pageTicket struct {
-	verified       bool                   // 本版逐项核验通过，独立于审批原件齐备
-	moveOnly       bool                   // 仅有取消复核或锁期核查的专项资格
-	lockedMove     bool                   // 本单实际改写区间命中已核准锁
-	waitingCancel  *ent.HcmPerDecision    // 本修订当前取消提议
-	t              *approvalTicket        // 当版原单
-	doc            *ent.HcmPerDocket      // 登记依据
-	item           *api.WorkItem          // 同一审批与执行授权
-	row            *api.PersonnelPageRow  // 可见列
-	duty           string                 // 对应资料列
-	home           bool                   // 可见原店
-	other          bool                   // 可见接收店
-	keys           data.NameKeys          // 授权范围内的岗位
-	target         data.NameKeys          // 另一侧获权岗位
-	facts          per.DeskCase           // 实际阶段
-	access         per.DeskAccess         // 动作交集
-	returnRefs     map[int64]int64        // 本版退回原因与核验命令
-	pendingArrival bool                   // 本版仍待核实的消息或异议
-	absenceBlocked bool                   // 原单有关联到店消息、异议或到岗事实
-	cut            *ent.HcmPerExitCurrent // 当前有效截止代
-	replaceExit    bool                   // 原提交人失权且经独立核实
-	exitScope      *api.ExitScope         // 仅授权离职行提供筛选归属
-	exitLinks      []*approvalTicket      // 同根关联的授权办理记录
-	linked         bool                   // 关联改动仍在办理
+	verified            bool                   // 本版逐项核验通过，独立于审批原件齐备
+	moveOnly            bool                   // 仅有取消复核或锁期核查的专项资格
+	lockedMove          bool                   // 本单实际改写区间命中已核准锁
+	waitingCancel       *ent.HcmPerDecision    // 本修订当前取消提议
+	t                   *approvalTicket        // 当版原单
+	doc                 *ent.HcmPerDocket      // 登记依据
+	item                *api.WorkItem          // 同一审批与执行授权
+	row                 *api.PersonnelPageRow  // 可见列
+	duty                string                 // 对应资料列
+	home                bool                   // 可见原店
+	other               bool                   // 可见接收店
+	keys                data.NameKeys          // 授权范围内的岗位
+	target              data.NameKeys          // 另一侧获权岗位
+	facts               per.DeskCase           // 实际阶段
+	access              per.DeskAccess         // 动作交集
+	returnRefs          map[int64]int64        // 本版退回原因与核验命令
+	differentArrivalDay bool                   // 报到日期与安排日不同，锁定原因可能在两日之间
+	pendingArrival      bool                   // 本版仍待核实的消息或异议
+	absenceBlocked      bool                   // 原单有关联到店消息、异议或到岗事实
+	cut                 *ent.HcmPerExitCurrent // 当前有效截止代
+	replaceExit         bool                   // 原提交人失权且经独立核实
+	exitScope           *api.ExitScope         // 仅授权离职行提供筛选归属
+	exitLinks           []*approvalTicket      // 同根关联的授权办理记录
+	linked              bool                   // 关联改动仍在办理
 }
 
 // storePages 门店侧不要求本人经办，不把工作台办理资格混为门店查询许可。
@@ -250,5 +251,30 @@ func (x *workSession) pageVerified(rows []*pageTicket) error {
 			p.verified = complete
 		}
 	}
-	return nil
+	return x.retakePages(rows)
+}
+
+// retakePages 经办列表只投影补交状态，不替本人变更会话或保存资料。
+func (x *workSession) retakePages(rows []*pageTicket) error {
+	var keys []string
+	source := map[*pageTicket]bool{}
+	for _, p := range rows {
+		if ok, shared := data.EntryDraftSource(p.doc); ok {
+			keys = append(keys, p.facts.Subject)
+			source[p] = shared
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	// 只在资料来源必须切换时收回本版送审入口。
+	q := data.ProfileWorkQuery{Tenant: int64(x.Actor.TenantID), At: x.Now}
+	live, err := q.ProfileActivity(x.ctx, x.Tx, keys)
+	for p, shared := range source {
+		if now, ok := live[p.facts.Subject]; ok && shared != now {
+			p.facts.Stage = "SUPPLEMENT"
+			p.verified = false
+		}
+	}
+	return err
 }

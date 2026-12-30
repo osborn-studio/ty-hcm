@@ -18,6 +18,7 @@ func (u UserEditor) Intent(ctx context.Context, in *api.OrgIntent, write bool) (
 	if err := u.Store.syncTree(ctx, u.Actor.TenantID, u.Actor.RequireShared); err != nil {
 		return nil, nil, err
 	}
+	// 组织快照已同步，再用同一账号核权并试算。
 	x := u.newIntent(in, write)
 	err := u.Access.WithAccounts(ctx, u.Actor, roles.AccountOperation{Write: true, Run: x.execute})
 	if !write && errors.Is(err, errOrgTrial) {
@@ -39,13 +40,15 @@ func (x *orgRequest) projectIntent(ctx context.Context) error {
 		return ErrInvalid
 	}
 	if err := x.resolveIntent(a); err != nil {
-		return err
+		// 结构校验已因在办事项或同日限制中止时，仍可给出获权的业务摘要。
+		return x.explainImpact(ctx, a, err)
 	}
 	p, ok := x.directRule(ctx, a)
 	before := orgDigest(x.rows, x.source, x.key, x.cmd.digest)
 	if err := x.plan(ctx, a); err != nil {
 		return x.explainImpact(ctx, a, err)
 	}
+	// 只有试算通过才选择直接办理或审批。
 	x.decision = &api.OrgDecision{Review: x.review, Route: "APPROVAL", Issue: "需独立审批，缺少有效规则或材料时仅可暂存草稿"}
 	if ok {
 		x.decision.Route = "DIRECT"

@@ -270,7 +270,7 @@ func (e SelfEntry) sharedRows(ctx context.Context, tx *ent.Tx) (map[string]*ent.
 	if e.Row.PersonID == nil {
 		return rows, nil
 	}
-	found, err := (ProfileWorkQuery{Tenant: e.Row.TenantID, Person: *e.Row.PersonID, At: time.Now().UTC()}).currentProfiles(ctx, tx)
+	found, err := (ProfileWorkQuery{Tenant: e.Row.TenantID, Person: *e.Row.PersonID, At: e.Form.profileAt}).currentProfiles(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +342,7 @@ func (r selfSharedRead) secret(key string, v FormValue, row *ent.HcmPerProfile) 
 		return nil, nil, err
 	}
 	used, err := r.tx.HcmPerRetention.Query().Where(u.TenantID(r.entry.Row.TenantID), u.SecretID(v.Ref), u.ProfileID(row.ID),
-		u.State("OPEN"), u.ClosedAtIsNil(), u.Or(u.UseUntilIsNil(), u.UseUntilGT(time.Now().UTC()))).Order(ent.Desc(u.FieldID)).First(r.ctx)
+		u.State("OPEN"), u.ClosedAtIsNil(), u.Or(u.UseUntilIsNil(), u.UseUntilGT(r.entry.Form.profileAt))).Order(ent.Desc(u.FieldID)).First(r.ctx)
 	return secret, used, err
 }
 
@@ -556,7 +556,7 @@ func (e SelfEntry) Plan(ctx context.Context, tx *ent.Tx, store SecretRepo) (pers
 		return e.Form.IndependentPlan(), nil
 	}
 	k := EntryProfileCheck{Operator: EntryOperator{Actor: e.Actor(), Binding: e.binding(), Person: e.Row.SubjectKey,
-		At: time.Now().UTC()}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID,
+		At: e.Form.profileAt}, Revision: e.Row.RevisionID, Root: *e.Row.PersonID,
 		Materials: EntryProfileMaterials{Store: store}.Read}
 	return k.LockedPlan(ctx, tx)
 }

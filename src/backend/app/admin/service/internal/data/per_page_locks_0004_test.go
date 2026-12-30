@@ -41,7 +41,19 @@ func (f *trial56) readPageUse(ctx context.Context, tx *ent.Tx) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.repo.Store.pageUses(ctx, tx, []*ent.HcmPerSecret{row})
+	batch, err := f.repo.Store.pageUses(ctx, tx, []*ent.HcmPerSecret{row})
+	// 可选列表省略撤用项，按项读取只有取得同一密文及有效用途才算成功。
+	if err == nil {
+		b, ok := batch[row.ID]
+		if !ok {
+			_, links := (EntryUnsealQuery{}).groupBatch([]*ent.HcmPerSecret{row})
+			_, err = f.repo.Store.Uses.readBatch(ctx, tx, links, sharedPageUses)
+			return err
+		}
+		if b.byID[row.ID] != row || len(b.uses) == 0 {
+			return errSecretFault
+		}
+	}
 	return err
 }
 

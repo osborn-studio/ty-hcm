@@ -2,11 +2,13 @@
 package service
 
 import (
+	kerr "github.com/go-kratos/kratos/v2/errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -114,9 +116,9 @@ func TestPER0035NoArrivalFact(t *testing.T) {
 // TestPER0035Status 终态和受阻提示只带本人可见结果，已取消不再取资料。
 func TestPER0035Status(t *testing.T) {
 	for stage, want := range map[string]string{
-		"APPROVAL_BLOCKED": "公司正在审批", "RESULT_UNKNOWN": "公司正在核实办理结果", "BLOCKED": "已报到，正在办理",
-		"DATE_BLOCKED": "已报到，公司正在核实入职日期", "TERMINATED": "已报到，本次入职未办成，请联系 HR",
-		"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "COMPLETED": "已入职",
+		"APPROVAL_BLOCKED": "公司正在审批", "RESULT_UNKNOWN": "已报到，公司正在核实办理结果", "BLOCKED": "已报到，正在办理",
+		"DATE_BLOCKED": "已报到，公司正在核实入职日期", "TERMINATED": "已报到，入职未办成，请联系 HR",
+		"CANCELLED": "已报到，入职未办成，请联系 HR", "COMPLETED": "已入职",
 	} {
 		f, s, q := sampleSelf()
 		f.facts.Form.Stage, f.facts.Staff, f.facts.ArrivalState = stage, "00123", "REPORT"
@@ -131,4 +133,30 @@ func TestPER0035Status(t *testing.T) {
 			require.Empty(t, v.Offer)
 		}
 	}
+}
+
+// TestPER58NoReport 未报到的取消和终止不应错称已经报到。
+func TestPER58NoReport(t *testing.T) {
+	for stage, want := range map[string]string{"CANCELLED": "这次入职已取消，如果已经到岗，马上联系 HR", "TERMINATED": "本次入职未办成，请联系 HR"} {
+		f, s, q := sampleSelf()
+		f.facts.Form.Stage, f.facts.ArrivalState = stage, ""
+		view, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
+		require.NoError(t, err)
+		require.Equal(t, want, view.Message)
+		require.Empty(t, view.Values)
+	}
+}
+
+// TestPER58Reasons 前端只按业务原因分流，日期只显示这次改期内核实的缺额日。
+func TestPER58Reasons(t *testing.T) {
+	shortage := directory.DateShortage{"2027-01-01", "2027-01-03"}
+	require.ErrorIs(t, shortage, directory.ErrConflict)
+	got := kerr.FromError(approvalError(shortage))
+	require.Equal(t, int32(409), got.Code)
+	require.Equal(t, "PER_ENTRY_CAPACITY", got.Reason)
+	require.Equal(t, "入职编制不足：2027-01-01、2027-01-03", got.Message)
+	// 同名核实和跨日补记不得落入通用过期处理。
+	require.Equal(t, "PER_NAME_RECHECK", kerr.FromError(approvalError(directory.ErrNameRecheck)).Reason)
+	require.Equal(t, "PER_EXIT_RECHECK", kerr.FromError(approvalError(directory.ErrExitRecheck)).Reason)
+	require.Equal(t, "PER_CONFLICT", kerr.FromError(approvalError(directory.ErrConflict)).Reason)
 }

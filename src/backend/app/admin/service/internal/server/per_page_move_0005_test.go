@@ -11,7 +11,8 @@ import (
 func TestPERPage0005MoveDraft(t *testing.T) {
 	extend := func(rows []object) []object { return dailyCatalog61(moveCatalog7(rows)) }
 	a := beginMoveWithCatalog45(t, formalApplicant0037{Name: "合成兼岗经办"}, extend)
-	perDirect(t, a.fixture, a.maker.User.UserID, "handle")
+	// 观察次日须有当日仍生效的名册经办授权。
+	a.grant7(t, a.reader, "handle", "a")
 	a.post7(t, 4001, true)
 	a.assignment7(t, false)
 	a.advance7(t, 1)
@@ -29,6 +30,7 @@ func TestPERPage0005MoveDraft(t *testing.T) {
 	require.Equal(t, in["effectiveOn"], draft["effectiveOn"])
 	require.Equal(t, in["positionKey"], draft["positionKey"])
 	require.Equal(t, in["fte"], draft["fte"])
+	require.NotNil(t, out["employee"])
 	require.Equal(t, in["employmentNo"], out["employee"].(object)["employmentNo"])
 }
 

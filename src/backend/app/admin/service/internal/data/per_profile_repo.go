@@ -168,3 +168,81 @@ func confirmedProfileExit(job *ent.HcmPerEmployment, cut *ent.HcmPerExitCurrent)
 	return cut.CutAt != nil && cut.CutKey != nil && *cut.CutKey != "" && job.ExitRef != nil && *job.ExitRef != "" &&
 		job.ValidUntil != nil && job.ValidUntil.Equal(cut.LastDay.AddDate(0, 0, 1))
 }
+
+// EntryDraftSource 判断需核对在职范围的本人稿，以及原稿是否来自共用档。
+func EntryDraftSource(d *ent.HcmPerDocket) (bool, bool) {
+	if d.Kind != "ENTRY" || d.FillMode != "SELF" || d.Stage != "VERIFY" && d.Stage != "RETURNED" && d.Stage != "FILL" {
+		return false, false
+	}
+	f, err := decodeForm(d)
+	if err != nil {
+		return false, false
+	}
+	if f.NeedsRetake() {
+		return true, true
+	}
+	// 独立稿已交回而原工作恢复时，必须再确认共用现值。
+	return d.PersonID != nil && f.Content.Truth != 0 && f.Content.independentValues() == nil, false
+}
+
+// ProfileActivity 按已核实根汇总有效工作，不存在的人员不能推断为在职或离职。
+func (q ProfileWorkQuery) ProfileActivity(ctx context.Context, tx *ent.Tx, keys []string) (map[string]bool, error) {
+	roots, err := tx.HcmPerPerson.Query().Where(person.TenantID(q.Tenant), person.PersonKeyIn(keys...), person.State("ACTIVE"), person.CanonicalIDIsNil()).Select(person.FieldID, person.FieldPersonKey).All(ctx)
+	if err != nil || len(roots) == 0 {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(roots))
+	for _, r := range roots {
+		ids = append(ids, r.ID)
+	}
+	// 已合并旧档的任职同样参与，避免误判最后一份工作。
+	live, err := q.liveRoots(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, r := range roots {
+		out[r.PersonKey] = live[r.ID]
+	}
+	return out, nil
+}
+
+// liveRoots 本次统一批量装载根及已并档案的工作，沿用实际账套截止算法。
+func (q ProfileWorkQuery) liveRoots(ctx context.Context, tx *ent.Tx, ids []int64) (map[int64]bool, error) {
+	aliases, err := tx.HcmPerPerson.Query().Where(person.TenantID(q.Tenant), person.CanonicalIDIn(ids...), person.State("MERGED")).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	roots := map[int64]int64{}
+	for _, r := range aliases {
+		roots[r.ID] = *r.CanonicalID
+		ids = append(ids, r.ID)
+	}
+	// 与本人办理共用工作、时区和截止依据。
+	jobs, err := tx.HcmPerEmployment.Query().Where(work.TenantID(q.Tenant), work.PersonIDIn(ids...)).All(ctx)
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	uses, err := q.loadCutoffs(ctx, tx, jobs)
+	if err != nil {
+		return nil, err
+	}
+	return employedRoots(jobs, roots, uses), nil
+}
+
+// employedRoots 从已按时区及截止日筛过的工作还原人员根，不暴露其他工作信息。
+func employedRoots(jobs []*ent.HcmPerEmployment, roots map[int64]int64, uses []ProfileUse) map[int64]bool {
+	byJob := map[int64]int64{}
+	for _, j := range jobs {
+		root := j.PersonID
+		if id := roots[root]; id != 0 {
+			root = id
+		}
+		byJob[j.ID] = root
+	}
+	live := map[int64]bool{}
+	for _, v := range uses {
+		live[byJob[v.Work]] = true
+	}
+	return live
+}

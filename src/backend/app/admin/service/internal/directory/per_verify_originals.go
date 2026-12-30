@@ -127,8 +127,9 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	// 原件每次读取都要复查当前稿和领取人，不能沿用旧经办的资格。
 	t := rows[0]
 	d := t.owners.docket
+	allowed := t.me != nil && (r.Purpose == "VERIFY" && t.verifyDocketStage(d) || r.Purpose == "DETAIL" && t.archivedOwner(d))
 	if t.me == nil || d.RevisionID != r.Revision || d.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
-		int64(t.Actor.UserID) != r.User || !(r.Purpose == "VERIFY" && t.verifyDocketStage(d) || r.Purpose == "DETAIL" && t.archivedOwner(d)) {
+		int64(t.Actor.UserID) != r.User || !allowed {
 		return nil, nil, ErrForbidden
 	}
 

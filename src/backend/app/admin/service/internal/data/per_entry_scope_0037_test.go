@@ -48,6 +48,8 @@ func (f *unsealFixture) markShared0037() {
 // selfRetake0037 同一本单的合法副本保留待确认，旧会话须失效，重登后才能补拍。
 func selfRetake0037(t *testing.T) {
 	f := newUnsealFixture(t)
+	// 本人读取已建档人员时须有和正式企业相同的计时控制行。
+	f.db.HcmTenantGuard.Create().SetID(f.doc.TenantID).ExecX(f.ctx)
 	k := profileMaterialCheck(t, f, false)
 	f.markShared0037()
 	row := f.db.HcmPerDocket.UpdateOne(f.doc).SetStage("VERIFY").ClearWriterRef().SetForm(marshalProfileForm(t, f.form)).SaveX(f.ctx)

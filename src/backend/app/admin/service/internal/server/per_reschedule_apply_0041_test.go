@@ -66,7 +66,15 @@ func TestPER0041ApproveAppliesDate(t *testing.T) {
 	if root.Stage != data.DateApproved {
 		t.Fatal("原单未进入改期已落实", root.Stage)
 	}
-	// 新代回执必须指向成功执行的改期。
+	checkDateApplied58(t, x, original, out)
+	checkOriginalSeats41(t, x, original, origSeats)
+	assertRecheck56(t, x, original, 200)
+}
+
+// checkDateApplied58 新代回执必须指向成功执行的改期。
+func checkDateApplied58(t *testing.T, x *formal0037, original *ent.HcmPerDocket, out object) {
+	t.Helper()
+	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
 	gen2 := x.db.Client.HcmPerInstruction.Query().Where(hcmperinstruction.ExecutionID(originalExecution41(t, x, original).ID),
 		hcmperinstruction.Generation(2)).OnlyX(x.ctx)
 	if gen2.AmendID == nil || gen2.SealedAt != nil || gen2.EffectiveDay.Format(time.DateOnly) != day {
@@ -76,8 +84,6 @@ func TestPER0041ApproveAppliesDate(t *testing.T) {
 	if exec.State != "APPLIED" || exec.ReceiptKey == nil || exec.ResultRef == nil {
 		t.Fatal("改期执行未登记成功结果", exec.State)
 	}
-	checkOriginalSeats41(t, x, original, origSeats)
-	assertRecheck56(t, x, original, 200)
 }
 
 // TestPER0041ReturnWithdrawReleaseAdded 退回或撤回只释放新增日期的子修订预留，原单预留不变。

@@ -3,6 +3,9 @@ package perstore
 
 import (
 	"context"
+	"entgo.io/ent/dialect/sql"
+	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperentryaccess"
+	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
 	"slices"
 	"time"
 
@@ -114,10 +117,13 @@ func (r *ExitRecovery) InvalidateEntries(ctx context.Context, tx *ent.Tx, tenant
 	}
 	// 已锁的当前修订必须仍然一一对应，失效与恢复一起提交或回滚。
 	n, err := tx.HcmPerDocket.Update().Where(d.TenantID(tenant), d.RevisionIDIn(r.Entries...)).SetBasisDigest(basis).AddMatchEpoch(1).AddVersion(1).Save(ctx)
-	if err == nil && n != len(r.Entries) {
+	if err != nil {
+		return err
+	}
+	if n != len(r.Entries) {
 		return flow.ErrConflict
 	}
-	return err
+	return r.resumeAccess(ctx, tx, tenant)
 }
 
 // closeReviews 旧任务不再能签署，原结论保留追溯。
@@ -127,4 +133,26 @@ func (r *ExitRecovery) closeReviews(ctx context.Context, tx *ent.Tx, ids []int64
 	}
 	_, err := tx.HcmPerReview.Update().Where(c.IDIn(ids...)).SetState("INVALID").SetUpdatedAt(r.At).AddVersion(1).Save(ctx)
 	return err
+}
+
+// resumeAccess 恢复工作时同步已核同人的专用入口，避免本人读状态后才切换访问版本。
+func (r *ExitRecovery) resumeAccess(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	if r.HistoryOnly || len(r.Entries) == 0 {
+		return nil
+	}
+	ids := make([]any, len(r.Entries))
+	for i, id := range r.Entries {
+		ids[i] = id
+	}
+	// 只限原账套、同一单、同一本人有效绑定。旧代次和令牌不升级，不增加授权。
+	return tx.HcmPerEntryAccess.Update().Where(a.TenantID(tenant), a.Dedicated(true), a.StateIn("WRITABLE", "READ_ONLY"),
+		a.Or(a.ExpiresAtIsNil(), a.ExpiresAtGT(r.At)), func(s *sql.Selector) {
+			doc, bind := sql.Table(d.Table), sql.Table(b.Table)
+			match := sql.Select(doc.C(d.FieldID)).From(doc).Join(bind).On(doc.C(d.FieldSubjectKey), bind.C(b.FieldPersonKey))
+			match.Where(sql.And(sql.EQ(doc.C(d.FieldTenantID), tenant), sql.In(doc.C(d.FieldRevisionID), ids...),
+				sql.ColumnsEQ(doc.C(d.FieldCaseID), s.C(a.FieldCaseID)), sql.ColumnsEQ(doc.C(d.FieldBookID), s.C(a.FieldBookID)),
+				sql.ColumnsEQ(bind.C(b.FieldID), s.C(a.FieldBindingID)), sql.ColumnsEQ(bind.C(b.FieldUserID), s.C(a.FieldUserID)),
+				sql.IsNull(bind.C(b.FieldEndedAt)), sql.LTE(bind.C(b.FieldBoundAt), r.At)))
+			s.Where(sql.Exists(match))
+		}).SetDedicated(false).AddVersion(1).Exec(ctx)
 }

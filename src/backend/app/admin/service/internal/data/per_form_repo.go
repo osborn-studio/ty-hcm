@@ -75,13 +75,14 @@ type FormContent struct {
 
 // EntryForm 限同一事务内使用，外部输出另作字段投影。
 type EntryForm struct {
-	shared   bool        // 锁内已查到有效工作时，共用值禁止直接改动
-	Target   FormTarget  // 当前版本
-	Stage    string      // 当前步骤
-	Mode     string      // 当前填写方式
-	Allowed  []string    // 当前允许改动的字段
-	Content  FormContent // 受控引用
-	Writable bool        // 当前本人能否填写
+	profileAt time.Time   // 仅供本人当前工作和档案校验使用的锁内业务时刻
+	shared    bool        // 锁内已查到有效工作时，共用值禁止直接改动
+	Target    FormTarget  // 当前版本
+	Stage     string      // 当前步骤
+	Mode      string      // 当前填写方式
+	Allowed   []string    // 当前允许改动的字段
+	Content   FormContent // 受控引用
+	Writable  bool        // 当前本人能否填写
 }
 
 // SelfWrite 由核实服务在同一事务内提交，引用由资料密封服务生成。
@@ -119,7 +120,21 @@ func LoadEntryForm(ctx context.Context, tx *ent.Tx, s identity.EntryScope, at ti
 	if err != nil {
 		return EntryForm{}, err
 	}
-	form, err := liveEntryForm(ctx, tx, reviewDocket{row: row, self: entryWriter(access)}, at)
+	return (reviewDocket{row: row, self: entryWriter(access)}).selfEntryForm(ctx, tx, access, at)
+}
+
+// selfEntryForm 会话期限仍按认证时钟校验，已建档人员的在职范围和共用值按企业锁内时刻判断。
+func (k reviewDocket) selfEntryForm(ctx context.Context, tx *ent.Tx, access *ent.HcmPerEntryAccess, at time.Time) (EntryForm, error) {
+	row := k.row
+	if row.PersonID != nil {
+		var err error
+		at, err = roles.CurrentTime(ctx, tx, uint32(row.TenantID))
+		if err != nil {
+			return EntryForm{}, err
+		}
+	}
+	// 与后续计划、当前资料版和用途核对保持同一时刻。
+	form, err := liveEntryForm(ctx, tx, k, at)
 	form.Writable = access.State == "WRITABLE" && row.FillMode == "SELF" && row.WriterRef != nil && *row.WriterRef == entryWriter(access) &&
 		(row.Stage == "FILL" || row.Stage == "SUPPLEMENT")
 	return form, err

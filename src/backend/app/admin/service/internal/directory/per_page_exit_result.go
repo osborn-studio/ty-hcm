@@ -16,6 +16,8 @@ import (
 // exitResult 汇集同一份工作的在办事项与暂缓原因。
 type exitResult struct {
 	closed int    // 实际办结的自定义项数
+	system int    // 本版系统交接总数
+	done   int    // 已核清系统项数
 	hold   string // 当前暂缓说明
 }
 
@@ -37,7 +39,7 @@ func (x *workSession) exitResults(jobs map[int64]*pageTicket, rows []*ent.HcmPer
 	totals := exitTotals(rows, pending)
 	for _, p := range jobs {
 		result := totals[valueOf(p.doc.EmploymentID)]
-		p.exitFields(result.closed)
+		p.exitFields(result)
 		p.exitReceipts(proofs[p.doc.RevisionID], result)
 	}
 	return nil
@@ -49,11 +51,16 @@ func exitTotals(rows []*ent.HcmPerFollowup, pending map[int64]bool) map[int64]ex
 	for _, r := range rows {
 		key := valueOf(r.EmploymentID)
 		v := out[key]
-		// 其他工作的交接不影响这一份工作。
+		// 实际出现的系统事项按最新一版统计，其他工作的交接不计入。
+		if r.Kind != "CUSTOM" {
+			v.system++
+		}
 		if r.Status != "CLOSED" || r.ClosedAt == nil || pending[r.ID] {
 			v.hold = exitHold(v.hold, r)
 		} else if r.Kind == "CUSTOM" {
 			v.closed++
+		} else {
+			v.done++
 		}
 		out[key] = v
 	}

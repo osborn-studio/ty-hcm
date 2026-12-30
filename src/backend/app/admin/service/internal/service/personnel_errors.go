@@ -47,6 +47,18 @@ func personnelStatus(err error) *kerr.Error {
 	if errors.As(err, &conflict) {
 		return kerr.Conflict("PER_CONFLICT", conflict.Error())
 	}
+	return personnelStepStatus(err)
+}
+
+// personnelStepStatus 仅给出本次授权范围内可操作的下一步。
+func personnelStepStatus(err error) *kerr.Error {
+	var shortage directory.DateShortage
+	switch {
+	case errors.As(err, &shortage):
+		return kerr.Conflict("PER_ENTRY_CAPACITY", shortage.Error())
+	case errors.Is(err, directory.ErrNameRecheck):
+		return kerr.Conflict("PER_NAME_RECHECK", "请先由另一位有权人员核对同名员工。")
+	}
 	return personnelWorkflowStatus(err)
 }
 
@@ -66,7 +78,7 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 	case errors.Is(err, directory.ErrEntryCompanyChange):
 		return kerr.Conflict("PER_ENTRY_COMPANY_CHANGE", directory.ErrEntryCompanyChange.Error())
 	case errors.Is(err, directory.ErrExitRecheck):
-		return kerr.Conflict("PER_CONFLICT", "请当前经办人在原申请补记最新核查结果后再审批。")
+		return kerr.Conflict("PER_EXIT_RECHECK", "请当前经办人在原申请补记最新核查结果后再审批。")
 	case errors.Is(err, perstore.ErrDutyMissing):
 		return kerr.Conflict("PER_CONFLICT", perstore.ErrDutyMissing.Error())
 	}

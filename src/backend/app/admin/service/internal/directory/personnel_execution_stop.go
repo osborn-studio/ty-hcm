@@ -265,6 +265,10 @@ func (v EntryStopFacts) references() map[string]any {
 	if v.Report != nil {
 		p["state"], p["report"] = v.Report.Kind, v.Report.ID
 		p["handoff"], p["evidence"] = v.Followup.ID, v.Proof.ID
+		// 独立核实且实到期间被锁时，另留接续依据。
+		if v.LockFinal {
+			p["lockedHandoff"] = v.LockedHandoffDigest()
+		}
 	}
 	if v.Correction != nil {
 		p["correction"] = v.Correction.ID
@@ -273,4 +277,12 @@ func (v EntryStopFacts) references() map[string]any {
 		p["inspection"] = v.Inspection.ID
 	}
 	return p
+}
+
+// LockedHandoffDigest 按原报到、当前交接版和登记证据复核独立锁期终止，避免依赖 JSON 存储顺序。
+func (v EntryStopFacts) LockedHandoffDigest() string {
+	if v.Report == nil || v.Followup == nil || v.Proof == nil {
+		return ""
+	}
+	return orgDigest("LOCKED_HANDOFF", v.Report.RevisionID, v.Report.ID, v.Followup.ID, v.Followup.Edition, v.Proof.ID, v.Proof.Digest)
 }

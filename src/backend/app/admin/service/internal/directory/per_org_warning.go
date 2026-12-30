@@ -30,6 +30,7 @@ func (x *orgRequest) personnelWarning(ctx context.Context, a *api.OrgApproval) e
 		ids = append(ids, int64(id))
 	}
 	scope := personnelImpact{tx: x.Tx, tenant: int64(x.Actor.TenantID), units: ids}
+	// 仅汇总当前账号可见的受影响事项。
 	notes, err := scope.pendingSummaries(ctx, x.Actor.BookID)
 	if err != nil {
 		return err
@@ -52,6 +53,7 @@ func (x personnelImpact) pendingSummaries(ctx context.Context, book int64) ([]st
 		return nil, err
 	}
 	types := map[string]string{"ENTRY": "入职", "MOVE": "异动", "EXIT": "离职", "ENTRY_DATE": "入职改期"}
+	// 按业务类型和日期区分单据，不暴露人员标识。
 	var notes []string
 	for i, row := range rows {
 		kind := firstText(types[row.Kind], "人事")

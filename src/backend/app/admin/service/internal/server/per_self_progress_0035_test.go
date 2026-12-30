@@ -18,7 +18,7 @@ func TestPER0035ProgressHTTP(t *testing.T) {
 	f := x.relogin0035(t, v)
 	x.db.Client.HcmPerDocket.Intercept(projectProgress0035(v.d.ID, true))
 	view := v.selfRead0037(t, f)
-	require.Equal(t, "已报到，本次入职未办成，请联系 HR", view["message"])
+	require.Equal(t, "已报到，入职未办成，请联系 HR", view["message"])
 	require.Empty(t, view["offer"])
 	require.Empty(t, view["values"])
 	require.Empty(t, view["actions"])

@@ -11,6 +11,12 @@ import (
 // correctedExit5 真实发号、停权、确认和当前授权，交接查看单独授予。
 func correctedExit5(t *testing.T) (*formalExit52, object) {
 	t.Helper()
+	return prepareCorrection5(t, false)
+}
+
+// prepareCorrection5 仅退撤场景在推进业务日之前单独授予退撤资格。
+func prepareCorrection5(t *testing.T, inactive bool) (*formalExit52, object) {
+	t.Helper()
 	x := startFormalWith0037(t, formalOptions0037{Extend: restoreCatalog5})
 	a := x.prepareExit52(t, x.employ0037(t, formalApplicant0037{}))
 	for _, action := range []string{"restore_exit", "handle"} {
@@ -18,6 +24,11 @@ func correctedExit5(t *testing.T) (*formalExit52, object) {
 	}
 	for _, action := range []string{"restore_exit_approve", "confirm_exit"} {
 		a.grant52(t, x.account, action)
+	}
+	// 管理会话仍有效时完成授权，办理时另验各自的十日业务授权。
+	if inactive {
+		a.grant52(t, a.maker.User.UserID, "exit_withdraw")
+		a.grant52(t, a.account, "exit_return")
 	}
 	a.issue52(t)
 	return a, a.confirm51(t)
@@ -108,9 +119,7 @@ func restoreCatalog5(items []object) []object {
 
 // TestPERPage0005InactiveCorrection 退回和撤回都不应停止原截止的计时。
 func TestPERPage0005InactiveCorrection(t *testing.T) {
-	a, done := correctedExit5(t)
-	a.grant52(t, a.maker.User.UserID, "exit_withdraw")
-	a.grant52(t, a.account, "exit_return")
+	a, done := prepareCorrection5(t, true)
 	origin := pageList1(t, a.reader, "exits", object{"tab": "已离职"})
 	for _, op := range []string{"WITHDRAW", "RETURN"} {
 		sent := approvalConfirm(t, a.reader, correction53(done, ""))

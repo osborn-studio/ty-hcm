@@ -34,6 +34,7 @@ func (t *approvalTicket) archiveDetails(out EntryReviewPage) (EntryReviewPage, e
 	if err != nil || len(x.Doc.Form) == 0 {
 		return out, err
 	}
+	// 归档资料沿用原账套时区和当前可读范围。
 	out.Page.Zone = x.Zone
 	form, err := data.EntryFormForDocket(t.ctx, t.Tx, x.Doc, t.Now)
 	if err != nil {
@@ -56,6 +57,7 @@ func (x *VerifyWork) archiveValues(out *EntryReviewPage, form data.EntryForm) er
 		}
 	}
 	var err error
+	// 已清除的字段只留清除标记，不再尝试取值。
 	out.Page.Cleared, err = q.ExcludeCleared(t.ctx, t.Tx)
 	if err != nil {
 		return err
@@ -76,6 +78,7 @@ func (x *VerifyWork) archiveFiles(out *EntryReviewPage) error {
 			ids = append(ids, f.Secret)
 		}
 	}
+	// 没有可见的原件时不查询附件。
 	if len(ids) == 0 {
 		return nil
 	}

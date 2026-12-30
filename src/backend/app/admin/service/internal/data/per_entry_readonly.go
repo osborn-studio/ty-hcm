@@ -16,6 +16,8 @@ func liveEntryForm(ctx context.Context, tx *ent.Tx, k reviewDocket, at time.Time
 	if err != nil {
 		return EntryForm{}, err
 	}
+	// 经办和本人解封当前值始终使用判定在职范围的同一个时刻。
+	form.profileAt = at
 	root, err := k.profileRoot(ctx, tx)
 	if err != nil || root == 0 {
 		return form, err

@@ -48,6 +48,8 @@ func (q SeatOrder) missingDays(ledger seatLedger, limits []per.SeatLimit, first,
 		daily := q
 		daily.Jobs = append([]SeatJob(nil), q.Jobs...)
 		daily.Jobs[0].Need.Period = orgfacts.Period{From: day.Format(time.DateOnly), Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+		// 此处只核当天的额度，其他日期已预占的部分不能被试算成待释放。
+		daily.Jobs[0].Need.Scope = daily.Jobs[0].Need.Period
 		if _, err := daily.plan(ledger, limits); err != nil {
 			missing = append(missing, day.Format(time.DateOnly))
 		}

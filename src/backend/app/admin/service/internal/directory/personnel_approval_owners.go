@@ -3,6 +3,7 @@ package directory
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -241,6 +242,14 @@ func (t *approvalTicket) requireNameDecisions(rows []*ent.HcmPerReview) error {
 		t.nameRetry = true
 		return nil
 	}
+	// 已批到岗出现新的同名待核时，先返回可办步骤，不透露候选身份。
+	if t.row.FormKey == "entry" && t.Value.State == "APPROVED" {
+		for _, r := range rows {
+			if r.State == "PENDING" {
+				return ErrNameRecheck
+			}
+		}
+	}
 	return t.passedNames(rows)
 }
 
@@ -424,3 +433,6 @@ func (t *approvalTicket) recordHandler(c *ent.HcmCommand) error {
 	r := perstore.DocketParticipant{Docket: &row, CommandID: c.ID, Actor: v, Role: "HANDLER"}
 	return r.Add(t.ctx, t.Tx)
 }
+
+// ErrNameRecheck 已批原单须先由独立核对人排除重名，不返回候选人信息。
+var ErrNameRecheck = fmt.Errorf("请先由另一位有权人员核对同名员工: %w", ErrConflict)

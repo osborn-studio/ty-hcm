@@ -26,6 +26,7 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 	if err := x.pagePeople(rows, people); err != nil {
 		return err
 	}
+	// 改期单的姓名沿用原入职单的可见范围。
 	if err := x.dateNames(rows); err != nil {
 		return err
 	}
@@ -65,6 +66,7 @@ func (x *workSession) pagePeople(rows []*pageTicket, ids []int64) error {
 			roots = append(roots, p.t.partyRoot(p.doc.SubjectKey))
 		}
 	}
+	// 统一加载已获权的档案与归并根。
 	people, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(x.Actor.TenantID)), person.Or(person.IDIn(ids...), person.PersonKeyIn(roots...))).Select(person.FieldID, person.FieldPersonKey, person.FieldDisplayName).All(x.ctx)
 	if err != nil {
 		return err
@@ -81,6 +83,7 @@ func (x *workSession) applyPeople(rows []*pageTicket, people []*ent.HcmPerPerson
 		names[v.ID] = v.DisplayName
 		byKey[v.PersonKey] = v.DisplayName
 	}
+	// 逐行匹配当前员工，缺少档案的登记另走发单姓名。
 	for _, p := range rows {
 		if p.doc.PersonID == nil || !p.read("name") {
 			continue
@@ -355,6 +358,7 @@ func (x *workSession) applyDateNames(rows []*pageTicket, docs []*ent.HcmPerDocke
 		queries = append(queries, q)
 		byRevision[doc.RevisionID] = q
 	}
+	// 用发起查询的账号核验姓名读取范围。
 	store := x.profileStore
 	store.Session = x.Actor
 	if err := store.PageEntries(x.ctx, x.Tx, queries); err != nil {

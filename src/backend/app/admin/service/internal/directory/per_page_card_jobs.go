@@ -16,6 +16,7 @@ import (
 
 // cardJobRow 仅保留业务日和核验工作所需的列。
 type cardJobRow struct {
+	Name    string     // 当前在职员工姓名，仅在核卡来源有效后可见
 	Root    int64      // 人员根
 	Subject string     // 原申请自然人
 	Work    int64      // 工作
@@ -41,7 +42,7 @@ func joinCardJobs(q *sql.Selector) {
 	q.LeftJoin(cut).On(job.C(j.FieldID), cut.C(e.FieldEmploymentID)).On(job.C(j.FieldOriginBookID), cut.C(e.FieldBookID)).OnP(sql.IsNull(cut.C(e.FieldClosedAt)))
 	q.Join(post).On(job.C(j.FieldID), post.C(s.FieldEmploymentID)).On(q.C(a.FieldTenantID), post.C(s.FieldTenantID))
 	q.Where(sql.And(sql.EQ(post.C(s.FieldKind), "PRIMARY"), sql.IsNull(post.C(s.FieldReplacedBy))))
-	q.Select().AppendSelectAs(q.C(a.FieldID), "root").AppendSelectAs(q.C(a.FieldPersonKey), "subject").AppendSelectAs(job.C(j.FieldID), "work")
+	q.Select().AppendSelectAs(q.C(a.FieldDisplayName), "name").AppendSelectAs(q.C(a.FieldID), "root").AppendSelectAs(q.C(a.FieldPersonKey), "subject").AppendSelectAs(job.C(j.FieldID), "work")
 	q.AppendSelectAs(book.C(z.FieldID), "book").AppendSelectAs(book.C(z.FieldTimeZone), "zone").AppendSelectAs(job.C(j.FieldEmployerKey), "company")
 	q.AppendSelectAs(job.C(j.FieldValidFrom), "start").AppendSelectAs(job.C(j.FieldValidUntil), "end").AppendSelectAs(cut.C(e.FieldLastDay), "last")
 	q.AppendSelectAs(post.C(s.FieldOrgID), "store").AppendSelectAs(post.C(s.FieldValidFrom), "first").AppendSelectAs(post.C(s.FieldValidUntil), "until")
@@ -57,6 +58,7 @@ func (b *cardBatch) cardJobs(ids []int64) (map[int64][]ProfileWork, error) {
 	}
 	jobs := map[int64][]ProfileWork{}
 	b.subjects = map[int64]string{}
+	b.names = map[int64]string{}
 	// 只有业务日有效的主职才有核卡门店。
 	for _, row := range rows {
 		if !row.active(b.x.Now) {
@@ -64,7 +66,7 @@ func (b *cardBatch) cardJobs(ids []int64) (map[int64][]ProfileWork, error) {
 		}
 		store := fmt.Sprint(row.Store)
 		use := data.ProfileUse{Work: row.Work, Book: row.Book, Company: row.Company}
-		b.subjects[row.Root] = row.Subject
+		b.subjects[row.Root], b.names[row.Root] = row.Subject, row.Name
 		jobs[row.Root] = append(jobs[row.Root], ProfileWork{Use: use, Store: store, Object: b.profileObject(store)})
 	}
 	return jobs, nil

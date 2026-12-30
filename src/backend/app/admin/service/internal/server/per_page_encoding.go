@@ -92,6 +92,7 @@ func encodePage(v any) (any, error) {
 			return json.RawMessage(raw), err
 		}
 		return v, nil
+		// 登记、花名册和同名核对分别裁剪其可选字段。
 	case *api.PersonnelPageReply:
 		return pageDraftJSON(out)
 	case *api.DailyRosterReply:
@@ -179,6 +180,7 @@ func encodeDraftItems(page map[string]json.RawMessage, out *api.PersonnelPageRep
 		if item.DraftTarget == nil {
 			continue
 		}
+		// 只序列化实际可用的草稿定位。
 		rows[i]["draftTarget"], err = protojson.Marshal(item.DraftTarget)
 		if err != nil {
 			return nil, err

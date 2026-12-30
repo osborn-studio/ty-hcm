@@ -96,6 +96,7 @@ func (r selfFactsLoad) completedPay(f *EntryFacts) error {
 	if err != nil {
 		return err
 	}
+	// 以本人已办完的安排为准取工资依据。
 	a, err := offerOf(r.ctx, r.tx, r.entry, store)
 	if err != nil {
 		return err
