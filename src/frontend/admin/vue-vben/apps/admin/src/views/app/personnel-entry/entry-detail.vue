@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 详情只读取经办用途的安排与办理记录，不读取证件和核验原件。
+// 详情仅使用原单经办用途下发的安排、办理记录及获权证卡，原件按次查阅。
 import type { Detail } from './issue';
 import type { EntryRow } from './list';
 
@@ -10,12 +10,14 @@ import { useVbenDrawer } from '@vben/common-ui';
 import { personnelMessage, usePersonnel } from '#/api';
 import {
   PersonnelHistory,
+  PersonnelPhoto,
   PersonnelState,
   PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import { entryLabel, entryValue } from '../my-entry/shared/labels';
 import { unitText } from './issue-schema';
-import { returnNotes } from './list';
+import { clearedFields, retainedEntry, returnNotes } from './list';
 import { label } from './presentation';
 import { verificationTime } from './verify/display';
 
@@ -30,6 +32,8 @@ const [Drawer, drawer] = useVbenDrawer({
     if (!open) emit('close');
   },
 });
+const retained = computed(() => retainedEntry(result.value, props.row.caseId)); // 只读原单允许的证卡
+const cleared = computed(() => clearedFields(result.value.cleared)); // 清除后不再读取旧原件
 const notes = computed(() => returnNotes(result.value.reasons)); // 仅当前可见的退回说明
 const records = computed(
   () =>
@@ -123,6 +127,33 @@ onMounted(() => {
             <dd>{{ item.value }}</dd>
           </div>
         </dl>
+      </section>
+      <dl
+        v-if="retained.fields.length > 0"
+        class="mb-6 grid gap-3 md:grid-cols-2"
+      >
+        <div v-for="{ field, value } in retained.fields" :key="field">
+          <dt class="text-muted-foreground">{{ entryLabel(field) }}</dt>
+          <dd>{{ entryValue(field, value) }}</dd>
+        </div>
+      </dl>
+      <div v-if="retained.photos.length > 0" class="mb-6 flex flex-wrap gap-3">
+        <PersonnelPhoto
+          v-for="{ category, target } in retained.photos"
+          :key="`${target.assetId}:${target.edition}`"
+          :label="entryLabel(category)"
+          :read="() => api.verify.ViewEntryMaterial(target)"
+          :shown="
+            (readKey: string) =>
+              api.verify.AckEntryMaterialView({ ...target, readKey })
+          "
+        />
+      </div>
+      <section v-if="cleared.length > 0" class="mb-6">
+        <h3>{{ entryLabel('cleared') }}</h3>
+        <p v-for="item in cleared" :key="item.field">
+          {{ entryLabel(item.field) }} · {{ item.value }}
+        </p>
       </section>
       <section v-if="notes.length > 0" class="mb-6">
         <h3 class="mb-3 font-semibold">{{ label('returnNotes') }}</h3>

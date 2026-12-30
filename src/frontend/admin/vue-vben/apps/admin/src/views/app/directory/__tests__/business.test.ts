@@ -1,7 +1,12 @@
 // 既有核准动作不可借普通目录读权办理。
 import { describe, expect, it } from 'vitest';
 
-import { businessEntry, suitableRole } from '../business';
+import {
+  businessEntry,
+  directoryConflict,
+  directoryConflictKey,
+  suitableRole,
+} from '../business';
 
 describe('整合版管理入口', () => {
   const mode = 'hcm:directory:workspace';
@@ -23,4 +28,34 @@ describe('整合版管理入口', () => {
       suitableRole({ id: 5, code: 'supervisor', status: 'ON' }),
     ).toMatchObject({ id: 5, code: 'supervisor', state: 'ENABLED' });
   });
+});
+
+// 仅岗位停用的人事占用原因需要引导核单，其余冲突保留原来提示。
+it('p73 岗位停用按指定原因提醒先核对人事单据', () => {
+  const blocked = {
+    code: 409,
+    reason: 'DIRECTORY_PERSONNEL_IN_USE',
+    message: 'internal',
+  };
+  expect(directoryConflictKey('position', blocked)).toBe('personnelInUse');
+  expect(directoryConflictKey('role', blocked)).toBe('conflict');
+  expect(
+    directoryConflictKey('position', { code: 409, reason: 'VERSION_CONFLICT' }),
+  ).toBe('conflict');
+  expect(directoryConflictKey('position', undefined)).toBe('conflict');
+});
+
+// 已获权的岗位冲突摘要不被通用提示覆盖，其他 409 不显示内部说明。
+it('按授权显示岗位受影响的单据类型和日期', () => {
+  const message = '待到岗入职第 1 笔，2026-12-30';
+  const blocked = { code: 409, reason: 'DIRECTORY_PERSONNEL_IN_USE', message };
+  const label = (key: string) => key;
+  expect(directoryConflict('position', blocked, label)).toBe(message);
+  expect(directoryConflict('user', blocked, label)).toBe('conflict');
+  expect(
+    directoryConflict('position', { ...blocked, reason: 'DUPLICATE' }, label),
+  ).toBe('conflict');
+  expect(
+    directoryConflict('position', { ...blocked, message: '  ' }, label),
+  ).toBe('personnelInUse');
 });

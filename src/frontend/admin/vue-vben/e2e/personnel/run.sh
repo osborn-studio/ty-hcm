@@ -57,12 +57,25 @@ available() {
 compile() {
   local path=app/admin/service/internal/server
   # 分组夹具按文件名隔离，默认环境只启用公共样本。
-  node - "$backend/$path" "$folder" >"$root/overlay.json" <<'JS'
+  node - "$backend/$path" "$folder" "${1:-browser}" >"$root/overlay.json" <<'JS'
 const fs = require('node:fs');
-const [target, source] = process.argv.slice(2);
+const [target, source, mode] = process.argv.slice(2);
 const Replace = {};
 for (const name of fs.readdirSync(source).filter((file) => file.endsWith('_test.go'))) {
   Replace[`${target}/browser_0018_${name}`] = `${source}/${name}`;
+}
+// 仅临时识别库为页面重试装配与后台相同的本机引擎，不修改后端目录和人工环境。
+if (mode === 'browser' && process.env.PER_OCR_E2E === '1') {
+  const file = target + '/books_test.go';
+  const copy = process.env.TMPDIR + '/books_test.go';
+  const marker = 'm := service.Management{';
+  const parts = fs.readFileSync(file, 'utf8').split(marker);
+  if (parts.length !== 2) throw new Error('请核对本机识别测试装配');
+  const ready = parts[1].split('}')[0].includes('Recognition:');
+  if (!ready) {
+    fs.writeFileSync(copy, parts.join(marker + 'Recognition: service.InstalledRecognition(), '), {flag:'wx'});
+    Replace[file] = copy;
+  }
 }
 process.stdout.write(JSON.stringify({ Replace }));
 JS

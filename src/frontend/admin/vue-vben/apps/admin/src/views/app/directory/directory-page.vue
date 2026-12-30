@@ -48,6 +48,7 @@ import UserBusiness from '../opm/user/list/user-business.vue';
 import { canEditTree, treeChange } from '../permission/role/definitions';
 import RoleMembers from '../permission/role/role-members.vue';
 import RoleWorkspace from '../permission/role/role-workspace.vue';
+import { directoryConflict } from './business';
 import { canEditUserRole } from './capabilities';
 import { directoryEmptyMessage, status, useDirectory } from './data';
 import DirectoryGrid from './directory-grid.vue';
@@ -302,7 +303,10 @@ function reject(reason: unknown) {
     return;
   }
   const detail = (reason as { message?: string })?.message;
-  error.value = status(reason) === 409 ? t('conflict') : detail || t('error');
+  error.value =
+    status(reason) === 409
+      ? directoryConflict(kind, reason, t)
+      : detail || t('error');
 }
 
 // 账套目录按资源收窄提交内容，其他模式沿用原字段掩码。

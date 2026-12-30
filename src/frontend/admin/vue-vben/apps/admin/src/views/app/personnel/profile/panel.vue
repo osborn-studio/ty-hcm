@@ -158,20 +158,23 @@ function deny() {
 async function choose(next: Field) {
   if (busy.value || next === field.value || !choices.includes(next)) return;
   busy.value = true;
-  field.value = next;
-  duplicate.value = '';
-  current.value = undefined;
-  await form.resetForm();
-  await reason.resetForm();
-  form.setState({
-    schema: schemaFor(next, {
-      today: props.today,
-      missing: !!preferred,
-      kind: props.row.fields?.['identity.kind'],
-    }),
-  });
-  await load();
-  busy.value = false;
+  try {
+    // 先重置两份仍挂载的表单，卸载后重置会等待下一次挂载。
+    await Promise.all([form.resetForm(), reason.resetForm()]);
+    field.value = next;
+    duplicate.value = '';
+    current.value = undefined;
+    form.setState({
+      schema: schemaFor(next, {
+        today: props.today,
+        missing: !!preferred,
+        kind: props.row.fields?.['identity.kind'],
+      }),
+    });
+    await load();
+  } finally {
+    busy.value = false;
+  }
 }
 
 // 替换材料时立即使上一张失效。

@@ -178,3 +178,14 @@ it('后端给出待核项和核验动作时提示先保存，不能推断缺少�
   ).toBe(false);
   expect(preflight({ items, actions: [] }).saveFirst).toBe(false);
 });
+
+// P57 由预检明示缺上级，不能把无权读取上级姓名当作未设置。
+it('导入待选上级由阻断项提示，不能只给内容已更新', () => {
+  expect(preflight({ blockers: ['SUPERVISOR', 'APPROVER'] })).toMatchObject({
+    blocked: true,
+    issues: ['noSupervisor', 'noApprover'],
+  });
+  expect(preflight({ names: {}, blockers: [] }).issues).not.toContain(
+    'noSupervisor',
+  );
+});

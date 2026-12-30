@@ -84,7 +84,7 @@
     "reason": "A reason is required for assignment or removal",
     "save": "Save assignments",
     "saved": "HR data owners updated",
-    "needsBackup": "Only one active owner remains. Assign another owner soon. The remaining owner's access is unaffected.",
+    "needsBackup": "Fewer than two active owners remain. Assign replacements as soon as possible.",
     "conflict": "The owner list changed. Review the latest list and confirm again.",
     "latest": "Latest owners",
     "unknown": "The assignment result is not confirmed. Reload before taking further action; do not save again.",

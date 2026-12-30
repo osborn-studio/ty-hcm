@@ -38,6 +38,7 @@ export const intentLabels = {
     missing: '请填写变更内容、生效日期和事由。',
     invalid:
       '请核对日期、名称、编码与组织关系，同一天已有版本时请选择后续日期。',
+    blocked: '请先处理受影响的单据，再重新预览。',
     failed: '资料读取失败，请重新打开并核对当前权限。',
     stale: '组织或审批依据已更新，或存在在途事项及引用。请核对后重新预览。',
     noScope: '本账套尚未授予该事项的发起或接收权限，请联系管理员核对组织范围。',
@@ -105,6 +106,7 @@ export const intentLabels = {
     missing: 'Check the change, date and reason.',
     invalid:
       'Check the fields, date and hierarchy. Use a later date for same-day conflicts.',
+    blocked: 'Resolve the affected requests before reviewing again.',
     failed: 'Unable to read current data. Reopen and check access.',
     stale:
       'Check versions, active requests and references before previewing again.',

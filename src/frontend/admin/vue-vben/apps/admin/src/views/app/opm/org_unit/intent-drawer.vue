@@ -64,6 +64,8 @@ const categories = computed(() =>
     label: t(value),
   })),
 );
+// 预览受阻时只展示本次获权的业务摘要和返回编辑入口。
+const blocked = computed(() => decision.value?.route === 'BLOCKED');
 const direct = computed(() => decision.value?.route === 'DIRECT');
 const review = computed(() => decision.value?.review);
 const confirmText = computed(() => {
@@ -273,6 +275,16 @@ useDrawerKeys(intentBody, confirming, requestClose);
           </label>
         </fieldset>
       </template>
+      <section v-else-if="blocked" data-testid="intent-blocked">
+        <Alert
+          type="warning"
+          :message="decision?.issue || t('blocked')"
+          show-icon
+        />
+        <ul v-if="review?.warnings?.length" class="mt-3 list-disc pl-5">
+          <li v-for="(notice, i) in review.warnings" :key="i">{{ notice }}</li>
+        </ul>
+      </section>
       <template v-else-if="review">
         <Alert
           :type="direct ? 'success' : 'info'"
@@ -374,6 +386,7 @@ useDrawerKeys(intentBody, confirming, requestClose);
           </Button>
           <Button
             v-if="
+              !blocked &&
               (direct || scope) &&
               stage !== 'sent' &&
               (stage !== 'drafted' || !!issue)

@@ -220,6 +220,7 @@
   "matches": "Match",
   "checkExpiry": "The ID may be expired on your start date. Please check.",
   "differs": "Mismatch",
+  "unnamed": "No name printed on the card. Please verify with HR.",
   "unclear": "Unclear",
   "identity_expiry": "Document validity",
   "bank_holder": "Cardholder",

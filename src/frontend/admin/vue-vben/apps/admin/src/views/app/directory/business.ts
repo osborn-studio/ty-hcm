@@ -23,3 +23,26 @@ export function suitableRole(row: Row): Partial<HcmRole> | undefined {
     return;
   return { id: row.id, code: row.code, name: row.name, state: 'ENABLED' };
 }
+
+// 岗位保存单独识别人事占用，其他资源和版本冲突沿用通用提示。
+export function directoryConflictKey(kind: Resource, error: unknown) {
+  const reason = (error as { reason?: string } | undefined)?.reason;
+  return kind === 'position' && reason === 'DIRECTORY_PERSONNEL_IN_USE'
+    ? 'personnelInUse'
+    : 'conflict';
+}
+
+// 仅指定原因可展示后台按权裁剪的业务摘要。缺摘要时提示先核实人事单据。
+export function directoryConflict(
+  kind: Resource,
+  error: unknown,
+  label: (key: string) => string,
+) {
+  const key = directoryConflictKey(kind, error);
+  const message = (error as { message?: unknown } | undefined)?.message;
+  return key === 'personnelInUse' &&
+    typeof message === 'string' &&
+    message.trim()
+    ? message.trim()
+    : label(key);
+}

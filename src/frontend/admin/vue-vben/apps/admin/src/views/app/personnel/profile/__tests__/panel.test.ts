@@ -1,10 +1,17 @@
 // 真实办理弹窗挂载，验证保存失败和冲突时的草稿。
-import { createApp } from 'vue';
+import { createApp, nextTick } from 'vue';
 
 import { expect, it, vi } from 'vitest';
 
 import ProfilePanel from '../panel.vue';
 
+// 重置必须在表单卸载前完成，模拟第二个表单等待挂载的行为。
+let activeHost: HTMLElement;
+const mountedDuringReset: boolean[] = [];
+async function resetForm() {
+  await nextTick();
+  mountedDuringReset.push(activeHost.textContent?.includes('draft') ?? false);
+}
 const save = vi.hoisted(() => vi.fn()); // 保存回执
 const correct = vi.hoisted(() => vi.fn()); // 证件申请
 const basis = vi.hoisted(() => vi.fn()); // 范围依据
@@ -37,7 +44,12 @@ vi.mock('@vben/common-ui', () => ({
 vi.mock('#/adapter/form', () => ({
   useVbenForm: () => [
     { template: '<div>draft</div>' },
-    { validate: async () => ({ valid: true }), getValues: async () => values },
+    {
+      resetForm,
+      setState: vi.fn(),
+      validate: async () => ({ valid: true }),
+      getValues: async () => values,
+    },
   ],
 }));
 vi.mock('../../shared', () => ({
@@ -74,12 +86,18 @@ function documentBasis(edition: string) {
 // 文本内容用于验证新旧对照和操作入口。
 function mount(entry: 'identity' | 'phone' = 'phone') {
   const host = document.createElement('div');
+  activeHost = host;
   const detail =
     entry === 'phone' ? { row, read } : { row: person, read: readIdentity };
   const app = createApp(ProfilePanel, { entry, ...detail });
   app.component('a-button', { template: '<button><slot/></button>' });
   // 补全全局注册，避免组件解析警告。
-  for (const name of ['a-tabs', 'a-tab-pane', 'a-tag'])
+  app.component('a-tabs', {
+    emits: ['change'],
+    template:
+      '<button class="switch" @click="$emit(\'change\', \'ID\')">证件</button>',
+  });
+  for (const name of ['a-tab-pane', 'a-tag'])
     app.component(name, { template: '<div><slot/></div>' });
   app.mount(host);
   return { app, host };
@@ -184,4 +202,25 @@ it('证件更正冲突后核对最新的已归单证明版本', async () => {
     '9',
   ]);
   app.unmount();
+});
+
+// 姓名和证件两项获权时，从姓名切换到证件，旧表单必须在重置完成后才离开。
+it('切换证件保留挂载直至两个表单都完成清理', async () => {
+  person.actions.push('requestName');
+  basis
+    .mockResolvedValueOnce({ ...documentBasis('1'), field: 'NAME' })
+    .mockResolvedValueOnce(documentBasis('2'));
+  const { app, host } = mount('identity');
+  try {
+    await vi.waitFor(() => expect(host.querySelector('.switch')).toBeTruthy());
+    host.querySelector<HTMLButtonElement>('.switch')?.click();
+    await vi.waitFor(() => expect(mountedDuringReset).toHaveLength(2));
+    expect(mountedDuringReset).toEqual([true, true]);
+    await vi.waitFor(() =>
+      expect(basis).toHaveBeenLastCalledWith({ personId: '009', field: 'ID' }),
+    );
+  } finally {
+    person.actions.pop();
+    app.unmount();
+  }
 });

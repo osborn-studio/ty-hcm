@@ -10,6 +10,7 @@ import { expect, test } from '@playwright/test';
 
 import { input } from './personnel/applicant';
 import { button, choose, desktop, login, openPage } from './personnel/browser';
+import { holderReview } from './personnel/holder-review';
 import { sample, syntheticOriginal } from './personnel/ocr';
 
 desktop();
@@ -64,14 +65,14 @@ async function round() {
 }
 
 // 正式服务按分钟续做未完成项。保留同一版本，不重复上传、不补造读数。
-async function recognize() {
+async function recognize(expected = 7) {
   const started = Date.now();
   let count = await round();
-  if (count < 7) {
+  if (count < expected) {
     await delay(Math.max(0, started + 61_000 - Date.now()));
     count += await round();
   }
-  expect(count).toBe(7);
+  expect(count).toBe(expected);
 }
 
 // 员工能看到当前样本的提示，停机时隐藏比对。
@@ -81,6 +82,9 @@ const reminders = [
   '银行卡号 · 看不清',
   '证件有效期 · 证件在入职时可能已过期，请核对',
   '',
+  '银行卡号 · 看不清',
+  '持卡人 · 不一致',
+  '持卡人 · 卡上没有印姓名',
 ];
 
 // 不重载页面、不主动取回单据，员工在提交前能看到对应的提示。
@@ -147,6 +151,28 @@ async function checkHints(page: Page, index: number) {
   }
 }
 
+// 卡号、有效期和照片清晰度均有疑问时不能无说明放行。
+async function requireReason(page: Page, index: number) {
+  const key = index === 3 ? '证件有效期' : '银行卡号';
+  const row = page
+    .locator('tr')
+    .filter({ has: page.getByRole('rowheader', { exact: true, name: key }) });
+  if (index === 3)
+    await row.getByRole('radio', { exact: true, name: '已过期' }).check();
+  await row.getByRole('radio', { exact: true, name: '通过' }).click();
+  const dialog = page
+    .getByRole('dialog')
+    .filter({ hasText: '仍然通过' })
+    .last();
+  await expect(button(page, '仍然通过')).toBeDisabled();
+  await dialog.locator('input.ant-input').fill('   ');
+  await expect(button(page, '仍然通过')).toBeDisabled();
+  await button(page, '返回').click();
+  await expect(
+    row.getByRole('radio', { exact: true, name: '通过' }),
+  ).not.toBeChecked();
+}
+
 // 核对待核单页面没有预选结果，提醒位于对应核验项。
 async function review(page: Page, index: number) {
   await checkHints(page, index);
@@ -154,8 +180,18 @@ async function review(page: Page, index: number) {
     page.getByRole('radio', { exact: true, name: '通过' }),
   ).toHaveCount(10);
   await expect(page.locator('tr input[type=radio]:checked')).toHaveCount(0);
-  const tag = ['一致', '不一致', '看不清', '已过期', '请人工核对'][index];
-  const key = index === 3 ? '证件有效期' : '银行卡号';
+  const tag = [
+    '一致',
+    '不一致',
+    '看不清',
+    '已过期',
+    '请人工核对',
+    '看不清',
+    '不一致',
+    '卡上没有印姓名',
+  ][index];
+  const field = index === 3 ? '证件有效期' : '银行卡号';
+  const key = index >= 6 ? '持卡人' : field;
   const target = page
     .locator('tr')
     .filter({ has: page.getByRole('rowheader', { exact: true, name: key }) });
@@ -164,23 +200,48 @@ async function review(page: Page, index: number) {
     .toContain(tag);
 }
 
-// 逐份互不依赖，最后一项仅在本机识别进程已停止时执行。
+// 停机单独以标题筛选，在停止本机识别进程后执行。
 for (const [index, title] of [
   '一致',
   '卡号不同',
   '反光',
   '过期',
   '停机',
+  '缺角',
+  '他人卡',
+  '卡面未印姓名',
 ].entries()) {
   test(`原件识别-${title}`, async ({ browser, page }) => {
+    test.setTimeout(300_000);
     await apply(page, index);
     await employee(page, index);
     await submit(page);
     const hr = await browser.newPage();
     try {
       await review(hr, index);
+      if ([1, 2, 3, 5].includes(index)) await requireReason(hr, index);
+      if (index >= 6)
+        await holderReview({ hr, index, openReview, person: page, recognize });
     } finally {
       await hr.close();
     }
   });
 }
+
+// 先单跑停机，恢复同一本机进程后再执行此项。失败不重复点击，不以人工结论冒充新识别。
+test('P54 恢复本机识别后重新核对卡号', async ({ page }) => {
+  await checkHints(page, 4);
+  const row = page.locator('tr').filter({
+    has: page.getByRole('rowheader', { exact: true, name: '银行卡号' }),
+  });
+  await expect(row.locator('.ant-tag')).toHaveText('请人工核对');
+  const done = page.waitForResponse((r) => r.url().endsWith('/item/verify'));
+  await row.getByRole('button', { name: '重新识别' }).click();
+  const receipt = await done;
+  expect(receipt.status()).toBe(200);
+  await expect(row.locator('.ant-tag')).toHaveText('一致', { timeout: 30_000 });
+  await expect(page.locator('tr input[type=radio]:checked')).toHaveCount(0);
+  await expect(
+    page.getByRole('radio', { exact: true, name: '通过' }),
+  ).toHaveCount(10);
+});

@@ -97,3 +97,12 @@ it('七种进度独立，转请核查只接受异动专属动作', () => {
     'VIEW',
   ]);
 });
+
+// P94 接手由单据上的直接授权决定，失效经办人的查看资格不代替接手。
+it('接手授权仅在对应单据开放', () => {
+  expect(actionsFor({ actions: ['VIEW', 'TAKE_OVER'] })).toEqual([
+    'VIEW',
+    'TAKE_OVER',
+  ]);
+  expect(actionsFor({ actions: ['VIEW'] })).toEqual(['VIEW']);
+});

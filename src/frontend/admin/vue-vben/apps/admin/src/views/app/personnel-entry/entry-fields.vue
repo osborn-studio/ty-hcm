@@ -8,12 +8,15 @@ import { useVbenForm } from '#/adapter/form';
 
 const props = defineProps<{
   schema: VbenFormSchema[]; // 获权字段
+  singleColumn?: boolean; // 狭窄的办理弹窗始终单列
   values: Record<string, unknown>; // 父页面持有的本次输入
 }>();
 const emit = defineEmits<{ change: [values: Record<string, unknown>] }>();
 const [Form, form] = useVbenForm({
   commonConfig: { labelWidth: 132, componentProps: { class: 'w-full' } },
-  wrapperClass: 'grid-cols-1 gap-x-6 md:grid-cols-2 xl:grid-cols-3',
+  wrapperClass: props.singleColumn
+    ? 'grid-cols-1'
+    : 'grid-cols-1 gap-x-6 md:grid-cols-2 xl:grid-cols-3',
   schema: props.schema,
   showDefaultActions: false,
   // 新增字段、联动清空只由持有该字段的分区同步。

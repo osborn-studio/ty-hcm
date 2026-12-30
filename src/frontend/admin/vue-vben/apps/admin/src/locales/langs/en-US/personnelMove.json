@@ -129,6 +129,7 @@
   "numberCheck": "Staff number check",
   "headcount": "Headcount",
   "reasonTitle": "Reason for change",
+  "conflictMissing": "A pending request conflicts with this change. Check employee changes.",
   "conflicts": "Conflicting requests",
   "reviewAgain": "Review required",
   "BLOCK": "Request verification",

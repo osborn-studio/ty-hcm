@@ -372,6 +372,7 @@ async function newDay(page: Page) {
   const text = await row.innerText();
   const day = text.match(/\d{4}-\d{2}-\d{2}/)?.[0];
   if (!day) throw new Error('原入职日期不可见');
+  await writeFile(local('old-day'), day);
   const next = new Date(day);
   next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().slice(0, 10);
@@ -448,15 +449,26 @@ test('分支批准改期 独立审核确认', async ({ page }) => {
   await openPage(page, 'workbench/pending');
   const next = await readFile(local('new-day'), 'utf8');
   await page.waitForLoadState('networkidle');
+  // P39 应可用姓名取回改期单，不能靠生效日猜员工。
+  await page.getByPlaceholder('请输入姓名或工号').fill('合成改期员');
+  await button(page, '搜索').click();
   await shot(page, '18-pending');
   const row = page
     .locator('tr.vxe-body--row')
     .filter({ hasText: '改入职日期' })
     .filter({ hasText: next });
   await expect(row).toHaveCount(1);
+  await expect(row).toContainText('合成改期员');
   await processDate(page, row);
   await page.waitForLoadState('networkidle');
   await expect(page.getByText(next, { exact: true }).first()).toBeVisible();
+  const date = page.locator('tr').filter({
+    has: page.getByRole('rowheader', { exact: true, name: '入职日期' }),
+  });
+  await expect(date.locator('td')).toHaveText([
+    await readFile(local('old-day'), 'utf8'),
+    next,
+  ]);
   await shot(page, '18-day-review');
   await button(page, '同意').click();
   await page.locator('.ant-popover:visible .ant-btn-primary').click();

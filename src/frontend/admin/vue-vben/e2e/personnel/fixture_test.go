@@ -183,6 +183,10 @@ func browserAccounts(t *testing.T, x *formal0037) {
 		employmentSetup(t, x, second)
 	}
 	users := []string{"unified_member", "independent_checker", "reviewer_second", "reviewer_store", "reviewer_receiver", "reviewer_plain"}
+	// 仅在专用临时库允许已建立的目录管理员登录复核组织和岗位影响。
+	if os.Getenv("PER_REPAIR") == "1" {
+		users = append(users, "operator")
+	}
 	// 处置人与发起、审批人分离。
 	if intakeEnabled() || branchEnabled() {
 		users = append(users, "reviewer_resolver")

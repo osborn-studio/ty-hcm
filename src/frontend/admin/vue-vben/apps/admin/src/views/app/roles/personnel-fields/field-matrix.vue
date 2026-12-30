@@ -154,6 +154,12 @@ function scopeHint(duty?: string) {
             >
               {{ $t('personnelFields.write') }}
             </a-checkbox>
+            <p
+              v-if="restriction(column.duty, field)"
+              class="text-muted-foreground mt-1 text-xs"
+            >
+              {{ restriction(column.duty, field) }}
+            </p>
           </td>
         </tr>
       </tbody>

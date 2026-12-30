@@ -123,3 +123,70 @@ it('入职详情逐行保留退回原因并去重，缺省不展示', () => {
     }),
   ).toEqual(['照片不清晰', '请重填']);
 });
+
+// 只展示本次授权的清除日期，不见空标题、未知技术字段或原始号码。
+it('经办详情按字段显示清除状态', async () => {
+  const { clearedFields } = await import('./list');
+  expect(
+    clearedFields({
+      'identity.photo': '已清除 2027-01-31',
+      'bank.number': '已清除 2027-01-31',
+      other: '忽略',
+    }),
+  ).toEqual([
+    { field: 'identity.photo', value: '已清除 2027-01-31' },
+    { field: 'bank.number', value: '已清除 2027-01-31' },
+  ]);
+  expect(clearedFields()).toEqual([]);
+});
+
+// P81 未到期原件从详情读取，不借用核验或名册的读件资格。
+it('取消单只使用当前详情的证卡和版本定位', async () => {
+  const { retainedEntry } = await import('./list');
+  const values = {
+    'identity.kind': 'PASSPORT',
+    'bank.name': '合成银行',
+    unknown: '不可见',
+  };
+  const file = {
+    sequence: 1,
+    assetId: '007',
+    edition: '002',
+    category: 'BANK_CARD',
+  };
+  const card = retainedEntry(
+    { values, originals: [file, { ...file, category: 'OTHER' }] },
+    '01',
+  );
+  expect(card.fields).toEqual([
+    { field: 'identity.kind', value: 'PASSPORT' },
+    { field: 'bank.name', value: '合成银行' },
+  ]);
+  expect(card.photos).toEqual([
+    {
+      category: 'BANK_CARD',
+      target: { caseId: '01', assetId: '007', edition: '002' },
+    },
+  ]);
+  expect(retainedEntry({ originals: [file] }).photos).toEqual([]);
+});
+
+// 清除后即使旧组件曾得到数据，也不能拿旧值、残缺版本或其他原件补位。
+it('到期按字段移除原文和原件', async () => {
+  const { retainedEntry } = await import('./list');
+  const values = { 'identity.number': '虚构', 'bank.number': '虚构' };
+  const cleared = {
+    'identity.number': '已清除 2027-01-31',
+    'bank.number': '已清除 2027-01-31',
+    'identity.photo': '已清除 2027-01-31',
+  };
+  const originals = [
+    { sequence: 1, assetId: '01', edition: '02', category: 'ID_FRONT' },
+    { sequence: 1, edition: undefined, assetId: '02', category: 'BANK_CARD' },
+  ];
+  expect(retainedEntry({ values, cleared, originals }, '01')).toEqual({
+    fields: [],
+    photos: [],
+  });
+  expect(retainedEntry({})).toEqual({ fields: [], photos: [] });
+});

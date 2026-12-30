@@ -145,3 +145,35 @@ it('只能保存当前列表中具有姓名的交接人', () => {
   const exitOptions = { owners: [{ owner: '001' }] };
   expect(issueProblem({ ...employee, exitOptions }, data)).toBe('missingItem');
 });
+
+// 日期下限只描述实际限制，不能用支援回店日代替开始日。
+it('补办展示最近变动和锁定期后的最早日，跨年按日历顺延', async () => {
+  const { dateBounds } = await import('./issue');
+  const source = {
+    exitOptions: { lockedThrough: '2026-12-31', latestChange: '2026-12-28' },
+    events: [{ kind: 'SECONDMENT', from: '2026-12-29', lastDay: '2027-01-09' }],
+  };
+  expect(dateBounds(source)).toEqual({
+    first: '2027-01-01',
+    change: '2026-12-29',
+    lock: '2026-12-31',
+  });
+  expect(dateBounds({ exitOptions: { permanentlyLocked: true } })).toEqual({
+    permanent: true,
+  });
+  expect(dateBounds({})).toEqual({});
+});
+
+// 分段锁与最近变动相交时，最早可填日不能恰好又被选择器禁用。
+it('补办日下限跳过相接的两个锁段，保留后续可用的空档', async () => {
+  const { dateBounds } = await import('./issue');
+  const ranges = [
+    { from: '2027-01-01', to: '2027-01-02' },
+    { from: '2026-12-31', to: '2026-12-31' },
+    { from: '2027-01-06', to: '2027-01-07' },
+  ];
+  const source = { latestChange: '2026-12-31', locks: ranges };
+  expect(dateBounds(source).first).toBe('2027-01-03');
+  expect(dateProblem(source, '2027-01-03')).toBeUndefined();
+  expect(dateProblem(source, '2027-01-06')).toBe('locked');
+});

@@ -184,3 +184,26 @@ it('核验联动只使用当前入职单，接手动作转为列表动作', asyn
   expect(verificationAction(row, 'TAKEOVER', '另一单')).toBeUndefined();
   expect(verificationAction(row, 'DELETE', row.caseId)).toBeUndefined();
 });
+
+// P87 删除只继承版本定位，不能回送空内容、更新掩码和旧请求号。
+it('作废首稿只发送本次确认及原定位', () => {
+  const source = {
+    origin: 'PAGE',
+    sourceKey: '编号',
+    objectId: '一店',
+    sourceVersion: '1',
+    expectedVersion: '02',
+    revisionId: '03',
+    revisionNo: '1',
+  };
+  const draftTarget = {
+    ...source,
+    updateMask: '',
+    clearNote: false,
+    requestId: 'old',
+    data: undefined,
+  };
+  expect(Object.keys(deletePayload({ draftTarget }, true)).sort()).toEqual(
+    Object.keys({ ...source, confirm: true }).sort(),
+  );
+});

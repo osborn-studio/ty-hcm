@@ -81,13 +81,14 @@ export function materialSources(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-// 本人只看三种可读提示，不可用的连同标题一起隐藏。
+// 本人只看已下发的可读提示，不可用的连同标题一起隐藏。
 export function readingHints(results?: Entry['hints']) {
   const hints: Record<string, string> = {};
   const words: Record<string, string> = {
     一致: 'matches',
     不一致: 'differs',
     看不清: 'unclear',
+    卡上没有姓名: 'unnamed',
   };
   for (const [key, text] of Object.entries(results ?? {})) {
     // 有效期的比对基准是入职日，本人不填写证件有效期。
@@ -114,7 +115,7 @@ export function waitingForHints(row: Entry) {
 }
 
 // 分面列只汇总属于该面的提示。
-function photoHints(hints: Record<string, string>) {
+export function photoHints(hints: Record<string, string>) {
   const front = ['name', 'identity.kind', 'identity.number'];
   const back = ['identity.expiry'];
   const bank = ['bank.name', 'bank.number', 'bank.holder'];

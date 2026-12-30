@@ -64,7 +64,26 @@ export async function approveAction(
 // 未发单草稿只接受服务端交付的原定位。
 export function deletePayload(row: Selection, confirmed: boolean) {
   if (!row.draftTarget || !confirmed) invalid();
-  return { ...row.draftTarget, confirm: true };
+  // 草稿可能还带编辑内容或旧请求号，只保留删除所需的来源和版本。
+  const {
+    origin,
+    sourceKey,
+    objectId,
+    sourceVersion,
+    expectedVersion,
+    revisionId,
+    revisionNo,
+  } = row.draftTarget;
+  return {
+    origin,
+    sourceKey,
+    objectId,
+    sourceVersion,
+    expectedVersion,
+    revisionId,
+    revisionNo,
+    confirm: true,
+  };
 }
 
 // 重开以原办理登记结束版为依据。

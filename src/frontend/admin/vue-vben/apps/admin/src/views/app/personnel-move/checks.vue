@@ -14,7 +14,7 @@ import { deskTime } from '../personnel/approval/desk';
 import Fields from '../personnel/approval/fields.vue';
 import { PersonnelCompare, PersonnelHistory } from '../personnel/shared';
 import { t } from './presentation';
-import { comparisonRows } from './review';
+import { comparisonRows, conflictMessages } from './review';
 import { problems } from './rules';
 
 const props = defineProps<{
@@ -22,6 +22,9 @@ const props = defineProps<{
   pay?: Pay; // 单独获准的前后工资
   zone?: string; // 公司时区
 }>();
+const conflicts = computed(() =>
+  conflictMessages(props.detail, t('conflictMissing')),
+);
 const result = computed(() => problems(props.detail));
 const rows = computed(() =>
   comparisonRows(props.detail, props.pay, t).map((row) => {
@@ -77,8 +80,8 @@ const records = computed(
   <!-- 仅展示可见的在办单，空列表不推断送审结果。 -->
   <strong v-if="detail.conflicts?.length">{{ t('conflicts') }}</strong>
   <AAlert
-    v-for="item in detail.conflicts"
-    :key="item"
+    v-for="(item, i) in conflicts"
+    :key="i"
     type="error"
     :message="item"
   />

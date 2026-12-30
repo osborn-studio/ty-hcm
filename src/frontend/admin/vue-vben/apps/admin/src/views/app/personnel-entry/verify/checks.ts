@@ -147,6 +147,7 @@ export function preflight(view: Partial<View>) {
   const capacity = seat(view);
   const blockers = view.blockers ?? [];
   const issues = blockers.flatMap((code) => {
+    if (code === 'SUPERVISOR') return ['noSupervisor'];
     if (code === 'APPROVER') return ['noApprover'];
     if (code === 'CONFLICT') return ['conflictCase'];
     if (code === 'CAPACITY' && !capacity) return ['capacityBlocked'];
