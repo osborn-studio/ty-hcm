@@ -26,6 +26,17 @@ type useLock func(context.Context, *ent.Tx, int64, []int64) ([]*ent.HcmPerRetent
 
 // readBatch 锁定后重验全部用途，等待期间已封闭的用途不得用于交付。
 func (g UseGuard) readBatch(ctx context.Context, tx *ent.Tx, links []SecretLink, lock useLock) ([]*ent.HcmPerRetention, error) {
+	return g.checkBatch(ctx, tx, links, readPolicy{lock: lock})
+}
+
+// readPolicy 只有列表允许省略已失效的整件，单件读取或确认仍须全部具备依据。
+type readPolicy struct {
+	lock     useLock // 沿用原事务锁序
+	optional bool    // 是否仅投影当前有权显示的项
+}
+
+// checkBatch 资料范围和计期依赖失败仍须拒绝整批。
+func (g UseGuard) checkBatch(ctx context.Context, tx *ent.Tx, links []SecretLink, mode readPolicy) ([]*ent.HcmPerRetention, error) {
 	if tx == nil || g.Clock == nil || g.Scopes == nil || len(links) == 0 {
 		return nil, errSecretFault
 	}
@@ -33,7 +44,7 @@ func (g UseGuard) readBatch(ctx context.Context, tx *ent.Tx, links []SecretLink,
 	if err != nil {
 		return nil, errSecret
 	}
-	rows, err := lock.checked(ctx, tx, links, scopes)
+	rows, err := mode.lock.checked(ctx, tx, links, scopes)
 	if err != nil || len(rows) < len(links) {
 		return nil, errSecret
 	}
@@ -42,7 +53,7 @@ func (g UseGuard) readBatch(ctx context.Context, tx *ent.Tx, links []SecretLink,
 	if err != nil || len(decisions) != len(rows) {
 		return nil, errSecret
 	}
-	return readableUses(rows, scopes, decisions)
+	return mode.readableUses(rows, scopes, decisions)
 }
 
 // checked 跨企业或漏件时拒绝，非证卡项不套用证卡期限。
@@ -66,7 +77,7 @@ func (lock useLock) checked(ctx context.Context, tx *ent.Tx, links []SecretLink,
 }
 
 // readableUses 不合并多件的混件判定，更不能因为无删除许可就反推可读。
-func readableUses(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeScope, decisions map[PurgeUse]PurgeDecision) ([]*ent.HcmPerRetention, error) {
+func (mode readPolicy) readableUses(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeScope, decisions map[PurgeUse]PurgeDecision) ([]*ent.HcmPerRetention, error) {
 	group := make(map[int64][]*ent.HcmPerRetention)
 	for _, row := range rows {
 		group[row.SecretID] = append(group[row.SecretID], row)
@@ -74,8 +85,8 @@ func readableUses(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeSc
 	// 按同一密文内的所有份额判定，不按同批请求合并。
 	var allowed []*ent.HcmPerRetention
 	for k, scope := range scopes {
-		active := (useRules{scope: scope}).permitted(group[k.ID], decisions)
-		if len(active) == 0 {
+		active, err := (useRules{scope: scope}).checkedUses(group[k.ID], decisions)
+		if err != nil || (len(active) == 0 && !mode.optional) {
 			return nil, errSecret
 		}
 		allowed = append(allowed, active...)
@@ -85,19 +96,25 @@ func readableUses(rows []*ent.HcmPerRetention, scopes map[SecretLink]per.PurgeSc
 
 // permitted 只出具仍有效的份额，暂缓和未决不自动扩大可见范围。
 func (rules useRules) permitted(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) []*ent.HcmPerRetention {
+	active, _ := rules.checkedUses(rows, decisions)
+	return active
+}
+
+// checkedUses 只有整件已失效时才允许列表略过，错版或损坏的期限依据一律报错。
+func (rules useRules) checkedUses(rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) ([]*ent.HcmPerRetention, error) {
 	plan, err := rules.evaluate(rows, decisions, false)
 	if err != nil || plan.mixed {
-		return nil
+		return nil, err
 	}
 	active := plan.active(rows)
 	if rules.scope.Mixed && !rules.scope.Preserved {
 		// 任何一份已不可见都要停读，不能只看本份的静态截止。
 		if len(active) != len(rows) {
-			return nil
+			return nil, nil
 		}
 		boundMixed(active)
 	}
-	return active
+	return active, nil
 }
 
 // boundMixed 将已有的最早截止用于本次交付及提交，不写回他人的保留行。

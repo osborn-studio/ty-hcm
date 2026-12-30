@@ -48,7 +48,11 @@ func matchOpeningPerson(m openingMatch) (int64, string, error) {
 
 // markerPerson 按证件标记定位唯一有效档案，未命中返回零值。
 func (x *openingSession) markerPerson(marker string) (int64, string, error) {
-	rows, err := x.markerSecrets(marker)
+	markers, err := x.openingMarkers(marker)
+	if err != nil {
+		return 0, "", err
+	}
+	rows, err := x.markerSecrets(markers)
 	if err != nil {
 		return 0, "", err
 	}
@@ -65,9 +69,9 @@ func (x *openingSession) markerPerson(marker string) (int64, string, error) {
 }
 
 // markerSecrets 取当前有效证件密文行，清除或历史件不参与在册识别。
-func (x *openingSession) markerSecrets(marker string) ([]*ent.HcmPerSecret, error) {
+func (x *openingSession) markerSecrets(markers []string) ([]*ent.HcmPerSecret, error) {
 	return x.Tx.HcmPerSecret.Query().Where(secret.TenantID(x.lookup.Tenant), secret.Item("ID"),
-		secret.Marker(marker), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).All(x.ctx)
+		secret.MarkerIn(markers...), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).All(x.ctx)
 }
 
 // markerOwnerID 证件标记只能唯一指向一个有归属的人员。
@@ -217,4 +221,18 @@ func (x *openingSession) openingCompanies() []string {
 		out = append(out, part.post.EmployerKey)
 	}
 	return out
+}
+
+// openingMarkers 国内居民证件在启用模板和入职原件中的类别不同，只对该类别补查。
+func (x *openingSession) openingMarkers(marker string) ([]string, error) {
+	markers := []string{marker}
+	if openingDocument(x.row.Values["证件类型"]) == "ID" {
+		alias, err := x.vault.Keys.DocumentMarker("CN_ID", []byte(x.row.Values["证件号码"]))
+		if err != nil {
+			return nil, err
+		}
+		markers = append(markers, alias)
+	}
+
+	return markers, nil
 }

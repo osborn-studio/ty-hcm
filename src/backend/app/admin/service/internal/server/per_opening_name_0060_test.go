@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"context"
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -183,7 +184,7 @@ func (x *formal0037) openingRevision60(t *testing.T, sent object) int64 {
 // TestPER0060OpeningRosterReview 双方都没有照片时，缺号码、未打开和依据变化均拒绝出结论。
 func TestPER0060OpeningRosterReview(t *testing.T) {
 	x := openingNameEnv60(t)
-	old := openFirst60(t, x)
+	old := legacyOpening60(t, x)
 	checkOpeningArchive60(t, x, old)
 	wireOpeningNameHTTP60(t, x)
 	sent := submitOpeningName60(t, x, openingNameRow60("合成上级", "0007", "000099"))
@@ -309,4 +310,20 @@ func checkOpeningRoster60(t *testing.T, x *formal0037, detail *api.NameTask, com
 	require.Equal(t, old.EmploymentNo, roster.History[0].EmploymentNo)
 	require.Equal(t, old.ValidFrom.Format(time.DateOnly), roster.History[0].ValidFrom)
 	require.Empty(t, roster.History[0].ValidUntil)
+}
+
+// legacyOpening60 仅在构造无核对记录的存量档时省略旧系统没有的标记，从不删除或更改历史。
+func legacyOpening60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
+	t.Helper()
+	x.db.Client.HcmPerIdentifier.Use(func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if v, ok := m.(*ent.HcmPerIdentifierMutation); ok && v.Op().Is(ent.OpCreate) {
+				if k, _ := v.SourceKey(); k == "opening" {
+					return &ent.HcmPerIdentifier{}, nil
+				}
+			}
+			return next.Mutate(ctx, m)
+		})
+	})
+	return openFirst60(t, x)
 }

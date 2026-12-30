@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	job "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
 	"slices"
@@ -25,7 +26,15 @@ func (x *VerifyWork) reviewSeats(out *api.EntryVerificationView) error {
 	if err != nil {
 		return err
 	}
+	checkSupervisor(out, offer)
 	return x.checkOffer(out, offer.Arrangement.Position, offer.Capacity)
+}
+
+// checkSupervisor 导入时允许待选，正式送审前仍须选定实际在职上级。
+func checkSupervisor(out *api.EntryVerificationView, offer per.IssueTerms) {
+	if offer.Arrangement.Supervisor == "" {
+		out.Blockers = append(out.Blockers, "SUPERVISOR")
+	}
 }
 
 // checkOffer 只查本单公司和门店有效岗位。

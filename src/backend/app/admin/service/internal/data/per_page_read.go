@@ -103,7 +103,7 @@ func sharedPageUses(ctx context.Context, tx *ent.Tx, tenant int64, ids []int64) 
 // pageUses 所有用途一次判定后按密文编号分组，避免逐个扫描全集。
 func (r SecretRepo) pageUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerSecret) (map[int64]unsealBatch, error) {
 	_, links := (EntryUnsealQuery{}).groupBatch(rows)
-	uses, err := r.Uses.readBatch(ctx, tx, links, sharedPageUses)
+	uses, err := r.Uses.checkBatch(ctx, tx, links, readPolicy{lock: sharedPageUses, optional: true})
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +116,12 @@ func (r SecretRepo) pageUses(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPer
 		b := out[u.SecretID]
 		b.uses = append(b.uses, u)
 		out[u.SecretID] = b
+	}
+	// 未获得当前用途的记录不进入解封，也不影响其他获权行。
+	for id, b := range out {
+		if len(b.uses) == 0 {
+			delete(out, id)
+		}
 	}
 	return out, nil
 }

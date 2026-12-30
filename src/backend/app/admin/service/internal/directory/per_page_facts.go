@@ -101,10 +101,11 @@ func (x *workSession) pageLinks(ids []int64, cases map[int64]*pageTicket) error 
 	for _, v := range rows {
 		// 关联单审批中时沿用原单行。
 		p := cases[v.RootCaseID]
-		p.linked = true
+		// 离职的关联关系由同一根和工作核对，撤回后回到未送审，不再占用。
 		if p.doc.Kind == "EXIT" {
 			continue
 		}
+		p.linked = true
 		if v.Stage == "PENDING" || v.Stage == "BLOCKED" {
 			p.facts.Stage = v.Stage
 			if v.Stage == "PENDING" {
@@ -128,7 +129,7 @@ func (x *workSession) pageCuts(ids []int64, jobs map[int64]*pageTicket) error {
 	// 只匹配本单依据，不混入同工作其他申请。
 	for _, v := range cuts {
 		p := jobs[v.RevisionID]
-		if p != nil && (p.doc.Stage == "APPROVED" || v.State == "CONFIRMED") {
+		if p != nil && (p.doc.Stage == "APPROVED" || p.doc.Stage == "READY" || v.State == "CONFIRMED") {
 			p.usePageCut(v)
 		}
 	}

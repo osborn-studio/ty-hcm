@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/pkg/entgo/viewer"
 	"time"
 )
 
@@ -80,6 +81,8 @@ func (s *Platform) retryLocal(ctx context.Context, j per.PhotoRequest, out *api.
 	if err != nil {
 		return nil, err
 	}
+	// 页面原件服务使用内部数据库上下文，登录账号及当前核验资格仍由仓储在每个阶段加锁复查。
+	ctx = viewer.NewSystemViewerContext(ctx)
 	if _, err = worker.Run(ctx, j); err != nil {
 		return nil, roles.ErrConflict
 	}

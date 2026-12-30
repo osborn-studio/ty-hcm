@@ -62,6 +62,9 @@ func TestPERPage0005CancelledName(t *testing.T) {
 	x.reader.call(t, issuePath, in, 200)
 	d := x.db.Client.HcmPerDocket.Query().Where(doc.Kind("ENTRY")).OnlyX(x.ctx)
 	x.failedPageName(t)
+	// 过计划日仍可取消，按业务日留存发单姓名。
+	extendNoteGrants12(t, x.approvalEnv)
+	x.choose0037(t, d.EffectiveOn.AddDate(0, 0, 1).Format("2006-01-02"))
 	r := x.db.Client.HcmRevision.GetX(x.ctx, d.RevisionID)
 	q := object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "expectedVersion": fmt.Sprint(r.Version), "action": "CANCEL", "reason": "合成取消"}
 	require.Equal(t, "CANCELLED", approvalConfirm(t, x.reader, q)["state"])

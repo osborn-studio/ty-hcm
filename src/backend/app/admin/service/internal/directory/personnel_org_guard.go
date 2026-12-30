@@ -22,6 +22,9 @@ func CheckPersonnelChange(ctx context.Context, tx *ent.Tx, q PersonnelChange) er
 	}
 	x := personnelImpact{tx: tx, tenant: q.Tenant, units: q.Units, position: q.Position}
 	if !x.docketsClear(ctx) {
+		if x.position != "" {
+			return ErrPersonnelInUse
+		}
 		return ErrConflict
 	}
 	return x.check(ctx, q.Day)

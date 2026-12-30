@@ -70,10 +70,13 @@ func (load selfFactsLoad) project(f EntryFacts, action string) (EntryFacts, erro
 	if e.Form.Stage == "APPLIED" || e.Form.Stage == "COMPLETED" {
 		f.Form.Stage = "COMPLETED"
 		f.Staff, err = e.IssuedStaff(ctx, tx)
+		if err == nil && action == "DETAIL" {
+			err = load.completedPay(&f)
+		}
 		return f, err
 	}
 	// 终止提示只引用报到事实，不能在此解封其他字段。
-	if e.Form.Stage == "TERMINATED" && action == "DETAIL" {
+	if e.Form.Stage == "TERMINATED" && action == "DETAIL" || e.Form.Stage == "CANCELLED" && action == "STATUS" {
 		f.ArrivalState, err = e.ArrivalFact(ctx, tx)
 		return f, err
 	}
@@ -81,6 +84,27 @@ func (load selfFactsLoad) project(f EntryFacts, action string) (EntryFacts, erro
 		return f, nil
 	}
 	return load.detail(f, action)
+}
+
+// completedPay 已入职单只交付本人的本次入职工资，不取后续异动或其他公司的待遇。
+func (r selfFactsLoad) completedPay(f *EntryFacts) error {
+	v, err := selfPolicy(r.ctx, r.tx, r.entry.Row)
+	if err != nil || !v.Matrix.Allows("selfView", "salary", false) {
+		return err
+	}
+	store, err := r.port.store(r.entry.Row.TenantID)
+	if err != nil {
+		return err
+	}
+	a, err := offerOf(r.ctx, r.tx, r.entry, store)
+	if err != nil {
+		return err
+	}
+	if err = r.entry.LogDetail(r.ctx, r.tx, nil, nil); err != nil {
+		return err
+	}
+	f.Offer.Amount, f.Offer.Currency, f.Offer.Unit = a.Amount, a.Currency, a.Unit
+	return nil
 }
 
 // detail 只为对外详情登记查阅，内部校验不产生新的查看授准。

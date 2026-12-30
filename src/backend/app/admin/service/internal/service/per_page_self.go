@@ -49,6 +49,8 @@ func (r selfFactsLoad) selfFileHints(f *EntryFacts, m per.FieldMatrix, files []*
 	for k := range f.Values {
 		visible[k] = m.Allows("selfView", k, false)
 	}
+	// 持卡人随姓名派生，并非本人可填字段。提示仍要求该字段和卡照同时获权。
+	visible["bank.holder"] = visible["name"] && m.Allows("selfView", "bank.holder", false)
 	// 原件只有通过本版在用校验后才能关联识别提示。
 	for _, row := range files {
 		visible[per.OriginalField(row.Category)] = true

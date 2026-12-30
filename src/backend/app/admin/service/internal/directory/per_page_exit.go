@@ -105,7 +105,7 @@ func (t *approvalTicket) exitRelated() *api.ExitRelated {
 	if t.body.ExitLink != nil {
 		out.LastDay = textPtr(t.body.ExitLink.Last)
 	}
-	out.Active = slices.Contains([]string{"PENDING", "BLOCKED", "APPROVED", "SUBMIT"}, d.Stage)
+	out.Active = slices.Contains([]string{"PENDING", "BLOCKED", "APPROVED"}, d.Stage)
 	// 历史及已批准单不能继续发出撤回。
 	if out.Active && (i.State == "PENDING" || i.State == "BLOCKED") && t.canAct("WITHDRAW") {
 		out.Actions = []string{"WITHDRAW"}

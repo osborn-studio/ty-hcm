@@ -76,6 +76,7 @@ func TestPERPage0005MoveConflict(t *testing.T) {
 	a.checker.call(t, comparePath, q, 403)
 	out := a.reader.call(t, comparePath, q, 200)
 	require.Equal(t, []any{sent["caseId"]}, out["comparison"].(object)["conflicts"])
+	require.Contains(t, fmt.Sprint(out["comparison"].(object)["checks"]), "审批中")
 }
 
 // TestPERPage0005MoveSaved 保存和删除后按原受理人及原请求号回查，不能借回执读取正文。

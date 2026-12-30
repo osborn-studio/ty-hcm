@@ -28,6 +28,10 @@ func (q FollowupRequest) validKind() bool {
 	switch q.Source.Kind {
 	case "ATTENDANCE", "PAY", "DISPUTE", "HANDOFF", "ACCESS", "CUSTOM":
 		return q.Change == nil || q.Change.PaidBasis == 0
+	case "SCHEDULE", "LEAVE", "BALANCE", "EXPENSE", "SECONDMENT":
+		// 只接续原工作人工前件，锁内继续核对责任人、前件和修订。
+		return q.Change != nil && q.Change.Prior > 0 && q.Change.PaidBasis == 0 &&
+			q.EmploymentID > 0 && q.ArrivalID == 0 && q.Target == ""
 	case "PAID":
 		// 拒收后的单发接续不带补差依据，锁内按真实前件判定。
 		return q.routing() == "WORK" && (q.Change == nil || q.Change.PaidBasis >= 0)
@@ -213,7 +217,7 @@ func (q FollowupRequest) manualExitCorrection(days []perstore.FollowupDay, rows 
 		return false
 	}
 	monthly := rows[0]
-	manual := monthly.State == "MANUAL" || monthly.Kind == "CUSTOM" && monthly.State == "PENDING"
+	manual := monthly.State == "MANUAL" || monthly.State == "PENDING" || monthly.State == "VERIFY"
 	if monthly.RevisionID != q.RevisionID || monthly.ReceiptRef != nil || !manual {
 		return false
 	}

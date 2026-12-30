@@ -63,7 +63,8 @@ func entryDetailView(page directory.EntryReviewPage) *api.EntryVerificationView 
 		v.RevisionNo, v.ExpectedVersion, v.Generation, v.Actions = c.RevisionNo, c.ExpectedVersion, c.Generation, c.Actions
 	}
 	applyReviewInfo(v, page.Page)
-	return v
+	v.Values = page.Values
+	return withOriginals(v, page)
 }
 
 // entryRowDetail 按页面指定的用途向行授权服务核实本人权限。

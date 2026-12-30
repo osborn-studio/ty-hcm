@@ -19,7 +19,7 @@ func (p *pageTicket) mayTransfer() bool {
 
 // transferView 专门处置人只在确需转办时获得最小行。
 func (p *pageTicket) transferView() bool {
-	if p.doc.Kind != "ENTRY" || !p.mayTransfer() {
+	if (p.doc.Kind != "ENTRY" && p.doc.Kind != "MOVE") || !p.mayTransfer() {
 		return false
 	}
 	p.duty, p.home = "takeover", true

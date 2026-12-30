@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
@@ -38,8 +39,32 @@ func (w Workflow) ReadFieldMatrix(ctx context.Context, q *api.FieldScope) (*api.
 		if err != nil {
 			return nil, err
 		}
+		if err := p.explainMinimum(); err != nil {
+			return nil, err
+		}
 		return p.preview, nil
 	})
+}
+
+// explainMinimum 只汇总对所选配置实际生效的核验单，不泄露单据明细。
+func (p *fieldPlan) explainMinimum() error {
+	var ids []int64
+	for _, id := range p.companyStores {
+		row, _ := p.versions.Resolve(p.company, int64(id))
+		if id == p.org || p.org == 0 && !row.Independent {
+			ids = append(ids, int64(id))
+		}
+	}
+	n, err := p.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(p.Actor.TenantID)), d.CompanyKey(p.company), d.OrgIDIn(ids...), d.Kind("ENTRY"), d.Stage("VERIFY")).Count(p.ctx)
+	if err != nil {
+		return err
+	}
+	for _, cell := range p.preview.Permissions {
+		if cell.Duty == "handle" && cell.Field == "identity.photo" && !slices.Contains(cell.Allowed, "none") {
+			cell.Reason = fmt.Sprintf("经办核验必须可看身份证照片，当前核验中 %d 张", n)
+		}
+	}
+	return nil
 }
 
 // PreviewFieldMatrix 预览无副作用，也要重验身份和版本。

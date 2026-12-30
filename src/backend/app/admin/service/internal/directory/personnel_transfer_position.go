@@ -29,7 +29,7 @@ func savePersonnelPosition(ctx context.Context, tx *ent.Tx, op *Operation) (uint
 	d := op.Data
 	if op.Has("status") && d.Status == "OFF" || op.Has("orgUnitId") && d.OrgUnitId != old.OrgUnitId || op.Has("code") && d.Code != old.Code {
 		x := personnelImpact{tx: tx, tenant: int64(op.TenantID), units: []int64{int64(old.OrgUnitId)}, position: old.Code}
-		return id, x.positionDay(ctx, op.At)
+		return id, x.positionImpact(ctx, op)
 	}
 	return id, nil
 }

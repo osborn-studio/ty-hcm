@@ -134,8 +134,8 @@ func (v *SelfView) status(f EntryFacts) error {
 	}
 	// 只在有实到事实时说明已经报到。
 	v.Message = selfMessages[v.Stage]
-	if f.ArrivalState == "REPORT" && (v.Stage == "TERMINATED" || v.Stage == "BLOCKED" || v.Stage == "DATE_BLOCKED") {
-		v.Message = "已报到，" + v.Message
+	if f.ArrivalState == "REPORT" {
+		v.reportedMessage()
 	}
 	if v.Message == "" {
 		return roles.ErrInvalid
@@ -144,6 +144,18 @@ func (v *SelfView) status(f EntryFacts) error {
 		v.Stage = "APPROVING"
 	}
 	return v.result(f)
+}
+
+// reportedMessage 只说明本人已经报到，不泄露内部锁期或处置依据。
+func (v *SelfView) reportedMessage() {
+	switch v.Stage {
+	case "CANCELLED", "TERMINATED":
+		v.Message = "已报到，入职未办成，请联系 HR"
+	case "ARRIVAL":
+		v.Message = "已报到，等待 HR 办理"
+	case "BLOCKED", "DATE_BLOCKED", "DATE_PENDING", "DATE_APPROVING", "RESULT_UNKNOWN":
+		v.Message = "已报到，" + v.Message
+	}
 }
 
 // result 终态不再指向下一位办理人。

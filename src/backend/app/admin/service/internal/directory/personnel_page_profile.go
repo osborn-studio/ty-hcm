@@ -119,5 +119,5 @@ func editPageFields(action string) map[string]string {
 	case "requestIdentity":
 		return profileReadFields("ID")
 	}
-	return map[string]string{"bank.name": "write", "bank.number": "write", "bank.holder": "write", "bank.photo": "write"}
+	return map[string]string{"bank.name": "read", "bank.number": "read", "bank.photo": "original"}
 }

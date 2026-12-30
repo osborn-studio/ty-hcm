@@ -113,7 +113,7 @@ func finishApprovedProof28(t *testing.T, x *formal0037, task *api.NameTask, q ob
 // TestPER0028RosterSupplementHTTP 名单来源没有照片，退补不能走入职审批或直接把未知判为异人。
 func TestPER0028RosterSupplementHTTP(t *testing.T) {
 	x := openingNameEnv60(t)
-	old := openFirst60(t, x)
+	old := legacyOpening60(t, x)
 	wireOpeningNameHTTP60(t, x)
 	sent := submitOpeningName60(t, x, openingNameRow60("合成上级", "0007", "000099"))
 	task := openSingleNameTask28(t, x)

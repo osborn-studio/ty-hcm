@@ -31,7 +31,7 @@ func TestPER0060OpeningLostCandidate(t *testing.T) {
 // TestPER0060OpeningExpiredMarker 无图判异后，唯一标记在名单采用前失效必须停下。
 func TestPER0060OpeningExpiredMarker(t *testing.T) {
 	x := openingNameEnv60(t)
-	old := openFirst60(t, x)
+	old := legacyOpening60(t, x)
 	wireOpeningNameHTTP60(t, x)
 	supplyMarker60(t, x, old)
 	sent := submitOpeningName60(t, x, openingNameRow60("合成上级", "0007", "000099"))

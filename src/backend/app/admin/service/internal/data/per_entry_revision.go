@@ -40,7 +40,7 @@ func revisionForm(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, nextID i
 	}
 	// 本稿中一件材料可被多项比对使用，先合并引用再整批登记。
 	k := revisionUses{from: fmt.Sprintf("entry/%d/", d.RevisionID), to: fmt.Sprintf("entry/%d/", nextID), wanted: map[string]int64{}}
-	if err = k.rebind(&f.Content); err != nil {
+	if err = k.register(d, &f.Content); err != nil {
 		return nil, err
 	}
 	if err = k.retain(ctx, tx, d); err != nil {
@@ -90,6 +90,20 @@ func (k revisionUses) rebind(c *FormContent) error {
 		}
 	}
 	return k.comparisons(c)
+}
+
+// sharedUses 手机等非照片字段也有本单独立的共用份额。退回后仍沿原截止，不从他司重新借权。
+func (k revisionUses) sharedUses(d *ent.HcmPerDocket, c FormContent) error {
+	scopes, err := c.legacyScopes(d)
+	if err != nil {
+		return err
+	}
+	for scope, ref := range scopes {
+		if _, err := k.add(scope, ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // fields 共用资料由员工档案独立管理，整卡只对一份密文建立用途。
@@ -186,4 +200,12 @@ func (k revisionUses) createUses(ctx context.Context, tx *ent.Tx, rows []*ent.Hc
 		builders = append(builders, b)
 	}
 	return tx.HcmPerRetention.CreateBulk(builders...).Exec(ctx)
+}
+
+// register 只为真实修订登记共用资料，比较声明时不建立新用途。
+func (k revisionUses) register(d *ent.HcmPerDocket, c *FormContent) error {
+	if err := k.sharedUses(d, *c); err != nil {
+		return err
+	}
+	return k.rebind(c)
 }

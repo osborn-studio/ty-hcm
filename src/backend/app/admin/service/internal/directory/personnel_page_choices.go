@@ -20,10 +20,15 @@ func (r *dailyRead) lineButtons(row *api.DailyRosterLine, line per.DailyLine) {
 	}
 	row.Actions = []string{"DETAIL"}
 	// 原单办理时再次核对当前授权。
-	a := r.rows[dailyIdentity(w)]
-	if a.Request.State == "EXIT" && !line.Reentering && r.basis.Today == r.span.From && r.access.matchStoreKey(fmt.Sprint(a.Org), "entry") {
+	if r.canRehire(line) {
 		row.Actions = append(row.Actions, "REHIRE")
 	}
+}
+
+// canRehire 列表和详情按同一工作、当日和发单范围重建返聘资格。
+func (r *dailyRead) canRehire(line per.DailyLine) bool {
+	a := r.rows[dailyIdentity(line.Work)]
+	return a.Request.State == "EXIT" && !line.Reentering && r.basis.Today == r.span.From && r.access.matchStoreKey(fmt.Sprint(a.Org), "entry")
 }
 
 // dailyStatus 原状态编号保留在 fields 中。

@@ -41,7 +41,22 @@ func listEntries(ctx context.Context, m *Manager, k EntryScope) ([]EntryListItem
 	if err != nil {
 		return nil, queryError(err)
 	}
-	return k.confirmList(rows, cases), nil
+	hidden, err := (EntryCut{Tenant: int64(k.Tenant), At: m.now()}).Ended(ctx, m.db, ids)
+	if err != nil {
+		return nil, queryError(err)
+	}
+	return k.confirmList(rows, activeEntries(cases, hidden)), nil
+}
+
+// activeEntries 不沿用已经截止的入职定位。
+func activeEntries(cases []*ent.HcmCase, hidden map[int64]bool) []*ent.HcmCase {
+	visible := cases[:0]
+	for _, c := range cases {
+		if !hidden[c.ID] {
+			visible = append(visible, c)
+		}
+	}
+	return visible
 }
 
 // visibleCaseIDs 排除未核准和状态未知的原单。

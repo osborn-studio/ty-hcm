@@ -20,9 +20,31 @@ func (c *comparison) moveConflicts() error {
 	// 冲突可能来自不同门店，不沿用当前异动的经办资格。
 	for _, t := range items {
 		if t.owners != nil && t.matchesDocket(t.owners.docket) && t.permit(t.me, "entry", "submit", "DRAFT") {
-			c.detail.Conflicts = append(c.detail.Conflicts, fmt.Sprint(t.row.CaseID))
+			c.addConflict(t)
 		}
 	}
 	slices.Sort(c.detail.Conflicts)
 	return nil
+}
+
+// addConflict 保留可回查单号，摘要限于当前可见事项和进度。
+func (c *comparison) addConflict(t *approvalTicket) {
+	id := fmt.Sprint(t.row.CaseID)
+	c.detail.Conflicts = append(c.detail.Conflicts, id)
+	if c.detail.Checks == nil {
+		c.detail.Checks = map[string]string{}
+	}
+	// 不在摘要中展示员工、目标门店、工资或其他个人资料。
+	label := t.personnelTitle()
+	if t.owners.docket.Kind == "MOVE" && t.body.moveLabel() != "" {
+		label = t.body.moveLabel()
+	}
+	stage := map[string]string{"PENDING": "审批中", "BLOCKED": "审批卡住", "APPROVED": "待生效", "DRAFT": "待提交"}[t.Value.State]
+	if t.execution != nil && t.execution.State == "BLOCKED" {
+		stage = "生效受阻"
+	}
+	if stage == "" {
+		stage = "办理中"
+	}
+	c.detail.Checks["conflict."+id] = label + " · " + stage
 }

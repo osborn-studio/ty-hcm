@@ -105,6 +105,13 @@ func (m *Manager) entryAccess(ctx context.Context, k EntryScope, action string) 
 	}
 	// 校验真实所属原单。正文和附件还须按本单当前进度及归属二次复核。
 	k.Book, k.Access, k.Version, k.State = row.BookID, row.ID, row.Version, row.State
+	hidden, err := (EntryCut{Tenant: int64(k.Tenant), At: m.now()}).Ended(ctx, m.db, []int64{k.Case})
+	if err != nil {
+		return EntryScope{}, queryError(err)
+	}
+	if hidden[k.Case] {
+		return EntryScope{}, ErrEntryHidden
+	}
 	return m.confirmEntry(ctx, k)
 }
 

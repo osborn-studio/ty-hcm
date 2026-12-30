@@ -14,7 +14,7 @@ import (
 
 // takeoverPage 核对当前原单和代次，禁止借换审批人权限查询接手资料。
 func (t *approvalTicket) takeoverPage(q *api.PersonnelReassignmentQuery) (*api.PersonnelReassignmentReply, error) {
-	if t.owners == nil || t.row.FormKey != "entry" || !t.permit(t.me, "takeover", "takeover", t.Value.State) {
+	if t.owners == nil || t.owners.docket == nil || (t.row.FormKey != "entry" && t.owners.docket.Kind != "MOVE") || !t.permit(t.me, "takeover", "takeover", t.Value.State) {
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
@@ -35,7 +35,11 @@ func (t *approvalTicket) takeoverChoices(q *api.PersonnelReassignmentQuery) (*ap
 	if err := t.transferHistory(op); err != nil {
 		return nil, err
 	}
-	if _, err := t.scopedNames(op); err != nil {
+	if t.row.FormKey == "entry" {
+		if _, err := t.scopedNames(op); err != nil {
+			return nil, err
+		}
+	} else if err := t.readNameCandidates(op); err != nil {
 		return nil, err
 	}
 	// 跨店查重必须先补齐原范围，再判断接手资格。
@@ -51,7 +55,10 @@ func (t *approvalTicket) takeoverChoices(q *api.PersonnelReassignmentQuery) (*ap
 // takeoverRows 资料矩阵、实际门店及查重范围整批装载一次。
 func (t *approvalTicket) takeoverRows(q *api.PersonnelReassignmentQuery, op *perstore.Takeover) (*api.PersonnelReassignmentReply, error) {
 	d := op.Docket
-	companies := []string{d.CompanyKey}
+	companies, err := t.docketCompanies(d)
+	if err != nil {
+		return nil, err
+	}
 	versions, err := perstore.LoadFieldVersions(t.ctx, t.Tx.Client(), d.TenantID, companies)
 	if err != nil {
 		return nil, err

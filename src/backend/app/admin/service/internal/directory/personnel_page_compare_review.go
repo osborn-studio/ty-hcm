@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -59,11 +60,20 @@ func (c *comparison) dateComparison() error {
 		return ErrConflict
 	}
 	// 只对照改动日期，不回传原单完整安排和备注。
+	// 仅引用同根原修订，子单自身不另存证件和姓名。
+	return c.dateFields(r.Doc, r.Instr.EffectiveDay.Format(time.DateOnly), seat)
+}
+
+// dateFields 原始生效日来自已批准的执行代，不能用发单时的历史日期替换。
+func (c *comparison) dateFields(doc *ent.HcmPerDocket, original string, seat perstore.SeatProof) error {
+	if err := c.dateEmployee(doc); err != nil {
+		return err
+	}
 	c.day, c.detail.Kind = c.body.Data.GetArrivalDate(), c.doc.Kind
-	c.detail.OriginalCaseId = compareText(fmt.Sprint(r.Doc.CaseID))
-	days := data.DateSpan{Original: r.Instr.EffectiveDay.Format(time.DateOnly), Next: c.day}
+	c.detail.OriginalCaseId = compareText(fmt.Sprint(doc.CaseID))
+	days := data.DateSpan{Original: original, Next: c.day}
 	c.compareDays(days)
-	if err = c.datePost(days, seat); err != nil {
+	if err := c.datePost(days, seat); err != nil {
 		return err
 	}
 	return c.finishPosts()
@@ -119,6 +129,7 @@ func (c *comparison) entryComparison() error {
 		return ErrConflict
 	}
 	seat := frozen.Seat
+	c.seat = seat
 	if seat.Arrival == "" {
 		return nil
 	}
@@ -141,4 +152,61 @@ func (c *comparison) entryPost(seat perstore.SeatProof) error {
 		return err
 	}
 	return c.finishPosts()
+}
+
+// showExemption 仅终审可见免占依据，原申请理由不被覆盖。
+func (c *comparison) showExemption(reason string) {
+	if reason == "" || !c.allows("exemptReason") || !c.allows("opinion") {
+		return
+	}
+	if c.detail.After == nil {
+		c.detail.After = map[string]string{}
+	}
+	c.detail.After["exemptReason"] = reason
+}
+
+// approvalExemption 只从当前受理版已核实的引用读取免占依据。
+func (c *comparison) approvalExemption() error {
+	if !c.allows("exemptReason") || !c.allows("opinion") {
+		return nil
+	}
+	if c.doc.Kind == "ENTRY" && c.body.Issued != nil && c.seat.ExemptOffer != 0 {
+		store := c.nameStore()
+		store.Session = c.Actor
+		terms, err := (data.SelfEntry{Row: c.doc}).ReviewOffer(c.ctx, c.Tx, store, c.me.BindingID)
+		if err != nil {
+			return err
+		}
+		c.showExemption(terms.Reason)
+	}
+	return c.relationExemption()
+}
+
+// relationExemption 用工类型变更单有独立的密封免占原因。
+func (c *comparison) relationExemption() error {
+	if c.doc.Kind != "MOVE" || c.body.RelationExempt == nil {
+		return nil
+	}
+	id := c.body.RelationExempt.Ref
+	reason, err := perstore.DraftExemption(c.ctx, c.Tx, c.job, id)
+	if err != nil {
+		return err
+	}
+	c.showExemption(reason)
+	return c.logPageSecret(id, "EXEMPT_REASON")
+}
+
+// dateEmployee 子单借原单姓名作核对，不复制员工填写表或原件。
+func (c *comparison) dateEmployee(doc *ent.HcmPerDocket) error {
+	if !c.allows("name") {
+		return nil
+	}
+	q := &data.PageRead{Doc: doc, Name: true}
+	store := c.nameStore()
+	store.Session = c.Actor
+	if err := store.PageEntries(c.ctx, c.Tx, []*data.PageRead{q}); err != nil {
+		return err
+	}
+	c.out.Name = compareText(q.Employee)
+	return nil
 }

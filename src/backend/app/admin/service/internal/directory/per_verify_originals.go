@@ -39,7 +39,10 @@ func (a EntryOriginalAccess) Route(ctx context.Context, id, asset, edition int64
 // 同一阶段、核验职责、当前经办和当前件版都在进入仓储前先拒绝。
 func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, error) {
 	d := t.owners.docket
-	if t.me == nil || !t.verifyDocketStage(d) {
+	purpose := "VERIFY"
+	if t.archivedOwner(d) {
+		purpose = "DETAIL"
+	} else if t.me == nil || !t.verifyDocketStage(d) {
 		return per.ViewRoute{}, ErrForbidden
 	}
 
@@ -48,7 +51,7 @@ func (t *approvalTicket) entryVerifyRoute(asset, edition int64) (per.ViewRoute, 
 		return per.ViewRoute{}, ErrForbidden
 	}
 	return per.ViewRoute{Tenant: int64(t.Actor.TenantID), Book: t.Actor.BookID, User: int64(t.Actor.UserID),
-		Binding: t.me.BindingID, Case: d.CaseID, Revision: d.RevisionID, OwnerEpoch: d.OwnerEpoch, Purpose: "VERIFY"}, nil
+		Binding: t.me.BindingID, Case: d.CaseID, Revision: d.RevisionID, OwnerEpoch: d.OwnerEpoch, Purpose: purpose}, nil
 }
 
 // verifyDocketStage 原件只供当前经办重核或到岗查验，待本人补录时收回。
@@ -69,7 +72,7 @@ func (a EntryOriginalAccess) Repo() data.ViewRepo {
 // revision 当前办理稿、修订和经办代次必须同时吻合，件版由表单精确指定。
 func (a EntryOriginalAccess) revision(ctx context.Context, tx *ent.Tx, q per.ViewRequest) (per.OriginalSet, error) {
 	r, actor := q.Route, a.Workflow.Editor.Actor
-	if r.Purpose != "VERIFY" || r.Tenant != int64(actor.TenantID) || r.Book != actor.BookID || r.User != int64(actor.UserID) {
+	if (r.Purpose != "VERIFY" && r.Purpose != "DETAIL") || r.Tenant != int64(actor.TenantID) || r.Book != actor.BookID || r.User != int64(actor.UserID) {
 		return per.OriginalSet{}, ErrForbidden
 	}
 	doc, err := tx.HcmPerDocket.Query().Where(d.TenantID(r.Tenant), d.BookID(r.Book), d.CaseID(r.Case),
@@ -125,7 +128,7 @@ func (a EntryOriginalAccess) current(ctx context.Context, tx *ent.Tx, r per.View
 	t := rows[0]
 	d := t.owners.docket
 	if t.me == nil || d.RevisionID != r.Revision || d.OwnerEpoch != r.OwnerEpoch || t.me.BindingID != r.Binding ||
-		int64(t.Actor.UserID) != r.User || !t.verifyDocketStage(d) {
+		int64(t.Actor.UserID) != r.User || !(r.Purpose == "VERIFY" && t.verifyDocketStage(d) || r.Purpose == "DETAIL" && t.archivedOwner(d)) {
 		return nil, nil, ErrForbidden
 	}
 
@@ -153,6 +156,11 @@ func (x *VerifyWork) attachmentPermit(fields map[string]string) bool {
 // entryOriginalPermit 改期核验仅看证件，待到岗代录另须整份当面核对授权才能看卡。
 func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	d := t.owners.docket
+	// 已办原单只能走详情回看，不得作为核验依据。
+	if t.archivedOwner(d) {
+		w, err := t.reviewWork()
+		return err == nil && (per.IdentityCategory(category) || category == "BANK_CARD") && w.archiveField(per.OriginalField(category))
+	}
 	// 归类由服务端按已绑定的原件确定，核验路由和仓储锁内均执行。
 	if t.activeProxy(d) && t.proxyOriginal(category) {
 		return true
@@ -160,6 +168,12 @@ func (t *approvalTicket) entryOriginalPermit(category string) bool {
 	if t.verificationStep(d) != "VERIFY" && !data.ArrivalRecheckStage(d.Stage) {
 		return false
 	}
+	return t.currentOriginalPermit(category)
+}
+
+// currentOriginalPermit 活跃单按本次办理用途校验，已经结束的原单不得走此路径。
+func (t *approvalTicket) currentOriginalPermit(category string) bool {
+	d := t.owners.docket
 	if fields := per.AttachmentFields(category); fields != nil {
 		w, err := t.verifyLoad("verify")
 		return err == nil && w.attachmentPermit(fields)
@@ -193,7 +207,7 @@ func (t *approvalTicket) witnessOriginalPermit(field string) bool {
 // arrivalIdentityPermit 待执行且没有改期在审时，按到岗职责开放本单证件照。
 func (t *approvalTicket) arrivalIdentityPermit(field string) bool {
 	doc, exec := t.owners.docket, t.execution
-	if doc.Stage != "ARRIVAL" || exec == nil || exec.State != "READY" {
+	if !data.ArrivalWindow(doc.Stage, "INSPECT") || exec == nil || exec.State != "READY" {
 		return false
 	}
 	// 改期审批中的原链接失效，不能用原执行代继续读取。

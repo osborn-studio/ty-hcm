@@ -5,6 +5,7 @@ import (
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 )
 
@@ -77,10 +78,18 @@ func (c *comparison) proposalDocument(p *profilePayload, next string, q data.Pro
 	if err != nil {
 		return err
 	}
+	c.detail.After = map[string]string{"identity.number": next, "identity.kind": p.Kind}
+	// 首次补号没有原号码，不读取旧用途。
+	if p.Previous == 0 {
+		return nil
+	}
+	return c.previousDocument(job, q)
+}
+
+// previousDocument 原件与证件类型只从核准的这份工作读取。
+func (c *comparison) previousDocument(job *ent.HcmPerEmployment, q data.ProfileComparison) error {
 	store := c.profileNameStore()
 	store.Session = c.Actor
-	c.detail.After = map[string]string{"identity.number": next, "identity.kind": p.Kind}
-	// 读取原值与展示新证明分别留痕。
 	raw, err := store.DailyDocument(c.ctx, c.Tx, data.DailyDocumentRead{Job: job, Binding: q.Binding, Scope: q.Digest})
 	defer clear(raw)
 	if err != nil {

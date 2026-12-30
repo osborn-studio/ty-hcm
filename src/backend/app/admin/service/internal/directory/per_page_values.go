@@ -6,6 +6,7 @@ import (
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	seg "go-wind-admin/app/admin/service/internal/data/ent/hcmpersegment"
@@ -23,6 +24,9 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 	jobs, people := pageSubjects(rows)
 	// 正式档案和待入职原单使用各自的权威来源。
 	if err := x.pagePeople(rows, people); err != nil {
+		return err
+	}
+	if err := x.dateNames(rows); err != nil {
 		return err
 	}
 	if err := x.pageOffers(rows); err != nil {
@@ -55,21 +59,40 @@ func (x *workSession) pagePeople(rows []*pageTicket, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	people, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(x.Actor.TenantID)), person.IDIn(ids...)).Select(person.FieldID, person.FieldDisplayName).All(x.ctx)
+	var roots []string
+	for _, p := range rows {
+		if p.doc.PersonID != nil && p.read("name") {
+			roots = append(roots, p.t.partyRoot(p.doc.SubjectKey))
+		}
+	}
+	people, err := x.Tx.HcmPerPerson.Query().Where(person.TenantID(int64(x.Actor.TenantID)), person.Or(person.IDIn(ids...), person.PersonKeyIn(roots...))).Select(person.FieldID, person.FieldPersonKey, person.FieldDisplayName).All(x.ctx)
 	if err != nil {
 		return err
 	}
-	// 只把本次查得的档案名称交给可读该字段的单据。
+	x.applyPeople(rows, people)
+	return nil
+}
+
+// applyPeople 原工作保留历史归属，列表姓名按已经核准的归根人显示。
+func (x *workSession) applyPeople(rows []*pageTicket, people []*ent.HcmPerPerson) {
+	byKey := map[string]string{}
 	names := map[int64]string{}
 	for _, v := range people {
 		names[v.ID] = v.DisplayName
+		byKey[v.PersonKey] = v.DisplayName
 	}
 	for _, p := range rows {
-		if v := names[valueOf(p.doc.PersonID)]; v != "" && p.read("name") {
+		if p.doc.PersonID == nil || !p.read("name") {
+			continue
+		}
+		v := names[*p.doc.PersonID]
+		if alias := p.t.aliases[p.doc.SubjectKey]; alias != "" {
+			v = byKey[alias]
+		}
+		if v != "" {
 			p.row.EmployeeName = proto.String(v)
 		}
 	}
-	return nil
 }
 
 // pageOffers 对未建档的当前入职单批量核对密文并解封授权字段。
@@ -303,4 +326,46 @@ func (p *pageTicket) moveStores() string {
 		home += " → "
 	}
 	return home + other
+}
+
+// dateNames 子单须匹配原入职单、门店及冻结版本，按批读取已授权姓名。
+func (x *workSession) dateNames(rows []*pageTicket) error {
+	var ids []int64
+	for _, p := range rows {
+		if p.doc.Kind == "ENTRY_DATE" && p.row.EmployeeName == nil && p.read("name") {
+			ids = append(ids, valueOf(p.doc.ParentRevisionID))
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	docs, err := x.Tx.HcmPerDocket.Query().Where(docket.TenantID(int64(x.Actor.TenantID)), docket.BookID(x.Actor.BookID), docket.Kind("ENTRY"), docket.RevisionIDIn(ids...)).All(x.ctx)
+	if err != nil {
+		return err
+	}
+	return x.applyDateNames(rows, docs)
+}
+
+// applyDateNames 仅填同一办理对象，已无可用原件不猜姓名。
+func (x *workSession) applyDateNames(rows []*pageTicket, docs []*ent.HcmPerDocket) error {
+	var queries []*data.PageRead
+	byRevision := map[int64]*data.PageRead{}
+	for _, doc := range docs {
+		q := &data.PageRead{Doc: doc, Name: true}
+		queries = append(queries, q)
+		byRevision[doc.RevisionID] = q
+	}
+	store := x.profileStore
+	store.Session = x.Actor
+	if err := store.PageEntries(x.ctx, x.Tx, queries); err != nil {
+		return err
+	}
+	for _, p := range rows {
+		d := p.doc
+		q := byRevision[valueOf(d.ParentRevisionID)]
+		if d.Kind == "ENTRY_DATE" && q != nil && q.Doc.CaseID == d.RootCaseID && q.Doc.OrgID == d.OrgID && q.Doc.CompanyKey == d.CompanyKey && p.read("name") && p.row.EmployeeName == nil {
+			p.row.EmployeeName = compareText(q.Employee)
+		}
+	}
+	return nil
 }

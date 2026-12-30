@@ -102,6 +102,9 @@ func (p *pageTicket) jobDetails(out EntryReviewPage) (EntryReviewPage, error) {
 // briefDetails 普通经办沿用原有详情及退回原因授权。
 func (p *pageTicket) briefDetails(out EntryReviewPage) (EntryReviewPage, error) {
 	t, d := p.t, p.doc
+	if p.duty == "handle" && t.archivedOwner(d) {
+		return t.archiveDetails(out)
+	}
 	// 普通经办沿用原有详情及退回原因授权。
 	if t.currentOwner() && p.duty == "handle" {
 		if x, err := t.verifyRead(); err == nil {

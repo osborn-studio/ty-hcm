@@ -55,7 +55,23 @@ func (t *approvalTicket) approveProfile(c *ent.HcmCommand, key per.ApprovalKey, 
 	if err = t.adoptProfile(c, key, p); err != nil {
 		return err
 	}
-	return t.closeProfileExclusion()
+	if err := t.closeProfileExclusion(); err != nil {
+		return err
+	}
+	return t.refreshRenamed(p, c.ID)
+}
+
+// refreshRenamed 姓名生效时同步重派其他入职单的核对任务，不能留下已失效的空组凭据。
+func (t *approvalTicket) refreshRenamed(p *profilePayload, cmd int64) error {
+	if p.Field != "NAME" {
+		return nil
+	}
+	person, err := t.Tx.HcmPerPerson.Get(t.ctx, p.Person)
+	if err != nil {
+		return err
+	}
+	in := nameRefreshInput{ticket: t, store: t.profileNameStore(), trigger: person, cmd: cmd, at: t.Now}
+	return in.run()
 }
 
 // closeProfileExclusion 资料更正批准、退回或撤回后关闭在办占用，允许后续更正。
@@ -213,7 +229,16 @@ func (c profileIdentityChecks) validThrough(day string) bool {
 func (t *approvalTicket) profileCurrent(p *profilePayload) error {
 	row, err := t.Tx.HcmPerProfile.Query().Where(pf.TenantID(int64(t.Actor.TenantID)), pf.PersonID(p.Person), pf.FieldCode(p.Field),
 		pf.ActiveUntilIsNil()).Only(t.ctx)
-	if err != nil || row.ID != p.Previous || row.Version != p.Expected {
+	return p.checkPrevious(row, err)
+}
+
+// checkPrevious 缺号补录只认提交时无旧版且终审时仍未补号。
+func (p *profilePayload) checkPrevious(row *ent.HcmPerProfile, err error) error {
+	// 不能把查询失败、过期版本或缺失姓名当成首次补号。
+	if ent.IsNotFound(err) && p.Field == "ID" && p.Previous == 0 && p.Expected == 0 {
+		return nil
+	}
+	if err != nil || row == nil || row.ID != p.Previous || row.Version != p.Expected {
 		return ErrConflict
 	}
 	return nil

@@ -72,9 +72,15 @@ func (p *executionProbe) restart(t *testing.T, f *fixture) {
 // restartPersonnel 重建服务，复用原始配置并重新登录。
 func restartPersonnel(t *testing.T, f *fixture) {
 	t.Helper()
+	restartRecognition56(t, f, service.LocalRecognition{})
+}
+
+// restartRecognition56 在同一隔离库重建服务，专门验证停机后的识别入口。
+func restartRecognition56(t *testing.T, f *fixture, cfg service.LocalRecognition) {
+	t.Helper()
 	db := f.db.Client
 	auth, r := identity.New(db, f.key), roles.New(db)
-	m := service.Management{Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
+	m := service.Management{Recognition: cfg, Directory: directory.NewWithMode(db, auth, directory.BooksMode), Allocations: allocation.New(db, r), Authority: adminchange.New(r)}
 	platform := service.NewPlatform(auth, r, accounts.New(r, auth), m)
 	platform.Database = db
 	// 旧平台提供原材料仓储，重启后的请求和观察均使用新平台。

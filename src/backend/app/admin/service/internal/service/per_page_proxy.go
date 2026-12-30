@@ -123,6 +123,8 @@ func hintLabel(v per.PhotoResult) string {
 		return "一致"
 	case per.Different, per.ExpiredID:
 		return "不一致"
+	case per.Unprinted:
+		return string(per.Unprinted)
 	case per.Obscured:
 		return "看不清"
 	}

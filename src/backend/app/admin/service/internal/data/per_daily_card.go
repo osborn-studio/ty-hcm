@@ -73,10 +73,10 @@ func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerE
 	return delivery{request: q, row: row}, use, nil
 }
 
-// dailySecret 恢复在职后仅已完整清除的工资卡按待补处理，缺行、封存或载体异常仍拒绝读取。
+// dailySecret 恢复在职后仅已完整清除的证件、工资卡按待补处理，缺行、封存或载体异常仍拒绝读取。
 func dailySecret(ctx context.Context, tx *ent.Tx, v *ent.HcmPerProfile) (*ent.HcmPerSecret, error) {
 	active := s.And(s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil())
-	if v.FieldCode == "CARD" {
+	if v.FieldCode == "CARD" || v.FieldCode == "ID" {
 		active = s.Or(active, s.And(s.EraseState("PURGED"), purgeCarrier()))
 	}
 	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(v.TenantID),

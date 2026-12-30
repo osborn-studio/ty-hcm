@@ -34,6 +34,7 @@ func dateDeskItem41(t *testing.T, x *formal0037, out object) object {
 func rescheduleApproved41(t *testing.T) (*formal0037, *intake0035, *ent.HcmPerDocket) {
 	t.Helper()
 	x := startFormal0037(t)
+	perDirect(t, x.fixture, float64(x.maker.User.UserID), "execute")
 	first, err := time.Parse(time.DateOnly, x.firstDay)
 	ensure(t, err)
 	x.prepareApplicant0037(t, formalApplicant0037{Entry: first.AddDate(0, 0, 1).Format(time.DateOnly)})
@@ -54,7 +55,9 @@ func (v *intake0035) submitDate41(t *testing.T, original *ent.HcmPerDocket, day,
 func TestPER0041ApproveAppliesDate(t *testing.T) {
 	x, v, original := rescheduleApproved41(t)
 	day := original.EffectiveOn.AddDate(0, 0, -1).Format(time.DateOnly)
+	assertRecheck56(t, x, original, 200)
 	out := v.submitDate41(t, original, day, "date-approve")
+	assertRecheck56(t, x, original, 403)
 	// 保留原单预留与工号，只新增日期段另有子修订预占。
 	origSeats := x.db.Client.HcmPerSeat.Query().Where(s.RevisionID(original.RevisionID)).AllX(x.ctx)
 	item := dateDeskItem41(t, x, out)
@@ -74,6 +77,7 @@ func TestPER0041ApproveAppliesDate(t *testing.T) {
 		t.Fatal("改期执行未登记成功结果", exec.State)
 	}
 	checkOriginalSeats41(t, x, original, origSeats)
+	assertRecheck56(t, x, original, 200)
 }
 
 // TestPER0041ReturnWithdrawReleaseAdded 退回或撤回只释放新增日期的子修订预留，原单预留不变。
@@ -98,6 +102,7 @@ func TestPER0041ReturnWithdrawReleaseAdded(t *testing.T) {
 	}
 	checkReleased41(t, x, child, added)
 	checkOriginalSeats41(t, x, original, origSeats)
+	assertRecheck56(t, x, original, 200)
 	x.checkWithdrawDate41(t, v, original, origSeats)
 }
 
@@ -114,6 +119,7 @@ func (x *formal0037) checkWithdrawDate41(t *testing.T, v *intake0035, original *
 	}
 	checkReleased41(t, x, child, added)
 	checkOriginalSeats41(t, x, original, origSeats)
+	assertRecheck56(t, x, original, 200)
 }
 
 // childRevision41 从 HTTP 回执读取子修订编号。
@@ -165,4 +171,15 @@ func checkOriginalSeats41(t *testing.T, x *formal0037, original *ent.HcmPerDocke
 	if got := x.db.Client.HcmPerDocket.Query().Where(d.ID(original.ID)).OnlyX(x.ctx); got.RevisionID != original.RevisionID {
 		t.Fatal("原单修订被改期替换")
 	}
+}
+
+// assertRecheck56 只有当前等待到岗且不在改期审批中的原单可以查验。
+func assertRecheck56(t *testing.T, x *formal0037, d *ent.HcmPerDocket, status int) {
+	t.Helper()
+	q := object{"caseId": fmt.Sprint(d.CaseID), "purpose": "ARRIVAL"}
+	view := x.reader.call(t, verifyPath+"read", q, status)
+	if status == 200 && view["originals"] == nil {
+		t.Fatal("到岗查验缺少证件原件")
+	}
+	x.checker.call(t, verifyPath+"read", q, 403)
 }

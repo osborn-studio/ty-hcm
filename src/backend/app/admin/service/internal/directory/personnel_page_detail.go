@@ -24,6 +24,10 @@ func (r *dailyRead) selectedDetail(p DailyPage, lines []per.DailyLine, key strin
 			if item.Key != key {
 				continue
 			}
+			// 只有被选中的原工作可把返聘动作带入详情。
+			if dailyIdentity(w) == dailyIdentity(line.Work) && r.canRehire(line) {
+				item.Actions = append(item.Actions, "REHIRE")
+			}
 			if err := r.loadSelected(item, w, options, p.Snapshot); err != nil {
 				return nil, err
 			}

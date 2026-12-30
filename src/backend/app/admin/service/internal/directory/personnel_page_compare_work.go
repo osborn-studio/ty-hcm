@@ -46,6 +46,9 @@ func (t *approvalTicket) compareFinal() (*api.PersonnelCompareReply, error) {
 	if err := c.project(); err != nil {
 		return nil, err
 	}
+	if err := c.approvalExemption(); err != nil {
+		return nil, err
+	}
 	if err := c.history(); err != nil {
 		return nil, err
 	}
@@ -137,7 +140,7 @@ func (c *comparison) readWork() error {
 		return err
 	}
 	w := people[id]
-	if w == nil || w.root == nil || w.root.PersonKey != c.doc.SubjectKey || w.job.EmploymentNo != c.body.Term.Job || w.job.EmployerKey != c.doc.CompanyKey {
+	if w == nil || w.root == nil || w.root.PersonKey != c.partyRoot(c.doc.SubjectKey) || w.job.EmploymentNo != c.body.Term.Job || w.job.EmployerKey != c.doc.CompanyKey {
 		return ErrConflict
 	}
 	// 关联字段不得跨工作复用。

@@ -83,6 +83,7 @@ func checkCells5(t *testing.T, out object) {
 		items[row["duty"].(string)+"."+row["field"].(string)] = row
 	}
 	require.Len(t, items, 5*len(matrixCells13(out, "handle")))
+	require.Contains(t, items["handle.identity.photo"]["reason"], "核验中 0 张")
 	require.Equal(t, "本人必填、上传或确认权限不能关闭", items["selfView.name"]["reason"])
 	require.Equal(t, false, items["selfView.name"]["editable"])
 	require.Equal(t, true, items["storeView.salary"]["editable"])

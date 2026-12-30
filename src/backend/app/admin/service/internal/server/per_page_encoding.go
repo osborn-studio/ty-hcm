@@ -92,6 +92,8 @@ func encodePage(v any) (any, error) {
 			return json.RawMessage(raw), err
 		}
 		return v, nil
+	case *api.PersonnelPageReply:
+		return pageDraftJSON(out)
 	case *api.DailyRosterReply:
 		return dailyJSON(out)
 	case *api.NameTaskPage, *api.NameDecisionReply, *api.NameTask:
@@ -151,4 +153,40 @@ func omitNameFields(v map[string]any) {
 			delete(v, k)
 		}
 	}
+}
+
+// pageDraftJSON 列表保留零计数，但草稿定位须和创建回执完全相同。
+func pageDraftJSON(out *api.PersonnelPageReply) (json.RawMessage, error) {
+	raw, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var page map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &page); err != nil {
+		return nil, err
+	}
+	return encodeDraftItems(page, out)
+}
+
+// encodeDraftItems 只调整稿件定位，其他列表列保留原有空值约定。
+func encodeDraftItems(page map[string]json.RawMessage, out *api.PersonnelPageReply) (json.RawMessage, error) {
+	var err error
+	var rows []map[string]json.RawMessage
+	if err = json.Unmarshal(page["items"], &rows); err != nil {
+		return nil, err
+	}
+	for i, item := range out.Items {
+		if item.DraftTarget == nil {
+			continue
+		}
+		rows[i]["draftTarget"], err = protojson.Marshal(item.DraftTarget)
+		if err != nil {
+			return nil, err
+		}
+	}
+	page["items"], err = json.Marshal(rows)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(page)
 }

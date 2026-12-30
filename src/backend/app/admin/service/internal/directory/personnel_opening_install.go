@@ -73,7 +73,25 @@ func (x *openingSession) installOpeningProfile(plan perstore.OpeningPlan, in ope
 	if plan.Add == (perstore.OpeningProfile{}) {
 		return nil
 	}
-	return x.openingProfileAdd(in.person, plan.Add)
+	if err := x.openingProfileAdd(in.person, plan.Add); err != nil {
+		return err
+	}
+	return x.recordOpeningIdentity(in, plan.Add)
+}
+
+// recordOpeningIdentity 仅独立核准并实际采用的号码生成归属，未交号码和原有档案均不补造证据。
+func (x *openingSession) recordOpeningIdentity(in openingInstall, add perstore.OpeningProfile) error {
+	if add.Document == "" {
+		return nil
+	}
+	kind := openingDocument(x.row.Values["证件类型"])
+	marker, err := x.vault.Keys.DocumentMarker(kind, []byte(x.row.Values["证件号码"]))
+	if err != nil || marker != add.Document {
+		return roles.ErrConflict
+	}
+	return x.Tx.HcmPerIdentifier.Create().SetTenantID(x.lookup.Tenant).SetOriginBookID(x.lookup.Book).
+		SetRevisionID(x.rev.ID).SetPersonID(in.person).SetKind("VERIFIED").SetNamespace(kind).
+		SetSourceKey("opening").SetValueKey(marker).SetValidFrom(x.Now).SetProofRef(in.proof).Exec(x.ctx)
 }
 
 // beginOpeningInstall 先记同批事件，再按计划确定本人现档。

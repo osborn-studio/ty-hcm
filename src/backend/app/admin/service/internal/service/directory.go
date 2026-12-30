@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 	"log"
 	"runtime/debug"
+	"strings"
 )
 
 // DirectoryHTTP 与旧平台服务并列，避免覆盖同名角色接口。
@@ -33,11 +34,18 @@ func dirFailure(err error) error {
 		return nil
 	}
 	log.Printf("DIRECTORY_FAILURE %T\n%s", err, debug.Stack())
+	return directoryStatus(err)
+}
+
+// directoryStatus 区分资料占用、普通冲突和访问拒绝。
+func directoryStatus(err error) error {
 	switch {
 	case errors.Is(err, directory.ErrInvalid), ent.IsValidationError(err):
 		return kerr.BadRequest("INVALID_DIRECTORY", "请核对必填项、字段格式及所选范围")
 	case errors.Is(err, roles.ErrPresets):
 		return failure(err)
+	case errors.Is(err, directory.ErrPersonnelInUse):
+		return personnelImpactFailure(err)
 	case errors.Is(err, directory.ErrConflict), ent.IsConstraintError(err):
 		return kerr.Conflict("DIRECTORY_CONFLICT", "名称、编码重复或记录已变更，请刷新后重试")
 	case errors.Is(err, directory.ErrInUse):
@@ -166,4 +174,14 @@ func (s *DirectoryHTTP) ListPermissions(ctx context.Context, in *api.DirectoryQu
 	log.Print("【通用管理-查询权限】请求=已收到")
 	out, err := s.Store.List(ctx, token(ctx), "permission", in)
 	return out, dirFailure(err)
+}
+
+// personnelImpactFailure 只展示目录授权范围内服务端构造的业务说明。
+func personnelImpactFailure(err error) error {
+	message := "本组织仍有人事单据需要核实，请先检查入职、异动和离职办理情况"
+	var detail *directory.PersonnelImpactError
+	if errors.As(err, &detail) {
+		message += "。" + strings.Join(detail.Notes, "。")
+	}
+	return kerr.Conflict("DIRECTORY_PERSONNEL_IN_USE", message)
 }

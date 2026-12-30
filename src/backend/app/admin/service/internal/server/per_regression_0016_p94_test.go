@@ -2,6 +2,7 @@
 package server_test
 
 import (
+	"context"
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
@@ -24,12 +25,27 @@ func transferTerms94(items []object) []object {
 
 // TestPER0016P94Term 甲提交后丙退回，甲离职，乙接手重送，丙独立批准，乙确认。
 func TestPER0016P94Term(t *testing.T) {
+	testTerm94(t, false)
+}
+
+// TestPER56MoveTerm 保留原转正单覆盖，另验现行异动列表和候选。
+func TestPER56MoveTerm(t *testing.T) {
+	testTerm94(t, true)
+}
+
+// testTerm94 两类登记共用相同的授权和执行断言。
+func testTerm94(t *testing.T, move bool) {
+	t.Helper()
 	a := setupTermCatalog(t, transferTerms94)
 	next := a.approvalAgent(t, "regularize", "term_takeover", "term_execute", "term_approve")
 	reasonVault0016(t, next)
 	perDirect(t, a.fixture, a.account, "term_return")
 	perDirect(t, a.fixture, a.userID, "term_approve")
 	a.publishTerms(t)
+	// 当前页面把转正登记为 MOVE，仍由原 term 修订确定动作权限。
+	if move {
+		a.db.Client.HcmPerDocket.Use(moveTerm56)
+	}
 	draft, d := termDocket0015(t, a)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	back := approvalAction(sent, "RETURN")
@@ -58,7 +74,20 @@ func (a *termEnv) handover94(t *testing.T, next *fixture, d *ent.HcmPerDocket, f
 		SetPersonNo("old01").SetDisplayName("原经办").SetProofRef("verified").SetState("ACTIVE").SaveX(ctx)
 	sample := &registeredExecution{takeoverSample: &takeoverSample{approvalEnv: a.approvalEnv, before: old}}
 	sample.endedJob16(t, person.ID, a.day)
+	if d.Kind == "MOVE" {
+		checkMoveOfficer56(t, next)
+	}
 	return approvalConfirm(t, next, q)
+}
+
+// checkMoveOfficer56 同一授权也应从列表找到接手入口，指定的候选应与执行一致。
+func checkMoveOfficer56(t *testing.T, next *fixture) {
+	t.Helper()
+	row := pageList1(t, next, "moves", object{})
+	require.Contains(t, row["actions"], "TAKE_OVER")
+	request := object{"action": "TAKEOVER", "caseId": row["caseId"], "revisionNo": row["revisionNo"], "expectedVersion": row["version"]}
+	reply := next.call(t, approvalPath+"candidates", request, 200)
+	require.NotEmpty(t, reply["items"])
 }
 
 // confirm94 两任经办都不能批，重送修订和执行发起绑定只能指向接手人。
@@ -79,4 +108,16 @@ func (a *termEnv) confirm94(t *testing.T, next *fixture, d *ent.HcmPerDocket, go
 	result := approvalConfirm(t, next, entryAction(approved, "DISPATCH"))
 	require.Equal(t, "APPLIED", result["execution"])
 	a.statusAt(t, 0, "REGULAR")
+}
+
+// moveTerm56 单例兼容旧审批夹具和现行异动登记类别。
+func moveTerm56(next ent.Mutator) ent.Mutator {
+	return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+		if v, ok := m.(*ent.HcmPerDocketMutation); ok && v.Op().Is(ent.OpCreate) {
+			if k, _ := v.Kind(); k == "TERM" {
+				v.SetKind("MOVE")
+			}
+		}
+		return next.Mutate(ctx, m)
+	})
 }

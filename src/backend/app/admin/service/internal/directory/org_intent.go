@@ -44,7 +44,7 @@ func (x *orgRequest) projectIntent(ctx context.Context) error {
 	p, ok := x.directRule(ctx, a)
 	before := orgDigest(x.rows, x.source, x.key, x.cmd.digest)
 	if err := x.plan(ctx, a); err != nil {
-		return err
+		return x.explainImpact(ctx, a, err)
 	}
 	x.decision = &api.OrgDecision{Review: x.review, Route: "APPROVAL", Issue: "需独立审批，缺少有效规则或材料时仅可暂存草稿"}
 	if ok {
