@@ -266,6 +266,8 @@ func (s *Platform) handlerReview(ctx context.Context, w directory.Workflow, case
 			return s.reviewControls(w, work, page, out)
 		}
 		if err == nil && purpose == "PROXY" {
+			// 已授权的代录页只采用本单签署事件，不用当前稿的更新时间推算。
+			out.SubmittedAt = page.Page.ProxyAt
 			port := entryVerifyPort{work: work, store: s.reviewStore(work, purpose)}
 			err = port.proxyPage(ctx, tx, out)
 		}

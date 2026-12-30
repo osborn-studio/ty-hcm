@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/per"
 	"testing"
+	"time"
 )
 
 // TestPER56CardScope 换卡入口只使用正式办理所需的授权。
@@ -54,4 +55,20 @@ func TestPER56Supervisor(t *testing.T) {
 	out.Blockers = nil
 	checkSupervisor(out, per.IssueTerms{Arrangement: per.EntryArrangement{Supervisor: "a"}})
 	require.Empty(t, out.Blockers)
+}
+
+// TestPER56ProxyEvents 代录开始签署和改后签署均为交件，暂存不得刷新时间。
+func TestPER56ProxyEvents(t *testing.T) {
+	var page EntryPage
+	for i, key := range []string{"SAVE", "START", "SAVE", "EDIT", "SAVE"} {
+		row := &ent.HcmEvent{EventCode: "WF_PER_PROXY_" + key, CreatedAt: time.Unix(int64(i+1), 0).UTC()}
+		page.addRecords([]*ent.HcmEvent{row}, nil, false)
+		latest := submittedTime(page.Records)
+		if i == 0 {
+			require.Nil(t, latest)
+			continue
+		}
+		require.NotNil(t, latest)
+		require.Equal(t, time.Unix(int64(((i+1)/2)*2), 0).UTC().Format(time.RFC3339), *latest)
+	}
 }

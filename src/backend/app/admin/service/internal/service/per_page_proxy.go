@@ -28,7 +28,7 @@ func (p *entryVerifyPort) proxyPage(ctx context.Context, tx *ent.Tx, out *api.En
 	if err := p.proxyExplanation(ctx, tx, form, out); err != nil {
 		return err
 	}
-	return proxyHints(ctx, tx, w.Doc, out)
+	return p.proxyHints(ctx, tx, out)
 }
 
 // proxyExplanation 仅在代录原因获权时解封该项。
@@ -67,7 +67,7 @@ func (p *entryVerifyPort) proxyEditable(f EntryFacts, out *api.EntryVerification
 }
 
 // proxyHints 以原件和关联资料的可见范围筛选提示。
-func proxyHints(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, out *api.EntryVerificationView) error {
+func (p *entryVerifyPort) proxyHints(ctx context.Context, tx *ent.Tx, out *api.EntryVerificationView) error {
 	ids := map[string]bool{}
 	for _, file := range out.Originals {
 		ids[per.OriginalField(file.Category)] = true
@@ -75,7 +75,9 @@ func proxyHints(ctx context.Context, tx *ent.Tx, d *ent.HcmPerDocket, out *api.E
 	for key := range out.Values {
 		ids[key] = true
 	}
-	hints, err := entryHints(ctx, tx, d, ids)
+	// 姓名和卡照必须均已获权，另核持卡人字段读取权，不开放持卡人编辑。
+	ids["bank.holder"] = ids["name"] && p.work.Fields.Matrix.Allows("proxyFill", "bank.holder", false)
+	hints, err := entryHints(ctx, tx, p.work.Doc, ids)
 	out.Hints = hints
 	return err
 }

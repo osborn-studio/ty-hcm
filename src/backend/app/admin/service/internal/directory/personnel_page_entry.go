@@ -36,7 +36,9 @@ type EntryPage struct {
 // entryEvents 只公开办理事实，审批意见和同名核对始终不从事件提取。
 var entryEvents = map[string]string{
 	"PER_ENTRY_ISSUE": "发起入职", "PER_SELF_SAVE": "保存资料", "PER_ENTRY_SUBMIT": "提交资料", "PER_ASSET": "上传资料",
-	"PER_PROXY_START": "开始代录", "PER_PROXY_SAVE": "保存代录", "PER_PROXY_SUBMIT": "提交代录", "PER_PROXY_TO_SELF": "改为本人填写",
+	// 首次签署用 START，改后重新签署用 EDIT，二者与旧版 SUBMIT 同为实际交件。
+	"PER_PROXY_START": "提交代录", "PER_PROXY_EDIT": "提交代录", "PER_PROXY_SUBMIT": "提交代录",
+	"PER_PROXY_SAVE": "保存代录", "PER_PROXY_TO_SELF": "改为本人填写",
 	"PER_SUBMIT": "提交审批", "PER_APPROVE": "审批通过", "PER_RETURN": "审批退回", "PER_WITHDRAW": "撤回审批",
 	"PER_CANCEL": "取消办理", "PER_TAKEOVER": "接手办理", "PER_RESCHEDULE": "申请改期", "PER_DISPATCH": "办理入职",
 }
@@ -103,6 +105,10 @@ func (p *EntryPage) addRecords(rows []*ent.HcmEvent, names map[int64]string, sel
 		entry := &api.EntryPageRecord{At: row.CreatedAt.Format(time.RFC3339), Action: action}
 		if !self {
 			entry.Handler = handlerLabel(names, eventBinding(row.ActorKey))
+			// 记录按时间和序号升序排列，后续暂存不影响最近一次交件。
+			if code == "PER_PROXY_START" || code == "PER_PROXY_EDIT" || code == "PER_PROXY_SUBMIT" {
+				p.ProxyAt = &entry.At
+			}
 		}
 		p.Records = append(p.Records, entry)
 	}
