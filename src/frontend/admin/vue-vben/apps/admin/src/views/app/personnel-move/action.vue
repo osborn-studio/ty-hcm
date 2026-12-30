@@ -6,6 +6,8 @@ import type { PersonnelGroups } from '#/api';
 
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { Alert as AAlert, Modal as AModal, notification } from 'ant-design-vue';
 
 import {
@@ -109,7 +111,7 @@ const allowed = computed(() => {
   if (action === 'APPLY' || action === 'CONFIRM_CANCEL')
     return confirmation(props.row, action, detail.value);
   if (action === 'SUBMIT') return submission(props.row, detail.value);
-  if (action === 'TAKE_OVER') return Boolean(member.value);
+  if (action === 'TAKE_OVER') return members.selectable(member.value);
   return true;
 });
 
@@ -273,6 +275,9 @@ onBeforeUnmount(clear);
             :options="members.data.items"
             :placeholder="t('takeover')"
           />
+          <p v-if="members.data.items.some((x) => x.disabled)" role="alert">
+            {{ $t('personnelEntry.sameCandidate') }}
+          </p>
           <a-button v-if="members.data.more" type="link" @click="load">
             {{ t('more') }}
           </a-button>

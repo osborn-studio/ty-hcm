@@ -230,5 +230,10 @@
   "unconfirmed": "尚未查到明确结果，请稍后再查。",
   "NO_COMPUTER": "本人不方便用电脑",
   "NO_LOGIN": "本人暂时登录不了",
-  "OTHER": "其他"
+  "OTHER": "其他",
+  "nameRecheck": "请先由另一位有权限的同事核实同名人员，再重新办理。",
+  "exitRecheck": "已过原离职日期，须由经办人补核恢复在职的依据后再审批。",
+  "capacityDays": "{days} 入职编制不足，无法同意本次改期。",
+  "capacityChanged": "入职编制不足，请重新核实缺额日期。",
+  "openingChanged": "名单中有人员需要重新核实。已受理的结果保留，请查看最新名单后继续核对。"
 }

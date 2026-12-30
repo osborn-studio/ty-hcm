@@ -25,7 +25,11 @@ export interface Review {
   reason?: string; // 说明
   requestId: string; // 同一次重试沿用
 }
-export type ResultEvents = { conflict: []; done: []; locked: [value: boolean] };
+export type ResultEvents = {
+  conflict: [message?: string];
+  done: [];
+  locked: [value: boolean];
+};
 
 // 本次任务缺关键字段时不交付任何写入。
 function invalid(): never {

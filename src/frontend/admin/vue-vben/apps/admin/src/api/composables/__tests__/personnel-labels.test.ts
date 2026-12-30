@@ -40,3 +40,21 @@ it('未知值降级，英文与中文一一对应', () => {
   expect(personnelTone('progress', '已入职')).toBe('green');
   expect(personnelTone('progress', '审批中')).toBe('blue');
 });
+
+// 对照接口的事件动作与发起人的可见范围分别核验。
+it.each([
+  'SUSPEND',
+  'BLOCK',
+  'RESTORE',
+  'DISPATCH',
+  'CHECK',
+  'EXCEPTION_RETURN',
+  'RESCHEDULE',
+  'CANCEL_EXIT',
+  'RESTORE_EXIT',
+  'RESCHEDULE_EXIT',
+])('办理记录翻译 %s', (action) => {
+  const text = personnelLabel('action', action);
+  expect(text).toMatch(/[\u4E00-\u9FFF]/);
+  expect(text).not.toBe('名称未设置');
+});

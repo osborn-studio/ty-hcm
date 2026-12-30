@@ -1,7 +1,12 @@
 // 核验结果不能带出银行卡内容，编制数量零不能丢。
 import { expect, it } from 'vitest';
 
-import { applicationReason, entryChecks, postFields } from '../comparison';
+import {
+  applicationReason,
+  employeeFields,
+  entryChecks,
+  postFields,
+} from '../comparison';
 
 // 原始值不应混入审批投影。
 it('入职只列获准的附件结论和工号检查', () => {
@@ -81,4 +86,16 @@ it('免占原因按原服务端字段呈现，日期和试用期不相互覆盖'
   expect(exemption({ after }, '旧依据')).toBe('劳务按次');
   expect(exemption({}, '原单')).toBe('原单');
   expect(entryChecks({ after })).not.toHaveProperty('bank');
+});
+
+// 接收门店在有权时显示工号和日期，缺失时不得用其他编号补位。
+it('获权工号和生效日原文不截断，无权工号不显示', () => {
+  for (const staffNo of ['000012', '9007199254740999']) {
+    const date = '2027-01-31';
+    expect(employeeFields({ staffNo, date })).toMatchObject({
+      staffNo,
+      effectiveOn: date,
+    });
+  }
+  expect(employeeFields({})).toHaveProperty('staffNo', undefined);
 });

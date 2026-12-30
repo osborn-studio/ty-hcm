@@ -23,6 +23,7 @@ import {
   formatScopeTime,
   scopeExpiry,
 } from '#/views/app/permission/role/scope-time';
+import { moveScopeName } from '#/views/app/personnel-move/scope-name';
 import { validRows } from '#/views/app/workbench/state';
 
 // 接口类型由客户端接入任务统一导出，这里只消费响应中的单条范围。
@@ -265,6 +266,11 @@ function displayName(
   row: ScopeRow,
   nameKey: 'itemName' | 'objectName' | 'roleName',
 ): string {
+  // 仅人事执行事项的缺省名称需要翻译，自定义名称仍取授权结果。
+  if (nameKey === 'itemName') {
+    const key = moveScopeName(row.itemId, row.itemName);
+    if (key) return $t(`personnelMove.${key}`);
+  }
   if (row[nameKey]) return row[nameKey];
   // 同次、同角色、同事项、同对象才可补名，缺任一键时保留待核对。
   if (!row.itemId || !row.objectId || !row.roleId)

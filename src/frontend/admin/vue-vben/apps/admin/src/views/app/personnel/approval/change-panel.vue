@@ -24,7 +24,7 @@ import {
 } from './comparison';
 import { deskTime, target } from './desk';
 import Fields from './fields.vue';
-import { t } from './labels';
+import { displayComparison, t } from './labels';
 import PairPanel from './pair-panel.vue';
 import ReviewChecks from './review-checks.vue';
 
@@ -103,7 +103,7 @@ function text(key: string, value?: string) {
     !['exitReason', 'relation', 'status'].includes(key) ||
     !/^\w+$/.test(value)
   )
-    return value;
+    return displayComparison(key, value);
   return personnelLabel(key as 'exitReason' | 'relation' | 'status', value);
 }
 // 复用离职列表的类别词条。

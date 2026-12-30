@@ -38,7 +38,7 @@ const total = ref(0);
 const loading = ref(false);
 const error = ref('');
 let version: string | undefined; // 当前层级的范围快照
-const { busy, unknown, run } = useOutcome(emit);
+const { busy, unknown, run } = useOutcome(emit, 'OPENING');
 const rows = computed(() => openingRows(people.value));
 const columns = computed(() => openingColumns(rows.value));
 const summary = computed(() => batchCounts([...choices.values()], total.value));

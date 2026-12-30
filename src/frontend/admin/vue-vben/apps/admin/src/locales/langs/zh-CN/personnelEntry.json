@@ -240,5 +240,6 @@
   "moreMembers": "加载更多接手人",
   "loadingMembers": "正在查询接手人",
   "useAccount": "已核实为本人，使用账号 {login} 办理",
-  "returnNotes": "退回说明"
+  "returnNotes": "退回说明",
+  "sameCandidate": "同名同店的接手人无法区分，请先核实人员信息再指派。"
 }

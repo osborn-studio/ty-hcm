@@ -3,6 +3,9 @@ import { ref } from 'vue';
 
 import { personnelCommand, personnelFailure, personnelMessage } from '#/api';
 
+import { approvalConflict } from '../../personnel/approval/conflict';
+import { t } from './display';
+
 // 不将后端原文或凭据送入提示。
 export function invalid(code = 400): never {
   throw Object.assign(new Error('PER_INVALID'), { code });
@@ -35,7 +38,10 @@ async function run(state: Watch, task: Lookup, query = false) {
     state.pending.value =
       !!state.lookup && (query || kind === 503 || kind === 'network');
     state.conflict.value = !state.pending.value && kind === 409;
-    state.error.value = personnelMessage(error);
+    // 同名未核优先说明前置条件，仍清空旧查验并要求重读。
+    state.error.value = state.conflict.value
+      ? (approvalConflict(error) ?? t('changed'))
+      : personnelMessage(error);
     if (!state.pending.value) state.lookup = undefined;
   } finally {
     state.busy.value = false;

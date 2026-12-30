@@ -230,5 +230,10 @@
   "unconfirmed": "The outcome is still unclear. Check again later.",
   "NO_COMPUTER": "Unable to use a computer",
   "NO_LOGIN": "Unable to sign in",
-  "OTHER": "Other"
+  "OTHER": "Other",
+  "nameRecheck": "Ask another authorized reviewer to verify the matching name before continuing.",
+  "exitRecheck": "The original exit date has passed. The case owner must recheck the basis for reinstatement before approval.",
+  "capacityDays": "Headcount is insufficient on {days}. This date change cannot be approved.",
+  "capacityChanged": "Insufficient headcount. Review the affected dates.",
+  "openingChanged": "Some records need another check. Accepted decisions are kept. Review the latest list before continuing."
 }

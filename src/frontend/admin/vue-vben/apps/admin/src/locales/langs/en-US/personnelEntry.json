@@ -240,5 +240,6 @@
   "moreMembers": "Load more candidates",
   "loadingMembers": "Loading eligible handlers",
   "useAccount": "I verified ownership and will use {login}",
-  "returnNotes": "Reasons for return"
+  "returnNotes": "Reasons for return",
+  "sameCandidate": "Some candidates have the same name and store. Verify their details before assignment."
 }

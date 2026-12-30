@@ -166,3 +166,12 @@ it('退回原稿回填末日、原因和交接内容，重新读取当日可选�
   ]);
   expect(original.handovers[0]).not.toBe(handovers[0]);
 });
+
+// 经办补核只能由在办关联单授权，历史补核不可沿用。
+it('跨日须重核单列在当前关联单，历史已结束单不得提示', async () => {
+  const { requiresRecheck } = await import('./detail');
+  const link = { active: true, actions: ['RECHECK_EXIT'] };
+  expect(requiresRecheck(link)).toBe(true);
+  expect(requiresRecheck({ ...link, active: false })).toBe(false);
+  expect(requiresRecheck({ active: true, actions: ['WITHDRAW'] })).toBe(false);
+});

@@ -82,22 +82,55 @@ export function exportInput(
   return { ...query, fields: [...fields] };
 }
 
+// 过期只废止原文件，不能误清同一用户仍有权查看的其他行。
+function ensureReady(
+  row: ExportReply,
+  allowed: boolean,
+  update?: (row: ExportReply) => void,
+) {
+  const state = exportState(row, allowed, Date.now());
+  if (allowed && state === 'expired') {
+    const { requestId, batchId, kind, generatedAt, expiresAt } = row;
+    update?.({
+      requestId,
+      batchId,
+      kind,
+      generatedAt,
+      expiresAt,
+      state: 'EXPIRED',
+    });
+    throw Object.assign(new Error('PER_EXPORT_EXPIRED'), {
+      reason: 'PER_EXPORT_EXPIRED',
+    });
+  }
+  // 签发依据或权限不完整时禁止领取。
+  if (state !== 'ready')
+    throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
+}
+
 // 领取与导出分别授权，每次点击都向后端核对版本与当前范围。
 export async function readExport(
   row: ExportReply,
   allowed: boolean,
   api: {
+    current?: () => boolean; // 领取时的窗口仍在使用
     download: (
       query: ReturnType<typeof exportTicket>,
     ) => Promise<{ content?: string }>; // 受控原文件
     progress: (query: { requestId: string }) => Promise<ExportReply>; // 领取前回查
+    update?: (row: ExportReply) => void; // 同一申请的最新进度
   },
 ) {
-  if (!row.requestId || exportState(row, allowed, Date.now()) !== 'ready')
+  ensureReady(row, allowed, api.update);
+  if (!row.requestId)
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
   const fresh = await api.progress({ requestId: row.requestId });
-  if (exportState(fresh, allowed, Date.now()) !== 'ready')
+  // 迟到结果不能写回新窗口或继续领文件。
+  if (api.current && !api.current()) throw new DOMException('', 'AbortError');
+  // 不能把其他申请的状态覆盖到当前行。
+  if (fresh.requestId !== row.requestId)
     throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
+  ensureReady(fresh, allowed, api.update);
   return api.download(exportTicket(row, fresh));
 }
 

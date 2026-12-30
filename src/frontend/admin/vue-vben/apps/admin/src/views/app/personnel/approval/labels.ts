@@ -44,3 +44,9 @@ export function display(
   if (Object.hasOwn(zh, value)) return t(value);
   return /^[A-Z_]+$/.test(value) ? '' : value;
 }
+
+// 对照中的证件类型、编制方式只使用已登记的业务名称，号码、姓名等原样保留。
+export function displayComparison(key: string, value?: string) {
+  if (!value) return value;
+  return enums.has(key) ? display(key, value) : value;
+}

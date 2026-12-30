@@ -15,7 +15,7 @@ const { busy, pending, conflict, error } = props.guard;
     class="my-3 rounded border border-orange-300 p-3"
     role="alert"
   >
-    {{ pending ? t('unknown') : conflict ? t('changed') : error }}
+    {{ pending ? t('unknown') : error }}
     <a-button v-if="pending" type="link" :loading="busy" @click="guard.query">
       {{ t('query') }}
     </a-button>

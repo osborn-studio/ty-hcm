@@ -220,7 +220,10 @@ function failed(error: unknown) {
 function save(reply: ExportReply, tab?: string) {
   history.value = [
     {
-      ...history.value.find((row) => row.requestId === reply.requestId),
+      // 到期后删除旧版签发信息，避免手动刷新仍能找到下载依据。
+      ...(reply.state === 'EXPIRED'
+        ? {}
+        : history.value.find((row) => row.requestId === reply.requestId)),
       ...reply,
       tab,
     },
@@ -280,19 +283,32 @@ async function downloadFile(row: RecordRow) {
   if (busy.value) return;
   busy.value = true;
   try {
+    const stamp = generation; // 仅原抽屉可接收本次结果
     const file = await readExport(row, props.download, {
       progress: roster.PersonnelExportProgress,
       download: roster.DownloadPersonnelExport,
+      current: () => stamp === generation,
+      update: (latest) => save(latest, row.tab),
     });
-    if (file.content) downloadBytes(file.content);
+    if (stamp === generation && file.content) downloadBytes(file.content);
   } catch (error) {
-    const code = personnelFailure(error);
-    if (code === 403 || code === 404 || code === 409) unavailable();
-    else if (code !== 'cancelled')
-      notification.error({ message: t('loadingError') });
+    downloadFailure(error);
   } finally {
     busy.value = false;
   }
+}
+
+// 区分文件到期、失权和普通读取失败。
+function downloadFailure(error: unknown) {
+  // 明确过期仅提示重新导出，不按撤权关闭整个历史。
+  if (error instanceof Error && error.message === 'PER_EXPORT_EXPIRED') {
+    notification.warning({ message: t('expiredHelp') });
+    return;
+  }
+  const code = personnelFailure(error);
+  if (code === 403 || code === 404 || code === 409) unavailable();
+  else if (code !== 'cancelled')
+    notification.error({ message: t('loadingError') });
 }
 
 // 即时释放临时文件地址，不缓存下载内容。

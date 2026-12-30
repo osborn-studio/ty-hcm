@@ -10,6 +10,7 @@ const self = vi.hoisted(() => ({
   ReadMyEntryStatus: vi.fn(),
   ReadMyEntry: vi.fn(),
   SaveMyEntry: vi.fn(),
+  AnswerMyEntry: vi.fn(),
 }));
 vi.mock('#/api', async () => ({
   ...(await import('../../../../api/composables/personnel-command')),
@@ -59,7 +60,7 @@ let app: ReturnType<typeof createApp>;
 afterEach(() => app.unmount());
 
 // 本人入口只读这一张虚构单据。
-async function render(row: object) {
+async function render(row: object, failure?: string) {
   self.ListMyEntries.mockResolvedValue({ items: [{ caseId: '001' }] });
   self.ReadMyEntryStatus.mockResolvedValue({
     caseId: '001',
@@ -79,7 +80,9 @@ async function render(row: object) {
   });
   app.component('a-button', { template: '<button><slot /></button>' });
   app.mount(root);
-  await vi.waitFor(() => expect(root.querySelector('header')).toBeTruthy());
+  await (failure
+    ? vi.waitFor(() => expect(root.textContent).toContain(failure))
+    : vi.waitFor(() => expect(root.querySelector('header')).toBeTruthy()));
 }
 
 // 通过可见文字触发步骤和缺项按钮。
@@ -180,4 +183,31 @@ it('完成后展示获权时薪，不能继续提交', async () => {
   });
   expect(root.textContent).toContain('32.00 CNY/myEntry.hour');
   expect(root.textContent).not.toContain('myEntry.startFill');
+});
+
+// 回读会替换带版本键的核对窗，不能依赖已卸载子组件的关闭事件。
+it('本人重填确认成功后新版本仍可提出异议，但核对窗不再弹出', async () => {
+  const actions = ['CONFIRM', 'DISPUTE'];
+  await render({ version: '01', actions });
+  self.AnswerMyEntry.mockResolvedValue({ version: '02' });
+  self.ReadMyEntry.mockResolvedValue({
+    caseId: '001',
+    version: '02',
+    staff: '00059', // 区分新版本的受理结果和旧确认窗口
+    actions: ['DISPUTE'],
+  });
+  await click('myEntry.confirm');
+  await vi.waitFor(() => expect(root.textContent).toContain('00059'));
+  expect(self.AnswerMyEntry).toHaveBeenCalledTimes(1);
+  expect(root.querySelector('aside')).toBeNull();
+});
+
+// 原单已失权不能再提供会落到其他单的重试，回首页须由本人明确选择。
+it('原单失权后只允许明确返回我的入职，不能重试到另一张单', async () => {
+  self.ReadMyEntry.mockRejectedValueOnce({ code: 403 });
+  await render({ staff: '00059' }, 'myEntry.denied');
+  expect(root.textContent).not.toContain('personnel.retry');
+  expect(root.textContent).not.toContain('00059');
+  await click('myEntry.back');
+  await vi.waitFor(() => expect(root.textContent).toContain('00059'));
 });

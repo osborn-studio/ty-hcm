@@ -8,7 +8,7 @@ import { computed, reactive, ref, shallowRef } from 'vue';
 
 import { usePersonnel } from '#/api';
 
-import { choices, inspectable } from './arrival';
+import { arrivalStage, choices, inspectable } from './arrival';
 import { invalid, operationGuard } from './guard';
 
 type State = ReturnType<typeof initial>;
@@ -47,6 +47,19 @@ async function refresh(state: State) {
   return state.detail.value;
 }
 
+// 查验资料必须属于原行修订及刚读出的原单版本，不能混用审批或执行版本。
+function validateVisit(row: EntryRow, detail: Arrival, view: Entry) {
+  const target = view.target;
+  if (
+    !arrivalStage(view.stage) ||
+    !row.revisionId ||
+    target?.caseId !== row.caseId ||
+    target?.revisionId !== row.revisionId ||
+    target.version !== detail.version
+  )
+    invalid(409);
+}
+
 // 仅查验人读取证件，未入职或经办核实不能借用查验资料。
 async function load(state: State) {
   state.view.value = {};
@@ -58,8 +71,7 @@ async function load(state: State) {
       caseId,
       purpose: 'ARRIVAL',
     });
-    if (view.stage !== 'ARRIVAL' || view.target?.caseId !== caseId)
-      invalid(409);
+    validateVisit(state.row, detail, view);
     state.view.value = view;
   }
   // 重读时保留未受理输入，重新勾选本人查验。

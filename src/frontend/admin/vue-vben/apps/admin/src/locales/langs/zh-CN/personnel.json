@@ -153,5 +153,15 @@
   "loading": "正在加载",
   "retry": "重试",
   "reason": "原因",
-  "reasonRequired": "请填写原因"
+  "reasonRequired": "请填写原因",
+  "action_SUSPEND": "暂停办理",
+  "action_BLOCK": "办理受阻",
+  "action_RESTORE": "恢复办理",
+  "action_DISPATCH": "确认生效",
+  "action_CHECK": "核查",
+  "action_EXCEPTION_RETURN": "例外退回",
+  "action_RESCHEDULE": "申请改入职日期",
+  "action_CANCEL_EXIT": "申请取消离职",
+  "action_RESTORE_EXIT": "申请更正离职",
+  "action_RESCHEDULE_EXIT": "申请改离职日期"
 }

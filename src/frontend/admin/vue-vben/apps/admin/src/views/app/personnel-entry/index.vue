@@ -113,6 +113,9 @@ function clear() {
   snapshot = '';
   filters = {};
   grid.setGridOptions({ columns: [] });
+  // 移除行不会刷新代理总数，撤权时同时清掉原范围的分页信息。
+  const pager = grid.grid.getProxyInfo?.()?.pager;
+  if (pager) Object.assign(pager, { currentPage: 1, total: 0 });
   void grid.grid.remove?.();
 }
 

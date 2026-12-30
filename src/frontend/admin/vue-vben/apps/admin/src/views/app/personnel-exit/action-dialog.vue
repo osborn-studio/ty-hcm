@@ -9,6 +9,7 @@ import type { VbenFormSchema } from '#/adapter/form';
 import { computed, onMounted, ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
+import { $t } from '@vben/locales';
 
 import { notification } from 'ant-design-vue';
 
@@ -38,10 +39,11 @@ const conflict = ref(false); // 过期版本不可覆盖
 const error = ref(''); // 安全文字
 const values = ref<Values>({});
 const fields = ref<InstanceType<typeof EntryFields>>();
-const { data: members, next } = takeover(
-  locationFor(row),
-  api.approval.ListReassignmentCandidates,
-);
+const {
+  data: members,
+  next,
+  selectable,
+} = takeover(locationFor(row), api.approval.ListReassignmentCandidates);
 const date = dateActions.includes(action); // 改日期或延后
 const change = changes.includes(action); // 需再次审批
 const titleKeys: Record<string, string> = {
@@ -143,6 +145,8 @@ async function confirm() {
 async function validate() {
   const checked = await fields.value?.validate();
   if (checked && !checked.valid) return false;
+  // 候选续页后再检查当前选择是否仍可区分。
+  if (action === 'TAKE_OVER' && !selectable(values.value.member)) return false;
   const problem = changeProblem(row, action, values.value);
   error.value = problem ? t(problem) : '';
   return !problem;
@@ -195,6 +199,9 @@ onMounted(() => {
         :values="{ ...values }"
         @change="Object.assign(values, $event)"
       />
+      <p v-if="members.items.some((x) => x.disabled)" role="alert">
+        {{ $t('personnelEntry.sameCandidate') }}
+      </p>
       <a-button
         v-if="members.more"
         type="link"

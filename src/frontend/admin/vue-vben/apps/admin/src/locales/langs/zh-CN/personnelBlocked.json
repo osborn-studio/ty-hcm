@@ -52,7 +52,7 @@
     "checking": "正在核对结果",
     "failed": "没办成",
     "dateChange": "入职改期受阻",
-    "arrivalLock": "实际到岗日被锁",
+    "arrivalLock": "改期涉及的期间被锁",
     "moveLock": "异动日期被锁",
     "numberPending": "工号待核或暂被留出",
     "exhausted": "新工号已用尽",

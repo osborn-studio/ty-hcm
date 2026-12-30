@@ -160,5 +160,9 @@
   "notFound": "Return to the list to check progress.",
   "receiveStep": "The receiving store manager confirms receipt before final approval.",
   "approvalStep": "The approver will review the request next.",
-  "approved": "Confirm on the scheduled date. The roster stays unchanged until then."
+  "approved": "Confirm on the scheduled date. The roster stays unchanged until then.",
+  "termExecute": "Confirm employment terms changes",
+  "supportExecute": "Confirm temporary or additional assignments",
+  "transferExecute": "Confirm transfers",
+  "payExecute": "Confirm pay changes"
 }

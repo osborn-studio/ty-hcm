@@ -198,3 +198,47 @@ it('导出预览名单变化提示重新查询', async () => {
   ).rejects.toMatchObject({ code: 409 });
   expect(read).toHaveBeenCalledOnce();
 });
+
+// 文件已过期和撤权不同，过期状态必须回填到原行且不领文件。
+it('领取复核过期，更新同一份文件并保留重新导出入口', async () => {
+  const { readExport } = await import('../roster-export');
+  const { progress, download } = fileApi();
+  const update = vi.fn();
+  await expect(
+    readExport(row, true, { progress, download, update }),
+  ).rejects.toMatchObject({ reason: 'PER_EXPORT_EXPIRED' });
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      requestId: row.requestId,
+      state: 'EXPIRED',
+    }),
+  );
+  expect(download).not.toHaveBeenCalled();
+});
+
+// 到期本地记录可能仍带旧凭据，禁止把过期文件的签发信息继续留在抽屉。
+it('本地已到期也清除版本和摘要，不再读取文件', async () => {
+  const { readExport } = await import('../roster-export');
+  const update = vi.fn();
+  const { progress, download } = fileApi();
+  const stale = { ...row, expiresAt: '2001-01-01T00:00:00Z' };
+  await expect(
+    readExport(stale, true, { progress, download, update }),
+  ).rejects.toMatchObject({ reason: 'PER_EXPORT_EXPIRED' });
+  expect(update.mock.calls[0]?.[0]?.digest).toBeUndefined();
+  expect(update.mock.calls[0]?.[0]?.version).toBeUndefined();
+  expect(progress).not.toHaveBeenCalled();
+  expect(download).not.toHaveBeenCalled();
+});
+
+// 历史抽屉已关闭时，不能把到期进度写回新窗口。
+it('过期回查迟于抽屉关闭时不复原文件记录', async () => {
+  const { readExport } = await import('../roster-export');
+  const { progress, download } = fileApi();
+  const update = vi.fn();
+  await expect(
+    readExport(row, true, { progress, download, update, current: () => false }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(update).not.toHaveBeenCalled();
+  expect(download).not.toHaveBeenCalled();
+});

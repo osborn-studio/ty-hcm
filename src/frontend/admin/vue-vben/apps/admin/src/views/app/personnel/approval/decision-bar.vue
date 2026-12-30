@@ -23,7 +23,7 @@ const props = defineProps<{
   tab: Tab;
 }>();
 const emit = defineEmits<{
-  conflict: [];
+  conflict: [message?: string];
   done: [];
   locked: [value: boolean];
 }>();
