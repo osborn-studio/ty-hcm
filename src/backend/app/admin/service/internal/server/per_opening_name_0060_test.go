@@ -315,10 +315,13 @@ func checkOpeningRoster60(t *testing.T, x *formal0037, detail *api.NameTask, com
 // legacyOpening60 仅在构造无核对记录的存量档时省略旧系统没有的标记，从不删除或更改历史。
 func legacyOpening60(t *testing.T, x *formal0037) *ent.HcmPerEmployment {
 	t.Helper()
+	// 仅旧档初始化缺标记，随后补录必须走真实写入并接受唯一约束。
+	legacy := true
+	defer func() { legacy = false }()
 	x.db.Client.HcmPerIdentifier.Use(func(next ent.Mutator) ent.Mutator {
 		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
 			if v, ok := m.(*ent.HcmPerIdentifierMutation); ok && v.Op().Is(ent.OpCreate) {
-				if k, _ := v.SourceKey(); k == "opening" {
+				if k, _ := v.SourceKey(); legacy && k == "opening" {
 					return &ent.HcmPerIdentifier{}, nil
 				}
 			}

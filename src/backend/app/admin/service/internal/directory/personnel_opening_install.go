@@ -89,6 +89,10 @@ func (x *openingSession) recordOpeningIdentity(in openingInstall, add perstore.O
 	if err != nil || marker != add.Document {
 		return roles.ErrConflict
 	}
+	// 现值缺失不代表核准归属已撤销，锁内复核过的原证据保持原样。
+	if x.retained && x.frozen.Person == in.person {
+		return nil
+	}
 	return x.Tx.HcmPerIdentifier.Create().SetTenantID(x.lookup.Tenant).SetOriginBookID(x.lookup.Book).
 		SetRevisionID(x.rev.ID).SetPersonID(in.person).SetKind("VERIFIED").SetNamespace(kind).
 		SetSourceKey("opening").SetValueKey(marker).SetValidFrom(x.Now).SetProofRef(in.proof).Exec(x.ctx)

@@ -24,16 +24,18 @@ type OpeningNameSource struct{}
 
 // OpeningNameCall 启用名单同名操作的受控入参，来源只读原单不复写请求。
 type OpeningNameCall struct {
-	Periods func([]perstore.Candidate, []*ent.HcmPerReview) error // 采用时按实际签署人还原经历范围
-	Context context.Context                                       // 请求上下文
-	Tx      *ent.Tx                                               // 当前事务
-	Repo    SecretRepo                                            // 本企业资料仓储
-	Docket  *ent.HcmPerDocket                                     // REVIEW 原单
-	At      time.Time                                             // 锁内办理时刻
+	CheckBinding int64                                                 // 仅逐人核准时提供本次核对人的实名绑定
+	Periods      func([]perstore.Candidate, []*ent.HcmPerReview) error // 采用时按实际签署人还原经历范围
+	Context      context.Context                                       // 请求上下文
+	Tx           *ent.Tx                                               // 当前事务
+	Repo         SecretRepo                                            // 本企业资料仓储
+	Docket       *ent.HcmPerDocket                                     // REVIEW 原单
+	At           time.Time                                             // 锁内办理时刻
 }
 
 // openingNameWork 一次装载的候选全集、人员行和可复制的候选原件。
 type openingNameWork struct {
+	peers  []string              // 同一文件已独立核对的其他人，仍须回避
 	set    perstore.CandidateSet // 整组候选摘要
 	people []*ent.HcmPerPerson   // 本次候选人员
 	copies *nameCopyBatch        // 候选可用原件
@@ -181,7 +183,7 @@ func (call OpeningNameCall) currentState(work openingNameWork, query CandidateQu
 	if err != nil {
 		return OpeningNameState{}, err
 	}
-	return OpeningNameState{Names: names, Candidates: openingRoots(set), Handlers: set.Handlers, Members: members}, nil
+	return OpeningNameState{Names: names, Candidates: openingRoots(set), Handlers: set.Handlers, Members: append(members, work.peers...)}, nil
 }
 
 // valid 拒绝缺少事务、密钥、原单或时刻的来源调用。
@@ -249,7 +251,15 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 	if err != nil {
 		return openingNameWork{}, err
 	}
-	// 派发和采用分别批量核验本人及旧档的原件状态。
+	rows, peers, err := c.openingPeers(rows, query)
+	if err != nil {
+		return openingNameWork{}, err
+	}
+	return c.openingWorkRows(rows, peers)
+}
+
+// openingWorkRows 派发和采用分别批量核验本人及旧档的原件状态。
+func (c OpeningNameCall) openingWorkRows(rows []perstore.Candidate, peers []string) (openingNameWork, error) {
 	people, err := namePhotoPeople(c.Context, c.Tx, c.Docket, rows)
 	if err != nil {
 		return openingNameWork{}, err
@@ -264,7 +274,7 @@ func (c OpeningNameCall) work(query CandidateQuery) (openingNameWork, error) {
 	if err != nil {
 		return openingNameWork{}, err
 	}
-	return openingNameWork{set: set, people: people, copies: copies}, nil
+	return openingNameWork{set: set, people: people, copies: copies, peers: peers}, nil
 }
 
 // otherCandidates 按当前名单锁定全集，仅排除已确认的本人根及其旧号。

@@ -19,6 +19,7 @@ import (
 // openingSession 事务内核准的岗位、待遇及完整人组。
 type openingSession struct {
 	*importSession
+	retained bool                   // 本次锁内核实的本人有效证件归属
 	original []byte                 // 多人工作簿按人保留的受控原件
 	parts    []*openingSession      // 按原件顺序核准的公司主岗
 	origin   string                 // 本行在企业内的工号来源
@@ -263,16 +264,12 @@ func (x *openingSession) openingIdentity(rows []perfile.Row) error {
 	if err != nil {
 		return err
 	}
-	mid, mroot, err := x.markerPerson(marker)
-	if err != nil {
-		return err
-	}
 	oid, oroot, err := x.ownerPerson(rows)
 	if err != nil {
 		return err
 	}
 	// 同证件与原号必须指向同一现档，否则按冲突或新档处理。
-	return x.assignOpeningPerson(openingMatch{marker: marker, mid: mid, mroot: mroot, oid: oid, oroot: oroot})
+	return x.matchOpeningIdentity(openingMatch{marker: marker, oid: oid, oroot: oroot})
 }
 
 // bindOpening 对照全组原工号与真实人员键生成稳定组号。
