@@ -13,6 +13,7 @@ import (
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	l "go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
@@ -70,6 +71,9 @@ func (r *reissueRepo) decision(ctx context.Context, tx *ent.Tx, f *ReissueScope,
 	}
 	if row.Kind == "NO_SHOW" && r.work.Doc.Stage != "CANCELLED" {
 		return roles.ErrConflict
+	}
+	if row.Kind == "TERMINATE" {
+		r.termination = cmd
 	}
 	return r.arrival(ctx, tx, f, row)
 }
@@ -235,6 +239,9 @@ func (r *reissueRepo) followups(ctx context.Context, tx *ent.Tx, f *ReissueScope
 		return err
 	}
 	item := r.visit.Followup
+	if item.Status == "PENDING" && item.ClosedAt == nil && r.termination > 0 {
+		return r.resumeAttendance(ctx, tx, f)
+	}
 	f.Resolved = item.Status == "CLOSED" && item.ClosedAt != nil || item.Status == "ACCEPTED" && item.ClosedAt == nil
 	return nil
 }
@@ -266,4 +273,37 @@ func (r *reissueRepo) recordLink(ctx context.Context, tx *ent.Tx, row *ent.HcmPe
 	return tx.HcmPerEvidence.Create().SetTenantID(row.TenantID).SetBookID(row.BookID).SetRevisionID(row.RevisionID).
 		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetCommandID(r.issue.Registration.Command).
 		SetEventKey("ENTRY_REISSUE").SetEdition(1).SetBasis(raw).SetDigest(fmt.Sprintf("%x", sha256.Sum256(raw))).Exec(ctx)
+}
+
+// closeFacts 只读审批时锁定的出勤交接标识，不复制任何资料。
+type closeFacts struct {
+	Stop struct {
+		Locked   string `json:"lockedHandoff"` // 经独立核实的实到锁期
+		Report   int64  `json:"report"`        // 原报到
+		Handoff  int64  `json:"handoff"`       // 原出勤跟进
+		Evidence int64  `json:"evidence"`      // 原登记凭据
+	} `json:"stop"` // 该代终止时的处置事实
+}
+
+// resumeAttendance 原日期已解锁时，允许按独立终止的核清依据接续尚未结清的同一出勤项。
+func (r *reissueRepo) resumeAttendance(ctx context.Context, tx *ent.Tx, f *ReissueScope) error {
+	k := f.Source.Key
+	event := fmt.Sprintf("CLOSE-%d-%d", k.Execution, k.Generation)
+	proof, err := tx.HcmPerEvidence.Query().Where(ev.TenantID(k.Scope.Tenant), ev.BookID(k.Scope.Book),
+		ev.RevisionID(k.Revision), ev.CommandID(r.termination), ev.EventKey(event)).Only(ctx)
+	if ent.IsNotFound(err) {
+		return roles.ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	// 原凭据可核验且没有换版才可沿用，绝不据此关闭未结事项。
+	var raw closeFacts
+	if proof.Digest == "" || json.Unmarshal(proof.Basis, &raw) != nil {
+		return roles.ErrConflict
+	}
+	s := raw.Stop
+	f.Resolved = s.Locked != "" && s.Locked == r.visit.LockedHandoffDigest() &&
+		s.Report == f.Source.Fact.ID && s.Handoff == r.visit.Followup.ID && s.Evidence == r.visit.Proof.ID
+	return nil
 }

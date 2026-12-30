@@ -28,6 +28,7 @@ func (q EntryCut) Ended(ctx context.Context, db *ent.Client, ids []int64) (map[i
 		jobs[doc.RevisionID] = doc.CaseID
 		keys = append(keys, doc.RevisionID)
 	}
+	// 依据对应的任职判断是否已过截止。
 	rows, err := db.HcmPerEmployment.Query().Where(j.TenantID(q.Tenant), j.RevisionIDIn(keys...)).Select(j.FieldID, j.FieldTenantID, j.FieldEmploymentNo, j.FieldRevisionID).All(ctx)
 	if err != nil {
 		return nil, err

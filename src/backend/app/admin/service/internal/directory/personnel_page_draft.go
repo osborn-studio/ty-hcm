@@ -16,13 +16,20 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// pendingPageDraft 只跳过尚未发出或已作废的空载荷入职稿。
+// pendingPageDraft 仅在草稿归属和修订一致时跳过尚未进入正式审批的上传材料和待发起稿。
 func pendingPageDraft(row *ent.HcmRevision, owners *caseOwners) bool {
-	if owners == nil || row.FormKey != "entry" || string(row.Payload) != "{}" {
+	if owners == nil || owners.docket == nil || owners.docket.RevisionID != row.ID {
 		return false
 	}
 	d := owners.docket
-	return d.Kind == "ENTRY" && d.RevisionID == row.ID && d.WriterRef == nil &&
+	// 资料更正上传完成后才由提交命令冻结为正式申请。此时草稿主体仍是员工而非门店。
+	if row.FormKey == "profile" && d.Kind == "IDENTITY" {
+		return profileMaterialPending(row, d)
+	}
+	if row.FormKey != "entry" || string(row.Payload) != "{}" {
+		return false
+	}
+	return d.Kind == "ENTRY" && d.WriterRef == nil &&
 		(d.Stage == "DRAFT" && row.ApprovalState == "DRAFT" || d.Stage == "CANCELLED" && row.ApprovalState == "VOID")
 }
 
@@ -241,4 +248,9 @@ func (m *pageDraft) pageReply(v *api.EntryPageContent, version int64) *api.Entry
 	t := &api.PersonnelDraftRequest{Origin: "PAGE", ObjectId: m.store, SourceKey: m.key, SourceVersion: fmt.Sprint(row.CaseID),
 		RevisionId: fmt.Sprint(row.ID), RevisionNo: fmt.Sprint(row.RevisionNo), ExpectedVersion: strconv.FormatInt(version, 10)}
 	return &api.EntryPageDraftReply{CaseId: t.SourceVersion, Registration: m.key, Target: t, Content: v, Editable: pageEditable(m.matrix)}
+}
+
+// profileMaterialPending 资料暂存与被退回的正式审批不能混用。
+func profileMaterialPending(row *ent.HcmRevision, d *ent.HcmPerDocket) bool {
+	return d.Stage == "DRAFT" && row.ApprovalState == "DRAFT" && d.PersonID != nil && row.SubjectKey != nil && *row.SubjectKey == d.SubjectKey && d.OwnerBindingID == row.OwnerBindingID
 }

@@ -99,9 +99,7 @@ func (t *approvalTicket) appendExitCheck(v *exitReview, cmd *ent.HcmCommand) err
 
 // recheckExitLink 仅关联单实际经办可以补核，先认原号再看当前审批进度。
 func (t *approvalTicket) recheckExitLink(q *api.PersonnelApprovalAction, write bool) (*api.PersonnelApprovalReceipt, error) {
-	a, ok := t.currentHandler()
-	l := t.body.ExitLink
-	if t.owners == nil || !ok || l == nil || a != workActor(t.me) || !t.matchesDocket(t.owners.docket) || !t.replayLinkAccess(l) {
+	if !t.recheckHandler() {
 		return nil, ErrForbidden
 	}
 	req, err := t.approvalCommand(q)
@@ -193,4 +191,13 @@ func (v *exitReview) handlerScope(a flow.Actor) bool {
 		return false
 	}
 	return v.restore == nil || !v.restore.Active || v.link.Revoke || v.exitScope(a, "entry", "submit", "DRAFT")
+}
+
+// recheckHandler 列表和办理共用原经办、当前修订及实时权限，补核不能由审批人代做。
+func (t *approvalTicket) recheckHandler() bool {
+	if t.owners == nil || t.me == nil || t.body.ExitLink == nil {
+		return false
+	}
+	a, ok := t.currentHandler()
+	return ok && a == workActor(t.me) && t.matchesDocket(t.owners.docket) && t.replayLinkAccess(t.body.ExitLink)
 }

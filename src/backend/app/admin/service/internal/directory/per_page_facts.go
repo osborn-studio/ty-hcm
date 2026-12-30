@@ -63,6 +63,10 @@ func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
 			continue
 		}
 		p.facts.Reported = true
+		// 只按已记录的两个业务日说明受影响的期间，不推测具体锁定日。
+		if v.ActualDay != nil && p.doc.EffectiveOn != nil && !v.ActualDay.Equal(*p.doc.EffectiveOn) {
+			p.differentArrivalDay = true
+		}
 		if v.RevisionID == p.doc.RevisionID && (v.LockID != nil && p.facts.Stage == "ARRIVAL" || p.item.Issue == "PER_PERIOD_LOCK" && p.item.Execution == "BLOCKED") {
 			p.facts.Stage = "ARRIVAL_LOCKED"
 		}
@@ -148,7 +152,7 @@ func (x *workSession) pageFollowups(ids []int64, jobs map[int64]*pageTicket) err
 }
 
 // exitFields 读取原因须有同一动作的字段授权和资料矩阵。
-func (p *pageTicket) exitFields(closed int) {
+func (p *pageTicket) exitFields(result exitResult) {
 	t := p.t
 	if t.body.Term == nil {
 		return
@@ -160,7 +164,7 @@ func (p *pageTicket) exitFields(closed int) {
 			p.row.ExitReason = proto.String(exitReasonLabel(t.body.Term.Value))
 		}
 	}
-	p.pageHandover(closed)
+	p.showHandover(result)
 }
 
 // exitReasonLabel 离职列表和花名册共同使用核准原因类别，不读取密封说明。
@@ -169,13 +173,13 @@ func exitReasonLabel(code string) string {
 }
 
 // pageHandover 只返回进度数字，不包含资料和交接备注。
-func (p *pageTicket) pageHandover(closed int) {
+func (p *pageTicket) showHandover(result exitResult) {
 	t := p.t
 	if !p.read("handover") {
 		return
 	}
 	// 送审已核完的自填项不生成跟进件，两批办结数互不重叠。
-	total, done := 0, 0
+	total, done := result.system, result.done
 	for _, v := range t.body.Term.Items {
 		if v.Kind != "CUSTOM" {
 			continue
@@ -185,7 +189,7 @@ func (p *pageTicket) pageHandover(closed int) {
 			done++
 		}
 	}
-	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, done+closed), total))
+	p.row.Handover = proto.String(fmt.Sprintf("%d/%d", min(total, done+result.closed), total))
 }
 
 // pageResponses 只查实际代录修订，返回结果不含证据原文。

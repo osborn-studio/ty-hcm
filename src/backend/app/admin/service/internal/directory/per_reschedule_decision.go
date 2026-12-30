@@ -4,6 +4,7 @@ package directory
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -282,7 +283,7 @@ func (t *approvalTicket) reviewDateDelta(root *data.RescheduleRoot) error {
 	if err != nil {
 		return err
 	}
-	return seatError(order.ReviewSeats(t.ctx, t.Tx, *seat.Reserve))
+	return t.reviewExtraSeats(order, *seat.Reserve)
 }
 
 // recheckDateNames 改期不接受子单复制的查重依据，也不在改期事务中重派原单任务。
@@ -298,4 +299,26 @@ func (t *approvalTicket) recheckDateNames(root *data.RescheduleRoot) error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// DateShortage 仅携带本次新增区间内核准的缺额日期，不带岗位或他人的占用。
+type DateShortage []string
+
+// Error 日期由后端按业务自然日升序产生。
+func (days DateShortage) Error() string { return "入职编制不足：" + strings.Join(days, "、") }
+
+// Unwrap 内部仍按原冲突回滚。
+func (days DateShortage) Unwrap() error { return ErrConflict }
+
+// reviewExtraSeats 只在当前校验失败后补算按日提示，不能用试算结果代替正式核验。
+func (t *approvalTicket) reviewExtraSeats(order data.SeatOrder, held bool) error {
+	err := seatError(order.ReviewSeats(t.ctx, t.Tx, held))
+	if !errors.Is(err, ErrConflict) {
+		return err
+	}
+	days, ok, check := order.Availability(t.ctx, t.Tx)
+	if check == nil && ok && len(days) > 0 {
+		return DateShortage(days)
+	}
+	return err
 }

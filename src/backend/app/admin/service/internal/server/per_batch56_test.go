@@ -93,7 +93,7 @@ func TestPER56Cleared(t *testing.T) {
 	approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	tx, err := a.db.Client.Tx(a.ctx)
 	require.NoError(t, err)
-	defer tx.Rollback()
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	// 不经授权读取原文，只核对缺证件时种类也不再冒充有效。
 	kind, err := (data.SecretRepo{}).DailyKind(a.ctx, tx, a.job)
 	require.NoError(t, err)
@@ -125,6 +125,7 @@ func TestPER56Followup(t *testing.T) {
 	approvalConfirm(t, c.officer, entryAction(ready, "CONFIRM_EXIT"))
 	perDirect(t, c.fixture, c.userID, "handle")
 	query := object{"caseId": draft["caseId"]}
+	// 查看当前版本的交接依据。
 	rows := postFollowup38(t, c.reader, followupCall38{"detail", query}, 200)["items"].([]any)
 	require.Len(t, rows, 7)
 	for _, v := range rows {
@@ -164,6 +165,7 @@ func TestPER56Archive(t *testing.T) {
 	require.NotEmpty(t, got["values"])
 	require.NotEmpty(t, got["values"].(object)["identity.number"])
 	require.NotEmpty(t, got["values"].(object)["bank.number"])
+	// 按本单详情用途检查原件及查看限制。
 	require.Len(t, got["originals"], 2)
 	require.Empty(t, got["items"])
 	f := got["originals"].([]any)[0].(object)
@@ -182,7 +184,7 @@ func TestPER56Cut(t *testing.T) {
 	a.confirm51(t)
 	tx, err := x.db.Client.Tx(x.ctx)
 	require.NoError(t, err)
-	defer tx.Rollback()
+	defer func() { require.NoError(t, tx.Rollback()) }()
 	row := tx.HcmPerDocket.Query().Where(hcmperdocket.Kind("ENTRY"), hcmperdocket.RevisionID(a.job.RevisionID)).OnlyX(x.ctx)
 	hidden, err := (identity.EntryCut{Tenant: row.TenantID, At: a.last.AddDate(0, 0, 2)}).Ended(x.ctx, tx.Client(), []int64{row.CaseID})
 	require.NoError(t, err)

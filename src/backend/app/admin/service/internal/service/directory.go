@@ -46,6 +46,7 @@ func directoryStatus(err error) error {
 		return failure(err)
 	case errors.Is(err, directory.ErrPersonnelInUse):
 		return personnelImpactFailure(err)
+		// 通用目录冲突保留原原因码。
 	case errors.Is(err, directory.ErrConflict), ent.IsConstraintError(err):
 		return kerr.Conflict("DIRECTORY_CONFLICT", "名称、编码重复或记录已变更，请刷新后重试")
 	case errors.Is(err, directory.ErrInUse):

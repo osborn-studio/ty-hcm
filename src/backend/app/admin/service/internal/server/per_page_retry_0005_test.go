@@ -33,6 +33,7 @@ func TestPER56Recognition(t *testing.T) {
 	for _, key := range []string{"name", "bank.number"} {
 		page := e.x.reader.call(t, verifyPath+"read", read, 200)
 		require.Contains(t, page["actions"], "RETRY_RECOGNITION")
+		// 同一代的识别重试不同时提交核验意见。
 		item := readingItem36(t, page, key)
 		q := itemRequest36(page["target"].(object), key, int32(item["generation"].(float64)))
 		delete(q, "verified")

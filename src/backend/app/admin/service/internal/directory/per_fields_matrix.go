@@ -35,6 +35,7 @@ func (w Workflow) ReadFieldMatrix(ctx context.Context, q *api.FieldScope) (*api.
 			}
 			return &api.FieldPreview{Companies: s.companies}, nil
 		}
+		// 选定公司后再构造门店和字段范围。
 		p, err := s.plan(q)
 		if err != nil {
 			return nil, err
@@ -55,6 +56,7 @@ func (p *fieldPlan) explainMinimum() error {
 			ids = append(ids, int64(id))
 		}
 	}
+	// 按实际在办单核算影响，不用固定最少人数代替。
 	n, err := p.Tx.HcmPerDocket.Query().Where(d.TenantID(int64(p.Actor.TenantID)), d.CompanyKey(p.company), d.OrgIDIn(ids...), d.Kind("ENTRY"), d.Stage("VERIFY")).Count(p.ctx)
 	if err != nil {
 		return err

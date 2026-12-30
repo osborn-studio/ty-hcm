@@ -7,6 +7,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	execution "go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
+	arrival "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	docket "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperfollowup"
 	binding "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -160,15 +161,22 @@ func (q FollowupRequest) bindOwner(ctx context.Context, tx *ent.Tx, user int64) 
 	return q, nil
 }
 
-// blockedReport 补报必须对应同账套受阻执行和原入职单的责任成员与绑定。
+// blockedReport 补报或已批正常报到只登记原责任人证据，不给旧绑定任何办理权限。
 func (q FollowupRequest) blockedReport(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if q.ArrivalID == 0 || q.EmploymentID != 0 || q.Source.Kind != "ATTENDANCE" || q.OwnerBinding <= 0 {
 		return false, nil
 	}
 	tenant := q.Source.TenantID
 	blocked, err := tx.HcmExecution.Query().Where(execution.TenantID(tenant), execution.BookID(q.BookID), execution.RevisionID(q.RevisionID), execution.State("BLOCKED")).Exist(ctx)
-	if err != nil || !blocked {
+	if err != nil {
 		return false, err
+	}
+	// 正常报到只接受事务内已登记的同一事实。
+	if !blocked {
+		valid, err := q.currentReport(ctx, tx)
+		if err != nil || !valid {
+			return false, err
+		}
 	}
 	return tx.HcmPerDocket.Query().Where(docket.TenantID(tenant), docket.BookID(q.BookID), docket.CaseID(q.CaseID), docket.RevisionID(q.RevisionID),
 		docket.Kind("ENTRY"), docket.OwnerMember(q.OwnerMember), docket.OwnerBindingID(q.OwnerBinding)).Exist(ctx)
@@ -269,4 +277,17 @@ func (b *followupBatch) appendDay(next *dailyFollowup, existing int64) {
 	if next != nil || existing > 0 {
 		b.ids = append(b.ids, existing)
 	}
+}
+
+// currentReport 仅放行同一已核执行、同次命令实际落下的报到记录。
+func (q FollowupRequest) currentReport(ctx context.Context, tx *ent.Tx) (bool, error) {
+	tenant := q.Source.TenantID
+	ready, err := tx.HcmExecution.Query().Where(execution.TenantID(tenant), execution.BookID(q.BookID), execution.RevisionID(q.RevisionID), execution.State("READY")).Exist(ctx)
+	if err != nil || !ready {
+		return false, err
+	}
+	// 记录原绑定并不取代查验人的实时权限，也不能移作普通交接。
+	return tx.HcmPerArrival.Query().Where(arrival.ID(q.ArrivalID), arrival.TenantID(tenant), arrival.BookID(q.BookID),
+		arrival.RevisionID(q.RevisionID), arrival.CaseID(q.CaseID), arrival.Kind("REPORT"), arrival.CommandID(q.Actor.Command),
+		arrival.MemberID(q.Actor.Member), arrival.BindingID(q.Actor.Binding), arrival.ActorKey(q.Actor.Key), arrival.EpisodeKey(q.Source.Episode)).Exist(ctx)
 }

@@ -72,8 +72,7 @@ func assertResult5(t *testing.T, agent, other *fixture, q object) {
 
 // TestPERPage0005MoveLock 解锁前后必须重新核实，禁止仅凭终止权限关闭。
 func TestPERPage0005MoveLock(t *testing.T) {
-	a, segment := endReady45(t)
-	a.grantEnd45(t)
+	a, segment := lockedEnd58(t)
 	sent := a.send7(t, postEnd45, a.end45(segment, a.date7(2)))
 	ready := approvalConfirm(t, a.checker, approvalAction(sent, "APPROVE"))
 	lock := a.lockEnd45(t, fmt.Sprint(sent["caseId"]), a.date7(3))
@@ -106,4 +105,17 @@ func TestPERPage0005NumberWait(t *testing.T) {
 	require.Equal(t, "NUMBER_PENDING", row["blockedKind"])
 	require.Equal(t, []any{"VIEW_BLOCKED"}, row["actions"])
 	require.Empty(t, blockedDetail5(t, agent, sent)["actions"])
+}
+
+// lockedEnd58 在隔离时钟推进前授权，业务日期仍推进到兼岗次日。
+func lockedEnd58(t *testing.T) (*formalMove7, string) {
+	t.Helper()
+	a := beginMove7(t, formalApplicant0037{})
+	a.post7(t, 4001, true)
+	a.assignment7(t, false)
+	a.grantEnd45(t)
+	a.advance7(t, 1)
+	_, segment := a.partEnd45(t)
+	a.advance7(t, 2)
+	return a, segment
 }

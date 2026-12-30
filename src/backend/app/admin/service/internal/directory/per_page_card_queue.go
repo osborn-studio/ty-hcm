@@ -91,6 +91,7 @@ func (batch *cardBatch) addVisible(tasks []deskCard, out *api.WorkDesk, q *api.D
 
 // cardBatch 在同一次选账内复用当前工作和经办历史。
 type cardBatch struct {
+	names           map[int64]string        // 当前人员根上的员工姓名
 	subjects        map[int64]string        // 当前根身份
 	*ProfileSession                         // 实时核验
 	aliases         map[string]string       // 别名
@@ -189,6 +190,10 @@ func (b *cardBatch) independent(row deskCard, a CardParties, works []ProfileWork
 func (b *cardBatch) addCard(row deskCard, out *api.WorkDesk, q *api.DeskQuery) {
 	d := b.x.deskOwners[row.Docket].docket
 	i := &api.WorkItem{PersonId: proto.String(fmt.Sprint(*d.PersonID)), Kind: "CARD", ResultRef: fmt.Sprint(row.Review), Generation: row.Generation, Title: "银行卡核对", State: "PENDING", Business: "PER", Pending: true, Actions: []string{"CHECK_CARD"}}
+	// visible 已逐份工作核准同一来源的姓名读权，筛选只用将要展示的值。
+	if name := b.names[*d.PersonID]; name != "" {
+		i.EmployeeName = proto.String(name)
+	}
 	i.RequiredAction = proto.String("核对银行卡")
 	i.SubmittedAt = proto.String(row.Submitted.UTC().Format(time.RFC3339))
 	if deskFilter(q, i, fmt.Sprint(d.OrgID), i.Title) {

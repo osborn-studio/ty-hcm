@@ -92,6 +92,10 @@ func (p *pageTicket) linkedProgress() {
 		if l.Active && l.Kind != "EXIT" {
 			p.linked = true
 			r.Situation = "关联申请办理中，暂不能确认离职"
+			// 列表不能代替终审核查材料版本。跨日或材料变化时，提示实际经办重新核对。
+			if slices.Contains(l.Actions, "RECHECK_EXIT") {
+				r.Situation = "关联申请办理中，跨日或资料变化请补核，暂不能确认离职"
+			}
 		}
 	}
 	slices.SortFunc(r.Linked, func(a, b *api.ExitRelated) int { return strings.Compare(a.CaseId, b.CaseId) })
@@ -109,6 +113,10 @@ func (t *approvalTicket) exitRelated() *api.ExitRelated {
 	// 历史及已批准单不能继续发出撤回。
 	if out.Active && (i.State == "PENDING" || i.State == "BLOCKED") && t.canAct("WITHDRAW") {
 		out.Actions = []string{"WITHDRAW"}
+	}
+	// 补核仅供原申请的经办人，终审仍在锁内重查当日依据。
+	if out.Active && i.State == "PENDING" && t.recheckHandler() {
+		out.Actions = append(out.Actions, "RECHECK_EXIT")
 	}
 	return out
 }

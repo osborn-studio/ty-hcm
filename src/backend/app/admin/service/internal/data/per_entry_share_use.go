@@ -121,6 +121,8 @@ func (k sharedIssue) document(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPe
 // retain 共用现值不在新单改写，新照片和本次比对依据按入职修订分别留存。
 func (k sharedIssue) retain(ctx context.Context, tx *ent.Tx, selected map[int64]*ent.HcmPerProfile, rows []*ent.HcmPerSecret) error {
 	d := k.doc
+	// 新用途从实际登记时刻开始，与密文可用性核验同钟；工作及档案版本仍用锁内业务时刻。
+	opened := time.Now().UTC()
 	bulk := make([]*ent.HcmPerRetentionCreate, 0, len(rows))
 	m := EntryMaterials{Write: SelfWrite{Values: map[string]int64{}}}
 	for _, row := range rows {
@@ -136,7 +138,7 @@ func (k sharedIssue) retain(ctx context.Context, tx *ent.Tx, selected map[int64]
 		// 复用本人录入的逐项比对代次，不把只读项变为本人新输入。
 		m.remember(&k.form.Content, key, reference(row).Freeze(), scope)
 		bulk = append(bulk, tx.HcmPerRetention.Create().SetTenantID(d.TenantID).SetSecretID(row.ID).SetBookID(d.BookID).SetCaseID(d.CaseID).
-			SetCompanyKey(d.CompanyKey).SetSubjectKey(d.SubjectKey).SetScopeKey(scope).SetState("OPEN").SetFromAt(k.at))
+			SetCompanyKey(d.CompanyKey).SetSubjectKey(d.SubjectKey).SetScopeKey(scope).SetState("OPEN").SetFromAt(opened))
 	}
 	return tx.HcmPerRetention.CreateBulk(bulk...).Exec(ctx)
 }

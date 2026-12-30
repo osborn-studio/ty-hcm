@@ -73,7 +73,7 @@ func (p *pageTicket) blockedKind() (string, string) {
 		return "NAME_RECHECK", "需要另一位有权人员重新核对同名"
 	// 锁期按原业务分别提示。
 	case i.Issue == "PER_PERIOD_LOCK" && p.doc.Kind == "ENTRY":
-		return "ARRIVAL_LOCK", "实际到岗日所在期间已锁定，请核实报到和查验依据"
+		return "ARRIVAL_LOCK", p.entryLockReason()
 	case i.Issue == "PER_PERIOD_LOCK":
 		return "MOVE_LOCK", "异动日期所在期间已锁定，请核实锁定依据"
 	case i.Issue == "PER_IDENTITY_LOST" && p.doc.Kind == "EXIT":
@@ -169,4 +169,12 @@ func (p *pageTicket) blockedView() {
 func (p *pageTicket) ownerBlocked() bool {
 	i, pool := p.item, p.t.pool
 	return numberWaiting(i) || i.Execution == "BLOCKED" || i.Execution == "CHECKING" || i.State == "BLOCKED" || i.State == "PENDING" && pool != nil && pool.task != nil && !pool.live
+}
+
+// entryLockReason 计划日与实到日不同时，改期期间内任一日都可能命中锁。
+func (p *pageTicket) entryLockReason() string {
+	if p.differentArrivalDay {
+		return "改期涉及的期间已锁定，请核实报到和查验依据"
+	}
+	return "实际到岗日所在期间已锁定，请核实报到和查验依据"
 }
