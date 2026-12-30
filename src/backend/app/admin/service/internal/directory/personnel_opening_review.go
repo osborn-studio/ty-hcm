@@ -364,7 +364,7 @@ func (x *openingSession) openingNames(group *perstore.OpeningGroup) error {
 	// 采用前按原派发口径重核已下结论的同名核对人。
 	repo := x.vault
 	repo.Reviewers = DispatchOpeningNameReviewers
-	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now, Periods: x.openingPeriods})
+	state, err := data.OpeningNameStateFor(data.OpeningNameCall{Context: x.ctx, Tx: x.Tx, Repo: repo, Docket: doc, At: x.Now, Periods: x.openingPeriods, CheckBinding: x.binding})
 	if err != nil {
 		return err
 	}

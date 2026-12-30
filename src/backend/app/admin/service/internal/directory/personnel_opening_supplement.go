@@ -2,9 +2,9 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
-	secret "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	owner "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -46,51 +46,27 @@ func matchOpeningPerson(m openingMatch) (int64, string, error) {
 	return m.oid, m.oroot, nil
 }
 
-// markerPerson 按证件标记定位唯一有效档案，未命中返回零值。
-func (x *openingSession) markerPerson(marker string) (int64, string, error) {
-	markers, err := x.openingMarkers(marker)
+// matchOpeningIdentity 同时校验证件和原号，旧档保留的标识只有本人可复用。
+func (x *openingSession) matchOpeningIdentity(m openingMatch) error {
+	markers, err := x.openingMarkers(m.marker)
 	if err != nil {
-		return 0, "", err
+		return err
 	}
-	rows, err := x.markerSecrets(markers)
+	q := data.OpeningFactQuery{Tenant: x.lookup.Tenant, At: x.Now}
+	owner, err := q.OpeningDocumentOwner(x.ctx, x.Tx, markers)
 	if err != nil {
-		return 0, "", err
+		return err
 	}
-	id, err := markerOwnerID(rows)
-	if err != nil || id == 0 {
-		return 0, "", err
+	if owner != nil {
+		m.mid, m.mroot = owner.ID, owner.PersonKey
 	}
-	// 命中证件还必须落在当前有效且未合并的现档。
-	p, err := x.openingActivePerson(id)
-	if err != nil {
-		return 0, "", err
+	// 原号与已核证件一致后，才可检查资料缺项并沿用该根的核准标识。
+	if err = x.assignOpeningPerson(m); err != nil || x.frozen.Person == 0 {
+		return err
 	}
-	return p.ID, p.PersonKey, nil
-}
-
-// markerSecrets 取当前有效证件密文行，清除或历史件不参与在册识别。
-func (x *openingSession) markerSecrets(markers []string) ([]*ent.HcmPerSecret, error) {
-	return x.Tx.HcmPerSecret.Query().Where(secret.TenantID(x.lookup.Tenant), secret.Item("ID"),
-		secret.MarkerIn(markers...), secret.PurgedAtIsNil(), secret.EraseState("OPEN")).All(x.ctx)
-}
-
-// markerOwnerID 证件标记只能唯一指向一个有归属的人员。
-func markerOwnerID(rows []*ent.HcmPerSecret) (int64, error) {
-	ids := map[int64]bool{}
-	for _, row := range rows {
-		// 缺人员归属或同标记多人时不能直接复用。
-		if row.PersonID == nil {
-			return 0, roles.ErrConflict
-		}
-		ids[*row.PersonID] = true
-	}
-	if len(ids) > 1 {
-		return 0, roles.ErrConflict
-	}
-	for id := range ids {
-		return id, nil
-	}
-	return 0, nil
+	q.Person = x.frozen.Person
+	x.retained, err = q.OpeningVerified(x.ctx, x.Tx, markers)
+	return err
 }
 
 // ownerPerson 用本次各公司原号批量定位号主，多个现档不能混作一人。
@@ -224,14 +200,15 @@ func (x *openingSession) openingCompanies() []string {
 }
 
 // openingMarkers 国内居民证件在启用模板和入职原件中的类别不同，只对该类别补查。
-func (x *openingSession) openingMarkers(marker string) ([]string, error) {
-	markers := []string{marker}
-	if openingDocument(x.row.Values["证件类型"]) == "ID" {
+func (x *openingSession) openingMarkers(marker string) (map[string]string, error) {
+	kind := openingDocument(x.row.Values["证件类型"])
+	markers := map[string]string{marker: kind}
+	if kind == "ID" {
 		alias, err := x.vault.Keys.DocumentMarker("CN_ID", []byte(x.row.Values["证件号码"]))
 		if err != nil {
 			return nil, err
 		}
-		markers = append(markers, alias)
+		markers[alias] = "CN_ID"
 	}
 
 	return markers, nil

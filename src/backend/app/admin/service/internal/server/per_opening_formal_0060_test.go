@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperterm"
 	"go-wind-admin/app/admin/service/internal/perfile"
 )
@@ -109,7 +110,7 @@ func TestPER0060FirstEmployee(t *testing.T) {
 	require.Equal(t, "PRIMARY", seg.Kind)
 	require.Equal(t, x.day, seg.ValidFrom.Format(time.DateOnly))
 	require.Equal(t, "USED", db.HcmPerSeat.Query().OnlyX(ctx).State)
-	require.Equal(t, "0008", db.HcmPerIdentifier.Query().OnlyX(ctx).ValueKey)
+	assertFirstIdentifiers60(t, x, job.PersonID)
 	// 正式资料及指令必须能在同库回读。
 	require.Equal(t, "APPLIED", db.HcmExecution.Query().OnlyX(ctx).State)
 	require.Equal(t, 4, db.HcmPerProfile.Query().CountX(ctx))
@@ -117,4 +118,21 @@ func TestPER0060FirstEmployee(t *testing.T) {
 	axes := db.HcmPerTerm.Query().Where(hcmperterm.EmploymentID(job.ID)).Select(hcmperterm.FieldAxis).StringsX(ctx)
 	require.ElementsMatch(t, []string{"STATUS", "RELATION", "PAY_BASIS"}, axes)
 	require.Zero(t, db.HcmPerArrival.Query().CountX(ctx))
+}
+
+// assertFirstIdentifiers60 工号和独立核准的证件标记各有一条且均属于首人。
+func assertFirstIdentifiers60(t *testing.T, x *formal0037, person int64) {
+	t.Helper()
+	db, ctx := x.db.Client, x.ctx
+	require.Equal(t, 2, db.HcmPerIdentifier.Query().CountX(ctx))
+	staff := db.HcmPerIdentifier.Query().Where(hcmperidentifier.Kind("STAFF")).OnlyX(ctx)
+	require.Equal(t, "0008", staff.ValueKey)
+	require.Equal(t, person, staff.PersonID)
+	// 归属必须来自本次独立核准，原件不代替归属。
+	verified := db.HcmPerIdentifier.Query().Where(hcmperidentifier.Kind("VERIFIED")).OnlyX(ctx)
+	require.Equal(t, person, verified.PersonID)
+	require.Equal(t, "OTHER", verified.Namespace)
+	require.Equal(t, "opening", verified.SourceKey)
+	require.Equal(t, markerRef60(t, x), verified.ValueKey)
+	require.Equal(t, staff.RevisionID, verified.RevisionID)
 }
