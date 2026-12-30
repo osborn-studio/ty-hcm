@@ -18,11 +18,14 @@ function card(index: number) {
 
 // 同一场景只改指定因素。没有识别时仍使用内容一致的材料。
 export function sample(index: number) {
+  const printedName = index === 6 ? '林样甲' : undefined;
   return {
     bank: '合成银行', // 合成开户行
+    corner: index === 5, // 卡片缺角
     glare: index === 2, // 卡号反光
+    holder: index === 7 ? '' : printedName, // 初次上传的卡面姓名
     id: documentNumber(String(210 + index)), // 虚构证号
-    name: `林样${'甲乙丙丁戊'[index]}`, // 专号姓名
+    name: `林样${'甲乙丙丁戊己庚辛壬'[index]}`, // 专号姓名
     number: card(index), // 员工填写
     phone: `1390000010${index}`, // 虚构电话
     printed: card(index === 1 ? 9 : index), // 卡面印字
@@ -49,15 +52,22 @@ function lines(s: Sample, slot: string): [number, number, string][] {
       [60, 480, '有效期至'],
       [490, 480, s.until],
     ];
-  return cardLines(s);
+  return cardLines(s, slot === 'BANK_CARD' ? s.holder : s.name);
 }
 
 // 卡号与持卡人分行，反光只覆盖卡号。
-function cardLines(s: Sample): [number, number, string][] {
+function cardLines(s: Sample, holder = s.name): [number, number, string][] {
+  if (!holder)
+    return [
+      [45, 82, s.bank],
+      [60, 248, '本卡未印姓名'],
+      [60, 480, '卡号'],
+      [265, 480, s.printed],
+    ];
   return [
     [45, 82, s.bank],
     [60, 248, '持卡人'],
-    [320, 248, s.name],
+    [320, 248, holder],
     [60, 480, '卡号'],
     [265, 480, s.printed],
   ];
@@ -66,9 +76,11 @@ function cardLines(s: Sample): [number, number, string][] {
 // 浏览器绘制只接收合成文字和反光开关，不依赖外部字体资源。
 function draw({
   bright,
+  corner,
   rows,
 }: {
   bright: boolean;
+  corner: boolean;
   rows: ReturnType<typeof lines>;
 }) {
   const canvas = document.createElement('canvas');
@@ -88,6 +100,10 @@ function draw({
   ctx.fillText('合成样本 · 无效', 60, 630);
   ctx.fillStyle = 'white';
   if (bright) ctx.fillRect(460, 350, 240, 230);
+  if (corner) {
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, 65, 65);
+  }
   return canvas.toDataURL().split(',')[1] ?? '';
 }
 
@@ -95,6 +111,7 @@ function draw({
 export async function syntheticOriginal(page: Page, s: Sample, slot: string) {
   const content = await page.evaluate(draw, {
     bright: slot === 'BANK_CARD' && s.glare,
+    corner: slot === 'BANK_CARD' && s.corner,
     rows: lines(s, slot),
   });
   return Buffer.from(content, 'base64');

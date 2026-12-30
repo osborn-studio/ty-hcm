@@ -15,10 +15,10 @@ import (
 
 // 每张合成原单由不同专号填报，避免已核验的版本影响下一组。
 func recognitionStages(t *testing.T, x *formal0037) {
-	if !service.InstalledRecognition().Enabled {
+	if !x.platform.RecognitionConfig().Enabled {
 		t.Fatal("本机识别进程未启动")
 	}
-	for i, suffix := range []string{"甲", "乙", "丙", "丁", "戊"} {
+	for i, suffix := range []string{"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"} {
 		e := browserIssue(t, x, "林样"+suffix, 60+i)
 		path := filepath.Join(os.TempDir(), "ocr-user-"+strconv.Itoa(i))
 		ensure(t, os.WriteFile(path, []byte(e.login), 0600))
@@ -30,7 +30,7 @@ func recognitionRounds(t *testing.T, x *formal0037, root string) func() {
 	if os.Getenv("PER_OCR_E2E") != "1" {
 		return func() {}
 	}
-	cfg := service.InstalledRecognition()
+	cfg := x.platform.RecognitionConfig()
 	worker := service.NewRecognitionWorker(x.db.Client, x.platform.Materials, cfg, time.Minute)
 	return func() { recognitionCommand(t, worker, root) }
 }
