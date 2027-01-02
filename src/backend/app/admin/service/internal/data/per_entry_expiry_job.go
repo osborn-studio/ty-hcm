@@ -17,9 +17,10 @@ import (
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// expiryDigest 绑定取消时唯一入口和账号代次，不把本人资料放进任务。
+// expiryDigest 绑定取消时的唯一入口和账号，不把本人资料放进任务。
+// 任务写入后不能改。入口跟随账号升代时版本和代次同加一，差值不变，其他改动都会对不上。
 func expiryDigest(r *ent.HcmPerEntryAccess) string {
-	raw := fmt.Sprintf("%d/%d/%d/%d/%d/%d", r.TenantID, r.BookID, r.ID, r.Version, r.UserID, r.Epoch)
+	raw := fmt.Sprintf("%d/%d/%d/%d/%d", r.TenantID, r.BookID, r.ID, r.UserID, r.Version-r.Epoch)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(raw)))
 }
 
@@ -62,7 +63,7 @@ func (j *expiryJob) expiringAccount(ctx context.Context, tx *ent.Tx, row *ent.Hc
 	if err != nil {
 		return nil, err
 	}
-	// 身份或入口代次变更不能复用旧任务。
+	// 身份变更或入口被单独改过，不能复用旧任务。代次是否仍与账号一致由回收时在锁内核对。
 	if r.UserID <= 0 || r.UserID > math.MaxUint32 || row.PayloadDigest != expiryDigest(r) {
 		return nil, roles.ErrConflict
 	}

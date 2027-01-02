@@ -10,7 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 )
 
-// TestPERKeepEntriesExpiry 入口和任务一起升到新代次，到期照常收回。
+// TestPERKeepEntriesExpiry 入口升到新代次，任务原样不动，到期照常收回。
 func TestPERKeepEntriesExpiry(t *testing.T) {
 	s := dueEntryExpiry(t)
 	before := s.entry(t)
@@ -18,6 +18,7 @@ func TestPERKeepEntriesExpiry(t *testing.T) {
 	now := s.client.HcmPerEntryAccess.GetX(s.ctx, before.ID)
 	require.Equal(t, before.Epoch+1, now.Epoch)
 	require.True(t, before.ExpiresAt.Equal(*now.ExpiresAt))
+	require.Equal(t, s.task.PayloadDigest, s.client.HcmPerDelivery.GetX(s.ctx, s.task.ID).PayloadDigest)
 	s.raise(before.UserID)
 	done, err := RunDueEntryExpiry(s.ctx, s.client, s.due)
 	require.NoError(t, err)
@@ -25,14 +26,26 @@ func TestPERKeepEntriesExpiry(t *testing.T) {
 	require.Equal(t, "INVALID", s.client.HcmPerEntryAccess.GetX(s.ctx, before.ID).State)
 }
 
-// TestPERKeepEntriesStale 入口已经落后于账号时不跟着升代，任务也不改绑。
+// TestPERKeepEntriesStale 入口已经落后于账号时不跟着升代，到期任务也不能据此收回。
 func TestPERKeepEntriesStale(t *testing.T) {
 	s := dueEntryExpiry(t)
 	before := s.entry(t)
 	s.raise(before.UserID)
 	s.keep(t, before.TenantID, before.UserID)
 	require.Equal(t, before.Epoch, s.client.HcmPerEntryAccess.GetX(s.ctx, before.ID).Epoch)
-	require.Equal(t, s.task.PayloadDigest, s.client.HcmPerDelivery.GetX(s.ctx, s.task.ID).PayloadDigest)
+	done, err := RunDueEntryExpiry(s.ctx, s.client, s.due)
+	require.Error(t, err)
+	require.Zero(t, done)
+	require.Equal(t, "CANCELLED", s.client.HcmPerEntryAccess.GetX(s.ctx, before.ID).State)
+}
+
+// TestPERKeepEntriesAltered 取消后被单独改过的入口，原任务不能再用。
+func TestPERKeepEntriesAltered(t *testing.T) {
+	s := dueEntryExpiry(t)
+	s.client.HcmPerEntryAccess.UpdateOne(s.entry(t)).AddVersion(1).ExecX(s.ctx)
+	done, err := RunDueEntryExpiry(s.ctx, s.client, s.due)
+	require.Error(t, err)
+	require.Zero(t, done)
 }
 
 // entry 到期任务指向的那条已取消入口，隔离样本里还有别的入口。
