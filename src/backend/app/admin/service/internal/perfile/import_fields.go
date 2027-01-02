@@ -33,7 +33,6 @@ func (r *Row) inspectImport(s Sheet, line []string) {
 	}
 	// 先读齐整行，再做组合判断。
 	r.conditions(s.Rows[0])
-	r.document(s.Rows[0])
 }
 
 // importCode 可留空项由组合规则补验，文本编号绝不从数值恢复。
@@ -118,17 +117,62 @@ func (r *Row) conditions(cols []string) {
 	}
 }
 
-// document 护照和其他证件的号码和入职填写用同一份规则。居民身份证和没认出的类型不在这里判断。
+// CheckNew 核对本次新交的在职名单，证件号码和入职填写用同一份规则。末位字母统一过时第二项为真，表里的号码已经改好。
+// 已经受理的原件仍用 Check 读取，不按现在的号码规则重新判断。
+func (l ImportLayout) CheckNew(sheet Sheet) ([]Row, bool, error) {
+	changed := sheet.residentLetters()
+	rows, err := l.CheckSheet(sheet)
+	if err != nil {
+		return nil, false, err
+	}
+	for i := range rows {
+		rows[i].document(sheet.Rows[0])
+	}
+	return rows, changed, nil
+}
+
+// residentLetters 居民身份证末位的小写 x 改成大写，查重、保存和比对都用同一种写法。
+func (s Sheet) residentLetters() bool {
+	if len(s.Rows) == 0 {
+		return false
+	}
+	kind, number := slices.Index(s.Rows[0], "证件类型"), slices.Index(s.Rows[0], "证件号码")
+	if kind < 0 || number < 0 {
+		return false
+	}
+	changed := false
+	for _, line := range s.Rows[1:] {
+		// 列数不对的行留给表格检查整份退回。
+		if len(line) <= max(kind, number) {
+			continue
+		}
+		was := strings.TrimSpace(line[number])
+		if now := per.RosterNumber(per.DocumentKind(strings.TrimSpace(line[kind])), was); now != was {
+			line[number], changed = now, true
+		}
+	}
+	return changed
+}
+
+// document 号码不合规时提示一次。没填或格式已经提示过的，同一格不再重复。
 func (r *Row) document(cols []string) {
-	kind, number := per.DocumentKind(r.Values["证件类型"]), r.Values["证件号码"]
-	if !per.OtherDocument(kind) || per.EntryDocumentAllowed(kind, number) {
-		return
-	}
 	col := slices.Index(cols, "证件号码") + 1
-	// 没填或格式已经提示过的，同一格不重复提示。
-	if !slices.ContainsFunc(r.Issues, func(x Issue) bool { return x.Column == col }) {
-		r.add(col, "DOCUMENT_NO")
+	code := documentCode(per.DocumentKind(r.Values["证件类型"]), r.Values["证件号码"])
+	told := slices.ContainsFunc(r.Issues, func(x Issue) bool { return x.Column == col && x.Code != "DUPLICATE" })
+	if code != "" && !told {
+		r.add(col, code)
 	}
+}
+
+// documentCode 居民身份证核对位数、日期和校验码，护照和其他证件只查长度和字符。没认出的类型已在类型那一列提示。
+func documentCode(kind, number string) string {
+	if kind == "" {
+		return ""
+	}
+	if per.OtherDocument(kind) {
+		return issueWhen(!per.EntryDocumentAllowed(kind, number), "DOCUMENT_NO")
+	}
+	return issueWhen(!per.ResidentID(number), "RESIDENT_ID")
 }
 
 // importRelation 入职导入和在职启用共用同一份模板字典。

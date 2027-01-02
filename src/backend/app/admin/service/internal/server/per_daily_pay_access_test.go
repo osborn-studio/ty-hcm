@@ -14,7 +14,7 @@ func TestPERDailyPayHistory(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			x := startFormalWith0037(t, formalOptions0037{Extend: payCatalog(history)})
 			openFirst60(t, x)
-			perDirect(t, x.fixture, x.maker.User.UserID, "handle")
+			x.handleLong(t)
 			before := x.day
 			day, err := time.Parse(time.DateOnly, before)
 			ensure(t, err)
@@ -32,6 +32,16 @@ func TestPERDailyPayHistory(t *testing.T) {
 			x.payClosed(t, before)
 		})
 	}
+}
+
+// handleLong 给经办办理权，有效期盖过后面拨到的次日中午。只给一天的话，上午跑到那时已经到期。
+func (x *formal0037) handleLong(t *testing.T) {
+	t.Helper()
+	q := directRequest(t, x.fixture, x.maker.User.UserID, "GRANT")
+	q["itemId"] = "per.handle"
+	q["until"] = time.Now().UTC().AddDate(0, 0, 3).Format(time.RFC3339)
+	grantDocument(t, directApproval(t, x.fixture, q))
+	directCommit(t, x.fixture, q)
 }
 
 // payOn 某一天的详情不带金额，点「查看」才取到，计薪单位和币种照常显示。

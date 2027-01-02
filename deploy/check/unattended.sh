@@ -216,9 +216,10 @@ step_material() {
 
 # ---- 7a. 放虚构资料，照上线时的两条命令走 ----
 
-# data 步骤：按云控制台的样子执行，没有终端，也没有输入。输出先存下来，核对过没有口令才显示。
+# data 步骤 [时限]：按云控制台的样子执行，没有终端，也没有输入。输出先存下来，核对过没有口令才显示。
 data() {
-  env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root setsid -w ./trial-seed/data.sh "$1" </dev/null >"$ROOT/data.out" 2>&1
+  env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root ${2:+HRM_TRIAL_LIMIT="$2"} \
+    setsid -w ./trial-seed/data.sh "$1" </dev/null >"$ROOT/data.out" 2>&1
 }
 
 # show_data：把虚构账号的口令登记遮挡，核对输出里没有，再显示。
@@ -234,6 +235,15 @@ cut_data() {
   timeout -s KILL "$1" ./trial-seed/data.sh "$2" </dev/null >"$ROOT/data.out" 2>&1 || true
   show_data
   say "执行 data.sh $2 到第 $1 秒时强行结束"
+}
+
+# short_data 秒数 步骤：把时限调短，必须到时间自己停下，用退出码 75 说明还没做完。
+short_data() {
+  local code=0
+  data "$2" "$1" || code=$?
+  show_data
+  same "时限 $1 秒时的退出码" 75 "$code"
+  same '停下时说明要再执行一次' 1 "$(grep -c '再执行一次同一条命令接着办' "$ROOT/data.out")"
 }
 
 # run_data 步骤：退出码 75 就再执行同一条，直到 0。其他代码算失败。执行了几次记在 RUNS 里。
@@ -258,10 +268,10 @@ no_private() {
   say '输出和日志里没有虚构账号的口令、证件号和银行卡号'
 }
 
-# check_seeded：用两个虚构账号从网页容器登录，各看各该看的。
+# check_seeded：用经办、审批人、店长和普通员工的虚构账号从网页容器登录，各看各该看的。
 check_seeded() {
   SEED_DIR=$SITE/trial-seed SEED_URL=$(inside) SEED_KEY=$(sed -n 's/^HRM_LOGIN_KEY=//p' compose.env) SEED_LIST=$SITE/trial/seed/accounts.txt \
-    SEED_BOOK=$(jq -r .initialBookId trial/company.json) python3 -B "$CHECK_DIR/seeded.py"
+    SEED_BOOK=$(jq -r .initialBookId trial/company.json) SEED_STATE=$SITE/trial/seed/state.json python3 -B "$CHECK_DIR/seeded.py"
 }
 
 # check_accounts：账号清单加密取回，和服务器上的一字不差。没放完时不能取。
@@ -277,12 +287,13 @@ check_accounts() {
 step_seed() {
   cd "$SITE"
   local began=$SECONDS second
-  expect_fail '没放完就取账号清单' '虚构资料还没有放完' trial accounts "$(openssl rsa -in "$SECRET/pick.pem" -pubout -outform DER 2>/dev/null | base64 -w 0)"
-  # 断在三个时刻，再执行到做完。
+  # 断在三个时刻，再到时间自己停一次，最后执行同一条到做完。
   for second in 10 25 45; do cut_data "$second" seed; done
+  short_data 15 seed
+  expect_fail '没放完就取账号清单' '虚构资料还没有放完' trial accounts "$(openssl rsa -in "$SECRET/pick.pem" -pubout -outform DER 2>/dev/null | base64 -w 0)"
   run_data seed
-  say "虚构资料放完，前后 $((SECONDS - began)) 秒，强行结束 3 次后又执行了 $RUNS 次"
-  printf '放虚构资料|%s 秒，强行结束 3 次后又执行 %s 次\n' "$((SECONDS - began))" "$RUNS" >>"$ROOT/disk.txt"
+  say "虚构资料放完，前后 $((SECONDS - began)) 秒，强行结束 3 次、到时间停下 1 次后又执行了 $RUNS 次"
+  printf '放虚构资料|%s 秒，强行结束 3 次、到时间停下 1 次后又执行 %s 次\n' "$((SECONDS - began))" "$RUNS" >>"$ROOT/disk.txt"
   data seed; show_data
   same '做完后再执行没有改动' 1 "$(grep -c '这次没有改动' "$ROOT/data.out")"
   same '检查时说明已办完' 1 "$(trial check | grep -c '已办完：data-seed')"

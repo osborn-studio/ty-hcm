@@ -12,6 +12,7 @@ import entries
 import fields
 import files
 import grants
+import moves
 import people
 import roster
 import rules
@@ -23,9 +24,10 @@ AGAIN = 75
 
 
 def stores(ctx):
-    """两家门店各录一套规则。"""
+    """两家门店各录一套规则，再录两家店共用的工资组合。"""
     for store in ctx.state["stores"]:
         rules.store_rules(ctx, store)
+    rules.pay_rule(ctx)
 
 
 def accounts(ctx):
@@ -46,7 +48,7 @@ STAGES = {
              ("管理员核对姓名用的授权", grants.manager_grants), ("公司规则", rules.company_rules), ("门店规则", stores),
              ("资料权限", fields.visibility), ("十名在职员工", roster.employees), ("员工账号", setup.roster_staff),
              ("店长授权", grants.leader_grants), ("调动和支援的审批规则", rules.move_rules), ("核对规则备齐", rules.ready),
-             ("六张入职单", entries.entries), ("账号清单", accounts)),
+             ("六张入职单", entries.entries), ("调薪、调店、离职各一张", moves.moves), ("账号清单", accounts)),
 }
 
 

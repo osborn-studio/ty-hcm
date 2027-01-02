@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 
 import client
 import files
+import moves
 import people
 import picture
 import roster
@@ -95,6 +96,23 @@ class Resume(Case):
         self.context()
         with self.assertRaisesRegex(Stopped, "还在跑"):
             self.context()
+
+    def test_case_once(self):
+        """单已经建好、也送过审，只是没来得及记下时，再跑不多建一张，也不再送审。"""
+        ctx, sent = self.context(), []
+        rows = [{"caseId": "19", "state": "DRAFT"}]
+
+        def act(_ctx, _who, row, _action):
+            """第一次送审办成以后断开。"""
+            sent.append(row["caseId"])
+            rows[0] = {"caseId": "19", "state": "PENDING"}
+            raise Pause()
+        ctx.state["done"]["draft-pay"] = "19"
+        with unittest.mock.patch.object(moves, "desk", lambda *_: rows[0]), unittest.mock.patch.object(moves, "act", act):
+            with self.assertRaises(Pause):
+                moves.send(ctx, "pay", "模拟员工一", "path", {})
+            moves.send(ctx, "pay", "模拟员工一", "path", {})
+        self.assertEqual((sent, ctx.state["done"]["sent-pay"]), (["19"], "PENDING"))
 
     def test_other_company(self):
         """编号文件是另一家企业的，不能接着用。"""

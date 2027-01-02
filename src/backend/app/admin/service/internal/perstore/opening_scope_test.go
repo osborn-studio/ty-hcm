@@ -16,18 +16,25 @@ var enableDay = time.Date(2028, 1, 3, 0, 0, 0, 0, time.UTC)
 // enableRow 一份已由两人核对的启用日期规则，只有适用门店不同。
 func enableRow(t *testing.T, id int64, units string) *ent.HcmPerPolicy {
 	t.Helper()
-	body, err := normalizedSpec(fmt.Appendf(nil, `{"schemaVersion":1,"subtype":"ENABLE","companyKey":"co1","bookScope":[1],"orgScope":%s,
-"zone":"Asia/Shanghai","business":"PER","basis":"B","employerKey":"co1","enabledFrom":"2028-01-03"}`, units))
+	return signedRow(t, fmt.Sprint("go-live-", id), id, `"subtype":"ENABLE","employerKey":"co1","enabledFrom":"2028-01-03","orgScope":`+units)
+}
+
+// signedRow 一份已由两人核对的规则。各类规则只有子类正文和适用门店不同。
+func signedRow(t *testing.T, key string, id int64, extra string) *ent.HcmPerPolicy {
+	t.Helper()
+	body, err := normalizedSpec([]byte(`{"schemaVersion":1,"companyKey":"co1","bookScope":[1],"zone":"Asia/Shanghai","business":"PER","basis":"B",` + extra + `}`))
 	require.NoError(t, err)
 	maker, checker := int64(11), int64(12)
-	return &ent.HcmPerPolicy{ID: id, TenantID: 1, Kind: "APPROVAL", PolicyKey: fmt.Sprint("go-live-", id), RevisionNo: 1, State: "CONFIRMED",
+	return &ent.HcmPerPolicy{ID: id, TenantID: 1, Kind: "APPROVAL", PolicyKey: key, RevisionNo: 1, State: "CONFIRMED",
 		ValidFrom: enableDay, Spec: body, Digest: digest(body), ApprovalRef: "proof", MakerBindingID: &maker, CheckerBindingID: &checker, DecisionAt: &enableDay}
 }
 
+// signedPair 规则的准备人和核对人，是两个人。
+var signedPair = map[int64]*ent.HcmPersonBinding{11: {UserID: 1, PersonKey: "maker"}, 12: {UserID: 2, PersonKey: "checker"}}
+
 // enabledAt 查一家门店能用的启用日期。准备人和核对人是两个人。
 func enabledAt(unit int64, rows ...*ent.HcmPerPolicy) map[string]OpeningOptions {
-	people := map[int64]*ent.HcmPersonBinding{11: {UserID: 1, PersonKey: "maker"}, 12: {UserID: 2, PersonKey: "checker"}}
-	return Lookup{Tenant: 1, Book: 1, Day: enableDay}.openingDays(rows, payBatch{unit: unit, signers: people})
+	return Lookup{Tenant: 1, Book: 1, Day: enableDay}.openingDays(rows, payBatch{unit: unit, signers: signedPair})
 }
 
 // TestOpeningDayShared 一份规则写明两家门店，两家都能用，没写到的门店不能用。

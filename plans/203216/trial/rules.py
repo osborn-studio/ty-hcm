@@ -96,7 +96,7 @@ def company_rules(ctx):
 
 
 def store_rules(ctx, store):
-    """每家门店一份的规则：岗位、编制、算薪责任、工资组合，和不需要接收店的五类审批。"""
+    """每家门店一份的规则：岗位、编制、算薪责任，和不需要接收店的五类审批。"""
     desk, co, code = RuleDesk(ctx), ctx.company, store["code"].lower()
     nodes = {row["node"]["id"]: row["revision"] for row in ctx.first().get("enterprise-org/tree")["items"]}
     for prefix, _, _, seats in POSITIONS:
@@ -113,10 +113,15 @@ def store_rules(ctx, store):
     duty = {"group": GROUP, "payor": co, "currency": "CNY", "operator": "trial-operator", "legal": co, "declarant": co, "calendar": "trial-calendar",
             "worksite": store["code"], "status": "REGULAR", "center": f"center-{code}", "ratio": "1.00000000"}
     desk.record("APPROVAL", f"duty-{code}", desk.spec("DUTY", [store["id"]], duty))
-    desk.record("APPROVAL", f"pay-{code}", desk.spec("PAYROLL", [store["id"]], {
-        "group": GROUP, "payor": co, "unit": "MONTH", "currency": "CNY", "responsibilityVersion": 1}))
     for form in ("entry", "term", "exit", "resolution", "history"):
         route(ctx, form, store, ["approve"])
+
+
+def pay_rule(ctx):
+    """工资组合全公司一份，写明两家门店。一家店一份的话，员工调去另一家店时原工资不适用，调动会被拒绝。"""
+    desk = RuleDesk(ctx)
+    desk.record("APPROVAL", f"pay-{GROUP}", desk.spec("PAYROLL", desk.every, {
+        "group": GROUP, "payor": ctx.company, "unit": "MONTH", "currency": "CNY", "responsibilityVersion": 1}))
 
 
 def route(ctx, form, store, actions):

@@ -62,7 +62,8 @@ func (c *formalClock0037) shift0037(next ent.Querier) ent.Querier {
 			Stamp   time.Time // 数据库时钟
 		})
 		if err == nil && ok && len(rows) == 1 && !rows[0].Stamp.IsZero() {
-			rows[0].Stamp = rows[0].Stamp.Add(time.Duration(c.offset.Load()))
+			// 数据库时刻只到微秒。Linux 的进程时钟带纳秒，不截掉就会和存回来的时刻对不上。
+			rows[0].Stamp = rows[0].Stamp.Add(time.Duration(c.offset.Load())).Truncate(time.Microsecond)
 		}
 		return v, err
 	})

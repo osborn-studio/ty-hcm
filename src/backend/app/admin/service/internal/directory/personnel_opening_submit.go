@@ -226,11 +226,7 @@ func (x *openingSession) openingUse(cmd int64, company string) data.SecretUse {
 func (x *openingSession) openingDocket() error {
 	q, r := x.lookup, x.rev
 	// 按人组单独封存，单人文件保留原件。
-	raw := x.in.Content
-	if x.original != nil {
-		raw = x.original
-	}
-	ref, err := x.vault.Write(x.ctx, x.Tx, data.SecretWrite{Use: x.openingUse(x.command.ID, x.post.EmployerKey), Item: "TEMP", Plain: raw})
+	ref, err := x.vault.Write(x.ctx, x.Tx, data.SecretWrite{Use: x.openingUse(x.command.ID, x.post.EmployerKey), Item: "TEMP", Plain: x.content()})
 	if err != nil {
 		return err
 	}

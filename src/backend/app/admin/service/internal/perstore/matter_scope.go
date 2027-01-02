@@ -143,7 +143,8 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 
 // appendDocket 普通原单按办理阶段，换卡按当前修订的独立核对进度。
 func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages) error {
-	if x.next.Kind == "ENTRY" && row.Kind == "REVIEW" {
+	// 名单原单不在冲突矩阵里，一律按独立核对结果判断，不能当作无法识别的单据。
+	if row.Kind == "REVIEW" {
 		return x.checkOpeningReview(row, rev)
 	}
 	m, err := readMatter(row, rev)
@@ -178,7 +179,7 @@ func (x *matterScope) appendCard(row *ent.HcmPerDocket, rev *ent.HcmRevision, ca
 	return nil
 }
 
-// checkOpeningReview 名单原单保留 REVIEW 阶段，入职按实际独立核对结果判断占用。
+// checkOpeningReview 名单原单采用后仍保留 REVIEW 阶段，入职、异动和离职都按实际独立核对结果判断占用。
 func (x *matterScope) checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevision) error {
 	if rev == nil || rev.FormKey != "review" || rev.BookID != row.BookID || rev.CaseID != row.CaseID || rev.ID != row.RevisionID || rev.SubjectKey == nil || *rev.SubjectKey != row.SubjectKey {
 		return flow.ErrConflict
@@ -186,6 +187,10 @@ func (x *matterScope) checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevi
 	// 成功采用与核准同笔提交，已建的工作由现职校验另行核对。待核不能透露其他公司原件。
 	if rev.ApprovalState == "APPROVED" {
 		return nil
+	}
+	// 名单说明写的是发起入职，别的单据只给通用提示。
+	if x.next.Kind != "ENTRY" {
+		return flow.ErrConflict
 	}
 	return EntryConflict{opening: rev.ApprovalState == "PENDING" && x.ownOpening(row)}
 }

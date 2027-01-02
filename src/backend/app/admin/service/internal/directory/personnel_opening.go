@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -20,7 +21,7 @@ import (
 type openingSession struct {
 	*importSession
 	retained bool                   // 本次锁内核实的本人有效证件归属
-	original []byte                 // 多人工作簿按人保留的受控原件
+	original []byte                 // 按人切分或统一过末位字母的原件，和上传内容相同时为空
 	parts    []*openingSession      // 按原件顺序核准的公司主岗
 	origin   string                 // 本行在企业内的工号来源
 	in       *api.OpeningRequest    // 仅在本次请求存在
@@ -95,6 +96,8 @@ func (x *openingSession) processOpening(step string) (*api.OpeningReply, error) 
 
 // receiveOpening 受理前重放先查原号，避免已生效资料使本次重放误判重名。
 func (x *openingSession) receiveOpening(step string) (*api.OpeningReply, error) {
+	// 重新生成的原件只在本次请求内使用。
+	defer func() { clear(x.original) }()
 	x.frozen = openingFrozen{Template: x.in.TemplateKey, Actor: x.access.q.Actor, Member: x.Actor.MembershipID, User: x.Actor.UserID, Epoch: x.Actor.Epoch, Binding: x.binding, Attempt: x.openingAttempt()}
 	if step == "submit" {
 		x.frozen.Facts = x.in.Snapshot
@@ -119,16 +122,27 @@ func (x *openingSession) sendOpening(step string) (*api.OpeningReply, error) {
 		if err := x.selectOpening(); err != nil {
 			return nil, err
 		}
-		defer clear(x.original)
-	} else if err := x.prepareSingle(); err != nil {
+	} else if err := x.directOpening(); err != nil {
 		return nil, err
 	}
 	return x.submitOpening()
 }
 
+// directOpening 没有指定首行的单人提交不经过选人，同样先核对新交的证件号码。
+func (x *openingSession) directOpening() error {
+	_, rows, err := x.newSheet()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(rows, func(r perfile.Row) bool { return len(r.Issues) > 0 }) {
+		return roles.ErrInvalid
+	}
+	return x.prepareSingle()
+}
+
 // prepareSingle 沿用原单人快照，重复提交不得替换原件。
 func (x *openingSession) prepareSingle() error {
-	if err := x.prepareOpening(x.in.Content); err != nil {
+	if err := x.prepareOpening(x.content()); err != nil {
 		return err
 	}
 	if x.in.Snapshot != x.frozen.Facts {
@@ -147,6 +161,7 @@ func (x *openingSession) replyOpening(state string) *api.OpeningReply {
 }
 
 // prepareOpening 每次使用相同的模板与逐行校验，跨人组不能截取第一行办理。
+// 独立核对也从这里重读已受理的原件，所以不在这里核对证件号码，新交的名单由 newSheet 核对。
 func (x *openingSession) prepareOpening(raw []byte) error {
 	q := x.lookup
 	t, err := perstore.LoadImportTemplate(x.ctx, x.Tx.Client(), q, perfile.OpeningLayout)

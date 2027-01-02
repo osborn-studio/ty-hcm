@@ -65,6 +65,7 @@ func TestPasswordResetDeparted(t *testing.T) {
 	a := newFormalExit52(t, formalApplicant0037{})
 	id, login := a.newExitReader(t)
 	f := &passwordBook{feishuBook: withFeishu(t, a.fixture), user: uint32(id), login: login}
+	f.stayAdmin(t)
 	a.issue52(t)
 	// 离职已批准、还没到最后一天，仍可以重置。
 	ticket := f.issue(t)
@@ -88,6 +89,7 @@ func TestPasswordResetRehired(t *testing.T) {
 	x.cutByJob52(t)
 	f := &passwordBook{feishuBook: withFeishu(t, x.fixture), user: x.owner.User}
 	f.login = object{"username": *x.db.Client.User.GetX(x.ctx, x.owner.User).Username}
+	f.stayAdmin(t)
 	f.redeem(t, f.issue(t))
 	// 走本人入口看自己的单据。
 	self.token, _ = f.enter(t, f.login).(string)

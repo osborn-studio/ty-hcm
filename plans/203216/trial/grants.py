@@ -15,8 +15,8 @@ MAKER = tuple("""config_load match pending roster entry arrange upload download 
  reschedule_exit cancel_exit restore_exit exit_replace resolve resolution_withdraw resolution_recover resolution_execute
  enroll_submit import import_download export export_download""".split())
 
-# 人事审批：核对规则和名单、审批各类单据，不能发起。
-CHECKER = tuple("""config_confirm match pending roster approvalView approve return exception_return checkName card_check
+# 人事审批：核对规则和名单、审批各类单据，不能发起，也没有花名册。
+CHECKER = tuple("""config_confirm match pending approvalView approve return exception_return checkName card_check
  enroll_check history_approve term_approve term_return term_exception_return pay_approve transfer_approve transfer_return
  transfer_exception_return secondment_approve secondment_return secondment_exception_return exit_approve exit_return
  exit_exception_return restore_exit_approve verify_exit_replacement resolution_approve resolution_return

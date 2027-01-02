@@ -42,8 +42,9 @@ func personnelWork[T any](ctx context.Context, s SelfAccess, mode personnelMode,
 
 // commandWork 业务回调和本次请求唯一的回读状态。
 type commandWork struct {
-	op  roles.AccountOperation // 锁内业务回调。
-	cmd *perstore.Command      // 本次请求的主库回查状态。
+	op      roles.AccountOperation // 锁内业务回调。
+	cmd     *perstore.Command      // 本次请求的主库回查状态。
+	preview bool                   // 只看结果、不留下命令的预览，可以从头再来。
 }
 
 // execute 未登记原命令的流程不允许自动重做。
@@ -55,7 +56,23 @@ func (w commandWork) execute(ctx context.Context, s SelfAccess, a roles.Actor) e
 	if w.cmd != nil {
 		return w.cmd.Run(ctx, s.Store, a, w.op)
 	}
+	if w.preview {
+		return w.repeat(ctx, s.Store, a)
+	}
 	return s.Store.WithWork(ctx, a, w.op)
+}
+
+// repeat 预览等锁时，办理依据可能刚被别人改变。整笔回滚后按最新状态重新取一次，次数与确认相同，仍不稳定就按状态已变化回答。
+func (w commandWork) repeat(ctx context.Context, store *roles.Store, a roles.Actor) error {
+	for retry := 0; ; retry++ {
+		got := store.TryLocked(ctx, a, w.op)
+		if !got.Retryable() {
+			return got.BusinessError()
+		}
+		if retry >= roles.RetryLimit {
+			return roles.ErrConflict
+		}
+	}
 }
 
 // personnelActor 仅将登录会话中的可信字段传递给平台事务。

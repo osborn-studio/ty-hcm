@@ -24,19 +24,39 @@ type openingSheet struct {
 	names           map[string]int         // 同名人员首次出现的原行
 }
 
-// readOpening 人组与模板均由服务端核实，不能交由客户端裁行。
-func (x *openingSession) readOpening() (*openingSheet, error) {
+// newSheet 读取本次新交的名单并核对证件号码。末位字母统一过的，后面的比对和封存都用重新生成的工作簿。
+func (x *openingSession) newSheet() (perfile.Sheet, []perfile.Row, error) {
 	sheets, err := perfile.ReadWorkbook(x.in.Content)
 	// 没有可定位的表头或行时拒绝整个文件。
 	if err != nil || len(sheets) != 1 {
-		return nil, roles.ErrInvalid
+		return perfile.Sheet{}, nil, roles.ErrInvalid
 	}
-	rows, err := perfile.OpeningLayout.CheckSheet(sheets[0])
+	rows, changed, err := perfile.OpeningLayout.CheckNew(sheets[0])
 	if err != nil || len(rows) == 0 {
-		return nil, roles.ErrInvalid
+		return perfile.Sheet{}, nil, roles.ErrInvalid
+	}
+	if changed {
+		x.original, err = perfile.Workbook(sheets)
+	}
+	return sheets[0], rows, err
+}
+
+// content 本次办理使用的原件，没有重新生成过的就是上传内容。
+func (x *openingSession) content() []byte {
+	if x.original != nil {
+		return x.original
+	}
+	return x.in.Content
+}
+
+// readOpening 人组与模板均由服务端核实，不能交由客户端裁行。
+func (x *openingSession) readOpening() (*openingSheet, error) {
+	sheet, rows, err := x.newSheet()
+	if err != nil {
+		return nil, err
 	}
 	// 页面与提交都按同一批次重建分组。
-	s := &openingSheet{openingSession: x, sheet: sheets[0], report: &api.OpeningReply{State: "ELIGIBLE"}, names: map[string]int{}}
+	s := &openingSheet{openingSession: x, sheet: sheet, report: &api.OpeningReply{State: "ELIGIBLE"}, names: map[string]int{}}
 	s.stores = x.access.openingStores("enroll_submit")
 	if len(s.stores) == 0 {
 		return nil, roles.ErrForbidden
@@ -81,7 +101,7 @@ func (x *openingSession) reportOpening() (*api.OpeningReply, error) {
 		return s.report, nil
 	}
 	// 保留原有单人凭据和全范围授权。
-	if err = x.prepareOpening(x.in.Content); err != nil {
+	if err = x.prepareOpening(x.content()); err != nil {
 		return s.singleFailure(err)
 	}
 	s.report.Snapshot = x.frozen.Facts

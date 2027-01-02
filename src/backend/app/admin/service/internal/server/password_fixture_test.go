@@ -4,8 +4,12 @@ package server_test
 import (
 	"crypto/rand"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmgrant"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmmemberscope"
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
@@ -58,6 +62,17 @@ func (f *passwordBook) enter(t *testing.T, login object) any {
 // change 本人改密码，返回状态码和内容。
 func (f *passwordBook) change(token, old, next any) (int, object) {
 	return activationRaw24(f.as(token), passwordChangePath, object{"oldPassword": old, "newPassword": next})
+}
+
+// stayAdmin 延长测试管理员的资格，盖过离职用例拨到的后天中午。原来只到两天后的此刻，上午跑到那时已经到期。
+func (f *passwordBook) stayAdmin(t *testing.T) {
+	t.Helper()
+	ctx, db, end := viewer.NewSystemViewerContext(t.Context()), f.db.Client, time.Now().UTC().AddDate(0, 0, 5)
+	// 资格由分配、角色上限和成员范围三段共同决定，要一起延长。
+	admin := db.HcmGrant.Query().Where(hcmgrant.RuleKey("hcm:platform:manage")).OnlyX(ctx).RoleID
+	ensure(t, db.HcmAssignment.Update().Where(hcmassignment.RoleID(admin)).SetValidUntil(end).Exec(ctx))
+	ensure(t, db.HcmGrant.Update().Where(hcmgrant.RoleID(admin)).SetValidUntil(end).Exec(ctx))
+	ensure(t, db.HcmMemberScope.Update().Where(hcmmemberscope.RoleID(admin)).SetValidUntil(end).SetDateTo(end.Truncate(24*time.Hour)).Exec(ctx))
 }
 
 // issue 管理员给这名员工发凭据。

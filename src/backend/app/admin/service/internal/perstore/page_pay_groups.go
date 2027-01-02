@@ -119,7 +119,7 @@ func (q Lookup) groupPolicies(b payBatch, rows []*ent.HcmPerPolicy) map[string][
 	// 只对当前核算范围内的原件分组。
 	for _, r := range rows {
 		s, err := parseApproval(r.Spec)
-		if err != nil || s.Company != b.company || !slices.Equal(s.Books, []int64{q.Book}) || !slices.Equal(s.Units, []int64{b.unit}) {
+		if err != nil || s.Company != b.company || !slices.Equal(s.Books, []int64{q.Book}) || !s.coversPay(b.unit) {
 			continue
 		}
 		if counts[r.PolicyKey] != 1 || !b.usable(r, q.Day) {
@@ -134,4 +134,12 @@ func (q Lookup) groupPolicies(b payBatch, rows []*ent.HcmPerPolicy) map[string][
 		}
 	}
 	return out
+}
+
+// coversPay 工资组合可以写明多家门店，调店后原工资才继续适用。其余原件仍只认单独这一家门店。
+func (s policySpec) coversPay(unit int64) bool {
+	if s.pay != nil {
+		return slices.Contains(s.Units, unit)
+	}
+	return slices.Equal(s.Units, []int64{unit})
 }
