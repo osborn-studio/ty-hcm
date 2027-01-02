@@ -70,6 +70,8 @@ export function columns(rows: Row[]) {
     field,
     title: t(field),
     minWidth: widths[field],
+    // 姓名加粗，样子在公共清单样式里。
+    className: field === 'employeeName' ? 'os-name' : undefined,
     showOverflow: false,
     slots: ['actions', 'moveType', 'progress'].includes(field)
       ? { default: field }

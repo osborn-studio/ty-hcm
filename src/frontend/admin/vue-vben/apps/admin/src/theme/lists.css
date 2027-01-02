@@ -63,6 +63,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 姓名这一列加粗，一眼能找到人。 */
+.vxe-grid .vxe-body--column.os-name {
+  font-weight: var(--os-w-medium);
+}
+
 /* 行内动作用黑字加下划线，蓝色只留给当前、选中和主按钮。 */
 .ant-btn-link:not(:disabled, .ant-btn-dangerous) {
   color: var(--os-ink);
