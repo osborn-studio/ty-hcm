@@ -155,6 +155,7 @@ it.each(['org-rename', 'org-add', 'org-leader'])(
         all: [row],
         filtered: false,
         leaders: true,
+        limited: false,
         review: true,
         rows: [row],
         tree: { leadersVisible: true, managed: true } as unknown as OrgTree,
