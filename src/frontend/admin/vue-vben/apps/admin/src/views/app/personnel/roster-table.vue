@@ -47,8 +47,7 @@ import RosterList from './roster-list.vue';
 import { progressMark, statusMark } from './roster-mark';
 import RosterPerson from './roster-person.vue';
 import { rosterTarget } from './roster-routes';
-import { personnelGrid } from './shared';
-import { columnWidth } from './shared/personnel-grid';
+import { columnWidth, personnelGrid } from './shared';
 
 import './roster-look.css';
 

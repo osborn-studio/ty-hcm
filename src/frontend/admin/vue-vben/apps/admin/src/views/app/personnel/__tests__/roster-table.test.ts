@@ -80,6 +80,7 @@ vi.mock('#/adapter/vxe-table', () => ({
   },
 }));
 vi.mock('../shared', () => ({
+  columnWidth: (width: number) => width,
   personnelGrid: (_: unknown, load: (query: object) => unknown) => ({
     proxyConfig: {
       ajax: {
