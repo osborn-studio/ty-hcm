@@ -55,9 +55,9 @@
 }
 
 /* 框架让英文在任意字母处断开。改成先按词换行，一个词都放不下才断，并补上连字符。 */
-.vxe-grid .vxe-header--column,
-.vxe-grid .vxe-body--column,
-.vxe-grid .vxe-cell {
+:root body .vxe-grid .vxe-header--column,
+:root body .vxe-grid .vxe-body--column,
+:root body .vxe-grid .vxe-cell {
   hyphens: auto;
   word-break: normal;
   overflow-wrap: anywhere;
