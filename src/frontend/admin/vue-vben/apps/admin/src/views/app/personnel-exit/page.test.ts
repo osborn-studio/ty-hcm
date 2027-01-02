@@ -157,6 +157,28 @@ it('顶栏新建直接打开选人办理，关闭后去掉参数，再点还能�
   app.unmount();
 });
 
+// 今日页带单号进来，只打开清单里读到的那张，动作没有了就只看详情。
+it('带单号进来直接打开那张单，清单里没有就停在清单', async () => {
+  const row = { caseId: '1', actions: ['FOLLOWUP'], handover: '6/7' };
+  port.reload.mockClear().mockResolvedValue([row]);
+  route.query = { action: 'FOLLOWUP', caseId: '1' };
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  await vi.waitFor(() =>
+    expect(host.querySelector('.refresh')?.textContent).toBe('6/7'),
+  );
+  app.unmount();
+  route.query = { action: 'FOLLOWUP', caseId: '2' };
+  const other = createApp(ExitPage);
+  other.mount(host);
+  await vi.waitFor(() => expect(port.reload).toHaveBeenCalledTimes(2));
+  await nextTick();
+  expect(host.querySelector('.refresh')).toBeNull();
+  other.unmount();
+  route.query = {};
+});
+
 // 根节点前有注释时页面变成片段，离开后下一页会空白。
 it('页面只有一个根节点，连注释也不放在外面', async () => {
   route.query = {};

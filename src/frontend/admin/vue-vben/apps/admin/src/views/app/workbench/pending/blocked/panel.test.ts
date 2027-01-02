@@ -50,7 +50,12 @@ beforeEach(() => vi.resetAllMocks());
 async function show(actions: string[]) {
   api.ReadPersonnelPageCompare.mockResolvedValue({ comparison: { actions } });
   const view = mount(Panel, {
-    global: { stubs: { AButton: { template: '<button><slot/></button>' }, APagination: true } },
+    global: {
+      stubs: {
+        AButton: { template: '<button><slot/></button>' },
+        APagination: true,
+      },
+    },
     props: { row, zone: 'UTC' },
   });
   await vi.waitFor(() => expect(view.html()).toContain('footer'));

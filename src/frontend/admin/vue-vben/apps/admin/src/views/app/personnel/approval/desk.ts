@@ -66,11 +66,6 @@ export function deskQuery(
   };
 }
 
-// 顶栏查找只带文字打开待办清单，别的清单和空白文字都当作没有。
-export function linkedName(tab: Tab, query: { name?: unknown }) {
-  return tab === 'pending' ? input(query.name) : undefined;
-}
-
 // 只调用人事工作台，保留服务端已经按业务隔离的完整页。
 export function readDesk(
   api: Pick<Approval, 'PersonnelApprovalDesk'>,

@@ -1,8 +1,10 @@
 // 审批清单：件数标题、顶栏带来的姓名、每行一个动作。网络和表格用合成替身。
 import { defineComponent, h, KeepAlive, nextTick, reactive } from 'vue';
 
-import { mount } from '@vue/test-utils';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { ask, takeAsked } from '#/layouts/shell/asked';
 
 import DeskList from '../../../personnel/approval/desk-list.vue';
 
@@ -19,6 +21,7 @@ const port = vi.hoisted(() => ({
   push: vi.fn(),
   revoke: vi.fn(),
 }));
+const here = '/app/workbench/pending'; // 顶栏查找带去的地址
 const route = reactive<{ name: string; query: Record<string, string> }>({
   name: 'PersonnelPending',
   query: {},
@@ -110,6 +113,8 @@ vi.mock('../../../personnel/approval/desk-drawer.vue', () => ({
     template: '<aside/>',
   },
 }));
+// 留着不卸载的页面会抢走下一条带来的姓名。
+enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.clearAllMocks();
   port.leave.length = 0;
@@ -164,8 +169,8 @@ it('筛过以后标题写查到几件，不说成全部', async () => {
 });
 
 // 顶栏查找带来的文字先填进表单，第一次读取就带上。
-it('地址带姓名时作为初始条件立即查询', async () => {
-  route.query = { name: ' 合成甲 ' };
+it('顶栏带来姓名时作为初始条件立即查询', async () => {
+  ask(here, '合成甲');
   await show('pending', [entry]);
   expect(port.desk).toHaveBeenCalledTimes(1);
   expect(port.desk).toHaveBeenCalledWith(
@@ -176,31 +181,32 @@ it('地址带姓名时作为初始条件立即查询', async () => {
   );
 });
 
-it('没有姓名参数时不带条件，也不动表单', async () => {
+it('没有带姓名时不带条件，也不动表单', async () => {
   await show('pending');
   expect(port.desk.mock.calls[0]?.[0].keyword).toBeUndefined();
   expect(port.form.setValues).not.toHaveBeenCalled();
 });
 
-it('停在本页时换了姓名就重新查，清空后以页面为准', async () => {
-  route.query = { name: '合成甲' };
+it('停在本页时又查了一次就重新查，清空后以页面为准', async () => {
+  ask(here, '合成甲');
   const view = await show('pending', [entry]);
   await view.get('.wipe').trigger('click');
   await vi.waitFor(() => expect(port.desk).toHaveBeenCalledTimes(2));
   expect(port.desk.mock.calls[1]?.[0].keyword).toBeUndefined();
-  // 同一个姓名再来一次不覆盖手动清空的结果。
-  port.leave[0]?.({ name: route.name, query: { name: '合成甲' } });
+  // 打开别的单据只换定位，不把清空的姓名带回来。
+  port.leave[0]?.({ name: route.name, query: { caseId: '1' } });
   await vi.waitFor(() => expect(port.desk).toHaveBeenCalledTimes(3));
   expect(port.desk.mock.calls[2]?.[0].keyword).toBeUndefined();
-  port.leave[0]?.({ name: route.name, query: { name: '合成乙' } });
+  ask(here, '合成甲');
   await vi.waitFor(() => expect(port.desk).toHaveBeenCalledTimes(4));
-  expect(port.desk.mock.calls[3]?.[0].keyword).toBe('合成乙');
+  expect(port.desk.mock.calls[3]?.[0].keyword).toBe('合成甲');
 });
 
-it('姓名参数只对待办清单起作用', async () => {
-  route.query = { name: '合成甲' };
+it('别的清单不取走带给待办的姓名', async () => {
+  ask(here, '合成甲');
   await show('handled');
   expect(port.desk.mock.calls[0]?.[0].keyword).toBeUndefined();
+  expect(takeAsked(here)).toBe('合成甲');
 });
 
 // 收起的条件不能把常用的藏掉。
@@ -273,8 +279,8 @@ it('权限被收回时清空清单并说明没有权限', async () => {
   expect(view.get('h1').text()).toBe('personnelDesk.pending');
 });
 
-it('切走再回来按原条件重读，不重复套用地址里的姓名', async () => {
-  route.query = { name: '合成甲' };
+it('切走再回来按原条件重读，不重复套用顶栏带来的姓名', async () => {
+  ask(here, '合成甲');
   const state = reactive({ on: true });
   const view = mount(
     defineComponent({

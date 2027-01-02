@@ -23,10 +23,15 @@ export function duration(since?: string, now = Date.now()) {
 }
 
 // 链接不能指定任意人员或单据，必须命中服务端已授权的列表项。
-function selection(tab: Tab, data: DeskResponse, caseId: unknown) {
-  return tab === 'blocked' && typeof caseId === 'string'
-    ? data.items?.find((item) => item.caseId === caseId)
-    : undefined;
+function selection(
+  tab: Tab,
+  data: DeskResponse,
+  link: { caseId?: unknown; tab?: unknown },
+) {
+  // 要看受阻单据却没有处置资格时，不拿普通待办里同号的顶替。
+  const wanted = link.tab === 'blocked' ? 'blocked' : 'pending';
+  if (tab !== wanted || typeof link.caseId !== 'string') return;
+  return data.items?.find((item) => item.caseId === link.caseId);
 }
 
 // 入口参数只用于定位。先查普通待办，获得当前授权后再查询受阻单据。
@@ -47,7 +52,7 @@ export async function linkedDesk(
     tab = 'pending';
     data = await read(tab);
   }
-  return { ...data, tab, selected: selection(tab, data, link.caseId) };
+  return { ...data, tab, selected: selection(tab, data, link) };
 }
 
 // 公用标签已有的办理动作沿用原词典。受阻专属事件在记录正文补齐。

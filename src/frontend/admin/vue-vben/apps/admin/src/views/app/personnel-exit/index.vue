@@ -3,7 +3,7 @@
 import type { Editing } from './detail';
 import type { Row } from './list';
 
-import { ref, shallowRef, watch } from 'vue';
+import { onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { notification } from 'ant-design-vue';
@@ -40,7 +40,8 @@ function clear() {
 // 只清掉本业务的临时入口。
 function close() {
   clear();
-  if (route.name === 'PersonnelExit' && route.query.kind === 'exit')
+  const { caseId, kind } = route.query;
+  if (route.name === 'PersonnelExit' && (caseId || kind === 'exit'))
     void router.replace({ name: 'PersonnelExit' });
 }
 
@@ -78,6 +79,23 @@ watch(
     editing.value = typeof key === 'string' ? { initial: key } : {};
   },
   { immediate: true },
+);
+
+// 今日页只带单号和动作。必须命中刚读到的清单，没有就停在清单。
+async function locate(id: unknown, action: unknown) {
+  if (route.name !== 'PersonnelExit' || typeof id !== 'string' || !ours())
+    return;
+  const items = await reload();
+  const row = items.find((item) => item.caseId === id);
+  if (!row || route.query.caseId !== id) return;
+  const actions = actionsFor(row);
+  const wanted = String(action ?? 'VIEW');
+  open(actions.includes(wanted) ? wanted : 'VIEW', row);
+}
+onMounted(() => locate(route.query.caseId, route.query.action));
+watch(
+  () => route.query.caseId,
+  (id) => locate(id, route.query.action),
 );
 
 // 先展示原稿，不能依据列表摘要重建离职说明。

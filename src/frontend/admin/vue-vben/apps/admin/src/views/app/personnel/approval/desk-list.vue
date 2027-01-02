@@ -24,6 +24,7 @@ import { Button } from 'ant-design-vue';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
 import { OsRow, OsStatus } from '#/components/os';
+import { onAsked, takeAsked } from '#/layouts/shell/asked';
 import {
   RowActions,
   say,
@@ -40,14 +41,7 @@ import {
   tabsFor,
 } from '../../workbench/pending/blocked/list';
 import { personnelGrid, PersonnelTag } from '../shared';
-import {
-  deskPage,
-  deskQuery,
-  deskTime,
-  linkedName,
-  readDesk,
-  storeChoices,
-} from './desk';
+import { deskPage, deskQuery, deskTime, readDesk, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
 import { columnsFor, panels, registration, specificMatter } from './registry';
@@ -68,7 +62,8 @@ const { approval } = usePersonnel(clear);
 const router = useRouter();
 const route = useRoute(); // 跳转时仅取页签和原单定位
 let link = route.query; // 只消费一次，避免刷新重复打开
-let named = linkedName(props.tab, route.query); // 顶栏查找带来的文字，只套用一次
+const here = '/app/workbench/pending'; // 顶栏查找按这个地址把文字交过来
+const named = props.tab === 'pending' ? takeAsked(here) : ''; // 第一次打开时要找的姓名
 
 const page = deskPage(); // 当前查询
 const opening = shallowRef<Ticket>(); // 本次工作台告知的名单核对范围
@@ -207,8 +202,7 @@ function updateTabs(data: DeskResponse) {
     key,
     label: blockedText(key),
   }));
-  if (data.selected && active.value === 'blocked')
-    drawer.value?.open(data.selected);
+  if (data.selected) drawer.value?.open(data.selected);
   link = {};
 }
 
@@ -304,19 +298,20 @@ function follow(query: typeof route.query) {
     link = query;
     drawer.value?.close();
     page.clear();
-    lookFor(linkedName(props.tab, query));
   }
   void grid.reload();
 }
 
-// 顶栏换了姓名才重新套用。手动清空或改过条件后以页面上的为准。
-function lookFor(name?: string) {
-  const changed = name !== undefined && name !== named;
-  named = name;
-  if (!changed) return;
-  filters.value = { keyword: name };
-  void fillName(name);
-}
+// 已经停在待办清单又查了别人，按新的姓名从头查。之后以页面上填的为准。
+if (props.tab === 'pending')
+  onAsked(here, (name) => {
+    active.value = props.tab;
+    drawer.value?.close();
+    page.clear();
+    filters.value = { keyword: name };
+    void fillName(name);
+    void grid.reload();
+  });
 
 // 查询区与实际条件保持一致，别的条件同时清掉。
 async function fillName(name: string) {
@@ -560,11 +555,11 @@ function linked(row: Ticket, field: string) {
   </TicketFrame>
 </template>
 <style scoped>
-/* 姓名可以点开详情，用下划线说明，不占用蓝色以外的状态色。 */
+/* 姓名可以点开详情，加粗黑字，移上去出下划线，和花名册一样。 */
 .ticket-open {
   min-height: 28px;
   font-weight: var(--os-w-medium);
-  color: var(--os-action);
+  color: var(--os-ink);
   text-align: left;
   overflow-wrap: anywhere;
 
