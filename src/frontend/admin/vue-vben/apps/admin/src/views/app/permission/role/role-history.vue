@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import { OsTimeline } from '#/components/os';
 
 import { messages } from './definition-messages';
+import MorePanel from './more-panel.vue';
 import RuleText from './rule-text.vue';
 
 const props = defineProps<{ data: RoleTemplate }>();
@@ -42,24 +43,21 @@ const rows = computed(() =>
       <div>{{ row.text }}</div>
       <p>{{ t('reason') }} · {{ row.note }}</p>
       <!-- 当时的权限先收起，条数写在外面。 -->
-      <details
+      <MorePanel
         v-if="entries[Number(row.key)]?.rules?.length"
-        class="access-more"
+        :title="
+          $t('osAccess.role.historyRules', {
+            count: entries[Number(row.key)]?.rules?.length,
+          })
+        "
       >
-        <summary>
-          {{
-            $t('osAccess.role.historyRules', {
-              count: entries[Number(row.key)]?.rules?.length,
-            })
-          }}
-        </summary>
         <RuleText
           v-for="(rule, index) in entries[Number(row.key)]?.rules"
           :key="index"
           :rule="rule"
           :target="data"
         />
-      </details>
+      </MorePanel>
       <p v-else>{{ t('emptyRules') }}</p>
     </template>
   </OsTimeline>

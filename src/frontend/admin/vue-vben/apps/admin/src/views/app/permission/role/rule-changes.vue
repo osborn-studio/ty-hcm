@@ -15,6 +15,7 @@ import { OsChange, OsNotice, OsStatus } from '#/components/os';
 
 import { timeText } from '../../access/display';
 import { messages } from './definition-messages';
+import MorePanel from './more-panel.vue';
 import { ruleName, ruleObjects, takenBack } from './rule-display';
 import RuleText from './rule-text.vue';
 
@@ -95,8 +96,7 @@ const items = computed(() =>
       </h3>
       <OsChange v-if="item.rows.length > 0" :rows="item.rows" />
       <p v-else class="access-hint">{{ $t('osAccess.role.versionOnly') }}</p>
-      <details class="access-more">
-        <summary>{{ $t('osAccess.role.compare') }}</summary>
+      <MorePanel :title="$t('osAccess.role.compare')">
         <template v-if="item.change.before">
           <p class="access-hint">{{ t('before') }}</p>
           <RuleText :rule="item.change.before" :target="target" />
@@ -105,7 +105,7 @@ const items = computed(() =>
           <p class="access-hint">{{ t('after') }}</p>
           <RuleText :rule="item.change.after" :target="target" />
         </template>
-      </details>
+      </MorePanel>
     </section>
     <p v-if="changes.length === 0">{{ t('unchanged') }}</p>
   </div>

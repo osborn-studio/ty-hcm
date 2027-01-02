@@ -225,6 +225,12 @@ describe('角色详情', () => {
     expect(line.element.tagName).toBe('OL');
     expect(line.text()).toContain('调整门店');
     expect(line.text()).toContain('2026-12-01');
+    // 收起时里面不留可聚焦的内容，否则 Tab 会跑出抽屉。
+    expect(line.findAll('summary')).toHaveLength(1);
+    const fold = line.get('details');
+    (fold.element as HTMLDetailsElement).open = true;
+    await fold.trigger('toggle');
+    expect(line.text()).toContain('一店、二店');
   });
 
   it('没读到业务权限时可以当场重新读取', async () => {
