@@ -30,6 +30,30 @@
   font-size: var(--os-t-md);
 }
 
+/* 第一页就没有行时不放翻页。没读到、没有权限、确实没有都已写明，不再写共 0 条。 */
+.vxe-grid:not(:has(.vxe-body--row))
+  .vxe-pager:has(.vxe-pager--prev-btn.is--disabled) {
+  display: none;
+}
+
+/* 第一次读取画轮廓。已有内容时只盖一层淡底，留一句话说明在读。 */
+.vxe-grid .vxe-loading {
+  background-color: var(--os-surface);
+}
+
+.vxe-grid .vxe-loading .os-state-loading {
+  padding: var(--os-s4);
+  text-align: left;
+}
+
+.vxe-grid:has(.vxe-body--row) .vxe-loading {
+  background-color: color-mix(in srgb, var(--os-surface) 80%, transparent);
+}
+
+.vxe-grid:has(.vxe-body--row) .vxe-loading .os-state-loading i {
+  display: none;
+}
+
 /* 框架让英文在任意字母处断开。改成先按词换行，一个词都放不下才断，并补上连字符。 */
 .vxe-grid .vxe-header--column,
 .vxe-grid .vxe-body--column,

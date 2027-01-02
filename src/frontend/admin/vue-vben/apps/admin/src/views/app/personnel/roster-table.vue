@@ -361,6 +361,7 @@ function open(row: DailyRow, action: string) {
             {{ t(action) }}
           </a-button>
         </template>
+        <template #loading><OsState kind="loading" /></template>
         <!-- 空白与错误有各自的恢复操作。 -->
         <template #empty>
           <RosterBlank
