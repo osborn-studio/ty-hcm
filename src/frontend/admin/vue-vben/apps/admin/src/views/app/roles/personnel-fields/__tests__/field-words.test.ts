@@ -25,7 +25,10 @@ it('页面里写到的词条在两种语言里都有内容', () => {
     ),
   );
   expect(used.length).toBeGreaterThan(0);
-  for (const words of [zh, en] as Record<string, Record<string, string>>[])
-    for (const [group, key] of used)
-      expect(words[group]?.[key], `${group}.${key}`).toBeTruthy();
+  // 只取这两个分区核对，别的分区可以有更深的层级。
+  for (const words of [zh, en])
+    for (const [group, key] of used) {
+      const part: Record<string, string> = words[group];
+      expect(part[key], `${group}.${key}`).toBeTruthy();
+    }
 });

@@ -138,5 +138,34 @@
     "scopeConfirmLIMIT": "Save role limit",
     "scopeConfirmREVOKE": "Revoke this assignment",
     "scopeTaken": "Will be revoked"
+  },
+  "role": {
+    "do": {
+      "CREATE": "Create role",
+      "EDIT": "Save details",
+      "ENABLE": "Enable role",
+      "DISABLE": "Disable role",
+      "DELETE": "Delete role",
+      "ARCHIVE": "Archive role",
+      "COPY": "Copy permissions",
+      "TEMPLATE": "Save permissions",
+      "RESTORE": "Restore template"
+    },
+    "unread": "Could not be read",
+    "nothing": "None",
+    "taken": "This removes {count} items",
+    "takenEffect": "They are removed as soon as you save, including from members who already have them. Widening the role later does not give them back; grant each member again.",
+    "versionOnly": "Scope and dates stay the same. Only the catalog version changes.",
+    "compare": "Check the original scope",
+    "historyRules": "Permissions at that time: {count}",
+    "union": "Someone with several roles gets everything those roles allow. An explicit denial always wins.",
+    "others": "Other roles: {count}",
+    "joinEffect": "They get this role’s directory permissions. Business scope is not added automatically.",
+    "leaveEffect": "They lose the directory permissions from this role. Other roles, organization and position stay the same, and they can be added again later.",
+    "treeTaken": "Saving removes {count} permissions: {list}.",
+    "treeAffected": "This affects {count} assigned users.",
+    "removeOne": "Remove {name}",
+    "ruleNo": "Item {n}",
+    "book": "Account book"
   }
 }

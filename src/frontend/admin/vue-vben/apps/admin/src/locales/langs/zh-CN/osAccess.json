@@ -138,5 +138,34 @@
     "scopeConfirmLIMIT": "保存角色上限",
     "scopeConfirmREVOKE": "撤销这份分配",
     "scopeTaken": "会收回"
+  },
+  "role": {
+    "do": {
+      "CREATE": "新建角色",
+      "EDIT": "保存资料",
+      "ENABLE": "启用角色",
+      "DISABLE": "停用角色",
+      "DELETE": "删除角色",
+      "ARCHIVE": "归档角色",
+      "COPY": "复制权限",
+      "TEMPLATE": "保存权限",
+      "RESTORE": "恢复模板"
+    },
+    "unread": "没有读到",
+    "nothing": "没有",
+    "taken": "这次会收回 {count} 项",
+    "takenEffect": "保存后马上收回，已经分给成员的也一起收回。以后再放宽，要重新给成员授权。",
+    "versionOnly": "范围和期限不变，只更新了目录版本。",
+    "compare": "核对原始范围",
+    "historyRules": "当时的权限，{count} 条",
+    "union": "一个人有几个角色时，能做的和能看的合在一起算。单独写了拒绝的，以拒绝为准。",
+    "others": "另外还有 {count} 个角色",
+    "joinEffect": "加入后有这个角色的目录权限，不会自动得到业务范围。",
+    "leaveEffect": "移出后，这个角色给的目录权限会收回。其他角色、组织和岗位不变，以后可以重新加入。",
+    "treeTaken": "保存后会收回 {count} 项：{list}。",
+    "treeAffected": "已分配的 {count} 人会受影响。",
+    "removeOne": "移除{name}",
+    "ruleNo": "第 {n} 项",
+    "book": "账套"
   }
 }
