@@ -49,6 +49,15 @@
   }
 }
 
+/* 单选和多选一行只有一行字高，换行后上下挨着，手机上撑到点得准。 */
+@media (width <= 760px) {
+  .ant-radio-wrapper,
+  .ant-checkbox-wrapper {
+    align-items: center;
+    min-height: var(--os-ctl);
+  }
+}
+
 /* 分页的当前页码在深色下是浅底，文字要用深色。 */
 .vxe-pager .vxe-pager--num-btn.is--active {
   color: var(--os-on-action) !important;

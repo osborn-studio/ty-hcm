@@ -186,17 +186,17 @@ async function lookup() {
   latest.value = await read(current);
 }
 
-// 保存成功用原单最新版本，后续只保存新修改。
+// 保存成功用原单最新版本，后续只保存新修改。返回这次有没有存下新内容。
 async function persist(value: Draft) {
-  if (!dirty.value && row.value) return;
+  if (!dirty.value && row.value) return false;
   const receipt = task.unknown.value
     ? await task.query()
     : await task.run({ intent: build(value), row: row.value });
-  if (!receipt) return;
+  if (!receipt) return false;
   row.value = submitRow(receipt, row.value);
   dirty.value = false;
-  notification.success({ message: t('saved') });
   emit('refresh');
+  return true;
 }
 
 // 重新读回允许动作；不从保存成功推断拥有送审权。
@@ -216,6 +216,16 @@ async function reloadSaved(submit: boolean) {
   else error.value = t('notFound');
 }
 
+// 接着就打开核对窗时不弹提示，免得在手机上盖住窗口标题。
+async function store(value: Draft, submit: boolean, valid: () => boolean) {
+  const saved = await persist(value);
+  try {
+    if (valid()) await reloadSaved(submit);
+  } finally {
+    if (saved && !review.value) notification.success({ message: t('saved') });
+  }
+}
+
 // 只要保存失败，当前输入继续留在原表单。
 async function act(submit = false) {
   if (busy.value || !draft.value) return;
@@ -227,8 +237,7 @@ async function act(submit = false) {
   busy.value = true;
   try {
     if (task.conflict.value) return await lookup();
-    await persist(draft.value);
-    if (valid()) await reloadSaved(submit);
+    await store(draft.value, submit, valid);
   } catch (error_) {
     if (valid()) failed(error_);
   } finally {
