@@ -320,6 +320,14 @@ it('页面里没有写死的颜色名', () => {
   expect(button('查看最新内容')).toBeDefined();
 });
 
+it('没办成时把原因滚到眼前', async () => {
+  mount();
+  port.form.notice.value = { message: '请联系有权限的 HR 办理。' };
+  await nextTick();
+  const shown = vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+  expect((shown[0] as HTMLElement).textContent).toContain('请联系有权限的');
+});
+
 it('别人先改过时把对照表滚到眼前，焦点落在上面', async () => {
   mount();
   port.form.conflict.value = {};

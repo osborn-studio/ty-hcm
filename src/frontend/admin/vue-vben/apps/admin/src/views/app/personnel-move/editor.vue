@@ -16,7 +16,14 @@ import {
 import { DatePicker as ADatePicker, notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
-import { OsCard, OsNotice, OsPage, OsStatus, OsSteps } from '#/components/os';
+import {
+  OsCard,
+  OsNotice,
+  OsPage,
+  OsStatus,
+  OsSteps,
+  useSeen,
+} from '#/components/os';
 import ActionBar from '#/views/app/workflow/tickets/action-bar.vue';
 import { say } from '#/views/app/workflow/tickets/text';
 
@@ -84,6 +91,7 @@ const steps = computed(() => {
   });
 });
 // 被别人改过、结果没查清、普通失败，三种说法分开。
+const failureNote = useSeen(() => error.value || locked.value); // 失败说明，出现时滚到眼前
 const warning = computed(() => {
   if (task.unknown.value) return t('pendingResult');
   return locked.value ? say('moveEdit.moved') : error.value;
@@ -318,7 +326,9 @@ onBeforeUnmount(clear);
         </OsCard>
         <Fields v-if="draft" :key="kind" v-model="draft" />
       </div>
-      <OsNotice v-if="error || locked" kind="bad">{{ warning }}</OsNotice>
+      <OsNotice v-if="error || locked" ref="failureNote" kind="bad">
+        {{ warning }}
+      </OsNotice>
       <!-- 只把两边并排列出，不提供覆盖对方的按钮。 -->
       <OsCard v-if="found" :title="t('latest')">
         <p v-for="item in found" :key="item.caseId">

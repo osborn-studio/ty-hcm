@@ -29,6 +29,7 @@ import {
 
 import OsCard from '../../../../components/os/os-card.vue';
 import OsNotice from '../../../../components/os/os-notice.vue';
+import { useSeen } from '../../../../components/os/seen';
 import { photoHints } from '../../my-entry/material-view';
 import { entryMaterials } from '../../my-entry/shared/fields';
 import { unitText } from '../issue-schema';
@@ -81,6 +82,7 @@ const busy = ref(false); // 在途
 const checking = ref(false); // 结果未知
 const conflict = ref(false); // 必须核对最新稿
 const message = ref(''); // 安全提示
+const failureNote = useSeen(message); // 失败说明，出现时滚到眼前
 let retry: (() => Promise<unknown>) | undefined; // 只核对原结果
 let finishing = false; // 完成签送
 const dirty = computed(
@@ -487,7 +489,12 @@ onMounted(() => {
           />
         </div>
         <!-- 结果没查清不算出错，其余失败要马上读出。 -->
-        <OsNotice v-if="message" :kind="checking ? 'note' : 'bad'" role="alert">
+        <OsNotice
+          v-if="message"
+          ref="failureNote"
+          :kind="checking ? 'note' : 'bad'"
+          role="alert"
+        >
           {{ message }}
         </OsNotice>
         <!-- 两个人同时改时先对照，选定以前不能保存。 -->

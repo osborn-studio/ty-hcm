@@ -43,10 +43,16 @@ function field(
 }
 
 // 授权的名称缺失时不显示内部业务键。
-function select(fieldName: Field, options: Choice[], disabled = false) {
+function select(
+  fieldName: Field,
+  options: Choice[],
+  disabled = false,
+  empty?: string, // 下拉为空时写什么
+) {
   return field(fieldName, 'Select', {
     options,
     disabled,
+    notFoundContent: empty,
     allowClear: true,
     showSearch: true,
     optionFilterProp: 'label',
@@ -100,12 +106,14 @@ export function jobFields(options: Options) {
       : [],
   );
   const shops = stores?.filter((item) => item.company === values.company) ?? [];
+  // 岗位按入职日期查，没选日期时说清楚，不写暂无数据。
+  const first = values.start ? undefined : label('postNeedsStart');
   return allowed(
     [
       select('company', companies ?? [], saved || locked),
       field('start', 'DatePicker', { valueFormat: 'YYYY-MM-DD' }),
       select('store', shops, saved || !values.company),
-      select('position', positions, !values.store),
+      select('position', positions, !values.store, first),
     ],
     options,
   );

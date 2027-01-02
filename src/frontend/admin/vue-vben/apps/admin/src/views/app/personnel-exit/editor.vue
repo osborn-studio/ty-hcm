@@ -19,7 +19,14 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
-import { OsCard, OsNotice, OsPage, OsStatus, OsSteps } from '#/components/os';
+import {
+  OsCard,
+  OsNotice,
+  OsPage,
+  OsStatus,
+  OsSteps,
+  useSeen,
+} from '#/components/os';
 import { PersonnelCompare, PersonnelTag } from '#/views/app/personnel/shared';
 import ActionBar from '#/views/app/workflow/tickets/action-bar.vue';
 import { say } from '#/views/app/workflow/tickets/text';
@@ -75,6 +82,7 @@ const busy = ref(false); // 防连点
 const checking = ref(false); // 只查原结果
 const conflict = ref(false); // 旧稿不能覆盖新版
 const error = ref(''); // 失败提示
+const failureNote = useSeen(error); // 失败说明，出现时滚到眼前
 let submitting = false; // 回查原动作
 // 标题写给谁办。没有姓名权限时只写办什么。
 const heading = computed(() => {
@@ -411,7 +419,7 @@ async function leave() {
       />
     </div>
     <!-- 保存失败不清空。冲突或不明状态只有回读入口。 -->
-    <OsNotice v-if="error" kind="bad">
+    <OsNotice v-if="error" ref="failureNote" kind="bad">
       {{ error }}
       <p v-if="conflict">{{ t('submitFailed') }}</p>
       <template v-if="conflict" #action>

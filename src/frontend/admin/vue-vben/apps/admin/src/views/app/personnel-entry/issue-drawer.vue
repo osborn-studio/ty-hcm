@@ -20,6 +20,7 @@ import {
 import OsCard from '../../../components/os/os-card.vue';
 import OsNotice from '../../../components/os/os-notice.vue';
 import OsStatus from '../../../components/os/os-status.vue';
+import { useSeen } from '../../../components/os/seen';
 import EntryFields from './entry-fields.vue';
 import { t } from './intake/labels';
 import { hasShortage } from './issue';
@@ -186,6 +187,7 @@ function locate(key: Field) {
   (input ?? el)?.focus();
 }
 
+const failureNote = useSeen(notice); // 没办成的原因，出现时滚到眼前
 // 对照表在最下面，出现时滚到眼前，免得以为没有反应。
 const compared = ref<InstanceType<typeof OsCard>>(); // 两人同时改时的对照
 watch(compared, (card) => {
@@ -396,7 +398,7 @@ onMounted(() => {
           </div>
         </OsCard>
         <!-- 没办成的原因，和能接着做的事放在一起。 -->
-        <OsNotice v-if="notice" kind="bad">
+        <OsNotice v-if="notice" ref="failureNote" kind="bad">
           {{ notice.message }}
           <div v-if="notice.caseId || notice.refresh" class="issue-choice">
             <a-button v-if="notice.caseId" @click="emit('view', notice.caseId)">

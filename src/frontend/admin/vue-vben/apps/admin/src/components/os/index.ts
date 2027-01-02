@@ -16,4 +16,5 @@ export { default as OsStatus } from './os-status.vue';
 export { default as OsSteps } from './os-steps.vue';
 export { default as OsTimeline } from './os-timeline.vue';
 export { default as OsToaster } from './os-toaster.vue';
+export { useSeen } from './seen';
 export { closeToast, showToast } from './toast';

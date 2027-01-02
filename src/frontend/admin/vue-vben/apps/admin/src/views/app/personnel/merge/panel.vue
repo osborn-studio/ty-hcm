@@ -12,7 +12,7 @@ import { Radio as ARadio, notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, usePersonnel } from '#/api';
-import { OsNotice } from '#/components/os';
+import { OsNotice, useSeen } from '#/components/os';
 
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
@@ -56,6 +56,7 @@ const waiting = ref(false); // 暂待补证
 const unknown = ref(false); // 结果待查
 let submissionId = ''; // 只在本次窗口内用于送审回查
 const error = ref(''); // 错误提示
+const failureNote = useSeen(error); // 失败说明，出现时滚到眼前
 const submitted = ref(''); // 送审进度
 const choices = ref<Record<string, string>>({}); // 各记录原归属
 const choice = ref(fresh()); // 核实状态
@@ -367,7 +368,7 @@ onMounted(() => panel.open());
           </template>
           <p>{{ t('cardHint') }}</p>
         </template>
-        <OsNotice v-if="error" kind="bad">
+        <OsNotice v-if="error" ref="failureNote" kind="bad">
           {{
             error === 'transfer' ? $t('personnelProfile.transfer') : t(error)
           }}

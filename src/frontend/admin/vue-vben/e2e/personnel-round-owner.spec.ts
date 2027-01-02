@@ -206,7 +206,8 @@ async function attachment(page: Page, title: string, slot: string) {
   const part = page
     .getByRole('dialog')
     .last()
-    .locator('div.flex.items-start.gap-3')
+    .locator('div.gap-3')
+    .filter({ has: page.locator('input[type=file]') })
     .filter({ hasText: title });
   await expect(part).toHaveCount(1);
   const buffer = Buffer.from(await syntheticImage(page, slot), 'base64');
