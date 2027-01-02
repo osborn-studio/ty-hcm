@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 
 import { rowAction } from './directory-row.tools';
 import { isolate, localChrome, loginGroup } from './org01-isolation';
+import { writePath } from './read-posts.tools';
 
 test.use({
   channel: 'chrome',
@@ -37,13 +38,13 @@ test.beforeEach(async ({ page }) => {
   await loginGroup(page, origin);
 });
 
-// 既覆盖无尾斜杠的新增，也覆盖带编号的更新和工作流写入。
+// 既覆盖无尾斜杠的新增，也覆盖带编号的更新和工作流写入。抽屉里的只读查询不算。
 function writes(page: Page) {
   const calls: string[] = [];
   page.on('request', (r) => {
-    const path = new URL(r.url()).pathname;
+    const path = writePath(r);
     if (
-      !['GET', 'HEAD', 'OPTIONS'].includes(r.method()) &&
+      path &&
       /\/(?:positions|enterprise-roles|enterprise-org|enterprise-workflow|enterprise-users)(?:\/|$)/u.test(
         path,
       )

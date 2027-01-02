@@ -237,6 +237,9 @@ finish_disaster() {
 
 # ---- 14. 停用、泄露检查和汇总 ----
 
+# stop_site：停掉全部容器。试用站换成 trial.sh。
+stop_site() { compose stop >/dev/null 2>&1; }
+
 step_stop() {
   cd "$SITE"
   # 紧急情况只停网页，不碰网关，别的站点不受影响。
@@ -246,7 +249,7 @@ step_stop() {
   compose start web >/dev/null 2>&1
   wait_outside
   gateway withdraw --reload --peer-confirmed '演练负责人 刚刚答复'
-  compose stop >/dev/null 2>&1
+  stop_site
   same '停用后运行中的容器' 0 "$(compose ps -q | wc -l)"
   check_other '停用'
 }
@@ -257,12 +260,15 @@ step_leaks() {
   local f n=0
   compose logs --no-color >"$ROOT/logs.txt" 2>&1
   docker logs check-gateway >"$ROOT/gateway-logs.txt" 2>&1
-  for f in super app admin permit-1 permit-2; do
-    grep -qF -- "$(secret "$f")" "$ROOT"/logs.txt "$ROOT"/gateway-logs.txt releases.log "$ROOT/load.txt" && fail "日志里出现了 $f"
+  # 试用站还要查 trial.sh 和 feishu.sh 的全部屏幕输出，它们会留在云控制台。
+  touch "$ROOT/trial.txt"
+  for f in super app admin permit-1 permit-2 feishu; do
+    [ -e "$SECRET/$f" ] || continue
+    grep -qF -- "$(secret "$f")" "$ROOT"/logs.txt "$ROOT"/gateway-logs.txt releases.log "$ROOT/load.txt" "$ROOT/trial.txt" && fail "日志里出现了 $f"
     n=$((n + 1))
   done
   jq -r '.[] | .SealKey, .MatchKey' "$SECRET/personnel-keys.json" | sort -u >"$ROOT/keys.txt"
-  if grep -qFf "$ROOT/keys.txt" "$ROOT/logs.txt" "$ROOT/gateway-logs.txt"; then fail '日志里出现了资料加密密钥'; fi
+  if grep -qFf "$ROOT/keys.txt" "$ROOT/logs.txt" "$ROOT/gateway-logs.txt" "$ROOT/trial.txt"; then fail '日志里出现了资料加密密钥'; fi
   say "核对了 $n 项口令和许可，以及全部加密密钥，日志里都没有"
 }
 
@@ -279,6 +285,8 @@ step_sizes() {
       printf '卷 %s|%s\n' "$volume" "$(sudo du -sh "$(docker volume inspect --format '{{.Mountpoint}}' "hrm-$STAGE-$volume")" | cut -f1)"
     done
     printf '一份备份|%s\n' "$(du -sh "$(latest manual)" | cut -f1)"
+    # 导入期间的磁盘占用只有试用站那一台量过。
+    cat "$ROOT/disk.txt" 2>/dev/null || true
   } | tee "$ROOT/sizes.txt"
 }
 

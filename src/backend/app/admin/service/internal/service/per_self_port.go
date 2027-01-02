@@ -327,8 +327,13 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 	return *row.Region, nil
 }
 
-// selfDocuments 居民身份证以外可选的证件类型，和本人填写页一致。
-var selfDocuments = []string{"PASSPORT", "OTHER"}
+// entryDocuments 居民身份证以外可选的证件类型，和入职填写页一致。
+var entryDocuments = []string{"PASSPORT", "OTHER"}
+
+// entryDocumentAllowed 本人填写和 HR 代录共用。护照和其他证件按需求只查长度和字符，真假由 HR 对照照片核验。
+func entryDocumentAllowed(kind, number string) bool {
+	return slices.Contains(entryDocuments, kind) && profileRules{}.DocumentAllowed(kind, number)
+}
 
 // SelfProfileRules 使用账号所在属地的号码规则，页面上没有的证件类型一律拒绝。
 type SelfProfileRules struct {
@@ -340,12 +345,12 @@ func (SelfProfileRules) PhoneAllowed(region, local string) bool {
 	return region != "" && per.ProfileDigits(region) && per.ProfileDigits(local) && len(local) >= 4 && len(local) <= 15
 }
 
-// DocumentAllowed 护照和其他证件按需求只查长度和字符，真假由 HR 对照照片核验。
+// DocumentAllowed 有另行批准的规则就用它，否则用入职共用的规则。
 func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
 	if r.Documents != nil {
 		return r.Documents(kind, number)
 	}
-	return slices.Contains(selfDocuments, kind) && profileRules{}.DocumentAllowed(kind, number)
+	return entryDocumentAllowed(kind, number)
 }
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。

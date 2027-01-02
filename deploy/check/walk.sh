@@ -25,7 +25,7 @@ gateway_boxes() {
   docker network create --subnet "$GATEWAY_NET" check-shared >/dev/null
   docker network create --subnet "$CLIENT_NET" check-clients >/dev/null
   docker run -d --name check-gateway --network check-shared -p 127.0.0.1:443:443 \
-    -v "$GATEWAY/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$GATEWAY/sites:/etc/caddy/sites:ro" "$GATEWAY_IMAGE" >/dev/null
+    -v "$GATEWAY/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$GATEWAY/sites:/etc/caddy/sites:ro" -v "$RELEASE:/release:ro" "$GATEWAY_IMAGE" >/dev/null
   docker run -d --name check-other --network check-shared "$GATEWAY_IMAGE" caddy respond --listen :8080 'other site ok' >/dev/null
   for name in check-filler1 check-filler2; do
     docker run -d --name "$name" --network check-shared "$GATEWAY_IMAGE" sleep infinity >/dev/null
@@ -37,7 +37,7 @@ gateway_boxes() {
 # trust_gateway：把模拟网关自己签的根证书装进临时机器，访问时照常校验证书。
 trust_gateway() {
   local n
-  printf '127.0.0.1 %s other.example.net\n' "$DOMAIN" | sudo tee -a /etc/hosts >/dev/null
+  printf '127.0.0.1 %s other.example.net files.example.net\n' "$DOMAIN" | sudo tee -a /etc/hosts >/dev/null
   for n in $(seq 1 30); do
     if docker exec check-gateway cat /data/caddy/pki/authorities/local/root.crt >"$ROOT/root.crt" 2>/dev/null; then break; fi
     sleep 1
@@ -265,9 +265,21 @@ wait_web() {
   timeout 120 bash -c "until [ \"\$(docker inspect --format '{{.State.Health.Status}}' $(compose ps -q web))\" = healthy ]; do sleep 2; done"
 }
 
+# start_site：启动后端和网页。试用站换成 trial.sh。
+start_site() { bash "$ROOT/up.cmd"; }
+
+# check_sdk：飞书脚本地址要真的写进了页面脚本，清单里也要写明。少了它，员工在飞书里只能用口令登录。
+check_sdk() {
+  same '清单里的飞书脚本' yes "$(sed -n 's/^feishu_sdk=//p' "$RELEASE/release.txt")"
+  docker run --rm --network none --entrypoint grep "$(site_image web)" -rlF -- "${FEISHU_SDK_URL:?}" /srv | grep -q '[.]js$' ||
+    fail '页面脚本里没有飞书脚本地址'
+  say "页面脚本里有飞书脚本地址：$FEISHU_SDK_URL"
+}
+
 step_up() {
   cd "$SITE"
-  bash "$ROOT/up.cmd"
+  start_site
+  check_sdk
   same '后端日志里的到期清除' 1 "$(compose logs app 2>&1 | grep -c PER_PURGE_ENABLED)"
   same '密钥文件可用' 0 "$(compose logs app 2>&1 | grep -c PER_KEYS_REJECTED || true)"
   check_login "$(inside)"
@@ -319,8 +331,37 @@ check_outside() {
   check_login "https://$DOMAIN"
 }
 
+# post_size 网址 字节数：发一份指定大小的正文，输出状态码和对方收到的字节数。
+post_size() {
+  head -c "$2" /dev/zero >"$ROOT/body.bin"
+  curl -sS -k --resolve "limits.example.net:443:172.31.242.40" -o "$ROOT/body.out" -w '%{http_code}' --data-binary "@$ROOT/body.bin" \
+    "https://limits.example.net/admin/v1/$1" || printf 断开
+  if [ "$(stat -c %s "$ROOT/body.out")" -lt 20 ]; then printf ' %s' "$(cat "$ROOT/body.out")"; fi
+}
+
+# check_limits：只测网关这一层的大小限制。另起一个同版本的网关，后面接一个什么都收的程序，网页容器和后端不参与。
+check_limits() {
+  local photo=enterprise-personnel-opening/preview identity=enterprise-personnel-profile/identity
+  {
+    printf '{\n\tlocal_certs\n}\n'
+    sed -e 's#__HRM_DOMAIN__#limits.example.net#g' -e 's#__GATEWAY_WEB_IP__#172.31.242.1#g' hrm.caddy.template
+  } >"$GATEWAY/limits.caddy"
+  python3 -I "$CHECK_DIR/sink.py" 172.31.242.1 & local sink=$!
+  docker run -d --name check-limits --network check-clients --ip 172.31.242.40 -v "$GATEWAY/limits.caddy:/etc/caddy/Caddyfile:ro" "$GATEWAY_IMAGE" >/dev/null
+  curl -sS -k -o /dev/null --retry 20 --retry-all-errors --retry-delay 1 --resolve limits.example.net:443:172.31.242.40 https://limits.example.net/
+  # 每一组各试一次刚好放行的和刚好超过的。
+  same '网关放行普通接口 120 KB' '200 120000' "$(post_size hcm/accounts 120000)"
+  same '网关拦下普通接口 140 KB' 413 "$(post_size hcm/accounts 140000)"
+  same '网关放行名单 31 MB' '200 31000000' "$(post_size "$photo" 31000000)"
+  same '网关拦下名单 33 MB' 413 "$(post_size "$photo" 33000000)"
+  same '网关放行身份资料 56 MB' '200 56000000' "$(post_size "$identity" 56000000)"
+  same '网关拦下身份资料 58 MB' 413 "$(post_size "$identity" 58000000)"
+  docker rm -f check-limits >/dev/null; kill "$sink"
+}
+
 step_gateway() {
   cd "$SITE"
+  check_limits
   gateway check; refuse_gateway; check_other '几次拒绝'
   rm -f -- "$ROOT"/watch.*; watch_other & local watcher=$!
   gateway publish --reload --peer-confirmed '演练负责人 刚刚答复'
@@ -362,7 +403,12 @@ step_throttle() {
   same '来源乙不受影响' 401 "$(try_login 172.31.242.51)"
 }
 
+# 飞书设置只在试用站那一台走，正式站用的是同一份脚本。
+step_feishu() { say '飞书设置在试用站那一台核对'; }
+
 . "$CHECK_DIR/later.sh"
+# 试用站的安装步骤换成 trial.sh，演练的就是上线时用的那一份。
+if [ "$STAGE" = trial ]; then . "$CHECK_DIR/unattended.sh"; fi
 
 # 每一步记下用时，最后汇总成表。
 name=${1:?缺少步骤名称}

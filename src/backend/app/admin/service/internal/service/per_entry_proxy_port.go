@@ -25,7 +25,7 @@ type entryVerifyPort struct {
 	command *ent.HcmCommand               // 本次统一受理命令
 }
 
-// entryProfileRules 只核已有数字格式；未登记的其他证件规则保持拒绝。
+// entryProfileRules 代录时的号码规则。证件和本人填写用同一份。
 type entryProfileRules struct{}
 
 // PhoneAllowed 区号和本地号码都须为数字，完整长度由 ProfileService 复核。
@@ -33,8 +33,10 @@ func (entryProfileRules) PhoneAllowed(region, local string) bool {
 	return region != "" && per.ProfileDigits(region) && per.ProfileDigits(local)
 }
 
-// DocumentAllowed 当前企业没有其他证件规则适配，不能默认放行。
-func (entryProfileRules) DocumentAllowed(string, string) bool { return false }
+// DocumentAllowed 和本人填写的判断一致，页面上没有的证件类型照旧拒绝。
+func (entryProfileRules) DocumentAllowed(kind, number string) bool {
+	return entryDocumentAllowed(kind, number)
+}
 
 // LockProxy 从主库装出代录判定所需的全部事实，不采信页面自报差异。
 func (p *entryVerifyPort) LockProxy(ctx context.Context, tx *ent.Tx, target data.FormTarget) (ProxyScope, error) {

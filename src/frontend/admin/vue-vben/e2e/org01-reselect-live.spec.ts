@@ -3,7 +3,8 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
-import { rowAction, rowWith } from './directory-row.tools';
+import { headline, rowAction } from './directory-row.tools';
+import { filter, row } from './holo-directory.tools';
 import { openOrg01, openOrg01Menu } from './org01-ui.tools';
 
 test.use({ channel: 'chrome', locale: 'zh-CN', trace: 'off' });
@@ -20,9 +21,11 @@ test('真实撤甲后确认前双零，确认乙仅一次并回读菜单', async
     await openOrg01Menu(operator, 'user');
     const username = process.env.HR01_RESELECT_MEMBER_USER;
     if (!username) throw new Error('缺少待重选成员样本');
-    await operator.getByTestId('keyword').fill(username);
-    await operator.getByTestId('search').click();
-    await rowAction(rowWith(operator, 'access-detail'), 'access-detail');
+    // 等查询结果换上来再点，免得点到查询前清单里别人的那一行。
+    const found = await filter(operator, 'users', username);
+    expect(found.items).toHaveLength(1);
+    await expect(headline(operator)).toHaveText(/找到 1 个账号/);
+    await rowAction(row(operator, username), 'access-detail');
     const item = process.env.HR01_REVOKE_ITEM;
     if (!item) throw new Error('缺少真实撤权事项样本');
     const record = operator

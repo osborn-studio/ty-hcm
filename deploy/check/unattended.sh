@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# unattended.sh：试用站的安装演练，全部用 trial.sh 走，和真正上线时用的是同一份脚本。
+# 只由 walk.sh 在试用站设置下引用，替换它的同名步骤。以 root 执行，没有终端，也没有输入。
+
+# 首位管理员的登录名由 trial.sh 定，后面的登录核对跟着用。
+ADMIN=trial_admin
+# 成品放在模拟网关后面，用 https 下载。先跳转一次，和公开下载地址的行为一样。
+FILES=https://files.example.net/download
+
+# trial 参数…：模拟云控制台下发命令。没有终端、没有输入、环境变量只剩最基本的，输出全部留底。
+trial() {
+  env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
+    setsid -w ./trial.sh "$@" </dev/null 2>&1 | tee -a "$ROOT/trial.txt"
+}
+
+# again 说明 提示文字 参数…：同一条再执行一次，必须成功，并说明已经办过。
+again() {
+  local title=$1 want=$2 out
+  shift 2
+  out=$(trial "$@") || fail "$title：重新执行失败"
+  grep -qF -- "$want" <<<"$out" || fail "$title：重新执行时没有说「$want」"
+  say "$title：重新执行没有重复办理"
+}
+
+# cut_off 秒数 参数…：执行到一半强行结束，连同它启动的程序一起，模拟连接断开。
+cut_off() {
+  local seconds=$1
+  shift
+  timeout -s KILL "$seconds" ./trial.sh "$@" </dev/null >/dev/null 2>&1 || true
+  say "执行 $1 到第 $seconds 秒时强行结束"
+}
+
+# ---- 2. 下载、导入和配置 ----
+
+# bootstrap：云控制台下发的第一段，只取部署文件，核对后解开。
+bootstrap() {
+  local sum
+  sum=$(sed -n 's/^deploy_sha256=//p' "$RELEASE/release.txt")
+  install -d -m 700 "$SITE/release"
+  cd "$SITE"
+  curl -fsSL --proto '=https' --proto-redir '=https' -o release/hrm-deploy.tar.gz "$FILES/hrm-deploy.tar.gz"
+  echo "$sum  release/hrm-deploy.tar.gz" | sha256sum -c -
+  tar -xzf release/hrm-deploy.tar.gz
+}
+
+# watch_disk：记下导入期间磁盘最少剩多少，用来核对磁盘要求。
+watch_disk() {
+  while [ ! -e "$ROOT/disk.stop" ]; do
+    df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1024) }' >>"$ROOT/disk.low"
+    sleep 0.5
+  done
+}
+
+# fetch_all：校验值不对要停，断在半路要能接着下，导入过就跳过。
+fetch_all() {
+  local sum before low
+  sum=$(sha256sum "$RELEASE/release.txt" | cut -d' ' -f1)
+  expect_fail '清单校验值不对' '校验值不一致' trial fetch "$FILES" "$(printf '0%.0s' {1..64})"
+  expect_fail '不用 https 下载' '下载地址 格式不对' trial fetch http://files.example.net/download "$sum"
+  # 留下前 40 MB，模拟下载到一半断开。
+  head -c 40000000 "$RELEASE/hrm-images.tar.zst" >release/hrm-images.tar.zst.part
+  before=$(df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1024) }')
+  rm -f -- "$ROOT"/disk.*; watch_disk & local watcher=$!
+  cut_off 6 fetch "$FILES" "$sum"
+  trial fetch "$FILES" "$sum"
+  touch "$ROOT/disk.stop"; wait "$watcher"
+  low=$(sort -n "$ROOT/disk.low" | head -n 1)
+  printf '导入时最多占用|%sM\n导入后占用|%sM\n' "$((before - low))" "$((before - $(tail -n 1 "$ROOT/disk.low")))" >"$ROOT/disk.txt"
+  cat "$ROOT/disk.txt"
+  [ ! -e release/hrm-images.tar.zst ] || fail '导入后压缩包还在'
+  again '下载和导入' '已经导入' fetch "$FILES" "$sum"
+}
+
+step_config() {
+  bootstrap
+  trial check
+  fetch_all
+  set -- HRM_DOMAIN="$DOMAIN" FRONT_SUBNET=172.31.241.0/28 FRONT_WEB_IP=172.31.241.10 GATEWAY_CONTAINER=check-gateway \
+    GATEWAY_NETWORK=check-shared GATEWAY_WEB_IP="$WEB_IP" GATEWAY_SITES_DIR="$GATEWAY/sites" GATEWAY_CONFIG=/etc/caddy/Caddyfile \
+    GATEWAY_PEER_URLS="$OTHER"
+  expect_fail '还没配置就准备' '还没有配置' trial prepare
+  expect_fail '想改成正式站' '不认识的名称' trial config HRM_STAGE=production
+  trial config "$@"
+  cp app.env "$ROOT/app.first"
+  trial config "$@"
+  cmp app.env "$ROOT/app.first" || fail '重新配置换掉了口令'
+  rm -- "$ROOT/app.first"
+  same '三个配置文件的权限' '600 600 600' "$(stat -c %a compose.env app.env db.env | xargs)"
+  borrow_secrets
+}
+
+# borrow_secrets：把服务器上生成的口令登记遮挡，并抄一份给后面的核对用。
+borrow_secrets() {
+  local pair
+  for pair in db-super:super db-app:app admin:admin; do
+    mask "$(cat "secret/${pair%%:*}")"
+    printf '%s' "$(cat "secret/${pair%%:*}")" >"$SECRET/${pair#*:}"
+  done
+}
+
+# ---- 3 到 5. 数据库、结构、公司 ----
+
+step_prepare() {
+  cd "$SITE"
+  # 断在半路两次，再从头执行，都要能接上。
+  cut_off 2 prepare; cut_off 5 prepare
+  trial prepare
+  again '准备数据库' '数据库已在运行' prepare
+  grep -o '\./deploy.sh up .*' release/commands.txt >"$ROOT/up.cmd"
+  cp release/commands.txt "$ROOT/load.txt"
+  expect_fail '没有装结构就启动' '还没有放资料' trial up
+  expect_fail '没装第一轮就清点第二轮' '第一轮还没有装完' trial inventory 2
+}
+
+# take_inventory 第几次：从屏幕输出里取出清单，和人复制粘贴的内容一样。
+take_inventory() { trial inventory "$1" | sed -n '/^-----$/,/^-----$/p' | sed '1d;$d' >"$ROOT/inventory-$1.json"; }
+
+step_install() {
+  cd "$SITE"
+  signer_desk
+  rehearse
+  take_inventory 1; sign_permit 1
+  trial install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
+  again '第一轮安装' '跳过' install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
+  take_inventory 2
+  expect_fail '拿第一份许可装第二步' '没有装成' trial install 2 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
+  sign_permit 2
+  # 第二份从标准输入给。
+  secret permit-2 | ./trial.sh install 2 - "$(cat "$ROOT/permit-verify.pub")" 2>&1 | tee -a "$ROOT/trial.txt"
+  check_receipt "$(basename "$(ls receipts/trial-2-*.json | tail -n 1)" .json)" 0011
+  cp "$ROOT/rehearsal.json" "$ROOT/out-rehearsal.json"
+}
+
+step_company() {
+  cd "$SITE"
+  local sum
+  sum=$(trial company | sed -n 's/^核准摘要：//p')
+  expect_fail '核准摘要不符时开通' '没有开通成功' trial company 0000000000000000000000000000000000000000000000000000000000000000
+  trial company "$sum"
+  cp trial/company.json "$ROOT/company.json"
+  trial company "$sum"
+  same '重新开通还是同一家' "$(jq -S . "$ROOT/company.json")" "$(jq -S . trial/company.json)" >/dev/null
+}
+
+# ---- 6 到 7. 资料、到期清除、启动 ----
+
+# check_password：用一次性公钥取回口令，私钥只在“本机”这一边。
+check_password() {
+  local pub cipher
+  openssl genrsa -out "$SECRET/pick.pem" 3072 2>/dev/null
+  pub=$(openssl rsa -in "$SECRET/pick.pem" -pubout -outform DER 2>/dev/null | base64 -w 0)
+  expect_fail '公钥太短' '只接受 3072 或 4096 位' trial password "$(openssl genrsa 1024 2>/dev/null | openssl rsa -pubout -outform DER 2>/dev/null | base64 -w 0)"
+  cipher=$(trial password "$pub" | sed -n 's/^密文：//p')
+  base64 -d <<<"$cipher" | openssl pkeyutl -decrypt -inkey "$SECRET/pick.pem" -pkeyopt rsa_padding_mode:oaep \
+    -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256 >"$SECRET/picked.json"
+  same '取回的登录名' "$ADMIN" "$(jq -r .username "$SECRET/picked.json")"
+  [ "$(jq -r .password "$SECRET/picked.json")" = "$(secret admin)" ] || fail '取回的口令不对'
+  say '口令能加密取回'
+}
+
+step_material() {
+  cd "$SITE"
+  trial material
+  again '放资料' '跳过' material
+  same '登记密钥校验值' 3 "$(jq .initialized trial/init-key.out)"
+  cp keys/personnel-keys.json "$SECRET/personnel-keys.json"
+  check_password
+}
+
+step_purge() {
+  cd "$SITE"
+  trial purge
+  again '启用到期清除' '现在是打开的' purge
+}
+
+# start_site：只有这一步和正式站的做法不同，启动后的核对共用。
+start_site() { trial up; }
+
+# stop_site：停用、重新启动，再停用。数据都要还在。
+stop_site() {
+  trial stop
+  trial start
+  check_login "$(inside)"
+  trial stop
+}
+
+# ---- 飞书设置：要在终端里填，用虚构的值 ----
+
+# feed：隔两秒给一行，等提问出现再输入，和人在终端里操作一样。
+feed() {
+  local line
+  while IFS= read -r line; do sleep 2; printf '%s\n' "$line"; done
+}
+
+# typed 内容 参数…：开一个模拟终端，按行输入，输出留底。
+typed() {
+  local input=$1
+  shift
+  printf '%b' "$input" | feed | script -qefc "./feishu.sh $*" /dev/null | tee -a "$ROOT/trial.txt"
+}
+
+step_feishu() {
+  cd "$SITE"
+  make_secret feishu
+  local key
+  key=$(secret feishu)
+  expect_fail '没有终端时填飞书' '要在能输入的终端里运行' ./feishu.sh on </dev/null
+  # 第一次故意多一个空格，应当重新问。
+  typed "cli_bad value\ncli_check0000\n$key\ncheck_tenant\n$(jq .tenantId "$ROOT/company.json")\n" on
+  same '密钥写进了配置' 1 "$(grep -cF "PLAT_FEISHU_APP_SECRET=$key" app.env)"
+  same '配置文件权限' 600 "$(stat -c %a app.env)"
+  wait_outside; check_outside
+  ./feishu.sh off | tee -a "$ROOT/trial.txt"
+  same '关闭后密钥已去掉' 0 "$(grep -cF "$key" app.env || true)"
+  wait_outside; check_outside
+}

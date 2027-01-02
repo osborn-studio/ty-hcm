@@ -42,7 +42,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts \
 # 接口地址用 "/"，页面与接口同源，同一镜像可用于不同域名。
 # VITE_AES_KEY 会写进公开的页面脚本，不是机密。它同时记在镜像标签里，部署脚本据此配好后端，不用人抄。
 ARG VITE_AES_KEY
-# 飞书客户端脚本的地址，要由人在飞书文档核实。留空时，在飞书里会提示改用口令登录。
+# 飞书客户端脚本的地址，写在工作流里，出处和核实日期也在那里。留空时，员工在飞书里只能用口令登录。
 ARG VITE_FEISHU_SDK_URL=
 ENV VITE_GLOB_API_URL=/ VITE_AES_KEY=$VITE_AES_KEY VITE_FEISHU_SDK_URL=$VITE_FEISHU_SDK_URL
 # 不走根目录的 turbo：它会过滤环境变量，可能把 VITE_AES_KEY 丢掉。
@@ -50,7 +50,8 @@ ENV VITE_GLOB_API_URL=/ VITE_AES_KEY=$VITE_AES_KEY VITE_FEISHU_SDK_URL=$VITE_FEI
 RUN case "${#VITE_AES_KEY}" in 16|24|32) ;; *) echo "VITE_AES_KEY 必须是 16、24 或 32 字节" >&2; exit 1;; esac \
  && pnpm -F '@vben/web-antd...' run build \
  && test -s apps/admin/dist/index.html \
- && grep -rqF "$VITE_AES_KEY" apps/admin/dist
+ && grep -rqF "$VITE_AES_KEY" apps/admin/dist \
+ && { [ -z "$VITE_FEISHU_SDK_URL" ] || grep -rqF "$VITE_FEISHU_SDK_URL" apps/admin/dist; }
 
 # ---- 静态页镜像 ----
 FROM ${CADDY_IMAGE} AS web

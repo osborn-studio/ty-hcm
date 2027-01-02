@@ -13,6 +13,8 @@
 | `db-init.sh` | 数据库第一次启动时建库、建登录名 | 服务器，由数据库容器执行 |
 | `load-images.sh` | 核对并导入镜像，给出后面要执行的整行命令 | 服务器 |
 | `deploy.sh`、`rollback.sh` | 首次准备、启动、更新、换回上一版 | 服务器 |
+| `trial.sh` | 试用站专用，每条命令都不用人输入，没有交互终端也能装 | 服务器，只用于试用站 |
+| `feishu.sh` | 由用户本人在终端里填飞书登录的几项，密钥不显示 | 服务器 |
 | `purge.sh` | 到期清除的启用和开关 | 服务器 |
 | `backup.sh`、`restore.sh` | 备份、核对、恢复演练、启用旧备份 | 服务器 |
 | `gateway.sh`、`hrm.caddy.template` | 在共用网关里放置或撤下 HRM 自己的一个站点文件 | 服务器 |
@@ -20,12 +22,12 @@
 
 ## 怎样得到镜像
 
-把要上线的代码推到 `codex/hrm-container-check` 分支，`.github/workflows/hrm-container-check.yml` 会构建镜像，再在两台临时机器上按手册走一遍。
+把要上线的代码做成快照提交，推到 `codex/hrm-container-check` 分支，`.github/workflows/hrm-container-check.yml` 会构建镜像，再在两台临时机器上走一遍：一台按手册逐条走正式站，一台用 `trial.sh` 走试用站。
 全部通过后，运行页面上会有一份名为 `hrm-release-提交号` 的产物，保留 7 天。镜像不推到任何镜像仓库。
 
 产物里有四个文件：
 
-- `release.txt`：清单。包括提交号、结构指纹、三个镜像的名称和编号、两个压缩包的校验值。
+- `release.txt`：清单。包括提交号、结构指纹、有没有飞书脚本、三个镜像的名称和编号、大小，以及两个压缩包的校验值。
 - `hrm-images.tar.zst`：三个镜像。
 - `hrm-deploy.tar.gz`：服务器要用的编排、脚本和样例。
 - `rehearsal.json`：这一版的结构演练结果，签发安装许可时用。

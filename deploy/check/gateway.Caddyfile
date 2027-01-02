@@ -3,5 +3,16 @@
 	local_certs
 }
 
+# 放成品的地方，试用站的脚本从这里下载。先跳转一次再给文件，和公开下载地址的行为一样。
+files.example.net {
+	handle_path /download/* {
+		redir * /release{uri} 302
+	}
+	handle_path /release/* {
+		root * /release
+		file_server
+	}
+}
+
 # 各系统各放一个文件，HRM 的文件由 gateway.sh 放进来。
 import /etc/caddy/sites/*.caddy

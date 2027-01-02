@@ -20,6 +20,9 @@ env:
   # 不上传构建记录，里面会带构建参数。
   DOCKER_BUILD_SUMMARY: "false"
   DOCKER_BUILD_RECORD_UPLOAD: "false"
+  # 飞书客户端脚本，打进网页。出处是飞书官方文档 open.feishu.cn/document/client-docs/h5/introduction，
+  # 2027-01-02 核实是文档给出的最新版。换版本时先到那一页核对，再改这里。
+  FEISHU_SDK_URL: https://lf-scm-cn.feishucdn.com/lark/op/h5-js-sdk-1.5.48.js
 
 jobs:
   build:
@@ -79,7 +82,7 @@ jobs:
             GIT_SHA=${{ github.sha }}
             SCHEMA_TREE=${{ steps.meta.outputs.schema_tree }}
             VITE_AES_KEY=${{ steps.meta.outputs.login_key }}
-            VITE_FEISHU_SDK_URL=${{ vars.HRM_FEISHU_SDK_URL }}
+            VITE_FEISHU_SDK_URL=${{ env.FEISHU_SDK_URL }}
       - name: 准备数据库镜像
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
@@ -97,15 +100,16 @@ jobs:
           SHORT: ${{ steps.meta.outputs.short }}
           SOURCE_TREE: ${{ steps.meta.outputs.source_tree }}
           SCHEMA_TREE: ${{ steps.meta.outputs.schema_tree }}
-          FEISHU_SDK_URL: ${{ vars.HRM_FEISHU_SDK_URL }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/release"
+          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/extra"
+          # 试用站的权限目录从示例改出来，直接取源代码里的那一份，免得两处不一致。
+          install -m 644 src/backend/app/admin/service/internal/uxisolation/testdata/personnel-catalog.example.json "$RUNNER_TEMP/extra/trial-catalog.json"
           docker save -o "$RUNNER_TEMP/images.tar" "hrm-app:$SHORT" "hrm-web:$SHORT" "hrm-db:$SHORT"
           zstd -q -T0 -10 "$RUNNER_TEMP/images.tar" -o "$RUNNER_TEMP/release/hrm-images.tar.zst"
           # 服务器只需要编排、脚本和样例，构建文件和演练脚本不带。
           tar -czf "$RUNNER_TEMP/release/hrm-deploy.tar.gz" --owner=0 --group=0 --exclude=check --exclude='Dockerfile*' \
-            --exclude=Caddyfile.web --exclude=README.md -C deploy .
+            --exclude=Caddyfile.web --exclude=README.md -C deploy . -C "$RUNNER_TEMP/extra" ./trial-catalog.json
           python3 -I deploy/check/release.py "$RUNNER_TEMP/release" "$RUNNER_TEMP/images.tar"
           cat "$RUNNER_TEMP/release/release.txt"
           ls -l "$RUNNER_TEMP/release"
@@ -128,12 +132,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 正式站走加密备份，试用站走启用旧备份。两种 Docker 镜像存储方式各走一遍。
+        # 正式站按手册逐条走，加密备份。试用站全部用 trial.sh 走，以 root 执行，并走启用旧备份。
+        # 两种 Docker 镜像存储方式、机器自带的 Docker 28 和 Ubuntu 软件源里的 Docker 29 各走一遍。
         include:
           - { stage: production, containerd: false }
           - { stage: trial, containerd: true }
     env:
       HRM_CHECK_STAGE: ${{ matrix.stage }}
+      WALK: ${{ matrix.containerd && 'sudo -E deploy/check/walk.sh' || 'deploy/check/walk.sh' }}
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -144,6 +150,18 @@ jobs:
         with:
           name: hrm-candidate
           path: ${{ runner.temp }}/release
+      - name: 换成 Ubuntu 软件源里的 Docker 29
+        if: matrix.containerd
+        run: |
+          set -euo pipefail
+          sudo systemctl stop docker.socket docker containerd
+          dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'docker*' 'containerd*' | awk '$1 == "ii" { print $2 }' |
+            xargs sudo apt-get -qq purge -y >/dev/null
+          sudo rm -rf /var/lib/docker /var/lib/containerd /usr/libexec/docker /usr/local/lib/docker
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y docker.io docker-compose-v2 docker-buildx >/dev/null
+          # 版本变了要重新看一遍结果，所以不是这两个版本就停。
+          docker --version | grep -F ' 29.' && docker compose version | grep -F ' 2.40.'
       - name: 定好目录和 Docker 存储方式
         run: |
           set -euo pipefail
@@ -151,59 +169,64 @@ jobs:
           echo "HRM_CHECK_RELEASE=$RUNNER_TEMP/release" >>"$GITHUB_ENV"
           echo '{"features":{"containerd-snapshotter":${{ matrix.containerd }}}}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
-          docker info --format '{{.ServerVersion}} {{.Driver}} {{.DriverStatus}}'
-          docker compose version
+          sudo docker info --format '{{.ServerVersion}} {{.Driver}} {{.DriverStatus}}'
+          sudo docker compose version
       - name: 模拟共用网关和别的站点
-        run: deploy/check/walk.sh host
-      - name: 建目录和配置
-        run: deploy/check/walk.sh config
+        run: $WALK host
+      - name: 建目录和配置，试用站在这里下载和导入镜像
+        run: $WALK config
       - name: 导入镜像，只启动数据库
-        run: deploy/check/walk.sh prepare
+        run: $WALK prepare
       - name: 两轮清点、演练、签发、安装
-        run: deploy/check/walk.sh install
+        run: $WALK install
       - name: 开通企业
-        run: deploy/check/walk.sh company
+        run: $WALK company
       - name: 放业务资料和密钥
-        run: deploy/check/walk.sh material
+        run: $WALK material
       - name: 启用到期清除
-        run: deploy/check/walk.sh purge
+        run: $WALK purge
       - name: 启动后端和网页，登录并读接口
-        run: deploy/check/walk.sh up
+        run: $WALK up
       - name: 网关检查、放置、撤下
-        run: deploy/check/walk.sh gateway
+        run: $WALK gateway
+      - name: 填写飞书设置
+        run: $WALK feishu
       - name: 登录次数限制
-        run: deploy/check/walk.sh throttle
+        run: $WALK throttle
       - name: 备份、核对、恢复演练
-        run: deploy/check/walk.sh backup
+        run: $WALK backup
       - name: 更新、自动换回、回滚
-        run: deploy/check/walk.sh update
+        run: $WALK update
       - name: 内存
-        run: deploy/check/walk.sh memory
+        run: $WALK memory
       - name: 启用旧备份
-        run: deploy/check/walk.sh disaster
+        run: $WALK disaster
       - name: 占用
-        run: deploy/check/walk.sh sizes
+        run: $WALK sizes
       - name: 停用
-        run: deploy/check/walk.sh stop
+        run: $WALK stop
       - name: 日志里没有口令和密钥
-        run: deploy/check/walk.sh leaks
+        run: $WALK leaks
       - name: 汇总
-        run: deploy/check/walk.sh summary
+        run: $WALK summary
       # 出错时只看容器状态和后端、网页、数据库最后几行，里面的口令已经遮住。
       - name: 出错时的容器状态
         if: failure()
         run: |
-          docker ps -a --format 'table {{.Names}}\t{{.Status}}' || true
-          cd "$HRM_CHECK_ROOT/site" && docker compose --env-file compose.env logs --no-color --tail 40 || true
+          sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}' || true
+          sudo sh -c 'cd "$1/site" && docker compose --env-file compose.env logs --no-color --tail 40' sh "$HRM_CHECK_ROOT" || true
+      - name: 取出演练结果
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/result"
+          for f in out-rehearsal.json timings.txt memory.txt sizes.txt; do
+            sudo install -m 644 "$HRM_CHECK_ROOT/$f" "$RUNNER_TEMP/result/$f"
+          done
       - name: 交出演练结果
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hrm-result-${{ matrix.stage }}
-          path: |
-            ${{ runner.temp }}/hrm-check/out-rehearsal.json
-            ${{ runner.temp }}/hrm-check/timings.txt
-            ${{ runner.temp }}/hrm-check/memory.txt
-            ${{ runner.temp }}/hrm-check/sizes.txt
+          path: ${{ runner.temp }}/result
           retention-days: 7
           if-no-files-found: error
 

@@ -75,6 +75,9 @@ def main():
         f"feishu_sdk={'yes' if env.get('FEISHU_SDK_URL') else 'no'}",
     ]
     lines += image_lines(package, revision[:12])
+    # 压缩包和解开后的大小，下载前用来算磁盘够不够。
+    lines.append(f"archive_bytes={os.path.getsize(os.path.join(folder, 'hrm-images.tar.zst'))}")
+    lines.append(f"unpacked_bytes={os.path.getsize(package)}")
     # 压缩包和部署文件的校验值，导入前核对。
     lines.append(f"images_sha256={digest_of(os.path.join(folder, 'hrm-images.tar.zst'))}")
     lines.append(f"deploy_sha256={digest_of(os.path.join(folder, 'hrm-deploy.tar.gz'))}")

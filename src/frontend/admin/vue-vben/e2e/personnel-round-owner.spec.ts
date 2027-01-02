@@ -9,6 +9,7 @@ import { documentNumber, syntheticImage } from './personnel/applicant';
 import { button, login, openPage } from './personnel/browser';
 import { exitRow } from './personnel/exit';
 import { approve, pending } from './personnel/lifecycle';
+import { reveal } from './personnel/masked';
 import { actionOn, submitChange } from './personnel/moves';
 import {
   entry,
@@ -263,12 +264,9 @@ test('R2 P43 P45 旧档补号审批后原工作回读', async ({ page }) => {
   const box = page.getByRole('dialog').last();
   await expect(box).toContainText('ST00001');
   await expect(box).not.toContainText('证件待补');
-  await expect
-    .poll(async () => {
-      const content = await box.innerText();
-      return content.includes(documentNumber('339'));
-    })
-    .toBe(true);
+  // 证件号码默认遮住，先核对看不到整串，再点「查看」。只比较布尔值，失败时不带出号码。
+  const number = await reveal(box, '证件号码');
+  expect(number === documentNumber('339')).toBe(true);
 });
 
 test('R2 P61 批准后新同名要求核对', async ({ page }) => {
