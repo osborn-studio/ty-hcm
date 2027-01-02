@@ -109,8 +109,8 @@ function enter(id: string, name?: string) {
 }
 </script>
 <template>
-  <!-- 菜单能力在当前会话中生效后才呈现选账页。 -->
   <OsPage v-if="enabled" data-testid="book-page" :title="title">
+    <!-- 菜单能力在当前会话中生效后才呈现选账页。 -->
     <!-- 待选与受限状态均可重新核验，也可直接退出。 -->
     <template #actions>
       <Button
@@ -277,11 +277,10 @@ function enter(id: string, name?: string) {
   align-items: center;
   min-height: var(--os-ctl);
   font-weight: var(--os-w-medium);
-  color: var(--os-action);
-
-  &:hover {
-    text-decoration: underline;
-  }
+  color: var(--os-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--os-line-control);
+  text-underline-offset: 3px;
 }
 
 .books-effects {
