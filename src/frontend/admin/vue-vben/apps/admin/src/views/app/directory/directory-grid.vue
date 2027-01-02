@@ -313,18 +313,6 @@ watch(phone, async (small) => {
     color: var(--os-ink);
   }
 
-  :deep(.vxe-table--header-wrapper) {
-    background: var(--os-sunken);
-  }
-
-  /* 表头比内容浅一级，只起对照作用。 */
-  :deep(.vxe-header--column) {
-    font-size: var(--os-t-sm);
-    font-weight: var(--os-w-medium);
-    color: var(--os-ink-2);
-    background: var(--os-sunken);
-  }
-
   :deep(.vxe-cell) {
     padding-right: var(--os-s3);
     padding-left: var(--os-s3);

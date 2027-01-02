@@ -181,7 +181,6 @@ onBeforeUnmount(clear);
             v-for="action in actions"
             :key="action"
             :data-account="action"
-            :danger="['UNBIND', 'DISABLE'].includes(action)"
             @click="editing = action"
           >
             {{ $t(`hcm.account.action.${action}`) }}

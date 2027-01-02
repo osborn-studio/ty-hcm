@@ -255,7 +255,6 @@ onBeforeUnmount(() => {
           {{ t('assign') }}
         </Button>
         <Button
-          danger
           size="small"
           data-testid="scope-revoke"
           :disabled="pending"

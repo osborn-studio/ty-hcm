@@ -130,7 +130,6 @@ onBeforeUnmount(() => {
         :key="item"
         :data-identity="item"
         :type="intent.identity === item ? 'primary' : 'default'"
-        :danger="item === 'DISABLE' || item === 'UNBIND'"
         :disabled="Boolean(intent.admin || intent.allocations.length > 0)"
         @click="identity(item)"
       >
@@ -205,7 +204,6 @@ onBeforeUnmount(() => {
         )"
         :key="action"
         :data-admin="action"
-        :danger="action === 'REMOVE'"
         :type="intent.admin === action ? 'primary' : 'default'"
         :disabled="Boolean(intent.identity)"
         @click="manage(action)"
