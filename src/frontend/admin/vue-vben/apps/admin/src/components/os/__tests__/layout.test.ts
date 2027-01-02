@@ -1,4 +1,6 @@
 // 各页共用的版面组件。验标题层级、读屏名称和没有值时的写法。
+import { nextTick } from 'vue';
+
 import { mount } from '@vue/test-utils';
 import { expect, it, vi } from 'vitest';
 
@@ -144,4 +146,33 @@ it('英文日期用英文写法', () => {
   lang.value = 'en-US';
   expect(dayText('2027-01-05', '2027-01-05')).toBe('os.day.today');
   expect(dayText('2027-03-09', '2027-01-05')).toBe('9 Mar');
+});
+
+// 清单换成整页填写时原按钮被藏起来，焦点不能丢。
+it('带返回的整页打开后焦点到标题，返回后回到原按钮', async () => {
+  const from = document.createElement('button');
+  document.body.append(from);
+  from.focus();
+  const view = mount(OsPage, {
+    attachTo: document.body,
+    props: { back: '离职清单', title: '办理离职' },
+  });
+  expect(document.activeElement).toBe(view.get('h1').element);
+  view.unmount();
+  await nextTick();
+  expect(document.activeElement).toBe(from);
+  from.remove();
+});
+
+it('没有返回的页面不抢焦点', () => {
+  const from = document.createElement('button');
+  document.body.append(from);
+  from.focus();
+  const view = mount(OsPage, {
+    attachTo: document.body,
+    props: { title: '员工' },
+  });
+  expect(document.activeElement).toBe(from);
+  view.unmount();
+  from.remove();
 });

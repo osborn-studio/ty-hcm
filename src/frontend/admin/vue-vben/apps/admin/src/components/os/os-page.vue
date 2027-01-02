@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // 一页的骨架：返回、标题、一句说明、右上角动作，下面是内容和可选的右栏。
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+
 import OsIcon from './os-icon.vue';
 
-defineProps<{
+const props = defineProps<{
   /** 返回哪里，写去处的名字。不传就不显示。 */
   back?: string;
   /** 标题下面的一句说明。 */
@@ -11,6 +13,23 @@ defineProps<{
   title: string;
 }>();
 defineEmits<{ back: [] }>();
+
+const heading = ref<HTMLElement>(); // 整页的标题
+const from = document.activeElement; // 从哪里打开的
+
+// 原按钮跟着清单藏起来了，焦点放到标题上，键盘从这一页开头走。
+onMounted(() => {
+  if (props.back) heading.value?.focus({ preventScroll: true });
+});
+// 返回后没有别处接住焦点，才还给原按钮。
+onBeforeUnmount(() => {
+  if (!props.back) return;
+  void nextTick(() => {
+    const lost = document.activeElement === document.body;
+    if (lost && from instanceof HTMLElement)
+      from.focus({ preventScroll: true });
+  });
+});
 </script>
 <template>
   <div class="os-page">
@@ -24,7 +43,7 @@ defineEmits<{ back: [] }>();
     </button>
     <header class="os-page-head">
       <div class="os-page-title">
-        <h1>{{ title }}</h1>
+        <h1 ref="heading" :tabindex="back ? -1 : undefined">{{ title }}</h1>
         <p v-if="description || $slots.description">
           <slot name="description">{{ description }}</slot>
         </p>
