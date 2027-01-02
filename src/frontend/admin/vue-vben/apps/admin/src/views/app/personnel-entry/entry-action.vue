@@ -83,7 +83,7 @@ async function loadMembers() {
     if (conflict.value) emit('refresh');
     else {
       members.more = true;
-      notification.error({ message: personnelMessage(error) });
+      notification.error({ message: personnelMessage(error, 'failed') });
     }
   } finally {
     members.loading = false;

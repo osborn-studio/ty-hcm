@@ -134,7 +134,7 @@ async function read() {
     if (options.value.length === 1) choice.value = options.value[0];
     loading.value = options.value.length > 0 ? 'ready' : 'empty';
   } catch (error) {
-    message.value = personnelMessage(error);
+    message.value = personnelMessage(error, 'failed');
     loading.value = 'failed';
   }
 }
