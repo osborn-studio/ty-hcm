@@ -14,6 +14,7 @@ import { $t } from '@vben/locales';
 import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+import { OsChange, OsNotice } from '#/components/os';
 
 import EntryFields from '../personnel-entry/entry-fields.vue';
 import { takeover } from '../personnel-entry/takeover';
@@ -102,6 +103,15 @@ const schema = computed(() => {
   // 弹窗比整页表单窄，每个控件独占一行，日期和原因不挤在同一列。
   return list.map((item) => ({ ...item, formItemClass: 'col-span-full' }));
 });
+
+// 填了新日期就列出现在和之后，说明办成前仍按原日期。
+const dateRows = computed(() => [
+  {
+    after: values.value.lastDay,
+    before: row.effectiveOn,
+    label: t('effectiveOn'),
+  },
+]);
 
 // 只查询原单的获权接手人。
 async function candidates() {
@@ -211,6 +221,12 @@ onMounted(() => {
         {{ t('more') }}
       </a-button>
     </div>
+    <OsChange
+      v-if="date && values.lastDay"
+      class="mt-3"
+      :keep="t('fixed')"
+      :rows="dateRows"
+    />
     <!-- 改期以新日期预览支援截止，获批前保持原截止。 -->
     <Assignments
       v-if="employee && action === 'RESCHEDULE_EXIT' && values.lastDay"
@@ -224,6 +240,6 @@ onMounted(() => {
     <p v-if="action === 'RESTORE_EXIT' || action === 'REVOKE_EXIT'">
       {{ t('extraTip') }}
     </p>
-    <p v-if="error" role="alert" class="text-destructive mt-3">{{ error }}</p>
+    <OsNotice v-if="error" class="mt-3" kind="bad">{{ error }}</OsNotice>
   </Modal>
 </template>

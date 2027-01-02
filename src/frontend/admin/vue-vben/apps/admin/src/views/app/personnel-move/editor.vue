@@ -13,15 +13,12 @@ import {
   watch,
 } from 'vue';
 
-import { Page } from '@vben/common-ui';
-
-import {
-  Alert as AAlert,
-  DatePicker as ADatePicker,
-  notification,
-} from 'ant-design-vue';
+import { DatePicker as ADatePicker, notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+import { OsCard, OsNotice, OsPage, OsStatus, OsSteps } from '#/components/os';
+import ActionBar from '#/views/app/workflow/tickets/action-bar.vue';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { dailySession } from '../personnel/roster-daily';
 import {
@@ -71,6 +68,26 @@ const invalid = computed(() => draft.value && validate(draft.value));
 const canSubmit = computed(
   () => !row.value || actionsFor(row.value).includes('SUBMIT'),
 );
+const leaving = ref(false); // 没保存就要返回
+// 标题写给谁办。没有姓名权限时只写办什么。
+const heading = computed(() => {
+  const name = person.value?.fields?.name;
+  return name ? say('moveEdit.for', { name }) : t('start');
+});
+// 三步：选人和事项、填写变化、核对后提交。
+const steps = computed(() => {
+  const now = review.value ? 2 : Number(!!draft.value);
+  return ['person', 'fill', 'check'].map((key, i) => {
+    const state = i < now ? ('done' as const) : ('wait' as const);
+    const title = say(`moveEdit.${key}`);
+    return { key, state: i === now ? ('now' as const) : state, title };
+  });
+});
+// 被别人改过、结果没查清、普通失败，三种说法分开。
+const warning = computed(() => {
+  if (task.unknown.value) return t('pendingResult');
+  return locked.value ? say('moveEdit.moved') : error.value;
+});
 const name = computed(() =>
   [person.value?.fields?.name, person.value?.fields?.staffNo]
     .filter(Boolean)
@@ -242,33 +259,35 @@ const differences = computed(() => {
     field('payGroup', detail?.after?.payGroup, mine.group?.name),
   ];
 });
+
+// 有没保存的内容先确认，正在提交时不离开。
+function leave() {
+  if (busy.value) return;
+  if (dirty.value && !locked.value) leaving.value = true;
+  else emit('close');
+}
 onMounted(load);
 onBeforeUnmount(clear);
 </script>
 
 <template>
-  <Page auto-content-height content-class="flex flex-col gap-3 overflow-auto">
-    <header class="bg-card flex items-center gap-3 rounded-md p-3">
-      <a-popconfirm
-        v-if="dirty && !locked"
-        :title="t('discard')"
-        @confirm="emit('close')"
-      >
-        <a-button type="link" :disabled="busy">‹ {{ t('back') }}</a-button>
-      </a-popconfirm>
-      <a-button v-else type="link" :disabled="busy" @click="emit('close')">
-        ‹ {{ t('back') }}
-      </a-button>
-      <a-divider type="vertical" />
-      <strong>{{ t('start') }}</strong>
+  <OsPage :back="t('back')" :title="heading" @back="leave">
+    <template #description>
       <PersonnelTag value="DRAFT" />
-    </header>
+    </template>
+    <template #top>
+      <OsSteps
+        class="move-steps"
+        :label="say('moveEdit.steps')"
+        :steps="steps"
+      />
+    </template>
     <PersonnelState
       :state="ready ? 'ready' : error ? 'failed' : 'loading'"
       :message="error"
       @retry="load"
     >
-      <div class="flex flex-col gap-3" :inert="busy || locked || !!review">
+      <div class="move-form" :inert="busy || locked || !!review">
         <Employee
           v-if="!row"
           v-model:kind="kind"
@@ -278,25 +297,21 @@ onBeforeUnmount(clear);
           @select="select"
         />
         <!-- 已保存的原单不能换工作或类型。 -->
-        <a-card v-else size="small" :title="t('select')">
-          <a-space>
+        <OsCard v-else :title="t('select')">
+          <div class="move-saved">
             <strong>{{ name }}</strong>
-            <PersonnelTag group="move" :value="kind" /> {{ t('effectiveOn') }}
-            <ADatePicker v-model:value="day" value-format="YYYY-MM-DD" />
-          </a-space>
-        </a-card>
+            <PersonnelTag group="move" :value="kind" />
+            <label>
+              {{ t('effectiveOn') }}
+              <ADatePicker v-model:value="day" value-format="YYYY-MM-DD" />
+            </label>
+          </div>
+        </OsCard>
         <Fields v-if="draft" :key="kind" v-model="draft" />
       </div>
-      <AAlert
-        v-if="error || locked"
-        type="warning"
-        show-icon
-        :message="
-          locked ? t(task.unknown.value ? 'pendingResult' : 'mismatch') : error
-        "
-      />
-      <div v-if="found" class="bg-card rounded-md p-4">
-        <strong>{{ t('latest') }}</strong>
+      <OsNotice v-if="error || locked" kind="bad">{{ warning }}</OsNotice>
+      <!-- 只把两边并排列出，不提供覆盖对方的按钮。 -->
+      <OsCard v-if="found" :title="t('latest')">
         <p v-for="item in found" :key="item.caseId">
           {{
             [item.employeeName, item.content, item.effectiveOn, item.situation]
@@ -306,12 +321,16 @@ onBeforeUnmount(clear);
         </p>
         <Checks
           v-if="latest?.reply.comparison"
+          :day="latest.reply.date"
           :detail="latest.reply.comparison"
           :pay="latest.pay"
         />
         <PersonnelCompare conflict :rows="differences" />
-      </div>
-      <a-space v-if="draft">
+      </OsCard>
+      <ActionBar v-if="draft">
+        <template v-if="dirty && !locked" #hint>
+          <OsStatus kind="note">{{ t('unsaved') }}</OsStatus>
+        </template>
         <a-button v-if="locked" type="primary" :loading="busy" @click="act()">
           {{ t(task.unknown.value ? 'QUERY' : 'look') }}
         </a-button>
@@ -326,10 +345,22 @@ onBeforeUnmount(clear);
           >
             {{ t('SUBMIT') }}
           </a-button>
-          <span v-if="dirty" class="text-orange-600">{{ t('unsaved') }}</span>
         </template>
-      </a-space>
+      </ActionBar>
     </PersonnelState>
+    <!-- 没保存就返回时先问一句，默认留在原处。 -->
+    <a-modal
+      v-if="leaving"
+      open
+      :cancel-text="say('leave.stay')"
+      :ok-text="say('leave.go')"
+      :title="t('discard')"
+      :width="440"
+      @cancel="leaving = false"
+      @ok="emit('close')"
+    >
+      <p>{{ say('leave.dirty') }}</p>
+    </a-modal>
     <Action
       v-if="review"
       :row="review"
@@ -338,5 +369,23 @@ onBeforeUnmount(clear);
       @done="emit('done')"
       @refresh="emit('refresh')"
     />
-  </Page>
+  </OsPage>
 </template>
+<style scoped>
+.move-steps {
+  margin-bottom: var(--os-s5);
+}
+
+.move-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+}
+
+.move-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s3);
+  align-items: center;
+}
+</style>

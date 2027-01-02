@@ -27,6 +27,14 @@ export function schema(companies: Choice[], stores: Choice[]) {
   return fields;
 }
 
+// 这些列有自己的画法，其余直接显示原文。
+const custom = new Set([
+  'actions',
+  'effectiveOn',
+  'exitReason',
+  'progress',
+  'situation',
+]);
 // 操作与当前情况都允许换行。
 export function columns(rows: Row[]) {
   return fieldsFor(rows).map((field) => ({
@@ -34,8 +42,6 @@ export function columns(rows: Row[]) {
     title: t(field),
     minWidth: widths[field],
     showOverflow: false,
-    slots: ['actions', 'exitReason', 'progress', 'situation'].includes(field)
-      ? { default: field }
-      : undefined,
+    slots: custom.has(field) ? { default: field } : undefined,
   }));
 }

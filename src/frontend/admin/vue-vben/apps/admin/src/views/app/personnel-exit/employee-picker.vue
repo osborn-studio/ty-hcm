@@ -6,6 +6,7 @@ import type { Employee } from './issue';
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
+import { OsNotice } from '#/components/os';
 
 import { takeDaily } from '../personnel/roster-context';
 import {
@@ -160,6 +161,6 @@ onBeforeUnmount(reset);
     >
       {{ t('more') }}
     </a-button>
-    <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+    <OsNotice v-if="error" class="mt-2" kind="bad">{{ error }}</OsNotice>
   </div>
 </template>

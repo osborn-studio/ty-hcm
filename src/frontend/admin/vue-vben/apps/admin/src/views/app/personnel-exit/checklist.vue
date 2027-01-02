@@ -7,6 +7,9 @@ import { computed } from 'vue';
 
 import { RadioGroup as ARadioGroup } from 'ant-design-vue';
 
+import { OsCard } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
+
 import { protectedItem } from './draft';
 import { t } from './presentation';
 
@@ -18,6 +21,13 @@ const headers = computed(() =>
     ? ['task', 'responsible', 'completed', 'note']
     : ['task', 'completed', 'note'],
 );
+// 标题旁边写办完几项、还差几项，没有事项时不写。
+const progress = computed(() => {
+  const done = items.value.filter((item) => item.completed).length;
+  const left = items.value.length - done;
+  if (items.value.length === 0) return undefined;
+  return left ? say('exitEdit.ready', { done, left }) : say('exitEdit.none');
+});
 function visibleOwner(owner?: string) {
   return props.owners.some((choice) => choice.value === owner)
     ? owner
@@ -30,83 +40,139 @@ function add() {
 }
 </script>
 <template>
-  <a-card v-if="owners.length > 0 || items.length > 0">
-    <template #title>
-      {{ t('tasks') }}
-      <span class="text-muted-foreground ml-2 text-sm font-normal">{{
-        t('taskHint')
-      }}</span>
-    </template>
+  <OsCard
+    v-if="owners.length > 0 || items.length > 0"
+    :count="progress"
+    :title="t('tasks')"
+  >
     <template #extra>
       <a-button v-if="owners.length > 0" type="link" @click="add">
         {{ t('add') }}
       </a-button>
     </template>
-    <div class="overflow-auto">
-      <table class="w-full min-w-[780px] text-left">
-        <thead class="bg-muted">
-          <tr>
-            <th v-for="key in headers" :key="key" class="p-2">
-              {{ t(key) }}
-            </th>
-          </tr>
-        </thead>
-        <!-- 原稿中的事项保持顺序，只有新添的事项可以移除。 -->
-        <tbody>
-          <tr
-            v-for="(item, i) in items"
-            :key="i"
-            class="border-border border-b"
-            :inert="protectedItem(saved, i)"
-          >
-            <td class="w-1/5 p-2">
+    <p class="tasks-hint">{{ t('taskHint') }}</p>
+    <table v-if="items.length > 0" class="tasks">
+      <thead>
+        <tr>
+          <th v-for="key in headers" :key="key" scope="col">{{ t(key) }}</th>
+        </tr>
+      </thead>
+      <!-- 原稿中的事项保持顺序，只有新添的事项可以移除。手机上每项一块。 -->
+      <tbody>
+        <tr
+          v-for="(item, i) in items"
+          :key="i"
+          :inert="protectedItem(saved, i)"
+        >
+          <td :data-label="t('task')">
+            <a-input
+              v-model:value="item.title"
+              :aria-label="t('task')"
+              :disabled="protectedItem(saved, i)"
+            />
+          </td>
+          <td v-if="owners.length > 0" :data-label="t('responsible')">
+            <a-select
+              :value="visibleOwner(item.owner)"
+              @update:value="item.owner = $event"
+              class="w-full"
+              :aria-label="t('responsible')"
+              show-search
+              option-filter-prop="label"
+              :options="owners"
+              :disabled="protectedItem(saved, i)"
+            />
+          </td>
+          <td :data-label="t('completed')">
+            <ARadioGroup
+              v-model:value="item.completed"
+              :disabled="protectedItem(saved, i)"
+              :options="[
+                { label: t('done'), value: true },
+                { label: t('open'), value: false },
+              ]"
+            />
+          </td>
+          <td :data-label="t('note')">
+            <div class="tasks-note">
               <a-input
-                v-model:value="item.title"
-                :aria-label="t('task')"
+                v-model:value="item.note"
+                :aria-label="t('note')"
                 :disabled="protectedItem(saved, i)"
               />
-            </td>
-            <td v-if="owners.length > 0" class="w-1/5 p-2">
-              <a-select
-                :value="visibleOwner(item.owner)"
-                @update:value="item.owner = $event"
-                class="w-full"
-                :aria-label="t('responsible')"
-                show-search
-                option-filter-prop="label"
-                :options="owners"
-                :disabled="protectedItem(saved, i)"
-              />
-            </td>
-            <td class="w-56 p-2">
-              <ARadioGroup
-                v-model:value="item.completed"
-                :disabled="protectedItem(saved, i)"
-                :options="[
-                  { label: t('done'), value: true },
-                  { label: t('open'), value: false },
-                ]"
-              />
-            </td>
-            <td class="p-2">
-              <div class="flex">
-                <a-input
-                  v-model:value="item.note"
-                  :aria-label="t('note')"
-                  :disabled="protectedItem(saved, i)"
-                />
-                <a-popconfirm
-                  v-if="i >= saved.handovers.length"
-                  :title="t('removeAsk')"
-                  @confirm="items.splice(i, 1)"
-                >
-                  <a-button type="link" danger>{{ t('remove') }}</a-button>
-                </a-popconfirm>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </a-card>
+              <a-popconfirm
+                v-if="i >= saved.handovers.length"
+                :title="t('removeAsk')"
+                @confirm="items.splice(i, 1)"
+              >
+                <a-button type="link" danger>{{ t('remove') }}</a-button>
+              </a-popconfirm>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </OsCard>
 </template>
+<style scoped>
+/* 手机上一项一块，每格前面写项目名。 */
+@media (width <= 760px) {
+  .tasks thead {
+    display: none;
+  }
+
+  .tasks,
+  .tasks tbody,
+  .tasks tr,
+  .tasks td {
+    display: block;
+  }
+
+  .tasks tr {
+    padding: var(--os-s2) 0;
+    border-top: var(--os-bw) solid var(--os-line);
+  }
+
+  .tasks td {
+    padding: var(--os-s1) 0;
+    border-top: 0;
+  }
+
+  .tasks td::before {
+    display: block;
+    font-size: var(--os-t-sm);
+    color: var(--os-ink-2);
+    content: attr(data-label);
+  }
+}
+
+.tasks-hint {
+  margin: 0 0 var(--os-s2);
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.tasks {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.tasks th {
+  padding: var(--os-s2);
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink-2);
+  text-align: left;
+}
+
+.tasks td {
+  padding: var(--os-s2);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.tasks-note {
+  display: flex;
+  gap: var(--os-s2);
+}
+</style>

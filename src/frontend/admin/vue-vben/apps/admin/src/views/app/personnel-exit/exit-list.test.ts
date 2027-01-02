@@ -1,6 +1,7 @@
 // 图45页面真实查询、授权目录和回查，替换网络与框架表格。
 import { createApp, nextTick } from 'vue';
 
+import { mount as mountView } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import List from './exit-list.vue';
@@ -46,19 +47,39 @@ vi.mock('#/api', () => ({
     };
   },
   personnelFailure: (error: { code: number }) => error.code,
+  personnelLabel: (_: string, value: string) => value,
   personnelMessage: () => '读取失败',
   personnelPaging: (paging: object) => paging,
 }));
-// 保留页签及工具栏交互。
 vi.mock('#/views/app/personnel/shared', () => ({
   personnelGrid: (_columns: unknown, load: unknown) => ({ load }),
-  PersonnelList: { template: '<div><slot name="query"/><slot/></div>' },
-  PersonnelQuery: {
+  PersonnelTag: { template: '<div/>' },
+}));
+// 保留页签及工具栏交互，清单外壳另有测试。
+vi.mock('#/views/app/workflow/tickets', async () => ({
+  ...(await import('../workflow/tickets/progress')),
+  ...(await import('../workflow/tickets/rows')),
+  ...(await import('../workflow/tickets/text')),
+  DueMark: {
+    props: ['day', 'today'],
+    template: '<em>{{day}}/{{today}}</em>',
+  },
+  RowActions: {
+    emits: ['choose'],
+    props: ['actions'],
+    template:
+      '<button v-for="x in actions" :key="x.key" @click="$emit(\'choose\', x.key)">{{x.label}}</button>',
+  },
+  TicketFrame: {
+    props: ['message', 'rows', 'title'],
+    template:
+      '<div><h1>{{title}}</h1><slot/><slot name="actions"/><slot name="query"/><ul><slot v-for="row in rows" name="row" :row="row"/></ul></div>',
+  },
+  TicketQuery: {
     props: ['schema'],
     template: '<div>{{JSON.stringify(schema)}}</div>',
   },
-  PersonnelState: { template: '<div/>' },
-  PersonnelTag: { template: '<div/>' },
+  TicketState: { template: '<div/>' },
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -157,4 +178,36 @@ it('原定日期和在办改期并列时允许表格按内容撑高', () => {
   const { app } = mount();
   expect(port.grid.mock.calls[0]?.[0].gridOptions.showOverflow).toBe(false);
   app.unmount();
+});
+
+// 手机清单用同一批行，挂载后读一次再看。
+async function phone(row: object, counts: object = {}) {
+  port.list.mockResolvedValueOnce({ counts, items: [row], total: '1' });
+  const view = mountView(List, { global: { stubs: { AButton: true } } });
+  const config = port.grid.mock.lastCall?.[0];
+  await config.gridOptions.load({ paging: { page: 1, pageSize: 20 } });
+  await nextTick();
+  return view;
+}
+
+it('标题写还有几件没办完，没给数量时只写页面名字', async () => {
+  const row = { employeeName: '合成甲', progress: '待离职' };
+  const some = await phone(row, { 已离职: '4', 待离职: '2' });
+  expect(some.get('h1').text()).toBe('osMoves.exits.open');
+  const none = await phone(row);
+  expect(none.get('h1').text()).toBe('personnelExit.title');
+});
+
+it('没办完的提醒最后工作日，已离职和已取消不再提醒', async () => {
+  const row = {
+    businessDay: '2027-01-05',
+    effectiveOn: '2027-01-04',
+    employeeName: '合成甲',
+  };
+  const open = await phone({ ...row, progress: '待离职' });
+  expect(open.get('li em').text()).toBe('2027-01-04/2027-01-05');
+  for (const progress of ['已离职', '已取消']) {
+    const done = await phone({ ...row, progress });
+    expect(done.get('li em').text()).toBe('/2027-01-05');
+  }
 });

@@ -7,7 +7,6 @@ import type { Kind } from './list';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import {
-  Alert as AAlert,
   DatePicker as ADatePicker,
   Form as AForm,
   FormItem as AFormItem,
@@ -21,6 +20,8 @@ import {
   personnelPaging,
   usePersonnel,
 } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { isProbation, selectedDetail } from '../personnel/detail/model';
 import { takeDaily } from '../personnel/roster-context';
@@ -194,13 +195,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <a-card :title="t('select')" size="small">
-    <AForm
-      layout="horizontal"
-      :label-col="{ style: { width: '116px' } }"
-      :disabled="locked"
-    >
-      <div class="grid gap-4 md:grid-cols-3">
+  <OsCard :title="t('select')">
+    <AForm layout="vertical" :disabled="locked">
+      <div class="grid gap-x-4 md:grid-cols-2">
         <AFormItem required :label="t('employee')">
           <a-select
             show-search
@@ -243,12 +240,9 @@ onBeforeUnmount(() => {
           </ARadio>
         </ARadioGroup>
       </AFormItem>
-      <AAlert
-        v-if="error || (employee && available.length === 0)"
-        show-icon
-        type="warning"
-        :message="error || t('noMatch')"
-      />
+      <OsNotice v-if="error || (employee && available.length === 0)" kind="bad">
+        {{ error || say('moveEdit.noKind') }}
+      </OsNotice>
     </AForm>
-  </a-card>
+  </OsCard>
 </template>

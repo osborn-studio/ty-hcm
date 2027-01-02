@@ -32,5 +32,64 @@
   "blocked": {
     "canApprove": "Can approve",
     "canCheck": "Can review"
+  },
+  "due": {
+    "over": "{count} day overdue | {count} days overdue",
+    "today": "Due today",
+    "soon": "{count} day left | {count} days left"
+  },
+  "moves": {
+    "label": "Changes list",
+    "open": "{count} change still open | {count} changes still open",
+    "none": "All changes are done",
+    "found": "{count} change matches | {count} changes match",
+    "hint": "You see what changes and from which date before submitting. Past job records are kept."
+  },
+  "exits": {
+    "label": "Departures list",
+    "open": "{count} departure still open | {count} departures still open",
+    "none": "All departures are done",
+    "found": "{count} departure matches | {count} departures match",
+    "hint": "Last working days that are close or already passed are marked."
+  },
+  "change": {
+    "same": "{items} stay the same.",
+    "and": ", ",
+    "keep": "Earlier job records are kept and never overwritten.",
+    "moved": "Someone just changed this request, so nothing was done. Check the latest version first."
+  },
+  "moveEdit": {
+    "steps": "Steps",
+    "person": "Person and change type",
+    "fill": "Fill in the change",
+    "check": "Check and submit",
+    "for": "New change for {name}",
+    "moved": "Someone just changed this request. Your input is still here and nothing of theirs was overwritten. Check the latest version first.",
+    "noKind": "There is no change you can make for this employee right now."
+  },
+  "leave": {
+    "dirty": "You have unsaved input. It will be lost if you go back now.",
+    "go": "Go back without saving",
+    "stay": "Keep editing"
+  },
+  "exitSteps": {
+    "label": "Departure progress",
+    "submit": "Fill in and submit",
+    "approve": "Approval",
+    "last": "Reach the last working day",
+    "confirm": "Confirm departure",
+    "stuck": "Stuck"
+  },
+  "exitEdit": {
+    "steps": "Steps",
+    "person": "Choose person",
+    "fill": "Date, reason and handover",
+    "check": "Check and submit",
+    "for": "Departure for {name}",
+    "ready": "{done} done, {left} left",
+    "left": "{count} item left | {count} items left",
+    "none": "All done",
+    "owner": "Owner {name}",
+    "noOwner": "No owner recorded"
   }
 }

@@ -5,7 +5,7 @@ import type { Group } from './rules';
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 
-import { Alert as AAlert, FormItem as AFormItem } from 'ant-design-vue';
+import { FormItem as AFormItem } from 'ant-design-vue';
 
 import {
   personnelLabel,
@@ -13,6 +13,7 @@ import {
   personnelPaging,
   usePersonnel,
 } from '#/api';
+import { OsNotice } from '#/components/os';
 
 import { dailySession } from '../personnel/roster-daily';
 import { directory, eligible, selectionKey } from './directory';
@@ -255,9 +256,10 @@ onBeforeUnmount(() => {
       "
     />
   </AFormItem>
-  <AAlert v-if="error" type="error" :message="error" show-icon>
+  <OsNotice v-if="error" kind="bad">
+    {{ error }}
     <template #action>
       <a-button @click="loadScopes">{{ t('retry') }}</a-button>
     </template>
-  </AAlert>
+  </OsNotice>
 </template>

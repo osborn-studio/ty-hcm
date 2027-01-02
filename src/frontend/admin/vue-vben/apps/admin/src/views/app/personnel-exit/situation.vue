@@ -6,8 +6,10 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { personnelLabel } from '#/api';
+import { OsNotice, OsStatus } from '#/components/os';
 import { PersonnelTag } from '#/views/app/personnel/shared';
 
+import zh from '../../../locales/langs/zh-CN/personnelExit.json';
 import { linkProgress, requiresRecheck, retention } from './detail';
 import { hasBlock } from './list';
 import { t } from './presentation';
@@ -27,10 +29,16 @@ const kinds: Record<string, string> = {
 </script>
 <template>
   <div class="space-y-1 whitespace-normal break-words">
-    <p>{{ row.situation }}</p>
+    <p v-if="row.situation">
+      <!-- 过了最后工作日还没确认的用红色提醒。 -->
+      <OsStatus v-if="row.situation === zh.overdue" kind="bad">
+        {{ row.situation }}
+      </OsStatus>
+      <template v-else>{{ row.situation }}</template>
+    </p>
     <p v-if="removal">{{ t(removal.key) }} {{ removal.value }}</p>
-    <p v-if="row.blockedReason" class="text-destructive">
-      {{ row.blockedReason }}
+    <p v-if="row.blockedReason">
+      <OsStatus kind="bad">{{ row.blockedReason }}</OsStatus>
     </p>
     <!-- 在办修改和历史不覆盖当前有效的最后工作日。 -->
     <p v-for="(link, i) in links" :key="i" class="flex flex-wrap gap-1">
@@ -38,18 +46,16 @@ const kinds: Record<string, string> = {
         personnelLabel('matter', kinds[link.kind] ?? link.kind)
       }}</span>
       <span>{{ link.lastDay }}</span>
-      <a-tag v-if="requiresRecheck(link)" color="orange">
+      <OsStatus v-if="requiresRecheck(link)" kind="note">
         {{ t('requiresRecheck') }}
-      </a-tag>
+      </OsStatus>
       <PersonnelTag
         v-for="state in linkProgress(link)"
         :key="state"
         :value="state"
       />
     </p>
-    <p v-if="full && row.changePending" class="text-orange-600">
-      {{ t('waiting') }}
-    </p>
+    <OsNotice v-if="full && row.changePending">{{ t('waiting') }}</OsNotice>
     <a-button
       v-if="stuck && router.hasRoute('PersonnelPending')"
       type="link"

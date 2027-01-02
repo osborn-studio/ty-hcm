@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 一行只露一个动作，其余收进「更多」。动作本身由业务页按授权给出。
+// 一行先露一个动作，其余收进「更多」。动作本身由业务页按授权给出。
 import { computed } from 'vue';
 
 import { Button, Dropdown, Menu, MenuItem } from 'ant-design-vue';
@@ -17,21 +17,27 @@ export interface RowAction {
 const props = defineProps<{
   actions: readonly RowAction[]; // 第一个直接露出
   name?: string; // 这一行是谁的，读屏用
+  spread?: boolean; // 电脑表格有位置时全部列出
 }>();
 const emit = defineEmits<{ choose: [key: string] }>();
 
-const first = computed(() => props.actions[0]);
-const rest = computed(() => props.actions.slice(1));
+// 直接露出的和收起来的两组。
+const shown = computed(() =>
+  props.spread ? props.actions : props.actions.slice(0, 1),
+);
+const rest = computed(() => (props.spread ? [] : props.actions.slice(1)));
 </script>
 <template>
-  <div v-if="first" class="row-actions">
+  <div v-if="shown.length > 0" class="row-actions">
     <Button
-      :danger="first.danger"
+      v-for="item in shown"
+      :key="item.key"
+      :danger="item.danger"
       size="small"
       type="link"
-      @click="emit('choose', first.key)"
+      @click="emit('choose', item.key)"
     >
-      {{ first.label }}
+      {{ item.label }}
     </Button>
     <Dropdown v-if="rest.length > 0" :trigger="['click']">
       <Button
@@ -55,6 +61,7 @@ const rest = computed(() => props.actions.slice(1));
 <style scoped>
 .row-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--os-s1);
   align-items: center;
 }

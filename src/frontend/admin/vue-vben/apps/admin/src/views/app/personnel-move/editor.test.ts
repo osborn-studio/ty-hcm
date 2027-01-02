@@ -223,3 +223,15 @@ it('修改稿按内层请求号和原修订回查，命中后不重复改稿', a
   expect(host.textContent).not.toContain('personnelMove.QUERY');
   app.unmount();
 });
+
+it('步骤随填写推进，没保存就返回要先问一句', async () => {
+  const { app, host, click } = await mount();
+  const step = () => host.querySelector('[aria-current=step]')?.textContent;
+  expect(step()).toContain('osMoves.moveEdit.fill');
+  click('personnelMove.back');
+  await nextTick();
+  expect(host.textContent).toContain('osMoves.leave.dirty');
+  // 输入还在，没有直接丢掉。
+  expect(host.querySelector('textarea')?.value).toBe('合成转正说明');
+  app.unmount();
+});
