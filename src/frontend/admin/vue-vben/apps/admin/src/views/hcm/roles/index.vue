@@ -9,19 +9,24 @@ import type { HcmRole } from '#/api';
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-import { Page, useVbenDrawer } from '@vben/common-ui';
+import { useVbenDrawer } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
+import { useMediaQuery } from '@vueuse/core';
+
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { PaginationQuery, useHcmRoles } from '#/api';
+import { OsPage, OsState, OsStatus } from '#/components/os';
 
 import ScopeEditor from '../allocations/scope-editor.vue';
 import { eligible } from '../allocations/scope-form';
 import { currentDenial, remainingAccess } from './role-access';
+import RoleActions from './role-actions.vue';
 import RoleEditor from './role-editor.vue';
 import { availableActions } from './role-form';
 import { latestPage } from './role-session';
+import { tableLayout } from './table-layout';
 
 defineOptions({ name: 'HcmRoles' });
 
@@ -74,8 +79,42 @@ async function queryPage(input: PaginationQuery) {
   }
 }
 
+// 手机宽度和样式表用同一个界线。
+const isPhone = useMediaQuery('(max-width: 760px)');
+
+// 电脑上每项一列。
+const wideColumns: VxeGridProps<HcmRole>['columns'] = [
+  { title: $t('hcm.role.name'), field: 'name', minWidth: 140, align: 'left' },
+  {
+    title: $t('hcm.role.type'),
+    field: 'kind',
+    width: 115,
+    slots: { default: 'kind' },
+  },
+  {
+    title: $t('hcm.role.status'),
+    field: 'state',
+    width: 105,
+    slots: { default: 'status' },
+  },
+  {
+    title: $t('hcm.role.description'),
+    field: 'description',
+    minWidth: 210,
+    align: 'left',
+  },
+  { title: $t('hcm.role.code'), field: 'code', minWidth: 155 },
+  { title: $t('hcm.role.version'), field: 'version', width: 85 },
+  {
+    title: $t('hcm.role.actions'),
+    fixed: 'right',
+    width: 236,
+    slots: { default: 'actions' },
+  },
+];
+
 const gridOptions: VxeGridProps<HcmRole> = {
-  height: 'auto',
+  ...tableLayout(isPhone.value, wideColumns, 'name'),
   keepSource: true,
   pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
   rowConfig: { isHover: true, keyField: 'id' },
@@ -90,38 +129,13 @@ const gridOptions: VxeGridProps<HcmRole> = {
         ),
     },
   },
-  columns: [
-    { title: $t('hcm.role.name'), field: 'name', minWidth: 140, align: 'left' },
-    {
-      title: $t('hcm.role.type'),
-      field: 'kind',
-      width: 115,
-      slots: { default: 'kind' },
-    },
-    {
-      title: $t('hcm.role.status'),
-      field: 'state',
-      width: 105,
-      slots: { default: 'status' },
-    },
-    {
-      title: $t('hcm.role.description'),
-      field: 'description',
-      minWidth: 210,
-      align: 'left',
-    },
-    { title: $t('hcm.role.code'), field: 'code', minWidth: 155 },
-    { title: $t('hcm.role.version'), field: 'version', width: 85 },
-    {
-      title: $t('hcm.role.actions'),
-      fixed: 'right',
-      width: 294,
-      slots: { default: 'actions' },
-    },
-  ],
 };
 
 const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions });
+// 转屏或改变窗口宽度时跟着换。
+watch(isPhone, (phone) =>
+  gridApi.setGridOptions(tableLayout(phone, wideColumns, 'name')),
+);
 const [Drawer, drawer] = useVbenDrawer({
   closeOnClickModal: false,
   footer: false,
@@ -191,77 +205,63 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div
-      v-if="failure || !canRead"
-      class="bg-card mb-3 rounded-lg p-5"
-      role="alert"
-    >
-      {{ $t(failure || 'hcm.role.denied') }}
-      <a-button
-        v-if="failure === 'hcm.role.loadFailed'"
-        type="link"
-        @click="reload"
-      >
-        {{ $t('hcm.role.refresh') }}
+  <OsPage :description="$t('hcm.role.subtitle')" :title="$t('hcm.role.title')">
+    <template v-if="canManage && !failure" #actions>
+      <a-button type="primary" @click="openEditor('CREATE')">
+        {{ $t('hcm.action.CREATE') }}
       </a-button>
-    </div>
+    </template>
+
+    <!-- 没读到可以重新读取，没有权限只说明原因。 -->
+    <OsState
+      v-if="failure === 'hcm.role.loadFailed'"
+      kind="failed"
+      :title="$t('hcm.role.heading')"
+      @retry="reload"
+    />
+    <OsState
+      v-else-if="failure || !canRead"
+      kind="denied"
+      :title="$t(failure || 'hcm.role.denied')"
+    />
     <Grid v-show="canRead && !failure" :table-title="$t('hcm.role.heading')">
-      <template #toolbar-tools>
-        <a-button v-if="canManage" type="primary" @click="openEditor('CREATE')">
-          {{ $t('hcm.action.CREATE') }}
-        </a-button>
-      </template>
       <template #kind="{ row }">
         {{ $t(`hcm.kind.${row.kind}`) }}
       </template>
       <template #status="{ row }">
-        <a-tag
-          :color="
-            row.state === 'ENABLED'
-              ? 'green'
-              : row.state === 'DRAFT'
-                ? 'blue'
-                : 'default'
-          "
-        >
+        <OsStatus :kind="row.state === 'ENABLED' ? 'good' : 'note'">
           {{ $t(`hcm.state.${row.state}`) }}
-        </a-tag>
+        </OsStatus>
       </template>
       <template #actions="{ row }">
-        <a-button
-          v-if="canManage && eligible(row)"
-          type="link"
-          size="small"
-          :data-limit="row.name"
-          @click="openLimit(row)"
-        >
-          {{ $t('hcm.scope.limit') }}
-        </a-button>
-        <span
-          v-if="row.kind === 'PRESET'"
-          class="text-muted-foreground text-xs"
-        >
-          {{ $t('hcm.role.protected') }}
-        </span>
-        <span
-          v-else-if="
-            availableActions(row.kind, row.state, canManage).length === 0
-          "
-          class="text-muted-foreground text-xs"
-        >
-          {{ $t('hcm.role.readonly') }}
-        </span>
-        <a-button
-          v-for="action in availableActions(row.kind, row.state, canManage)"
-          :key="action"
-          :danger="action === 'ARCHIVE' || action === 'DISABLE'"
-          size="small"
-          type="link"
-          @click="openEditor(action, row)"
-        >
-          {{ $t(`hcm.action.${action}`) }}
-        </a-button>
+        <RoleActions
+          :can-manage="canManage"
+          :row="row"
+          @edit="openEditor($event, row)"
+          @limit="openLimit(row)"
+        />
+      </template>
+      <!-- 手机上一行写全：名称和状态、职责、编码，再是动作。 -->
+      <template #card="{ row }">
+        <div class="role-card">
+          <p class="role-card-name">
+            <strong>{{ row.name }}</strong>
+            <OsStatus :kind="row.state === 'ENABLED' ? 'good' : 'note'">
+              {{ $t(`hcm.state.${row.state}`) }}
+            </OsStatus>
+          </p>
+          <p>{{ row.description || $t('os.none') }}</p>
+          <p>
+            {{ $t(`hcm.kind.${row.kind}`) }} · {{ row.code }} ·
+            {{ $t('hcm.role.version') }} {{ row.version }}
+          </p>
+          <RoleActions
+            :can-manage="canManage"
+            :row="row"
+            @edit="openEditor($event, row)"
+            @limit="openLimit(row)"
+          />
+        </div>
       </template>
     </Grid>
     <Drawer
@@ -272,7 +272,7 @@ onBeforeUnmount(() => {
             ? $t(`hcm.action.${editing.action}`)
             : ''
       "
-      class="w-full sm:w-[500px]"
+      class="w-full sm:w-[480px]"
     >
       <ScopeEditor
         v-if="limitRole && canManage"
@@ -289,5 +289,30 @@ onBeforeUnmount(() => {
         @saved="reload"
       />
     </Drawer>
-  </Page>
+  </OsPage>
 </template>
+
+<style scoped>
+.role-card {
+  display: grid;
+  gap: 2px;
+  padding: var(--os-s2) 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+  white-space: normal;
+}
+
+.role-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.role-card p.role-card-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s3);
+  align-items: center;
+  font-size: var(--os-t-md);
+  color: var(--os-ink);
+}
+</style>

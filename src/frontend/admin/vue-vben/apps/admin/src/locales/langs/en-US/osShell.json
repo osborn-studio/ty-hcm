@@ -1,0 +1,76 @@
+{
+  "main": "Main navigation",
+  "skip": "Skip to content",
+  "home": "Back to Today",
+  "systems": "Switch system",
+  "dialog": {
+    "close": "Close",
+    "size": "Maximize or restore"
+  },
+  "nav": {
+    "today": "Today",
+    "people": "People",
+    "handle": "Changes",
+    "approve": "Approvals",
+    "role": "Roles",
+    "user": "Users",
+    "org": "Org",
+    "more": "More"
+  },
+  "pages": {
+    "today": "Today",
+    "people": "People",
+    "entry": "Onboarding",
+    "move": "Job changes",
+    "exit": "Offboarding",
+    "pending": "To do",
+    "mine": "Started by me",
+    "handled": "Handled by me",
+    "role": "Roles",
+    "fields": "Field access",
+    "user": "Users",
+    "unit": "Organizations",
+    "position": "Positions",
+    "desk": "Workbench",
+    "books": "Books"
+  },
+  "find": {
+    "open": "Search",
+    "hint": "Search people and requests",
+    "label": "Name, staff number or page name",
+    "people": "Find “{name}” in People",
+    "approve": "Find “{name}” in To do",
+    "page": "Open {name}",
+    "none": "No matching page",
+    "start": "Type a name, staff number or page name"
+  },
+  "start": {
+    "open": "New",
+    "entry": "Start onboarding",
+    "move": "Start a job change",
+    "exit": "Start offboarding",
+    "enroll": "Add a current employee",
+    "failed": "Could not load. Try again"
+  },
+  "book": {
+    "label": "Book"
+  },
+  "me": {
+    "open": "My menu",
+    "dark": "Use dark mode",
+    "light": "Use light mode",
+    "language": "中文"
+  },
+  "more": {
+    "title": "More",
+    "description": "Other pages and display settings",
+    "pages": "Other pages",
+    "none": "Everything you can open is already in the menu above.",
+    "display": "Display",
+    "mode": "Appearance",
+    "light": "Light",
+    "dark": "Dark",
+    "language": "Language",
+    "books": "See the books you can use"
+  }
+}

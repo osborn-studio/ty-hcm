@@ -7,16 +7,18 @@ import type {
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Button, Input, Select, Tag } from 'ant-design-vue';
+import { Button, Input, Select } from 'ant-design-vue';
 
 import { enterpriseAccess } from '#/api/composables/enterprise-access';
+import { OsFacts, OsNotice, OsState, OsStatus } from '#/components/os';
 
 import { zoneLabel } from '../presentation';
 import AccessOrigin from './access-origin.vue';
 import Dimensions from './dimensions.vue';
-import { instant, localZone, timeLabel } from './direct';
+import { instant, localZone } from './direct';
+import { caseState, timeText } from './display';
 import { messages } from './messages';
 
 const props = defineProps<{ panel: AccessPanel }>();
@@ -38,21 +40,12 @@ const entry = computed(() =>
 const item = computed(() =>
   props.panel.catalog?.items?.find((row) => row.id === entry.value?.itemId),
 );
-// 后端对无状态事项固定回填 STATELESS（accesscase.Case.state），它不是业务状态，不进入普通展示。
-const STATELESS = 'STATELESS';
-// 有状态案例的 state 只有目录标识符（scopecatalog.validIdentifier），没有展示名。
-const identifier = /^[\w.-]+$/u;
-// 普通模拟只展示可读状态：仅有编码时提示待核对，保留存在状态限制的事实而不裸显编码。
-function stateLabel(state?: string) {
-  if (!state || state === STATELESS) return '';
-  return identifier.test(state) ? t('hcm.personal.pending') : state;
-}
 // 案例行只含业务日、账套时区和单据状态。
 const caseLine = computed(() =>
   [
     entry.value?.day,
     zoneLabel(props.panel.timeZone ?? '', locale?.value ?? 'zh-CN'),
-    stateLabel(entry.value?.state),
+    caseState(entry.value?.state, t('hcm.personal.pending')),
   ]
     .filter(Boolean)
     .join(' · '),
@@ -63,6 +56,16 @@ const reasons = new Set([
   'INVALID_REQUEST',
   'NO_COMPLETE_GRANT',
   'SELF_REVIEW',
+]);
+
+// 结论下面的核验时刻和审计号，审计号用于以后查这次模拟。
+const details = computed(() => [
+  {
+    key: 'at',
+    label: t('at'),
+    value: timeText(decision.value?.at, locale?.value),
+  },
+  { key: 'audit', label: t('audit'), value: decision.value?.auditId },
 ]);
 
 // 条件变化时立即撤下旧结论，迟到的响应不能重新显示。
@@ -116,46 +119,42 @@ async function simulate() {
 }
 </script>
 <template>
-  <section class="space-y-3 border-t pt-4">
-    <h3 class="font-semibold">{{ t('simulation') }}</h3>
-    <p class="text-muted-foreground text-sm">{{ t('explain') }}</p>
+  <section class="access-block space-y-4">
+    <h3>{{ t('simulation') }}</h3>
+    <p class="access-hint">{{ t('explain') }}</p>
     <template v-if="panel.cases?.length">
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span>{{ t('case') }}</span>
-          <Select
-            v-model:value="selected"
-            data-testid="simulation-case"
-            class="w-full"
-            :placeholder="t('select')"
-            :options="
-              panel.cases.map((row) => ({
-                value: row.id,
-                label: [row.title, row.day].filter(Boolean).join(' · '),
-              }))
-            "
-          />
-        </label>
-        <label>
-          <span>{{ t('at') }} · {{ inputZone }}</span>
-          <Input
-            v-model:value="at"
-            type="datetime-local"
-            step="1"
-            data-testid="simulation-at"
-          />
-          <span class="text-muted-foreground text-xs">{{
-            t(at ? 'forecast' : 'now')
-          }}</span>
-        </label>
-      </div>
-      <template v-if="entry">
-        <p>{{ caseLine }}</p>
+      <label class="access-field">
+        <span>{{ t('case') }}</span>
+        <Select
+          v-model:value="selected"
+          data-testid="simulation-case"
+          class="w-full"
+          :placeholder="t('select')"
+          :options="
+            panel.cases.map((row) => ({
+              value: row.id,
+              label: [row.title, row.day].filter(Boolean).join(' · '),
+            }))
+          "
+        />
+      </label>
+      <label class="access-field">
+        <span>{{ t('at') }} · {{ inputZone }}</span>
+        <Input
+          v-model:value="at"
+          type="datetime-local"
+          step="1"
+          data-testid="simulation-at"
+        />
+        <span class="access-hint">{{ t(at ? 'forecast' : 'now') }}</span>
+      </label>
+      <div v-if="entry">
+        <p class="m-0">{{ caseLine }}</p>
         <Dimensions
           :item="item"
           :ids="entry.objectId ? [entry.objectId] : []"
         />
-      </template>
+      </div>
       <Button
         :disabled="!entry"
         :loading="busy"
@@ -165,29 +164,29 @@ async function simulate() {
         {{ t('run') }}
       </Button>
     </template>
-    <p v-else class="text-muted-foreground">{{ t('noRows') }}</p>
-    <Alert v-if="error" :message="t(error)" type="warning" show-icon />
+    <OsState v-else :title="$t('osAccess.access.noCases')" kind="empty" />
+    <OsNotice v-if="error" role="alert">{{ t(error) }}</OsNotice>
     <!-- 不显示任意错误正文或未知响应字段。 -->
     <div
       v-if="decision"
+      :aria-label="$t('osAccess.access.outcome')"
+      class="access-box space-y-3"
       data-testid="simulation-result"
-      class="space-y-2 rounded-md border p-3"
+      role="status"
     >
-      <p>
-        <Tag :color="decision.allowed ? 'green' : 'red'">
+      <!-- 不允许是正常结论，不是出错，所以不标红。 -->
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <OsStatus :kind="decision.allowed ? 'good' : 'note'">
           {{ t(decision.allowed ? 'allowed' : 'rejected') }}
-        </Tag>
+        </OsStatus>
         <span>{{ t(decision.reason || 'unknown') }}</span>
-      </p>
-      <p>{{ t('at') }} · {{ timeLabel(decision.at, locale) }}</p>
-      <template v-if="decision.origin">
+      </div>
+      <OsFacts :rows="details" />
+      <div v-if="decision.origin">
         <strong>{{ t('source') }}</strong>
         <AccessOrigin :origin="decision.origin" :panel="panel" />
-      </template>
-      <details>
-        <summary>{{ t('audit') }}</summary>
-        {{ decision.auditId }}
-      </details>
+      </div>
     </div>
   </section>
 </template>
+<style scoped src="./access.css"></style>

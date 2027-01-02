@@ -3,9 +3,32 @@ import type { MaterialPart } from '#/api';
 
 import { computed, ref, shallowRef } from 'vue';
 
-import { materialUpload, personnelMessage } from '#/api';
+import { materialUpload, personnelFailure, personnelMessage } from '#/api';
+
+import { text } from './words';
 
 type Send = (category: string, part: MaterialPart) => Promise<unknown>;
+
+// 这几种失败要说清原因和下一步，其余沿用公共提示。
+const reasons: Record<string, string> = {
+  400: 'wrongFile',
+  403: 'uploadChanged',
+  404: 'uploadChanged',
+  413: 'largeFile',
+  503: 'uploadBroken',
+  network: 'uploadBroken',
+};
+
+// 提示不含文件名。
+function explain(error: unknown) {
+  const reason = reasons[personnelFailure(error)];
+  return reason ? text(reason) : personnelMessage(error);
+}
+
+// 文件本身不合适时重试没有用，要换一份。
+function unfit(error: unknown) {
+  return [400, 413].includes(Number(personnelFailure(error)));
+}
 
 // 文件只保存在本次拖放的内存中。
 function selection() {
@@ -58,8 +81,10 @@ async function resume(state: Drop) {
     return receipt;
   } catch (error) {
     if (state.task.value !== task) return;
+    // 文件不合适就放掉，断网时留着等重试。
+    if (unfit(error)) state.clear();
     state.busy.value = false;
-    state.failure.value = personnelMessage(error);
+    state.failure.value = explain(error);
   }
 }
 
@@ -82,6 +107,10 @@ export function useEntryDrop(send: Send, allowed: () => string[]) {
     }
     return resume(state);
   }
+  // 单据换了新版本，原来传了一半的不能接着传，下次从头传同一份文件。
+  function renew() {
+    if (!state.busy.value) last = '';
+  }
   const { selected, busy, percent, failure, clear } = state;
-  return { selected, busy, percent, failure, clear, select, upload };
+  return { selected, busy, percent, failure, clear, renew, select, upload };
 }

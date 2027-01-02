@@ -7,8 +7,9 @@ import { computed } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import { Alert, Button, Form, Input, Select, TreeSelect } from 'ant-design-vue';
+import { Button, Form, Input, Select, TreeSelect } from 'ant-design-vue';
 
+import { OsNotice } from '#/components/os';
 // 组织树与组织页使用同一候选结构。
 import { orgTree } from '#/views/app/opm/org_unit/options';
 
@@ -159,7 +160,7 @@ function checkPositions() {
 <template>
   <!-- 既有账号在当前获权的用户编辑区办理激活。 -->
   <MyEntryIssue v-if="books && model.id" :key="model.id" :user-id="model.id" />
-  <h3 class="mb-3 text-sm font-medium">{{ t('profile') }}</h3>
+  <h3 class="account-section">{{ t('profile') }}</h3>
   <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
     <!-- 登录名仅可在开户时设置。 -->
     <Form.Item
@@ -249,8 +250,8 @@ function checkPositions() {
     </div>
   </Form.Item>
   <!-- 组织树保留上下级，父子节点可以单独勾选。 -->
-  <h3 class="mb-3 border-t pt-4 text-sm font-medium">{{ t('relations') }}</h3>
-  <p v-if="books" class="text-muted-foreground mb-4 text-sm">
+  <h3 class="account-section account-next">{{ t('relations') }}</h3>
+  <p v-if="books" class="account-note">
     {{ t('accountOnly') }}
   </p>
   <Form.Item :label="t('organizations')" name="orgUnitIds">
@@ -287,25 +288,24 @@ function checkPositions() {
     </div>
   </Form.Item>
   <template v-if="books">
-    <Alert
+    <!-- 换了组织后原岗位对不上，列出来由经办人决定是否移除。 -->
+    <OsNotice
       v-if="book.outside.length > 0"
-      class="mb-4"
-      type="warning"
-      show-icon
-      :message="t('mismatch')"
+      class="account-outside"
+      kind="warn"
     >
-      <template #description>
-        <p>{{ book.outside.join('、') }}</p>
+      <p>{{ t('mismatch') }}</p>
+      <p>{{ book.outside.join('、') }}</p>
+      <template #action>
         <Button
           size="small"
-          class="mt-2"
           data-testid="clear-outside-positions"
           @click="clearOutside"
         >
           {{ t('clearOutside') }}
         </Button>
       </template>
-    </Alert>
+    </OsNotice>
     <Form.Item
       :label="t('primary')"
       name="primaryPositionId"
@@ -328,7 +328,7 @@ function checkPositions() {
       <p
         v-if="model.primaryPositionId && book.secondary.length > 0"
         data-testid="secondary-positions"
-        class="text-muted-foreground mt-2 text-sm"
+        class="account-note account-secondary"
       >
         {{ t('secondary') }} · {{ book.secondary.join('、') }}
       </p>
@@ -353,3 +353,33 @@ function checkPositions() {
     </div>
   </Form.Item>
 </template>
+<style scoped>
+.account-section {
+  margin: 0 0 var(--os-s3);
+  font-weight: var(--os-w-bold);
+}
+
+/* 关联关系另起一段。 */
+.account-next {
+  padding-top: var(--os-s4);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.account-note {
+  margin: 0 0 var(--os-s4);
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.account-secondary {
+  margin: var(--os-s2) 0 0;
+}
+
+.account-outside {
+  margin-bottom: var(--os-s4);
+
+  & p {
+    margin: 0;
+  }
+}
+</style>

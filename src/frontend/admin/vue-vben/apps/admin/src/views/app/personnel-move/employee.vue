@@ -4,10 +4,16 @@ import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
 import type { Employee } from './intent';
 import type { Kind } from './list';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useId,
+} from 'vue';
 
 import {
-  Alert as AAlert,
   DatePicker as ADatePicker,
   Form as AForm,
   FormItem as AFormItem,
@@ -21,6 +27,8 @@ import {
   personnelPaging,
   usePersonnel,
 } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { isProbation, selectedDetail } from '../personnel/detail/model';
 import { takeDaily } from '../personnel/roster-context';
@@ -41,6 +49,7 @@ const props = defineProps<{
   regularize?: boolean;
 }>(); // 名册入口
 const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
+const uid = useId(); // 把标签和控件连起来
 const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
 const date = defineModel<string>('date'); // 公司日期原文
 const dates: Partial<Record<Kind, string>> = {
@@ -194,15 +203,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <a-card :title="t('select')" size="small">
-    <AForm
-      layout="horizontal"
-      :label-col="{ style: { width: '116px' } }"
-      :disabled="locked"
-    >
-      <div class="grid gap-4 md:grid-cols-3">
-        <AFormItem required :label="t('employee')">
+  <OsCard :title="t('select')">
+    <AForm layout="vertical" :disabled="locked">
+      <div class="grid gap-x-4 md:grid-cols-2">
+        <AFormItem :html-for="`${uid}-who`" required :label="t('employee')">
           <a-select
+            :id="`${uid}-who`"
             show-search
             allow-clear
             :value="selectionKey(employee?.key, options)"
@@ -222,8 +228,13 @@ onBeforeUnmount(() => {
             {{ t('more') }}
           </a-button>
         </AFormItem>
-        <AFormItem required :label="t((kind && dates[kind]) || 'effectiveOn')">
+        <AFormItem
+          :html-for="`${uid}-day`"
+          required
+          :label="t((kind && dates[kind]) || 'effectiveOn')"
+        >
           <ADatePicker
+            :id="`${uid}-day`"
             v-model:value="date"
             class="w-full"
             value-format="YYYY-MM-DD"
@@ -243,12 +254,9 @@ onBeforeUnmount(() => {
           </ARadio>
         </ARadioGroup>
       </AFormItem>
-      <AAlert
-        v-if="error || (employee && available.length === 0)"
-        show-icon
-        type="warning"
-        :message="error || t('noMatch')"
-      />
+      <OsNotice v-if="error || (employee && available.length === 0)" kind="bad">
+        {{ error || say('moveEdit.noKind') }}
+      </OsNotice>
     </AForm>
-  </a-card>
+  </OsCard>
 </template>

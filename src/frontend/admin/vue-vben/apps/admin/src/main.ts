@@ -2,6 +2,7 @@ import { initPreferences } from '@vben/preferences';
 import { unmountGlobalLoading } from '@vben/utils';
 
 import { overridesPreferences } from './preferences';
+import { savedMode } from './theme/saved-mode';
 
 /**
  * 应用初始化完成之后再进行页面加载渲染
@@ -14,9 +15,13 @@ async function initApplication() {
   const namespace = `${import.meta.env.VITE_APP_NAMESPACE}-${appVersion}-${env}`;
 
   // app偏好设置初始化
+  // 覆盖项总是优先于本机保存的内容，所以浅深色要先读出本人上次的选择再传入
   await initPreferences({
     namespace,
-    overrides: overridesPreferences,
+    overrides: {
+      ...overridesPreferences,
+      theme: { ...overridesPreferences.theme, mode: savedMode(namespace) },
+    },
   });
 
   // 启动应用并挂载

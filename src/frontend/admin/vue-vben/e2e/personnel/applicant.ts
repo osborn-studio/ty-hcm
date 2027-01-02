@@ -50,16 +50,23 @@ export async function enterProfile(page: Page, name: string) {
   await input(page, 'bank.number', '000012345757');
 }
 
+// 首页进入本人资料。没填完写「去填写」，填完写「修改」，只能核对时写「核对并确认」。
+export async function openForm(page: Page) {
+  await page
+    .getByRole('button', { name: /^(?:去\s*填\s*写|修\s*改|核对并确认)$/ })
+    .click();
+}
+
 // 本人资料和工资卡。
 async function profile(page: Page) {
-  await button(page, '去填写').click();
+  await openForm(page);
   await enterProfile(page, '合成新同事');
   await saveProfile(page);
 }
 
 // 已带出的证件类型和银行卡不能在核对前覆盖。
 export async function returningProfile(page: Page, change: boolean) {
-  await button(page, '去填写').click();
+  await openForm(page);
   await originalField(page, 'name', '合成返聘员');
   await expect(
     page.locator('[data-entry="identity.kind"] .ant-select-selection-item'),
@@ -104,7 +111,7 @@ export async function syntheticImage(page: Page, slot: string) {
 // 以页面回执确认归单成功，不读取或打印原件。
 export async function material(page: Page, slot: string) {
   const data = await syntheticImage(page, slot);
-  const row = page.locator(`tr[data-entry="${slot}"]`);
+  const row = page.locator(`[data-entry="${slot}"]`);
   await row.locator('input[type=file]').setInputFiles({
     buffer: Buffer.from(data, 'base64'),
     mimeType: 'image/png',
@@ -140,7 +147,7 @@ export async function fillSelf(page: Page) {
 async function returningOrder(page: Page, company: string) {
   const selector = page.locator('header .ant-select-selector');
   if (['bank', 'rehire', 'trip'].includes(process.env.PER_ROUND ?? '')) {
-    await expect(button(page, '去填写')).toHaveCount(1);
+    await expect(page.locator('li[data-entry="profile"]')).toHaveCount(1);
     await expect(selector).toHaveCount(0);
   } else {
     await selector.click();

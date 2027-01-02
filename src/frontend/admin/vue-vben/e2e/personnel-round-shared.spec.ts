@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import {
   input,
   material,
+  openForm,
   returningCard,
   returningProfile,
   upload,
@@ -46,14 +47,14 @@ async function second(page: Page, user: string, company: string) {
 // 甲在职时乙单核对现有资料并提交。已有合格照片时不要求覆盖。
 async function current(page: Page) {
   await second(page, 'joiner4', '合成乙公司');
-  await button(page, '去填写').click();
+  await openForm(page);
   await expect(page.locator('[id="entry-bank.number"]:enabled')).toHaveCount(0);
   await button(page, '下一步：上传照片和材料').click();
   const both = page.getByRole('checkbox', { name: /一份文件/ });
   await expect(button(page, '下一步：确认并提交')).toBeVisible();
   if ((await both.isVisible()) && (await both.isEnabled())) await both.check();
   for (const slot of ['ID_BOTH', 'BANK_CARD']) {
-    const row = page.locator(`tr[data-entry="${slot}"]`);
+    const row = page.locator(`[data-entry="${slot}"]`);
     if (await row.getByText('未上传').isVisible()) await material(page, slot);
   }
   await button(page, '下一步：确认并提交').click();
@@ -124,7 +125,7 @@ test('R2 P74 P85 P103 截止后首次待核回读', async ({ page }) => {
     ).toBeVisible();
     await expect(p.locator('header .ant-select-selector')).toHaveCount(0);
     await expect(
-      p.getByRole('button', { name: /去补交|去填写/ }),
+      p.getByRole('button', { name: /去补交|去\s*填\s*写|修\s*改/ }),
     ).toBeVisible();
   });
 });
@@ -133,7 +134,7 @@ test('R2 P74 P85 P103 截止后首次待核回读', async ({ page }) => {
 test('R2 P85 P86 P108 乙换卡未送审时恢复甲', async ({ page }) => {
   test.skip(mode !== 'restore');
   await login(page, 'joiner1');
-  await expect(button(page, '去填写')).toBeVisible();
+  await expect(page.locator('li[data-entry="profile"]')).toBeVisible();
   await expect(page.locator('header .ant-select-selector')).toHaveCount(0);
   await expect(
     page.getByText('合成乙公司', { exact: false }).first(),
@@ -164,7 +165,9 @@ test('R2 P108 恢复后不能沿用乙旧核验', async ({ page }) => {
 test('R2 P85 P103 P108 本人重新确认现卡', async ({ page }) => {
   test.skip(mode !== 'restore');
   await second(page, 'joiner1', '合成乙公司');
-  await page.getByRole('button', { name: /核对并确认|去填写|去补交/ }).click();
+  await page
+    .getByRole('button', { name: /核对并确认|去\s*填\s*写|修\s*改|去补交/ })
+    .click();
   const box = page.locator('body');
   await expect(box.getByText(/银行卡号|工资卡号/).first()).toBeVisible();
   await expect(page.locator('[id="entry-bank.number"]:enabled')).toHaveCount(0);
@@ -222,7 +225,7 @@ test('R2 P37 返回甲本人选单与提交', async ({ page }) => {
   await expect(page.locator('#entry-login')).toHaveCount(0);
   await fresh(page, async (p) => {
     await second(p, 'joiner1', '合成甲公司');
-    await button(p, '去填写').click();
+    await openForm(p);
     await input(p, 'phone', '13900000528');
     await button(p, '下一步：上传照片和材料').click();
     await upload(p);

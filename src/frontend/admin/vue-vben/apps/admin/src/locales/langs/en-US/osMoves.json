@@ -1,0 +1,94 @@
+{
+  "more": "More actions for {name}",
+  "thisRow": "this item",
+  "pager": {
+    "label": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "at": "Page {page} of {last}"
+  },
+  "query": {
+    "more": "More filters",
+    "moreUsed": "More filters, {count} in use",
+    "less": "Fewer filters"
+  },
+  "desk": {
+    "label": "Approval list",
+    "pending": "{count} waiting for you",
+    "pendingNone": "Nothing is waiting for you",
+    "pendingHint": "Items you finish move to Processed by me.",
+    "blocked": "{count} request nobody can move forward | {count} requests nobody can move forward",
+    "blockedNone": "No requests are stuck",
+    "blockedHint": "Check why it is stuck, then reassign or resume it.",
+    "mine": "You started {count} request | You started {count} requests",
+    "mineNone": "You have not started any requests",
+    "mineHint": "Select a name for details. You can withdraw a request until it is approved.",
+    "handled": "You handled {count} request | You handled {count} requests",
+    "handledNone": "You have not handled any requests",
+    "handledHint": "Only the steps you handled are listed here.",
+    "found": "{count} found with these filters",
+    "open": "View the request for {name}"
+  },
+  "blocked": {
+    "canApprove": "Can approve",
+    "canCheck": "Can review"
+  },
+  "due": {
+    "over": "{count} day overdue | {count} days overdue",
+    "today": "Due today",
+    "soon": "{count} day left | {count} days left"
+  },
+  "moves": {
+    "label": "Changes list",
+    "open": "{count} change still open | {count} changes still open",
+    "none": "No changes to handle",
+    "found": "{count} change matches | {count} changes match",
+    "hint": "You see what changes and from which date before submitting. Past job records are kept."
+  },
+  "exits": {
+    "label": "Departures list",
+    "open": "{count} departure still open | {count} departures still open",
+    "none": "No departures to handle",
+    "found": "{count} departure matches | {count} departures match",
+    "hint": "Last working days that are close or already passed are marked."
+  },
+  "change": {
+    "same": "{items} stay the same.",
+    "and": ", ",
+    "keep": "Earlier job records are kept and never overwritten.",
+    "moved": "Someone just changed this request, so nothing was done. Check the latest version first."
+  },
+  "moveEdit": {
+    "steps": "Steps",
+    "person": "Person and change type",
+    "fill": "Fill in the change",
+    "check": "Check and submit",
+    "for": "New change for {name}",
+    "moved": "Someone just changed this request. Your input is still here and nothing of theirs was overwritten. Check the latest version first.",
+    "noKind": "There is no change you can make for this employee right now."
+  },
+  "leave": {
+    "dirty": "You have unsaved input. It will be lost if you go back now.",
+    "go": "Go back without saving",
+    "stay": "Keep editing"
+  },
+  "exitSteps": {
+    "label": "Departure progress",
+    "submit": "Fill in and submit",
+    "approve": "Approval",
+    "last": "Reach the last working day",
+    "confirm": "Confirm departure",
+    "stuck": "Stuck"
+  },
+  "exitEdit": {
+    "steps": "Steps",
+    "person": "Choose person",
+    "fill": "Date, reason and handover",
+    "check": "Check and submit",
+    "for": "Departure for {name}",
+    "ready": "{done} done, {left} left",
+    "none": "All done",
+    "owner": "Owner {name}",
+    "noOwner": "No owner recorded"
+  }
+}

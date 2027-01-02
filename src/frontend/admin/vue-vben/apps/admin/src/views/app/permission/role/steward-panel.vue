@@ -10,8 +10,10 @@ import { useUserStore } from '@vben/stores';
 import { notification } from 'ant-design-vue';
 
 import { usePersonnel } from '#/api';
+import { OsNotice } from '#/components/os';
 import { PersonnelReason } from '#/views/app/personnel/shared';
 
+import StewardHistory from './steward-history.vue';
 import { stewardCandidates, StewardSession } from './steward-session';
 
 const actor = Number(useUserStore().userInfo?.id ?? 0);
@@ -72,7 +74,7 @@ async function confirmReason(reason: string) {
   notification.success({ message: $t('personnelFields.stewards.saved') });
 }
 
-// 最新名单和增撤记录均使用后端姓名与门店。
+// 冲突时的最新名单使用后端姓名与门店。
 function peopleNames(rows?: StewardCandidate[]) {
   return (rows ?? [])
     .map((row) => personLabel(row))
@@ -80,44 +82,33 @@ function peopleNames(rows?: StewardCandidate[]) {
     .join('、');
 }
 
-// 保留原始时区时刻，不用浏览器换算公司时间。
-function timeText(value?: string) {
-  return value ? value.replace('T', ' ').slice(0, 16) : '';
-}
 onMounted(loadCatalog);
 </script>
 
 <template>
-  <section class="mt-5 space-y-3 border-t pt-5" data-testid="steward-panel">
-    <h4 class="font-semibold">{{ $t('personnelFields.stewards.title') }}</h4>
-    <p class="text-muted-foreground text-sm">
-      {{ $t('personnelFields.stewards.hint') }}
-    </p>
-    <a-alert
-      v-if="session.needsBackup"
-      type="warning"
-      show-icon
-      :message="$t('personnelFields.stewards.needsBackup')"
-    />
-    <a-alert
-      v-if="session.issue === 'conflict'"
-      type="warning"
-      show-icon
-      :message="$t('personnelFields.stewards.conflict')"
-      :description="`${$t('personnelFields.stewards.latest')}：${peopleNames(session.current)}`"
-    />
-    <a-alert
-      v-else-if="session.issue === 'unknown'"
-      type="warning"
-      show-icon
-      :message="$t('personnelFields.stewards.unknown')"
-    />
-    <a-alert
+  <section class="space-y-3" data-testid="steward-panel">
+    <h3>{{ $t('personnelFields.stewards.title') }}</h3>
+    <p class="access-hint">{{ $t('personnelFields.stewards.hint') }}</p>
+    <OsNotice v-if="session.needsBackup" kind="warn">
+      {{ $t('personnelFields.stewards.needsBackup') }}
+    </OsNotice>
+    <!-- 两人同时修改时写出最新名单，方便对照后重填。 -->
+    <OsNotice v-if="session.issue === 'conflict'" kind="bad">
+      <strong>{{ $t('personnelFields.stewards.conflict') }}</strong>
+      <p>
+        {{ $t('personnelFields.stewards.latest') }} ·
+        {{ peopleNames(session.current) || $t('os.none') }}
+      </p>
+    </OsNotice>
+    <OsNotice v-else-if="session.issue === 'unknown'" kind="warn">
+      {{ $t('personnelFields.stewards.unknown') }}
+    </OsNotice>
+    <OsNotice
       v-else-if="session.issue === 'rejected' && session.saveMessage"
-      type="error"
-      show-icon
-      :message="session.saveMessage"
-    />
+      kind="bad"
+    >
+      {{ session.saveMessage }}
+    </OsNotice>
     <a-form layout="vertical">
       <a-form-item :label="$t('personnelFields.stewards.company')">
         <a-select
@@ -151,7 +142,6 @@ onMounted(loadCatalog);
       </a-form-item>
       <a-space>
         <a-button
-          type="primary"
           :loading="session.busy"
           :disabled="!companyKey || people.length === 0"
           data-testid="steward-save"
@@ -164,30 +154,9 @@ onMounted(loadCatalog);
         </a-button>
       </a-space>
     </a-form>
-    <div v-if="session.history.length > 0" class="mt-5 overflow-x-auto">
-      <h5 class="mb-2 font-semibold">
-        {{ $t('personnelFields.stewards.history') }}
-      </h5>
-      <table class="w-full min-w-[760px] text-left text-sm">
-        <thead class="bg-muted">
-          <tr>
-            <th class="p-2">{{ $t('personnelFields.historyTime') }}</th>
-            <th class="p-2">{{ $t('personnelFields.historyMember') }}</th>
-            <th class="p-2">{{ $t('personnelFields.stewards.added') }}</th>
-            <th class="p-2">{{ $t('personnelFields.stewards.removed') }}</th>
-            <th class="p-2">{{ $t('personnelFields.historyReason') }}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-border divide-y">
-          <tr v-for="(row, index) in session.history" :key="index">
-            <td class="p-2">{{ timeText(row.changedAt) }}</td>
-            <td class="p-2">{{ row.actorName }}</td>
-            <td class="p-2">{{ peopleNames(row.added) }}</td>
-            <td class="p-2">{{ peopleNames(row.removed) }}</td>
-            <td class="p-2">{{ row.reason }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-if="session.history.length > 0" class="access-block">
+      <h3>{{ $t('personnelFields.stewards.history') }}</h3>
+      <StewardHistory :rows="session.history" />
     </div>
     <PersonnelReason
       ref="reasonModal"
@@ -198,3 +167,5 @@ onMounted(loadCatalog);
     />
   </section>
 </template>
+<style scoped src="../../access/access.css"></style>
+<style scoped src="./role.css"></style>

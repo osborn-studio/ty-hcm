@@ -148,6 +148,19 @@ export function profileTarget(row: DailyRow, kind: string) {
 
 export type Post = Partial<NonNullable<DailyRow['posts']>[number]>;
 
+// 岗位类型对应的词条，没收录的不猜。
+const postKinds: Record<string, string> = {
+  PRIMARY: 'primary', // 主岗
+  PART: 'part',
+  PART_TIME: 'part',
+  SECONDARY: 'part', // 兼岗
+  SUPPORT: 'support',
+  SECONDMENT: 'support', // 临时支援
+};
+export function postKind(value?: string) {
+  return postKinds[value ?? ''];
+}
+
 // 只在日期授权下展示起止日期。
 export function postColumns(rows: Post[]) {
   const keys = ['kind', 'store', 'department', 'position', 'from', 'lastDay'];

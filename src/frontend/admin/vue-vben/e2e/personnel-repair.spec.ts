@@ -300,9 +300,9 @@ async function cancelled(page: Page) {
     .filter({ hasText: '已取消' });
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: /^查\s*看$/ }).click();
-  const drawer = page.getByRole('dialog').last();
-  await expect(drawer).toContainText('已取消');
-  return drawer;
+  const detail = page.getByRole('region', { exact: true, name: '入职单' });
+  await expect(detail).toContainText('已取消');
+  return detail;
 }
 
 // 第 30 天实际开图并取得回执，不能只看见按钮就认定仍有原件。
@@ -497,7 +497,7 @@ test('P73 岗位停用列出待到岗影响并保留编辑', async ({ page }) =>
   await button(page, '保存').last().click();
   const result = await saved;
   expect(result.status()).toBe(409);
-  const message = page.locator('.ant-alert-error:visible').last();
+  const message = page.getByTestId('save-error').last();
   await expect(message).toContainText(/待到岗|入职/);
   await expect(message).toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(message).not.toContainText('合成报到员');

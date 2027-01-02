@@ -43,6 +43,8 @@ test('分支只读不暴露上级、负责人和写入口，错误后清空并�
   await expect(area).toContainText('仅显示当前获权组织');
   await expect(area).not.toContainText(/西湖|天沐|负责人|已核准事项/u);
   await expect(page.getByTestId('org-day')).toHaveCount(0);
+  // 手机宽度下组织树收成一个按钮，先点开再选。
+  await page.getByTestId('org-node-toggle').click();
   await page.getByTestId('org-node-4').click();
   await expect(page.getByTestId('org-path')).toHaveText('云松品牌 / 滨江店');
   await page.route(

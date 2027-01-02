@@ -21,6 +21,11 @@ import { router } from './router';
 import { useAuthStore } from './stores';
 import { watchBook } from './stores/book-monitor';
 
+import '#/theme/tokens.css';
+import '#/theme/bridge.css';
+import '#/theme/controls.css';
+import '#/theme/lists.css';
+
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
   await initComponentAdapter();

@@ -263,7 +263,8 @@ test('离职改期申请', async ({ page }) => {
   const field = page.locator('.ant-picker-input input:visible').last();
   await field.click();
   const date = page.locator(`.ant-picker-cell[title="${next}"]:visible`);
-  // 月底时下一个自然日可能在下月日历。
+  // 日历画出来再判断。月底时下一个自然日可能在下月日历。
+  await expect(page.locator('.ant-picker-cell:visible').first()).toBeVisible();
   if ((await date.count()) === 0)
     await page.locator('.ant-picker-header-next-btn:visible').click();
   await date.first().click();

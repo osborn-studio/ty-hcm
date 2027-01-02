@@ -132,7 +132,11 @@ function reader(state: Slot, verify: Verify) {
 type Read = ReturnType<typeof reader>;
 
 // 读取期间锁住重复操作，失败使用白名单文案。
-async function run(state: Slot, work: () => Promise<void>) {
+async function run(
+  state: Slot,
+  work: () => Promise<void>,
+  silent: 'failed' | 'unknown' = 'unknown', // 读取没有结果要核对
+) {
   const stamp = state.epoch.value;
   state.busy.value = true;
   state.failure.value = '';
@@ -141,7 +145,7 @@ async function run(state: Slot, work: () => Promise<void>) {
     return stamp === state.epoch.value;
   } catch (error) {
     if (stamp === state.epoch.value)
-      state.failure.value = personnelMessage(error);
+      state.failure.value = personnelMessage(error, silent);
     return false;
   } finally {
     if (stamp === state.epoch.value) state.busy.value = false;
@@ -364,9 +368,13 @@ function originals(state: Slot, row: View) {
 function reads(state: Slot, verify: Verify, read: Read, reload: Refresh) {
   const load = (id: string, purpose: 'DETAIL' | 'VERIFY' = 'VERIFY') => {
     reset(state);
-    return run(state, async () => replace(state, await read(id, purpose)));
+    return run(
+      state,
+      async () => replace(state, await read(id, purpose)),
+      'failed',
+    );
   };
-  const lookup = () => run(state, () => reload());
+  const lookup = () => run(state, () => reload(), 'failed');
   const photos = computed(() => {
     const row = state.view.value;
     return row

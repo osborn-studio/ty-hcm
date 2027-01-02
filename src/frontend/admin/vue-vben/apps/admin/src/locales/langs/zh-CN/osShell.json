@@ -1,0 +1,76 @@
+{
+  "main": "主导航",
+  "skip": "跳到内容",
+  "home": "回到今日",
+  "systems": "切换系统",
+  "dialog": {
+    "close": "关闭",
+    "size": "放大或还原"
+  },
+  "nav": {
+    "today": "今日",
+    "people": "员工",
+    "handle": "办理",
+    "approve": "审批",
+    "role": "角色",
+    "user": "用户",
+    "org": "组织",
+    "more": "更多"
+  },
+  "pages": {
+    "today": "今日",
+    "people": "员工清单",
+    "entry": "入职",
+    "move": "异动",
+    "exit": "离职",
+    "pending": "我的待办",
+    "mine": "我发起的",
+    "handled": "我已办理",
+    "role": "角色管理",
+    "fields": "资料权限",
+    "user": "用户",
+    "unit": "组织",
+    "position": "岗位",
+    "desk": "工作台",
+    "books": "账套"
+  },
+  "find": {
+    "open": "查找",
+    "hint": "查找员工、单据",
+    "label": "姓名、工号或页面名称",
+    "people": "在员工清单里找「{name}」",
+    "approve": "在我的待办里找「{name}」",
+    "page": "打开{name}",
+    "none": "没有对得上的页面",
+    "start": "输入姓名、工号或页面名称"
+  },
+  "start": {
+    "open": "新建",
+    "entry": "发起入职",
+    "move": "发起异动",
+    "exit": "发起离职",
+    "enroll": "录入在职员工",
+    "failed": "没有读取成功，再试一次"
+  },
+  "book": {
+    "label": "账套"
+  },
+  "me": {
+    "open": "本人菜单",
+    "dark": "换成深色",
+    "light": "换成浅色",
+    "language": "English"
+  },
+  "more": {
+    "title": "更多",
+    "description": "顶部放不下的页面和显示设置",
+    "pages": "其他页面",
+    "none": "你能进的页面都在上面的入口里。",
+    "display": "显示",
+    "mode": "明暗",
+    "light": "浅色",
+    "dark": "深色",
+    "language": "语言",
+    "books": "看你能用的账套"
+  }
+}

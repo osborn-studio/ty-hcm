@@ -6,6 +6,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import { isolate, localChrome, loginGroup } from './org01-isolation';
 
 test.use({
@@ -436,12 +437,10 @@ async function direct(page: Page) {
 async function openMember(page: Page) {
   await page.getByTestId('org-node-4').click();
   await page.getByTestId('org-grants').click();
-  await page
-    .locator('tr')
-    .filter({ hasText: '门店店长' })
-    .getByTestId('members')
-    .first()
-    .click();
+  await rowAction(
+    page.locator('tr').filter({ hasText: '门店店长' }),
+    'members',
+  );
   await page.getByTestId('member-business-4').click();
   const entry = page.getByTestId('member-editor');
   const box = (id: string) =>

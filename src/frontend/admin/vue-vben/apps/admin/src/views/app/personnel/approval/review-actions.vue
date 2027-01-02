@@ -9,6 +9,7 @@ import { $t } from '@vben/locales';
 import { personnelCommand } from '#/api';
 
 import { PersonnelReason } from '../shared';
+import ActionBar from './action-bar.vue';
 import { t } from './labels';
 import { useOutcome } from './outcome';
 
@@ -50,11 +51,16 @@ async function send(action: string, note?: string) {
 </script>
 
 <template>
-  <footer
-    class="border-border bg-card sticky bottom-0 flex items-center justify-end gap-3 border-t py-3"
+  <!-- 必看和必填没有完成时，说明为什么还不能点确定。 -->
+  <ActionBar
+    :hint="
+      ready || unknown
+        ? undefined
+        : $t('osEntry.approval.wait', { action: t('confirmDecision') })
+    "
   >
     <template v-if="unknown">
-      {{ t('unknown') }}
+      <span role="status">{{ t('unknown') }}</span>
       <a-button :loading="busy" @click="send(last.action)">
         {{ t('lookup') }}
       </a-button>
@@ -65,19 +71,14 @@ async function send(action: string, note?: string) {
         :title="t('returnConfirm')"
         @confirm="send('RETURN')"
       >
-        <a-button :disabled="busy" danger>{{ t('RETURN') }}</a-button>
+        <a-button :disabled="busy">{{ t('RETURN') }}</a-button>
       </a-popconfirm>
-      <a-button
-        v-else-if="!noReturn"
-        danger
-        :disabled="busy"
-        @click="reason?.open()"
-      >
+      <a-button v-else-if="!noReturn" :disabled="busy" @click="reason?.open()">
         {{ t('RETURN') }}
       </a-button>
       <!-- 每次确认只针对当前人和已核实的一份资料。 -->
       <a-popconfirm
-        :title="$t('personnelDesk.confirm', { action: t(action) })"
+        :title="$t('osEntry.approval.sure', { action: t(action) })"
         :disabled="!ready || busy"
         @confirm="send(action, note)"
       >
@@ -94,5 +95,5 @@ async function send(action: string, note?: string) {
         :save="(value) => send('RETURN', value)"
       />
     </template>
-  </footer>
+  </ActionBar>
 </template>

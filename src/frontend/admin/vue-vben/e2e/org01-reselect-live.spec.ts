@@ -3,6 +3,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction, rowWith } from './directory-row.tools';
 import { openOrg01, openOrg01Menu } from './org01-ui.tools';
 
 test.use({ channel: 'chrome', locale: 'zh-CN', trace: 'off' });
@@ -16,12 +17,12 @@ test('真实撤甲后确认前双零，确认乙仅一次并回读菜单', async
   try {
     await openOrg01(member, 'HR01_RESELECT_MEMBER');
     await openOrg01(operator, 'HR01_OPERATOR');
-    await openOrg01Menu(operator, '用户管理');
+    await openOrg01Menu(operator, 'user');
     const username = process.env.HR01_RESELECT_MEMBER_USER;
     if (!username) throw new Error('缺少待重选成员样本');
     await operator.getByTestId('keyword').fill(username);
     await operator.getByTestId('search').click();
-    await operator.getByTestId('access-detail').first().click();
+    await rowAction(rowWith(operator, 'access-detail'), 'access-detail');
     const item = process.env.HR01_REVOKE_ITEM;
     if (!item) throw new Error('缺少真实撤权事项样本');
     const record = operator

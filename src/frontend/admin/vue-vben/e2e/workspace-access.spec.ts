@@ -7,6 +7,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { pageName, rowAction } from './directory-row.tools';
 import {
   capture,
   control,
@@ -70,7 +71,7 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 
@@ -79,9 +80,7 @@ async function register(page: Page) {
   const person = process.env.ACCESS_PERSON;
   if (!person) throw new Error('缺少独立核准人员');
   await page.goto(host + paths.users);
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText('用户管理');
+  await expect(pageName(page)).toHaveText('用户管理');
   await control(page, 'create').click();
   await fill(page, 'username', username);
   await fill(page, 'realname', name);
@@ -96,7 +95,7 @@ async function register(page: Page) {
   const id = receipt.id as number;
   await find(page, 'users', name);
   const panel = page.waitForResponse((r) => isCall(r, 'GET', `${prefix}panel`));
-  await row(page, name).getByTestId('access-detail').click();
+  await rowAction(row(page, name), 'access-detail');
   const checked = await panel;
   expect(checked.status()).toBe(200);
   await expect(control(page, 'access-current')).toBeVisible({

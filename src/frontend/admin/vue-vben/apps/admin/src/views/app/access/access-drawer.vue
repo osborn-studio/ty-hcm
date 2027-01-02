@@ -4,13 +4,22 @@ import type { Row } from '../directory/model';
 
 import type { AccessPanel } from '#/api/composables/enterprise-access';
 
-import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  useId,
+  watch,
+} from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Button, Drawer, message, Spin } from 'ant-design-vue';
+import { Button, Drawer, message } from 'ant-design-vue';
 
 import { enterpriseAccess } from '#/api/composables/enterprise-access';
+import { OsNotice, OsState } from '#/components/os';
 import { bookEpoch } from '#/stores/book-epoch';
 
 import { validTimeZone } from '../permission/role/scope-time';
@@ -18,6 +27,7 @@ import { zoneLabel } from '../presentation';
 import AccessOrigin from './access-origin.vue';
 import { validPanel } from './direct';
 import DirectEditor from './direct-editor.vue';
+import { originGroups } from './display';
 import { messages } from './messages';
 import { retainPopup, vGrantLayer } from './reason';
 import Simulation from './simulation.vue';
@@ -30,6 +40,11 @@ const busy = ref(false);
 const loading = ref(false);
 const error = ref('');
 let version = 0;
+// 一人有几个角色就分几组，看得出哪条授权来自哪个角色。
+const groups = computed(() => originGroups(panel.value?.current));
+const promptTitle = useId();
+// 一个来源先露出五条，其余收起，避免办理区被推得很远。
+const SHOWN = 5;
 // 关闭仅回到本次来源，不搜索同名行。
 const opener = document.activeElement;
 const editor = ref<InstanceType<typeof DirectEditor>>();
@@ -154,23 +169,22 @@ onBeforeUnmount(() => clear());
 <template>
   <Drawer
     :open="true"
-    :width="720"
+    :width="480"
     :closable="!busy"
     :keyboard="!busy"
     :mask-closable="false"
     :title="t('access')"
+    root-class-name="access-panel"
     @close="requestAction('close')"
   >
     <div
-      class="max-h-[calc(100dvh-8rem)] min-h-0 scroll-pb-6 space-y-5 overflow-y-auto overscroll-contain pr-2"
+      class="access-body -mx-2 max-h-[calc(100dvh-8rem)] min-h-0 scroll-pb-6 overflow-y-auto overscroll-contain px-2"
       v-grant-layer
       @keydown.esc="handleEscape"
       data-testid="access-drawer"
     >
       <div class="flex items-center justify-between gap-2">
-        <h2 class="font-semibold">
-          {{ row.realname || row.username }}
-        </h2>
+        <h2 class="access-name">{{ row.realname || row.username }}</h2>
         <Button
           data-testid="access-refresh"
           :disabled="busy || loading || editor?.awaitingReceipt"
@@ -179,44 +193,105 @@ onBeforeUnmount(() => clear());
           {{ t('refresh') }}
         </Button>
       </div>
-      <Spin v-if="loading" />
-      <Alert v-if="error" type="warning" show-icon :message="t(error)" />
+      <!-- 读取中、没有权限、读取失败、内容过期分开说。 -->
+      <OsState v-if="loading" kind="loading" />
+      <OsState v-if="error === 'denied'" :title="t('denied')" kind="denied" />
+      <OsState
+        v-else-if="error === 'failed'"
+        :title="t('access')"
+        kind="failed"
+        @retry="requestAction('refresh')"
+      />
+      <OsNotice v-else-if="error" role="alert">{{ t(error) }}</OsNotice>
       <template v-if="panel">
-        <section data-testid="access-current">
-          <h3 class="font-semibold">
-            {{ t('authority') }} · {{ t('currentBook') }} ·
+        <section class="access-block" data-testid="access-current">
+          <h3>{{ t('authority') }}</h3>
+          <p class="access-hint">
+            {{ t('currentBook') }} ·
             {{ zoneLabel(panel.timeZone ?? '', locale ?? 'zh-CN') }}
-          </h3>
-          <p v-if="!panel.current?.length" class="text-muted-foreground">
-            {{ t('noRows') }}
+            <template v-if="panel.current?.length">
+              ·
+              {{
+                $t('osAccess.access.summary', {
+                  count: panel.current.length,
+                  sources: groups.length,
+                })
+              }}
+            </template>
           </p>
-          <AccessOrigin
-            v-for="(entry, index) in panel.current"
-            :key="index"
-            :origin="entry"
-            :panel="panel"
+          <OsState
+            v-if="!panel.current?.length"
+            :title="$t('osAccess.access.noCurrent')"
+            class="mt-3"
+            kind="empty"
           />
+          <section
+            v-for="group in groups"
+            :key="group.key"
+            class="access-origin"
+            data-testid="access-origin-group"
+          >
+            <header>
+              <h4>
+                {{
+                  group.source === 'ROLE'
+                    ? group.label || t('unavailableName')
+                    : t(group.source || 'unknown')
+                }}
+              </h4>
+              <span v-if="group.source === 'ROLE'">{{ t('ROLE') }}</span>
+              <span>
+                {{ $t('osAccess.access.count', { count: group.rows.length }) }}
+              </span>
+            </header>
+            <AccessOrigin
+              v-for="(entry, index) in group.rows.slice(0, SHOWN)"
+              :key="index"
+              :origin="entry"
+              :panel="panel"
+              grouped
+            />
+            <details v-if="group.rows.length > SHOWN" class="access-more">
+              <summary>
+                {{
+                  $t('osAccess.access.more', {
+                    count: group.rows.length - SHOWN,
+                  })
+                }}
+              </summary>
+              <AccessOrigin
+                v-for="(entry, index) in group.rows.slice(SHOWN)"
+                :key="index"
+                :origin="entry"
+                :panel="panel"
+                grouped
+              />
+            </details>
+          </section>
         </section>
         <dialog
           ref="promptBox"
-          aria-label="放弃更改"
-          class="bg-card text-foreground m-auto rounded-lg p-6 shadow-lg"
+          :aria-labelledby="promptTitle"
+          class="access-prompt"
           @keydown.esc.stop.prevent="resume"
           @cancel.prevent="resume"
         >
-          <p class="mb-4">授权内容尚未保存，是否放弃更改？</p>
-          <button
-            autofocus
-            type="button"
-            class="mr-4"
-            data-testid="grant-continue"
-            @click="resume"
-          >
-            继续编辑
-          </button>
-          <button type="button" data-testid="grant-discard" @click="discard">
-            放弃更改
-          </button>
+          <h3 :id="promptTitle">{{ $t('osAccess.access.unsaved') }}</h3>
+          <p>{{ $t('osAccess.access.unsavedHint') }}</p>
+          <!-- 焦点先落在继续编辑，误按回车不会丢内容。 -->
+          <div>
+            <Button data-testid="grant-discard" @click="discard">
+              {{ $t('osAccess.access.discard') }}
+            </Button>
+            <Button
+              autofocus
+              data-testid="grant-continue"
+              type="primary"
+              @click="resume"
+            >
+              {{ $t('osAccess.access.keepEditing') }}
+            </Button>
+          </div>
         </dialog>
         <DirectEditor
           ref="editor"
@@ -232,3 +307,96 @@ onBeforeUnmount(() => clear());
     </div>
   </Drawer>
 </template>
+<style scoped src="./access.css"></style>
+<style scoped>
+/* 分区之间用间隔排开。不用外边距，弹窗才能留在屏幕中间。 */
+.access-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s5);
+  line-height: var(--os-lh);
+}
+
+/* 内容多时整块滚动，分区自己不压缩。 */
+.access-body > * {
+  flex: none;
+}
+
+.access-name {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+  overflow-wrap: anywhere;
+}
+
+/* 一个来源一组，组名写角色名。 */
+.access-origin {
+  padding: var(--os-s3) 0;
+  border-bottom: var(--os-bw) solid var(--os-line);
+}
+
+.access-origin > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--os-s2);
+  align-items: baseline;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.access-origin h4 {
+  margin: 0;
+  font-size: var(--os-t-md);
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink);
+  overflow-wrap: anywhere;
+}
+
+/* 同一来源有几条时，每条之间留一道线。 */
+.access-origin dl + dl {
+  padding-top: var(--os-s2);
+  margin-top: var(--os-s2);
+  border-top: var(--os-bw) dashed var(--os-line);
+}
+
+.access-prompt {
+  width: min(var(--os-dialog), calc(100vw - var(--os-s6)));
+  padding: var(--os-s5);
+  margin: auto;
+  color: var(--os-ink);
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-lg);
+  box-shadow: var(--os-shadow);
+}
+
+.access-prompt::backdrop {
+  background: var(--os-scrim);
+}
+
+.access-prompt h3 {
+  margin: 0 0 var(--os-s1);
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+}
+
+.access-prompt p {
+  margin: 0 0 var(--os-s5);
+  color: var(--os-ink-2);
+}
+
+.access-prompt > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+}
+</style>
+<style>
+/* 侧栏的关闭按钮画在组件外面，点击区在这里补足 44。 */
+.access-panel .ant-drawer-close {
+  min-width: 44px;
+  min-height: 44px;
+}
+</style>

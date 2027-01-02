@@ -1,0 +1,20 @@
+{
+  "summary": "Employee roster on {day}",
+  "unread": "Employee roster, not loaded yet",
+  "tabs": "Filter by employment stage",
+  "filters": "Filter employees",
+  "more": "More filters",
+  "used": "{count} in use",
+  "list": "Employees",
+  "changed": "The roster has changed",
+  "changedHint": "Load it again to continue.",
+  "reload": "Load again",
+  "previous": "Previous",
+  "next": "Next",
+  "page": "Page {page} of {pages}",
+  "sensitive": "Sensitive information",
+  "history": "Sorted by effective date. Earlier records are kept.",
+  "facts": "Basic information",
+  "work": "Current employment",
+  "company": "Pay shown is for {company}"
+}

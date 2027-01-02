@@ -6,6 +6,8 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
+import { OsNotice } from '#/components/os';
+
 import { entryFields, entryMaterials, entryWarnings } from './fields';
 import { entryLabel } from './labels';
 
@@ -22,22 +24,14 @@ const hints = computed(() => {
 </script>
 
 <template>
-  <section
-    v-if="warnings.length > 0 || hints.length > 0"
-    role="status"
-    class="rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-950"
-  >
-    <b>{{ $t('myEntry.check') }}</b>
+  <OsNotice v-if="warnings.length > 0 || hints.length > 0" role="status">
+    <strong>{{ $t('myEntry.check') }}</strong>
     <div v-for="key in hints" :key="key">
       {{ entryLabel(key) }} · {{ data.hints?.[key] }}
     </div>
     <!-- 只有接口同时提供两侧读数时才显示原值。 -->
-    <div
-      v-for="row in warnings"
-      :key="row.key"
-      class="my-2 flex flex-wrap items-center gap-4"
-    >
-      <b>{{ entryLabel(row.key) }}</b>
+    <div v-for="row in warnings" :key="row.key" class="entry-recognition-row">
+      <strong>{{ entryLabel(row.key) }}</strong>
       <span>{{ $t('myEntry.entered') }} · {{ row.value }}</span>
       <span>{{ $t('myEntry.recognized') }} · {{ row.recognized }}</span>
       <a-button
@@ -49,5 +43,14 @@ const hints = computed(() => {
       </a-button>
     </div>
     <div>{{ $t('myEntry.advisory') }}</div>
-  </section>
+  </OsNotice>
 </template>
+
+<style scoped>
+.entry-recognition-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s4);
+  align-items: center;
+}
+</style>

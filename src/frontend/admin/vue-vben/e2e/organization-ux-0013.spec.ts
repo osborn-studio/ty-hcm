@@ -1,6 +1,7 @@
 // 只读验收，任何保存、写入企业策略均不在人工演示库执行。
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import { enterGroup, origin, setupUX } from './organization-ux.tools';
 
 setupUX();
@@ -25,12 +26,10 @@ test('从组织添加成员只选一次，没核准上限时不能提交', async
   await page.goto(`${origin}/app/opm/org_unit`);
   await page.getByTestId('org-node-4').click();
   await page.getByTestId('org-grants').click();
-  await page
-    .locator('tr')
-    .filter({ hasText: '门店店长' })
-    .getByTestId('members')
-    .first()
-    .click();
+  await rowAction(
+    page.locator('tr').filter({ hasText: '门店店长' }),
+    'members',
+  );
   const add = page.getByTestId('member-business-4');
   await expect(add).toHaveText('添加成员');
   await add.click();

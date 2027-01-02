@@ -6,10 +6,12 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { pageName, rowAction } from './directory-row.tools';
 import {
   capture,
   control,
   fill,
+  input,
   isCall,
   paths,
   pick,
@@ -103,9 +105,7 @@ async function transition(page: Page, kind: string, state: string) {
 // 用户编辑页分配新建自定义角色，密码仅由当前隔离样本持有。
 async function assign(page: Page) {
   await page.goto(host + paths.users);
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText('用户管理');
+  await expect(pageName(page)).toHaveText('用户管理');
   await control(page, 'create').click();
   await fill(page, 'username', `role_${sample}`);
   await fill(page, 'realname', member);
@@ -118,7 +118,10 @@ async function assign(page: Page) {
 
 // 角色成员页验证分配与停用后的状态。复启不得自动恢复旧关系。
 async function checkMember(page: Page, present: boolean) {
-  await row(page, title).getByTestId('members').click();
+  await rowAction(row(page, title), 'members');
+  // 平时显示办理按钮，点核对目录关系才有勾选框。清单分页，再按姓名查。
+  await control(page, 'member-directory').click();
+  await input(page, 'member-search').fill(member);
   const box = page.getByRole('checkbox', { name: new RegExp(member, 'u') });
   await expect(box).toBeVisible();
   await expect(box).toBeChecked({ checked: present });

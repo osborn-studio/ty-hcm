@@ -2,6 +2,7 @@
 import type { FormInstance } from 'ant-design-vue';
 
 import type { Resource, Row } from './model';
+import type { OrgNode } from './tree-rows';
 
 import { useRoute } from 'vue-router';
 
@@ -19,39 +20,31 @@ import {
   watch,
 } from 'vue';
 
-import { Page, useVbenDrawer } from '@vben/common-ui';
+import { useVbenDrawer } from '@vben/common-ui';
 import { useI18n } from '@vben/locales';
 
-import {
-  Alert,
-  Button,
-  Empty,
-  Form,
-  Input,
-  message,
-  Pagination,
-  Select,
-  Spin,
-  Tree,
-} from 'ant-design-vue';
+import { Button, Form, Pagination } from 'ant-design-vue';
 
 import { saveDirectory } from '#/api/composables/directory';
+import { OsNotice, OsPage, OsState, showToast } from '#/components/os';
 import { useAuthStore } from '#/stores/authentication.store';
 
 import AccessDrawer from '../access/access-drawer.vue';
 import ApprovalDrawer from '../opm/org_unit/approval-drawer.vue';
 import { organizationChange, rootLocked } from '../opm/org_unit/book-root';
-import HistoryToolbar from '../opm/org_unit/history-toolbar.vue';
 import { orgTree } from '../opm/org_unit/options';
 import OrgPanel from '../opm/org_unit/org-panel.vue';
 import UserBusiness from '../opm/user/list/user-business.vue';
 import { canEditTree, treeChange } from '../permission/role/definitions';
 import RoleMembers from '../permission/role/role-members.vue';
 import RoleWorkspace from '../permission/role/role-workspace.vue';
-import { directoryConflict } from './business';
+import { saveFailure } from './business';
 import { canEditUserRole } from './capabilities';
 import { directoryEmptyMessage, status, useDirectory } from './data';
+import DirectoryFilters from './directory-filters.vue';
 import DirectoryGrid from './directory-grid.vue';
+import { headline } from './directory-head';
+import DraftPreview from './draft-preview.vue';
 import DrawerDiscard from './drawer-discard.vue';
 import {
   closeDecision,
@@ -62,9 +55,12 @@ import {
 } from './drawer-layer';
 import { messages } from './locales';
 import { bookUserChange, change, initial } from './model';
+import OrgPicker from './org-picker.vue';
+import { useWords } from './words';
 
 const props = defineProps<{ fields: Component; resource: Resource }>();
 const { t } = useI18n({ messages, useScope: 'local' });
+const w = useWords();
 const kind = props.resource;
 const auth = useAuthStore();
 const editingAccount = ref(false);
@@ -132,7 +128,7 @@ function reviewNode(row: Row) {
 // 成功后回到企业当天，预约事项未到生效日时当前树仍显示原关系。
 function applied() {
   closeReview();
-  message.success(t('orgApplied'));
+  showToast(t('orgApplied'));
   void observe();
 }
 watch([canReview, history], closeReview);
@@ -140,7 +136,15 @@ watch([canReview, history], closeReview);
 const selectedRole = shallowRef<Row>();
 // 企业角色详情与通用权限树、成员编辑各用一个独立快照。
 const selectedDefinition = shallowRef<Row>();
-const heading = ref<HTMLElement>();
+// 触发按钮不在了，焦点回到页面标题。
+const sheet = ref<InstanceType<typeof OsPage>>();
+function heading() {
+  const title = (sheet.value?.$el as HTMLElement | undefined)?.querySelector?.(
+    'h1',
+  );
+  title?.setAttribute('tabindex', '-1');
+  return title;
+}
 let definitionTrigger: HTMLElement | null = null;
 function showDefinition(row: Row = {}) {
   definitionTrigger = document.activeElement as HTMLElement | null;
@@ -154,7 +158,7 @@ function showDefinition(row: Row = {}) {
 function closeDefinition() {
   const open = !!selectedDefinition.value;
   selectedDefinition.value = undefined;
-  if (open) void nextTick(() => restoreFocus(definitionTrigger, heading.value));
+  if (open) void nextTick(() => restoreFocus(definitionTrigger, heading()));
 }
 watch([canManage, definitions, failure], closeDefinition);
 const canViewMembers = computed(
@@ -169,13 +173,8 @@ onDeactivated(() => {
   closeReview();
   closeDefinition();
 });
-// Ant Tree 的稳定键直接取服务端编号，选择控件继续用同一份树。
-interface Branch {
-  key: number; // 树节点主键
-  title: string; // 可辨识名称
-  children: Branch[]; // 可见下级
-}
-function asTree(nodes: ReturnType<typeof orgTree>): Branch[] {
+// 稳定键直接取服务端编号，选择控件继续用同一份树。
+function asTree(nodes: ReturnType<typeof orgTree>): OrgNode[] {
   return nodes.map((node) => ({
     key: node.value,
     title: node.title,
@@ -184,6 +183,31 @@ function asTree(nodes: ReturnType<typeof orgTree>): Branch[] {
 }
 const branches = computed(() => asTree(orgTree(options.value.org)));
 const hasTree = ['position', 'user'].includes(kind) && has('org');
+const branchName = computed(
+  () => options.value.org.find((row) => row.id === branch.value)?.name,
+);
+// 标题按已经查出的结果写，输入框里还没查的字不算。
+const searched = ref('');
+watch(rows, () => (searched.value = keyword.value.trim()));
+// 标题写现在有几个，没读到时只写页面名。
+const title = computed(() =>
+  headline(
+    {
+      failure: failure.value,
+      filtered: !!searched.value,
+      kind,
+      loading: loading.value,
+      page: t(kind),
+      size: total.value.size,
+      total: total.value.text,
+    },
+    w,
+  ),
+);
+function clearKeyword() {
+  keyword.value = '';
+  void load();
+}
 const form = ref<FormInstance>();
 const draft = ref<Row>({});
 const original = shallowRef<Row>({});
@@ -263,7 +287,7 @@ const [Drawer, drawer] = useVbenDrawer({
       return;
     }
     reset();
-    void nextTick(() => restoreFocus(triggerFocus, heading.value));
+    void nextTick(() => restoreFocus(triggerFocus, heading()));
   },
 });
 // 活动层以真实容器为界，确认层有自己的按键处理。
@@ -302,11 +326,7 @@ function reject(reason: unknown) {
     clear('denied');
     return;
   }
-  const detail = (reason as { message?: string })?.message;
-  error.value =
-    status(reason) === 409
-      ? directoryConflict(kind, reason, t)
-      : detail || t('error');
+  error.value = saveFailure(kind, reason, t);
 }
 
 // 账套目录按资源收窄提交内容，其他模式沿用原字段掩码。
@@ -336,7 +356,7 @@ async function submit() {
     await userForm.value.prepare(payload);
     return;
   }
-  if (!payload) return void message.info(t('same'));
+  if (!payload) return showToast(t('same'));
   try {
     await saveDirectory(kind, payload);
   } catch (error_) {
@@ -351,7 +371,7 @@ async function submit() {
 async function saved(release = false) {
   allowClose = true;
   drawer.close();
-  message.success(t('done'));
+  showToast(t('done'));
   if (release) return auth.logout(false);
   await load(page.value);
 }
@@ -439,18 +459,21 @@ onActivated(() => {
 });
 </script>
 <template>
-  <Page auto-content-height>
-    <section
-      data-testid="directory-page"
-      class="bg-card flex h-full min-h-[420px] flex-col rounded-lg p-5"
-    >
-      <header class="mb-5 flex flex-wrap items-center gap-3">
-        <h2 ref="heading" class="text-lg font-semibold" tabindex="-1">
-          {{ t(kind) }}
-        </h2>
+  <div>
+    <OsPage ref="sheet" data-testid="directory-page" :title="title">
+      <template #description>
+        <span data-testid="page-name">{{ t(kind) }}</span>
+        <span v-if="history && !failure">
+          · {{ w('panel.day', { day: history.day ?? '' }) }}
+        </span>
+        <!-- 还没读到时不写数量，免得看成 0。 -->
+        <span v-else-if="kind === 'org' && !failure && !loading">
+          · {{ t('roots') }} {{ roots }}
+        </span>
+        <!-- 从组织页过来的，留一条回去的路。 -->
         <RouterLink
           v-if="originId && kind !== 'org' && !failure && !loading && related"
-          class="text-primary"
+          class="directory-return os-link"
           data-testid="org-return"
           :to="{
             path: '/app/opm/org_unit',
@@ -460,148 +483,93 @@ onActivated(() => {
         >
           ← {{ t('org') }} · {{ related.name }}
         </RouterLink>
-        <template v-if="!failure">
-          <span data-testid="total" class="text-muted-foreground text-sm">{{
-            t('total', { n: total.text })
-          }}</span>
-          <span
-            v-if="kind === 'org' && !history"
-            class="text-muted-foreground text-sm"
-          >
-            {{ t('roots') }} {{ roots }}
-          </span>
-        </template>
-        <div class="ml-auto flex flex-wrap gap-2">
-          <HistoryToolbar
-            v-if="history && history.historyAllowed"
-            :tree="history"
-            :loading="loading"
-            @observe="observe"
-          />
-          <!-- 来源与业务状态来自同一个角色定义，和 Holo 的启停标志分别处理。 -->
-          <template v-if="definitions && !failure">
-            <Select
-              v-model:value="roleKind"
-              class="w-36"
-              data-testid="role-kind"
-              :options="
-                ['', 'PRESET', 'CUSTOM'].map((value) => ({
-                  value,
-                  label: t(value || 'allKinds'),
-                }))
-              "
-              @change="load()"
-            />
-            <Select
-              v-model:value="roleState"
-              class="w-32"
-              data-testid="role-state"
-              :options="
-                ['', 'DRAFT', 'ENABLED', 'DISABLED', 'ARCHIVED'].map(
-                  (value) => ({ value, label: t(value || 'allStates') }),
-                )
-              "
-              @change="load()"
-            />
-          </template>
-          <Input
-            v-if="failure !== 'denied'"
-            v-model:value="keyword"
-            allow-clear
-            data-testid="keyword"
-            class="w-56"
-            :placeholder="t(kind === 'user' ? 'person' : 'keyword')"
-            @press-enter="load()"
-          />
-          <Button
-            v-if="failure !== 'denied'"
-            data-testid="search"
-            @click="load()"
-          >
-            {{ t('search') }}
-          </Button>
-          <Button data-testid="refresh" @click="load(page)">
-            {{ t('refresh') }}
-          </Button>
-          <Button
-            v-if="bookRole ? canManage : writable"
-            data-testid="create"
-            type="primary"
-            @click="edit()"
-          >
-            {{ t(`${kind}Add`) }}
-          </Button>
-        </div>
-      </header>
-      <Alert
+      </template>
+      <template v-if="bookRole ? canManage : writable" #actions>
+        <Button data-testid="create" type="primary" @click="edit()">
+          {{ t(`${kind}Add`) }}
+        </Button>
+      </template>
+      <template #top>
+        <DirectoryFilters
+          v-model:keyword="keyword"
+          v-model:role-kind="roleKind"
+          v-model:role-state="roleState"
+          :definitions="definitions && !failure"
+          :denied="failure === 'denied'"
+          :history="history?.historyAllowed ? history : undefined"
+          :loading="loading"
+          :resource="kind"
+          @observe="observe"
+          @refresh="load(page)"
+          @search="load()"
+        />
+      </template>
+      <OsNotice
         v-if="failure"
-        show-icon
         :data-testid="failure === 'denied' ? 'no-access' : 'load-error'"
-        :type="failure === 'denied' ? 'warning' : 'error'"
-        :message="t(failureMessage)"
+        :kind="failure === 'denied' ? 'note' : 'bad'"
       >
+        {{ t(failureMessage) }}
         <template #action>
-          <Button v-if="businessDay" data-testid="org-today" @click="observe()">
-            {{ t('orgToday') }}
-          </Button>
-          <Button data-testid="retry" @click="load(page)">
-            {{ t('retry') }}
-          </Button>
+          <div class="directory-retry">
+            <Button
+              v-if="businessDay"
+              data-testid="org-today"
+              @click="observe()"
+            >
+              {{ t('orgToday') }}
+            </Button>
+            <Button data-testid="retry" @click="load(page)">
+              {{ t('retry') }}
+            </Button>
+          </div>
         </template>
-      </Alert>
-      <div v-show="!failure" class="flex min-h-0 flex-1 gap-4">
-        <aside v-if="hasTree" class="w-60 shrink-0 overflow-auto border-r pr-3">
-          <h3 class="mb-3 font-medium">{{ t('branches') }}</h3>
-          <Button
-            block
-            :type="branch ? 'text' : 'primary'"
-            :ghost="!branch"
-            :class="{ '!text-current': branch }"
-            @click="select()"
-          >
-            {{ t('all') }}
-          </Button>
-          <Tree
-            v-if="branches.length > 0"
-            class="mt-3"
-            :tree-data="branches"
-            :selected-keys="branch ? [branch] : []"
-            block-node
-            default-expand-all
-            @select="(_, event) => select(Number(event.node.key))"
-          >
-            <template #title="item">
-              <span :data-testid="`branch-${item.key}`">{{ item.title }}</span>
-            </template>
-          </Tree>
+      </OsNotice>
+      <div
+        v-show="!failure"
+        class="directory-body"
+        :class="{ 'directory-split': hasTree }"
+      >
+        <aside v-if="hasTree" :aria-label="t('branches')">
+          <OrgPicker
+            :all="t('all')"
+            :current="branchName"
+            :label="t('branches')"
+            :nodes="branches"
+            prefix="branch"
+            :selected="branch"
+            @select="select"
+          />
         </aside>
-        <main class="relative flex min-w-0 flex-1 flex-col">
-          <Spin v-if="loading" class="absolute right-2 top-2 z-10" />
-          <Empty
-            v-if="!loading && rows.length === 0"
-            class="my-auto"
+        <div class="directory-main">
+          <!-- 第一次读取画轮廓，超过 5 秒说明比平时慢。 -->
+          <OsState
+            v-if="loading && rows.length === 0"
+            data-testid="reading"
+            kind="loading"
+          />
+          <OsState
+            v-else-if="rows.length === 0"
             data-testid="empty"
-            :description="
+            kind="empty"
+            :title="
               t(directoryEmptyMessage(!!keyword.trim(), !!history?.limited))
             "
           >
             <Button
               v-if="keyword.trim()"
+              class="mt-3"
               data-testid="clear-filter"
-              @click="
-                keyword = '';
-                load();
-              "
+              @click="clearKeyword"
             >
               {{ t('clearFilter') }}
             </Button>
-          </Empty>
+          </OsState>
           <!-- 受限空树只保留已有联系说明，零行时不显示组织详情。 -->
           <div
             v-show="
               rows.length > 0 || (!loading && !failure && history?.limited)
             "
-            class="min-h-0 flex-1"
           >
             <OrgPanel
               :tree="history"
@@ -619,46 +587,44 @@ onActivated(() => {
               :date="history.day"
               :filtered="!!keyword"
               @review="reviewNode"
-              @clear="
-                keyword = '';
-                load();
-              "
+              @clear="clearKeyword"
               @reload="load()"
             />
-            <DirectoryGrid
-              v-else
-              :key="String(definitions)"
-              :business-tree="!!history"
-              :inspect-user="canInspectAccess"
-              @inspect="inspected = $event"
-              :definitions="definitions"
-              :book-role="bookRole"
-              @definition="showDefinition"
-              :business="business && !enterpriseUser"
-              :members="canViewMembers"
-              :resource="kind"
-              :rows="rows"
-              :options="options"
-              :writable="history ? canReview : writable"
-              :has="has"
-              @edit="edit"
-              @review="reviewNode"
-              @members="selectedRole = $event"
-              @saved="load(page)"
-            />
+            <div v-else class="directory-sheet">
+              <DirectoryGrid
+                :key="String(definitions)"
+                :business-tree="!!history"
+                :inspect-user="canInspectAccess"
+                @inspect="inspected = $event"
+                :definitions="definitions"
+                :book-role="bookRole"
+                @definition="showDefinition"
+                :business="business && !enterpriseUser"
+                :members="canViewMembers"
+                :resource="kind"
+                :rows="rows"
+                :options="options"
+                :writable="history ? canReview : writable"
+                :has="has"
+                @edit="edit"
+                @review="reviewNode"
+                @members="selectedRole = $event"
+                @saved="load(page)"
+              />
+            </div>
           </div>
           <Pagination
             v-if="kind !== 'org' && total.size > 0"
-            class="mt-4 self-end"
+            class="directory-pages"
             :current="page"
             :page-size="size"
             :total="total.size"
             show-size-changer
             @change="load"
           />
-        </main>
+        </div>
       </div>
-    </section>
+    </OsPage>
     <AccessDrawer
       v-if="canInspectAccess && inspected"
       :row="inspected"
@@ -703,14 +669,15 @@ onActivated(() => {
       @close="selectedRole = undefined"
     />
     <Drawer
-      class="w-[560px] max-w-full"
+      class="w-[480px] max-w-full"
       :title="t(kind + (original.id ? 'Edit' : 'Add'))"
     >
-      <div ref="drawerBody" class="relative" data-testid="directory-body">
-        <div
-          data-testid="directory-form-scroll"
-          class="max-h-[calc(100dvh-12rem)] min-h-0 scroll-pb-6 overflow-y-auto overscroll-contain pr-2"
-        >
+      <div
+        ref="drawerBody"
+        class="directory-drawer"
+        data-testid="directory-body"
+      >
+        <div class="directory-form" data-testid="directory-form-scroll">
           <Form ref="form" layout="vertical" :model="draft" :disabled="saving">
             <component
               v-if="!userForm?.impact"
@@ -732,18 +699,22 @@ onActivated(() => {
             @saved="saved"
             @cancel="drawer.close()"
           />
-          <Alert
-            v-if="error"
-            class="mb-3 scroll-mb-24"
-            type="error"
-            :message="error"
-            show-icon
+          <!-- 保存以前先看清改了哪几项，停用另外说明影响。 -->
+          <DraftPreview
+            v-if="!userForm?.impact"
+            :kind="kind"
+            :old="original"
+            :options="options"
+            :row="draft"
           />
+          <OsNotice v-if="error" data-testid="save-error" kind="bad">
+            {{ error }}
+          </OsNotice>
         </div>
         <footer
           v-if="!userForm?.impact"
+          class="directory-actions"
           data-testid="directory-actions"
-          class="bg-card sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t py-3"
         >
           <Button
             data-testid="cancel"
@@ -769,5 +740,91 @@ onActivated(() => {
         />
       </div>
     </Drawer>
-  </Page>
+  </div>
 </template>
+<style scoped>
+/* 跟在说明文字后面，留一点空。 */
+.directory-return {
+  margin-left: var(--os-s2);
+}
+
+.directory-retry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+/* 左边选组织，右边清单。屏幕窄了组织收成一个按钮，排到上面。 */
+.directory-split {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--os-s4);
+  align-items: start;
+
+  @media (width <= 1180px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--os-s4);
+  }
+}
+
+/* 清单要能缩，不把页面撑宽。 */
+.directory-main {
+  min-width: 0;
+}
+
+.directory-sheet {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-lg);
+
+  @media (width <= 760px) {
+    padding: var(--os-s1) var(--os-s4);
+  }
+}
+
+/* 分页靠右，手机上靠左。 */
+.directory-pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: var(--os-s4);
+
+  @media (width <= 760px) {
+    justify-content: flex-start;
+  }
+}
+
+/* 侧栏里只有表单滚动，底部按钮一直看得见。 */
+.directory-drawer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* 表单滚到底也不带动后面的页面。 */
+.directory-form {
+  flex: 1;
+  min-height: 0;
+  padding: var(--os-s1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  /* 手机用数字键盘填，加减的小箭头手指点不准，不显示。 */
+  :deep(.ant-input-number-handler-wrap) {
+    @media (width <= 760px) {
+      display: none;
+    }
+  }
+}
+
+.directory-actions {
+  display: flex;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  padding: var(--os-s3) 0 0;
+  border-top: var(--os-bw) solid var(--os-line);
+}
+</style>

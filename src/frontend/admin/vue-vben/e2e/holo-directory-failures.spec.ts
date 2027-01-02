@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
+import { headline } from './directory-row.tools';
 import {
   capture,
   control,
@@ -161,7 +162,7 @@ async function assertLatest(page: Page, first: string, second: string) {
   );
   await expect(row(page, first)).toHaveCount(0);
   await expect(row(page, second)).toBeVisible();
-  await expect(control(page, 'total')).toContainText('1');
+  await expect(headline(page)).toContainText('1');
   await capture(page, '10-latest-search');
 }
 

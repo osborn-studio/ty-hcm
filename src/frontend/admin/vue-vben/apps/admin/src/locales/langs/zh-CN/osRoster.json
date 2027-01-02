@@ -1,0 +1,20 @@
+{
+  "summary": "花名册，{day} 的名单",
+  "unread": "花名册，还没有读到名单",
+  "tabs": "按在职情况筛选",
+  "filters": "筛选员工",
+  "more": "更多筛选",
+  "used": "已用 {count} 项",
+  "list": "员工清单",
+  "changed": "名单有更新",
+  "changedHint": "请重新读取，再接着看。",
+  "reload": "重新读取",
+  "previous": "上一页",
+  "next": "下一页",
+  "page": "第 {page} / {pages} 页",
+  "sensitive": "敏感资料",
+  "history": "按生效日期排，不会覆盖以前的记录。",
+  "facts": "基本资料",
+  "work": "现在的任职",
+  "company": "工资金额是{company}的"
+}

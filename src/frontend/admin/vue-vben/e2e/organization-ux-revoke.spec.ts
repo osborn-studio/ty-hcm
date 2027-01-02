@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import { enterGroup, loginUX, origin, setupUX } from './organization-ux.tools';
 
 setupUX();
@@ -51,12 +52,10 @@ test('撤权后原会话失去门店范围，重登回到无账套，历史仍�
     await isolated(admin);
     await enterGroup(admin);
     await admin.goto(`${origin}/app/permission/role`);
-    await admin
-      .locator('tr')
-      .filter({ hasText: '门店店长' })
-      .getByTestId('members')
-      .first()
-      .click();
+    await rowAction(
+      admin.locator('tr').filter({ hasText: '门店店长' }),
+      'members',
+    );
     await admin.getByTestId('member-business-4').click();
     await admin.getByTestId('scope-revoke').click();
     await admin.getByTestId('user-reason').fill('工作交接撤回排班范围');

@@ -16,20 +16,24 @@ import {
   watch,
 } from 'vue';
 
-import { Page, useVbenDrawer } from '@vben/common-ui';
+import { useVbenDrawer } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
+import { useMediaQuery } from '@vueuse/core';
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { PaginationQuery, useHcmAccounts, useHcmRoles } from '#/api';
+import { OsNotice, OsPage, OsState, OsStatus } from '#/components/os';
 import { useAuthStore } from '#/stores/authentication.store';
 
 import ScopeEditor from '../allocations/scope-editor.vue';
 import { selectable } from '../allocations/scope-form';
+import { joinNames } from '../allocations/show';
 import { currentDenial, remainingAccess } from '../roles/role-access';
 import { latestPage } from '../roles/role-session';
+import { tableLayout } from '../roles/table-layout';
 import AccountFlow from './account-flow.vue';
 import { availableActions } from './account-form';
 import { normalizeFilter } from './account-session';
@@ -151,8 +155,52 @@ async function queryPage(
   }
 }
 
+// 手机宽度和样式表用同一个界线。
+const isPhone = useMediaQuery('(max-width: 760px)');
+
+// 电脑上每项一列。
+const wideColumns: VxeGridProps<HcmAccount>['columns'] = [
+  {
+    title: $t('hcm.account.username'),
+    field: 'username',
+    minWidth: 130,
+    align: 'left',
+  },
+  {
+    title: $t('hcm.account.realname'),
+    field: 'realname',
+    minWidth: 100,
+    align: 'left',
+  },
+  {
+    title: $t('hcm.account.status'),
+    field: 'status',
+    width: 106,
+    slots: { default: 'status' },
+  },
+  // 人员和角色都可能没有，由插槽写明。
+  {
+    title: $t('hcm.account.personKey'),
+    field: 'personKey',
+    minWidth: 110,
+    slots: { default: 'person' },
+  },
+  {
+    title: $t('hcm.account.roles'),
+    field: 'roles',
+    minWidth: 142,
+    slots: { default: 'roles' },
+  },
+  {
+    title: $t('hcm.role.actions'),
+    fixed: 'right',
+    width: 122,
+    slots: { default: 'actions' },
+  },
+];
+
 const gridOptions: VxeGridProps<HcmAccount> = {
-  height: 'auto',
+  ...tableLayout(isPhone.value, wideColumns, 'username'),
   rowConfig: { keyField: 'id', isHover: true },
   pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },
   proxyConfig: {
@@ -161,46 +209,12 @@ const gridOptions: VxeGridProps<HcmAccount> = {
         queryPage(page.currentPage, page.pageSize, values),
     },
   },
-  columns: [
-    {
-      title: $t('hcm.account.username'),
-      field: 'username',
-      minWidth: 153,
-      align: 'left',
-    },
-    {
-      title: $t('hcm.account.realname'),
-      field: 'realname',
-      minWidth: 122,
-      align: 'left',
-    },
-    {
-      title: $t('hcm.account.status'),
-      field: 'status',
-      width: 106,
-      slots: { default: 'status' },
-    },
-    {
-      title: $t('hcm.account.personKey'),
-      field: 'personKey',
-      minWidth: 128,
-      slots: { default: 'person' },
-    },
-    {
-      title: $t('hcm.account.roles'),
-      field: 'roles',
-      minWidth: 158,
-      slots: { default: 'roles' },
-    },
-    {
-      title: $t('hcm.role.actions'),
-      fixed: 'right',
-      width: 115,
-      slots: { default: 'actions' },
-    },
-  ],
 };
 const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions });
+// 转屏或改变窗口宽度时跟着换。
+watch(isPhone, (phone) =>
+  gridApi.setGridOptions(tableLayout(phone, wideColumns, 'username')),
+);
 const [Drawer, drawer] = useVbenDrawer({
   closeOnClickModal: false,
   footer: false,
@@ -330,47 +344,49 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <Page auto-content-height>
-    <div
-      v-if="failure || !canRead"
-      class="bg-card mb-3 rounded-lg p-5"
-      role="alert"
-    >
-      {{ $t(`hcm.account.${failure || 'access'}`) }}
-      <a-button
-        v-if="canRead && failure !== 'access'"
-        type="link"
-        @click="retry"
-      >
-        {{ $t('hcm.account.refresh') }}
+  <OsPage :title="$t('hcm.account.title')">
+    <template v-if="canManage && !failure" #actions>
+      <a-button type="primary" data-account="create" @click="edit('CREATE')">
+        {{ $t('hcm.account.action.CREATE') }}
       </a-button>
-    </div>
+    </template>
+
+    <!-- 没有权限、列表没读到、单个账号不在了，三种说法分开。 -->
+    <OsState
+      v-if="failure === 'access' || !canRead"
+      kind="denied"
+      :title="$t('hcm.account.access')"
+    />
+    <OsState
+      v-else-if="failure === 'loadFailed'"
+      kind="failed"
+      :title="$t('hcm.account.heading')"
+      @retry="retry"
+    />
+    <OsNotice v-else-if="failure" kind="bad">
+      {{ $t(`hcm.account.${failure}`) }}
+      <template #action>
+        <a-button size="small" @click="retry">
+          {{ $t('hcm.account.refresh') }}
+        </a-button>
+      </template>
+    </OsNotice>
     <AdminCoverage
       v-if="canManage && !failure"
       :key="coverageVersion"
       @denied="revoke(403)"
     />
     <Grid v-show="canRead && !failure" :table-title="$t('hcm.account.heading')">
-      <template #toolbar-tools>
-        <a-button
-          v-if="canManage"
-          type="primary"
-          data-account="create"
-          @click="edit('CREATE')"
-        >
-          {{ $t('hcm.account.action.CREATE') }}
-        </a-button>
-      </template>
       <template #status="{ row }">
-        <a-tag :color="row.status === 'NORMAL' ? 'green' : 'default'">
+        <OsStatus :kind="row.status === 'NORMAL' ? 'good' : 'note'">
           {{ $t(`hcm.account.state.${row.status}`) }}
-        </a-tag>
+        </OsStatus>
       </template>
       <template #person="{ row }">
         {{ row.personKey || $t('hcm.account.unbound') }}
       </template>
       <template #roles="{ row }">
-        {{ row.roles?.join('、') || $t('hcm.account.noRoles') }}
+        {{ joinNames(row.roles ?? []) || $t('hcm.account.noRoles') }}
       </template>
       <template #actions="{ row }">
         <a-button
@@ -382,9 +398,36 @@ onBeforeUnmount(() => {
           {{ $t('hcm.account.details') }}
         </a-button>
       </template>
+      <!-- 手机上一行写全：姓名和状态、登录账号和人员、角色，再是动作。 -->
+      <template #card="{ row }">
+        <div class="account-card">
+          <p class="account-card-name">
+            <strong>{{ row.realname || row.username }}</strong>
+            <OsStatus :kind="row.status === 'NORMAL' ? 'good' : 'note'">
+              {{ $t(`hcm.account.state.${row.status}`) }}
+            </OsStatus>
+          </p>
+          <p>
+            {{ row.username }} ·
+            {{ row.personKey || $t('hcm.account.unbound') }}
+          </p>
+          <p>
+            {{ $t('hcm.account.roles') }}
+            {{ joinNames(row.roles ?? []) || $t('hcm.account.noRoles') }}
+          </p>
+          <a-button
+            class="account-card-open"
+            type="link"
+            data-account="detail"
+            @click="showDetail(row.id)"
+          >
+            {{ $t('hcm.account.details') }}
+          </a-button>
+        </div>
+      </template>
     </Grid>
     <Drawer
-      class="w-full sm:w-[520px]"
+      class="w-full sm:w-[480px]"
       :title="
         assigning
           ? $t('hcm.scope.assign')
@@ -418,7 +461,7 @@ onBeforeUnmount(() => {
           @released="released"
           @denied="revoke(403)"
         />
-        <div class="mt-6 flex flex-wrap justify-end gap-2">
+        <div class="account-actions">
           <a-button
             v-if="canManage && selectable(selected)"
             data-account="assign"
@@ -431,7 +474,6 @@ onBeforeUnmount(() => {
             v-for="action in actions"
             :key="action"
             :data-account="action"
-            :danger="['UNBIND', 'DISABLE'].includes(action)"
             @click="edit(action)"
           >
             {{ $t(`hcm.account.action.${action}`) }}
@@ -439,5 +481,45 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </Drawer>
-  </Page>
+  </OsPage>
 </template>
+
+<style scoped>
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  margin-top: var(--os-s5);
+}
+
+.account-card {
+  display: grid;
+  gap: 2px;
+  padding: var(--os-s2) 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+  white-space: normal;
+}
+
+.account-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-card p.account-card-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s3);
+  align-items: center;
+  font-size: var(--os-t-md);
+  color: var(--os-ink);
+}
+
+/* 手机上的动作要够手指点。 */
+.account-card-open {
+  justify-self: start;
+  min-height: var(--os-ctl);
+  padding-inline: 0 var(--os-s4);
+}
+</style>

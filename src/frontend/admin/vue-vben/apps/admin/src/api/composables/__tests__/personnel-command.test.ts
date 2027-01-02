@@ -118,6 +118,12 @@ it.each([
   expect(result).not.toMatch(/PER_|敏感内容/);
 });
 
+// 只是读清单时没有「结果没确认」这回事，直说没读到。
+it('读取失败写没读到，不叫人先核对', () => {
+  expect(personnelMessage({ code: 503 }, 'failed')).toContain('加载失败');
+  expect(personnelMessage({ code: 403 }, 'failed')).toContain('没有权限');
+});
+
 // 请求自身触发清理时仍要向当前经办人说明失权原因。
 it('当次失权不被旧请求取消提示覆盖', async () => {
   const save = async () => {

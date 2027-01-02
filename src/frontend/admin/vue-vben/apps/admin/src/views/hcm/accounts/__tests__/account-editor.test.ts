@@ -196,6 +196,10 @@ it.each(['BIND', 'REBIND'] as const)('%s 使用可搜索人员下拉框', (actio
     person.findAll('option').map((option) => option.attributes('value')),
   ).toEqual(['', 'person-a', 'person-b']);
   expect(view.find('[data-field="username"]').exists()).toBe(false);
+  // 表单组件不合并函数形式的公共参数，宽度要写在字段上，否则只剩箭头那么宽。
+  expect(formState.schema[0]?.componentProps).toMatchObject({
+    class: 'w-full',
+  });
   view.unmount();
 });
 

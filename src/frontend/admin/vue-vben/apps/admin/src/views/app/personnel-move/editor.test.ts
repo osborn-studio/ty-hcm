@@ -1,6 +1,7 @@
 // 图42、44挂载真实办理页，核对保存、送审与失败保留输入。
 import { createApp, nextTick } from 'vue';
 
+import { notification } from 'ant-design-vue';
 import { expect, it, vi } from 'vitest';
 
 import Editor from './editor.vue';
@@ -125,6 +126,31 @@ it('先存草稿可继续送审，不重复建单', async () => {
   app.unmount();
 });
 
+// 手机上提示条会盖住核对窗的标题，所以只在停留原页时提示。
+it('直接提交不弹草稿提示，只保存才弹', async () => {
+  const row = {
+    actions: ['SUBMIT'],
+    caseId: '1',
+    generation: '0',
+    revisionId: '11',
+    revisionNo: '1',
+    version: '2',
+  };
+  const receipt = { ...row, generation: 0, state: 'DRAFT' };
+  calls.save.mockReset().mockResolvedValue(receipt);
+  calls.list.mockReset().mockResolvedValue({ items: [row] });
+  const told = vi.mocked(notification.success).mockClear();
+  const direct = await mount();
+  direct.click('.SUBMIT');
+  await vi.waitFor(() => expect(direct.host.textContent).toContain('review'));
+  expect(told).not.toHaveBeenCalled();
+  direct.app.unmount();
+  const stay = await mount();
+  stay.click('.save');
+  await vi.waitFor(() => expect(told).toHaveBeenCalledOnce());
+  stay.app.unmount();
+});
+
 // 首次或改稿查证时都使用受理回执中的精确定位。
 const saved = {
   caseId: '9007199254740999',
@@ -221,5 +247,17 @@ it('修改稿按内层请求号和原修订回查，命中后不重复改稿', a
   });
   expect(calls.update).toHaveBeenCalledOnce();
   expect(host.textContent).not.toContain('personnelMove.QUERY');
+  app.unmount();
+});
+
+it('步骤随填写推进，没保存就返回要先问一句', async () => {
+  const { app, host, click } = await mount();
+  const step = () => host.querySelector('[aria-current=step]')?.textContent;
+  expect(step()).toContain('osMoves.moveEdit.fill');
+  click('personnelMove.back');
+  await nextTick();
+  expect(host.textContent).toContain('osMoves.leave.dirty');
+  // 输入还在，没有直接丢掉。
+  expect(host.querySelector('textarea')?.value).toBe('合成转正说明');
   app.unmount();
 });

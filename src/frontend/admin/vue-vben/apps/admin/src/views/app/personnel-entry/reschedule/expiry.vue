@@ -4,6 +4,8 @@ import type { Change } from './change';
 
 import { computed } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { entryLabel } from '#/views/app/my-entry/shared/labels';
 import { PersonnelPhoto } from '#/views/app/personnel/shared';
 
@@ -37,14 +39,23 @@ const photos = computed(() => {
 </script>
 
 <template>
-  <section v-if="photos.length > 0" class="my-4 grid gap-3">
-    <PersonnelPhoto v-for="file in photos" :key="file.assetId" v-bind="file" />
+  <section v-if="photos.length > 0" class="expiry">
+    <p>{{ $t('osEntry.arrival.expiryHow') }}</p>
+    <div class="expiry-buttons">
+      <PersonnelPhoto
+        v-for="file in photos"
+        :key="file.assetId"
+        v-bind="file"
+      />
+    </div>
     <EntryFields
+      single-column
       :schema="schema"
       :values="{ ...form }"
       @change="Object.assign(form, $event)"
     />
-    <div class="flex gap-3">
+    <!-- 没看过原件或没写情况时不能下结论。 -->
+    <div class="expiry-buttons">
       <a-button
         v-for="choice in ['CURRENT', 'EXPIRED'] as const"
         :key="choice"
@@ -56,3 +67,30 @@ const photos = computed(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.expiry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--os-s2);
+  padding: var(--os-s3);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-md);
+}
+
+.expiry p {
+  margin: 0;
+}
+
+.expiry-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.expiry-buttons > * {
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+</style>

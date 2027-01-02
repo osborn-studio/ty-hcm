@@ -13,6 +13,7 @@ import { presentBooksRoute } from '#/views/app/books/book-summary';
 
 import { loadGrantedRoutes } from './access-policy';
 import { registerPersonnelPages } from './personnel-page';
+import { withShellPages } from './shell-pages';
 
 /** 授权加载失败时由登录流程处理异常，禁止启用前端静态菜单。 */
 async function generateAccess(options: GenerateMenuAndRoutesOptions) {
@@ -23,7 +24,7 @@ async function generateAccess(options: GenerateMenuAndRoutesOptions) {
 
   return generateAccessible('backend', {
     ...options,
-    fetchMenuListAsync: async () => presentBooksRoute(routes),
+    fetchMenuListAsync: async () => withShellPages(presentBooksRoute(routes)),
     forbiddenComponent: () => import('#/views/_core/fallback/forbidden.vue'),
     layoutMap: { BasicLayout },
     pageMap,

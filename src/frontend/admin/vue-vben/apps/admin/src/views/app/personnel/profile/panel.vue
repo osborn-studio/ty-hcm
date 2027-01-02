@@ -15,6 +15,7 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
 import { personnelCommand, personnelFailure, usePersonnel } from '#/api';
+import { OsNotice, OsStatus } from '#/components/os';
 
 import { PersonnelCompare, PersonnelState, PersonnelUpload } from '../shared';
 import {
@@ -26,6 +27,8 @@ import {
 } from './change';
 import { loadBasis, materialInput, saveChange } from './flow';
 import { documentName, reasonSchema, schemaFor, label as t } from './form';
+
+import '../roster-look.css';
 
 const props = defineProps<{
   entry: Entry; // 修改入口
@@ -69,6 +72,7 @@ const button = computed(() => {
   return field.value === 'PHONE' ? 'save' : 'submit';
 });
 const [Modal, modal] = useVbenModal({
+  openAutoFocus: true, // 打开后键盘从窗口里开始走
   onBeforeClose: () => !busy.value,
   onOpenChange(open) {
     if (open) return;
@@ -78,6 +82,7 @@ const [Modal, modal] = useVbenModal({
 });
 // 获得依据后挂载控件，切换姓名和证件时重新构建。
 const [Form, form] = useVbenForm({
+  layout: 'vertical', // 名称写在输入框上面，手机上不挤
   schema: schemaFor(field.value, {
     today: props.today,
     kind: props.row.fields?.['identity.kind'],
@@ -88,6 +93,7 @@ const [Form, form] = useVbenForm({
   wrapperClass: 'grid-cols-1',
 });
 const [Reason, reason] = useVbenForm({
+  layout: 'vertical',
   schema: reasonSchema(),
   showDefaultActions: false,
   wrapperClass: 'grid-cols-1',
@@ -301,7 +307,7 @@ onMounted(() => {
 
 <template>
   <Modal class="w-[540px] max-w-full" :title="title">
-    <p v-if="done" role="status">{{ t(done) }}</p>
+    <OsNotice v-if="done" kind="good" role="status">{{ t(done) }}</OsNotice>
     <PersonnelState
       v-else
       :state="current ? 'ready' : error ? 'failed' : 'loading'"
@@ -309,10 +315,10 @@ onMounted(() => {
       @retry="load(conflict)"
     >
       <template v-if="current">
-        <p v-if="current.pending && !unknown">
+        <OsNotice v-if="current.pending && !unknown">
           {{ t(current.missing ? 'missingCard' : 'pending') }}
-        </p>
-        <div v-else class="space-y-4">
+        </OsNotice>
+        <div v-else class="roster-look space-y-4">
           <a-tabs
             v-if="choices.length > 1"
             :active-key="field"
@@ -335,16 +341,16 @@ onMounted(() => {
             :rows="rows"
             :conflict="conflict"
           />
-          <p v-else-if="rows[0]?.before" class="pl-6">
-            <strong class="mr-3">{{ rows[0].label }}</strong>
-            <span>{{ rows[0].before }}</span>
+          <p v-else-if="rows[0]?.before" class="flex flex-wrap gap-x-3">
+            <span class="roster-hint">{{ rows[0].label }}</span>
+            <strong>{{ rows[0].before }}</strong>
           </p>
           <div :inert="busy || unknown || conflict">
             <Form />
             <div
               v-for="slot in slots"
               :key="field + slot + current.basis"
-              class="flex items-start gap-3"
+              class="flex flex-wrap items-center gap-3"
             >
               <PersonnelUpload
                 :label="t(slot)"
@@ -352,21 +358,17 @@ onMounted(() => {
                 :send="(part) => upload(slot, part)"
                 @uploaded="attached(slot, $event)"
               />
-              <a-tag v-if="assets[slot]" color="green">
+              <OsStatus v-if="assets[slot]" kind="good">
                 {{ t('uploaded') }}
-              </a-tag>
+              </OsStatus>
             </div>
             <Reason />
           </div>
-          <p>{{ t(hint) }}</p>
-          <div
-            v-if="error"
-            role="alert"
-            class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
-          >
+          <p class="roster-hint">{{ t(hint) }}</p>
+          <OsNotice v-if="error" kind="bad">
             {{ t(error) }}
             <p v-if="conflict">{{ t('conflict') }}</p>
-          </div>
+          </OsNotice>
         </div>
       </template>
     </PersonnelState>

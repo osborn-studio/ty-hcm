@@ -185,7 +185,7 @@ for (const user of ['reviewer_second', 'reviewer_receiver']) {
 // 无授权账号停留在平台选账页，不能出现人事菜单。
 test('无权账号不显示员工关系或人员资料', async ({ page }) => {
   await login(page, 'reviewer_plain');
-  await inspect(page, 'no-access', '选择账套');
+  await inspect(page, 'no-access', '现在没有可用的账套');
   await expect(
     page.getByText(/员工关系|员工入职|花名册|合成核验员/),
   ).toHaveCount(0);

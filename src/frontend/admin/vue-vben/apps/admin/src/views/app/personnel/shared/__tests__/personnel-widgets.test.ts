@@ -37,7 +37,7 @@ it('六步办理，当前步骤有语义，可按页面缩减', () => {
   const steps = render(PersonnelSteps, { current: 2 });
   expect(steps.querySelectorAll('li')).toHaveLength(6);
   expect(steps.querySelector('[aria-current="step"]')?.textContent).toContain(
-    'HR 核验',
+    '核对材料',
   );
   expect(
     render(PersonnelSteps, {

@@ -10,6 +10,7 @@ import { $t } from '@vben/locales';
 import { personnelCommand, personnelPaging, usePersonnel } from '#/api';
 
 import { PersonnelReason } from '../shared';
+import ActionBar from './action-bar.vue';
 import { change, commands } from './desk';
 import { t } from './labels';
 import { useOutcome } from './outcome';
@@ -31,6 +32,14 @@ const { approval, roster } = usePersonnel();
 const reason = ref<InstanceType<typeof PersonnelReason>>();
 const receive = computed(() => props.row.requiredAction === '确认接收');
 const allowed = computed(() => commands(props.tab, props.row, props.ready));
+// 有同意权限但资料还没核对完，说明为什么现在没有同意按钮。
+const hint = computed(() =>
+  props.tab === 'pending' &&
+  !props.ready &&
+  props.row.actions?.includes('APPROVE')
+    ? $t('osEntry.approval.wait', { action: label('APPROVE') })
+    : undefined,
+);
 let last: Omit<Decision, 'requestId'>; // 只保留内存中的本次操作
 
 // 结果未知时只查本人已办或发起的记录。
@@ -76,12 +85,12 @@ function label(action: string) {
 </script>
 
 <template>
-  <footer
-    v-if="allowed.length > 0 || unknown"
-    class="border-border bg-card sticky bottom-0 flex items-center justify-end gap-3 border-t py-3"
+  <ActionBar
+    v-if="allowed.length > 0 || unknown || hint"
+    :hint="unknown ? undefined : hint"
   >
     <template v-if="unknown">
-      {{ t('unknown') }}
+      <span role="status">{{ t('unknown') }}</span>
       <a-button :loading="busy" @click="submit(last.action)">
         {{ t('lookup') }}
       </a-button>
@@ -89,7 +98,6 @@ function label(action: string) {
     <template v-for="action in unknown ? [] : allowed" :key="action">
       <a-button
         v-if="action === 'RETURN'"
-        danger
         :disabled="busy"
         @click="reason?.open()"
       >
@@ -111,5 +119,5 @@ function label(action: string) {
       :consequence="t(returnImpact(row))"
       :save="(note) => submit('RETURN', note)"
     />
-  </footer>
+  </ActionBar>
 </template>

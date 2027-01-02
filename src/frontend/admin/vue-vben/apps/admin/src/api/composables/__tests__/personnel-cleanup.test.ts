@@ -37,6 +37,7 @@ it('只清理人事页签', () => {
     'personnel',
     'personnel/entry',
     'my-entry',
+    'today',
     'workbench/mine',
     'workbench/pending',
     'workbench/handled',

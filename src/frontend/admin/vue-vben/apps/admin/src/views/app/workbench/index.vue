@@ -1,14 +1,15 @@
 <script setup lang="ts">
+// 没有人事待办的人，今日就是这一页：先说现在有几件等他，再列可办事项、流程待办和授权范围。
 // 整合版本人工作台沿用原来的授权范围查询，管理动作从已获权的目录进入。
 import { computed, ref, watch } from 'vue';
 
-import { Page } from '@vben/common-ui';
 import { useI18n } from '@vben/locales';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { findMenuByPath } from '@vben/utils';
 
 import { Button } from 'ant-design-vue';
 
+import { OsNotice, OsPage, OsSlab } from '#/components/os';
 import { bookEpoch } from '#/stores/book-epoch';
 import PersonalScopes from '#/views/hcm/home/personal-scopes.vue';
 
@@ -17,6 +18,7 @@ import { settingsEntry } from '../books/book-summary';
 import { useBooks } from '../books/use-books';
 import WorkflowDesk from '../workflow/workflow-desk.vue';
 import { type Area, changedAreas, deniedItems, markChanged } from './state';
+import PlainLink from './today/plain-link.vue';
 
 defineOptions({ name: 'WorkspaceHome' });
 const { t } = useI18n({
@@ -33,7 +35,20 @@ const { t } = useI18n({
       changed: '当前权限已变化，请重新核对账套',
       review: '主动复核',
       emptyCombined: '当前没有可办事项或待办，可刷新核对',
-      sections: '可办事项与流程待办',
+      headBook: '还没有选账套',
+      headCases: '没有流程等你，有 {n} 件事可以办',
+      headChanged: '权限有变化，先核对再办',
+      headIssue: '没有读到当前账套',
+      headLoading: '正在读取等你的事',
+      headNoFlow: '没有流程等你处理',
+      headNone: '现在没有事等你',
+      headPlain: '今日',
+      headUnread: '没有读到流程待办',
+      headWork: '{n} 件流程等你处理',
+      firstEyebrow: '先做这件',
+      firstWhy: '这些流程轮到你了，办完才能往下走。',
+      firstGo: '去看流程待办',
+      flow: '流程待办',
     },
     'en-US': {
       users: 'Users',
@@ -47,7 +62,20 @@ const { t } = useI18n({
       changed: 'Your access changed. Review the current book.',
       review: 'Review now',
       emptyCombined: 'No available actions or pending work. Refresh to verify.',
-      sections: 'Available actions and workflow',
+      headBook: 'No book selected yet',
+      headCases: 'No workflow is waiting for you. Available actions: {n}',
+      headChanged: 'Your access changed. Review before you continue',
+      headIssue: 'Your current book was not loaded',
+      headLoading: 'Loading what is waiting for you',
+      headNoFlow: 'No workflow is waiting for you',
+      headNone: 'Nothing is waiting for you now',
+      headPlain: 'Today',
+      headUnread: 'Your workflow was not loaded',
+      headWork: 'Workflow items waiting for you: {n}',
+      firstEyebrow: 'Do this first',
+      firstWhy: 'These items are your turn. They cannot move on without you.',
+      firstGo: 'Go to workflow',
+      flow: 'Workflow',
     },
   },
 });
@@ -87,6 +115,8 @@ const workRevision = ref(0);
 const rechecking = ref(false);
 const caseCount = ref<number>();
 const pendingCount = ref<string>();
+// 流程清单这次没有读到。没读到和没有待办是两回事。
+const flowFailed = ref(false);
 // 区域拒绝优先展示账套复核提示，单项拒绝独立保留。
 const notice = computed(() => {
   if (changes.value.size > 0) return 'changed';
@@ -106,6 +136,7 @@ function invalidate() {
   deskZone.value = undefined;
   caseCount.value = undefined;
   pendingCount.value = undefined;
+  flowFailed.value = false;
   workRevision.value++;
 }
 // 只有真正换身份或已确认换账才丢弃原原因。
@@ -188,7 +219,10 @@ function lost(area: Area, reason: string, id?: string) {
 // 主动复核只解除成功区的原因，其他区域不得代为确认。
 function checked(area: Area, value: number | string, conflict: boolean) {
   if (area === 'cases') caseCount.value = Number(value);
-  if (area === 'flow') pendingCount.value = String(value);
+  if (area === 'flow') {
+    pendingCount.value = String(value);
+    flowFailed.value = false;
+  }
   if (!reviewing.delete(area) || conflict) return;
   changes.value.delete(area);
   if (area === 'cases') blocked.value.clear();
@@ -212,6 +246,42 @@ async function reload(manual: boolean, remount = true) {
     reloading = false;
   }
 }
+// 流程清单开始重读，旧件数作废。
+function flowLoading() {
+  pendingCount.value = undefined;
+  flowFailed.value = false;
+}
+// 流程清单读取失败，主动复核也不算通过。
+function flowLost() {
+  reviewing.delete('flow');
+  flowFailed.value = true;
+}
+// 轮到我处理的流程件数。有提醒没处理时先核对，不催着办。
+const waiting = computed(() =>
+  ready.value && !notice.value && pendingCount.value !== '0'
+    ? pendingCount.value
+    : undefined,
+);
+// 标题先说账套和权限的问题，再说有几件事等我。
+const heading = computed(() => {
+  if (notice.value) return t('headChanged');
+  if (session.issue) return t('headIssue');
+  if (!enabled.value) return t('headPlain');
+  if (session.busy) return t('headLoading');
+  return current.value ? workHeading() : t('headBook');
+});
+// 两块件数来自各自的读取结果，没读到就直接说。
+function workHeading() {
+  if (waiting.value) return t('headWork', { n: waiting.value });
+  if (flowFailed.value) return t('headUnread');
+  if (pendingCount.value === undefined) return t('headLoading');
+  if (caseCount.value === undefined) return t('headNoFlow');
+  return caseCount.value > 0
+    ? t('headCases', { n: caseCount.value })
+    : t('headNone');
+}
+// 流程待办这一块。蓝块的按钮把焦点带过来，浏览器会一起滚动到位。
+const flow = ref<HTMLElement>();
 // 仅显式复核允许解除持续告警。
 function review() {
   void reload(true);
@@ -229,105 +299,127 @@ const links = computed(() =>
 );
 </script>
 <template>
-  <Page auto-content-height>
-    <section class="bg-card rounded-lg p-6" data-testid="workspace">
-      <h2 class="mb-3 text-lg font-semibold">
-        {{ user.userInfo?.realname || user.userInfo?.username }}
-      </h2>
-      <!-- 在权限与菜单同时开放时展示选账入口。 -->
-      <div v-if="enabled" class="mb-4 flex flex-wrap items-center gap-4">
-        <span v-if="current" data-testid="workbench-book">
+  <OsPage :title="heading">
+    <!-- 说明行写是谁、在哪个账套，有设置权限时给出选账入口。 -->
+    <template #description>
+      <span class="workbench-about">
+        <span>{{ user.userInfo?.realname || user.userInfo?.username }}</span>
+        <span v-if="enabled && current" data-testid="workbench-book">
           {{ t('current') }} · {{ current.name }}
         </span>
-        <RouterLink
-          v-if="showBooks"
-          class="text-primary"
+        <PlainLink
+          v-if="enabled && showBooks"
           data-testid="shortcut-books"
           to="/app/books"
         >
           {{ t('books') }}
-        </RouterLink>
-      </div>
+        </PlainLink>
+      </span>
+    </template>
+    <section class="workbench" data-testid="workspace">
       <!-- 告警以正文渲染，自动挂载不会产生瞬时空白。 -->
-      <div
+      <OsNotice
         v-if="notice || session.issue"
-        role="alert"
-        class="mb-3 flex items-center gap-3 text-amber-700"
         data-testid="workbench-notice"
+        kind="bad"
       >
         <span v-if="notice">{{ t(notice) }}</span>
         <span v-if="session.issue">{{ t('retry') }}</span>
+        <template v-if="!session.expired" #action>
+          <Button
+            size="small"
+            data-testid="workbench-review"
+            :disabled="session.busy"
+            @click="review"
+          >
+            {{ t('review') }}
+          </Button>
+        </template>
+      </OsNotice>
+      <!-- 有流程轮到我时才放蓝块，整页只有这一块。 -->
+      <OsSlab
+        v-if="waiting"
+        :eyebrow="t('firstEyebrow')"
+        :reason="t('firstWhy')"
+        :title="t('headWork', { n: waiting })"
+      >
         <Button
-          v-if="!session.expired"
-          size="small"
-          data-testid="workbench-review"
-          :disabled="session.busy"
-          @click="review"
+          class="workbench-first"
+          data-testid="workbench-first"
+          type="primary"
+          @click="flow?.focus()"
         >
-          {{ t('review') }}
+          {{ t('firstGo') }}
         </Button>
-      </div>
-      <PersonalScopes
-        v-if="ready"
-        :key="`scope:${workRevision}`"
-        :book-id="current?.id"
-        :rechecking="rechecking"
-        :time-zone="deskZone"
-        @failed="reviewing.delete('scope')"
-        @lost="listeners.loss('scope', $event)"
-        @checked="listeners.checked('scope', $event)"
-        @expiry="listeners.expiry"
-      />
-      <!-- 两个独立来源并列展示，不从范围名称或条数推导动作。 -->
+      </OsSlab>
+      <OsNotice v-if="emptyCombined" data-testid="workbench-empty">
+        {{ t('emptyCombined') }}
+        <template #action>
+          <Button size="small" data-testid="empty-review" @click="review">
+            {{ t('review') }}
+          </Button>
+        </template>
+      </OsNotice>
+      <!-- 授权范围在前，宽屏时排到右栏。可办事项和流程待办各有来源，不从范围推导动作。 -->
       <div
-        v-if="enabled && ready && current?.id"
-        class="mt-3 grid items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+        v-if="ready"
+        class="workbench-blocks"
+        :class="{ 'workbench-two': enabled && current?.id }"
       >
-        <MyAccess
-          :key="`cases:${workRevision}`"
-          :blocked="blocked"
-          @failed="reviewing.delete('cases')"
-          @lost="(reason, id) => listeners.loss('cases', reason, id)"
-          @loading="caseCount = undefined"
-          @checked="
-            (count, conflict) => listeners.checked('cases', count, conflict)
-          "
+        <PersonalScopes
+          :key="`scope:${workRevision}`"
+          :book-id="current?.id"
+          :rechecking="rechecking"
+          :time-zone="deskZone"
+          @failed="reviewing.delete('scope')"
+          @lost="listeners.loss('scope', $event)"
+          @checked="listeners.checked('scope', $event)"
+          @expiry="listeners.expiry"
         />
-        <WorkflowDesk
-          :key="`work:${workRevision}`"
-          :book-id="current.id"
-          :blocked="refusedFlow"
-          @zone="listeners.zone"
-          @failed="reviewing.delete('flow')"
-          @loading="pendingCount = undefined"
-          @lost="(reason, id) => listeners.loss('flow', reason, id)"
-          @checked="
-            (count, conflict) => listeners.checked('flow', count, conflict)
-          "
-        />
+        <div v-if="enabled && current?.id" class="workbench-work">
+          <MyAccess
+            :key="`cases:${workRevision}`"
+            class="workbench-block"
+            :blocked="blocked"
+            @failed="reviewing.delete('cases')"
+            @lost="(reason, id) => listeners.loss('cases', reason, id)"
+            @loading="caseCount = undefined"
+            @checked="
+              (count, conflict) => listeners.checked('cases', count, conflict)
+            "
+          />
+          <div
+            ref="flow"
+            :aria-label="t('flow')"
+            class="workbench-flow"
+            role="group"
+            tabindex="-1"
+          >
+            <WorkflowDesk
+              :key="`work:${workRevision}`"
+              class="workbench-block"
+              :book-id="current.id"
+              :blocked="refusedFlow"
+              @zone="listeners.zone"
+              @failed="flowLost"
+              @loading="flowLoading"
+              @lost="(reason, id) => listeners.loss('flow', reason, id)"
+              @checked="
+                (count, conflict) => listeners.checked('flow', count, conflict)
+              "
+            />
+          </div>
+        </div>
       </div>
-      <details
-        open
-        v-if="emptyCombined"
-        class="mb-3 rounded-lg border p-3"
-        data-testid="workbench-empty"
-      >
-        <summary>{{ t('sections') }}</summary>
-        <p>{{ t('emptyCombined') }}</p>
-        <Button size="small" data-testid="empty-review" @click="review">
-          {{ t('review') }}
-        </Button>
-      </details>
-      <div v-if="ready" class="mb-4 flex gap-4">
-        <RouterLink
+      <div v-if="ready" class="workbench-links">
+        <PlainLink
           v-for="item in links"
           :key="item.path"
           :to="item.path"
-          class="text-primary"
           :data-testid="`shortcut-${item.label}`"
         >
           {{ t(item.label) }}
-        </RouterLink>
+        </PlainLink>
         <span
           v-if="links.length === 0"
           class="text-muted-foreground"
@@ -337,5 +429,64 @@ const links = computed(() =>
         </span>
       </div>
     </section>
-  </Page>
+  </OsPage>
 </template>
+<style scoped>
+.workbench,
+.workbench-work {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+  min-width: 0;
+}
+
+.workbench-blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--os-s4);
+  align-items: start;
+}
+
+/* 宽屏两栏：事情在左，授权范围在右。窄屏照源码顺序往下排。 */
+.workbench-two {
+  @media (width > 1180px) {
+    grid-template-columns: minmax(0, 1fr) var(--os-aside);
+    gap: 20px;
+  }
+}
+
+.workbench-two > :first-child {
+  @media (width > 1180px) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+/* 两块自带下边距，间距统一由上面的 gap 给。 */
+.workbench .workbench-block {
+  margin-bottom: 0;
+  background: var(--os-surface);
+  border-color: var(--os-line);
+  border-radius: var(--os-r-lg);
+}
+
+.workbench-flow {
+  min-width: 0;
+  border-radius: var(--os-r-lg);
+}
+
+/* 手机上蓝块的按钮占满一行，单手好点。 */
+.workbench-first {
+  @media (width <= 760px) {
+    width: 100%;
+  }
+}
+
+.workbench-about,
+.workbench-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s4);
+  align-items: center;
+}
+</style>

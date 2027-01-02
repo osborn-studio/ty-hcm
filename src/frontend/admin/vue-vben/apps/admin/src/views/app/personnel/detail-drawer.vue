@@ -17,16 +17,20 @@ import { useVbenDrawer } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
 import { personnelFailure, usePersonnel } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
 
 import { DetailAccess } from './detail/access';
+import { detailCards } from './detail/cards';
 import DocumentState from './detail/document-state.vue';
 import Fields from './detail/fields.vue';
+import History from './detail/history.vue';
 import {
   detailActions,
   detailGroups,
   detailReader,
   documentStatus,
   photoRequests,
+  postValue,
   probationDue,
   profileActions,
   profileTarget,
@@ -39,9 +43,13 @@ import Posts from './detail/posts.vue';
 import { mergeActions } from './merge/display';
 import { localEntry } from './profile/entry';
 import { readEntry } from './profile/read';
+import RosterBadge from './roster-badge.vue';
 import { rememberDaily } from './roster-context';
+import { statusMark } from './roster-mark';
 import { rosterTarget } from './roster-routes';
-import { PersonnelState, PersonnelTag } from './shared';
+import { PersonnelState } from './shared';
+
+import './roster-look.css';
 
 const props = defineProps<{
   query: DailyQuery; // 当前行及查询条件
@@ -72,6 +80,8 @@ const reader = detailReader(() => {
 const { row } = reader;
 const { roster } = usePersonnel(close);
 const [Drawer, drawer] = useVbenDrawer({
+  contentClass: 'bg-background-deep p-0',
+  openAutoFocus: true, // 打开后键盘从侧栏里开始走
   onOpenChange(open) {
     if (!open) {
       reader.clear();
@@ -96,26 +106,36 @@ const more = computed(() =>
   row.value ? mergeActions(row.value, current.value) : [],
 ); // 仅展示可用合并入口
 
-// 两家公司共用一组资料，单公司按线稿分开显示。
-const multiple = computed(() => companies.value.length > 1);
+const cards = computed(() => detailCards(groups.value)); // 按定稿分到三块
+const multiple = computed(() => companies.value.length > 1); // 两家公司任职时按公司切换
 const identity = computed(() => documentStatus(row.value ?? {}, 'identity')); // 证件保留与补齐
 const bank = computed(() => documentStatus(row.value ?? {}, 'bank')); // 工资卡保留与补齐
 const photos = computed(() => photoRequests(row.value ?? {}, source.value)); // 不读取原件
-const hasPay = computed(() =>
+// 后台没返回任何一项时整块不显示，不能写成没有记录。
+const hasSensitive = computed(() =>
   Boolean(
-    groups.value.pay.length > 0 ||
+    cards.value.sensitive.length > 0 ||
+      identity.value ||
       bank.value ||
       photos.value.length > 0 ||
-      edits.value.includes('card'),
+      edits.value.some((key) => ['card', 'identity'].includes(key)),
   ),
 );
-const hasBasic = computed(
+const canRaise = computed(
   () =>
-    groups.value.basic.length > 0 ||
-    identity.value ||
-    (multiple.value && hasPay.value) ||
-    edits.value.some((key) => ['identity', 'phone'].includes(key)),
-);
+    !multiple.value &&
+    row.value?.actions?.includes('pay_change') &&
+    row.value.salary &&
+    current.value,
+); // 改工资要办调薪，两家公司任职的从办理异动进
+// 标题下面写主岗所在门店和岗位，没有权限的那项不写。
+const place = computed(() => {
+  const post = row.value?.posts?.find((item) => item.kind === 'PRIMARY');
+  return ['store', 'position']
+    .map((key) => post && postValue(post, key, $t('personnel.unset')))
+    .filter(Boolean)
+    .join(' · ');
+});
 
 // 只允许在原页、原查询、原快照内重新定位。
 async function read(query = source.value): Promise<DailyRow> {
@@ -230,10 +250,12 @@ onBeforeUnmount(() => reader.clear());
 </script>
 
 <template>
-  <Drawer class="w-[720px] max-w-full" :title="t('title')">
+  <Drawer class="w-[1080px] max-w-full" :title="t('title')">
     <template #extra>
       <a-dropdown v-if="more.length > 0">
-        <a-button>{{ t('more') }} ﹀</a-button>
+        <a-button>
+          {{ t('more') }} <span class="roster-more">﹀</span>
+        </a-button>
         <template #overlay>
           <a-menu>
             <a-menu-item
@@ -252,7 +274,7 @@ onBeforeUnmount(() => reader.clear());
       :message="failure"
       @retry="retry"
     >
-      <div v-if="row" :key="row.key" class="space-y-6 p-2">
+      <div v-if="row" :key="row.key" class="detail-body roster-look">
         <!-- 只向本次获权窗口传递当前工作。 -->
         <MergePanel
           v-if="merging && active"
@@ -282,139 +304,138 @@ onBeforeUnmount(() => reader.clear());
             retry();
           "
         />
-        <header class="flex items-center gap-3">
-          <div
-            v-if="row.fields?.name"
-            class="bg-primary text-primary-foreground grid size-12 place-items-center rounded-full text-lg"
-          >
-            {{ Array.from(row.fields.name).at(-1) }}
-          </div>
-          <div>
-            <div class="flex items-center gap-3 text-lg font-semibold">
-              {{ row.fields?.name }}
-              <PersonnelTag group="status" :value="row.fields?.status" />
-            </div>
-            <p v-if="row.fields?.staffNo" class="text-muted-foreground">
+        <!-- 姓名、岗位和状态放在最上面，打开就知道是谁、现在怎样。 -->
+        <header class="detail-head">
+          <h2>{{ row.fields?.name || t('title') }}</h2>
+          <p>
+            <span v-if="place">{{ place }}</span>
+            <RosterBadge :mark="statusMark(row.fields?.status)" />
+            <span v-if="row.fields?.staffNo">
               {{ t('staffNo') }} {{ row.fields.staffNo }}
-            </p>
-          </div>
+            </span>
+          </p>
         </header>
         <!-- 到期提醒不改变后端返回的试用期状态。 -->
-        <a-tag v-if="current && probationDue(row, today)" color="orange">
+        <OsNotice v-if="current && probationDue(row, today)" kind="warn">
           {{ t('due') }}
-        </a-tag>
-        <section v-if="hasBasic">
-          <div class="heading">
-            <h3>{{ t('basic') }}</h3>
-            <a-space>
-              <a-button
-                v-if="edits.includes('phone')"
-                type="link"
-                @click="navigate('phone')"
-              >
-                {{ t('changePhone') }}
-              </a-button>
-              <a-button
-                v-if="edits.includes('identity')"
-                type="link"
-                @click="navigate('identity')"
-              >
-                {{ t('changeIdentity') }}
-              </a-button>
-              <a-button
-                v-if="multiple && edits.includes('card')"
-                type="link"
-                @click="navigate('card')"
-              >
-                {{ t('changeCard') }}
-              </a-button>
-            </a-space>
-          </div>
-          <Fields :cells="groups.basic" :row="row">
-            <DocumentState
-              v-if="identity"
-              :state="identity"
-              :complete="
-                current &&
-                !!row.actions?.includes('requestIdentity') &&
-                edits.includes('identity')
-              "
-              @open="navigate('identity')"
-            />
-            <DocumentState
-              v-if="multiple && bank"
-              bank
-              :state="bank"
-              :complete="edits.includes('card')"
-              @open="navigate('card')"
-            />
-            <Photos v-if="multiple && photos.length > 0" :photos="photos" />
-          </Fields>
-        </section>
-        <!-- 只挂载有获权内容的区域。 -->
-        <section v-if="!multiple && hasPay">
-          <div class="heading">
-            <h3>{{ t('pay') }}</h3>
-            <a-popconfirm
-              v-if="
-                row.actions?.includes('pay_change') && row.salary && current
-              "
-              :title="$t('personnelProfile.salaryHint')"
-              :ok-text="$t('personnelProfile.raise')"
-              :cancel-text="t('close')"
-              @confirm="navigate('move')"
+        </OsNotice>
+        <div class="detail-columns">
+          <div class="detail-main">
+            <OsCard
+              v-if="multiple || cards.work.length > 0"
+              :title="multiple ? t('job') : $t('osRoster.work')"
             >
-              <a-button type="link">
-                {{ $t('personnelProfile.salary') }}
-              </a-button>
-            </a-popconfirm>
-            <a-button
-              v-if="edits.includes('card')"
-              type="link"
-              @click="navigate('card')"
-            >
-              {{ t('changeCard') }}
-            </a-button>
+              <template v-if="multiple">
+                <p class="roster-hint">
+                  {{
+                    $t('personnelDetail.switch', { count: companies.length })
+                  }}
+                </p>
+                <a-tabs :active-key="row.key" @change="load">
+                  <a-tab-pane
+                    v-for="[key, label] in companies"
+                    :key="key"
+                    :tab="label || $t('personnel.unset')"
+                  />
+                </a-tabs>
+              </template>
+              <Fields
+                v-if="cards.work.length > 0"
+                :cells="cards.work"
+                :row="row"
+                wide
+              />
+            </OsCard>
+            <Posts :posts="row.posts" />
+            <!-- 关闭或换公司自动销毁备注编辑状态。 -->
+            <NotePanel
+              v-if="row.noteVersion !== undefined"
+              :row="row"
+              :daily="edits.includes('note') ? row.noteTarget : undefined"
+              :read="read"
+              @refresh="
+                changed = true;
+                retry();
+              "
+            />
           </div>
-          <Fields :cells="groups.pay" :row="row">
-            <DocumentState
-              v-if="bank"
-              bank
-              :state="bank"
-              :complete="edits.includes('card')"
-              @open="navigate('card')"
-            />
-            <Photos v-if="photos.length > 0" :photos="photos" />
-          </Fields>
-        </section>
-        <section v-if="companies.length > 1">
-          <h3>
-            {{ t('job') }}
-            <span class="text-muted-foreground ml-2 text-sm font-normal">{{
-              $t('personnelDetail.switch', { count: companies.length })
-            }}</span>
-          </h3>
-          <a-tabs :active-key="row.key" @change="load">
-            <a-tab-pane
-              v-for="[key, label] in companies"
-              :key="key"
-              :tab="label || $t('personnel.unset')"
-            />
-          </a-tabs>
-          <Fields v-if="groups.job.length > 0" :cells="groups.job" :row="row" />
-        </section>
-        <!-- 关闭或换公司自动销毁备注编辑状态。 -->
-        <Posts :posts="row.posts" :events="row.events" />
-        <NotePanel
-          v-if="row.noteVersion !== undefined"
-          :row="row"
-          :daily="edits.includes('note') ? row.noteTarget : undefined"
-          :read="read"
-          @refresh="
-            changed = true;
-            retry();
-          "
-        />
+          <aside class="detail-side">
+            <!-- 只挂载有获权内容的区域。 -->
+            <OsCard v-if="hasSensitive" :title="$t('osRoster.sensitive')">
+              <Fields :cells="cards.sensitive" :row="row">
+                <DocumentState
+                  v-if="identity"
+                  :state="identity"
+                  :complete="
+                    current &&
+                    !!row.actions?.includes('requestIdentity') &&
+                    edits.includes('identity')
+                  "
+                  @open="navigate('identity')"
+                />
+                <DocumentState
+                  v-if="bank"
+                  bank
+                  :state="bank"
+                  :complete="edits.includes('card')"
+                  @open="navigate('card')"
+                />
+                <Photos v-if="photos.length > 0" :photos="photos" />
+              </Fields>
+              <p v-if="multiple && row.salary" class="roster-hint">
+                {{
+                  $t('osRoster.company', {
+                    company:
+                      row.companies?.[row.key ?? ''] || $t('personnel.unset'),
+                  })
+                }}
+              </p>
+              <div class="detail-acts">
+                <a-button
+                  v-if="edits.includes('identity')"
+                  type="link"
+                  @click="navigate('identity')"
+                >
+                  {{ t('changeIdentity') }}
+                </a-button>
+                <a-button
+                  v-if="edits.includes('card')"
+                  type="link"
+                  @click="navigate('card')"
+                >
+                  {{ t('changeCard') }}
+                </a-button>
+                <a-popconfirm
+                  v-if="canRaise"
+                  :title="$t('personnelProfile.salaryHint')"
+                  :ok-text="$t('personnelProfile.raise')"
+                  :cancel-text="t('close')"
+                  @confirm="navigate('move')"
+                >
+                  <a-button type="link">
+                    {{ $t('personnelProfile.salary') }}
+                  </a-button>
+                </a-popconfirm>
+              </div>
+            </OsCard>
+            <History :events="row.events" />
+            <OsCard
+              v-if="cards.person.length > 0 || edits.includes('phone')"
+              :title="$t('osRoster.facts')"
+            >
+              <template #extra>
+                <a-button
+                  v-if="edits.includes('phone')"
+                  type="link"
+                  @click="navigate('phone')"
+                >
+                  {{ t('changePhone') }}
+                </a-button>
+              </template>
+              <Fields :cells="cards.person" :row="row" />
+            </OsCard>
+          </aside>
+        </div>
       </div>
     </PersonnelState>
     <template #footer>
@@ -430,7 +451,6 @@ onBeforeUnmount(() => reader.clear());
             v-for="action in footer"
             :key="action"
             :type="action === 'regularize' ? 'primary' : 'default'"
-            :danger="action === 'exit'"
             @click="navigate(action)"
           >
             {{ t(action) }}
@@ -442,16 +462,57 @@ onBeforeUnmount(() => reader.clear());
 </template>
 
 <style scoped>
-/* 区块操作与标题共用一行。 */
-.heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+.detail-body {
+  display: grid;
+  gap: var(--os-s4);
+  padding: var(--os-s5);
+  line-height: var(--os-lh);
+
+  @media (width <= 760px) {
+    padding: var(--os-s4);
+  }
 }
 
-h3 {
-  font-size: 16px;
-  font-weight: 600;
+.detail-head h2 {
+  margin: 0;
+  font-size: var(--os-t-xl);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+  overflow-wrap: anywhere;
+}
+
+.detail-head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--os-s3);
+  align-items: center;
+  margin: 2px 0 0;
+  color: var(--os-ink-2);
+}
+
+/* 左边宽、右边窄。侧栏放不下两栏时右边排到下面。 */
+.detail-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--os-s4);
+  align-items: start;
+
+  @media (width <= 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.detail-main,
+.detail-side {
+  display: grid;
+  gap: var(--os-s4);
+  min-width: 0;
+}
+
+.detail-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--os-s2);
+  margin: var(--os-s1) 0 0 calc(var(--os-s1) * -1);
 }
 </style>

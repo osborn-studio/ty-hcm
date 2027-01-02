@@ -190,7 +190,7 @@ async function selectEntry(page: Page, name: string) {
     page.getByText('合成审批员', { exact: true }).first(),
   ).toBeVisible();
   await page
-    .getByText(/^等员工\s*\d+$/)
+    .getByRole('button', { name: /^等员工\s*\d+$/ })
     .first()
     .click();
   await page.locator('input.ant-input').first().fill(name);
@@ -206,7 +206,9 @@ async function checkEntry(page: Page, name: string) {
   await button(page, '查看').click();
   const { arrangement, names, records, stage } = await detail;
   expect(stage).toBe('FILL');
-  await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { exact: true, level: 1, name: `${name}入职` }),
+  ).toBeVisible();
   await shot(page, name === '合成返聘员' ? '21-detail' : '19-detail');
   expect(records?.length ?? 0).toBeGreaterThan(0);
   await expect(page.getByText('办理记录', { exact: true })).toBeVisible();

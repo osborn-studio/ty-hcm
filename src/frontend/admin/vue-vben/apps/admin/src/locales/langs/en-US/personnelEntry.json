@@ -91,6 +91,7 @@
   "companyLocked": "To change company, cancel this case and start again with the new company. The employee must re-enter their details.",
   "job": "Job assignment",
   "jobHint": "Select the company and start date before the store and position.",
+  "postNeedsStart": "Select the start date first to see positions",
   "company": "Company",
   "start": "Start date",
   "store": "Store",

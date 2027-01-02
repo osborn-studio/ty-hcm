@@ -6,7 +6,9 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { pageName, rowAction } from './directory-row.tools';
 import {
+  branch,
   capture,
   control,
   create,
@@ -62,7 +64,7 @@ async function login(page: Page, original = true) {
     await expect(page).toHaveURL(host + paths['org-units'], {
       timeout: 25_000,
     });
-    await expect(row(page, '云松品牌')).toBeVisible();
+    await expect(branch(page, '云松品牌')).toBeVisible();
     await page.goto(`${host}/app/workbench`);
   }
   await expect(control(page, 'workbench-book')).toBeVisible({
@@ -78,9 +80,7 @@ async function show(page: Page, kind: 'positions' | 'roles' | 'users') {
     roles: '角色管理',
     users: '用户管理',
   };
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText(labels[kind]);
+  await expect(pageName(page)).toHaveText(labels[kind]);
 }
 
 // 先创建分别归属两个品牌的岗位。
@@ -108,7 +108,7 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 
@@ -186,7 +186,7 @@ async function submit(page: Page, key: string, reverse = false) {
 // 在角色成员页独立撤回、重新分配，校验真实回读。
 async function reverse(page: Page, id: number, remove: boolean) {
   await show(page, 'roles');
-  await row(page, 'HR 专员').getByTestId('members').click();
+  await rowAction(row(page, 'HR 专员'), 'members');
   await control(page, `member-business-${id}`).click();
   await (remove ? control(page, 'scope-revoke').click() : scope(page));
   expect(await submit(page, remove ? 'role-revoke' : 'role-assign', true)).toBe(

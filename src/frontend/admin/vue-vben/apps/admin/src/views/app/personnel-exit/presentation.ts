@@ -4,6 +4,7 @@ import type { Row } from './list';
 
 import { $t } from '@vben/locales';
 
+import { columnWidth } from '../personnel/shared/personnel-grid';
 import { queryFields } from '../personnel-entry/presentation';
 import { fieldsFor, widths } from './list';
 
@@ -27,15 +28,23 @@ export function schema(companies: Choice[], stores: Choice[]) {
   return fields;
 }
 
+// 这些列有自己的画法，其余直接显示原文。
+const custom = new Set([
+  'actions',
+  'effectiveOn',
+  'exitReason',
+  'progress',
+  'situation',
+]);
 // 操作与当前情况都允许换行。
 export function columns(rows: Row[]) {
   return fieldsFor(rows).map((field) => ({
     field,
     title: t(field),
-    minWidth: widths[field],
+    minWidth: columnWidth(widths[field]),
+    // 姓名加粗，样子在公共清单样式里。
+    className: field === 'employeeName' ? 'os-name' : undefined,
     showOverflow: false,
-    slots: ['actions', 'exitReason', 'progress', 'situation'].includes(field)
-      ? { default: field }
-      : undefined,
+    slots: custom.has(field) ? { default: field } : undefined,
   }));
 }

@@ -10,6 +10,7 @@ import AccessOrigin from '../access-origin.vue';
 import DirectEditor from '../direct-editor.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ locale: ref('zh-CN'), t: (key: string) => key }),
 }));
 vi.mock('#/api/composables/enterprise-access', () => ({

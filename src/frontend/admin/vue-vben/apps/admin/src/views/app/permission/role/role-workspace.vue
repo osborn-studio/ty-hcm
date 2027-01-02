@@ -17,19 +17,12 @@ import {
   watch,
 } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import {
-  Alert,
-  Button,
-  Collapse,
-  Drawer,
-  message,
-  Spin,
-  Tag,
-} from 'ant-design-vue';
+import { Button, Drawer, message } from 'ant-design-vue';
 
 import { enterpriseRoles } from '#/api/composables/enterprise-roles';
+import { OsNotice, OsState, OsStatus } from '#/components/os';
 
 import DrawerDiscard from '../../directory/drawer-discard.vue';
 import {
@@ -40,6 +33,7 @@ import {
 import DefinitionEditor from './definition-editor.vue';
 import { messages } from './definition-messages';
 import { lifecycle } from './definitions';
+import RoleHistory from './role-history.vue';
 import RuleText from './rule-text.vue';
 import StewardPanel from './steward-panel.vue';
 import { canPublish } from './template';
@@ -222,23 +216,27 @@ onBeforeUnmount(() => {
 <template>
   <Drawer
     :open="true"
-    :width="640"
+    :width="480"
     :title="t(row ? 'roleDetail' : 'CREATE')"
     :mask-closable="false"
     :keyboard="false"
     :autofocus="false"
     @close="requestClose"
   >
-    <section ref="workspace" class="relative" data-testid="role-workspace">
-      <Spin v-if="loading" />
-      <Alert
+    <section
+      ref="workspace"
+      class="role-workspace relative"
+      data-testid="role-workspace"
+    >
+      <OsState v-if="loading" kind="loading" />
+      <OsNotice
         v-else-if="
           issue && (!role || !['templateDenied', 'failed'].includes(issue))
         "
-        type="warning"
-        show-icon
-        :message="t(issue)"
-      />
+        kind="bad"
+      >
+        {{ t(issue) }}
+      </OsNotice>
       <DefinitionEditor
         v-else-if="action && writable"
         :action="action"
@@ -263,50 +261,23 @@ onBeforeUnmount(() => {
       />
       <!-- 详情和历史只依赖当前授权内的模板，不根据角色名称决定权限。 -->
       <template v-else-if="role">
-        <div class="flex flex-wrap items-center gap-2">
-          <h3 class="mr-1 break-words text-lg font-semibold">
-            {{ role.name }}
-          </h3>
-          <Tag>{{ t(role.kind ?? 'readonly') }}</Tag>
-          <Tag :color="role.state === 'ENABLED' ? 'green' : 'default'">
+        <h2 class="role-title">{{ role.name }}</h2>
+        <p class="role-meta">
+          <span>{{ t(role.kind ?? 'readonly') }}</span>
+          <OsStatus :kind="role.state === 'ENABLED' ? 'good' : 'note'">
             {{ t(role.state ?? 'readonly') }}
-          </Tag>
-        </div>
+          </OsStatus>
+        </p>
+        <p class="role-about">{{ role.description || $t('os.none') }}</p>
         <details
           v-if="writable"
-          class="text-muted-foreground mt-3 break-all text-sm"
+          class="access-more"
           data-testid="role-advanced"
         >
-          <summary class="cursor-pointer">{{ t('advanced') }}</summary>
-          <p class="mt-2">{{ t('code') }} · {{ role.code }}</p>
+          <summary>{{ t('advanced') }}</summary>
+          <p class="access-hint break-all">{{ t('code') }} · {{ role.code }}</p>
         </details>
-        <p class="my-4 whitespace-pre-wrap break-words">
-          {{ role.description || '—' }}
-        </p>
-        <section
-          data-testid="role-base"
-          class="mb-5 space-y-2 rounded-lg border p-4"
-        >
-          <h4 class="font-semibold">{{ t('baseSection') }}</h4>
-          <p v-if="administrator">{{ t('baseAdmin') }}</p>
-          <p v-else-if="!directory?.version">{{ t('baseMissing') }}</p>
-          <p v-else-if="!permissions">{{ t('baseNoAccess') }}</p>
-          <p v-else-if="!directory.permissionIds?.length">
-            {{ t('baseEmpty') }}
-          </p>
-          <template v-else>
-            <div class="flex flex-wrap gap-1">
-              <Tag v-for="(name, index) in baseNames" :key="index">
-                {{ name }}
-              </Tag>
-            </div>
-            <p v-if="baseNames.length !== directory.permissionIds.length">
-              {{ t('baseUnresolved') }}
-            </p>
-          </template>
-        </section>
-        <StewardPanel v-if="administrator" />
-        <div v-if="data && writable" class="mb-6 flex flex-wrap gap-2">
+        <div v-if="data && writable" class="mt-3 flex flex-wrap gap-2">
           <Button
             v-for="item in actions"
             :key="item"
@@ -324,20 +295,21 @@ onBeforeUnmount(() => {
             {{ t('COPY') }}
           </Button>
         </div>
-        <section v-if="!data" class="space-y-3 border-t pt-5">
-          <h4 class="font-semibold">{{ t('heading') }}</h4>
-          <Alert
-            type="warning"
-            show-icon
-            :message="t(issue)"
-            data-testid="template-error"
-          />
+        <!-- 业务权限：每条写能做什么、能看谁、到什么时候。 -->
+        <section v-if="!data" class="role-part">
+          <h3>{{ t('heading') }}</h3>
+          <OsNotice class="mt-2" kind="warn">
+            <span data-testid="template-error">{{ t(issue) }}</span>
+            <template v-if="issue === 'failed' && row" #action>
+              <Button data-testid="template-retry" @click="read(row)">
+                {{ t('readAgain') }}
+              </Button>
+            </template>
+          </OsNotice>
         </section>
-        <template v-else>
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 border-t pt-5"
-          >
-            <h4 class="text-base font-semibold">{{ t('heading') }}</h4>
+        <section v-else class="role-part space-y-2">
+          <div class="role-part-head">
+            <h3>{{ t('heading') }}</h3>
             <div class="flex flex-wrap gap-2">
               <Button
                 v-if="canPublish('RESTORE', data, writable)"
@@ -356,36 +328,50 @@ onBeforeUnmount(() => {
               </Button>
             </div>
           </div>
-          <p class="text-muted-foreground my-2 text-sm">
+          <RuleText
+            v-for="(rule, index) in data.current"
+            :key="index"
+            :rule="rule"
+            :target="data"
+          />
+          <p v-if="!data.current?.length">
+            {{
+              data.catalogs?.length
+                ? t(administrator ? 'extraEmpty' : 'emptyRules')
+                : t('emptyCatalog')
+            }}
+          </p>
+          <p class="access-hint">{{ t('capNote') }}</p>
+          <p class="access-hint">
             {{
               data.defaultVersion
                 ? t('approved', { n: data.defaultVersion })
                 : t('noDefault')
             }}
           </p>
-          <div class="my-3 divide-y rounded-lg border px-3 py-2">
-            <RuleText
-              v-for="(rule, index) in data.current"
-              :key="index"
-              :rule="rule"
-              :target="data"
-            />
-            <p
-              v-if="!data.current?.length"
-              class="text-muted-foreground py-3 text-center"
-            >
-              {{
-                data.catalogs?.length
-                  ? t(administrator ? 'extraEmpty' : 'emptyRules')
-                  : t('emptyCatalog')
-              }}
+        </section>
+        <section class="role-part space-y-2" data-testid="role-base">
+          <h3>{{ t('baseSection') }}</h3>
+          <p v-if="administrator">{{ t('baseAdmin') }}</p>
+          <p v-else-if="!directory?.version">{{ t('baseMissing') }}</p>
+          <p v-else-if="!permissions">{{ t('baseNoAccess') }}</p>
+          <p v-else-if="!directory.permissionIds?.length">
+            {{ t('baseEmpty') }}
+          </p>
+          <template v-else>
+            <ul class="role-names">
+              <li v-for="(name, index) in baseNames" :key="index">
+                {{ name }}
+              </li>
+            </ul>
+            <p v-if="baseNames.length !== directory.permissionIds.length">
+              {{ t('baseUnresolved') }}
             </p>
-          </div>
-          <p class="text-muted-foreground text-sm">{{ t('capNote') }}</p>
-        </template>
-        <section class="mt-5 space-y-2 border-y py-4">
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="font-semibold">{{ t('memberSection') }}</h4>
+          </template>
+        </section>
+        <section class="role-part space-y-2">
+          <div class="role-part-head">
+            <h3>{{ t('memberSection') }}</h3>
             <Button
               v-if="showMembers"
               data-testid="role-show-members"
@@ -394,7 +380,7 @@ onBeforeUnmount(() => {
               {{ t('memberDetail') }}
             </Button>
           </div>
-          <p class="text-muted-foreground text-sm">
+          <p>
             {{
               showMembers
                 ? t('memberCountHint', {
@@ -403,38 +389,13 @@ onBeforeUnmount(() => {
                 : t('memberUnavailable')
             }}
           </p>
+          <p class="access-hint">{{ $t('osAccess.role.union') }}</p>
         </section>
-        <template v-if="data">
-          <!-- 历史修订仅可回看，不能把曾经发布的版本当成审批模板。 -->
-          <h4 class="mb-3 mt-6 font-semibold">{{ t('history') }}</h4>
-          <p v-if="!data.history?.length" class="text-muted-foreground">
-            {{ t('noHistory') }}
-          </p>
-          <Collapse v-else data-testid="role-history">
-            <Collapse.Panel
-              v-for="(item, index) in data.history"
-              :key="index"
-              :header="
-                [
-                  t('version', { n: item.version }),
-                  item.action === 'EDIT'
-                    ? t('templateEdit')
-                    : t(item.action || 'heading'),
-                  item.at ? new Date(item.at).toLocaleString() : '',
-                ].join(' · ')
-              "
-            >
-              <p class="mb-2 break-words">{{ item.reason || '—' }}</p>
-              <RuleText
-                v-for="(rule, n) in item.rules"
-                :key="n"
-                :rule="rule"
-                :target="data"
-              />
-              <p v-if="!item.rules?.length">{{ t('emptyRules') }}</p>
-            </Collapse.Panel>
-          </Collapse>
-        </template>
+        <StewardPanel v-if="administrator" class="role-part" />
+        <section v-if="data" class="role-part space-y-2">
+          <h3>{{ t('history') }}</h3>
+          <RoleHistory :data="data" />
+        </section>
       </template>
       <DrawerDiscard
         :open="confirming"
@@ -444,3 +405,37 @@ onBeforeUnmount(() => {
     </section>
   </Drawer>
 </template>
+<style scoped src="../../access/access.css"></style>
+<style scoped src="./role.css"></style>
+<style scoped>
+.role-workspace {
+  line-height: var(--os-lh);
+}
+
+.role-workspace p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 来源和状态紧跟名字，职责说明另起一行。 */
+.role-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2) var(--os-s3);
+  align-items: center;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.role-workspace .role-about {
+  margin-top: var(--os-s2);
+  white-space: pre-wrap;
+}
+
+/* 权限名称逐条列，不靠底色区分。 */
+.role-names {
+  padding-left: var(--os-s4);
+  margin: 0;
+  list-style: disc;
+}
+</style>
