@@ -1,0 +1,41 @@
+/* 组件库主题给不了的几处：键盘焦点框、停用样式、出错边框。规则对所有页面一样。 */
+
+/* 弹窗打开时焦点先落在整个弹窗上，那一下不画框，里面的控件照常画。 */
+:focus-visible:not([role='dialog'], [tabindex='-1']) {
+  outline: 3px solid var(--os-focus) !important;
+  outline-offset: 2px;
+}
+
+/* 停用的按钮用虚线，和可点的一眼能分开。 */
+.ant-btn:disabled,
+.ant-btn.ant-btn-disabled {
+  border-style: dashed;
+}
+
+/* 出错的输入框边框加粗，不只靠颜色。 */
+.ant-input-status-error:not(.ant-input-disabled),
+.ant-select-status-error .ant-select-selector {
+  border-width: 2px !important;
+}
+
+/* 手机输入框小于 16px 时系统会自动放大页面。 */
+@media (width <= 760px) {
+  .ant-input,
+  .ant-input-number-input,
+  .ant-picker-input > input,
+  .ant-select-selection-search-input {
+    font-size: var(--os-t-md) !important;
+  }
+}
+
+/* 分页的当前页码在深色下是浅底，文字要用深色。 */
+.vxe-pager .vxe-pager--num-btn.is--active {
+  color: var(--os-on-action) !important;
+}
+
+/* 侧栏在手机上占满整屏。 */
+@media (width <= 760px) {
+  .ant-drawer-content-wrapper {
+    width: 100% !important;
+  }
+}

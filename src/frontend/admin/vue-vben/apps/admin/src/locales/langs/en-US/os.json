@@ -1,0 +1,39 @@
+{
+  "none": "No record",
+  "close": "Dismiss message",
+  "undo": "Undo",
+  "retry": "Reload",
+  "steps": {
+    "done": "Done",
+    "now": "Current step",
+    "all": "Show all steps"
+  },
+  "change": {
+    "item": "Item",
+    "before": "Now",
+    "after": "After"
+  },
+  "state": {
+    "loading": "Loading",
+    "slow": "Slower than usual, still loading",
+    "failed": "Could not load {name}",
+    "failedHint": "The network may be down. No old content is shown here, and this does not mean there is no data.",
+    "denied": "You do not have permission to view this",
+    "deniedHint": "Ask a system administrator if you need access.",
+    "page": "this page"
+  },
+  "conflict": {
+    "title": "{name} just changed this record",
+    "hint": "{name} saved another version after you opened it. Only the differences are listed below. Choose which one to keep.",
+    "theirs": "{name}'s version",
+    "mine": "Your version",
+    "keepTheirs": "Keep {name}'s",
+    "keepMine": "Keep mine",
+    "later": "Do not save yet"
+  },
+  "day": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow"
+  }
+}
