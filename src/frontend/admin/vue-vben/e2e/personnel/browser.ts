@@ -113,7 +113,9 @@ export function button(page: Page, name: string) {
 
 // 对于输入式下拉，从可见选项中选择，不能直接设组件内部值。
 export async function choose(page: Page, field: string, label?: string) {
-  await page.locator(`[id="entry-${field}"]`).click();
+  // 点整个下拉框。已经选过时，里层的输入框被选中的文字盖着，点不到。
+  const input = page.locator(`[id="entry-${field}"]`);
+  await page.locator('.ant-select').filter({ has: input }).click();
   const list = page.locator('.ant-select-item-option:visible');
   const option = label ? list.filter({ hasText: label }) : list.first();
   await option.click();
