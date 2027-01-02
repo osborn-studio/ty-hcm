@@ -436,42 +436,14 @@ function open(row: DailyRow, action: string) {
   display: none;
 }
 
-/* 表头用小一号的灰字，不铺底色，不画竖线。 */
+/* 卡片已经有内边距，表格自己不再留。 */
 .roster-card :deep(.vxe-grid) {
-  --vxe-ui-font-color: var(--os-ink);
-  --vxe-ui-table-header-background-color: var(--os-surface);
-  --vxe-ui-table-header-font-color: var(--os-ink-2);
-  --vxe-ui-table-row-hover-background-color: var(--os-sunken);
-  --vxe-ui-table-border-color: var(--os-line);
-
   padding: 0;
-}
-
-/* 外框和竖线都去掉，列宽仍可以拖。 */
-.roster-card :deep(.vxe-table--border-line) {
-  display: none;
-}
-
-.roster-card :deep(.vxe-resizable::before) {
-  opacity: 0;
-}
-
-.roster-card :deep(.vxe-header--column:hover .vxe-resizable::before) {
-  opacity: 1;
 }
 
 /* 空白说明占满整行，文字靠左。 */
 .roster-card :deep(.vxe-table--empty-content) {
   width: 100%;
   text-align: left;
-}
-
-.roster-card :deep(.vxe-header--column) {
-  font-size: var(--os-t-sm);
-  font-weight: var(--os-w-medium);
-}
-
-.roster-card :deep(.vxe-body--column) {
-  font-size: var(--os-t-md);
 }
 </style>

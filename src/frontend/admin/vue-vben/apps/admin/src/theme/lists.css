@@ -1,0 +1,52 @@
+/* 所有清单同一个样子：表头灰字不铺底，行间一条细线，没有竖线和斑马纹。框架也给清单设了变量，这里要高一级。 */
+:root body .vxe-grid {
+  --vxe-ui-font-color: var(--os-ink);
+  --vxe-ui-table-header-background-color: var(--os-surface);
+  --vxe-ui-table-header-font-color: var(--os-ink-2);
+  --vxe-ui-table-row-hover-background-color: var(--os-sunken);
+  --vxe-ui-table-row-striped-background-color: var(--os-surface);
+  --vxe-ui-table-border-color: var(--os-line);
+}
+
+/* 外框和竖线都去掉，列宽仍可以拖。 */
+.vxe-grid .vxe-table--border-line {
+  display: none;
+}
+
+.vxe-grid .vxe-resizable::before {
+  opacity: 0;
+}
+
+.vxe-grid .vxe-header--column:hover .vxe-resizable::before {
+  opacity: 1;
+}
+
+.vxe-grid .vxe-header--column {
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+}
+
+.vxe-grid .vxe-body--column {
+  font-size: var(--os-t-md);
+}
+
+/* 行内动作用黑字加下划线，蓝色只留给当前、选中和主按钮。 */
+.ant-btn-link:not(:disabled, .ant-btn-dangerous) {
+  color: var(--os-ink);
+}
+
+/* 组件库把文字包在行内块里，下划线要写在文字上才画得出来。 */
+.ant-btn-link:not(:disabled, .ant-btn-dangerous) > span {
+  text-decoration: underline;
+  text-decoration-color: var(--os-line-control);
+  text-underline-offset: 3px;
+}
+
+.ant-btn-link:not(:disabled, .ant-btn-dangerous):hover {
+  color: var(--os-ink);
+  background: var(--os-hover);
+}
+
+.ant-btn-link:not(:disabled, .ant-btn-dangerous):hover > span {
+  text-decoration-color: currentcolor;
+}

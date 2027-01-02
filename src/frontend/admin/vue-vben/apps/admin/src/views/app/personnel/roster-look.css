@@ -1,26 +1,10 @@
 /* 员工清单、详情和几个侧栏共用的写法。侧栏挂在页面外层，所以不用 scoped，靠外层类名限定范围。 */
 
-/* 行内动作用黑字加下划线，蓝色只留给当前、选中和主按钮。 */
+/* 行内动作的字色和下划线由公共样式给，这里只定点击区。 */
 .roster-look .ant-btn-link:not(:disabled) {
   min-width: var(--os-ctl-s);
   height: var(--os-ctl-s);
   padding: 0 var(--os-s1);
-  color: var(--os-ink);
-}
-
-/* 组件库把文字包在行内块里，下划线要写在文字上才画得出来。 */
-.roster-look .ant-btn-link:not(:disabled) > span {
-  text-decoration: underline;
-  text-decoration-color: var(--os-line-control);
-  text-underline-offset: 3px;
-}
-
-.roster-look .ant-btn-link:not(:disabled):hover {
-  background: var(--os-hover);
-}
-
-.roster-look .ant-btn-link:not(:disabled):hover > span {
-  text-decoration-color: currentcolor;
 }
 
 /* 这个小箭头的字形画在格子上沿，往下放到和文字齐平。 */
