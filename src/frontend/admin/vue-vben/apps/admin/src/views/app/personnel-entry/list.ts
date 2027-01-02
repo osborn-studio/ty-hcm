@@ -92,6 +92,11 @@ export function visibleFields(rows: EntryRow[]) {
 
 // 同一个查验页涵盖到岗、对不上、按实改期和未入职。
 const arrivals = new Set(['ACTUAL_DATE', 'ARRIVED', 'MISMATCH', 'NO_SHOW']);
+export function actionKey(action: string) {
+  return arrivals.has(action) ? 'ARRIVED' : action;
+}
+
+// 只留接口给出、页面也有入口的动作。
 export function entryActions(row: EntryRow) {
   const actions = new Set<string>();
   for (const action of row.actions ?? []) {
@@ -101,7 +106,7 @@ export function entryActions(row: EntryRow) {
       !['QUERY', 'QUERY_DATE', 'VIEW'].includes(action)
     )
       continue;
-    const key = arrivals.has(action) ? 'ARRIVED' : action;
+    const key = actionKey(action);
     if (/^[A-Z_]+$/.test(key) && Object.hasOwn(zh, key)) actions.add(key);
   }
   return [...actions];

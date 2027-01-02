@@ -34,7 +34,8 @@ export function personnelGrid<T>(
     // 说明和操作放不下时换行，不截断。
     showOverflow: false,
     height: 'auto',
-    stripe: true,
+    // 行与行之间只用细线分开。
+    stripe: false,
     rowConfig: { isHover: true },
     toolbarConfig: { refresh: true, zoom: true, custom: true },
     pagerConfig: { pageSize: 20, pageSizes: [10, 20, 50, 100] },

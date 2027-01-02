@@ -31,6 +31,7 @@ vi.mock('ant-design-vue', () => ({ notification: { info: port.notice } }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('./entry-action.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./entry-detail.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./entry-filters.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./issue-drawer.vue', () => ({
   default: {
     props: ['former'],
@@ -82,12 +83,10 @@ vi.mock('#/views/app/personnel/shared', () => ({
   personnelGrid: (_columns: unknown, load: unknown) => ({ load }),
   PersonnelList: {
     template:
-      '<section><slot name="query"/><slot/><slot name="overlays"/></section>',
+      '<section><slot name="actions"/><slot name="query"/><slot/></section>',
   },
-  PersonnelQuery: { template: '<div />' },
   PersonnelState: { template: '<div />' },
   PersonnelTag: { template: '<div />' },
-  PersonnelSteps: { template: '<div />' },
 }));
 
 beforeEach(() => {
