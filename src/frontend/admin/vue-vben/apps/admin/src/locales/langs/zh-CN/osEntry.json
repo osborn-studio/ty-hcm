@@ -1,0 +1,88 @@
+{
+  "page": {
+    "title": "入职"
+  },
+  "approval": {
+    "points": "入职要点",
+    "same": "不变的",
+    "revised": "与上次提交不同：{fields}",
+    "joiner": "{a}、{b}",
+    "payPartial": "工资没有读全，暂时不能同意。可以先退回，或稍后重新打开。",
+    "wait": "还有资料没有核对完，核对完才能{action}。",
+    "oldStaff": "要核实的原工号",
+    "eachCheck": "逐项核实",
+    "jobs": "已有员工的任职日期",
+    "verdict": "核对结论",
+    "note": "核对说明",
+    "newCard": "新工资卡",
+    "cardChange": "原卡和新卡",
+    "keptNumbers": "各公司保留的工号",
+    "document": "当面核对证件",
+    "batches": "待核对的名单",
+    "seats": "各岗位编制",
+    "sure": "按「{action}」提交吗？",
+    "more": "其他安排"
+  },
+  "proxy": {
+    "for": "正在替 {name} 填写入职资料",
+    "forSomeone": "正在替员工填写入职资料",
+    "meet": "和 {name} 当面核对",
+    "meetSomeone": "和员工当面核对",
+    "why": "代录原因：{reason}",
+    "left": "还差什么",
+    "leftCount": "还差 {n} 项",
+    "leftText": "还差 {n} 项：{items}",
+    "leftNone": "要填的都填好了",
+    "metNone": "要核对的都核对好了",
+    "personal": "个人信息",
+    "contact": "联系方式",
+    "bank": "银行卡",
+    "photos": "照片",
+    "check": "还没请本人核对",
+    "open": "还没打开原件看过",
+    "reason": "还没写说明",
+    "same": "没有要对照的内容，请按最新资料重新核对。",
+    "hints": "照片核对提示",
+    "comma": "、",
+    "semi": "；",
+    "todo": "{group}：{items}"
+  },
+  "intake": {
+    "stepPick": "选文件",
+    "stepCheck": "看检查结果",
+    "stepConfirm": "确认",
+    "blocked": "不能导入",
+    "working": "正在处理，请稍等",
+    "unfinished": "没办完的名单",
+    "store": "受理门店",
+    "calm": "没有提醒",
+    "broken": "文件里有问题"
+  },
+  "rehire": {
+    "next": "这次要办的",
+    "again": "上传前再核对一遍原来的工作",
+    "list": "我经办的原工号核对"
+  },
+  "verify": {
+    "matched": "系统比对一致 {count} 项",
+    "matchedHint": "系统只做比对。每一项仍由你选通过或退回。",
+    "undecided": "还有 {count} 项没有结论",
+    "unfinished": "有 {count} 项还缺说明或选择",
+    "reasonNeeded": "退回必须写原因，员工会看到。",
+    "noteColumn": "说明或退回原因",
+    "checks": "提交审批前的检查",
+    "draftKept": "刚才这一步没有办成。你选的结论还在，没有丢。",
+    "differ": "填写的是 {entered}，照片上是 {recognized}"
+  },
+  "arrival": {
+    "lead": "{name}，原定 {day} 报到",
+    "leadPost": "{name}，原定 {day} 到{post}报到",
+    "checks": "要核对三样：来的人和证件上是同一个人，证件是原件，姓名、号码和照片跟下面一致。",
+    "tick": "核对完，先勾选上面这一项，再确认到岗。",
+    "who": "{name} · {post}",
+    "keep": "只改日期，门店、岗位和工资不变。",
+    "unpicked": "还没有选",
+    "range": "{from} 至 {until}",
+    "expiryHow": "先打开下面的证件看过，写清核实情况，再选结论。"
+  }
+}

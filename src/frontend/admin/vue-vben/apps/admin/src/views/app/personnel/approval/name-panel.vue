@@ -5,11 +5,16 @@ import type { NameTask, ResultEvents, Review } from './reviews';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { personnelMessage, usePersonnel } from '#/api';
 
+import OsNotice from '../../../../components/os/os-notice.vue';
 import { PersonnelPhoto, PersonnelState } from '../shared';
+import Block from './block.vue';
 import Fields from './fields.vue';
 import { t } from './labels';
+import NoteInput from './note-input.vue';
 import ReviewActions from './review-actions.vue';
 import { nameColumns, nameDecision } from './reviews';
 
@@ -91,24 +96,26 @@ async function lookup(input: Review) {
     @retry="load"
   >
     <template v-if="task">
-      <h3 class="font-semibold">{{ t('sameQuestion') }}</h3>
-      <div
-        v-if="columns.length > 0"
-        class="grid gap-4"
-        :class="{ 'grid-cols-2': columns.length === 2 }"
-      >
+      <!-- 两边资料并排，手机上上下排。 -->
+      <Block :title="t('sameQuestion')" layout="grid">
         <Fields
           v-for="column in columns"
           :key="column.title"
           :title="column.title"
           :values="column.values"
         />
-      </div>
-      <Fields
-        v-for="(job, i) in task.roster?.history"
-        :key="i"
-        :values="{ first: job.validFrom, last: job.validUntil }"
-      />
+      </Block>
+      <Block
+        v-if="task.roster?.history?.length"
+        :title="$t('osEntry.approval.jobs')"
+        layout="lines"
+      >
+        <Fields
+          v-for="(job, i) in task.roster.history"
+          :key="i"
+          :values="{ first: job.validFrom, last: job.validUntil }"
+        />
+      </Block>
       <Fields
         :values="{
           comparison: task.roster?.comparison,
@@ -116,7 +123,7 @@ async function lookup(input: Review) {
         }"
       />
       <!-- 仅按明确定位读原件，已清除状态由服务端说明。 -->
-      <div v-if="photos.length > 0" class="grid grid-cols-2 gap-4">
+      <Block v-if="photos.length > 0" layout="grid">
         <PersonnelPhoto
           v-for="photo in photos"
           :key="photo.assetId"
@@ -127,27 +134,24 @@ async function lookup(input: Review) {
           :read="() => read(photo.assetId)"
           :shown="() => shown(photo.assetId)"
         />
-      </div>
-      <a-alert
-        v-if="task.documentRequired"
-        type="warning"
-        :message="t('needDocument')"
-      />
-      <a-radio-group
-        v-model:value="verdict"
-        :options="
-          ['DIFFERENT', 'SAME', 'SUPPLEMENT'].map((value) => ({
-            value,
-            label: t(value),
-          }))
-        "
-      />
-      <a-textarea
-        v-model:value="note"
-        :maxlength="500"
-        :placeholder="t('explain')"
-        :rows="3"
-      />
+      </Block>
+      <!-- 结论和依据放在资料之后，两样都要填。 -->
+      <Block :title="$t('osEntry.approval.verdict')" layout="stack">
+        <OsNotice v-if="task.documentRequired">
+          {{ t('needDocument') }}
+        </OsNotice>
+        <a-radio-group
+          v-model:value="verdict"
+          :aria-label="$t('osEntry.approval.verdict')"
+          :options="
+            ['DIFFERENT', 'SAME', 'SUPPLEMENT'].map((value) => ({
+              value,
+              label: t(value),
+            }))
+          "
+        />
+        <NoteInput v-model="note" />
+      </Block>
       <ReviewActions
         v-if="row.actions?.includes('REVIEW_NAME')"
         :action="verdict || 'check'"
