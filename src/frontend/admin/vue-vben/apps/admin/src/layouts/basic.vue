@@ -179,6 +179,11 @@ function handleLogout() {
   display: none;
 }
 
+/* 框架的回到顶部按钮没有名称，手机上还会压住底栏，这里不显示。 */
+.shell-body :deep(button:has(> .lucide-arrow-up-to-line)) {
+  display: none;
+}
+
 /* 内容区占满剩下的高度。 */
 .shell-body {
   display: flex;
