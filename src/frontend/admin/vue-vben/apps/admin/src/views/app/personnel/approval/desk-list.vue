@@ -23,7 +23,7 @@ import { Button } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
-import { OsRow, OsStatus } from '#/components/os';
+import { OsRow, OsState, OsStatus } from '#/components/os';
 import { onAsked, takeAsked } from '#/layouts/shell/asked';
 import {
   RowActions,
@@ -258,7 +258,7 @@ async function load({ paging }: PaginationQuery) {
   try {
     return await page.read(() => linkedDesk(requested, link, read), accept);
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
     total.value = 0;
     opening.value = undefined;
     return { items: [], total: 0 };
@@ -488,6 +488,7 @@ function linked(row: Ticket, field: string) {
           @choose="choose(row, $event)"
         />
       </template>
+      <template #loading><OsState kind="loading" /></template>
       <!-- 失败重查首页，不重用冲突的快照。 -->
       <template #empty>
         <TicketState

@@ -235,5 +235,7 @@ it('失权后立即收起办理和行', async () => {
   await nextTick();
   expect(view.find('.editor').exists()).toBe(false);
   expect(view.find('li').exists()).toBe(false);
+  // 收回权限后写明原因，不能写成没有异动单。
+  expect(view.find('main p').text()).toBe('personnel.denied');
   expect(view.element.parentElement?.childElementCount).toBe(1);
 });

@@ -7,6 +7,8 @@ import type { PaginationQuery } from '#/api';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { $t } from '@vben/locales';
+
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -17,7 +19,7 @@ import {
   personnelPaging,
   usePersonnel,
 } from '#/api';
-import { dayText, OsRow } from '#/components/os';
+import { dayText, OsRow, OsState } from '#/components/os';
 import { personnelGrid, PersonnelTag } from '#/views/app/personnel/shared';
 import {
   routeOwner,
@@ -108,6 +110,8 @@ function clear() {
   canStart.value = editing.value = wanted.value = loaded = false;
   initial.value = undefined;
   snapshot = '';
+  // 收回权限和确实没有是两回事，写明是没有权限。
+  failure.value = $t('personnel.denied');
   grid.setGridOptions({ columns: [] });
   void grid.grid.remove?.();
 }
@@ -179,7 +183,7 @@ function failed(error: unknown, page: number) {
   if (page > 1 && personnelFailure(error) === 409) {
     notification.info({ message: t('refresh') });
     setTimeout(() => void grid.reload(), 0);
-  } else failure.value = personnelMessage(error);
+  } else failure.value = personnelMessage(error, 'failed');
 }
 
 // 变更筛选或页签时从第一页查询。
@@ -317,6 +321,7 @@ watch(
         />
       </template>
       <Grid>
+        <template #loading><OsState kind="loading" /></template>
         <template #empty>
           <TicketState
             v-if="!busy"

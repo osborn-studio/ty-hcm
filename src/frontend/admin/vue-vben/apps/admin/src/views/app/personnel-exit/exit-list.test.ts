@@ -73,7 +73,7 @@ vi.mock('#/views/app/workflow/tickets', async () => ({
   TicketFrame: {
     props: ['message', 'rows', 'title'],
     template:
-      '<div><h1>{{title}}</h1><slot/><slot name="actions"/><slot name="query"/><ul><slot v-for="row in rows" name="row" :row="row"/></ul></div>',
+      '<div><h1>{{title}}</h1><p>{{message}}</p><slot/><slot name="actions"/><slot name="query"/><ul><slot v-for="row in rows" name="row" :row="row"/></ul></div>',
   },
   TicketQuery: {
     props: ['schema'],
@@ -124,6 +124,16 @@ it('查询结果触发列表重读，不重发任何命令', async () => {
   const { app, host } = mount();
   host.querySelector('button')?.click();
   expect(port.query).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
+
+// 收回权限后写明原因，不能写成没有离职单。
+it('失权后写没有权限', async () => {
+  const { app, host, load } = mount();
+  await load({ paging: { page: 1, pageSize: 20 } });
+  port.clear.mock.calls.at(-1)?.[0]();
+  await nextTick();
+  expect(host.querySelector('p')?.textContent).toBe('personnel.denied');
   app.unmount();
 });
 
