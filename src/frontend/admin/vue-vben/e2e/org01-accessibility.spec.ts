@@ -159,7 +159,9 @@ async function action(page: Page, id: string, key: string) {
   const matches = page.locator(`tr[rowid="${id}"]`).getByTestId(key);
   await expect(matches.first()).toBeAttached();
   // 次要动作收在「更多」里，先展开这一行，等行高撑开、能点到再量取。
-  const shown = matches.filter({ visible: true });
+  const shown = page.locator(
+    `tr[rowid="${id}"] [data-testid="${key}"]:visible`,
+  );
   if ((await shown.count()) === 0) {
     await openMore(page.locator(`tr[rowid="${id}"]`));
     await expect
