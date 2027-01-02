@@ -26,7 +26,7 @@ function root() {
 
 // 每份原件通过页面真实上传归单。
 async function upload(page: Page, index: number, slot: string) {
-  const row = page.locator(`tr[data-entry="${slot}"]`);
+  const row = page.locator(`[data-entry="${slot}"]`);
   const buffer = await syntheticOriginal(page, sample(index), slot);
   await row
     .locator('input[type=file]')
@@ -90,7 +90,7 @@ const reminders = [
 // 不重载页面、不主动取回单据，员工在提交前能看到对应的提示。
 async function employee(page: Page, index: number) {
   const hint = reminders[index];
-  const tips = page.locator('tr[data-entry] td');
+  const tips = page.locator('li[data-entry]');
   await recognize();
   if (hint) {
     await expect
@@ -196,7 +196,7 @@ async function review(page: Page, index: number) {
     .locator('tr')
     .filter({ has: page.getByRole('rowheader', { exact: true, name: key }) });
   await expect
-    .poll(() => target.locator('.ant-tag').allTextContents())
+    .poll(() => target.locator('.os-status').allTextContents())
     .toContain(tag);
 }
 
@@ -234,12 +234,14 @@ test('P54 恢复本机识别后重新核对卡号', async ({ page }) => {
   const row = page.locator('tr').filter({
     has: page.getByRole('rowheader', { exact: true, name: '银行卡号' }),
   });
-  await expect(row.locator('.ant-tag')).toHaveText('请人工核对');
+  await expect(row.locator('.os-status')).toHaveText('请人工核对');
   const done = page.waitForResponse((r) => r.url().endsWith('/item/verify'));
   await row.getByRole('button', { name: '重新识别' }).click();
   const receipt = await done;
   expect(receipt.status()).toBe(200);
-  await expect(row.locator('.ant-tag')).toHaveText('一致', { timeout: 30_000 });
+  await expect(row.locator('.os-status')).toHaveText('一致', {
+    timeout: 30_000,
+  });
   await expect(page.locator('tr input[type=radio]:checked')).toHaveCount(0);
   await expect(
     page.getByRole('radio', { exact: true, name: '通过' }),

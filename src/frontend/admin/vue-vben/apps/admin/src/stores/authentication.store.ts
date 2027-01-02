@@ -17,6 +17,8 @@ import {
   logoutMutation,
   refreshTokenMutation,
 } from '#/api/composables';
+// 旧登录和新登录要分别处理，不能走带自动续期的公共请求。
+import { revokeSession, sessionOwner } from '#/api/composables/feishu';
 import { $t } from '#/locales';
 import { queryClient } from '#/plugins/vue-query';
 import { resetRoutes, router } from '#/router';
@@ -27,9 +29,27 @@ import {
 } from '#/router/access-policy';
 
 import { bookEpoch } from './book-epoch';
+import { holdAuto, releaseAuto } from './feishu/auto-login';
+import { FEISHU_PATH } from './feishu/landing';
+import { FeishuStop, limitText } from './feishu/notice';
+import { isFeishuPhone } from './feishu/phone';
 import { encryptPassword } from './password';
 
 type RefreshTokenFunc = () => Promise<string> | string;
+
+// 口令登录、飞书登录和续期返回的令牌，写法相同。
+interface TokenReply {
+  access_token?: string; // 访问令牌
+  expires_in?: number | string; // 访问令牌有效秒数
+  refresh_expires_in?: number | string; // 续期令牌有效秒数
+  refresh_token?: string; // 续期令牌
+}
+
+// 飞书登录成功后的去向。
+interface FeishuEntry {
+  bound?: boolean; // 刚在绑定页完成绑定
+  target?: string; // 登录后要回到的页面，已核对过站内名单
+}
 
 const ACCESS_TOKEN_REFRESH_INTERVAL = 90 * 60 * 1000; // 1.5 小时
 const REFRESH_TOKEN_REFRESH_INTERVAL = 12 * 60 * 60 * 1000; // 12 小时
@@ -37,7 +57,39 @@ const REFRESH_TOKEN_REFRESH_INTERVAL = 12 * 60 * 60 * 1000; // 12 小时
 let refreshTimer: null | ReturnType<typeof setTimeout> = null;
 let refreshCallback: null | RefreshTokenFunc = null;
 
+const RENEW_AHEAD = 30 * 1000; // 访问令牌剩余不足半分钟时，先续期再用飞书登录
+
 let isReauthenticating = false;
+
+/** 服务器给的有效秒数换成到期时间，没有给时用默认时长。 */
+function deadline(seconds: unknown, fallback: number) {
+  const value = Number(seconds);
+  const valid = Number.isFinite(value) && value > 0;
+  return Date.now() + (valid ? Math.floor(value * 1000) : fallback);
+}
+
+/** 在服务器上退出一个登录。失败不影响后面的步骤，日志不含令牌。 */
+async function dropSession(token: string) {
+  try {
+    await revokeSession(token);
+  } catch {
+    console.warn('[飞书登录] 服务器没有确认退出旧登录');
+  }
+}
+
+/** 两个令牌是不是同一个人。查不出时按不是处理。 */
+async function samePerson(one: string, two: string) {
+  try {
+    const [left, right] = await Promise.all([
+      sessionOwner(one),
+      sessionOwner(two),
+    ]);
+    return left !== undefined && left === right;
+  } catch {
+    console.warn('[飞书登录] 没有查出当前登录是谁');
+    return false;
+  }
+}
 
 /**
  * 认证状态管理
@@ -58,106 +110,171 @@ export const useAuthStore = defineStore('auth', () => {
     params: Recordable<any>,
     onSuccess?: () => Promise<void> | void,
   ): Promise<{ userInfo: null | UserInfo } | null> {
-    // 异步处理用户登录操作并获取 accessToken
-    let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-
-      const resp = await loginMutation.execute({
-        username: params.username,
-        password: encryptPassword(params.password),
-        grant_type: 'password',
-      });
-
-      const accessToken = (resp as any).access_token;
-      const refresh_token = (resp as any).refresh_token;
-      let expiresAt = (resp as any).expires_in;
-      let refreshExpiresAt = (resp as any).refresh_expires_in;
-
-      const expiresAtSec = Number(expiresAt);
-      expiresAt =
-        !Number.isFinite(expiresAtSec) || expiresAtSec <= 0
-          ? Date.now() + ACCESS_TOKEN_REFRESH_INTERVAL
-          : Date.now() + Math.floor(expiresAtSec * 1000);
-
-      const refreshExpiresAtSec = Number(refreshExpiresAt);
-      refreshExpiresAt =
-        !Number.isFinite(refreshExpiresAtSec) || refreshExpiresAtSec <= 0
-          ? Date.now() + REFRESH_TOKEN_REFRESH_INTERVAL
-          : Date.now() + Math.floor(refreshExpiresAtSec * 1000);
-
-      // 如果成功获取到 accessToken
-      if (accessToken) {
-        bookEpoch.login();
-        accessStore.setAccessToken(accessToken);
-        accessStore.setAccessTokenExpireTime(expiresAt);
-
-        if (refresh_token) {
-          accessStore.setRefreshToken(refresh_token);
-          accessStore.setRefreshTokenExpireTime(refreshExpiresAt);
-          startRefreshTimer();
-        }
-
-        // 专用会话没有普通成员身份，不读取成员资料、权限码或账套。
-        const home = await dedicatedHome();
-        if (home) {
-          accessStore.setLoginExpired(false);
-          await router.replace(home);
-          return { userInfo: null };
-        }
-
-        // 获取用户信息并存储到 accessStore 中
-        const [fetchUserInfoResult, fetchAccessCodeResult] = await Promise.all([
-          fetchUserInfo(),
-          fetchAccessCodes(),
-        ]);
-
-        userInfo = fetchUserInfoResult;
-        if (!userInfo) {
-          throw new Error($t('authentication.loginFailedDesc'));
-        }
-
-        userStore.setUserInfo(userInfo);
-        accessStore.setAccessCodes(permissionCodes(fetchAccessCodeResult));
-
-        if (accessStore.loginExpired) {
-          accessStore.setLoginExpired(false);
-        } else {
-          onSuccess
-            ? await onSuccess?.()
-            : await router.push(userInfo.homePath || DEFAULT_HOME_PATH);
-        }
-
-        if (userInfo?.realname) {
-          notification.success({
-            description: `${$t('authentication.loginSuccessDesc')}:${userInfo?.realname}`,
-            duration: 3,
-            message: $t('authentication.loginSuccess'),
-          });
-        }
-      }
+      const reply = await signIn(params);
+      const userInfo = await acceptTokens(reply, onSuccess);
+      // 本人这次选了口令，登录失效后也由本人再选。
+      holdAuto();
+      return { userInfo };
     } catch (error) {
       await _doLogout();
-
-      // 处理登录错误
-      // request() 方法可能抛出 Error 实例或纯响应数据对象（含 message 字段）
-      const errorMsg =
-        error instanceof Error
-          ? error.message
-          : (error as any)?.message || $t('authentication.loginFailedDesc');
-
-      notification.error({
-        message: $t('authentication.loginFailed'),
-        description: errorMsg,
-      });
+      showLoginError(error);
       return null;
     } finally {
       loginLoading.value = false;
     }
+  }
 
-    return {
-      userInfo,
-    };
+  /** 提交账号和加密后的口令。 */
+  async function signIn(params: Recordable<any>) {
+    const reply = await loginMutation.execute({
+      username: params.username,
+      password: encryptPassword(params.password),
+      grant_type: 'password',
+    });
+    return reply as TokenReply;
+  }
+
+  /** 说明登录失败的原因。受限时写明要等多久，其他沿用服务器的文字。 */
+  function showLoginError(error: unknown) {
+    // request() 方法可能抛出 Error 实例或纯响应数据对象（含 message 字段）
+    const message =
+      error instanceof Error
+        ? error.message
+        : (error as any)?.message || $t('authentication.loginFailedDesc');
+    notification.error({
+      message: $t('authentication.loginFailed'),
+      description: limitText(error) ?? message,
+    });
+  }
+
+  /** 写入新登录的令牌，并开始定时续期。 */
+  function keepTokens(reply: TokenReply) {
+    bookEpoch.login();
+    accessStore.setAccessToken(reply.access_token ?? null);
+    accessStore.setAccessTokenExpireTime(
+      deadline(reply.expires_in, ACCESS_TOKEN_REFRESH_INTERVAL),
+    );
+    if (!reply.refresh_token) return;
+    // 有续期令牌才需要定时续期。
+    accessStore.setRefreshToken(reply.refresh_token);
+    accessStore.setRefreshTokenExpireTime(
+      deadline(reply.refresh_expires_in, REFRESH_TOKEN_REFRESH_INTERVAL),
+    );
+    startRefreshTimer();
+  }
+
+  /** 读取本人资料和权限码。 */
+  async function loadMember() {
+    const [userInfo, grants] = await Promise.all([
+      fetchUserInfo(),
+      fetchAccessCodes(),
+    ]);
+    if (!userInfo) throw new Error($t('authentication.loginFailedDesc'));
+    userStore.setUserInfo(userInfo);
+    accessStore.setAccessCodes(permissionCodes(grants));
+    return userInfo;
+  }
+
+  /**
+   * 登录成功后的公共步骤，口令和飞书共用。
+   * @param reply 服务器返回的令牌
+   * @param onSuccess 进入页面的方式，不给时进首页
+   */
+  async function acceptTokens(
+    reply: TokenReply,
+    onSuccess?: () => Promise<void> | void,
+  ): Promise<null | UserInfo> {
+    if (!reply.access_token) return null;
+    keepTokens(reply);
+    // 专用会话没有普通成员身份，不读取成员资料、权限码或账套。
+    const home = await dedicatedHome();
+    if (home) {
+      accessStore.setLoginExpired(false);
+      await router.replace(home);
+      return null;
+    }
+    const userInfo = await loadMember();
+    await proceed(userInfo, onSuccess);
+    welcome(userInfo);
+    return userInfo;
+  }
+
+  /** 首页地址。飞书手机里先到哪一页要看菜单，菜单还没下发时由路由守卫决定。 */
+  function homeOf(homePath?: string) {
+    if (isFeishuPhone() && !accessStore.isAccessChecked)
+      return DEFAULT_HOME_PATH;
+    return homePath || DEFAULT_HOME_PATH;
+  }
+
+  /** 进入页面。弹窗里重新登录时留在原页面。 */
+  async function proceed(
+    userInfo: UserInfo,
+    onSuccess?: () => Promise<void> | void,
+  ) {
+    if (accessStore.loginExpired) accessStore.setLoginExpired(false);
+    else if (onSuccess) await onSuccess();
+    else await router.push(homeOf(userInfo.homePath));
+  }
+
+  /** 登录成功的提示。 */
+  function welcome(userInfo: UserInfo) {
+    if (!userInfo.realname) return;
+    notification.success({
+      description: `${$t('authentication.loginSuccessDesc')}:${userInfo.realname}`,
+      duration: 3,
+      message: $t('authentication.loginSuccess'),
+    });
+  }
+
+  /** 进入要回到的页面，没有时进首页。不留下飞书处理页的历史。 */
+  async function openPage(target?: string) {
+    await router.replace(target || homeOf(userStore.userInfo?.homePath));
+  }
+
+  /**
+   * 使用飞书登录得到的令牌。
+   * 同一个人刚绑定完时沿用原令牌，不影响其他标签页；换人时先退出旧的。
+   */
+  async function enterFeishu(reply: TokenReply, entry: FeishuEntry) {
+    const next = reply.access_token;
+    if (!next) throw new FeishuStop('SIGN_IN_FAILED');
+    const old = accessStore.accessToken;
+    releaseAuto();
+    if (old && entry.bound && (await samePerson(old, next))) {
+      await dropSession(next);
+      return openPage(entry.target);
+    }
+    if (old) {
+      await dropSession(old);
+      // 会话标记不删除，由新登录直接覆盖，其他标签页看不到没有登录的空档。
+      bookEpoch.history().clear();
+      clearSession();
+    }
+    await finishFeishu(reply, entry.target);
+  }
+
+  /** 走公共步骤进入系统。没有完成时撤回，由飞书处理页说明。 */
+  async function finishFeishu(reply: TokenReply, target?: string) {
+    try {
+      await acceptTokens(reply, () => openPage(target));
+    } catch {
+      console.error('[飞书登录] 已确认身份，但没有进入系统');
+      await _doLogout();
+      throw new FeishuStop('SIGN_IN_FAILED');
+    }
+  }
+
+  /** 服务器已经收回登录时，只清理本地。改密码后绑定还在，飞书里可以马上再登录。 */
+  async function leaveRevoked() {
+    await _doLogout(false);
+  }
+
+  /** 本人解绑后，服务器已经收回飞书登录，这里只清理本地。 */
+  async function leaveFeishu() {
+    holdAuto();
+    await leaveRevoked();
   }
 
   /**
@@ -165,6 +282,8 @@ export const useAuthStore = defineStore('auth', () => {
    * @param redirect 是否重定向到登录页
    */
   async function logout(redirect: boolean = true) {
+    // 主动退出后停在登录页，不自动再用飞书登录。
+    holdAuto();
     try {
       if (accessStore.accessToken !== null && accessStore.accessToken !== '') {
         await logoutMutation.execute(undefined);
@@ -183,6 +302,21 @@ export const useAuthStore = defineStore('auth', () => {
   async function _doLogout(redirect: boolean = true) {
     if (!bookEpoch.current() || bookEpoch.capture()?.pending) return;
     bookEpoch.logout();
+    clearSession();
+
+    // 登录页和飞书处理页自己决定下一步，不跳转。
+    const { fullPath, path } = router.currentRoute.value;
+    if (path === LOGIN_PATH || path === FEISHU_PATH) return;
+
+    // 回登录页带上当前路由地址
+    await router.replace({
+      path: LOGIN_PATH,
+      query: redirect ? { redirect: encodeURIComponent(fullPath) } : {},
+    });
+  }
+
+  /** 清掉本地的登录状态。不请求服务器，不跳转，会话标记由调用方处理。 */
+  function clearSession() {
     // 停止定时刷新
     _stopRefreshTimer();
 
@@ -200,19 +334,6 @@ export const useAuthStore = defineStore('auth', () => {
     queryClient.clear();
 
     loginLoading.value = false;
-
-    // 如果当前页是登录页，则不处理
-    if (router.currentRoute.value.path === LOGIN_PATH) return;
-
-    // 回登录页带上当前路由地址
-    await router.replace({
-      path: LOGIN_PATH,
-      query: redirect
-        ? {
-            redirect: encodeURIComponent(router.currentRoute.value.fullPath),
-          }
-        : {},
-    });
   }
 
   /**
@@ -220,6 +341,41 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function refreshToken(): Promise<string> {
     return bookEpoch.run(renewSession).catch(() => '');
+  }
+
+  /** 换成新令牌并通知其他标签页。原页已过期时不写入。 */
+  async function rotateTokens(sent: ReturnType<typeof bookEpoch.capture>) {
+    const reply = (await refreshTokenMutation.execute(
+      accessStore.refreshToken ?? '',
+    )) as TokenReply;
+    if (!bookEpoch.current(sent)) return '';
+    accessStore.setAccessTokenExpireTime(
+      deadline(reply.expires_in, ACCESS_TOKEN_REFRESH_INTERVAL),
+    );
+    accessStore.setRefreshTokenExpireTime(
+      deadline(reply.refresh_expires_in, REFRESH_TOKEN_REFRESH_INTERVAL),
+    );
+    // 先落盘再换代，其他标签页读到的就是新令牌。
+    accessStore.setAccessToken(reply.access_token ?? null);
+    accessStore.setRefreshToken(reply.refresh_token ?? null);
+    accessStore.$persist();
+    bookEpoch.rotate();
+    return reply.access_token ?? '';
+  }
+
+  /**
+   * 飞书登录前，把快到期的令牌先续上，服务器才能认出还是同一个人。
+   * 连不上时保留原状，由后面的登录结果决定。
+   */
+  async function renewIfStale() {
+    const left = (accessStore.accessTokenExpireTime ?? 0) - Date.now();
+    if (!accessStore.accessToken || !accessStore.refreshToken) return;
+    if (left > RENEW_AHEAD) return;
+    try {
+      await bookEpoch.run(() => rotateTokens(bookEpoch.capture()));
+    } catch {
+      console.warn('[飞书登录] 登录前没有续上原令牌');
+    }
   }
 
   // 串行更新登录仓库，原页已过期时不写入、不登出。
@@ -231,38 +387,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
-      const resp = await refreshTokenMutation.execute(
-        accessStore.refreshToken ?? '',
-      );
-
-      if (!bookEpoch.current(sent)) return '';
-      const newAccessToken = (resp as any).access_token;
-      const newRefreshToken = (resp as any).refresh_token;
-
-      let expiresIn = (resp as any).expires_in;
-      let refreshExpiresIn = (resp as any).refresh_expires_in;
-
-      const expiresInSec = Number(expiresIn);
-      expiresIn =
-        !Number.isFinite(expiresInSec) || expiresInSec <= 0
-          ? Date.now() + ACCESS_TOKEN_REFRESH_INTERVAL
-          : Date.now() + Math.floor(expiresInSec * 1000);
-
-      const refreshExpiresInSec = Number(refreshExpiresIn);
-      refreshExpiresIn =
-        !Number.isFinite(refreshExpiresInSec) || refreshExpiresInSec <= 0
-          ? Date.now() + REFRESH_TOKEN_REFRESH_INTERVAL
-          : Date.now() + Math.floor(refreshExpiresInSec * 1000);
-
-      accessStore.setAccessTokenExpireTime(expiresIn);
-      accessStore.setRefreshTokenExpireTime(refreshExpiresIn);
-
-      accessStore.setAccessToken(newAccessToken ?? null);
-      accessStore.setRefreshToken(newRefreshToken ?? null);
-
-      accessStore.$persist();
-      bookEpoch.rotate();
-      return newAccessToken ?? '';
+      return await rotateTokens(sent);
     } catch {
       if (!bookEpoch.current(sent)) return '';
       console.error('刷新 access token 失败');
@@ -471,12 +596,16 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     $reset,
     authLogin,
+    enterFeishu,
     fetchUserInfo,
     fetchAccessCodes,
+    leaveFeishu,
+    leaveRevoked,
     loginLoading,
     logout,
     refreshToken,
     reauthenticate,
+    renewIfStale,
     startRefreshTimer,
     getUserPermissionCodes,
   };

@@ -15,6 +15,9 @@ async function resetForm() {
 const save = vi.hoisted(() => vi.fn()); // 保存回执
 const correct = vi.hoisted(() => vi.fn()); // 证件申请
 const basis = vi.hoisted(() => vi.fn()); // 范围依据
+const swap = vi.hoisted(() => vi.fn()); // 换卡申请
+type Typed = (values: Record<string, string>) => void;
+const typed = vi.hoisted(() => [] as Typed[]); // 各表单的输入回调
 const values = {
   phone: '10000000002',
   reason: '本人申请',
@@ -22,6 +25,13 @@ const values = {
   expiry: '2031-01-01',
   value: 'TEST0002',
 }; // 合成输入
+// 换卡表单没有证件种类，不能混用上面的输入。
+const cardValues = {
+  reason: '本人申请',
+  bank: '合成银行',
+  number: '000012345678',
+};
+let filled: object = values; // 本例表单交出的输入
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('#/api', () => ({
   usePersonnel: () => ({
@@ -29,6 +39,8 @@ vi.mock('#/api', () => ({
       ReadProfileBasis: basis,
       ChangeProfilePhone: save,
       ChangeProfileIdentity: correct,
+      ReadCardBasis: basis,
+      SubmitCard: swap,
     },
   }),
   personnelFailure: (error: { code: number }) => error.code,
@@ -42,15 +54,18 @@ vi.mock('@vben/common-ui', () => ({
 }));
 // 只替换表单容器，不替换业务动作。
 vi.mock('#/adapter/form', () => ({
-  useVbenForm: () => [
-    { template: '<div>draft</div>' },
-    {
-      resetForm,
-      setState: vi.fn(),
-      validate: async () => ({ valid: true }),
-      getValues: async () => values,
-    },
-  ],
+  useVbenForm: ({ handleValuesChange }: { handleValuesChange?: Typed }) => {
+    if (handleValuesChange) typed.push(handleValuesChange);
+    return [
+      { template: '<div>draft</div>' },
+      {
+        resetForm,
+        setState: vi.fn(),
+        validate: async () => ({ valid: true }),
+        getValues: async () => filled,
+      },
+    ];
+  },
 }));
 vi.mock('../../shared', () => ({
   PersonnelState: { template: '<section><slot/></section>' },
@@ -71,7 +86,8 @@ const read = vi.fn(async () => ({ ...row, fields: { phone: '10000000003' } }));
 const person = {
   actions: ['requestIdentity'],
   personId: '009',
-  fields: { 'identity.kind': 'PASSPORT', 'identity.number': 'TEST0001' },
+  fields: { 'identity.kind': 'PASSPORT' },
+  masked: { 'identity.number': '0001' },
 };
 const readIdentity = vi.fn(async () => person);
 function documentBasis(edition: string) {
@@ -83,13 +99,24 @@ function documentBasis(edition: string) {
   };
 }
 
+// 合成的工资卡资料，旧卡号只有后四位。
+const holder = {
+  actions: ['requestCard'],
+  personId: '011',
+  fields: { name: '示例乙' },
+  masked: { 'bank.number': '5678' },
+};
+const details = {
+  card: { row: holder, read: vi.fn(async () => holder) },
+  identity: { row: person, read: readIdentity },
+  phone: { row, read },
+};
+
 // 文本内容用于验证新旧对照和操作入口。
-function mount(entry: 'identity' | 'phone' = 'phone') {
+function mount(entry: keyof typeof details = 'phone') {
   const host = document.createElement('div');
   activeHost = host;
-  const detail =
-    entry === 'phone' ? { row, read } : { row: person, read: readIdentity };
-  const app = createApp(ProfilePanel, { entry, ...detail });
+  const app = createApp(ProfilePanel, { entry, ...details[entry] });
   app.component('a-button', { template: '<button><slot/></button>' });
   // 补全全局注册，避免组件解析警告。
   app.component('a-tabs', {
@@ -183,6 +210,55 @@ it('证件重复时保留草稿、提示合并且阻止原号再次提交', asyn
   app.unmount();
 });
 
+// 旧号码只有后四位，相同与否由后台判断。不能当成资料已变化，让人重新核对。
+it('新号码和在用号码相同时保留草稿并说明原因，原号不能再交', async () => {
+  const reason = 'PER_NUMBER_UNCHANGED';
+  readIdentity.mockClear();
+  basis.mockResolvedValueOnce(documentBasis('1'));
+  correct.mockClear().mockRejectedValueOnce({ code: 409, reason });
+  const { app, host } = mount('identity');
+  await pressWhen(host, 'uploaded');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.sameNumber'),
+  );
+  expect(host.textContent).not.toContain('personnelProfile.changed');
+  expect(host.textContent).not.toContain(reason);
+  expect(host.textContent).toContain(values.value);
+  const submit = host.querySelector<HTMLButtonElement>('button:last-child');
+  expect(submit?.disabled).toBe(true);
+  expect(readIdentity).not.toHaveBeenCalled();
+  expect(correct).toHaveBeenCalledTimes(1);
+  app.unmount();
+});
+
+// 卡号只差空格仍是原号，真正改过才放开提交。
+it('换卡填了在用卡号时说明原因，改成新号后可以再交', async () => {
+  const materials = [
+    { category: 'BANK_CARD', assetId: '05', sequence: 1, edition: '1' },
+  ];
+  basis.mockResolvedValueOnce({ personId: '011', basis: 'c1', materials });
+  swap.mockRejectedValueOnce({ code: 409, reason: 'PER_NUMBER_UNCHANGED' });
+  filled = cardValues;
+  const { app, host } = mount('card');
+  const input = typed.at(-1);
+  await pressWhen(host, 'uploaded');
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelProfile.sameNumber'),
+  );
+  const submit = () =>
+    host.querySelector<HTMLButtonElement>('button:last-child');
+  input?.({ number: '0000 1234 5678' });
+  await nextTick();
+  expect(submit()?.disabled).toBe(true);
+  input?.({ number: '000012349999' });
+  await nextTick();
+  expect(submit()?.disabled).toBe(false);
+  expect(host.textContent).not.toContain('personnelProfile.sameNumber');
+  expect(JSON.stringify(swap.mock.calls)).not.toMatch(/•/);
+  filled = values;
+  app.unmount();
+});
+
 // 材料可以单独替换，冲突回读即使工作依据不变也要读新版本。
 it('证件更正冲突后核对最新的已归单证明版本', async () => {
   basis
@@ -194,6 +270,9 @@ it('证件更正冲突后核对最新的已归单证明版本', async () => {
     .mockResolvedValueOnce({ state: 'PENDING' });
   const { app, host } = mount('identity');
   await pressWhen(host, 'uploaded');
+  // 旧号码只显示遮住的样子，没有「查看」。
+  expect(host.textContent).toContain('•••• 0001');
+  expect(host.textContent).not.toContain('personnel.view');
   await pressWhen(host, 'continue');
   await pressWhen(host, 'submit');
   await vi.waitFor(() => expect(correct).toHaveBeenCalledTimes(2));
@@ -201,6 +280,7 @@ it('证件更正冲突后核对最新的已归单证明版本', async () => {
     '8',
     '9',
   ]);
+  expect(JSON.stringify(correct.mock.calls)).not.toMatch(/•|0001/);
   app.unmount();
 });
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // TestPER0037LastWorkEnded 最后一份工作已截止，旧共用资料不能直接送审，本人和代录分别补件。
@@ -59,15 +60,19 @@ func selfRetake0037(t *testing.T) {
 	entry, err := LoadSelfEntry(f.ctx, tx, old.Scope(), k.Operator.At)
 	require.NoError(t, err)
 	require.True(t, entry.Form.NeedsRetake())
-	require.NoError(t, entry.StartRetake(f.ctx, tx))
+	again, err := entry.StartRetake(f.ctx, tx)
+	require.NoError(t, err)
+	require.True(t, again)
 	// 原入口代次即使知道当前修订也不能沿用。
 	_, err = LoadSelfEntry(f.ctx, tx, old.Scope(), k.Operator.At)
-	require.Error(t, err)
+	// 入口已变是冲突，不是系统故障。读取可以重新取一次，写入请本人重新核对。
+	require.ErrorIs(t, err, roles.ErrConflict)
+	require.ErrorIs(t, err, roles.ErrWorkSetChanged)
 	old.Access = tx.HcmPerEntryAccess.GetX(f.ctx, a.ID)
 	require.Equal(t, a.Epoch+1, old.Access.Epoch)
-	again, err := LoadSelfEntry(f.ctx, tx, old.Scope(), k.Operator.At)
+	next, err := LoadSelfEntry(f.ctx, tx, old.Scope(), k.Operator.At)
 	require.NoError(t, err)
-	f.checkRetake0037(t, again)
+	f.checkRetake0037(t, next)
 }
 
 // checkRetake0037 本人需重新确认已有姓名，未重拍前即使确认也不能完成补交。

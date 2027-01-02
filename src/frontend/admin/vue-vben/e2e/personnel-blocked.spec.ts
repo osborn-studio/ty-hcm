@@ -148,7 +148,9 @@ async function original(page: Page, name: string) {
   await button(page, '查看').click();
   const response = await detail;
   expect(response.status()).toBe(200);
-  await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { exact: true, level: 1, name: `${name}入职` }),
+  ).toBeVisible();
   return response.json();
 }
 
@@ -259,7 +261,13 @@ if (process.env.PER_CHECK_ACCESS === '1') {
 test('受阻补验-换人后继续审批', async ({ page }) => {
   await review(page, '合成审批员');
   await button(page, '同意').click();
+  // 按钮在提交途中就会消失，须等批准成功返回后再查已办。
+  const changed = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel/approvals/change'),
+  );
   await page.locator('.ant-popover:visible .ant-btn-primary').click();
+  const reply = await changed;
+  expect(reply.status()).toBe(200);
   await expect(button(page, '同意')).toHaveCount(0);
   await openPage(page, 'workbench/handled');
   await expect(

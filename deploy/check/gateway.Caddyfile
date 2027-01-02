@@ -1,0 +1,7 @@
+# 模拟共用网关的主配置，只在临时机器上用。域名是示例域名，证书由网关自己签，不访问外面的证书机构。
+{
+	local_certs
+}
+
+# 各系统各放一个文件，HRM 的文件由 gateway.sh 放进来。
+import /etc/caddy/sites/*.caddy

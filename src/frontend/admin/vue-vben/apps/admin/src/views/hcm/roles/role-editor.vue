@@ -13,7 +13,9 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
 import { useHcmRoles } from '#/api';
+import { OsNotice } from '#/components/os';
 
+import { roleChanges } from './role-changes';
 import { checkForm, cleanFields, validImpact } from './role-form';
 import RoleImpact from './role-impact.vue';
 import { makeChange, reviewChange, reviewExpired } from './role-session';
@@ -148,14 +150,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="p-2">
-    <p v-if="failure" class="text-destructive mb-4" role="alert">
-      {{ $t(failure) }}
-    </p>
+  <div class="role-editor">
+    <OsNotice v-if="failure" kind="bad">{{ $t(failure) }}</OsNotice>
+    <!-- 预览时只隐藏表单，返回修改不丢已填内容。 -->
     <div v-show="!impact">
-      <p v-if="!editable" class="mb-4 text-base font-medium">{{ row?.name }}</p>
+      <p v-if="!editable">{{ row?.name }}</p>
       <Form />
-      <div class="mt-6 flex justify-end gap-2">
+      <div class="role-editor-actions">
         <a-button :disabled="pending" @click="emit('cancel')">
           {{ $t('hcm.role.cancel') }}
         </a-button>
@@ -167,6 +168,7 @@ onBeforeUnmount(() => {
     <RoleImpact
       v-if="impact"
       :action="action"
+      :changes="roleChanges(action, row, impact.row)"
       :name="impact.row?.name || row?.name || ''"
       :impact="impact"
       :pending="pending"
@@ -176,3 +178,26 @@ onBeforeUnmount(() => {
     />
   </div>
 </template>
+
+<style scoped>
+.role-editor {
+  display: grid;
+  gap: var(--os-s4);
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+}
+
+.role-editor p {
+  margin: 0 0 var(--os-s4);
+  font-weight: var(--os-w-bold);
+  overflow-wrap: anywhere;
+}
+
+.role-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  margin-top: var(--os-s4);
+}
+</style>

@@ -10,6 +10,10 @@
 
 后端启动时可设置 `PLAT_DB_MAX_OPEN_CONNS`，限制每个连接池的最大打开连接数。未设置或留空时取 30 与 PostgreSQL `max_connections` 三分之一向下取整后的较小值。显式设置须为正整数且不超过 `max_connections` 的三分之一，否则启动失败。修改后须重启进程，多个进程共用实例时按总量预留维护连接。
 
+飞书登录默认关闭。要开启，六项 `PLAT_FEISHU_LOGIN=1`、`PLAT_FEISHU_APP_ID`、`PLAT_FEISHU_APP_SECRET`、`PLAT_FEISHU_TENANT_KEY`、`PLAT_FEISHU_TENANT_ID` 和 `PLAT_PUBLIC_URL` 必须齐全。缺任何一项，飞书接口全部拒绝，口令登录照常，启动日志写 `FEISHU_LOGIN_OFF` 和缺少的变量名。各项要求见[飞书登录接口第 1 节](../../docs/endpoints/modules/PLAT-203216-飞书登录.md#1-配置)。修改后须重启。
+
+AI 接入默认关闭。设 `PLAT_AGENT_ACCESS=1` 并且库里有 `hcm_agent_token` 表才开启。缺表时只关掉这一项，启动日志写 `PLAT_AGENT_ACCESS_OFF reason=SCHEMA`。用法见[个人令牌接口](../../docs/endpoints/modules/PLAT-203216-个人令牌.md)。修改后须重启。
+
 本轮使用 127.0.0.1 上独立的 PostgreSQL 17 实例。开发库 plat_dev 和自动化测试库 plat_test 隔离，数据库测试会创建独立模式。允许的数据库连接为 postgres 协议，主机限定 127.0.0.1。只支持默认连接参数或 sslmode=disable。btree_gist 扩展安装到 public，账号需要开发库对应的建表和扩展权限。
 
 | 步骤 | 在项目内的操作 | 通过标准 |
@@ -25,6 +29,85 @@
 应用沿用平台登录字段。VITE_AES_KEY 为 16、24 或 32 字节的前端兼容配置，会出现在浏览器中。不要复用数据库凭据、服务密钥或测试账号口令。当前仅限本机合成数据。会话与未确认预览暂存在服务进程中。重启后需要重新登录和预览，已提交命令及审计记录保存在 PostgreSQL 中。
 
 [接口交接与验证记录](../../docs/endpoints/modules/PLAT-api-and-sequence.md) · [后端任务](../../plans/905352/tasks/task-list.md) · [前端任务](../../plans/905373/tasks/task-list.md)
+
+## 部署配置
+
+下面四项都不设时，行为与本机开发相同，仅监听 `127.0.0.1:7788`，仅连接本机 `plat_dev`。四项都不是机密，填写有误时启动失败，日志不显示填写的内容。
+
+| 变量 | 说明 |
+| --- | --- |
+| `PLAT_LISTEN_ADDR` | 监听地址，须为完整的 IP 和端口，例如 `0.0.0.0:7788`。不收主机名、端口 0 和多余空格。设置后不再读取 `PLAT_DIRECTORY_PORT`。只能用于目录、整合或账套模式 |
+| `PLAT_TRUSTED_PROXY` | 代理自己的网段，逗号分隔，例如 `192.0.2.10/32`。对本机以外监听时必须设置 |
+| `PLAT_DB_TARGET` | 部署库的主机、端口和库名，例如 `db:5432/hrm_trial`。须与 `PLAT_DSN` 中的写法逐字相同，不能登记 `plat_dev` 或 `plat_test` |
+| `PLAT_DB_MARK` | 部署库的环境标记，例如 `trial`。须与 `PLAT_DB_TARGET` 同时设置，并与库内的 `plat.mark` 相同 |
+
+下面两项限定收一个请求最多用多久，不设就用默认值。写法如 `10s`、`5m`。写错或超出范围时启动失败，不能关掉。
+
+| 变量 | 默认 | 可填范围 | 说明 |
+| --- | --- | --- | --- |
+| `PLAT_READ_HEADER_TIMEOUT` | `10s` | `1s` 到 `1m` | 收完请求头的时限。到时直接断开，不写应答 |
+| `PLAT_READ_BODY_TIMEOUT` | `5m` | `30s` 到 `30m` | 收完带照片的请求的时限。到时返回 408 `REQUEST_TIMEOUT` 并断开，不开始办理，也不留暂存文件 |
+
+- 5 分钟按单张照片上限算：原件最大 20 MB，编码后约 27 MB，每秒传约 93 KB 就能收完。10 MB 的照片每秒约 47 KB 就够。员工网络更慢时可以调大。
+- 其他请求的正文最大 64 KB，固定 30 秒内收完。页面平时把照片切成 40 KB 的小块逐块上传，每块都按这一条计时，不受照片大小影响。
+- 只计收请求的时间。收完以后才开始算 10 秒的办理时限，所以传得慢不会占用办理时间。导入、导出和下载用多久都不受这两项影响。
+- 两次请求之间空闲超过 3 分钟，连接也会断开。网关保留后端连接的时间要比 3 分钟短。
+
+库内标记由数据库管理员设置一次：`ALTER DATABASE hrm_trial SET plat.mark = 'trial'`。
+
+登记部署库后有两条限制。`init-local` 会被拒绝，建企业只用 `provision`。`PGHOSTADDR`、`PGSERVICE`、`PGOPTIONS` 有任何一项不为空都会拒绝连接，因为数据库驱动会用它们改写目标或伪造标记。
+
+部署库从空库装起要两份签名许可，用 `permit` 准备。`inventory` 在部署机只读清点，`rehearse` 在本机测试库演练，`sign` 在保管私钥的电脑上签发，不连接数据库。先签装，再重新清点，签第二份。许可最长有效一小时，私钥不能放到服务器。
+
+已经装完旧版 `0011`、还没有个人令牌表的库，`permit inventory` 照常清点，`permit sign` 会拒绝，并说明「库里是旧版的 0011 结构」。补表要停服务，并按升级另签一份许可。目前没有现成命令能签，只有自动测试走过这条路。
+
+`/healthz` 表示进程能应答。`/readyz` 表示 2 秒内能连到数据库，否则返回 503。两个路径不要令牌，不写访问日志，只供部署内部探测，网关不要转发。
+
+启动失败时，最后一行日志是 `PLAT_START_FAILED stage=代号`，只写代号，不写错误原文：
+
+| 代号 | 先查什么 |
+| --- | --- |
+| `COMMAND` | 命令写错，登记部署库后用了 `init-local`，或运维命令没有办成 |
+| `DB_TARGET` | `PLAT_DSN` 没有设置或写错，与 `PLAT_DB_TARGET` 不一致，两项登记没有同时设置，或存在 `PGHOSTADDR` 等变量 |
+| `DB_CONNECT` | 连不上数据库，或者账号、口令、库名不对。具体是哪一种看数据库自己的日志 |
+| `DB_MARK` | 库内的 `plat.mark` 与 `PLAT_DB_MARK` 不同 |
+| `DB_POOL` | `PLAT_DB_MAX_OPEN_CONNS` 写错或超过上限 |
+| `DB_SEED` | 连上了库，但权限点补不进去，多半是表还没有装好 |
+| `DB_STALE` | 数据库比清除记录旧，像是启用了旧备份。日志里同时有 `PER_PURGE_STALE`。按下面「到期清除记录」再次清除后才能启动，不要绕过 |
+| `CONFIG` | `VITE_AES_KEY` 没有设置或长度不对，或两项收请求的时限写错 |
+| `MODE` | 目录、整合和账套三个开关互相矛盾 |
+| `PROXY` | `PLAT_TRUSTED_PROXY` 写错 |
+| `LISTEN` | `PLAT_LISTEN_ADDR` 写错，对外监听时没有设置 `PLAT_TRUSTED_PROXY`，或端口被占用 |
+| `SERVER` | 其他服务错误 |
+
+下面这些日志不影响启动，但说明有功能没有开：`PER_KEYS_REJECTED` 表示密钥文件不能用，证件等要加密的资料暂时不能办理。`FEISHU_LOGIN_OFF` 表示飞书登录没有开。`PLAT_AGENT_ACCESS_OFF` 表示 AI 接入填了开启，但库里没有令牌表，或没能查到。
+
+收到停止信号后，先等在办的请求，最多 12 秒，再等导出和导入，最多 10 秒。容器的停止等待至少设 30 秒，建议 45 秒。没等到时日志写 `PLAT_STOP_JOBS_PENDING`。重启后再查进度，导入和花名册导出会接着办，不用重新提交，但可能要等约 2 分钟才开始。
+
+### 到期清除记录
+
+没有设置 `PLAT_PER_PURGE_JOURNAL_DIR` 时，到期资料不会删除，一直显示待处理。启动日志写 `PER_PURGE_DISABLED` 和「到期清除没有启用」。设置并首次启用后，日志写 `PER_PURGE_ENABLED`。证件和银行卡的照片原件还要先登记「上传暂存清理」作业才会删除，登记办法见 `docs/endpoints/modules/PER-config-operations.md` 第七节。
+
+| 变量 | 说明 |
+| --- | --- |
+| `PLAT_PER_PURGE_JOURNAL_DIR` | 清除记录目录的绝对路径。须事先建好，权限 700，归服务账号所有，不能是链接。不能与数据库或附件同卷，恢复备份时不能跟着退回 |
+| `PLAT_PER_PURGE_JOURNAL_FIRST` | 只在首次启用的那一次命令里设为 `1`。不要写进长期配置 |
+| `PLAT_PER_SIGN_KEY` | 核对清单签名的 Ed25519 公钥，Base64。服务器上只放公钥 |
+| `PLAT_PER_RECOVERY_ISOLATED` | 恢复旧备份并停写以后，由人设为 `1`，声明没有其他程序连着这个库 |
+| `PLAT_PER_RECOVERY_DRAFT` | 待签清单的绝对路径。导出时须是还不存在的文件 |
+| `PLAT_PER_RECOVERY_FILE` | 已签清单的绝对路径。签名时须是还不存在的文件 |
+| `PLAT_PER_SIGN_PRIVATE_FILE` | 签名私钥文件，PKCS#8 PEM，权限 600。只在离线机器上设置，不放服务器 |
+
+| 命令 | 用途 |
+| --- | --- |
+| `per-purge-init` | 首次启用。给每家已登记密钥的企业各建一份记录。记录丢失时拒绝，不会重建 |
+| `per-purge-check` | 核对记录和数据库，输出水位、行号和校验值，供保管人留底 |
+| `per-purge-repair` | 只处理断电留下的半条。原字节另存一份后截掉。改动、缺号和丢失都不能这样修 |
+| `per-purge-export` | 恢复旧备份后，对照记录写出待签清单。只有编号和版本 |
+| `per-purge-sign` | 在离线机器上签名。机器上设置了数据库连接就拒绝 |
+| `recover-personnel-purge` | 核对签名后逐件再次清除，再作废旧库里没有的未完成事件 |
+
+启动时发现数据库比记录旧，服务拒绝启动，日志写 `PER_PURGE_STALE`。先做完恢复后的再次清除才能启动。记录读不出来或核不过时只停清除，其他业务照常，日志写 `PER_PURGE_UNAVAILABLE`。
 
 ## 本机首次管理范围
 

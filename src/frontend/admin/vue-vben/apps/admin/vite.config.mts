@@ -19,6 +19,11 @@ export default defineConfig(async () => {
             changeOrigin: true,
             target: `http://127.0.0.1:${process.env.PLAT_DIRECTORY_PORT ?? '7788'}`,
           },
+          // 命令行和 MCP 用的地址，与部署时的网页服务一样转给后端。
+          '/agent/v1': {
+            changeOrigin: true,
+            target: `http://127.0.0.1:${process.env.PLAT_DIRECTORY_PORT ?? '7788'}`,
+          },
         },
         strictPort: true,
       },

@@ -1,0 +1,171 @@
+{
+  "title": "Feishu sign-in",
+  "button": "Sign in with Feishu",
+  "opening": "Opening Feishu",
+  "working": "Signing in with Feishu",
+  "workingText": "Please wait. If this takes too long, sign in with your password instead.",
+  "usePassword": "Sign in with password",
+  "keepTitle": "Feishu sign-in was not completed",
+  "keepText": "Another account is still signed in on this device. If it is not yours, sign out first.",
+  "keepCurrent": "Keep using current sign-in",
+  "leaveCurrent": "Sign out",
+  "join": "{title}. {next}",
+  "seconds": "{count} sec",
+  "minutes": "{count} min",
+  "waitNext": "Try again in {time}.",
+  "attemptsNext": "Attempts left: {count}.",
+  "bind": {
+    "title": "Link Feishu",
+    "identity": "Feishu identity: {name}",
+    "text": "First time here? Enter your HR account and password to link it. After that, Feishu opens this site directly.",
+    "help": "No HR account? Contact HR.",
+    "submit": "Link and sign in"
+  },
+  "self": {
+    "menu": "Unlink Feishu",
+    "title": "Unlink Feishu",
+    "text": "Pages signed in with Feishu will be signed out right away. You will need to link again next time.",
+    "password": "Account password",
+    "passwordTip": "Enter your account password",
+    "submit": "Unlink",
+    "cancel": "Cancel",
+    "done": "Feishu unlinked",
+    "doneText": "You will need to link again next time you open it in Feishu."
+  },
+  "admin": {
+    "linked": "Feishu linked",
+    "unlinked": "Feishu not linked",
+    "linkedAt": "Linked on {time}",
+    "loading": "Loading Feishu link",
+    "reload": "Reload",
+    "remove": "Unlink",
+    "title": "Unlink Feishu",
+    "text": "Pages this person opened with Feishu will be signed out right away. Password sign-in is not affected, and they can link again.",
+    "reason": "Reason",
+    "reasonTip": "Enter a reason, up to 500 characters",
+    "cancel": "Cancel",
+    "done": "Feishu unlinked"
+  },
+  "reason": {
+    "ACCOUNT_FORBIDDEN": {
+      "title": "You cannot manage users",
+      "next": "Contact your administrator."
+    },
+    "ACCOUNT_NOT_FOUND": {
+      "title": "Account not found",
+      "next": "Refresh the user list and try again."
+    },
+    "ATTEMPTS_USED": {
+      "title": "Wrong account or password, no attempts left",
+      "next": "Select \"Sign in with Feishu\" again."
+    },
+    "CANCELLED": {
+      "title": "Feishu sign-in cancelled",
+      "next": "Use your password, or select \"Sign in with Feishu\" again."
+    },
+    "CLIENT_OLD": {
+      "title": "Your Feishu app is too old",
+      "next": "Update Feishu, or sign in with your password."
+    },
+    "CODE_FAILED": {
+      "title": "Feishu did not confirm your identity",
+      "next": "Select \"Sign in with Feishu\" again, or use your password."
+    },
+    "FEISHU_ACCOUNT_BOUND": {
+      "title": "This HR account is linked to another Feishu account",
+      "next": "Contact your administrator."
+    },
+    "FEISHU_ACCOUNT_UNAVAILABLE": {
+      "title": "This account cannot be used now",
+      "next": "Contact HR. If you were given a reset code, set a new password with it first."
+    },
+    "FEISHU_ALREADY_BOUND": {
+      "title": "This Feishu account is linked to another HR account",
+      "next": "Contact your administrator."
+    },
+    "FEISHU_BIND_REFUSED": {
+      "title": "Wrong account or password",
+      "next": "Check and try again."
+    },
+    "FEISHU_BUSY": {
+      "title": "Too many people are signing in",
+      "next": "Try again later, or use your password."
+    },
+    "FEISHU_CODE_EXPIRED": {
+      "title": "Sign-in expired",
+      "next": "Select \"Sign in with Feishu\" again."
+    },
+    "FEISHU_DISABLED": {
+      "title": "Feishu sign-in is turned off",
+      "next": "Sign in with your password."
+    },
+    "FEISHU_INVALID": {
+      "title": "The request was incomplete",
+      "next": "Select \"Sign in with Feishu\" again."
+    },
+    "FEISHU_LINK_CHANGED": {
+      "title": "The link has changed",
+      "next": "Reload and check again."
+    },
+    "FEISHU_NOT_BOUND": {
+      "title": "This account is not linked to Feishu",
+      "next": "Nothing to unlink."
+    },
+    "FEISHU_NO_ACCESS": {
+      "title": "You do not have access to this app yet",
+      "next": "Contact your administrator."
+    },
+    "FEISHU_PASSWORD_WRONG": {
+      "title": "Wrong password",
+      "next": "Enter it again."
+    },
+    "FEISHU_REASON_REQUIRED": {
+      "title": "A reason is required",
+      "next": "Enter a reason, up to 500 characters."
+    },
+    "FEISHU_STATE_INVALID": {
+      "title": "This sign-in could not be confirmed",
+      "next": "Select \"Sign in with Feishu\" again."
+    },
+    "FEISHU_TENANT_MISMATCH": {
+      "title": "This app is for company staff only",
+      "next": "Switch to your company Feishu account and open it again."
+    },
+    "FEISHU_TICKET_INVALID": {
+      "title": "This link page has expired",
+      "next": "Select \"Sign in with Feishu\" again."
+    },
+    "FEISHU_UNAVAILABLE": {
+      "title": "Feishu cannot be reached right now",
+      "next": "Try again later, or use your password."
+    },
+    "FEISHU_USER_SUSPENDED": {
+      "title": "This Feishu account cannot be used now",
+      "next": "Contact your administrator."
+    },
+    "LOGIN_TOO_FREQUENT": {
+      "title": "Too many attempts",
+      "next": "Try again later."
+    },
+    "NETWORK": {
+      "title": "Cannot reach the system",
+      "next": "Check your network and try again."
+    },
+    "PLAT_UNAVAILABLE": {
+      "title": "The system is unavailable right now",
+      "next": "Try again later."
+    },
+    "SCRIPT_FAILED": {
+      "title": "Feishu sign-in is not ready",
+      "next": "Use your password, or try again later."
+    },
+    "SIGN_IN_FAILED": {
+      "title": "Sign-in was not completed",
+      "next": "Try again."
+    },
+    "UNKNOWN": {
+      "title": "That did not work",
+      "next": "Try again. If it still fails, contact your administrator."
+    }
+  }
+}

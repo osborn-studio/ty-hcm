@@ -24,15 +24,31 @@ export function salaryText(amount: string) {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
+export interface Cell {
+  item?: string; // 默认遮住的项目，用于点「查看」
+  label: string; // 标题
+  tail?: string; // 遮住后可以显示的后四位
+  value: string; // 可直接显示的内容
+}
+const hidden = new Set(['bank.number', 'identity.number', 'salary']); // 默认遮住
+
+// 有这一项就表示有权看而且有内容，不代表已经看到内容。
+export function maskedItem(row: Pick<DailyRow, 'masked'>, key: string) {
+  return row.masked?.[key];
+}
+
 // 明文与名称不同来源，只接收服务端允许的内容。
-function cells(row: DailyRow, keys: string[], unset: string) {
+function cells(row: DailyRow, keys: string[], unset: string): Cell[] {
   return keys.flatMap((key) => {
     if (unavailable(row, key.split('.')[0])) return [];
-    const value =
-      key === 'salary' && row.salary
-        ? salaryText(row.salary)
-        : screenValue(row, key, unset);
-    return value ? [{ label: labels[key] ?? key, value }] : [];
+    const label = labels[key] ?? key;
+    // 遮住的三类只认单独的一组，混在原字段里的完整内容不显示。
+    if (hidden.has(key)) {
+      const tail = maskedItem(row, key);
+      return tail === undefined ? [] : [{ label, value: '', item: key, tail }];
+    }
+    const value = screenValue(row, key, unset);
+    return value ? [{ label, value }] : [];
   });
 }
 
@@ -147,6 +163,19 @@ export function profileTarget(row: DailyRow, kind: string) {
 }
 
 export type Post = Partial<NonNullable<DailyRow['posts']>[number]>;
+
+// 岗位类型对应的词条，没收录的不猜。
+const postKinds: Record<string, string> = {
+  PRIMARY: 'primary', // 主岗
+  PART: 'part',
+  PART_TIME: 'part',
+  SECONDARY: 'part', // 兼岗
+  SUPPORT: 'support',
+  SECONDMENT: 'support', // 临时支援
+};
+export function postKind(value?: string) {
+  return postKinds[value ?? ''];
+}
 
 // 只在日期授权下展示起止日期。
 export function postColumns(rows: Post[]) {

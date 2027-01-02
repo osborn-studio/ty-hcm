@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"go-wind-admin/app/admin/service/internal/loginname"
@@ -144,6 +145,14 @@ func (m *Manager) OnboardPassword(encoded string) (string, error) {
 		return "", ErrUnauthenticated
 	}
 	return password.NewBCryptCrypto().Encrypt(string(plain))
+}
+
+// SamePassword 比较两段传输密文里的口令是否相同，任何一段不合规则都算不同。
+func (m *Manager) SamePassword(one, two string) bool {
+	a, b := m.passwordBytes(one), m.passwordBytes(two)
+	defer clear(a)
+	defer clear(b)
+	return len(a) > 0 && subtle.ConstantTimeCompare(a, b) == 1
 }
 
 // accountFor 由账号反查同一企业下的有效用户名凭据。

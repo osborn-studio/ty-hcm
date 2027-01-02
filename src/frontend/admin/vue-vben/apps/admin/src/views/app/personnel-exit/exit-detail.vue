@@ -7,46 +7,58 @@ import { computed, onMounted } from 'vue';
 import { useVbenDrawer } from '@vben/common-ui';
 
 import { personnelLabel } from '#/api';
+import { OsSteps } from '#/components/os';
 import { PersonnelTag } from '#/views/app/personnel/shared';
+import { DueMark, say, WideFacts } from '#/views/app/workflow/tickets';
 
 import Followups from './followups.vue';
 import { actionsFor, fieldsFor } from './list';
 import { t } from './presentation';
+import { dueDay, exitSteps } from './progress';
 import Situation from './situation.vue';
 
 const props = defineProps<{ row: Row }>(); // 本次获权原单
 const emit = defineEmits<{ close: []; refresh: [] }>();
 const [Drawer, drawer] = useVbenDrawer({
+  openAutoFocus: true, // 打开后焦点进到侧栏里
   showConfirmButton: false,
   cancelText: t('close'),
   onOpenChange(open) {
     if (!open) emit('close');
   },
 });
-const fields = computed(() =>
-  fieldsFor([props.row]).filter(
-    (x) => !['actions', 'progress', 'situation'].includes(x),
-  ),
-);
+const steps = computed(() => exitSteps(props.row)); // 取消的单据没有步骤
+// 只列本次返回的项目，原因用词典里的说法。
+const facts = computed(() => {
+  const { row } = props;
+  return fieldsFor([row])
+    .filter((x) => !['actions', 'progress', 'situation'].includes(x))
+    .map((key) => {
+      const value = row[key as 'effectiveOn'];
+      const reason = key === 'exitReason' && value;
+      return {
+        key,
+        label: t(key),
+        value: reason ? personnelLabel('exitReason', reason) : value,
+      };
+    });
+});
 const handover = computed(() => actionsFor(props.row).includes('FOLLOWUP'));
 onMounted(() => drawer.open());
 </script>
 <template>
   <Drawer class="w-[840px] max-w-full" :title="t('detail')">
-    <div class="space-y-5">
-      <PersonnelTag :value="row.progress" />
-      <dl class="grid grid-cols-2 gap-3">
-        <div v-for="key in fields" :key="key" class="flex gap-3">
-          <dt class="text-muted-foreground">{{ t(key) }}</dt>
-          <dd>
-            {{
-              key === 'exitReason' && row.exitReason
-                ? personnelLabel('exitReason', row.exitReason)
-                : row[key]
-            }}
-          </dd>
-        </div>
-      </dl>
+    <div class="space-y-5 text-sm">
+      <OsSteps
+        v-if="steps.length > 0"
+        :label="say('exitSteps.label')"
+        :steps="steps"
+      />
+      <p class="flex flex-wrap items-center gap-3">
+        <PersonnelTag :value="row.progress" />
+        <DueMark :day="dueDay(row)" :today="row.today" />
+      </p>
+      <WideFacts :rows="facts" />
       <!-- 只在后端开放本单交接时读取。 -->
       <Situation :row="row" full />
       <p v-if="row.effectiveOn" class="text-muted-foreground">

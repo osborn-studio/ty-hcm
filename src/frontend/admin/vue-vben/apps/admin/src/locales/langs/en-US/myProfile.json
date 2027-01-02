@@ -1,0 +1,15 @@
+{
+  "note": "Only basic information is shown here. Contact HR if anything is wrong.",
+  "staffNo": "Employee number",
+  "department": "Department",
+  "store": "Store",
+  "position": "Position",
+  "supervisor": "Direct supervisor",
+  "relation": "Employment type",
+  "status": "Employee status",
+  "hiredOn": "Start date",
+  "unlinked": "This account is not linked to an employee record yet. Contact HR.",
+  "noJob": "You have no active job.",
+  "denied": "You can view your profile after you formally join.",
+  "expired": "Your sign-in or access has changed. Please reload."
+}

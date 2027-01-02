@@ -106,10 +106,7 @@ func checkEditorOrder(t *testing.T, v object, base time.Time) {
 
 // checkEditorRebind 历史随绑定改变，当前预约按成员列出，但不能带入新身份的可编辑选择。
 func checkEditorRebind(t *testing.T, f *fixture, id any, old historySubject) {
-	in := editExisting(t, f, id)
-	in["identityAction"], in["personKey"] = "REBIND", "m2"
-	f.call(t, editorPath+"/preview", in, 200)
-	f.call(t, editorPath+"/apply", in, 200)
+	linkPerson(t, f, uint32(id.(float64)), "m2")
 	// 造仅属于旧绑定的未来预约，验证三个查询口径。
 	start := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
 	old.period(f, start).ExecX(viewer.NewSystemViewerContext(t.Context()))

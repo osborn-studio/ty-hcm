@@ -126,16 +126,19 @@ it('关联时通用角色与多项业务分配同送，业务角色只进入 all
     identity: 'BIND',
     personKey: 'staff',
     reason: '入职',
+    freshRoles: [6, 18],
     allocations: [entry],
   };
-  const fresh = { context: view.context, guardVersion: '42' };
+  // 开户不能顺带对人，能直接对应的只剩授权目录已登记、还没对应过的账号。
+  const fresh = {
+    account: { id: 7, status: 'NORMAL', version: '28' },
+    administrator: { personKey: 'staff', self: false },
+    context: view.context,
+    guardVersion: '42',
+  };
   expect(editorIssue(fresh, intent)).toBeUndefined();
-  const input = bookUserChange(
-    {},
-    { username: 'staff', roleIds: [6, 18] },
-    'n',
-  );
-  const command = editorChange(fresh, intent, {}, input);
+  const input = bookUserChange(row, { ...row, roleIds: [6, 18] }, 'n');
+  const command = editorChange(fresh, intent, row, input);
   expect(command.directory?.data?.roleIds).toEqual([6]);
   expect(command.allocations?.[0]).toMatchObject({
     action: 'ASSIGN',

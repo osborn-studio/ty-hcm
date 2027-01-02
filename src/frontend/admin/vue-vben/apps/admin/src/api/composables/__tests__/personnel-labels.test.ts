@@ -41,6 +41,13 @@ it('未知值降级，英文与中文一一对应', () => {
   expect(personnelTone('progress', '审批中')).toBe('blue');
 });
 
+// 紫色只表示 AI 提出或办理的内容，人事进度不能占用。
+it('人事标签不使用 AI 专用的紫色', () => {
+  for (const value of ['ARRIVAL', 'ENTERED', 'PENDING', 'VERIFY'])
+    expect(personnelTone('progress', value)).not.toBe('purple');
+  expect(personnelTone('progress', 'ARRIVAL')).toBe('geekblue');
+});
+
 // 对照接口的事件动作与发起人的可见范围分别核验。
 it.each([
   'SUSPEND',

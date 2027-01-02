@@ -2,7 +2,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { choices, unresolved, visited } from './arrival';
-import { lockRange, needsCorrection, useIssues } from './issues';
+import { lockSpans, needsCorrection, useIssues } from './issues';
 import { useArrival } from './workflow';
 
 // 经办人在店外收到消息，不能代签现场亲验。
@@ -160,12 +160,24 @@ it('核实资料有误转终止重填，消息失效不能消除资料异议', a
   expectResolution(facts);
 });
 
-// 锁期依据不展示内部键和对象编号。
-it('原单受阻只显示获权日期', () => {
-  expect(
-    lockRange('{"from":"2026-12-22","until":"2026-12-24","locks":["私密"]}'),
-  ).toBe('2026-12-22 — 2026-12-24');
-  expect(lockRange('私密')).toBe('');
+// 锁期依据只给日期，凭据等内部键即使传来也不带出。
+it('原单受阻只取每把锁的起止日期', () => {
+  const locks = [
+    { business: 'ENTRY', from: '2026-12-22', until: '2026-12-24' },
+    { business: 'ENTRY', from: '2026-12-22', until: '2026-12-24', id: '私密' },
+    { business: 'HCM_PER', from: '2026-12-22' },
+    { business: 'ENTRY', from: '私密' },
+  ];
+  const raw = JSON.stringify({ from: '2026-12-22', locks });
+  // 同一段日期只写一次，没有止日的保留为空。
+  expect(lockSpans(raw)).toEqual([
+    { from: '2026-12-22', until: '2026-12-24' },
+    { from: '2026-12-22', until: undefined },
+  ]);
+  // 没有锁或读不懂时不编日期。
+  expect(lockSpans('{"from":"2026-12-22","locks":null}')).toEqual([]);
+  expect(lockSpans('私密')).toEqual([]);
+  expect(lockSpans()).toEqual([]);
 });
 
 // 不允许在有未结消息冲突时按计划办成。

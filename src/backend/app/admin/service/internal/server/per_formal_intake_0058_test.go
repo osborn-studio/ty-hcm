@@ -194,6 +194,15 @@ func TestPER0058FormalRepair(t *testing.T) {
 // publishIntake58 规则发布暂用内部双签命令，导入授权可按需设置有效期；业务入口仍走 HTTP。
 func publishIntake58(t *testing.T, x *formal0037, count int, valid time.Duration) []perfile.Sheet {
 	t.Helper()
+	spec := intakeTemplate58(t, x, valid)
+	// 规则发布正式入口由 756044-cfg 建设，本用例只暂用现有内部双签命令准备。
+	x.publish0037(t, "TEMPLATE", "ENTRY", spec)
+	return issueIntake58(t, x, "rule-ENTRY", count)
+}
+
+// intakeTemplate58 开通导入和下载权限，返回新人模板的规则内容，由调用方决定发布给哪家公司。
+func intakeTemplate58(t *testing.T, x *formal0037, valid time.Duration) object {
+	t.Helper()
 	grant := directRequest(t, x.fixture, x.maker.User.UserID, "GRANT")
 	grant["itemId"] = "per.import"
 	if valid > 0 {
@@ -207,9 +216,13 @@ func publishIntake58(t *testing.T, x *formal0037, count int, valid time.Duration
 	require.NoError(t, err)
 	sheet, err := perfile.ReadWorkbook(raw)
 	require.NoError(t, err)
-	// 规则发布正式入口由 756044-cfg 建设，本用例只暂用现有内部双签命令准备。
-	x.publish0037(t, "TEMPLATE", "ENTRY", object{"columns": sheet[0].Rows[0], "checkVersion": 1, "signature": strings.Repeat("b", 64)})
-	q := object{"objectId": "a", "requestId": rand.Text(), "templateKey": "rule-ENTRY", "count": count}
+	return object{"columns": sheet[0].Rows[0], "checkVersion": 1, "signature": strings.Repeat("b", 64)}
+}
+
+// issueIntake58 按已发布的模板预发指定数量的登记号，登记号只属于模板所在公司。
+func issueIntake58(t *testing.T, x *formal0037, key string, count int) []perfile.Sheet {
+	t.Helper()
+	q := object{"objectId": "a", "requestId": rand.Text(), "templateKey": key, "count": count}
 	out := x.reader.call(t, intakePath57+"template", q, 200)
 	return readIntake57(t, out)
 }

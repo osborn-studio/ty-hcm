@@ -56,6 +56,18 @@ func (f HcmAccountEpochFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Va
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmAccountEpochMutation", m)
 }
 
+// The HcmAgentTokenFunc type is an adapter to allow the use of ordinary
+// function as HcmAgentToken mutator.
+type HcmAgentTokenFunc func(context.Context, *ent.HcmAgentTokenMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f HcmAgentTokenFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.HcmAgentTokenMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.HcmAgentTokenMutation", m)
+}
+
 // The HcmAssignmentFunc type is an adapter to allow the use of ordinary
 // function as HcmAssignment mutator.
 type HcmAssignmentFunc func(context.Context, *ent.HcmAssignmentMutation) (ent.Value, error)

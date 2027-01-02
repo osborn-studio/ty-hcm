@@ -6,6 +6,106 @@ info:
     title: ""
     version: 0.0.1
 paths:
+    /admin/v1/agent-logins/decide:
+        post:
+            tags:
+                - AgentAccess
+            description: 允许或拒绝
+            operationId: AgentAccess_DecideAgentLogin
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AgentLoginDecision'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentLoginOutcome'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/agent-logins/view:
+        post:
+            tags:
+                - AgentAccess
+            description: 按短码看是哪台电脑
+            operationId: AgentAccess_ReadAgentLogin
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AgentLoginQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentLoginView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/agent-tokens/list:
+        post:
+            tags:
+                - AgentAccess
+            description: 本人已登录的电脑
+            operationId: AgentAccess_ListAgentTokens
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/Empty'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentTokenList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/agent-tokens/revoke:
+        post:
+            tags:
+                - AgentAccess
+            description: 本人撤销，返回撤销后的清单
+            operationId: AgentAccess_RemoveAgentToken
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AgentTokenRemoval'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentTokenList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/books:
         get:
             tags:
@@ -92,6 +192,72 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/DirectReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/holds:
+        get:
+            tags:
+                - GrantHoldReview
+            operationId: GrantHoldReview_ListGrantHolds
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GrantHoldList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/holds/approve:
+        post:
+            tags:
+                - GrantHoldReview
+            operationId: GrantHoldReview_ApproveGrantHold
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GrantHoldDecision'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GrantHoldReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-access/holds/drop:
+        post:
+            tags:
+                - GrantHoldReview
+            operationId: GrantHoldReview_DropGrantHold
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GrantHoldDrop'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GrantHoldReceipt'
                 default:
                     description: Default error response
                     content:
@@ -645,6 +811,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/DailyRosterReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-personnel-daily/reveal:
+        post:
+            tags:
+                - PersonnelDaily
+            operationId: PersonnelDaily_RevealDaily
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DailyRevealRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DailyRevealReply'
                 default:
                     description: Default error response
                     content:
@@ -3995,6 +4185,56 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/agent-tokens/list:
+        post:
+            tags:
+                - EnterpriseAgentAccess
+            description: 查看指定账号已登录的电脑
+            operationId: EnterpriseAgentAccess_ListUserAgentTokens
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AgentTokenOwner'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentTokenList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/agent-tokens/revoke:
+        post:
+            tags:
+                - EnterpriseAgentAccess
+            description: 填写原因后撤销，返回撤销后的清单
+            operationId: EnterpriseAgentAccess_RevokeUserAgentToken
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/AgentTokenRevocation'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AgentTokenList'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /admin/v1/enterprise-users/editor:
         get:
             tags:
@@ -4064,6 +4304,259 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/UserEditImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/feishu/read:
+        post:
+            tags:
+                - EnterpriseFeishu
+            description: 查看指定账号的绑定状态
+            operationId: EnterpriseFeishu_ReadFeishuLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuLinkQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuLinkView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/feishu/unbind:
+        post:
+            tags:
+                - EnterpriseFeishu
+            description: 填写原因后解绑，返回解绑后的状态
+            operationId: EnterpriseFeishu_UnbindFeishuLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuLinkRemoval'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuLinkView'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links:
+        get:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_ListPersonLinks
+            parameters:
+                - name: view
+                  in: query
+                  schema:
+                    type: string
+                - name: page
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+                - name: pageSize
+                  in: query
+                  schema:
+                    type: integer
+                    format: uint32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinks'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links/approve:
+        post:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_ApprovePersonLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonLinkApproval'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinkReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links/candidates:
+        post:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_FindPersonLinkCandidates
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonLinkCandidateQuery'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinkCandidates'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links/return:
+        post:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_ReturnPersonLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonLinkReturn'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinkReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links/submit:
+        post:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_SubmitPersonLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonLinkSubmit'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinkReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/links/withdraw:
+        post:
+            tags:
+                - PersonLinkReview
+            operationId: PersonLinkReview_WithdrawPersonLink
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PersonLinkWithdrawal'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PersonLinkReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/password-reset/issue:
+        post:
+            tags:
+                - EnterprisePassword
+            description: 当面核对本人后发一次性重置凭据，旧登录和旧密码马上作废
+            operationId: EnterprisePassword_IssuePasswordReset
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordResetTarget'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PasswordResetTicket'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/enterprise-users/password-reset/read:
+        post:
+            tags:
+                - EnterprisePassword
+            description: 能不能给这个账号重置，页面照着显示
+            operationId: EnterprisePassword_ReadPasswordReset
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordResetTarget'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/PasswordResetState'
                 default:
                     description: Default error response
                     content:
@@ -4299,6 +4792,125 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/FixedRule'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/feishu/begin:
+        post:
+            tags:
+                - FeishuLogin
+            description: 取一次性校验值，浏览器方式同时取授权地址
+            operationId: FeishuLogin_BeginFeishu
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuBeginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuBeginReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/feishu/bind:
+        post:
+            tags:
+                - FeishuLogin
+            description: 用绑定页凭据、HR 账号和口令完成首次绑定并登录
+            operationId: FeishuLogin_BindFeishu
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuBindRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuLoginReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/feishu/login:
+        post:
+            tags:
+                - FeishuLogin
+            description: 用登录码登录，没有绑定时返回绑定页凭据
+            operationId: FeishuLogin_LoginFeishu
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuLoginRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuLoginReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/feishu/status:
+        get:
+            tags:
+                - FeishuLogin
+            description: 是否开启飞书登录
+            operationId: FeishuLogin_ReadFeishuStatus
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuStatusReply'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/feishu/unbind:
+        post:
+            tags:
+                - FeishuLogin
+            description: 本人解绑，需要再次输入口令
+            operationId: FeishuLogin_UnbindFeishu
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/FeishuUnbindRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FeishuUnbindReply'
                 default:
                     description: Default error response
                     content:
@@ -4603,6 +5215,24 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/AllocationImpact'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/hcm/my-profile:
+        get:
+            tags:
+                - PersonnelMyProfile
+            operationId: PersonnelMyProfile_ReadMyProfile
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MyProfileReply'
                 default:
                     description: Default error response
                     content:
@@ -5004,6 +5634,56 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/DirectoryReceipt'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/password/change:
+        post:
+            tags:
+                - SelfPassword
+            description: 用旧密码改成新密码，所有设备上的登录都结束
+            operationId: SelfPassword_ChangePassword
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordChangeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Empty'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /admin/v1/password/reset:
+        post:
+            tags:
+                - SelfPassword
+            description: 忘记密码的人用管理员当面给的凭据设新密码，不用登录
+            operationId: SelfPassword_UsePasswordReset
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/PasswordResetUse'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Empty'
                 default:
                     description: Default error response
                     content:
@@ -5885,6 +6565,129 @@ components:
                     type: string
                 until:
                     type: string
+        AgentBookChoice:
+            type: object
+            properties:
+                bookId:
+                    type: string
+                name:
+                    type: string
+                scopes:
+                    type: array
+                    items:
+                        type: string
+            description: 本人可以选的账套。能读哪几项按本人现在的权限给出。
+        AgentLoginDecision:
+            type: object
+            properties:
+                userCode:
+                    type: string
+                decision:
+                    type: string
+                scopes:
+                    type: array
+                    items:
+                        type: string
+                days:
+                    type: integer
+                    format: uint32
+                bookId:
+                    type: string
+                requestKey:
+                    type: string
+            description: 本人允许或拒绝。账号取自当前登录，不接受页面指定。
+        AgentLoginOutcome:
+            type: object
+            properties:
+                decision:
+                    type: string
+        AgentLoginQuery:
+            type: object
+            properties:
+                userCode:
+                    type: string
+            description: |-
+                网页上「AI 工具」需要的内容。命令行用的 /agent/v1/ 不走这里。
+                 按短码查看是哪台电脑发起的登录。
+        AgentLoginView:
+            type: object
+            properties:
+                deviceName:
+                    type: string
+                channel:
+                    type: string
+                startedAt:
+                    type: string
+                expiresAt:
+                    type: string
+                profile:
+                    type: boolean
+                books:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AgentBookChoice'
+            description: 允许之前给本人核对的内容。
+        AgentTokenItem:
+            type: object
+            properties:
+                id:
+                    type: string
+                deviceName:
+                    type: string
+                channel:
+                    type: string
+                scopes:
+                    type: array
+                    items:
+                        type: string
+                book:
+                    type: string
+                createdAt:
+                    type: string
+                expiresAt:
+                    type: string
+                lastUsedAt:
+                    type: string
+                status:
+                    type: string
+            description: 一台已登录的电脑。不含令牌和摘要。
+        AgentTokenList:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/AgentTokenItem'
+        AgentTokenOwner:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+            description: 管理员按账号查看。
+        AgentTokenRemoval:
+            type: object
+            properties:
+                id:
+                    type: string
+                requestKey:
+                    type: string
+            description: 本人撤销。
+        AgentTokenRevocation:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                id:
+                    type: string
+                reason:
+                    type: string
+                requestKey:
+                    type: string
+            description: 管理员撤销，不能替人签发。
         AllocationConfirm:
             type: object
             properties:
@@ -6428,6 +7231,22 @@ components:
                 toNumber:
                     type: string
             description: 只给原单和件版，不含文件地址。
+        DailyRevealReply:
+            type: object
+            properties:
+                item:
+                    type: string
+                value:
+                    type: string
+            description: 查看记录和内容在同一次提交里，记录没有保存就没有内容。
+        DailyRevealRequest:
+            type: object
+            properties:
+                target:
+                    $ref: '#/components/schemas/DailyRosterRequest'
+                item:
+                    type: string
+            description: 点「查看」时沿用打开详情的定位，一次只看一项。
         DailyRosterLine:
             type: object
             properties:
@@ -6437,6 +7256,7 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                    description: 证件号和银行卡号不在这里，见 masked。
                 progress:
                     type: string
                 multiple:
@@ -6526,6 +7346,11 @@ components:
                         $ref: '#/components/schemas/DailyRecordDraft'
                 exitOptions:
                     $ref: '#/components/schemas/ExitOptions'
+                masked:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 有权查看且有内容的 identity.number、bank.number、salary。号码给后四位，不足八位和工资给空值。
             description: 没有权限的字段不提供键。
         DailyRosterReply:
             type: object
@@ -6686,6 +7511,9 @@ components:
                     type: string
                 effect:
                     type: string
+                pending:
+                    type: boolean
+                    description: 为真表示缺核准件，确认后只存为待核，由另一位系统管理员核准后才生效。
             description: 只描述待保存配置的影响，不用于展示模拟结果。
         DirectReceipt:
             type: object
@@ -7574,6 +8402,11 @@ components:
                     type: object
                     additionalProperties:
                         type: string
+                masked:
+                    type: object
+                    additionalProperties:
+                        type: string
+                    description: 仅 DETAIL 返回，有权查看且有内容的遮住项。号码给后四位，不足八位和工资给空值。
             description: 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
         EntryVerifyItemView:
             type: object
@@ -7611,6 +8444,9 @@ components:
                 purpose:
                     type: string
                     description: 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
+                reveal:
+                    type: string
+                    description: 仅 DETAIL 可用，点「查看」时填 salary、identity.number 或 bank.number，只返回这一项并留一条查看记录。
             description: 经办回读当前核验状态，只按原单定位。
         EntryVerifyReceipt:
             type: object
@@ -7756,6 +8592,114 @@ components:
                 storeName:
                     type: string
             description: 已授权离职单的公司门店归属，编号可原样提交列表过滤。
+        FeishuBeginReply:
+            type: object
+            properties:
+                state:
+                    type: string
+                authorizeUrl:
+                    type: string
+                expiresIn:
+                    type: string
+        FeishuBeginRequest:
+            type: object
+            properties:
+                mode:
+                    type: string
+                codeChallenge:
+                    type: string
+            description: 开始一次飞书登录。
+        FeishuBindPage:
+            type: object
+            properties:
+                ticket:
+                    type: string
+                displayName:
+                    type: string
+                expiresIn:
+                    type: string
+                attempts:
+                    type: integer
+                    format: uint32
+            description: 绑定页需要的内容。没有账号和没有绑定返回相同，不提示系统里有没有这个人。
+        FeishuBindRequest:
+            type: object
+            properties:
+                ticket:
+                    type: string
+                username:
+                    type: string
+                password:
+                    type: string
+            description: 首次绑定。口令加密方式与账号口令登录相同，成功后返回内容与飞书登录相同。
+        FeishuLinkQuery:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+            description: 管理员按账号查看绑定。
+        FeishuLinkRemoval:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                linkId:
+                    type: integer
+                    format: uint32
+                reason:
+                    type: string
+            description: 管理员解绑。不能替人绑定。
+        FeishuLinkView:
+            type: object
+            properties:
+                linked:
+                    type: boolean
+                linkId:
+                    type: integer
+                    format: uint32
+                linkedAt:
+                    type: string
+            description: 绑定状态。不返回飞书编号和飞书姓名。
+        FeishuLoginReply:
+            type: object
+            properties:
+                outcome:
+                    type: string
+                tokens:
+                    $ref: '#/components/schemas/TokenReply'
+                bindPage:
+                    $ref: '#/components/schemas/FeishuBindPage'
+        FeishuLoginRequest:
+            type: object
+            properties:
+                code:
+                    type: string
+                state:
+                    type: string
+                codeVerifier:
+                    type: string
+            description: 提交飞书给的登录码。
+        FeishuStatusReply:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                appId:
+                    type: string
+            description: 飞书登录是否可用。关闭或配置不全时只返回未开启，不说明缺哪一项。
+        FeishuUnbindReply:
+            type: object
+            properties:
+                signedOut:
+                    type: boolean
+        FeishuUnbindRequest:
+            type: object
+            properties:
+                password:
+                    type: string
+            description: 本人解绑。账号取自当前登录，不接受页面指定。
         FieldChange:
             type: object
             properties:
@@ -8028,6 +8972,81 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        GrantHold:
+            type: object
+            properties:
+                id:
+                    type: string
+                initiator:
+                    type: integer
+                    format: uint32
+                createdAt:
+                    type: string
+                lone:
+                    type: boolean
+                    description: 目录内没有发起人和受让人以外的管理员，暂时无人可以核准。
+                kind:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                scope:
+                    $ref: '#/components/schemas/AllocationInput'
+                direct:
+                    $ref: '#/components/schemas/DirectChange'
+                jobs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GrantHoldJob'
+                    description: 核准时可以选作依据的在职工作，没有可用工作时为空。
+            description: 一份尚未处理的待核授权。scope 与 direct 只有一项有值，日期为申请时核定的业务日期。
+        GrantHoldDecision:
+            type: object
+            properties:
+                id:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                proof:
+                    type: string
+                independent:
+                    type: boolean
+                jobs:
+                    type: array
+                    items:
+                        type: string
+            description: 核准只能指明依据，不能改动范围和期限。independent 与 jobs 必须且只能填写一项。
+        GrantHoldDrop:
+            type: object
+            properties:
+                id:
+                    type: string
+            description: 放弃申请不产生也不收回任何授权。
+        GrantHoldJob:
+            type: object
+            properties:
+                id:
+                    type: string
+                company:
+                    type: string
+            description: 受让人此刻可以作为依据的一份在职工作，只有雇佣编号和公司名称，公司没有可显示的名称时留空。
+        GrantHoldList:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GrantHold'
+            description: 只列当前账套未处理的申请，按申请先后排列。
+        GrantHoldReceipt:
+            type: object
+            properties:
+                id:
+                    type: string
+                grantId:
+                    type: string
+            description: 核准后返回新授权编号，放弃时编号为零。
         IntakeBatch:
             type: object
             properties:
@@ -8555,6 +9574,52 @@ components:
                 caseId:
                     type: string
             description: MyEntryViewQuery 只接受本人当前单据号。
+        MyProfileJob:
+            type: object
+            properties:
+                company:
+                    type: string
+                    description: 公司名称。
+                staffNo:
+                    type: string
+                    description: 本公司的工号，没有登记时为空。
+                department:
+                    type: string
+                    description: 部门名称，历史任职没有登记部门时为空。
+                store:
+                    type: string
+                    description: 门店名称。
+                position:
+                    type: string
+                    description: 岗位名称。
+                supervisor:
+                    type: string
+                    description: 直属上级姓名，没有设置时为空。
+                relation:
+                    type: string
+                    description: 用工关系名称。
+                status:
+                    type: string
+                    description: 在职状态名称。
+                hiredOn:
+                    type: string
+                    description: 入职日期，格式为年-月-日。
+            description: 一家公司的一份工作，只含今天已生效的主岗。
+        MyProfileReply:
+            type: object
+            properties:
+                linked:
+                    type: boolean
+                    description: 登录账号是否已关联员工档案，未关联时其余字段为空。
+                name:
+                    type: string
+                    description: 本人姓名。
+                jobs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MyProfileJob'
+                    description: 今天有效的各份工作，按入职日期排序。
+            description: 本人资料只读返回，字段即对外白名单；工资、证件、银行卡、照片和手机号不得加入。
         NameCandidate:
             type: object
             properties:
@@ -9360,6 +10425,234 @@ components:
                 relation:
                     $ref: '#/components/schemas/PersonnelRelationRequest'
             description: 原单定位只认当前未提交修订，工作版本与请求号沿用对应建单消息。
+        PasswordChangeRequest:
+            type: object
+            properties:
+                oldPassword:
+                    type: string
+                newPassword:
+                    type: string
+            description: 本人改密码。账号取自当前登录，不接受页面指定。两项的加密方式与账号密码登录相同。
+        PasswordResetState:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                reason:
+                    type: string
+            description: 能不能给这个账号重置。
+        PasswordResetTarget:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+            description: 管理员当面核对本人后发重置凭据。只指明账号，不能替人定密码。
+        PasswordResetTicket:
+            type: object
+            properties:
+                username:
+                    type: string
+                credential:
+                    type: string
+                expiresAt:
+                    type: string
+            description: 重置凭据只在这一次返回里出现，之后查不到。
+        PasswordResetUse:
+            type: object
+            properties:
+                username:
+                    type: string
+                credential:
+                    type: string
+                newPassword:
+                    type: string
+            description: 本人用重置凭据设新密码，不用登录。
+        PersonLink:
+            type: object
+            properties:
+                id:
+                    type: string
+                state:
+                    type: string
+                    description: OPEN、APPROVED、RETURNED、WITHDRAWN。
+                action:
+                    type: string
+                    description: BIND 为首次对应，REBIND 为换成另一名员工。
+                source:
+                    type: string
+                userId:
+                    type: integer
+                    format: uint32
+                username:
+                    type: string
+                realname:
+                    type: string
+                employee:
+                    allOf:
+                        - $ref: '#/components/schemas/PersonLinkEmployee'
+                    description: 没有值表示不在本人花名册范围，或者已不在职。
+                nameDiffers:
+                    type: boolean
+                    description: 账号显示名与员工姓名不同，页面须明显提示。
+                previousName:
+                    type: string
+                    description: 换人时原来对应的员工姓名，看不到时为空。
+                assignments:
+                    type: string
+                    description: 通过时会收回的现有授权和委托数量。
+                delegations:
+                    type: string
+                submitterId:
+                    type: integer
+                    format: uint32
+                submitter:
+                    type: string
+                submittedAt:
+                    type: string
+                reason:
+                    type: string
+                reviewerId:
+                    type: integer
+                    description: 处理人、时间和退回原因，待核时为空。
+                    format: uint32
+                reviewer:
+                    type: string
+                reviewedAt:
+                    type: string
+                reviewReason:
+                    type: string
+                canApprove:
+                    type: boolean
+                    description: 本人此刻可以做的动作。
+                canReturn:
+                    type: boolean
+                canWithdraw:
+                    type: boolean
+                blocked:
+                    type: string
+                    description: 不能通过的固定原因，与接口失败原因相同。
+                revision:
+                    type: string
+                    description: 当前显示内容的版本，通过时原样交回。
+            description: 一份对应申请。
+        PersonLinkApproval:
+            type: object
+            properties:
+                id:
+                    type: string
+                revision:
+                    type: string
+                acceptNameDifference:
+                    type: boolean
+            description: 姓名不一致时，须由核对人明确确认仍是同一个人。
+        PersonLinkCandidate:
+            type: object
+            properties:
+                ref:
+                    type: string
+                    description: 选中后原样交回，只对本人有效，服务重启后失效。
+                name:
+                    type: string
+                staffNo:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+                selectable:
+                    type: boolean
+                blocked:
+                    type: string
+                    description: 不能选的固定原因：LINKED、LINKED_DISABLED、PENDING、NAME_HIDDEN。
+            description: 一名可以辨认的员工。没有人员标识、证件、银行卡、工资和手机号。
+        PersonLinkCandidateQuery:
+            type: object
+            properties:
+                page:
+                    type: integer
+                    format: uint32
+                pageSize:
+                    type: integer
+                    format: uint32
+                query:
+                    type: string
+                    description: 姓名或工号的一部分，空值列出全部。
+                source:
+                    type: string
+                    description: ROSTER 为花名册，LIST 为没有档案时的核准名单，空值按 ROSTER。
+            description: 找员工的条件。用正文提交，姓名和工号不进入地址和访问日志。
+        PersonLinkCandidates:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonLinkCandidate'
+                total:
+                    type: string
+            description: 总数为本人花名册范围内符合条件的人数。
+        PersonLinkEmployee:
+            type: object
+            properties:
+                name:
+                    type: string
+                staffNo:
+                    type: string
+                store:
+                    type: string
+                position:
+                    type: string
+            description: 当前现查的员工资料，超出本人花名册范围时不返回。
+        PersonLinkReceipt:
+            type: object
+            properties:
+                id:
+                    type: string
+                state:
+                    type: string
+            description: 办理后的申请号和状态。
+        PersonLinkReturn:
+            type: object
+            properties:
+                id:
+                    type: string
+                reason:
+                    type: string
+            description: 退回必须写原因。
+        PersonLinkSubmit:
+            type: object
+            properties:
+                userId:
+                    type: integer
+                    format: uint32
+                accountVersion:
+                    type: string
+                ref:
+                    type: string
+                source:
+                    type: string
+                reason:
+                    type: string
+                requestKey:
+                    type: string
+            description: 提交一份对应申请。账号版本取自用户编辑页，期间有变化就拒绝。
+        PersonLinkWithdrawal:
+            type: object
+            properties:
+                id:
+                    type: string
+            description: 只有提交人可以撤回。
+        PersonLinks:
+            type: object
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/PersonLink'
+                total:
+                    type: string
+            description: 总数为本账套该状态下的全部申请。
         PersonalScope:
             type: object
             properties:
@@ -13055,12 +14348,20 @@ components:
                     type: string
             description: 回查只投影操作元数据，不复制表单敏感字段。
 tags:
+    - name: AgentAccess
+      description: 本人管理自己的 AI 工具登录。只认网页登录，个人令牌不能调用。
     - name: EnterpriseAccess
       description: 个人授权办理、只读模拟和本人实际访问采用不同契约。
+    - name: EnterpriseAgentAccess
+      description: 用户管理中的 AI 工具登录，沿用用户管理现有权限。
     - name: EnterpriseBooks
       description: 企业账套仅在已开启账套隔离的整合实例提供。
+    - name: EnterpriseFeishu
+      description: 用户管理中的飞书绑定，沿用用户管理现有权限。
     - name: EnterpriseOrg
       description: 已核准组织沿用 Holo 编号和原目录的组织树页面。
+    - name: EnterprisePassword
+      description: 用户管理中的密码重置，沿用用户管理现有权限。
     - name: EnterprisePersonnel
       description: 企业员工与任职仅在选账工作区开放。
     - name: EnterpriseRoles
@@ -13069,10 +14370,16 @@ tags:
       description: 企业用户编辑只在账户、目录和账套权限同时有效时开放。
     - name: EnterpriseWorkflow
       description: 审批与执行时重新复核业务授权，所有操作均绑定当前登录和账套。
+    - name: FeishuLogin
+      description: 飞书登录与账号口令登录并存，默认关闭。关闭时除状态外全部拒绝。
+    - name: GrantHoldReview
+      description: 待核授权只由当前账套的系统管理员查看、核准或放弃，发起人和受让人不能核准。
     - name: HcmPlatform
       description: 企业公共平台。所有身份和企业从平台会话取得。
     - name: NameReview
       description: 同名核对由被派到的 HR 在本人待办内办理。
+    - name: PersonLinkReview
+      description: 账号和员工档案对应，一位管理员提交，另一位核对后才生效。
     - name: PersonnelActivation
       description: 当面激活：用户管理发行、本人设密、用户管理回查结果。
     - name: PersonnelArrival
@@ -13097,6 +14404,8 @@ tags:
       description: 兼容期存量命令只读回查。
     - name: PersonnelMove
       description: 直接登记工作异动，禁止按旧批准来源建单。
+    - name: PersonnelMyProfile
+      description: 本人资料只按当前登录会话读取，请求不带任何人员、工号或公司参数。
     - name: PersonnelOpening
       description: 正式启用独立核对，不进入入职审批。
     - name: PersonnelOpeningPage
@@ -13131,3 +14440,5 @@ tags:
       description: 已选账的本店人事经办办理代录、逐项核验、当面核对及审批原件核看，不进入选账以外的模式。
     - name: PlatformDirectory
       description: 仅为独立通用验收实例公开目录操作。
+    - name: SelfPassword
+      description: 本人自己设密码。成功后不返回令牌，要用新密码重新登录。

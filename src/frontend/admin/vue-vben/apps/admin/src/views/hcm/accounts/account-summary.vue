@@ -4,6 +4,11 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
+import { OsChange, OsFacts, OsNotice, OsStatus } from '#/components/os';
+
+import MomentText from '../allocations/moment-text.vue';
+import { countText, validCount } from '../allocations/show';
+
 interface AccountRow {
   /** 当前及预约角色分配数，与预览的终止数量分开显示。 */
   assignments?: string;
@@ -59,7 +64,7 @@ const props = defineProps<{
   pending?: boolean;
   /** 本次操作原因。 */
   reason?: string;
-  /** 当前账号详情；缺省时按空详情展示。 */
+  /** 当前账号详情；复核时用它写出现在的状态。 */
   row?: AccountRow;
 }>();
 
@@ -90,130 +95,156 @@ const reviewInvalid = computed(
   () => Boolean(props.invalid) || !validCounts(props.impact),
 );
 
-/** 普通文本缺省时使用统一占位符。 */
-function text(value?: string): string {
-  return value || '—';
-}
-
 /** 已知状态使用指定翻译键，未知状态只读展示原值。 */
 function statusText(value?: string): string {
   // 仅接受需求定义的两种状态翻译。
   if (value === 'NORMAL' || value === 'DISABLED') {
     return $t(`hcm.account.state.${value}`);
   }
-  return text(value);
+  return value || $t('os.none');
 }
 
-/** 动作只使用约定的六种大写翻译键。 */
-function actionText(value?: string): string {
-  // 未定义动作不拼接翻译键，按普通缺失文本处理。
-  const action = ACCOUNT_ACTIONS.find((item) => item === value);
-  return action ? $t(`hcm.account.action.${action}`) : text(value);
+/** 正常用对勾，其他状态用说明图形，不当成出错。 */
+function statusKind(value?: string) {
+  return value === 'NORMAL' ? 'good' : 'note';
 }
 
-/** 十进制非负整数不做数值转换，避免 int64 字符串损失精度。 */
-function validCount(value?: string): boolean {
-  return typeof value === 'string' && /^\d+$/.test(value);
-}
+// 本次动作，未定义的动作不拼接翻译键。
+const action = computed(() =>
+  ACCOUNT_ACTIONS.find((item) => item === props.impact?.action),
+);
+const actionText = computed(() =>
+  action.value
+    ? $t(`hcm.account.action.${action.value}`)
+    : props.impact?.action || $t('os.none'),
+);
+
+// 确认按钮写动作和对象。
+const confirmText = computed(() =>
+  action.value
+    ? $t(`osAccess.hcm.accountConfirm${action.value}`)
+    : $t('hcm.account.confirm'),
+);
+
+// 会终止授权的三种动作，确认前先写清后果。
+const effect = computed(() =>
+  ['DISABLE', 'REBIND', 'UNBIND'].includes(action.value ?? '')
+    ? $t(`osAccess.hcm.accountEffect${action.value}`)
+    : '',
+);
 
 /** 两项终止计数都必须完整合法。 */
 function validCounts(impact?: AccountImpact): boolean {
   return validCount(impact?.assignments) && validCount(impact?.delegations);
 }
 
-/** 非法计数不展示原值，以占位符配合无效提示阻止确认。 */
-function countText(value?: string): string {
-  return validCount(value) ? (value as string) : '—';
+/** 人员写姓名和标识，没有人员写未关联。 */
+function personText(key?: string, name?: string): string {
+  if (!key) return $t('hcm.account.unbound');
+  return name ? `${name} · ${key}` : key;
 }
+
+// 只有真的改变的项目才进变化表，没变的留在下面的资料里。
+const personChanged = computed(
+  () =>
+    (props.impact?.previousPerson ?? '') !== (props.impact?.nextPerson ?? ''),
+);
+const statusChanged = computed(
+  () => !!props.row?.status && props.row.status !== props.impact?.status,
+);
+const changes = computed(() => {
+  const { nextName, nextPerson, previousPerson, status } = props.impact ?? {};
+  return [
+    statusChanged.value && {
+      after: statusText(status),
+      before: statusText(props.row?.status),
+      label: $t('hcm.account.status'),
+    },
+    personChanged.value && {
+      after: personText(nextPerson, nextName),
+      before: personText(previousPerson),
+      label: $t('hcm.account.personKey'),
+    },
+  ].filter((item) => !!item);
+});
+
+/** 按固定白名单列出复核资料，额外传入的敏感字段不会进入模板。 */
+const reviewFacts = computed(() => {
+  const { assignments, delegations, nextName, nextPerson, realname, username } =
+    props.impact ?? {};
+  const facts = [
+    { key: 'username', value: username },
+    { key: 'realname', value: realname },
+    !statusChanged.value && { key: 'status' },
+    !personChanged.value && {
+      key: 'personKey',
+      value: personText(nextPerson, nextName),
+    },
+    { key: 'assignments', value: countText(assignments) },
+    { key: 'delegations', value: countText(delegations) },
+    { key: 'reason', value: props.reason },
+  ];
+  return facts.filter((item) => !!item).map((item) => labelled(item));
+});
+
+/** 补上项目名称，词条键与资料键同名。 */
+function labelled(item: { key: string; value?: string }) {
+  return { ...item, label: $t(`hcm.account.${item.key}`) };
+}
+
+// 当前详情的固定顺序，状态、角色和时刻由插槽写。
+const detailFacts = computed(() =>
+  [
+    { key: 'username', value: props.row?.username },
+    { key: 'realname', value: props.row?.realname },
+    { key: 'status' },
+    { key: 'personKey', value: personText(props.row?.personKey) },
+    { key: 'roles' },
+    { key: 'currentAssignments' },
+    { key: 'startAt' },
+    { key: 'endAt' },
+    { key: 'boundAt' },
+  ].map((item) => labelled(item)),
+);
 </script>
 
 <template>
-  <section aria-live="polite">
-    <!-- 复核页只展示固定白名单字段，额外传入的敏感字段不会进入模板。 -->
+  <section aria-live="polite" class="account-summary">
     <template v-if="isReview">
-      <h2 class="mb-2 text-lg font-semibold">
-        {{ $t('hcm.account.review') }}
-      </h2>
-      <dl class="grid gap-4 rounded-lg border p-4">
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.review') }}</dt>
-          <dd>{{ actionText(props.impact?.action) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.username') }}</dt>
-          <dd class="break-all">{{ text(props.impact?.username) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.realname') }}</dt>
-          <dd class="break-all">{{ text(props.impact?.realname) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.status') }}</dt>
-          <dd>{{ statusText(props.impact?.status) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.previousPerson') }}</dt>
-          <dd class="break-all">{{ text(props.impact?.previousPerson) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.nextPerson') }}</dt>
-          <dd class="break-all">{{ text(props.impact?.nextPerson) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.realname') }}</dt>
-          <dd class="break-all">{{ text(props.impact?.nextName) }}</dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.assignments') }}</dt>
-          <dd class="break-all font-semibold tabular-nums">
-            {{ countText(props.impact?.assignments) }}
-          </dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.delegations') }}</dt>
-          <dd class="break-all font-semibold tabular-nums">
-            {{ countText(props.impact?.delegations) }}
-          </dd>
-        </div>
-        <div class="flex items-start justify-between gap-3">
-          <dt>{{ $t('hcm.account.reason') }}</dt>
-          <dd class="whitespace-pre-wrap break-words">
-            {{ text(props.reason) }}
-          </dd>
-        </div>
-      </dl>
+      <header>
+        <h2>{{ $t('hcm.account.review') }}</h2>
+        <p>{{ actionText }}</p>
+      </header>
 
-      <p
-        v-if="props.impact?.preservesAdmin"
-        class="bg-primary/5 text-primary mt-4 rounded-md p-3"
-        data-admin="preserved"
-      >
-        {{ $t('hcm.admin.preserved') }}
-      </p>
+      <!-- 先写后果，再写改前改后，最后是影响数量和原因。 -->
+      <OsNotice v-if="effect" kind="warn">{{ effect }}</OsNotice>
+      <OsChange
+        v-if="changes.length > 0"
+        :keep="$t('osAccess.hcm.accountKeep')"
+        :rows="changes"
+      />
+      <OsFacts :rows="reviewFacts">
+        <template #status>
+          <OsStatus :kind="statusKind(props.impact?.status)">
+            {{ statusText(props.impact?.status) }}
+          </OsStatus>
+        </template>
+      </OsFacts>
+
       <!-- 会话、启用和开户提示按影响及动作分别显示。 -->
-      <p
-        v-if="props.impact?.invalidateSessions"
-        class="text-muted-foreground mt-4"
-      >
+      <OsNotice v-if="props.impact?.preservesAdmin" data-admin="preserved">
+        {{ $t('hcm.admin.preserved') }}
+      </OsNotice>
+      <p v-if="props.impact?.invalidateSessions">
         {{ $t('hcm.account.invalidateSessions') }}
       </p>
-      <p
-        v-if="props.impact?.action === 'ENABLE'"
-        class="text-muted-foreground mt-4"
-      >
-        {{ $t('hcm.account.enableNotice') }}
-      </p>
-      <p
-        v-if="props.impact?.action === 'CREATE'"
-        class="text-muted-foreground mt-4"
-      >
-        {{ $t('hcm.account.createNotice') }}
-      </p>
-      <p v-if="reviewInvalid" class="text-destructive mt-4" role="alert">
+      <p v-if="action === 'ENABLE'">{{ $t('hcm.account.enableNotice') }}</p>
+      <p v-if="action === 'CREATE'">{{ $t('hcm.account.createNotice') }}</p>
+      <OsNotice v-if="reviewInvalid" kind="bad">
         {{ $t('hcm.account.invalidImpact') }}
-      </p>
+      </OsNotice>
 
-      <div class="mt-6 flex flex-wrap justify-end gap-2">
+      <div class="account-summary-actions">
         <a-button
           :disabled="props.pending"
           data-action="cancel"
@@ -235,62 +266,75 @@ function countText(value?: string): string {
           type="primary"
           @click="emit('confirm')"
         >
-          {{ $t('hcm.account.confirm') }}
+          {{ confirmText }}
         </a-button>
       </div>
     </template>
 
-    <dl v-else class="grid gap-4 rounded-lg border p-4">
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.username') }}</dt>
-        <dd class="break-all">{{ text(props.row?.username) }}</dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.realname') }}</dt>
-        <dd class="break-all">{{ text(props.row?.realname) }}</dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.status') }}</dt>
-        <dd>{{ statusText(props.row?.status) }}</dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.personKey') }}</dt>
-        <dd class="break-all">
-          {{ props.row?.personKey || $t('hcm.account.unbound') }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.roles') }}</dt>
-        <dd>
-          <!-- 无角色与角色列表分开呈现，避免空白含义不清。 -->
-          <span v-if="!props.row?.roles?.length" class="text-muted-foreground">
-            {{ $t('hcm.account.noRoles') }}
-          </span>
-          <ul v-else class="flex flex-wrap justify-end gap-1">
-            <li v-for="role in props.row.roles" :key="role">{{ role }}</li>
-          </ul>
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.currentAssignments') }}</dt>
-        <dd class="break-all tabular-nums" data-account="assignments">
+    <OsFacts v-else :rows="detailFacts">
+      <template #status>
+        <OsStatus :kind="statusKind(props.row?.status)">
+          {{ statusText(props.row?.status) }}
+        </OsStatus>
+      </template>
+      <!-- 无角色与角色列表分开呈现，避免空白含义不清。 -->
+      <template #roles>
+        <span v-if="!props.row?.roles?.length">
+          {{ $t('hcm.account.noRoles') }}
+        </span>
+        <ul v-else class="account-summary-roles">
+          <li v-for="role in props.row.roles" :key="role">{{ role }}</li>
+        </ul>
+      </template>
+      <template #currentAssignments>
+        <span data-account="assignments">
           {{ countText(props.row?.assignments) }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.startAt') }}</dt>
-        <dd class="break-all">{{ text(props.row?.startAt) }}</dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.endAt') }}</dt>
-        <dd class="break-all">
-          {{ props.row?.endAt || $t('hcm.account.unlimited') }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.account.boundAt') }}</dt>
-        <dd class="break-all">{{ text(props.row?.boundAt) }}</dd>
-      </div>
-    </dl>
+        </span>
+      </template>
+      <!-- 时刻写本地时间和时区，没有截止时间就是长期有效。 -->
+      <template #startAt><MomentText :value="props.row?.startAt" /></template>
+      <template #endAt>
+        <MomentText
+          :empty="$t('hcm.account.unlimited')"
+          :value="props.row?.endAt"
+        />
+      </template>
+      <template #boundAt><MomentText :value="props.row?.boundAt" /></template>
+    </OsFacts>
   </section>
 </template>
+
+<style scoped>
+.account-summary {
+  display: grid;
+  gap: var(--os-s4);
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+  color: var(--os-ink);
+}
+
+.account-summary h2 {
+  margin: 0;
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+}
+
+.account-summary p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+/* 多个角色各占一行，和左边的项目名对齐。 */
+.account-summary-roles {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.account-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+}
+</style>

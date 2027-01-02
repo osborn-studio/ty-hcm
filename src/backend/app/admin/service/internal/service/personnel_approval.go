@@ -25,14 +25,22 @@ func approvalCall[T any](ctx context.Context, s *Platform, in proto.Message, run
 	if !draftBody(ctx, in) {
 		return nil, personnelFailure(roles.ErrInvalid)
 	}
+	w = s.deskRules(w)
 	if s.legacyDisabled {
-		w.LegacyClosing = legacyClosing
 		if err = legacyAdmission(ctx, w, in); err != nil {
 			return nil, err
 		}
 	}
-	w.ReviewCard = reviewCardReplacement
 	return approvedCall(ctx, w, run)
+}
+
+// deskRules 人事审批共用的启动设置，网页和 AI 只读待办按同一套规则判断。
+func (s *Platform) deskRules(w directory.Workflow) directory.Workflow {
+	if s.legacyDisabled {
+		w.LegacyClosing = legacyClosing
+	}
+	w.ReviewCard = reviewCardReplacement
+	return w
 }
 
 // approvedCall 通过登录、原文核验和旧入口准入后才运行原操作。
@@ -50,7 +58,7 @@ func approvalError(err error) error {
 	var shortage directory.DateShortage
 	switch {
 	// 业务原因同样属于冲突，必须先保留可操作提示。
-	case errors.As(err, &shortage), errors.Is(err, directory.ErrNameRecheck):
+	case errors.As(err, &shortage), errors.Is(err, directory.ErrNameRecheck), errors.Is(err, directory.ErrEntryOwnerLapsed):
 		return personnelFailure(err)
 	case errors.As(err, &conflict):
 		return personnelFailure(conflict)

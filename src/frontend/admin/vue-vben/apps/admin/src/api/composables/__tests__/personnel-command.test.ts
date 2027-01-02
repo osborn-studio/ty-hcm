@@ -102,6 +102,7 @@ it.each([
   [401, '重新登录'],
   [403, '当前没有权限，请重新核对'],
   [404, '当前没有权限，请重新核对'],
+  [408, '换个网络'],
   [409, '最新'],
   [413, '20 MiB'],
   [429, '17 秒'],
@@ -118,6 +119,12 @@ it.each([
   expect(result).not.toMatch(/PER_|敏感内容/);
 });
 
+// 只是读清单时没有「结果没确认」这回事，直说没读到。
+it('读取失败写没读到，不叫人先核对', () => {
+  expect(personnelMessage({ code: 503 }, 'failed')).toContain('加载失败');
+  expect(personnelMessage({ code: 403 }, 'failed')).toContain('没有权限');
+});
+
 // 请求自身触发清理时仍要向当前经办人说明失权原因。
 it('当次失权不被旧请求取消提示覆盖', async () => {
   const save = async () => {
@@ -126,4 +133,15 @@ it('当次失权不被旧请求取消提示覆盖', async () => {
   };
   const run = personnelCommand(save, vi.fn());
   await expect(run({})).rejects.toMatchObject({ code: 403 });
+});
+
+// 服务端没有收完就断开，没有办理。再点一次仍用原号原内容，不会重复。
+it('网络太慢没传完时，用原号再送同样的内容', async () => {
+  const write = vi.fn().mockRejectedValue({ code: 408 });
+  const again = vi.fn().mockResolvedValue({ done: true, value: 'ok' });
+  const run = personnelCommand(write, again);
+  await expect(run({ name: '甲' })).rejects.toEqual({ code: 408 });
+  await expect(run({ name: '甲' })).resolves.toBe('ok');
+  expect(write).toHaveBeenCalledOnce();
+  expect(again).toHaveBeenCalledWith(write.mock.calls[0]?.[0].requestId);
 });

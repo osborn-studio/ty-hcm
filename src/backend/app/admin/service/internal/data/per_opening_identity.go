@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	id "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
@@ -61,15 +62,42 @@ func (q OpeningFactQuery) OpeningVerified(ctx context.Context, tx *ent.Tx, marke
 		return false, err
 	}
 	rows, err := tx.HcmPerIdentifier.Query().Where(id.TenantID(q.Tenant), id.PersonIDIn(ids...), id.Kind("VERIFIED"),
-		id.ReplacedByIsNil(), id.Or(id.ValidUntilIsNil(), id.ValidUntilGT(q.At))).Order(id.ByID()).ForUpdate().All(ctx)
+		id.ReplacedByIsNil()).Order(id.ByID()).ForUpdate().All(ctx)
 	if err != nil {
 		return false, err
 	}
-	// 只复用同种、同号、已生效的核准记录，不能用新行覆盖不同的旧归属。
+	return q.verifiedToday(ctx, tx, rows, markers)
+}
+
+// verifiedToday 归属只记日期，按登记它的账套当地日期核对，不能直接和办理时刻相比。
+func (q OpeningFactQuery) verifiedToday(ctx context.Context, tx *ent.Tx, rows []*ent.HcmPerIdentifier, markers map[string]string) (bool, error) {
+	books := make([]int64, 0, len(rows))
 	for _, row := range rows {
-		if row.ProofRef == "" || row.ValidFrom.After(q.At) || markers[row.ValueKey] != row.Namespace {
+		books = append(books, row.OriginBookID)
+	}
+	days, err := q.bookDays(ctx, tx, books)
+	if err != nil {
+		return false, err
+	}
+	return days.verified(rows, markers)
+}
+
+// verified 只复用同种、同号、已生效的核准记录，不能用新行覆盖不同的旧归属。已到期的不算，还没生效的拒绝。
+func (s openingDays) verified(rows []*ent.HcmPerIdentifier, markers map[string]string) (bool, error) {
+	found := false
+	for _, row := range rows {
+		started, err := s.current(row.OriginBookID, row.ValidFrom, nil)
+		if err != nil {
+			return false, err
+		}
+		if row.ValidUntil != nil && s.days[row.OriginBookID] >= row.ValidUntil.Format(time.DateOnly) {
+			continue
+		}
+		// 一份不符就整组拒绝。
+		if !started || row.ProofRef == "" || markers[row.ValueKey] != row.Namespace {
 			return false, roles.ErrConflict
 		}
+		found = true
 	}
-	return len(rows) > 0, nil
+	return found, nil
 }

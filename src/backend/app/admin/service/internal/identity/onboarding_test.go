@@ -26,3 +26,18 @@ func TestOnboardPassword(t *testing.T) {
 		t.Fatal("错误的传输格式未拒绝")
 	}
 }
+
+// TestSamePassword 比较的是明文，不合规则的密文都算不同。
+func TestSamePassword(t *testing.T) {
+	f := newFixture(t)
+	one, other := f.encrypt(t, f.secret), f.encrypt(t, rand.Text())
+	if !f.manager.SamePassword(one, one) {
+		t.Fatal("同一口令应当相同")
+	}
+	// 两段都解不开时也不能当成相同。
+	for _, pair := range [][2]string{{one, other}, {one, ""}, {"", ""}, {"bad", "bad"}} {
+		if f.manager.SamePassword(pair[0], pair[1]) {
+			t.Fatal("不同或不合规则的口令被当成相同")
+		}
+	}
+}

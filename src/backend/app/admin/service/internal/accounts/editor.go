@@ -20,7 +20,7 @@ func ApplyEditor(ctx context.Context, e roles.Editor, c Change, created bool) (I
 	if err != nil {
 		return Impact{}, "", err
 	}
-	p := pending{Actor: e.Actor, Input: c, Person: person}
+	p := pending{Actor: e.Actor, Input: c, Person: person, Created: created}
 	x := session{ctx: ctx, tx: e.Tx, actor: e.Actor, snapshot: e.AccountSnapshot}
 	if err = x.inspect(&p); err != nil {
 		return Impact{}, "", translate(err)

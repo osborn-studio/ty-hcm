@@ -174,6 +174,7 @@ it('取消单只使用当前详情的证卡和版本定位', async () => {
 // 清除后即使旧组件曾得到数据，也不能拿旧值、残缺版本或其他原件补位。
 it('到期按字段移除原文和原件', async () => {
   const { retainedEntry } = await import('./list');
+  const masked = { 'identity.number': '0001', 'bank.number': '0002' };
   const values = { 'identity.number': '虚构', 'bank.number': '虚构' };
   const cleared = {
     'identity.number': '已清除 2027-01-31',
@@ -184,9 +185,18 @@ it('到期按字段移除原文和原件', async () => {
     { sequence: 1, assetId: '01', edition: '02', category: 'ID_FRONT' },
     { sequence: 1, edition: undefined, assetId: '02', category: 'BANK_CARD' },
   ];
-  expect(retainedEntry({ values, cleared, originals }, '01')).toEqual({
-    fields: [],
-    photos: [],
-  });
+  const row = { values, masked, cleared, originals };
+  expect(retainedEntry(row, '01')).toEqual({ fields: [], photos: [] });
   expect(retainedEntry({})).toEqual({ fields: [], photos: [] });
+});
+
+// 两个号码只认遮住的一组，混进来的完整号码不显示。
+it('取消单的证件号和卡号只带后四位', async () => {
+  const { retainedEntry } = await import('./list');
+  const values = { 'identity.number': 'FULL0001', 'bank.name': '合成银行' };
+  const masked = { 'bank.number': '5678' };
+  expect(retainedEntry({ values, masked }, '01').fields).toEqual([
+    { field: 'bank.name', value: '合成银行' },
+    { field: 'bank.number', value: '', tail: '5678', item: 'bank.number' },
+  ]);
 });

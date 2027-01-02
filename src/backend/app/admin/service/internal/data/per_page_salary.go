@@ -16,15 +16,30 @@ type PageSalary struct {
 	Pay               *ent.HcmPerPay // 本工作有效待遇
 }
 
-// DailySalary 原始金额和调薪后的金额均按工作正式版定位。
-func (r SecretRepo) DailySalary(ctx context.Context, tx *ent.Tx, q PageSalary) (string, error) {
+// SalaryKept 只核实这份金额仍在用。不解密，不给任何数字，也不算一次查看。
+func (r SecretRepo) SalaryKept(ctx context.Context, tx *ent.Tx, q PageSalary) error {
+	_, err := r.salaryRow(ctx, tx, q)
+	return err
+}
+
+// salaryRow 原始金额和调薪后的金额均按工作正式版定位。
+func (r SecretRepo) salaryRow(ctx context.Context, tx *ent.Tx, q PageSalary) (*ent.HcmPerSecret, error) {
 	j, p := q.Job, q.Pay
 	if j == nil || p == nil || r.Keys == nil || p.EmploymentID != j.ID || p.TenantID != int64(r.Session.TenantID) || j.TenantID != p.TenantID || q.Binding <= 0 || !digestCode.MatchString(q.Scope) {
-		return "", roles.ErrForbidden
+		return nil, roles.ErrForbidden
 	}
 	row, err := tx.HcmPerSecret.Query().Where(s.TenantID(j.TenantID), s.PersonID(j.PersonID), s.ID(p.AmountID), s.Item("SALARY"), s.PurgedAtIsNil(), s.EraseState("OPEN"), s.EraseEpoch(0)).ForShare().Only(ctx)
 	if err != nil {
-		return "", roles.ErrConflict
+		return nil, roles.ErrConflict
+	}
+	return row, nil
+}
+
+// DailySalary 写下查看记录后才交出完整金额。
+func (r SecretRepo) DailySalary(ctx context.Context, tx *ent.Tx, q PageSalary) (string, error) {
+	row, err := r.salaryRow(ctx, tx, q)
+	if err != nil {
+		return "", err
 	}
 	// 金额查阅仅登记引用，不在日志中记录值。
 	d := delivery{row: row, scope: q.Scope, request: SecretRead{Ref: reference(row), Book: r.Session.BookID, User: int64(r.Session.UserID), Binding: q.Binding, Purpose: "DETAIL"}}

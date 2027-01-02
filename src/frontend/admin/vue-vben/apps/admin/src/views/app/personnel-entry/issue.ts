@@ -132,6 +132,10 @@ export function loginHint(state?: string) {
   return hints[state ?? ''] ?? 'checkFirst';
 }
 
+// 后端只在名单由本人送交时给出这一句，其余仍走通用转办提示。
+const OPENING_WAIT =
+  '该员工在你送交的在职名单里，还在等另一位 HR 核对。核对有结果后再发起入职。';
+
 // 只从后端固定的获权冲突文案取原单定位，不展示原异常。
 export function issueFailure(error: unknown): {
   caseId?: string;
@@ -142,6 +146,7 @@ export function issueFailure(error: unknown): {
   if (reason === 'PER_ENTRY_COMPANY_CHANGE') return { hint: 'companyLocked' };
   if (reason === 'PER_CONFLICT') {
     if (message === '请联系有权限的 HR 办理') return { hint: 'contact' };
+    if (message === OPENING_WAIT) return { hint: 'openingWait' };
     const id = /^该员工在本公司已有在办入职单 (\d+)，请先核对原单。$/.exec(
       message ?? '',
     )?.[1];

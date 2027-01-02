@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmagenttoken"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
@@ -175,6 +176,7 @@ func checkColumn(t, c string) error {
 			directorychange.Table:    directorychange.ValidColumn,
 			file.Table:               file.ValidColumn,
 			hcmaccountepoch.Table:    hcmaccountepoch.ValidColumn,
+			hcmagenttoken.Table:      hcmagenttoken.ValidColumn,
 			hcmassignment.Table:      hcmassignment.ValidColumn,
 			hcmbook.Table:            hcmbook.ValidColumn,
 			hcmbookorg.Table:         hcmbookorg.ValidColumn,

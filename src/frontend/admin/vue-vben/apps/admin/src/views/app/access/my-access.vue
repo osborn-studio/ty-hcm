@@ -15,14 +15,16 @@ import {
   shallowRef,
 } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
 import { Button } from 'ant-design-vue';
 
 import { enterpriseAccess } from '#/api/composables/enterprise-access';
+import { OsList, OsNotice, OsRow, OsState } from '#/components/os';
 import { createBookFence } from '#/store/book-selection';
 
 import { validRows } from '../workbench/state';
+import { caseState } from './display';
 import { messages } from './messages';
 
 const props = defineProps<{ blocked?: Set<string> }>();
@@ -217,41 +219,58 @@ onBeforeUnmount(() => {
 <template>
   <section
     data-testid="my-access"
-    class="mb-4 min-w-0 space-y-3 rounded-lg border p-4"
+    class="my-access mb-4 min-w-0 space-y-3"
     aria-live="polite"
   >
-    <header class="flex items-center justify-between">
-      <h3 class="font-semibold">{{ t('my') }}</h3>
+    <header class="flex items-center justify-between gap-2">
+      <h3>{{ t('my') }}</h3>
       <Button data-testid="my-access-refresh" :loading="busy" @click="load">
         {{ t('refresh') }}
       </Button>
     </header>
-    <p v-if="issue" role="alert">{{ t(issue) }}</p>
-    <p v-else-if="!busy && cases.length === 0" class="text-muted-foreground">
-      {{ t('empty') }}
-    </p>
-    <div
-      v-for="entry in cases"
-      :key="entry.id"
-      class="flex flex-wrap items-center justify-between gap-2 border-t pt-2"
-      data-testid="my-case"
+    <!-- 读取失败和文件打不开是出错，事项或权限变化只需要留意。 -->
+    <OsNotice
+      v-if="issue"
+      :kind="['failed', 'fileIssue'].includes(issue) ? 'bad' : 'note'"
+      role="alert"
     >
-      <div>
-        <strong>{{ entry.title }}</strong>
-        <p class="text-muted-foreground text-sm">
-          {{ entry.day }} · {{ entry.state }}
-        </p>
-      </div>
-      <Button
-        :data-testid="entry.download ? 'download-case' : 'use-case'"
-        :disabled="busy"
-        @click="use(entry)"
-      >
-        {{ t(entry.download ? 'download' : 'use') }}
-      </Button>
-    </div>
+      {{ t(issue) }}
+    </OsNotice>
+    <OsState v-else-if="busy && cases.length === 0" kind="loading" />
+    <OsState v-else-if="cases.length === 0" :title="t('empty')" kind="empty" />
+    <OsList v-if="cases.length > 0" :label="t('my')">
+      <OsRow v-for="entry in cases" :key="entry.id" data-testid="my-case">
+        {{ entry.title }}
+        <template #meta>
+          <span v-if="entry.day">{{ entry.day }}</span>
+          <span v-if="caseState(entry.state, t('hcm.personal.pending'))">
+            {{ caseState(entry.state, t('hcm.personal.pending')) }}
+          </span>
+        </template>
+        <template #action>
+          <Button
+            :aria-label="
+              $t(
+                entry.download ? 'osAccess.my.fetchOne' : 'osAccess.my.useOne',
+                { name: entry.title },
+              )
+            "
+            :data-testid="entry.download ? 'download-case' : 'use-case'"
+            :disabled="busy"
+            @click="use(entry)"
+          >
+            {{ t(entry.download ? 'download' : 'use') }}
+          </Button>
+        </template>
+      </OsRow>
+    </OsList>
     <template v-if="text">
-      <p data-testid="case-text" class="whitespace-pre-wrap break-words">
+      <p
+        :aria-label="$t('osAccess.my.text')"
+        class="case-text"
+        data-testid="case-text"
+        role="region"
+      >
         {{ text }}
       </p>
       <Button size="small" data-testid="case-close" @click="closeText">
@@ -260,3 +279,32 @@ onBeforeUnmount(() => {
     </template>
   </section>
 </template>
+<style scoped>
+.my-access {
+  padding: var(--os-s4) 20px;
+  line-height: var(--os-lh);
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-lg);
+
+  @media (width <= 760px) {
+    padding: var(--os-s3) var(--os-s4);
+  }
+}
+
+.my-access h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+}
+
+/* 看到的原文放在浅底里，和清单分开。 */
+.case-text {
+  padding: var(--os-s3);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+</style>

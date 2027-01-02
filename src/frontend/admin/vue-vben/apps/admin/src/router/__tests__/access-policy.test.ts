@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   entryHome,
+  entryTarget,
   loadGrantedRoutes,
   permissionCodes,
 } from '../access-policy';
@@ -63,4 +64,39 @@ it('仅接受专用根菜单下唯一的本人入口', async () => {
     entryHome(await menu({ ...root, redirect: '/app/other' })),
   ).toBeUndefined();
   expect(entryHome([])).toBeUndefined();
+});
+
+// 正式入职后专用账号会多出「我的资料」，登录方式不能因此改变。
+it('专用会话可同时有两个本人入口，也可只有我的资料', async () => {
+  const entry = { name: 'MyEntry', path: '/app/my-entry' };
+  const profile = { name: 'MyProfile', path: '/app/my-profile' };
+  const home = async (children: object[], redirect = entry.path) =>
+    entryHome(
+      await loadGrantedRoutes(async () => ({
+        items: [{ name: 'EntryHome', path: '/app', redirect, children }],
+      })),
+    );
+  expect(await home([entry, profile])).toBe(entry.path);
+  expect(await home([profile], profile.path)).toBe(profile.path);
+  // 混入其他页面、名称与地址不符或重复时都不按专用会话处理。
+  expect(await home([entry, { name: 'X', path: '/app/x' }])).toBeUndefined();
+  expect(
+    await home([{ ...profile, path: '/app/x' }], '/app/x'),
+  ).toBeUndefined();
+  expect(await home([profile, profile], profile.path)).toBeUndefined();
+  expect(await home([])).toBeUndefined();
+});
+
+it('专用会话只停在已下发的本人页面', () => {
+  const both = ['/app/my-entry', '/app/my-profile'];
+  expect(entryTarget('/app/my-profile', both)).toBe('/app/my-profile');
+  expect(entryTarget('/app/personnel', both)).toBe('/app/my-entry');
+  // 没有下发的本人页面回到第一个可用入口。
+  expect(entryTarget('/app/my-profile', ['/app/my-entry'])).toBe(
+    '/app/my-entry',
+  );
+  expect(entryTarget('/app/my-entry', ['/app/my-profile'])).toBe(
+    '/app/my-profile',
+  );
+  expect(entryTarget('/app/personnel', [])).toBe('/app/my-entry');
 });

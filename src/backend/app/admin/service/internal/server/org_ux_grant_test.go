@@ -24,7 +24,7 @@ func uxAssign(t *testing.T, f *fixture, id any, allocation object) {
 	}
 }
 
-// uxHire 以企业统一编辑开户并绑定同名不同人的身份，可先登记一个或多个通用角色。
+// uxHire 开户并按核对结果对上同名不同人的身份，可先登记一个或多个通用角色。
 func uxHire(t *testing.T, f *fixture, key string, linked ...uint32) (any, object) {
 	t.Helper()
 	in := editorInput(t, f)
@@ -34,8 +34,7 @@ func uxHire(t *testing.T, f *fixture, key string, linked ...uint32) (any, object
 	if len(linked) > 0 {
 		data["roleIds"] = linked
 	}
-	f.call(t, editorPath+"/preview", in, 200)
-	id := f.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, f, in)
 	return id, object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 }
 
@@ -126,10 +125,7 @@ func TestOrgUXGrantHistory(t *testing.T) {
 	uxAssign(t, f, id, object{"action": "REVOKE", "roleId": role, "sourceVersion": "v1"})
 	path := fmt.Sprint(editorPath, "?userId=", id)
 	checkPreviousGrant(t, f, path, role)
-	in := editExisting(t, f, id)
-	in["identityAction"], in["personKey"] = "REBIND", "m2"
-	f.call(t, editorPath+"/preview", in, 200)
-	f.call(t, editorPath+"/apply", in, 200)
+	linkPerson(t, f, uint32(id.(float64)), "m2")
 	if sizeOf(f.call(t, path, nil, 200)["previousAssignments"]) != 0 {
 		t.Fatal("不得展示前任身份的授权")
 	}

@@ -159,6 +159,28 @@ func (x *openingSession) createOpeningFlow(key string) (int64, error) {
 	return row.ID, nil
 }
 
+// openingCase 同内容仍在办或已采用时，由原单唯一约束拦住重复登记。
+func (x *openingSession) openingCase() (*ent.HcmCase, error) {
+	key, err := x.openingObject()
+	if err != nil {
+		return nil, err
+	}
+	q := x.lookup
+	return x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(key).
+		SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
+}
+
+// openingObject 每退回一次，同内容可以另立一份原单。采用依据仍按内容唯一，不会重复生效。
+func (x *openingSession) openingObject() (string, error) {
+	q, key := x.lookup, x.openingCaseKey()
+	n, err := x.Tx.HcmPerGroup.Query().Where(g.TenantID(q.Tenant), g.BookID(q.Book), g.GroupKey(x.unit.Key), g.Digest(x.unit.Digest),
+		g.State("FAILED"), g.IssueCode("RETURNED")).Count(x.ctx)
+	if err != nil || n == 0 {
+		return key, err
+	}
+	return orgDigest(key, n), nil
+}
+
 // openingRevision 原单与修订同一事务建立，拒绝从其他审批件取版本。
 func (x *openingSession) openingRevision() error {
 	rule, err := x.openingFlow()
@@ -166,7 +188,7 @@ func (x *openingSession) openingRevision() error {
 		return err
 	}
 	q, f := x.lookup, x.frozen
-	c, err := x.Tx.HcmCase.Create().SetTenantID(q.Tenant).SetBookID(q.Book).SetBusinessCode("PER").SetObjectKey(x.openingCaseKey()).SetCompanyKey(x.post.EmployerKey).SetCurrentNo(1).Save(x.ctx)
+	c, err := x.openingCase()
 	if err != nil {
 		return err
 	}

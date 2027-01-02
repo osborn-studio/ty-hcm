@@ -62,6 +62,8 @@ type pending struct {
 	Admin          accountwrite.FirstLink // 首次关联时锁定的原分配和范围
 	ManagerVersion string                 // 本账套管理人核准目录版本
 	Coverage       [sha256.Size]byte      // 已核验的完整管理时段摘要
+	Created        bool                   // 本次事务刚开的账号，不能同时关联人员
+	Review         *Review                // 已由两位管理员核对，空值为单人办理
 	Until          time.Time              // 过期时刻
 }
 

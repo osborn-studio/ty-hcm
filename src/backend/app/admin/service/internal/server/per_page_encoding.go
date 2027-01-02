@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	identity "go-wind-admin/api/gen/go/identity/service/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -75,7 +76,7 @@ func trimDailyItems(items []map[string]json.RawMessage, out *api.DailyRosterRepl
 
 // omitPrivateEmpty 不删除原有字段的零值。
 func omitPrivateEmpty(row map[string]json.RawMessage) {
-	for _, k := range []string{"actionObjects", "noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
+	for _, k := range []string{"actionObjects", "noteTarget", "photoTargets", "personId", "personNo", "recordObjectId", "splitRevisions", "recordDrafts", "caseId", "employmentNo", "exportFields", "partialExportFields", "filters", "posts", "events", "salary", "salaryUnit", "currency", "masked", "photos", "noteVersion", "note", "companies", "actions", "names", "supportNames", "arrangement", "records", "recognizedValues", "cleared", "reasons"} {
 		switch string(row[k]) {
 		case `""`, "[]", "{}", "null":
 			delete(row, k)
@@ -120,6 +121,8 @@ func entryResponse(v any) (any, error) {
 		omitPrivateEmpty(obj)
 		body, err := json.Marshal(obj)
 		return json.RawMessage(body), err
+	case *identity.DirectoryList:
+		return directoryJSON(out)
 	}
 	return v, nil
 }

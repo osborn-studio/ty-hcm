@@ -26,26 +26,31 @@ var File_admin_service_v1_i_personnel_daily_proto protoreflect.FileDescriptor
 
 const file_admin_service_v1_i_personnel_daily_proto_rawDesc = "" +
 	"\n" +
-	"(admin/service/v1/i_personnel_daily.proto\x12\x10admin.service.v1\x1a*hcm/service/v1/personnel_daily_query.proto\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a\x1ehcm/service/v1/personnel.proto2\xba\x03\n" +
+	"(admin/service/v1/i_personnel_daily.proto\x12\x10admin.service.v1\x1a*hcm/service/v1/personnel_daily_query.proto\x1a\x1cgoogle/api/annotations.proto\x1a$hcm/service/v1/personnel_daily.proto\x1a\x1ehcm/service/v1/personnel.proto2\xc8\x04\n" +
 	"\x0ePersonnelDaily\x12\x87\x01\n" +
 	"\tListDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\"4\x82\xd3\xe4\x93\x02.:\x01*\")/admin/v1/enterprise-personnel-daily/list\x12\x8b\x01\n" +
-	"\vDetailDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel-daily/detail\x12\x8f\x01\n" +
+	"\vDetailDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a .hcm.service.v1.DailyRosterReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel-daily/detail\x12\x8b\x01\n" +
+	"\vRevealDaily\x12\".hcm.service.v1.DailyRevealRequest\x1a .hcm.service.v1.DailyRevealReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel-daily/reveal\x12\x8f\x01\n" +
 	"\vExportDaily\x12\".hcm.service.v1.DailyRosterRequest\x1a$.hcm.service.v1.PersonnelExportReply\"6\x82\xd3\xe4\x93\x020:\x01*\"+/admin/v1/enterprise-personnel-daily/exportB3Z1go-wind-admin/api/gen/go/admin/service/v1;adminv1b\x06proto3"
 
 var file_admin_service_v1_i_personnel_daily_proto_goTypes = []any{
 	(*v1.DailyRosterRequest)(nil),   // 0: hcm.service.v1.DailyRosterRequest
-	(*v1.DailyRosterReply)(nil),     // 1: hcm.service.v1.DailyRosterReply
-	(*v1.PersonnelExportReply)(nil), // 2: hcm.service.v1.PersonnelExportReply
+	(*v1.DailyRevealRequest)(nil),   // 1: hcm.service.v1.DailyRevealRequest
+	(*v1.DailyRosterReply)(nil),     // 2: hcm.service.v1.DailyRosterReply
+	(*v1.DailyRevealReply)(nil),     // 3: hcm.service.v1.DailyRevealReply
+	(*v1.PersonnelExportReply)(nil), // 4: hcm.service.v1.PersonnelExportReply
 }
 var file_admin_service_v1_i_personnel_daily_proto_depIdxs = []int32{
 	0, // 0: admin.service.v1.PersonnelDaily.ListDaily:input_type -> hcm.service.v1.DailyRosterRequest
 	0, // 1: admin.service.v1.PersonnelDaily.DetailDaily:input_type -> hcm.service.v1.DailyRosterRequest
-	0, // 2: admin.service.v1.PersonnelDaily.ExportDaily:input_type -> hcm.service.v1.DailyRosterRequest
-	1, // 3: admin.service.v1.PersonnelDaily.ListDaily:output_type -> hcm.service.v1.DailyRosterReply
-	1, // 4: admin.service.v1.PersonnelDaily.DetailDaily:output_type -> hcm.service.v1.DailyRosterReply
-	2, // 5: admin.service.v1.PersonnelDaily.ExportDaily:output_type -> hcm.service.v1.PersonnelExportReply
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	1, // 2: admin.service.v1.PersonnelDaily.RevealDaily:input_type -> hcm.service.v1.DailyRevealRequest
+	0, // 3: admin.service.v1.PersonnelDaily.ExportDaily:input_type -> hcm.service.v1.DailyRosterRequest
+	2, // 4: admin.service.v1.PersonnelDaily.ListDaily:output_type -> hcm.service.v1.DailyRosterReply
+	2, // 5: admin.service.v1.PersonnelDaily.DetailDaily:output_type -> hcm.service.v1.DailyRosterReply
+	3, // 6: admin.service.v1.PersonnelDaily.RevealDaily:output_type -> hcm.service.v1.DailyRevealReply
+	4, // 7: admin.service.v1.PersonnelDaily.ExportDaily:output_type -> hcm.service.v1.PersonnelExportReply
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

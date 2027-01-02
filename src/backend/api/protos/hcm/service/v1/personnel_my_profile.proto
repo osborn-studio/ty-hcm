@@ -1,0 +1,35 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 本人资料只读返回，字段即对外白名单；工资、证件、银行卡、照片和手机号不得加入。
+message MyProfileReply {
+  // 登录账号是否已关联员工档案，未关联时其余字段为空。
+  bool linked = 1;
+  // 本人姓名。
+  string name = 2;
+  // 今天有效的各份工作，按入职日期排序。
+  repeated MyProfileJob jobs = 3;
+}
+
+// 一家公司的一份工作，只含今天已生效的主岗。
+message MyProfileJob {
+  // 公司名称。
+  string company = 1;
+  // 本公司的工号，没有登记时为空。
+  string staff_no = 2;
+  // 部门名称，历史任职没有登记部门时为空。
+  string department = 3;
+  // 门店名称。
+  string store = 4;
+  // 岗位名称。
+  string position = 5;
+  // 直属上级姓名，没有设置时为空。
+  string supervisor = 6;
+  // 用工关系名称。
+  string relation = 7;
+  // 在职状态名称。
+  string status = 8;
+  // 入职日期，格式为年-月-日。
+  string hired_on = 9;
+}

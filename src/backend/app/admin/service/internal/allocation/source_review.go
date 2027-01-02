@@ -85,10 +85,18 @@ func (q sourceCommand) checkOffer(id int64) error {
 		return roles.ErrConflict
 	}
 	first := roles.Actor{Admin: true, TenantID: a.TenantID, BookID: a.BookID}
-	if _, err = fmt.Sscanf(v.ActorKey, "%d/%d/%d", &first.UserID, &first.MembershipID, &first.Epoch); err != nil {
-		return roles.ErrForbidden
+	if err = readPrincipal(v.ActorKey, &first); err != nil {
+		return err
 	}
 	return q.reviewOffer(first, v.ResultRef)
+}
+
+// readPrincipal 还原受理记录中的发起身份，格式与 principal 一致。
+func readPrincipal(key string, a *roles.Actor) error {
+	if _, err := fmt.Sscanf(key, "%d/%d/%d", &a.UserID, &a.MembershipID, &a.Epoch); err != nil {
+		return roles.ErrForbidden
+	}
+	return nil
 }
 
 // reviewOffer 原申请人须仍是独立自然人且在册管理员，换号或撤权都要重新申请。

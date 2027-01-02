@@ -79,8 +79,22 @@ function amount(terms: Names) {
   return [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' ');
 }
 
+interface Term {
+  item?: string; // 默认遮住的项目，用于点「查看」
+  key: string; // 标题
+  unit?: string; // 遮住时仍显示的单位
+  value: string; // 可直接显示的内容
+}
+
+// 送审后按办理详情读取，工资只有遮住的一项，核验时照旧直接显示。
+function maskedPay({ arrangement: terms, masked }: Partial<View>): Term[] {
+  if (terms?.salary || masked?.salary === undefined) return [];
+  const unit = terms?.unit ?? terms?.currency;
+  return [{ key: 'salary', value: '', item: 'salary', unit }];
+}
+
 // 工资、币种和单位沿用原文，姓名和门店按字典名称显示。
-export function arrangement(view: Partial<View>) {
+export function arrangement(view: Partial<View>): Term[] {
   const names = view.names ?? {};
   const terms = view.arrangement ?? {};
   const rows = {
@@ -96,9 +110,10 @@ export function arrangement(view: Partial<View>) {
     balance: balance(terms),
     worksite: names.worksite,
   };
-  return Object.entries(rows).flatMap(([key, value]) =>
-    value ? [{ key, value }] : [],
-  );
+  return Object.entries(rows).flatMap(([key, value]): Term[] => {
+    if (key === 'salary' && !value) return maskedPay(view);
+    return value ? [{ key, value }] : [];
+  });
 }
 // 接口文案与任务卡的五个工号提示一一对应。
 const results: Record<string, string> = {

@@ -15,6 +15,7 @@ func PersonnelActionNames() []string {
 	addFieldActionNames(names)
 	addCatalogActionNames(names)
 	addBaseActionNames(names)
+	addOutwardActionNames(names)
 	addFormActionNames(names)
 	return slices.Sorted(maps.Keys(names))
 }
@@ -37,7 +38,15 @@ func addCatalogActionNames(names map[string]bool) {
 func addBaseActionNames(names map[string]bool) {
 	for _, action := range []string{"approve", "return", "withdraw", "recover", "exception_return", "cancel",
 		"cancel_confirm", "terminate", "execute", "takeover", "receive", "submit", "review", "audit",
-		"history_approve", "regularize", "promote", "pay_change", "resolve", "exit", "transfer", "secondment"} {
+		"history_approve", "regularize", "promote", "pay_change", "pay_approve", "relation_change", "resolve", "exit", "transfer", "secondment"} {
+		names[action] = true
+	}
+}
+
+// addOutwardActionNames 加入资料办理授权时使用的对外名，只供核对目录，不进入判定表。
+// 内部名仍保留在名单里，否则按旧名单配好的目录会多出事项。
+func addOutwardActionNames(names map[string]bool) {
+	for _, action := range []string{"phone_edit", "identity_edit", "card_edit", "card_check"} {
 		names[action] = true
 	}
 }

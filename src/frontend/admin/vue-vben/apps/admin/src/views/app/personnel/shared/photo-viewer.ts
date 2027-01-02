@@ -1,13 +1,7 @@
 // 图片只解码到画布，PDF 仅在本次预览期间持有临时地址。
-import {
-  getCurrentInstance,
-  nextTick,
-  onDeactivated,
-  onScopeDispose,
-  ref,
-} from 'vue';
+import { nextTick, ref } from 'vue';
 
-import { onPersonnelClear } from '../../../../stores/personnel';
+import { clearOnLeave } from './leave';
 
 export interface PhotoSource {
   read: () => Promise<{
@@ -40,23 +34,6 @@ async function paint(
   }
 }
 
-// 页面隐藏、失权、KeepAlive 切出或卸载时清除原件。
-function cleanup(clear: () => void) {
-  const hide = () => {
-    if (document.hidden) clear();
-  };
-  onPersonnelClear(clear);
-  if (getCurrentInstance()) onDeactivated(clear);
-  // 同时覆盖切换浏览器标签和离开当前文档。
-  window.addEventListener('pagehide', clear);
-  document.addEventListener('visibilitychange', hide);
-  onScopeDispose(() => {
-    clear();
-    window.removeEventListener('pagehide', clear);
-    document.removeEventListener('visibilitychange', hide);
-  });
-}
-
 // 控制器仅保留当前画布，不保存读取正文。
 class Viewer {
   private active?: HTMLCanvasElement; // 本次显示的画布
@@ -67,7 +44,7 @@ class Viewer {
 
   // 同次读取与回执使用一致的用途和材料版本。
   constructor(private source: PhotoSource) {
-    cleanup(() => this.clear());
+    clearOnLeave(() => this.clear());
   }
 
   // 完整绘制并显示后再登记已看过。

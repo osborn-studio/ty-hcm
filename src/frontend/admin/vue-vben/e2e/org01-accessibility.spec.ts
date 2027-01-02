@@ -7,7 +7,9 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { openMore, pageName } from './directory-row.tools';
 import { isolate } from './org01-isolation';
+import { type Entry, openEntry } from './shell.tools';
 
 const viewports = [
   { height: 768, id: 4, name: '张三', width: 1366 },
@@ -59,12 +61,17 @@ async function login(page: Page, origin: string, secret: string) {
   });
 }
 
-// 从首页菜单进入实际目录。
+// 目录名称对应的顶栏入口，岗位在组织入口的第二行。
+const directories: Record<string, [Entry, string?]> = {
+  岗位管理: ['org', '岗位'],
+  用户管理: ['user'],
+  角色管理: ['role'],
+};
+
+// 从顶栏入口进入实际目录。
 async function openDirectory(page: Page, name: string) {
-  await page.getByRole('menuitem', { exact: true, name }).click();
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText(name);
+  await openEntry(page, ...(directories[name] ?? ['today']));
+  await expect(pageName(page)).toHaveText(name);
 }
 
 // 严格匹配接口和动词，筛选参数不改变路径。
@@ -151,6 +158,16 @@ function readBox(el: Element) {
 async function action(page: Page, id: string, key: string) {
   const matches = page.locator(`tr[rowid="${id}"]`).getByTestId(key);
   await expect(matches.first()).toBeAttached();
+  // 次要动作收在「更多」里，先展开这一行，等行高撑开、能点到再量取。
+  const shown = page.locator(
+    `tr[rowid="${id}"] [data-testid="${key}"]:visible`,
+  );
+  if ((await shown.count()) === 0) {
+    await openMore(page.locator(`tr[rowid="${id}"]`));
+    await expect
+      .poll(() => shown.first().evaluate(readBox))
+      .toMatchObject({ hit: true });
+  }
   for (const node of await matches.all()) {
     if (!(await node.isVisible())) continue;
     const box = await measure(node);
@@ -180,13 +197,19 @@ async function geometry(page: Page, name: string, position: boolean) {
   await expect(cell).toHaveAttribute('title', name);
   for (const key of position ? ['edit'] : ['edit', 'access-detail']) {
     const target = await action(page, id, key);
-    const [button, label] = await Promise.all([measure(target), measure(cell)]);
+    // 展开后的次要动作排在第二行，按整行高度核对，不再只对名称那一行。
+    const line = page.locator(`tr[rowid="${id}"]`).first();
+    const [button, label, whole] = await Promise.all([
+      measure(target),
+      measure(cell),
+      line.evaluate(readBox),
+    ]);
     await evidence('geometry', { button, id, key, label });
     expect(label).toMatchObject({ hit: true, inside: true, scrollLeft: 0 });
     expect(button).toMatchObject({ hit: true, inside: true });
     expect(label.right).toBeLessThanOrEqual(button.x);
-    expect(button.y).toBeLessThan(label.bottom);
-    expect(button.bottom).toBeGreaterThan(label.y);
+    expect(button.y).toBeGreaterThanOrEqual(whole.y);
+    expect(button.bottom).toBeLessThanOrEqual(whole.bottom);
   }
   return id;
 }
@@ -457,7 +480,7 @@ async function choose(page: Page, id: string) {
 // 初始用户列表和筛选结果可共享同一行，等筛选和关联候选完成后再按键。
 async function filterUser(page: Page, name: string) {
   const pending = page.locator(
-    '[data-testid=directory-page]:visible main .ant-spin-spinning',
+    '[data-testid=directory-page]:visible .ant-spin-spinning',
   );
   await expect(pending).toHaveCount(0);
   const loaded = reply(page, 'users', 'GET');

@@ -20,10 +20,13 @@ export interface Group {
   policyKey?: string; // 选组政策
 }
 
-// 金额只从当前员工受权详情读取，变更口径时须同时具备调薪动作。
+// 详情里工资默认遮住，有这一项就能填新工资，变更口径时须同时具备调薪动作。
 export function payRule(
   kind: Kind,
-  row: Pick<DailyRow, 'actions' | 'currency' | 'salary' | 'salaryUnit'>,
+  row: Pick<
+    DailyRow,
+    'actions' | 'currency' | 'masked' | 'salary' | 'salaryUnit'
+  >,
   group?: Group,
 ) {
   const { salaryUnit: unit, currency, salary } = row;
@@ -34,11 +37,12 @@ export function payRule(
   const visible = Boolean(
     required &&
       row.actions?.includes('pay_change') &&
-      salary &&
+      (salary || row.masked?.salary !== undefined) &&
       unit &&
       currency,
   );
-  return { required, visible, before: visible ? salary : undefined };
+  // 只有草稿再编辑另行读到的金额才能直接显示。
+  return { required, visible, before: (visible && salary) || undefined };
 }
 
 // 不需要调薪时忽略残留值，需调薪且无权则拒绝整个请求。

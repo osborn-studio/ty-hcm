@@ -10,8 +10,10 @@ import {
   exitRow,
   submitChange,
   submitExit,
+  submitReplacement,
 } from './personnel/exit';
 import { approve, pending } from './personnel/lifecycle';
+import { salaryShown } from './personnel/masked';
 import { day, fresh, pick, round, signal } from './personnel/retest';
 
 const mode = round();
@@ -109,7 +111,10 @@ async function settle(page: Page, last: boolean) {
   const row = await exitRow(page, leaver);
   await row.getByRole('button', { name: '更新交接' }).click();
   await expect(page.getByText('工资结清', { exact: true })).toBeVisible();
+  // 只数弹出的清单。后面的名单行也会写“争议还没核对”，混在一起会多数一行。
   const all = page
+    .getByRole('dialog')
+    .last()
     .locator('tr')
     .filter({ hasText: /工资结清|排班|争议|支援|余额|费用|假期/ });
   const key = mode === 'salary' ? '工资结清' : '争议';
@@ -163,24 +168,30 @@ async function clearedDates(box: Locator) {
   }
 }
 
-// 清除后不再有原件、证号和卡号，仍保留工资与原工号。
-async function original(page: Page, cleared: boolean) {
+// 从花名册的已离职名单打开这份工作的详情。
+async function leaverDetail(page: Page) {
   await login(page);
   await openPage(page, 'personnel');
   await button(page, '已离职').click();
   await button(page, leaver).first().click();
   const box = page.getByRole('dialog').last();
   await expect(box).toContainText('ST00003');
+  return box;
+}
+
+// 清除后不再有原件、证号和卡号，仍保留工资与原工号。
+async function original(page: Page, cleared: boolean) {
+  const box = await leaverDetail(page);
   if (!cleared) return readBoth(page, box);
   await expect(box).toContainText(/已按规定清除|已清除/);
-  await expect(box).toContainText(/6,?300\.00/);
+  await salaryShown(box, '6,300.00 元/月');
   await expect(
     box.getByRole('button', { name: /^查\s*看$|^双\s*面$/ }),
   ).toHaveCount(0);
   await clearedDates(box);
 }
 
-// 结束交接后立刻检查，再独立重扫同日及次日。即时失败不能跳过后两次读取。
+// 办结后后台每分钟复查一次，这里补跑一轮就看结果。再独立重扫同日及次日，即时失败不能跳过后两次读取。
 test('R2 P82 P88 暂缓和即时清除', async ({ page }) => {
   test.skip(!['dispute', 'salary'].includes(mode ?? ''));
   await signal('cut');
@@ -189,17 +200,32 @@ test('R2 P82 P88 暂缓和即时清除', async ({ page }) => {
   await signal('before');
   await fresh(page, (p) => original(p, false));
   await signal('due');
-  await fresh(page, async (p) => {
-    const record = await exitRow(p, leaver);
-    await expect.soft(record).toContainText(/暂缓清除/);
-    await expect
-      .soft(record)
-      .toContainText(mode === 'salary' ? '工资' : '争议');
-  });
-  await fresh(page, (p) => original(p, false));
+  await fresh(page, (p) =>
+    holdReason(p, mode === 'salary' ? '工资还没核对' : '争议还没核对'),
+  );
+  await fresh(page, held);
   await fresh(page, (p) => settle(p, true));
+  await signal('due');
   await fresh(page, (p) => original(p, true));
 });
+
+// 暂缓原因只看离职单的这一格，行内“更新交接”按钮也有“交接”两个字，不能拿来充数。
+async function holdReason(page: Page, reason: string) {
+  const row = await exitRow(page, leaver);
+  const text = row.getByText(/^暂缓清除/);
+  await expect(text).toHaveText(new RegExp(`^暂缓清除\\s+${reason}$`));
+  await expect(row).not.toContainText('预计清除日');
+}
+
+// 到期还没结清的，原件不再从员工详情打开，也不能写成已清除。工资和工号照常显示。
+async function held(page: Page) {
+  const box = await leaverDetail(page);
+  await salaryShown(box, '6,300.00 元/月');
+  await expect(
+    box.getByRole('button', { name: /^查\s*看$|^双\s*面$/ }),
+  ).toHaveCount(0);
+  await expect(box).not.toContainText(/银行卡照片|身份证照片|已清除/);
+}
 
 for (const checkpoint of ['due', 'after']) {
   test(`R2 P82 清除重扫 ${checkpoint}`, async ({ page }) => {
@@ -218,9 +244,18 @@ for (const checkpoint of ['keep', 'expired']) {
 }
 
 test('R2 P14 P72 截止后确认离职', async ({ page }) => {
-  test.skip(mode !== 'settle');
+  test.skip(!['retain', 'settle'].includes(mode ?? ''));
   await signal('cut');
   await confirmExit(page, leaver);
+});
+
+// 一项都没核对就到了清除日。原件要关、数据要留，原离职单上的原因由下一步核对。
+test('R2 P82 未交接推进到清除日', async ({ page }) => {
+  test.skip(mode !== 'retain');
+  await signal('before');
+  await fresh(page, (p) => original(p, false));
+  await signal('due');
+  await fresh(page, held);
 });
 
 // 已核失权后提出替代。在办时不得改期、取消或再提替代。
@@ -228,7 +263,7 @@ async function replaceExit(page: Page) {
   const row = await exitRow(page, leaver);
   await expect(row).toContainText(await day());
   await row.getByRole('button', { name: '申请替代' }).click();
-  await submitChange(page, '106-替代');
+  await submitReplacement(page, '106-替代');
   await expect(row).toContainText('审批中');
   await expect(
     row.getByRole('button', { name: /申请替代|改日期|取消离职/ }),

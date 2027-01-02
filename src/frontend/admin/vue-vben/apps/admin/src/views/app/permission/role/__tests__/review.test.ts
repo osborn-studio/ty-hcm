@@ -65,6 +65,36 @@ describe('两阶段业务提交', () => {
     expect(review.impact.value).toBeUndefined();
   });
 
+  it('申请存为待核时清空预览，不提示重试，也不按成功处理', async () => {
+    const { preview, apply, denied, saved } = session();
+    const held = vi.fn();
+    const review = useReview({
+      preview,
+      apply,
+      denied,
+      held,
+      saved,
+      valid: () => true,
+    });
+    await review.preview({ requestKey: 'h' });
+    apply.mockRejectedValueOnce({ code: 409, reason: 'GRANT_HELD' });
+    await review.confirm();
+    expect(held).toHaveBeenCalledOnce();
+    expect(review.issue.value).toBe('');
+    expect(review.busy.value).toBe(false);
+    expect(review.impact.value).toBeUndefined();
+    // 原请求已经作废，再次点击确认不能重复提交。
+    await review.confirm();
+    expect(apply).toHaveBeenCalledOnce();
+    expect(saved).not.toHaveBeenCalled();
+    // 同为 409 但原因不同的仍是版本冲突。
+    await review.preview({ requestKey: 'i' });
+    apply.mockRejectedValueOnce({ code: 409, reason: 'SCOPE_CONFLICT' });
+    await review.confirm();
+    expect(review.issue.value).toBe('stale');
+    expect(held).toHaveBeenCalledOnce();
+  });
+
   it('403 清空页面，409 必须重读，取消时忽略迟到响应', async () => {
     const { review, preview, apply, denied } = session();
     const opening = review.preview({ requestKey: 'q' });

@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
 )
 
 // pageMenu 普通会话保留原目录，专用会话必须有当前可见的本人单据。
@@ -23,15 +24,13 @@ func (s *Platform) pageMenu(ctx context.Context) (*api.Routes, error) {
 	// 本人入口不能换取普通会话的菜单和账套。
 	mine := pageRoute("MyEntry", "/app/my-entry", "我的入职")
 	if err != nil {
-		return entryOnlyMenu(mine, len(entries), err)
+		return s.entryMenu(ctx, mine, len(entries), err)
 	}
 	root, err := s.pageRoot(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) > 0 {
-		root.Children = append(root.Children, mine)
-	}
+	addSelfMenus(root, mine, len(entries), s.profileOpen())
 	return &api.Routes{Items: []*api.Route{root}}, nil
 }
 
@@ -50,13 +49,18 @@ func (s *Platform) pageRoot(ctx context.Context, a identity.Actor) (*api.Route, 
 	if err = fieldSettingsRoute(ctx, access, a, root); err != nil {
 		return nil, err
 	}
-	return finishPageMenu(ctx, access, root)
+	return finishPageMenu(ctx, access, root, rulesEditor(a, codes))
 }
 
-// finishPageMenu 分组后再追加当前可见的员工关系入口。
-func finishPageMenu(ctx context.Context, access directory.SelfAccess, root *api.Route) (*api.Route, error) {
+// rulesEditor 与审批规则接口相同的配置资格：管理员，并且能维护用户和角色。
+func rulesEditor(a identity.Actor, codes []string) bool {
+	return a.Admin && directory.Allowed(codes, "user", true) && directory.Allowed(codes, "role", true)
+}
+
+// finishPageMenu 分组后再追加当前可见的员工关系和组织待办入口。
+func finishPageMenu(ctx context.Context, access directory.SelfAccess, root *api.Route, rules bool) (*api.Route, error) {
 	groupFieldMenu(root)
-	menus, err := access.PageMenus(ctx)
+	menus, err := access.PageMenus(ctx, rules)
 	if err != nil && !errors.Is(err, roles.ErrForbidden) {
 		return nil, personnelFailure(err)
 	}
@@ -71,8 +75,25 @@ func pageRoute(name, path, title string) *api.Route {
 	return &api.Route{Name: name, Path: path, Component: path + "/index", Meta: &api.RouteMeta{Title: title}}
 }
 
+// addOrgDesk 工作台换成人事清单以后，组织变更另给一页，排在组织和岗位后面。工作台没有换掉的人不重复给。
+func addOrgDesk(root *api.Route, m map[string]bool) {
+	home := slices.IndexFunc(root.Children, func(row *api.Route) bool { return row.Name == "WorkspaceHome" })
+	if home < 0 || !m["Desk"] || !m["OrgDesk"] {
+		return
+	}
+	at := home
+	for i, row := range root.Children {
+		// 没有这两页时排在工作台前面。
+		if row.Name == "OrgUnitManagement" || row.Name == "PositionManagement" {
+			at = i + 1
+		}
+	}
+	root.Children = slices.Insert(root.Children, at, pageRoute("OrganizationDesk", "/app/opm/org_desk", "组织待办"))
+}
+
 // addPageMenus 工作台分三页，员工关系隐藏未获准的入口。
 func addPageMenus(root *api.Route, m map[string]bool) {
+	addOrgDesk(root, m)
 	for _, row := range root.Children {
 		if row.Name == "WorkspaceHome" && m["Desk"] {
 			row.Children = []*api.Route{pageRoute("PersonnelPending", row.Path+"/pending", "我的待办"), pageRoute("PersonnelMine", row.Path+"/mine", "我发起的"), pageRoute("PersonnelHandled", row.Path+"/handled", "我已办理")}
@@ -92,12 +113,13 @@ func addPageMenus(root *api.Route, m map[string]bool) {
 	}
 }
 
-// entryOnlyMenu 专用会话仅开放本人入口。
-func entryOnlyMenu(mine *api.Route, entries int, err error) (*api.Routes, error) {
-	if entries == 0 {
+// entryOnlyMenu 专用会话仅开放本人入口，首页落在第一个可用的入口。
+func entryOnlyMenu(rows []*api.Route, err error) (*api.Routes, error) {
+	if len(rows) == 0 {
 		return nil, failure(err)
 	}
-	root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: mine.Path, Children: []*api.Route{mine}, Meta: &api.RouteMeta{Title: mine.Meta.Title}}
+	first := rows[0]
+	root := &api.Route{Name: "EntryHome", Path: "/app", Component: "BasicLayout", Redirect: first.Path, Children: rows, Meta: &api.RouteMeta{Title: first.Meta.Title}}
 	return &api.Routes{Items: []*api.Route{root}}, nil
 }
 

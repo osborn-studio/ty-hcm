@@ -10,6 +10,7 @@ import ApprovalDrawer from '../approval-drawer.vue';
 const api = vi.hoisted(() => ({ PreviewOrg: vi.fn(), ApplyOrg: vi.fn() }));
 vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseOrg: api } }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

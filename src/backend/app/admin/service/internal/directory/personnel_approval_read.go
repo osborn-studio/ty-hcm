@@ -23,6 +23,7 @@ type approvalPayload struct {
 
 // approvalTicket 公共工作台的原单和任务只作持久化容器。
 type approvalTicket struct {
+	recheckDue     bool                    // 清单已比对，本人经办的关联单要先补核再批。
 	entryPlanDay   string                  // 原执行已落实的改期业务日，未改期时为空。
 	nameRefresh    *nameRefreshState       // 当前锁内重查发现旧结论失效，仅可升代补核。
 	nameRetry      bool                    // 当前入职单受阻，送审重试只补派核对。

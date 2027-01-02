@@ -30,7 +30,8 @@ type materialForm struct {
 // docket 发现归属只取当前版，不在这里授予读写资格。
 func (m EntryMaterials) docket(ctx context.Context, db *ent.Client) (*ent.HcmPerDocket, error) {
 	s, t := m.Write.Session, m.Write.Target
-	return db.HcmPerDocket.Query().Where(d.TenantID(int64(s.Tenant)), d.BookID(s.Book), d.CaseID(s.Case), d.RevisionID(t.Revision), d.Version(t.Version), d.FillEpoch(t.Epoch), d.Kind("ENTRY")).Only(ctx)
+	row, err := db.HcmPerDocket.Query().Where(d.TenantID(int64(s.Tenant)), d.BookID(s.Book), d.CaseID(s.Case), d.RevisionID(t.Revision), d.Version(t.Version), d.FillEpoch(t.Epoch), d.Kind("ENTRY")).Only(ctx)
+	return row, entryMoved(err)
 }
 
 // load 已持公共锁，逐次以当前时刻核实会话、绑定和填写权。
@@ -41,7 +42,11 @@ func (m EntryMaterials) load(ctx context.Context, tx *ent.Tx) (*materialForm, er
 	}
 	now := time.Now().UTC()
 	f, err := LoadEntryForm(ctx, tx, s, now)
-	if err != nil || !f.Writable || f.Target != m.Write.Target {
+	// 只有确实换了版本才算冲突，读库失败不能说成已被别人处理。
+	if err != nil {
+		return nil, entryMoved(err)
+	}
+	if !f.Writable || f.Target != m.Write.Target {
 		return nil, roles.ErrConflict
 	}
 	b, err := tx.HcmPersonBinding.Get(ctx, s.Binding)

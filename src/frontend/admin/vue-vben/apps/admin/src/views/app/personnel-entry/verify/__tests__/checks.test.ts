@@ -91,6 +91,16 @@ it('安排不显示内部编号，金额不做小数运算，无权项整行消�
   expect(rows).toContainEqual({ key: 'salary', value: '001200.00 元/月' });
   expect(JSON.stringify(rows)).not.toMatch(/10000|0007|company|supervisor/);
 });
+
+// 送审后改用办理详情读取，工资只有遮住的一项，不能整行消失。
+it('工资遮住时保留这一行和单位，没有权限时不出现', () => {
+  const view = { arrangement: { unit: '元/月' }, masked: { salary: '' } };
+  expect(arrangement(view)).toEqual([
+    { key: 'salary', value: '', item: 'salary', unit: '元/月' },
+  ]);
+  expect(arrangement({ ...view, masked: {} })).toEqual([]);
+});
+
 it.each([
   ['沿用原工号', 'staffKeep'],
   ['可申请新工号', 'staffApply'],

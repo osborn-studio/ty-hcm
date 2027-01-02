@@ -3,9 +3,11 @@
 import { onScopeDispose, ref } from 'vue';
 
 import { $t } from '@vben/locales';
+import { formatDate } from '@vben/utils';
 
 import { Modal as AModal } from 'ant-design-vue';
 
+import { OsNotice } from '#/components/os';
 import {
   activationState,
   useActivation,
@@ -22,6 +24,11 @@ async function show(issuance: boolean) {
   await (issuance ? issue(props.userId) : read(props.userId));
 }
 
+/** 有效期和激活时间写到分。 */
+function minute(time?: string) {
+  return formatDate(time ?? '', 'YYYY-MM-DD HH:mm');
+}
+
 // 关闭后不保留凭据。
 function close() {
   clear();
@@ -31,7 +38,7 @@ onScopeDispose(close);
 </script>
 
 <template>
-  <div class="mb-4 flex flex-wrap gap-2">
+  <div class="entry-query">
     <a-button :disabled="busy" @click="show(false)">
       {{ $t('myEntry.queryActivation') }}
     </a-button>
@@ -46,14 +53,14 @@ onScopeDispose(close);
     @cancel="close"
   >
     <p v-if="busy">{{ $t('personnel.loading') }}</p>
-    <p v-if="failure" role="alert" class="text-destructive">{{ failure }}</p>
+    <OsNotice v-if="failure" kind="bad">{{ failure }}</OsNotice>
     <template v-if="ticket">
       <p>{{ $t('myEntry.give') }}</p>
       <p>{{ $t('myEntry.issueNo') }} · {{ ticket.issueNo }}</p>
-      <p class="break-all">
+      <p class="entry-token">
         {{ $t('myEntry.credential') }} · {{ ticket.token }}
       </p>
-      <p>{{ $t('myEntry.expires') }} · {{ ticket.expiresAt }}</p>
+      <p>{{ $t('myEntry.expires') }} · {{ minute(ticket.expiresAt) }}</p>
     </template>
     <template v-if="result">
       <p>
@@ -63,9 +70,11 @@ onScopeDispose(close);
       <p v-if="result.issueNo">
         {{ $t('myEntry.issueNo') }} · {{ result.issueNo }}
       </p>
-      <p v-if="result.usedAt">{{ $t('myEntry.used') }} · {{ result.usedAt }}</p>
+      <p v-if="result.usedAt">
+        {{ $t('myEntry.used') }} · {{ minute(result.usedAt) }}
+      </p>
       <p v-else-if="result.expiresAt">
-        {{ $t('myEntry.expires') }} · {{ result.expiresAt }}
+        {{ $t('myEntry.expires') }} · {{ minute(result.expiresAt) }}
       </p>
       <!-- 待激活账号才可现场发放，重发前说明旧票会失效。 -->
       <a-popconfirm
@@ -75,7 +84,7 @@ onScopeDispose(close);
         :cancel-text="$t('myEntry.cancel')"
         @confirm="show(true)"
       >
-        <a-button type="primary" :disabled="busy" class="mr-2">
+        <a-button type="primary" :disabled="busy" class="entry-issue">
           {{ $t('myEntry.issue') }}
         </a-button>
       </a-popconfirm>
@@ -88,3 +97,17 @@ onScopeDispose(close);
     </a-button>
   </AModal>
 </template>
+<style scoped>
+.entry-query {
+  margin-bottom: var(--os-s4);
+}
+
+/* 凭据很长，可以在任意位置换行。 */
+.entry-token {
+  word-break: break-all;
+}
+
+.entry-issue {
+  margin-right: var(--os-s2);
+}
+</style>

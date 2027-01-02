@@ -4,22 +4,44 @@ import type { Flow } from './workflow';
 
 import { computed, ref } from 'vue';
 
+import { t } from './display';
 import { invalid } from './guard';
 import { factCommand, factTarget, reporting } from './workflow';
 
-// 只读日期，不回显锁摘要、公司编号或无效内容。
-export function lockRange(raw?: string) {
-  if (!raw) return '';
+// 一把锁涉及的日期，止日不含当天，没有止日就是一直锁着。
+export type LockSpan = { from: string; until?: string };
+
+// 只认真实存在的日期，其余内容一律不显示。
+function isDay(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+// 只取每把锁的起止日期，同一段只留一次。没有锁或读不懂时不编日期。
+export function lockSpans(raw?: string): LockSpan[] {
+  if (!raw) return [];
   try {
-    const basis = JSON.parse(raw);
-    const date = /^\d{4}-\d{2}-\d{2}$/;
-    if (date.test(basis?.from) && date.test(basis?.until))
-      return `${basis.from} — ${basis.until}`;
-    return '';
+    const locks: LockSpan[] = JSON.parse(raw)?.locks ?? [];
+    const spans = locks
+      .filter((lock) => isDay(lock?.from) && (!lock.until || isDay(lock.until)))
+      .map(({ from, until }) => ({ from, until }));
+    return [...new Map(spans.map((s) => [`${s.from}:${s.until}`, s])).values()];
   } catch {
     console.warn('[人事] 锁期日期无法读取');
-    return '';
+    return [];
   }
+}
+
+// 只锁一天写当天，没有止日写从哪天起，其余写起止。
+export function lockText({ from, until }: LockSpan) {
+  if (!until) return t('lockFrom', { from });
+  const next = new Date(Date.parse(from) + 86_400_000).toISOString();
+  return next.startsWith(until)
+    ? t('lockDay', { from })
+    : t('lockSpan', { from, until });
 }
 
 // “属实”指原异议属实，不能理解成资料无误。

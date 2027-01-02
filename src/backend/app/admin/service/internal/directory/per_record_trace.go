@@ -21,9 +21,9 @@ func (z *recordCheck) ownershipTraces() error {
 func (z *recordCheck) mergeTraces() {
 	owners := map[int64]int64{}
 	for _, p := range z.facts.Profiles {
-		// 转入版由原批准同一项派生，撤销只对照原始归属。
-		if z.check.Kind == "SPLIT" && z.card != nil && p.ID == z.card.Current.ID {
-			owners[p.ID] = z.card.Original.PersonID
+		// 合并和换卡派生的版本不在原清单内，撤销只对照原始归属。
+		if owner, derived := z.derivedCard(p.ID); derived {
+			owners[p.ID] = owner
 			continue
 		}
 		owners[p.ID] = p.PersonID
@@ -38,6 +38,23 @@ func (z *recordCheck) mergeTraces() {
 		}
 	}
 	z.traceUses(owners)
+}
+
+// derivedCard 转入版的用途仍属原主。合并后新换的卡没有原归属，返回零即不列入对照。
+func (z *recordCheck) derivedCard(id int64) (int64, bool) {
+	if z.check.Kind != "SPLIT" {
+		return 0, false
+	}
+	if z.card != nil && id == z.card.Current.ID {
+		return z.card.Original.PersonID, true
+	}
+	if z.swap == nil {
+		return 0, false
+	}
+	if z.swap.carried != nil && id == z.swap.carried.ID {
+		return z.to.ID, true
+	}
+	return 0, z.swap.changed[id]
 }
 
 // traceUses 记录每份许可的原主和到期状态。

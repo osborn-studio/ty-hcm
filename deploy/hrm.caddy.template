@@ -1,0 +1,45 @@
+# managed-by: os-hrm-gateway
+# OS-HRM 在网关里的唯一站点文件。由 gateway.sh 填入域名和地址后放置，不要手工改。
+# 这里不写 log：飞书登录会把一次性授权码放在网址里，写访问日志等于留下授权码。
+__HRM_DOMAIN__ {
+	# 自检地址只给容器内部用，不对外。
+	@internal path /web-health /healthz /readyz
+	respond @internal 404
+
+	# 请求大小按地址分开限制。后端会先收完正文再查登录，不能整站都放到 57 MB。
+	# 三组地址互不重叠。身份资料带多张照片，编码后最大约 56 MB。
+	@identity path /admin/v1/enterprise-personnel-profile/identity
+	request_body @identity {
+		max_size 57MB
+	}
+	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+	request_body @photo {
+		max_size 32MB
+	}
+	@small not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+	request_body @small {
+		max_size 128KB
+	}
+
+	reverse_proxy __GATEWAY_WEB_IP__:8080 {
+		# 来访者自己带来的来源地址一律丢弃。X-Forwarded-For 由网关重写，不信任原值。
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up -True-Client-IP
+		header_up -CF-Connecting-IP
+		header_up -X-Client-IP
+		header_up -X-Original-*
+		header_up -Tailscale-*
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 60s
+		}
+	}
+
+	header {
+		-Server
+		# 先设 1 天，稳定后再加长。不带子域名选项，以免影响同一域名下的其他系统。
+		Strict-Transport-Security "max-age=86400"
+	}
+}

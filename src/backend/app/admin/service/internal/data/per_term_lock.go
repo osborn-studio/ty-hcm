@@ -90,14 +90,19 @@ func (s *PERApprovalScope) termAccounts(ctx context.Context, tx *ent.Tx) error {
 // findSubjects 在企业的实际档案上取稳定自然人键，不能在企业锁内补取这些账号。
 func (s *PERApprovalScope) findSubjects(ctx context.Context, tx *ent.Tx) error {
 	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(s.Tenant), p.Or(p.IDIn(s.people...), p.PersonNoIn(s.numbers...))).
-		Order(ent.Asc(p.FieldID)).Select(p.FieldID, p.FieldPersonKey).All(ctx)
+		Order(ent.Asc(p.FieldID)).Select(p.FieldID, p.FieldCanonicalID).All(ctx)
 	if err != nil {
 		return err
 	}
-	keys := make([]string, 0, len(people))
+	roots := make([]int64, 0, len(people))
 	for _, person := range people {
 		s.people = append(s.people, person.ID)
-		keys = append(keys, person.PersonKey)
+		roots = append(roots, rootOf(person))
+	}
+	// 合并过的人账号可能绑在保留档案上，离职结束登录前也要先锁到。
+	keys, err := profileKeys(ctx, tx, s.Tenant, roots)
+	if err != nil {
+		return err
 	}
 	// 历史绑定保留原证，实际清退只会影响当前绑定。
 	ids, err := tx.HcmPersonBinding.Query().Where(b.PersonKeyIn(keys...), b.EndedAtIsNil()).Order(ent.Asc(b.FieldID)).IDs(ctx)

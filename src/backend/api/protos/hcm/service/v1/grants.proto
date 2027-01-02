@@ -90,6 +90,8 @@ message DirectImpact {
   int64 tasks = 6;
   int64 affected = 7;
   string effect = 8;
+  // 为真表示缺核准件，确认后只存为待核，由另一位系统管理员核准后才生效。
+  bool pending = 9;
 }
 
 // 受理完成后只回读独立授权的编号与版本。

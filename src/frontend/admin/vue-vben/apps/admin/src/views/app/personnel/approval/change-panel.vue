@@ -6,8 +6,11 @@ import type { Pair } from './pair';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { personnelLabel, personnelMessage, usePersonnel } from '#/api';
 
+import OsNotice from '../../../../components/os/os-notice.vue';
 import {
   PersonnelCompare,
   PersonnelHandover,
@@ -16,6 +19,7 @@ import {
   PersonnelState,
   PersonnelSteps,
 } from '../shared';
+import Block from './block.vue';
 import {
   applicationReason,
   changes,
@@ -26,7 +30,9 @@ import { deskTime, target } from './desk';
 import Fields from './fields.vue';
 import { displayComparison, t } from './labels';
 import PairPanel from './pair-panel.vue';
+import { splitChanges, withheld } from './points';
 import ReviewChecks from './review-checks.vue';
+import Revised from './revised.vue';
 
 const props = defineProps<{ row: Ticket; zone: string }>();
 const emit = defineEmits<{
@@ -63,7 +69,7 @@ async function load() {
     }
     record.value = reply;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
@@ -112,12 +118,34 @@ const reason = computed(() =>
     personnelLabel('exitReason', value),
   ),
 );
+// 变化表只放真正要改的，不变的另外列，一眼看清这次批准什么。
+const moves = computed(() =>
+  splitChanges(changes(detail.value ?? {}, pay.value)),
+);
+// 两家店分别授权，没有权限的一侧写明，不当作没有记录。
+function side(
+  row: ReturnType<typeof changes>[number],
+  name: 'after' | 'before',
+) {
+  return withheld(detail.value ?? {}, row.key, name)
+    ? $t('os.state.denied')
+    : text(row.key, row[name]);
+}
 const comparison = computed(() =>
-  changes(detail.value ?? {}, pay.value).map((row) => ({
+  moves.value.changed.map((row) => ({
     label: t(row.key),
-    before: text(row.key, row.before),
-    after: text(row.key, row.after),
+    before: side(row, 'before'),
+    after: side(row, 'after'),
   })),
+);
+const kept = computed(() =>
+  Object.fromEntries(
+    moves.value.kept.map((row) => [row.key, text(row.key, row.before)]),
+  ),
+);
+// 工资两边没有读全时不开放同意，页面上要说清楚。
+const partial = computed(
+  () => detail.value?.payComparison && !(pay.value?.before && pay.value?.after),
 );
 </script>
 
@@ -133,27 +161,20 @@ const comparison = computed(() =>
         :steps="steps.map(t)"
         :current="steps.length - 1"
       />
+      <Revised v-if="detail && !receiving" :detail="detail" />
       <Fields title="employee" :values="employeeFields(record)" />
-      <a-alert
-        v-if="receiving"
-        type="info"
-        show-icon
-        :message="t('receiptHint')"
-      />
-      <!-- 只有独立终审使用对照、编制、交接、材料和历史。 -->
+      <OsNotice v-if="receiving">{{ t('receiptHint') }}</OsNotice>
+      <!-- 只有独立终审使用对照、编制、交接、材料和历史，变化表放最前。 -->
       <template v-else-if="detail">
-        <ReviewChecks :detail="detail" />
-        <PairPanel
-          v-if="detail.pair"
-          :row="row"
-          :detail="detail"
-          @ready="emit('ready', $event)"
-          @pair="emit('pair', $event)"
-        />
-        <section v-if="comparison.length > 0">
-          <h3 class="mb-3 font-semibold">{{ t('beforeAfter') }}</h3>
+        <Block v-if="comparison.length > 0" :title="t('beforeAfter')">
           <PersonnelCompare :rows="comparison" />
-        </section>
+        </Block>
+        <OsNotice v-if="partial" kind="bad">
+          {{ $t('osEntry.approval.payPartial') }}
+        </OsNotice>
+        <OsNotice v-if="detail.restore">{{ t('restoreHint') }}</OsNotice>
+        <Fields :heading="$t('osEntry.approval.same')" :values="kept" />
+        <!-- 申请原因和复核结论。 -->
         <Fields
           :values="{
             reason,
@@ -164,10 +185,13 @@ const comparison = computed(() =>
             replacement: detail.checks?.replacement,
           }"
         />
-        <a-alert
-          v-if="detail.restore"
-          type="info"
-          :message="t('restoreHint')"
+        <ReviewChecks :detail="detail" />
+        <PairPanel
+          v-if="detail.pair"
+          :row="row"
+          :detail="detail"
+          @ready="emit('ready', $event)"
+          @pair="emit('pair', $event)"
         />
         <PersonnelHandover :rows="detail.handovers ?? []" />
         <!-- 更正证明沿用审批受控画布，不能读取其他附件。 -->

@@ -78,7 +78,11 @@ async function open(role = admin, row = member) {
     props: { role, access },
     global: {
       stubs: {
-        ADrawer: { template: '<div><slot /><slot name="footer" /></div>' },
+        ADrawer: {
+          emits: ['close'],
+          name: 'ADrawer',
+          template: '<div><slot /><slot name="footer" /></div>',
+        },
       },
     },
   });
@@ -419,5 +423,65 @@ it('受保护管理员从成员入口预览并确认交接，不写通用角色�
   expect(api.ApplyEditor).toHaveBeenCalledTimes(1);
   expect(api.saveDirectory).not.toHaveBeenCalled();
   expect(api.logout).toHaveBeenCalledWith(false);
+  view.unmount();
+});
+
+// 打开管理员交接并填好原因，还没有提交。
+async function draft() {
+  const view = await open();
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('已核对接任范围');
+  return view;
+}
+const reason = '[data-testid="user-reason"]';
+
+// 是否正在问要不要放弃。
+function asking(view: Awaited<ReturnType<typeof open>>) {
+  return view.find('[data-testid="drawer-discard"]').exists();
+}
+
+it.each(['返回', '关闭'])(
+  '填了内容后%s先询问，继续编辑不丢内容',
+  async (way) => {
+    const view = await draft();
+    // 抽屉右上角关闭和页脚返回都会清掉表单。
+    const go = async () => {
+      if (way === '返回')
+        await view.get('[data-testid="member-back"]').trigger('click');
+      else view.getComponent({ name: 'ADrawer' }).vm.$emit('close');
+      await flushPromises();
+    };
+    await go();
+    expect(asking(view)).toBe(true);
+    expect(view.emitted('close')).toBeUndefined();
+    await view.get('[data-testid="drawer-continue"]').trigger('click');
+    expect(asking(view)).toBe(false);
+    expect(view.get<HTMLTextAreaElement>(reason).element.value).toBe(
+      '已核对接任范围',
+    );
+    await go();
+    await view.get('[data-testid="drawer-discard-confirm"]').trigger('click');
+    await flushPromises();
+    expect(asking(view)).toBe(false);
+    // 返回只离开表单，关闭由外层收起整个抽屉。
+    if (way === '返回') {
+      expect(view.find('[data-testid="member-editor"]').exists()).toBe(false);
+      expect(view.emitted('close')).toBeUndefined();
+    } else expect(view.emitted('close')).toHaveLength(1);
+    expect(api.PreviewEditor).not.toHaveBeenCalled();
+    view.unmount();
+  },
+);
+
+it('没有填写时返回和关闭都不询问', async () => {
+  const view = await open();
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(false);
+  view.getComponent({ name: 'ADrawer' }).vm.$emit('close');
+  expect(view.emitted('close')).toHaveLength(1);
   view.unmount();
 });

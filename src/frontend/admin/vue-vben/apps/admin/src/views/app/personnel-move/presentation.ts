@@ -7,6 +7,7 @@ import { $t } from '@vben/locales';
 
 import { personnelLabel } from '#/api';
 
+import { columnWidth } from '../personnel/shared/personnel-grid';
 import { choices, fieldsFor, kinds, widths } from './list';
 
 // 页面词条与公共枚举分别复用。
@@ -69,7 +70,9 @@ export function columns(rows: Row[]) {
   return fieldsFor(rows).map((field) => ({
     field,
     title: t(field),
-    minWidth: widths[field],
+    minWidth: columnWidth(widths[field]),
+    // 姓名加粗，样子在公共清单样式里。
+    className: field === 'employeeName' ? 'os-name' : undefined,
     showOverflow: false,
     slots: ['actions', 'moveType', 'progress'].includes(field)
       ? { default: field }

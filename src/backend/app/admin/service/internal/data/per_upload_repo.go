@@ -3,6 +3,7 @@ package data
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -96,12 +97,31 @@ func (r UploadRepo) guarded(ctx context.Context, p UploadPlan) (*ent.Tx, error) 
 		return nil, errSecret
 	}
 	// 未授权或缺少命令依据必须回滚。
-	target := materialTarget{tenant: p.Tenant, book: p.Book, user: int64(r.Store.Session.UserID), binding: p.Binding, root: p.Case, person: p.Person}
-	if p.Member != int64(r.Store.Session.MembershipID) || r.Store.lockRequest(ctx, tx, target) != nil || r.Guard(ctx, tx, p) != nil {
+	if err = r.enter(ctx, tx, p); err != nil {
 		cleanup.Finish(tx.Rollback)
-		return nil, roles.ErrForbidden
+		return nil, err
 	}
 	return tx, nil
+}
+
+// enter 锁内核对业务目标。等锁期间目标被别人改过时如实报冲突，其余依据不全一律拒绝。
+func (r UploadRepo) enter(ctx context.Context, tx *ent.Tx, p UploadPlan) error {
+	if p.Member != int64(r.Store.Session.MembershipID) {
+		return roles.ErrForbidden
+	}
+	target := materialTarget{tenant: p.Tenant, book: p.Book, user: int64(r.Store.Session.UserID), binding: p.Binding, root: p.Case, person: p.Person}
+	err := r.Store.lockRequest(ctx, tx, target)
+	if err == nil {
+		err = r.Guard(ctx, tx, p)
+	}
+	// 锁前后依据不一致与版本冲突同属后到的一方。
+	if errors.Is(err, roles.ErrWorkSetChanged) || errors.Is(err, roles.ErrConflict) {
+		return roles.ErrConflict
+	}
+	if err != nil {
+		return roles.ErrForbidden
+	}
+	return nil
 }
 
 // locked 重载当前尝试，异常时释放授权和业务锁。

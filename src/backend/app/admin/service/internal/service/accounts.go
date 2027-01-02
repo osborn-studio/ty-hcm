@@ -24,6 +24,9 @@ func accountError(err error) error {
 		return kerr.Conflict("ACCOUNT_LAST_ADMIN", "操作会造成管理员空缺，请先完成有效交接")
 	case errors.Is(err, accounts.ErrNotFound):
 		return kerr.NotFound("ACCOUNT_NOT_FOUND", "账号不存在或不可访问")
+	// 旧的单人办理路径统一用这一个原因，页面据此引导到提交核对。
+	case errors.Is(err, accounts.ErrLinkReview):
+		return kerr.Conflict("ACCOUNT_LINK_REVIEW", "账号和员工的对应要由另一位管理员核对，请改用提交核对")
 	case errors.Is(err, accounts.ErrDirectory):
 		return kerr.ServiceUnavailable("ACCOUNT_DIRECTORY", "人员核准目录暂不可用")
 	default:

@@ -16,6 +16,8 @@ function choose(file?: File) {
   return false;
 }
 const [UploadForm] = useVbenForm({
+  // 没有名称也会留出名称那一列，去掉才能居中。
+  commonConfig: { hideLabel: true },
   showDefaultActions: false,
   wrapperClass: 'grid-cols-1',
   schema: [
@@ -39,13 +41,43 @@ const [UploadForm] = useVbenForm({
 });
 </script>
 <template>
+  <!-- 整块区域都能放下文件，按钮也能点开选择。 -->
   <div
-    class="bg-muted/30 rounded-md border border-dashed p-7 text-center"
+    class="sheet-upload"
     :inert="disabled"
     @dragover.prevent
     @drop.prevent="choose($event.dataTransfer?.files[0])"
   >
-    <UploadForm class="flex justify-center" />
-    <span class="text-muted-foreground text-sm">{{ t('limit') }}</span>
+    <UploadForm class="sheet-upload-form" />
+    <p>{{ t('limit') }}</p>
   </div>
 </template>
+<style scoped>
+/* 虚线框表示可以把文件拖进来 */
+.sheet-upload {
+  padding: var(--os-s5) var(--os-s4);
+  text-align: center;
+  background: var(--os-sunken);
+  border: var(--os-bw) dashed var(--os-line-control);
+  border-radius: var(--os-r-md);
+}
+
+.sheet-upload-form {
+  display: flex;
+  justify-content: center;
+}
+
+/* 格式和大小限制写在按钮下面 */
+.sheet-upload p {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 按钮由表单控件生成，手机上加高。 */
+.sheet-upload :deep(.ant-btn) {
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+</style>

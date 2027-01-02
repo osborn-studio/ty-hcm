@@ -49,6 +49,12 @@ export function bookPositions(rows: Row[], draft: Row) {
   };
 }
 
+// 候选里没有的编号，不在查看范围或者已经停用。页面只说有几个，不显示编号。
+export function hiddenIds(rows: Row[], selected: number[] = []) {
+  const known = new Set(rows.map(({ id }) => id));
+  return selected.filter((id) => !known.has(id));
+}
+
 // 清除旧主岗必须显式提交 0。避免在仍有多个兼岗时擅自指定新主岗。
 export function selectPositions(draft: Row, positionIds: number[]): Row {
   const selected = draft.primaryPositionId;
@@ -63,6 +69,11 @@ export function validPrimary(draft: Row) {
   return ids.length > 0
     ? Boolean(draft.primaryPositionId && ids.includes(draft.primaryPositionId))
     : !draft.primaryPositionId;
+}
+
+// 只剩一个看不到的岗位时，由系统设为主岗，页面上没有可选的。
+export function automaticPrimary(draft: Row, hidden: number[]) {
+  return draft.positionIds?.length === 1 && hidden.length === 1;
 }
 
 // 用户调整组织时提示其手动处理原岗位，避免自动删除其他关联。

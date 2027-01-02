@@ -212,7 +212,7 @@ export function personnelLabel(group: PersonnelLabelGroup, value: string) {
   return $t('personnel.unset');
 }
 
-// 与第三版线稿保持相同的进度用色。
+// 进度用色沿用第三版线稿，只有紫色改为靛蓝：紫色只用来表示 AI。
 export function personnelTone(group: PersonnelLabelGroup, value: string) {
   const key = labelKey(group, value) ?? '';
   if (/_(?:FAILED|RETURNED|BLOCKED|DISPUTED|DATE_FAILED)$/.test(key))
@@ -222,7 +222,7 @@ export function personnelTone(group: PersonnelLabelGroup, value: string) {
     key === 'status_PROBATION'
   )
     return 'orange';
-  if (/_(?:ARRIVAL|MOVE|SUPPORT|PROMOTE)$/.test(key)) return 'purple';
+  if (/_(?:ARRIVAL|MOVE|SUPPORT|PROMOTE)$/.test(key)) return 'geekblue';
   // 已办成和正式在职统一使用绿色。
   if (
     /_(?:APPLIED|ENTERED|COMPLETED|REGULAR|CLOSED)$/.test(key) ||

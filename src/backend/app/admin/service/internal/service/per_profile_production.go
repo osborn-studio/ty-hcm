@@ -30,6 +30,7 @@ type profileProduction struct {
 	works           []directory.ProfileWork   // 锁内重算的全部工作
 	previous        int64                     // 当前资料行
 	expectedVersion int64                     // 当前资料行版本
+	secret          int64                     // 在用资料的密文，没有在用资料时为零
 	basis           string                    // 本次范围版本
 	subject         string                    // 已核自然人键
 	reply           *api.ProfilePhoneReply    // 已脱敏回执
@@ -134,6 +135,7 @@ type profileStateInput struct {
 // profileFill 复核在办占用并生成范围上下文。
 func (r *profileProduction) profileFill(in Correction, x profileInput, y profileStateInput) (ProfileContext, error) {
 	r.previous, r.expectedVersion = profileVersion(y.profiles, in.Field)
+	r.secret = profileSecret(y.profiles, in.Field)
 	r.subject = x.person.PersonKey
 	if r.write {
 		if err := r.session.ProfileInFlight(x.person.ID, x.person.PersonKey); err != nil {
@@ -153,6 +155,16 @@ func profileVersion(rows []*ent.HcmPerProfile, field string) (int64, int64) {
 		}
 	}
 	return 0, 0
+}
+
+// profileSecret 取在用版本的密文号，没有在用版本时为零。
+func profileSecret(rows []*ent.HcmPerProfile, field string) int64 {
+	for _, row := range rows {
+		if row.FieldCode == field && row.ActiveUntil == nil && row.SecretID != nil {
+			return *row.SecretID
+		}
+	}
+	return 0
 }
 
 // profileFields 只向权限层提供本次真实修改字段。
@@ -296,8 +308,11 @@ func (profileRules) PhoneAllowed(region, local string) bool {
 	return region == "86" && len(local) == 11 && local[0] == '1' && per.ProfileDigits(local)
 }
 
-// DocumentAllowed 非居民身份证按通用文本长度校验，不扩展支持的类别。
+// maskMarks 遮住号码时常用的符号，出现在新号码里说明抄的是遮住后的样子。
+const maskMarks = "*＊•●"
+
+// DocumentAllowed 非居民身份证按通用文本长度校验，不扩展支持的类别，也不接受遮住后的样子。
 func (profileRules) DocumentAllowed(kind, number string) bool {
 	_, err := per.BusinessKey(number)
-	return kind != "" && kind != "CN_ID" && err == nil && len(number) <= 64
+	return kind != "" && kind != "CN_ID" && err == nil && len(number) <= 64 && !strings.ContainsAny(number, maskMarks)
 }

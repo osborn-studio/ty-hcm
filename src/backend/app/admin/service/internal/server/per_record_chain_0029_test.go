@@ -72,6 +72,8 @@ func (x *formal0037) mergedDetails29(t *testing.T) {
 		detail := x.reader.call(t, dailyPath61+"detail", q, 200)
 		fields := detail["items"].([]any)[0].(object)["fields"].(object)
 		numbers[fields["company"].(string)] = fields["staffNo"]
+		// 换到另一家公司后，「查看」按新选中的工作定位。
+		require.NotEmpty(t, x.openMasked16(t, q, detail["items"].([]any)[0].(object), "identity.number"))
 	}
 	require.Equal(t, object{"co1": "ST00001", "co2": "NT00001"}, numbers)
 }

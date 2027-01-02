@@ -84,10 +84,24 @@ func roundAccounts(t *testing.T, x *formal0037, users []string) []string {
 			a.grant7(t, officer, act, "a")
 		}
 		users = append(users, "reviewer_arrival")
+	case "actual", "returned", "withdrawn", "middle":
+		// 没到入职日期时按实改期，查验人须另获到岗改期授权。
+		perDirect(t, x.fixture, x.maker.User.UserID, "arrival")
 	case "cut", "cut-return", "cut-withdraw":
 		users = append(users, "joiner4")
+	case "witness":
+		perDirect(t, x.fixture, x.maker.User.UserID, "inPerson")
 	}
 	return users
+}
+
+// roundStore 门店到岗确认人默认只确认到岗。缩编组由门店申请改入职日期，另加到岗改期授权。
+func roundStore() []string {
+	acts := []string{"storeView", "execute", "entry"}
+	if roundMode() == "reduce" {
+		return append(acts, "arrival")
+	}
+	return acts
 }
 
 // employmentDate 以核准的账套日期授予有期限的门店操作。
@@ -105,14 +119,22 @@ func roundBeforeIssue(t *testing.T, x *formal0037) {
 	case "number-a", "number-b", "waiting-a", "waiting-b":
 		roundNumbers(t, x)
 	case "cancelled", "cancelled-late":
-		for _, action := range []string{"entry", "verify"} {
-			g := x.db.Client.HcmDirectGrant.Query().Where(grant.ItemID("per."+action),
-				grant.MembershipID(int64(x.maker.User.MembershipID)), grant.RevokedAtIsNil()).OnlyX(x.ctx)
-			request := directRequest(t, x.fixture, float64(g.UserID), "REVOKE")
-			request["recordId"], request["recordVersion"] = g.ID, g.Version
-			directCommit(t, x.fixture, request)
-			roundGrant(t, x, action)
-		}
+		roundRenew(t, x, "entry", "verify")
+	case "plan":
+		// 到岗日推到两天后，原经办到那时仍须有资格。
+		roundRenew(t, x, "entry")
+	}
+}
+
+// roundRenew 撤销经办的短期直授，按本组最晚观察日重新申请。
+func roundRenew(t *testing.T, x *formal0037, actions ...string) {
+	for _, action := range actions {
+		g := x.db.Client.HcmDirectGrant.Query().Where(grant.ItemID("per."+action),
+			grant.MembershipID(int64(x.maker.User.MembershipID)), grant.RevokedAtIsNil()).OnlyX(x.ctx)
+		request := directRequest(t, x.fixture, float64(g.UserID), "REVOKE")
+		request["recordId"], request["recordVersion"] = g.ID, g.Version
+		directCommit(t, x.fixture, request)
+		roundGrant(t, x, action)
 	}
 }
 
@@ -121,14 +143,15 @@ func roundNeedsTerm(action string) bool {
 	if roundMode() == "export" {
 		return action == "handle" || action == "export" || action == "export_download"
 	}
-	return action == "handle" && roundLong()
+	// 满六个月时仍由原经办从离职清单核对暂缓原因，名册和离职办理两项都要还有效。
+	return (action == "handle" || action == "exit") && roundLong()
 }
 
 // roundGrant 按本组最晚观察日申请一店的限定时段，不自行更新已生效的授权。
 func roundGrant(t *testing.T, x *formal0037, action string) {
 	q := directRequest(t, x.fixture, x.maker.User.UserID, "GRANT")
 	end := companyNow(t).AddDate(0, 7, 2)
-	if roundMode() == "export" {
+	if roundMode() == "export" || roundMode() == "plan" {
 		end = companyNow(t).AddDate(0, 0, 4)
 	} else if roundMode() == "cancelled" || roundMode() == "cancelled-late" {
 		end = companyNow(t).AddDate(0, 0, 33)

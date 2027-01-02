@@ -1,0 +1,1 @@
+{"ok":true,"status":"ok","data":[{"title":"员工入职","kind":"入职","requiredAction":"审批","store":"一店","submittedAt":"2027-01-01T09:30:00+08:00","waiting":"审批人","path":"/#/app/workbench/pending?caseId=1001"}],"meta":{"requestId":"req-0025","asOf":"2027-01-01T09:30:00+08:00","page":1,"pageSize":20,"total":1,"hasMore":false}}

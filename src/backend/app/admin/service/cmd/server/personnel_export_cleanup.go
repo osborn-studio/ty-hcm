@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"os"
 	"sync"
@@ -88,8 +87,5 @@ func (p personnelTask) round(parent context.Context, db *ent.Client) {
 	defer cancel()
 	// 系统视图不受企业范围限制，也不写入经办身份。
 	_, err := p.run(viewer.NewSystemViewerContext(ctx), db, time.Now())
-	// 退出触发的取消不算失败，其余失败留待下一轮重试。
-	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("%s_FAILED %v", p.code, err)
-	}
+	logRoundFailure(p.code, err)
 }

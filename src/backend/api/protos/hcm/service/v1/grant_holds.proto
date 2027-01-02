@@ -1,0 +1,52 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/grants.proto";
+
+// 受让人此刻可以作为依据的一份在职工作，只有雇佣编号和公司名称，公司没有可显示的名称时留空。
+message GrantHoldJob {
+  int64 id = 1;
+  string company = 2;
+}
+
+// 一份尚未处理的待核授权。scope 与 direct 只有一项有值，日期为申请时核定的业务日期。
+message GrantHold {
+  int64 id = 1;
+  uint32 initiator = 2;
+  string created_at = 3;
+  // 目录内没有发起人和受让人以外的管理员，暂时无人可以核准。
+  bool lone = 4;
+  string kind = 5;
+  uint32 user_id = 6;
+  AllocationInput scope = 7;
+  DirectChange direct = 8;
+  // 核准时可以选作依据的在职工作，没有可用工作时为空。
+  repeated GrantHoldJob jobs = 9;
+}
+
+// 只列当前账套未处理的申请，按申请先后排列。
+message GrantHoldList {
+  repeated GrantHold items = 1;
+}
+
+// 核准只能指明依据，不能改动范围和期限。independent 与 jobs 必须且只能填写一项。
+message GrantHoldDecision {
+  int64 id = 1;
+  uint32 user_id = 2;
+  string proof = 3;
+  bool independent = 4;
+  repeated int64 jobs = 5;
+}
+
+// 放弃申请不产生也不收回任何授权。
+message GrantHoldDrop {
+  int64 id = 1;
+}
+
+// 核准后返回新授权编号，放弃时编号为零。
+message GrantHoldReceipt {
+  int64 id = 1;
+  int64 grant_id = 2;
+}

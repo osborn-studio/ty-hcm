@@ -23,10 +23,12 @@ type Workflow struct {
 	User          identity.Actor    // 原登录与选账代次
 	Editor        UserEditor        // 配置权限复验和 Holo 操作入口
 	ProfileStore  data.SecretRepo   // 资料采用的同企业密钥，批准时只读
+	brief         bool              // 只取待办摘要：不读姓名和工号，也不核配置资格。
 }
 
 // workSession 所有候选人和个人权限均取自同一事务。
 type workSession struct {
+	brief                 bool                  // 只取待办摘要，不读取人员和单据内容。
 	deskOwners            map[int64]*caseOwners // 换卡核对复用工作台批量经办记录
 	requireApprovalPolicy bool                  // 旧入口停用后，登记单首次送审必须有双人核准原件。
 	approvalViews         ApprovalViews         // 沿用同笔企业锁与事务。
@@ -50,27 +52,38 @@ type workSession struct {
 
 // run 规则配置复用全企业管理资格，业务访问另行授权。
 func (w Workflow) run(ctx context.Context, config, write bool, fn func(*workSession) error) error {
-	a := w.Editor.Actor
-	if !w.User.ContextCurrent() || !a.SelectionEnabled || a.Choice == nil || config && !a.Admin {
+	if !w.ready(config) {
 		return ErrForbidden
 	}
-	op := roles.AccountOperation{Write: write, Run: func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
-		x := &workSession{subject: w.User, ctx: viewer.NewSystemViewerContext(ctx), Editor: roles.Editor{Tx: tx, Actor: a, AccountSnapshot: s}}
-		if err := x.begin(w, config); err != nil {
-			return err
-		}
-		return fn(x)
-	}}
+	op := w.operation(config, fn)
+	op.Write = write
 	// 配置操作必须取得涉及账号的完整锁集，普通办理沿用流程锁。
 	run := w.Editor.Access.WithWork
 	if config {
 		run = w.Editor.Access.WithAccounts
 	}
-	err := workError(run(ctx, a, op))
+	err := workError(run(ctx, w.Editor.Actor, op))
 	if errors.Is(err, ErrForbidden) {
 		return w.refusal(ctx)
 	}
 	return err
+}
+
+// ready 进入事务前先排除没有选账和没有配置资格的请求。
+func (w Workflow) ready(config bool) bool {
+	a := w.Editor.Actor
+	return w.User.ContextCurrent() && a.SelectionEnabled && a.Choice != nil && (!config || a.Admin)
+}
+
+// operation 已核过身份以后的同一段装配：重验账套和权限，再执行读取或办理。
+func (w Workflow) operation(config bool, fn func(*workSession) error) roles.AccountOperation {
+	return roles.AccountOperation{Run: func(ctx context.Context, tx *ent.Tx, s roles.AccountSnapshot) error {
+		x := &workSession{brief: w.brief, subject: w.User, ctx: viewer.NewSystemViewerContext(ctx), Editor: roles.Editor{Tx: tx, Actor: w.Editor.Actor, AccountSnapshot: s}}
+		if err := x.begin(w, config); err != nil {
+			return err
+		}
+		return fn(x)
+	}}
 }
 
 // loadWorkTeam 操作前从数据库重验当前账套、账号和成员；配置资格不带来审批权。
@@ -145,7 +158,8 @@ func workActor(m *scopeproof.Colleague) flow.Actor {
 // checkAdmin 核对配置资格。
 func (x *workSession) checkAdmin(w Workflow, config bool) error {
 	a := x.Actor
-	if a.Admin {
+	// 待办摘要用不到配置资格，也不能另开事务去核。
+	if a.Admin && !x.brief {
 		err := w.Editor.authority(x.ctx, x.Tx, &command{kind: "user", op: Operation{ID: a.UserID}}, true)
 		if err != nil && config {
 			return err

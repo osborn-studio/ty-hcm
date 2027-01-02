@@ -4,6 +4,8 @@ import type { Assets, Field, Target } from './change';
 // 资料办理按本次工作重新取依据，不用草稿的原值覆盖当前详情。
 import type { MaterialPart, PersonnelGroups, PersonnelResult } from '#/api';
 
+import { maskedItem } from '../detail/model';
+
 type Roster = PersonnelGroups['roster'];
 // 已归单材料按实际办理回执读取，不自行补原件。
 type ProfileBasis = Partial<PersonnelResult<Roster['ReadProfileBasis']>>;
@@ -36,7 +38,7 @@ function attached(field: Field, materials: Material[] = []) {
   return assets;
 }
 
-// 已清除和待补项均不带旧值。
+// 已清除和待补项均不带旧值，旧号码只带遮住后的后四位用来对照。
 function previous(row: DailyRow, field: Field) {
   const values = row.fields ?? {};
   const group = field === 'CARD' ? 'bank' : 'identity';
@@ -45,8 +47,8 @@ function previous(row: DailyRow, field: Field) {
   if (field === 'PHONE') return { phone: values.phone };
   if (field === 'NAME') return {};
   if (missing) return { missing };
-  if (field === 'CARD') return { number: values['bank.number'] };
-  return { kind: values['identity.kind'], identity: values['identity.number'] };
+  const tail = maskedItem(row, `${group}.number`);
+  return field === 'CARD' ? { tail } : { kind: values['identity.kind'], tail };
 }
 
 // 卡和其他更正采用各自的业务依据。

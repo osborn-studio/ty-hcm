@@ -7,16 +7,22 @@ import { computed } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import { Alert, Button, Form, Input, Select, TreeSelect } from 'ant-design-vue';
+import { Button, Form, Input, Select, TreeSelect } from 'ant-design-vue';
 
+import { OsNotice } from '#/components/os';
 // 组织树与组织页使用同一候选结构。
 import { orgTree } from '#/views/app/opm/org_unit/options';
 
+import AgentTokens from './agent-tokens.vue';
+import FeishuLink from './feishu-link.vue';
 import { messages } from './messages';
 import MyEntryIssue from './my-entry-issue.vue';
+import PasswordReset from './password-reset.vue';
 import {
   assignedOutsideOrg,
+  automaticPrimary,
   bookPositions,
+  hiddenIds,
   linkOptions,
   selectPositions,
   validLogin,
@@ -31,12 +37,41 @@ const props = defineProps<{
   managedRoles?: number[]; // 当前账套的业务分配只在业务范围中办理
   options: DirectoryOptions; // 本次授权候选
   roleReadonly?: boolean; // 无双向维护资格时保留已选角色
+  scoped?: boolean; // 只看得到本人获准的组织，系统管理员不受限
+  self?: boolean; // 正在编辑的就是当前登录人
   statusHint?: string; // 工作台通过业务操作办理状态变更
 }>();
 // 候选不可见时保持原有关系，禁止自动清空。
 const model = defineModel<Row>({ required: true });
 const { t } = useI18n({ useScope: 'local', messages });
 const organizations = computed(() => orgTree(props.options.org));
+// 别人的联系方式服务端不给，也不能改。新建时照常填写。
+const contactVisible = computed(
+  () => !props.scoped || props.self || !model.value.id,
+);
+// 看不到的归属不放进控件，改动时原样带回去。
+const hiddenOrgs = computed(() =>
+  hiddenIds(props.options.org, model.value.orgUnitIds),
+);
+const orgSelection = computed({
+  get: () =>
+    model.value.orgUnitIds?.filter((id) => !hiddenOrgs.value.includes(id)),
+  set: (ids: number[] = []) => {
+    model.value.orgUnitIds = [...ids, ...hiddenOrgs.value];
+  },
+});
+const hiddenPositions = computed(() =>
+  hiddenIds(props.options.position, model.value.positionIds),
+);
+const primaryHidden = computed(() =>
+  hiddenPositions.value.includes(model.value.primaryPositionId ?? 0),
+);
+// 不选组织的账号建完以后，建的人自己也看不到。
+const orgRules = computed(() =>
+  props.scoped && !model.value.id
+    ? [{ required: true, type: 'array' as const, message: t('orgRequired') }]
+    : [],
+);
 // 通用选择器只编辑未由账套管理的角色，原有业务投影保持不变。
 const managed = computed(() => new Set(props.books ? props.managedRoles : []));
 const roleSelection = computed({
@@ -87,7 +122,10 @@ function clearOutside() {
 
 // 选择岗位时强制指定唯一主岗，取消所有岗位后无需提供主岗。
 function checkPrimary() {
-  if (!validPrimary(model.value))
+  if (
+    !validPrimary(model.value) &&
+    !automaticPrimary(model.value, hiddenPositions.value)
+  )
     return Promise.reject(new Error(t('choosePrimary')));
   return Promise.resolve();
 }
@@ -159,7 +197,16 @@ function checkPositions() {
 <template>
   <!-- 既有账号在当前获权的用户编辑区办理激活。 -->
   <MyEntryIssue v-if="books && model.id" :key="model.id" :user-id="model.id" />
-  <h3 class="mb-3 text-sm font-medium">{{ t('profile') }}</h3>
+  <PasswordReset
+    v-if="books && model.id"
+    :key="model.id"
+    :status="model.status"
+    :user-id="model.id"
+  />
+  <!-- 换一个账号就重新读取，不沿用上一个人的状态。 -->
+  <FeishuLink v-if="model.id" :key="model.id" :user-id="model.id" />
+  <AgentTokens v-if="model.id" :key="model.id" :user-id="model.id" />
+  <h3 class="account-section">{{ t('profile') }}</h3>
   <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
     <!-- 登录名仅可在开户时设置。 -->
     <Form.Item
@@ -218,13 +265,14 @@ function checkPositions() {
         />
       </div>
     </Form.Item>
-    <!-- 联系方式允许留空。 -->
-    <Form.Item :label="t('phone')" name="phone">
+    <!-- 联系方式允许留空。别人的不显示，也不用星号代替。 -->
+    <Form.Item v-if="contactVisible" :label="t('phone')" name="phone">
       <div data-testid="field-phone">
         <Input v-model:value="model.phone" type="tel" :maxlength="255" />
       </div>
     </Form.Item>
     <Form.Item
+      v-if="contactVisible"
       :label="t('email')"
       name="email"
       :rules="[{ type: 'email', message: t('invalidEmail') }]"
@@ -234,6 +282,9 @@ function checkPositions() {
       </div>
     </Form.Item>
   </div>
+  <p v-if="!contactVisible" class="account-note" data-testid="contact-hidden">
+    {{ t('contactHidden') }}
+  </p>
   <Form.Item
     v-if="books"
     :label="t('notes')"
@@ -249,15 +300,15 @@ function checkPositions() {
     </div>
   </Form.Item>
   <!-- 组织树保留上下级，父子节点可以单独勾选。 -->
-  <h3 class="mb-3 border-t pt-4 text-sm font-medium">{{ t('relations') }}</h3>
-  <p v-if="books" class="text-muted-foreground mb-4 text-sm">
+  <h3 class="account-section account-next">{{ t('relations') }}</h3>
+  <p v-if="books" class="account-note">
     {{ t('accountOnly') }}
   </p>
-  <Form.Item :label="t('organizations')" name="orgUnitIds">
+  <Form.Item :label="t('organizations')" name="orgUnitIds" :rules="orgRules">
     <div data-testid="field-orgUnitIds">
       <!-- 搜索树节点时匹配名称和编码。 -->
       <TreeSelect
-        v-model:value="model.orgUnitIds"
+        v-model:value="orgSelection"
         :tree-data="organizations"
         :show-checked-strategy="TreeSelect.SHOW_ALL"
         :disabled="organizations.length === 0"
@@ -269,6 +320,13 @@ function checkPositions() {
         tree-default-expand-all
       />
     </div>
+    <p
+      v-if="hiddenOrgs.length > 0"
+      class="account-note account-hidden"
+      data-testid="hidden-orgs"
+    >
+      {{ t('hiddenOrgs', { n: hiddenOrgs.length }) }}
+    </p>
   </Form.Item>
   <!-- 岗位仅从已选组织中提供。 -->
   <Form.Item
@@ -285,27 +343,33 @@ function checkPositions() {
         :placeholder="positionHint"
       />
     </div>
+    <p
+      v-if="hiddenPositions.length > 0"
+      class="account-note account-hidden"
+      data-testid="hidden-positions"
+    >
+      {{ t('hiddenPositions', { n: hiddenPositions.length }) }}
+    </p>
   </Form.Item>
   <template v-if="books">
-    <Alert
+    <!-- 换了组织后原岗位对不上，列出来由经办人决定是否移除。 -->
+    <OsNotice
       v-if="book.outside.length > 0"
-      class="mb-4"
-      type="warning"
-      show-icon
-      :message="t('mismatch')"
+      class="account-outside"
+      kind="warn"
     >
-      <template #description>
-        <p>{{ book.outside.join('、') }}</p>
+      <p>{{ t('mismatch') }}</p>
+      <p>{{ book.outside.join('、') }}</p>
+      <template #action>
         <Button
           size="small"
-          class="mt-2"
           data-testid="clear-outside-positions"
           @click="clearOutside"
         >
           {{ t('clearOutside') }}
         </Button>
       </template>
-    </Alert>
+    </OsNotice>
     <Form.Item
       :label="t('primary')"
       name="primaryPositionId"
@@ -320,15 +384,22 @@ function checkPositions() {
               : undefined
           "
           :options="book.primary"
-          :disabled="book.primary.length === 0"
+          :disabled="book.primary.length === 0 || (scoped && primaryHidden)"
           :placeholder="t('choosePrimary')"
           @update:value="(value) => (model.primaryPositionId = Number(value))"
         />
       </div>
       <p
+        v-if="primaryHidden"
+        class="account-note account-hidden"
+        data-testid="hidden-primary"
+      >
+        {{ t('hiddenPrimary') }}{{ scoped ? ` ${t('primaryAdmin')}` : '' }}
+      </p>
+      <p
         v-if="model.primaryPositionId && book.secondary.length > 0"
         data-testid="secondary-positions"
-        class="text-muted-foreground mt-2 text-sm"
+        class="account-note account-secondary"
       >
         {{ t('secondary') }} · {{ book.secondary.join('、') }}
       </p>
@@ -353,3 +424,34 @@ function checkPositions() {
     </div>
   </Form.Item>
 </template>
+<style scoped>
+.account-section {
+  margin: 0 0 var(--os-s3);
+  font-weight: var(--os-w-bold);
+}
+
+/* 关联关系另起一段。 */
+.account-next {
+  padding-top: var(--os-s4);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.account-note {
+  margin: 0 0 var(--os-s4);
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.account-hidden,
+.account-secondary {
+  margin: var(--os-s2) 0 0;
+}
+
+.account-outside {
+  margin-bottom: var(--os-s4);
+
+  & p {
+    margin: 0;
+  }
+}
+</style>

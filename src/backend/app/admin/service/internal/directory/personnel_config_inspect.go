@@ -116,7 +116,7 @@ func (s SelfAccess) CheckConfigReadiness(ctx context.Context, q ConfigReadinessQ
 		if !s.User.Admin && !r.hasConfigAccess(false) {
 			return nil, roles.ErrForbidden
 		}
-		return x.readiness(r, q)
+		return x.sweepReadiness(r, q)
 	})
 }
 

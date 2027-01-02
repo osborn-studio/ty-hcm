@@ -26,6 +26,7 @@ func registeredActions18() map[string]string {
 		"fields/read": "ReadFieldMatrix", "fields/preview": "PreviewFieldMatrix", "fields/save": "SaveFieldMatrix",
 		"fields/history": "FieldHistory", "fields/notices": "FieldNotices", "daily/list": "ListDaily",
 		"daily/detail":     "DetailDaily",
+		"daily/reveal":     "RevealDaily",
 		"daily/export":     "ExportDaily",
 		"intake/template":  "TemplateIntake",
 		"intake/begin":     "BeginIntake",

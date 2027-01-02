@@ -14,6 +14,7 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import { OsNotice } from '#/components/os';
 import Chooser from '#/views/app/personnel-entry/intake/chooser.vue';
 import { t } from '#/views/app/personnel-entry/intake/labels';
 import SheetUpload from '#/views/app/personnel-entry/intake/sheet-upload.vue';
@@ -28,6 +29,8 @@ import { sendOnce } from '#/views/app/personnel-entry/session';
 import { PersonnelState } from '../shared';
 import { openingBatch } from './opening';
 import Returned from './returned.vue';
+
+import '../roster-look.css';
 
 const emit = defineEmits<{ close: [] }>();
 const { roster, entry } = usePersonnel(clear);
@@ -48,6 +51,7 @@ const remaining = computed(() => task.value?.remaining ?? 0);
 const errorText = ref('');
 const requestTemplate = sendOnce(roster.TemplateOpening);
 const [Drawer, drawer] = useVbenDrawer({
+  openAutoFocus: true, // 打开后键盘从侧栏里开始走
   onBeforeClose: () => !busy.value,
   onOpenChange(open) {
     if (!open) clear();
@@ -137,7 +141,7 @@ onMounted(() => {
       :empty-text="t('none')"
       @retry="read"
     >
-      <div :inert="busy">
+      <div class="roster-look opening-body" :inert="busy">
         <Chooser
           v-model="choice"
           :options="options"
@@ -155,7 +159,7 @@ onMounted(() => {
         <template v-else-if="!result">
           <h3>{{ t('openIntro') }}</h3>
           <p>{{ t('openText') }}</p>
-          <a-space class="my-3">
+          <a-space wrap>
             <a-button :disabled="!choice" @click="run(template)">
               {{ t('template') }}
             </a-button>
@@ -167,7 +171,7 @@ onMounted(() => {
             v-if="choice"
             @file="(file) => run(() => upload(file))"
           />
-          <p class="mt-4">{{ t('openShared') }}</p>
+          <p>{{ t('openShared') }}</p>
           <p>{{ t('openFill') }}</p>
           <a-button v-if="task" @click="run(() => task!.preview())">
             {{ t('read') }}
@@ -181,40 +185,45 @@ onMounted(() => {
             :eligible="result.eligible ?? 0"
             :invalid="result.invalid ?? 0"
           />
-          <table v-if="result.issues?.length" class="mb-4 w-full text-left">
-            <thead class="bg-muted">
+          <table
+            v-if="result.issues?.length"
+            class="roster-grid roster-grid-stack"
+          >
+            <thead>
               <tr>
-                <th>{{ t('row') }}</th>
-                <th v-if="showName">{{ t('name') }}</th>
-                <th>{{ t('problem') }}</th>
-                <th>{{ t('fix') }}</th>
+                <th scope="col">{{ t('row') }}</th>
+                <th v-if="showName" scope="col">{{ t('name') }}</th>
+                <th scope="col">{{ t('problem') }}</th>
+                <th scope="col">{{ t('fix') }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, i) in result.issues" :key="i" class="border-b">
-                <td>{{ t('rowNo', { n: item.row ?? '' }) }}</td>
-                <td v-if="showName">{{ item.name }}</td>
-                <td>{{ item.problem }}</td>
-                <td>{{ item.fix }}</td>
+              <tr v-for="(item, i) in result.issues" :key="i">
+                <td :data-label="t('row')">
+                  {{ t('rowNo', { n: item.row ?? '' }) }}
+                </td>
+                <td v-if="showName" :data-label="t('name')">
+                  {{ item.name }}
+                </td>
+                <td :data-label="t('problem')">{{ item.problem }}</td>
+                <td :data-label="t('fix')">{{ item.fix }}</td>
               </tr>
             </tbody>
           </table>
-          <div
-            v-if="state?.sent"
-            class="my-4 rounded bg-blue-50 p-4 text-blue-950"
-            role="status"
-          >
+          <OsNotice v-if="state?.sent" kind="good" role="status">
             {{ t('sentCount', { n: state.sent }) }}
-          </div>
+          </OsNotice>
           <a-button v-if="!state?.unknown" @click="reset">
             {{ t(remaining || result.invalid ? 'again' : 'openAgain') }}
           </a-button>
-          <p v-if="state?.unknown" role="alert">{{ t('pending') }}</p>
+          <OsNotice v-if="state?.unknown" kind="warn" role="alert">
+            {{ t('pending') }}
+          </OsNotice>
         </template>
-        <p class="text-muted-foreground mt-4">{{ t('openReview') }}</p>
-        <p v-if="errorText" class="text-destructive" role="alert">
+        <p class="roster-hint">{{ t('openReview') }}</p>
+        <OsNotice v-if="errorText" kind="bad">
           {{ errorText }}
-        </p>
+        </OsNotice>
       </div>
     </PersonnelState>
     <template #footer>
@@ -244,9 +253,30 @@ onMounted(() => {
     </template>
   </Drawer>
 </template>
+
 <style scoped>
-td,
-th {
-  padding: 10px 8px;
+/* 说明、按钮、上传区和结果上下排，间距一致。 */
+.opening-body {
+  display: grid;
+  gap: var(--os-s3);
+  justify-items: start;
+  padding: var(--os-s3);
+  line-height: var(--os-lh);
+
+  @media (width <= 760px) {
+    padding: 0;
+  }
+}
+
+.opening-body > * {
+  max-width: 100%;
+}
+
+.opening-body > :not(.ant-btn) {
+  width: 100%;
+}
+
+.opening-body h3 {
+  margin: var(--os-s2) 0 0;
 }
 </style>

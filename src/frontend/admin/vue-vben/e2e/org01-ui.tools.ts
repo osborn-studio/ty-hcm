@@ -6,6 +6,7 @@ import process from 'node:process';
 import { expect } from '@playwright/test';
 
 import { isolate } from './org01-isolation';
+import { type Entry, openEntry } from './shell.tools';
 
 // 从首页登录指定合成身份，账套只通过现有页面选择。
 export async function openOrg01(page: Page, prefix = 'HR01_MEMBER') {
@@ -32,8 +33,8 @@ export async function openOrg01(page: Page, prefix = 'HR01_MEMBER') {
 }
 
 // 从真实菜单进入指定模块，不使用旧站或固定端口。
-export async function openOrg01Menu(page: Page, name: string) {
-  await page.getByText(name, { exact: true }).first().click();
+export async function openOrg01Menu(page: Page, key: Entry) {
+  await openEntry(page, key);
 }
 
 // 仅记录路径和方法，不保存请求体、凭据或个人正文。

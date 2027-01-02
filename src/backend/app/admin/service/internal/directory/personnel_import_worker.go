@@ -50,7 +50,8 @@ func (s SelfAccess) scheduleImport(q *api.PersonnelImportQueryRequest, out *api.
 		return
 	}
 	job := &importRun{task: id, id: q.ObjectId, request: q.RequestId}
-	go job.background(s, key)
+	// 登记后停机时会限时等它办完。
+	personnelJobs.start(func() { job.background(s, key) })
 }
 
 // background 处理期限独立于普通请求。意外退出后只能凭原受理恢复。

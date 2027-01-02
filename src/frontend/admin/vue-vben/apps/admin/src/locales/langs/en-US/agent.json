@@ -1,0 +1,170 @@
+{
+  "title": "AI tools",
+  "outside": "What an AI tool reads is sent to that tool's model provider.",
+  "readOnly": "View only. Nothing can be changed.",
+  "device": {
+    "selfNamed": "(self-reported)",
+    "noName": "No name",
+    "channel": "Source",
+    "cli": "Command line",
+    "mcp": "MCP",
+    "other": "Unknown source",
+    "name": "Computer name",
+    "startedAt": "Started",
+    "left": "Time left",
+    "minutes": "{minutes} min {seconds} s",
+    "seconds": "{seconds} s",
+    "over": "May have expired",
+    "scopes": "Can read",
+    "book": "Account book",
+    "noBook": "Not selected",
+    "createdAt": "Signed in",
+    "expiresAt": "Expires",
+    "lastUsedAt": "Last used",
+    "neverUsed": "Not used yet"
+  },
+  "scope": {
+    "join": ", ",
+    "profile": "My profile",
+    "todo": "My to-dos",
+    "org": "Organization",
+    "position": "Positions"
+  },
+  "status": {
+    "ACTIVE": "Active",
+    "EXPIRED": "Expired",
+    "REVOKED": "Revoked",
+    "INVALID": "No longer valid",
+    "invalidHint": "The account was disabled, its password was changed, or it was linked to another employee. Sign in again to use it."
+  },
+  "login": {
+    "title": "Allow AI tool sign-in",
+    "account": "Current account: {name}",
+    "text": "After you run the sign-in command on your computer, the terminal shows a code. Enter it here and check that it is your own computer.",
+    "code": "Code",
+    "codeTip": "8 letters, written as XXXX-XXXX",
+    "view": "Check",
+    "another": "Use another code",
+    "check": "Check this computer",
+    "onlyYours": "Only allow a sign-in you started yourself just now",
+    "onlyYoursText": "If you did not start it, or do not recognize this computer, select Deny.",
+    "scopes": "What it can read",
+    "book": "Account book",
+    "bookTip": "Select an account book",
+    "bookFirst": "To-dos, organization and positions need an account book first.",
+    "missing": "No permission in this account book",
+    "dropped": "Account book changed. Removed: {items}. You do not have these permissions in this account book.",
+    "days": "How long",
+    "day": "{count} days",
+    "needScope": "Select at least one item before you allow.",
+    "nothing": "You have nothing an AI tool can read right now",
+    "nothingNext": "Contact your system administrator if you have questions. Select Deny for this sign-in.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "retry": "It may already have gone through, so the choices are locked. Select {action} again. It will not be processed twice.",
+    "allowed": "Allowed",
+    "allowedText": "Go back to the terminal. The sign-in will finish by itself.",
+    "allowedScopes": "“{device}” can read: {items}. Valid for {count} days.",
+    "denied": "Denied",
+    "deniedText": "This sign-in will not succeed. You can go back to the terminal.",
+    "openTools": "Open AI tools"
+  },
+  "tools": {
+    "text": "Use an AI tool to look up what you can already see in the HR system.",
+    "start": "How to start",
+    "step1": "Open a terminal on your own computer and run this command:",
+    "step2": "The terminal shows a web address and a code. Open the address in a browser, check the computer name and start time, then select Allow.",
+    "step3": "Go back to the terminal and wait until it says you are signed in.",
+    "install": "If your computer does not have this command, contact your system administrator.",
+    "closed": "AI tools are not enabled right now",
+    "closedText": "New sign-ins are not possible. You can still view and revoke computers that are signed in. Contact your system administrator if you need access.",
+    "devices": "Computers signed in",
+    "empty": "No computer has signed in yet."
+  },
+  "admin": {
+    "title": "AI tool sign-ins",
+    "count": "{count} active",
+    "lastUsed": "Last used {time}",
+    "neverUsed": "Not used yet",
+    "empty": "No computer has signed in",
+    "loading": "Loading AI tool sign-ins",
+    "reload": "Reload"
+  },
+  "revoke": {
+    "button": "Revoke",
+    "title": "Revoke this computer's sign-in",
+    "text": "This takes effect immediately. AI tools on this computer can no longer read anything. Sign in again to use it.",
+    "reason": "Reason for revoking",
+    "reasonTip": "Enter a reason, up to 500 characters",
+    "cancel": "Cancel",
+    "reload": "Reload",
+    "done": "Revoked",
+    "doneText": "AI tools on this computer can no longer read anything."
+  },
+  "reason": {
+    "ACCOUNT_FORBIDDEN": {
+      "title": "You do not have permission to manage users",
+      "next": "Contact your system administrator."
+    },
+    "ACCOUNT_NOT_FOUND": {
+      "title": "This account cannot be found",
+      "next": "Refresh the user list and try again."
+    },
+    "AGENT_CODE_INVALID": {
+      "title": "The code is wrong or has expired",
+      "next": "Check the code in your terminal. If it still fails, sign in again from the terminal."
+    },
+    "AGENT_CODE_LIMITED": {
+      "title": "Too many wrong codes",
+      "next": "Try again in a while."
+    },
+    "AGENT_DISABLED": {
+      "title": "AI tools are not enabled right now",
+      "next": "Contact your system administrator."
+    },
+    "AGENT_ENTRY_ONLY": {
+      "title": "You can use AI tools after you officially join",
+      "next": "Nothing to do now. After you join, sign in again from the terminal."
+    },
+    "AGENT_INVALID": {
+      "title": "What you submitted does not meet the requirements",
+      "next": "Check it and try again. If it still fails, contact your system administrator."
+    },
+    "AGENT_REASON_REQUIRED": {
+      "title": "No reason was entered",
+      "next": "Enter a reason, up to 500 characters."
+    },
+    "AGENT_REQUEST_CONFLICT": {
+      "title": "The content has changed",
+      "next": "Confirm it again."
+    },
+    "AGENT_SCOPE_CHANGED": {
+      "title": "Your permissions or account books just changed",
+      "next": "Select Check again, review the details, then choose."
+    },
+    "AGENT_TOKEN_LIMIT": {
+      "title": "5 computers are already active",
+      "next": "Revoke one you do not use in AI tools, then come back and enter the code."
+    },
+    "AGENT_TOKEN_NOT_FOUND": {
+      "title": "This computer's sign-in cannot be found",
+      "next": "The list may have changed. Reload it."
+    },
+    "NETWORK": {
+      "title": "Cannot reach the system",
+      "next": "Check your network and try again."
+    },
+    "OUTCOME_LOST": {
+      "title": "It is not certain that the sign-in was allowed",
+      "next": "Check in AI tools. Revoke any computer you do not recognize right away."
+    },
+    "PLAT_UNAVAILABLE": {
+      "title": "The system is temporarily unavailable",
+      "next": "Try again later."
+    },
+    "UNKNOWN": {
+      "title": "That did not work",
+      "next": "Try again. If it still fails, contact your system administrator."
+    }
+  }
+}

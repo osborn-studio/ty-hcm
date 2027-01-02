@@ -147,6 +147,8 @@ message EntryVerifyReadRequest {
   string case_id = 1;
   // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
   string purpose = 2;
+  // 仅 DETAIL 可用，点「查看」时填 salary、identity.number 或 bank.number，只返回这一项并留一条查看记录。
+  string reveal = 3;
 }
 
 // 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
@@ -218,6 +220,8 @@ message EntryVerificationView {
   optional int32 generation = 39; // 当前审批任务代次
   repeated string blockers = 38; // 送审阻断项
   map<string,string> hints = 28; // 允许比对的本版逐项提示，无机器读数
+  // 仅 DETAIL 返回，有权查看且有内容的遮住项。号码给后四位，不足八位和工资给空值。
+  map<string,string> masked = 43;
 }
 
 // 写入类入口统一回读页面版本、步骤和本人确认状态。

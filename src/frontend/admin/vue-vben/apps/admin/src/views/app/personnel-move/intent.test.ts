@@ -32,7 +32,7 @@ const employee = {
     relation: 'LABOR',
     status: 'PROBATION',
   },
-  salary: '18.20',
+  masked: { salary: '' },
   salaryUnit: 'HOUR',
   currency: 'CNY',
   posts: [

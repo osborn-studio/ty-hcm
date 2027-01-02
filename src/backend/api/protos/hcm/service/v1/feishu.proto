@@ -1,0 +1,68 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+import "hcm/service/v1/platform.proto";
+
+// 飞书登录是否可用。关闭或配置不全时只返回未开启，不说明缺哪一项。
+message FeishuStatusReply {
+  bool enabled = 1;
+  string app_id = 2; // 供飞书客户端取登录码，不是机密
+}
+// 开始一次飞书登录。
+message FeishuBeginRequest {
+  string mode = 1; // CLIENT 在飞书里打开，BROWSER 在普通浏览器里跳转授权
+  string code_challenge = 2; // 仅 BROWSER，本标签页 code_verifier 的 S256 摘要
+}
+message FeishuBeginReply {
+  string state = 1; // 一次性校验值，10 分钟内有效
+  string authorize_url = 2; // 仅 BROWSER，由服务器拼好的飞书授权地址
+  int64 expires_in = 3; // 校验值剩余秒数
+}
+// 提交飞书给的登录码。
+message FeishuLoginRequest {
+  string code = 1;
+  string state = 2;
+  string code_verifier = 3; // 仅 BROWSER，只保存在发起登录的标签页
+}
+message FeishuLoginReply {
+  string outcome = 1; // SIGNED_IN 已登录，KEPT 沿用当前登录，BIND_REQUIRED 先绑定
+  TokenReply tokens = 2; // 仅 SIGNED_IN
+  FeishuBindPage bind_page = 3; // 仅 BIND_REQUIRED
+}
+// 绑定页需要的内容。没有账号和没有绑定返回相同，不提示系统里有没有这个人。
+message FeishuBindPage {
+  string ticket = 1; // 绑定页凭据，只用于提交绑定
+  string display_name = 2; // 当前飞书姓名，仅供本人核对
+  int64 expires_in = 3; // 凭据剩余秒数
+  uint32 attempts = 4; // 可以输入口令的次数
+}
+// 首次绑定。口令加密方式与账号口令登录相同，成功后返回内容与飞书登录相同。
+message FeishuBindRequest {
+  string ticket = 1; // 绑定页凭据
+  string username = 2; // HR 账号
+  string password = 3; // 加密后的口令
+}
+// 本人解绑。账号取自当前登录，不接受页面指定。
+message FeishuUnbindRequest {
+  string password = 1; // 加密后的口令
+}
+message FeishuUnbindReply {
+  bool signed_out = 1; // 当前登录来自飞书，已随解绑失效
+}
+// 管理员按账号查看绑定。
+message FeishuLinkQuery {
+  uint32 user_id = 1;
+}
+// 绑定状态。不返回飞书编号和飞书姓名。
+message FeishuLinkView {
+  bool linked = 1;
+  uint32 link_id = 2; // 解绑时原样提交，绑定已变化则拒绝
+  string linked_at = 3; // 绑定时间，UTC
+}
+// 管理员解绑。不能替人绑定。
+message FeishuLinkRemoval {
+  uint32 user_id = 1;
+  uint32 link_id = 2; // 页面看到的绑定
+  string reason = 3; // 必填，最多 500 字，写入业务记录
+}

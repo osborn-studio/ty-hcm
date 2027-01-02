@@ -108,6 +108,7 @@ var perHTTPActions = map[string]string{
 	// 名单、资料更正和同名核对只登记受控动作，不记录正文。
 	"/admin/v1/enterprise-personnel-daily/list":       path.Base(admin.OperationPersonnelDailyListDaily),
 	"/admin/v1/enterprise-personnel-daily/detail":     path.Base(admin.OperationPersonnelDailyDetailDaily),
+	"/admin/v1/enterprise-personnel-daily/reveal":     path.Base(admin.OperationPersonnelDailyRevealDaily),
 	"/admin/v1/enterprise-personnel-daily/export":     path.Base(admin.OperationPersonnelDailyExportDaily),
 	"/admin/v1/enterprise-personnel-intake/template":  path.Base(admin.OperationPersonnelIntakeTemplateIntake),
 	"/admin/v1/enterprise-personnel-intake/begin":     path.Base(admin.OperationPersonnelIntakeBeginIntake),
@@ -190,6 +191,8 @@ var perHTTPActions = map[string]string{
 	"/admin/v1/enterprise-personnel/exports/create":   path.Base(admin.OperationEnterprisePersonnelCreatePersonnelExport),
 	"/admin/v1/enterprise-personnel/exports/progress": path.Base(admin.OperationEnterprisePersonnelPersonnelExportProgress),
 	"/admin/v1/enterprise-personnel/exports/download": path.Base(admin.OperationEnterprisePersonnelDownloadPersonnelExport),
+	// 本人资料只记查看动作，姓名、工号和公司不进入日志。
+	"/admin/v1/hcm/my-profile": path.Base(admin.OperationPersonnelMyProfileReadMyProfile),
 }
 
 // isPersonnelHTTP 只按固定前缀识别人事链路，不读取查询或正文。
@@ -200,7 +203,7 @@ func isPersonnelHTTP(r *http.Request) bool {
 		"/admin/v1/enterprise-personnel-profile/", "/admin/v1/enterprise-personnel-verify/", "/admin/v1/my-entry/",
 		"/admin/v1/enterprise-personnel-daily/", "/admin/v1/enterprise-personnel-intake/", perHTTPPrefix,
 		"/admin/v1/enterprise-personnel-fields/", "/admin/v1/enterprise-personnel-legacy/", "/admin/v1/enterprise-personnel-opening/",
-		"/admin/v1/enterprise-personnel-arrival/", "/admin/v1/enterprise-personnel-followup/",
+		"/admin/v1/enterprise-personnel-arrival/", "/admin/v1/enterprise-personnel-followup/", "/admin/v1/hcm/my-profile",
 	} {
 		if strings.HasPrefix(r.URL.Path, prefix) {
 			return true

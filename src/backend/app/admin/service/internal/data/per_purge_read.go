@@ -85,6 +85,9 @@ func (mode readPolicy) readableUses(rows []*ent.HcmPerRetention, scopes map[Secr
 	// 按同一密文内的所有份额判定，不按同批请求合并。
 	var allowed []*ent.HcmPerRetention
 	for k, scope := range scopes {
+		if mode.optional {
+			keepRecord(k.Item, group[k.ID], decisions)
+		}
 		active, err := (useRules{scope: scope}).checkedUses(group[k.ID], decisions)
 		if err != nil || (len(active) == 0 && !mode.optional) {
 			return nil, errSecret
@@ -92,6 +95,20 @@ func (mode readPolicy) readableUses(rows []*ent.HcmPerRetention, scopes map[Secr
 		allowed = append(allowed, active...)
 	}
 	return allowed, nil
+}
+
+// keepRecord 期满清除的是证卡和照片。姓名、用工安排随办理记录保留，列表期满后仍按原有字段权限显示。
+func keepRecord(item string, rows []*ent.HcmPerRetention, decisions map[PurgeUse]PurgeDecision) {
+	if item != "NAME" && item != "OFFER" {
+		return
+	}
+	// 只放行已核定期满的用途，并去掉旧截止，免得解封时再按截止拒绝。期限未明的仍不显示，已封闭的由后续判定拒绝。
+	for _, row := range rows {
+		k := PurgeUse{row.TenantID, row.ID, row.Version}
+		if decisions[k] == PurgeExpired {
+			decisions[k], row.DueAt = PurgeKeep, nil
+		}
+	}
 }
 
 // permitted 只出具仍有效的份额，暂缓和未决不自动扩大可见范围。

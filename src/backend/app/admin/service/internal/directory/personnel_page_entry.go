@@ -31,6 +31,7 @@ type EntryPage struct {
 	Bank        string                 // 仅显示核验状态
 	Reasons     map[string]string      // 有权查看的退回原因
 	Cleared     map[string]string      // 已清除的字段和日期
+	Masked      map[string]string      // 办理详情里有权查看的遮住项，号码给后四位，工资为空
 }
 
 // entryEvents 只公开办理事实，审批意见和同名核对始终不从事件提取。

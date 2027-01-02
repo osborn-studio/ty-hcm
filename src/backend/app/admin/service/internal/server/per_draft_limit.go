@@ -10,44 +10,64 @@ import (
 	"net/http"
 )
 
+const (
+	// plainBody 普通请求的正文上限。
+	plainBody = 65536
+	// materialRoute 上传入职材料，一次一张照片。
+	materialRoute = "/admin/v1/enterprise-personnel/drafts/upload"
+)
+
+// bodyCap 这个请求的正文最多收多少字节，只有精确的照片地址才放宽。收请求的时限也按它区分。
+func bodyCap(r *http.Request) int {
+	photo := base64.StdEncoding.EncodedLen(per.MaterialLimit)
+	exact := r.Method == "POST" && r.URL.RawQuery == ""
+	switch {
+	case largeNameRequest(r):
+		return photo + plainBody
+	// 资料更正证明与入职材料共用同一原件上限，避免大图在解码前被截断。
+	case exact && r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity":
+		return 2*photo + 4096
+	case exact && r.URL.Path == materialRoute:
+		return photo + 4096
+	}
+	return plainBody
+}
+
 // limitPersonnelBody 文件原始上限独立于 JSON 传输开销，业务层还须校验解码长度。
 func limitPersonnelBody(w http.ResponseWriter, r *http.Request) bool {
-	limit := 65536
 	if largeNameRequest(r) {
 		return limitNameDocument(w, r)
 	}
-	// 资料更正证明与入职材料共用同一原件上限，避免大图在解码前被截断。
-	if r.Method == "POST" && r.URL.Path == "/admin/v1/enterprise-personnel-profile/identity" && r.URL.RawQuery == "" {
-		limit = 2*base64.StdEncoding.EncodedLen(per.MaterialLimit) + 4096
+	size := bodyCap(r)
+	// 已知超限时在解析正文前拒绝。
+	if r.URL.Path == materialRoute && size > plainBody && r.ContentLength > int64(size) {
+		rejectLarge(w)
+		return false
 	}
-	if r.Method == "POST" && r.URL.Path == "/admin/v1/enterprise-personnel/drafts/upload" && r.URL.RawQuery == "" {
-		limit = base64.StdEncoding.EncodedLen(per.MaterialLimit) + 4096
-		// 已知超限时在解析正文前拒绝。
-		if r.ContentLength > int64(limit) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusRequestEntityTooLarge)
-			_, _ = w.Write([]byte(`{"code":413,"reason":"PER_FILE_TOO_LARGE"}`))
-			return false
-		}
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, int64(limit))
-	return true
+	return receiveBody(w, r, size)
+}
+
+// rejectLarge 沿用原来的超限答复。
+func rejectLarge(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	_, _ = w.Write([]byte(`{"code":413,"reason":"PER_FILE_TOO_LARGE"}`))
 }
 
 // largeNameRequest 可能含证件的预览和确认才检查额外图片，普通请求仍按原限额。
 func largeNameRequest(r *http.Request) bool {
 	const path = "/admin/v1/enterprise-personnel/approvals/"
-	return r.Method == "POST" && r.URL.RawQuery == "" && (r.ContentLength < 0 || r.ContentLength > 65536) && (r.URL.Path == path+"preview" || r.URL.Path == path+"change")
+	return r.Method == "POST" && r.URL.RawQuery == "" && (r.ContentLength < 0 || r.ContentLength > plainBody) && (r.URL.Path == path+"preview" || r.URL.Path == path+"change")
 }
 
 // limitNameDocument 只允许退补命令扣除新证件的编码体积，其他审批请求不增加额度。
 func limitNameDocument(w http.ResponseWriter, r *http.Request) bool {
-	maxSize := base64.StdEncoding.EncodedLen(per.MaterialLimit) + 65536
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(maxSize)))
-	if err != nil || len(body) > 65536 && !nameDocumentEnvelope(body) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusRequestEntityTooLarge)
-		_, _ = w.Write([]byte(`{"code":413,"reason":"PER_FILE_TOO_LARGE"}`))
+	if !receiveBody(w, r, bodyCap(r)) {
+		return false
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil || len(body) > plainBody && !nameDocumentEnvelope(body) {
+		rejectLarge(w)
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -65,5 +85,5 @@ func nameDocumentEnvelope(body []byte) bool {
 		return false
 	}
 	size := max(len(in.Document.Content), len(in.Alternate.Content))
-	return size > 2 && len(body)-size+2 <= 65536
+	return size > 2 && len(body)-size+2 <= plainBody
 }

@@ -123,11 +123,23 @@ export function companyDay(instant: string, timeZone: string) {
   }).format(new Date(instant));
 }
 
+// 网络太慢，服务端没有收完就断开，这次没有办理。分类仍按结果未知，用原号再送一次不会重复。
+export function slowNetwork(error: unknown) {
+  return (
+    !!error && typeof error === 'object' && Reflect.get(error, 'code') === 408
+  );
+}
+
 // 只展示本地化词条，不拼入后端堆栈、原始文案或内部标识。
-export function personnelMessage(error: unknown) {
+// 提交后没回音要先核对；只是读取时传 failed，直说没读到。
+export function personnelMessage(
+  error: unknown,
+  silent: 'failed' | 'unknown' = 'unknown',
+) {
   const code = personnelFailure(error);
   if (code === 'cancelled') return '';
   if (code === 403 || code === 404) return $t('personnel.denied');
+  if (slowNetwork(error)) return $t('personnel.slow');
   // 服务端提供秒数时明确提示等待时间。
   if (code === 429) {
     const seconds = Number(
@@ -137,6 +149,6 @@ export function personnelMessage(error: unknown) {
       ? $t('personnel.wait', { seconds })
       : $t('personnel.busy');
   }
-  if (code === 'network' || code === 503) return $t('personnel.unknown');
+  if (code === 'network' || code === 503) return $t(`personnel.${silent}`);
   return $t(`personnel.error${code}`);
 }

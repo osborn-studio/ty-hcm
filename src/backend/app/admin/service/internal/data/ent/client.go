@@ -15,6 +15,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmagenttoken"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
@@ -130,6 +131,8 @@ type Client struct {
 	File *FileClient
 	// HcmAccountEpoch is the client for interacting with the HcmAccountEpoch builders.
 	HcmAccountEpoch *HcmAccountEpochClient
+	// HcmAgentToken is the client for interacting with the HcmAgentToken builders.
+	HcmAgentToken *HcmAgentTokenClient
 	// HcmAssignment is the client for interacting with the HcmAssignment builders.
 	HcmAssignment *HcmAssignmentClient
 	// HcmBook is the client for interacting with the HcmBook builders.
@@ -335,6 +338,7 @@ func (c *Client) init() {
 	c.DirectoryChange = NewDirectoryChangeClient(c.config)
 	c.File = NewFileClient(c.config)
 	c.HcmAccountEpoch = NewHcmAccountEpochClient(c.config)
+	c.HcmAgentToken = NewHcmAgentTokenClient(c.config)
 	c.HcmAssignment = NewHcmAssignmentClient(c.config)
 	c.HcmBook = NewHcmBookClient(c.config)
 	c.HcmBookOrg = NewHcmBookOrgClient(c.config)
@@ -526,6 +530,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DirectoryChange:    NewDirectoryChangeClient(cfg),
 		File:               NewFileClient(cfg),
 		HcmAccountEpoch:    NewHcmAccountEpochClient(cfg),
+		HcmAgentToken:      NewHcmAgentTokenClient(cfg),
 		HcmAssignment:      NewHcmAssignmentClient(cfg),
 		HcmBook:            NewHcmBookClient(cfg),
 		HcmBookOrg:         NewHcmBookOrgClient(cfg),
@@ -644,6 +649,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DirectoryChange:    NewDirectoryChangeClient(cfg),
 		File:               NewFileClient(cfg),
 		HcmAccountEpoch:    NewHcmAccountEpochClient(cfg),
+		HcmAgentToken:      NewHcmAgentTokenClient(cfg),
 		HcmAssignment:      NewHcmAssignmentClient(cfg),
 		HcmBook:            NewHcmBookClient(cfg),
 		HcmBookOrg:         NewHcmBookOrgClient(cfg),
@@ -768,17 +774,18 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAssignment, c.HcmBook,
-		c.HcmBookOrg, c.HcmCase, c.HcmCommand, c.HcmDelegation, c.HcmDirectGrant,
-		c.HcmEvent, c.HcmExecution, c.HcmFileRef, c.HcmFlowRule, c.HcmGrant,
-		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerActivation,
-		c.HcmPerArchiveMap, c.HcmPerArrival, c.HcmPerArrivalCheck, c.HcmPerArtifact,
-		c.HcmPerAsset, c.HcmPerBasis, c.HcmPerBatch, c.HcmPerCapacity, c.HcmPerChange,
-		c.HcmPerClaim, c.HcmPerCounter, c.HcmPerDecision, c.HcmPerDelivery,
-		c.HcmPerDocket, c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerEntryAccess,
-		c.HcmPerEvidence, c.HcmPerExclusion, c.HcmPerExitCurrent, c.HcmPerFieldPolicy,
-		c.HcmPerFollowup, c.HcmPerGrantBasis, c.HcmPerGroup, c.HcmPerHandoff,
-		c.HcmPerHold, c.HcmPerIdentifier, c.HcmPerImportLine, c.HcmPerInstruction,
+		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAgentToken,
+		c.HcmAssignment, c.HcmBook, c.HcmBookOrg, c.HcmCase, c.HcmCommand,
+		c.HcmDelegation, c.HcmDirectGrant, c.HcmEvent, c.HcmExecution, c.HcmFileRef,
+		c.HcmFlowRule, c.HcmGrant, c.HcmMemberScope, c.HcmOrgVersion,
+		c.HcmPerAccessLink, c.HcmPerActivation, c.HcmPerArchiveMap, c.HcmPerArrival,
+		c.HcmPerArrivalCheck, c.HcmPerArtifact, c.HcmPerAsset, c.HcmPerBasis,
+		c.HcmPerBatch, c.HcmPerCapacity, c.HcmPerChange, c.HcmPerClaim,
+		c.HcmPerCounter, c.HcmPerDecision, c.HcmPerDelivery, c.HcmPerDocket,
+		c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerEntryAccess, c.HcmPerEvidence,
+		c.HcmPerExclusion, c.HcmPerExitCurrent, c.HcmPerFieldPolicy, c.HcmPerFollowup,
+		c.HcmPerGrantBasis, c.HcmPerGroup, c.HcmPerHandoff, c.HcmPerHold,
+		c.HcmPerIdentifier, c.HcmPerImportLine, c.HcmPerInstruction,
 		c.HcmPerInvolvement, c.HcmPerItem, c.HcmPerNote, c.HcmPerNumberHold,
 		c.HcmPerPart, c.HcmPerPay, c.HcmPerPeriodLock, c.HcmPerPerson, c.HcmPerPolicy,
 		c.HcmPerPostVersion, c.HcmPerProfile, c.HcmPerRecognition,
@@ -800,17 +807,18 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAssignment, c.HcmBook,
-		c.HcmBookOrg, c.HcmCase, c.HcmCommand, c.HcmDelegation, c.HcmDirectGrant,
-		c.HcmEvent, c.HcmExecution, c.HcmFileRef, c.HcmFlowRule, c.HcmGrant,
-		c.HcmMemberScope, c.HcmOrgVersion, c.HcmPerAccessLink, c.HcmPerActivation,
-		c.HcmPerArchiveMap, c.HcmPerArrival, c.HcmPerArrivalCheck, c.HcmPerArtifact,
-		c.HcmPerAsset, c.HcmPerBasis, c.HcmPerBatch, c.HcmPerCapacity, c.HcmPerChange,
-		c.HcmPerClaim, c.HcmPerCounter, c.HcmPerDecision, c.HcmPerDelivery,
-		c.HcmPerDocket, c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerEntryAccess,
-		c.HcmPerEvidence, c.HcmPerExclusion, c.HcmPerExitCurrent, c.HcmPerFieldPolicy,
-		c.HcmPerFollowup, c.HcmPerGrantBasis, c.HcmPerGroup, c.HcmPerHandoff,
-		c.HcmPerHold, c.HcmPerIdentifier, c.HcmPerImportLine, c.HcmPerInstruction,
+		c.Api, c.DirectoryChange, c.File, c.HcmAccountEpoch, c.HcmAgentToken,
+		c.HcmAssignment, c.HcmBook, c.HcmBookOrg, c.HcmCase, c.HcmCommand,
+		c.HcmDelegation, c.HcmDirectGrant, c.HcmEvent, c.HcmExecution, c.HcmFileRef,
+		c.HcmFlowRule, c.HcmGrant, c.HcmMemberScope, c.HcmOrgVersion,
+		c.HcmPerAccessLink, c.HcmPerActivation, c.HcmPerArchiveMap, c.HcmPerArrival,
+		c.HcmPerArrivalCheck, c.HcmPerArtifact, c.HcmPerAsset, c.HcmPerBasis,
+		c.HcmPerBatch, c.HcmPerCapacity, c.HcmPerChange, c.HcmPerClaim,
+		c.HcmPerCounter, c.HcmPerDecision, c.HcmPerDelivery, c.HcmPerDocket,
+		c.HcmPerEffect, c.HcmPerEmployment, c.HcmPerEntryAccess, c.HcmPerEvidence,
+		c.HcmPerExclusion, c.HcmPerExitCurrent, c.HcmPerFieldPolicy, c.HcmPerFollowup,
+		c.HcmPerGrantBasis, c.HcmPerGroup, c.HcmPerHandoff, c.HcmPerHold,
+		c.HcmPerIdentifier, c.HcmPerImportLine, c.HcmPerInstruction,
 		c.HcmPerInvolvement, c.HcmPerItem, c.HcmPerNote, c.HcmPerNumberHold,
 		c.HcmPerPart, c.HcmPerPay, c.HcmPerPeriodLock, c.HcmPerPerson, c.HcmPerPolicy,
 		c.HcmPerPostVersion, c.HcmPerProfile, c.HcmPerRecognition,
@@ -839,6 +847,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.File.mutate(ctx, m)
 	case *HcmAccountEpochMutation:
 		return c.HcmAccountEpoch.mutate(ctx, m)
+	case *HcmAgentTokenMutation:
+		return c.HcmAgentToken.mutate(ctx, m)
 	case *HcmAssignmentMutation:
 		return c.HcmAssignment.mutate(ctx, m)
 	case *HcmBookMutation:
@@ -1564,6 +1574,139 @@ func (c *HcmAccountEpochClient) mutate(ctx context.Context, m *HcmAccountEpochMu
 		return (&HcmAccountEpochDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HcmAccountEpoch mutation op: %q", m.Op())
+	}
+}
+
+// HcmAgentTokenClient is a client for the HcmAgentToken schema.
+type HcmAgentTokenClient struct {
+	config
+}
+
+// NewHcmAgentTokenClient returns a client for the HcmAgentToken from the given config.
+func NewHcmAgentTokenClient(c config) *HcmAgentTokenClient {
+	return &HcmAgentTokenClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hcmagenttoken.Hooks(f(g(h())))`.
+func (c *HcmAgentTokenClient) Use(hooks ...Hook) {
+	c.hooks.HcmAgentToken = append(c.hooks.HcmAgentToken, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hcmagenttoken.Intercept(f(g(h())))`.
+func (c *HcmAgentTokenClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HcmAgentToken = append(c.inters.HcmAgentToken, interceptors...)
+}
+
+// Create returns a builder for creating a HcmAgentToken entity.
+func (c *HcmAgentTokenClient) Create() *HcmAgentTokenCreate {
+	mutation := newHcmAgentTokenMutation(c.config, OpCreate)
+	return &HcmAgentTokenCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HcmAgentToken entities.
+func (c *HcmAgentTokenClient) CreateBulk(builders ...*HcmAgentTokenCreate) *HcmAgentTokenCreateBulk {
+	return &HcmAgentTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HcmAgentTokenClient) MapCreateBulk(slice any, setFunc func(*HcmAgentTokenCreate, int)) *HcmAgentTokenCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HcmAgentTokenCreateBulk{err: fmt.Errorf("calling to HcmAgentTokenClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HcmAgentTokenCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HcmAgentTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HcmAgentToken.
+func (c *HcmAgentTokenClient) Update() *HcmAgentTokenUpdate {
+	mutation := newHcmAgentTokenMutation(c.config, OpUpdate)
+	return &HcmAgentTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HcmAgentTokenClient) UpdateOne(_m *HcmAgentToken) *HcmAgentTokenUpdateOne {
+	mutation := newHcmAgentTokenMutation(c.config, OpUpdateOne, withHcmAgentToken(_m))
+	return &HcmAgentTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HcmAgentTokenClient) UpdateOneID(id int64) *HcmAgentTokenUpdateOne {
+	mutation := newHcmAgentTokenMutation(c.config, OpUpdateOne, withHcmAgentTokenID(id))
+	return &HcmAgentTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HcmAgentToken.
+func (c *HcmAgentTokenClient) Delete() *HcmAgentTokenDelete {
+	mutation := newHcmAgentTokenMutation(c.config, OpDelete)
+	return &HcmAgentTokenDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HcmAgentTokenClient) DeleteOne(_m *HcmAgentToken) *HcmAgentTokenDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HcmAgentTokenClient) DeleteOneID(id int64) *HcmAgentTokenDeleteOne {
+	builder := c.Delete().Where(hcmagenttoken.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HcmAgentTokenDeleteOne{builder}
+}
+
+// Query returns a query builder for HcmAgentToken.
+func (c *HcmAgentTokenClient) Query() *HcmAgentTokenQuery {
+	return &HcmAgentTokenQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHcmAgentToken},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HcmAgentToken entity by its id.
+func (c *HcmAgentTokenClient) Get(ctx context.Context, id int64) (*HcmAgentToken, error) {
+	return c.Query().Where(hcmagenttoken.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HcmAgentTokenClient) GetX(ctx context.Context, id int64) *HcmAgentToken {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HcmAgentTokenClient) Hooks() []Hook {
+	return c.hooks.HcmAgentToken
+}
+
+// Interceptors returns the client interceptors.
+func (c *HcmAgentTokenClient) Interceptors() []Interceptor {
+	return c.inters.HcmAgentToken
+}
+
+func (c *HcmAgentTokenClient) mutate(ctx context.Context, m *HcmAgentTokenMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HcmAgentTokenCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HcmAgentTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HcmAgentTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HcmAgentTokenDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HcmAgentToken mutation op: %q", m.Op())
 	}
 }
 
@@ -14279,13 +14422,13 @@ func (c *UserCredentialClient) mutate(ctx context.Context, m *UserCredentialMuta
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Api, DirectoryChange, File, HcmAccountEpoch, HcmAssignment, HcmBook, HcmBookOrg,
-		HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant, HcmEvent, HcmExecution,
-		HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope, HcmOrgVersion,
-		HcmPerAccessLink, HcmPerActivation, HcmPerArchiveMap, HcmPerArrival,
-		HcmPerArrivalCheck, HcmPerArtifact, HcmPerAsset, HcmPerBasis, HcmPerBatch,
-		HcmPerCapacity, HcmPerChange, HcmPerClaim, HcmPerCounter, HcmPerDecision,
-		HcmPerDelivery, HcmPerDocket, HcmPerEffect, HcmPerEmployment,
+		Api, DirectoryChange, File, HcmAccountEpoch, HcmAgentToken, HcmAssignment,
+		HcmBook, HcmBookOrg, HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant,
+		HcmEvent, HcmExecution, HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope,
+		HcmOrgVersion, HcmPerAccessLink, HcmPerActivation, HcmPerArchiveMap,
+		HcmPerArrival, HcmPerArrivalCheck, HcmPerArtifact, HcmPerAsset, HcmPerBasis,
+		HcmPerBatch, HcmPerCapacity, HcmPerChange, HcmPerClaim, HcmPerCounter,
+		HcmPerDecision, HcmPerDelivery, HcmPerDocket, HcmPerEffect, HcmPerEmployment,
 		HcmPerEntryAccess, HcmPerEvidence, HcmPerExclusion, HcmPerExitCurrent,
 		HcmPerFieldPolicy, HcmPerFollowup, HcmPerGrantBasis, HcmPerGroup,
 		HcmPerHandoff, HcmPerHold, HcmPerIdentifier, HcmPerImportLine,
@@ -14301,13 +14444,13 @@ type (
 		Position, Role, RolePermission, Tenant, User, UserCredential []ent.Hook
 	}
 	inters struct {
-		Api, DirectoryChange, File, HcmAccountEpoch, HcmAssignment, HcmBook, HcmBookOrg,
-		HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant, HcmEvent, HcmExecution,
-		HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope, HcmOrgVersion,
-		HcmPerAccessLink, HcmPerActivation, HcmPerArchiveMap, HcmPerArrival,
-		HcmPerArrivalCheck, HcmPerArtifact, HcmPerAsset, HcmPerBasis, HcmPerBatch,
-		HcmPerCapacity, HcmPerChange, HcmPerClaim, HcmPerCounter, HcmPerDecision,
-		HcmPerDelivery, HcmPerDocket, HcmPerEffect, HcmPerEmployment,
+		Api, DirectoryChange, File, HcmAccountEpoch, HcmAgentToken, HcmAssignment,
+		HcmBook, HcmBookOrg, HcmCase, HcmCommand, HcmDelegation, HcmDirectGrant,
+		HcmEvent, HcmExecution, HcmFileRef, HcmFlowRule, HcmGrant, HcmMemberScope,
+		HcmOrgVersion, HcmPerAccessLink, HcmPerActivation, HcmPerArchiveMap,
+		HcmPerArrival, HcmPerArrivalCheck, HcmPerArtifact, HcmPerAsset, HcmPerBasis,
+		HcmPerBatch, HcmPerCapacity, HcmPerChange, HcmPerClaim, HcmPerCounter,
+		HcmPerDecision, HcmPerDelivery, HcmPerDocket, HcmPerEffect, HcmPerEmployment,
 		HcmPerEntryAccess, HcmPerEvidence, HcmPerExclusion, HcmPerExitCurrent,
 		HcmPerFieldPolicy, HcmPerFollowup, HcmPerGrantBasis, HcmPerGroup,
 		HcmPerHandoff, HcmPerHold, HcmPerIdentifier, HcmPerImportLine,

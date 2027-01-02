@@ -32,6 +32,7 @@ type ResolutionReview struct {
 	Prior      []*ent.HcmPerResolution // 拆回时原合并清单
 	Original   []ResolutionTrace       // 合并时的资料归属证据
 	Traces     []ResolutionTrace       // 当前核准的资料去向
+	Changed    bool                    // 合并后核准过换卡，拆开时两边各用各的
 }
 
 // ResolutionPlan 核准后只切换归属和合法用途，账号须另核绑定。
@@ -43,6 +44,7 @@ type ResolutionPlan struct {
 	MissingID        bool             // 在职缺合法现值须另审
 	RevokeAccess     bool             // 撤销受影响身份的旧授权、委托和会话
 	CorrectionOnly   bool             // 工资和考勤只可追加更正
+	CardCheck        bool             `json:",omitempty"` // 拆开后须核对两边的工资卡，旧凭据没有此项。
 }
 
 // Review 仅依据已经核准的当前材料，不从旧原文推定确证。
@@ -62,7 +64,7 @@ func (k ResolutionReview) Review() ResolutionPlan {
 	if !ok || !k.traceable(card) {
 		return ResolutionPlan{State: "BLOCKED"}
 	}
-	return ResolutionPlan{State: "READY", CompanyOwners: owners, Card: card, MissingID: k.missingID(), RevokeAccess: true, CorrectionOnly: true}
+	return ResolutionPlan{State: "READY", CompanyOwners: owners, Card: card, MissingID: k.missingID(), RevokeAccess: true, CorrectionOnly: true, CardCheck: k.Changed}
 }
 
 // gate 先查办理结果，再核范围，避免向失权用户指出哪份材料有问题。

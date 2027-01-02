@@ -6,7 +6,9 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction, rowWith } from './directory-row.tools';
 import { isolate } from './org01-isolation';
+import { entry, openEntry } from './shell.tools';
 
 // 只启动无头浏览器，禁用敏感跟踪。
 test.use({
@@ -41,7 +43,7 @@ async function sibling(page: Page, origin: string) {
   const other = await page.context().newPage();
   await other.goto(origin);
   await ready(other.getByTestId('book-switcher')).toBeVisible();
-  await other.getByText('工作台', { exact: true }).first().click();
+  await openEntry(other, 'today');
   await ready(other.getByTestId('workbench-book')).toContainText('集团总账套');
   return other;
 }
@@ -91,10 +93,7 @@ async function checkGroup(page: Page, other: Page, info: TestInfo) {
 
 // 从获权菜单筛选定位，保留名称和原因两项草稿。
 async function draft(page: Page, name: string, node = '6') {
-  await page
-    .getByText('组织管理', { exact: true })
-    .first()
-    .click({ timeout: 10_000 });
+  await openEntry(page, 'org');
   await page.getByTestId('keyword').fill(node === '6' ? '部' : '滨江');
   await page.getByTestId('search').click();
   // 定位原节点并填写两项未提交输入。
@@ -335,6 +334,7 @@ async function noMembers(page: Page) {
   await ready(page.getByTestId('book-switcher')).toContainText('云松品牌账套');
   await expect(page.getByTestId('role-members')).toHaveCount(0);
   await expect(page.getByText('角色管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'role')).toHaveCount(0);
   await expect(page.getByTestId('members')).toHaveCount(0);
   await expect(page.getByTestId('intent-confirm')).toHaveCount(0);
 }
@@ -682,8 +682,8 @@ async function checkPreview(page: Page, other: Page, independent: Page) {
 }
 // 保留旧链接并从实际成员页面记录切换前画面。
 async function openMembers(page: Page, info: TestInfo) {
-  await page.getByText('角色管理', { exact: true }).first().click();
-  await page.getByTestId('members').first().click();
+  await openEntry(page, 'role');
+  await rowAction(rowWith(page, 'members'), 'members');
   await expect(page.getByTestId('role-members')).toBeVisible();
   await page.screenshot({ path: info.outputPath('members.png') });
   return page.url();

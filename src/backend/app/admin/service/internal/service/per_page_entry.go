@@ -6,6 +6,7 @@ import (
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // entryInfo 本人可查看的公开办理进度和安排显示名。
@@ -27,7 +28,7 @@ func (r selfFactsLoad) entryInfo(f *EntryFacts) error {
 
 // applyReviewInfo 仅在原单已授权时填入本次可读的扩展字段。
 func applyReviewInfo(v *api.EntryVerificationView, p directory.EntryPage) {
-	v.Arrangement, v.Names, v.Records = p.Arrangement, p.Names, p.Records
+	v.Arrangement, v.Names, v.Records, v.Masked = p.Arrangement, p.Names, p.Records, p.Masked
 	if p.Zone != "" {
 		v.Zone = &p.Zone
 	}
@@ -67,9 +68,24 @@ func entryDetailView(page directory.EntryReviewPage) *api.EntryVerificationView 
 	return withOriginals(v, page)
 }
 
-// entryRowDetail 按页面指定的用途向行授权服务核实本人权限。
-func entryRowDetail(ctx context.Context, w directory.Workflow, id int64, purpose string) (*api.EntryVerificationView, error) {
-	page, err := w.EntryRowDetail(ctx, id, purpose == "EDIT_JOB")
+// entryRowReveal 只有办理详情能点「查看」，核验和审批本来就看全，不接受这种写法。
+func entryRowReveal(ctx context.Context, w directory.Workflow, id int64, q *api.EntryVerifyReadRequest) (*api.EntryVerificationView, error) {
+	if q.GetPurpose() != "DETAIL" || !directory.MaskedItem(q.GetReveal()) {
+		return nil, roles.ErrInvalid
+	}
+	page, err := w.EntryRowReveal(ctx, id, q.GetReveal())
+	if err != nil {
+		return nil, err
+	}
+	return entryDetailView(page), nil
+}
+
+// entryRowDetail 按页面指定的用途向行授权服务核实本人权限，带「查看」的请求另行处理。
+func entryRowDetail(ctx context.Context, w directory.Workflow, id int64, q *api.EntryVerifyReadRequest) (*api.EntryVerificationView, error) {
+	if q.GetReveal() != "" {
+		return entryRowReveal(ctx, w, id, q)
+	}
+	page, err := w.EntryRowDetail(ctx, id, q.GetPurpose() == "EDIT_JOB")
 	if err != nil {
 		return nil, err
 	}

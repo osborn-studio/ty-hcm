@@ -3,15 +3,17 @@ import type { Row } from '../../../directory/model';
 // HR 的受限、确空、未配置和读取失败使用独立样本，互不代替。
 import type { OrgSnapshot, OrgTree } from '#/api/composables/enterprise-org';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
 import { directoryEmptyMessage } from '../../../directory/data';
 import { messages } from '../../../directory/locales';
 import { historyCell } from '../history';
+import IntentDrawer from '../intent-drawer.vue';
 import OrgPanel from '../org-panel.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key, locale: { value: 'zh-CN' } }),
 }));
 vi.mock('../intent-drawer.vue', () => ({ default: { template: '<div />' } }));
@@ -139,6 +141,34 @@ it.each(['DEPARTMENT', 'STALL'] as const)(
     expect(view.text()).not.toMatch(/旧姓名|旧品牌|orgNotApplicable/u);
     expect(view.text()).toContain('orgHidden');
     expect(view.find('[data-testid="owner-retry"]').exists()).toBe(false);
+    view.unmount();
+  },
+);
+
+// 每个入口都记住是谁打开的，关掉后焦点回到那个按钮。
+it.each(['org-rename', 'org-add', 'org-leader'])(
+  '从 %s 打开的侧栏关掉后回到原按钮',
+  async (id) => {
+    const view = mount(OrgPanel, {
+      attachTo: document.body,
+      props: {
+        all: [row],
+        filtered: false,
+        leaders: true,
+        limited: false,
+        review: true,
+        rows: [row],
+        tree: { leadersVisible: true, managed: true } as unknown as OrgTree,
+      },
+      global: { stubs: { RouterLink: true } },
+    });
+    const button = view.get<HTMLElement>(`[data-testid="${id}"]`);
+    button.element.focus();
+    await button.trigger('click');
+    button.element.blur();
+    view.getComponent(IntentDrawer).vm.$emit('close');
+    await flushPromises();
+    expect(document.activeElement).toBe(button.element);
     view.unmount();
   },
 );

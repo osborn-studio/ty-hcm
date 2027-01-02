@@ -49,6 +49,7 @@ export {
   SearchX,
   Settings,
   Shrink,
+  SquareTerminal,
   Sun,
   SunMoon,
   SwatchBook,

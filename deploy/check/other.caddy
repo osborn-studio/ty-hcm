@@ -1,0 +1,4 @@
+# 模拟网关上别的系统。放置和撤下 HRM 前后，它的内容、容器和响应都不应该变。
+other.example.net {
+	reverse_proxy check-other:8080
+}

@@ -61,7 +61,20 @@ func purgeLocal(ctx context.Context, o per.PurgeOrder) (per.PurgeResult, error) 
 	if o.Action == per.PurgeSend && eraseVerifiedMaterial(ctx, root, obj) != nil {
 		return per.PurgeUnknown, roles.ErrConflict
 	}
-	return purgeStatus(root, obj)
+	result, err := purgeStatus(root, obj)
+	if result == per.PurgeAbsent && syncMaterialRoot(root) != nil {
+		return per.PurgeUnknown, roles.ErrConflict
+	}
+	return result, err
+}
+
+// syncMaterialRoot 目录落盘后才能报告文件已删，否则断电后文件可能重新出现。
+func syncMaterialRoot(root *os.Root) error {
+	d, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 // purgeStatus 缺失必须在已打开的同一根内确认。内容漂移或符号链接交人工核实。

@@ -4,12 +4,18 @@ package service
 import (
 	"context"
 	"errors"
+	"go-wind-admin/app/admin/service/internal/agenttoken"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/feishu"
 	"log"
+	"net/http"
+	"net/netip"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"time"
 
 	kerr "github.com/go-kratos/kratos/v2/errors"
 	"github.com/go-kratos/kratos/v2/transport"
@@ -20,6 +26,14 @@ import (
 	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/loginname"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"go-wind-admin/app/admin/service/internal/throttle"
+)
+
+// 免登录接口的次数限制只在服务内部传递，由各入口换成自己的错误格式。
+var (
+	errGateMissing  = errors.New("登录限速未装配")
+	errLoginSource  = errors.New("source")  // 来源合计已满，文字即日志中的规则名。
+	errLoginAccount = errors.New("account") // 账号次数已满，文字即日志中的规则名。
 )
 
 // Management 由 Wire 装配当前平台的两类授权办理入口。
@@ -36,6 +50,11 @@ type Platform struct {
 	Materials      func(int64) data.SecretRepo    // 按已选企业提供独立密钥和用途守卫。
 	Database       *ent.Client                    // 本人入口的独立事务，不使用普通选账锁。
 	ApprovalViews  directory.ApprovalViews        // 批次 3 接入材料服务，未接入时不认定核看。
+	TrustedProxies []netip.Prefix                 // 启动时核准的代理网段，为空时不读任何转发头。
+	Feishu         *feishu.Login                  // 飞书登录，没有开启或配置不全时为空，飞书接口全部拒绝。
+	Agent          *agenttoken.Service            // AI 接入的个人令牌，没有装配时按没有开启处理。
+	AgentReads     http.Handler                   // AI 接入的四个只读接口，没有接上时返回 404。
+	gate           *throttle.Gate                 // 登录、续期和激活的次数限制，未装配时拒绝。
 	legacyDisabled bool                           // 启动时固定的旧入口切换状态
 	recognition    LocalRecognition               // 启动时装配的本机识别配置
 	directory      *directory.Store               // 通用目录
@@ -48,7 +67,7 @@ type Platform struct {
 
 // NewPlatform 从 Wire 注入共享组件。
 func NewPlatform(a *identity.Manager, r *roles.Store, u *accounts.Store, m Management) *Platform {
-	return &Platform{legacyDisabled: legacyOff(), recognition: m.Recognition, directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
+	return &Platform{gate: throttle.NewGate(time.Now), legacyDisabled: legacyOff(), recognition: m.Recognition, directory: m.Directory, auth: a, roles: r, accounts: u, allocations: m.Allocations, authority: m.Authority}
 }
 
 // RecognitionConfig 返回启动时装配的本机识别配置，资料守卫缺失时明确停用。
@@ -125,16 +144,73 @@ func reply(t identity.Tokens, err error) (*api.TokenReply, error) {
 	return &api.TokenReply{AccessToken: t.Access, RefreshToken: t.Refresh, ExpiresIn: t.ExpiresIn, RefreshExpiresIn: t.RefreshExpiresIn}, nil
 }
 
-// Login 沿用平台账号与加密口令。
+// Login 沿用平台账号与加密口令，先占次数再核对口令。
 func (s *Platform) Login(ctx context.Context, in *api.LoginRequest) (*api.TokenReply, error) {
+	// 来源合计先于参数校验，无效请求同样计入。
+	if err := s.visit(ctx, errLoginSource); err != nil {
+		return nil, loginFailure(err)
+	}
 	if in.GrantType != "password" || !loginname.Valid(in.Username) || len(in.Password) > 1024 {
 		return nil, failure(identity.ErrUnauthenticated)
 	}
-	return reply(s.auth.Login(ctx, in.Username, in.Password))
+	// 账号名按原文计数，与查询账号的匹配方式一致。受限时不再核对口令。
+	if wait, ok := s.gate.Login(ctx, in.Username); !ok {
+		retryAfter(ctx, wait)
+		return nil, loginFailure(errLoginAccount)
+	}
+	out, err := s.auth.Login(ctx, in.Username, in.Password)
+	s.settleLogin(ctx, in.Username, err)
+	return reply(out, err)
 }
 
-// Refresh 校验并轮换会话。
+// visit 占用一次来源合计，已满时写好重试时间并返回入口指定的原因。
+func (s *Platform) visit(ctx context.Context, busy error) error {
+	// 缺少限速时不能放行免登录请求。
+	if s.gate == nil {
+		return errGateMissing
+	}
+	if wait, ok := s.gate.Visit(ctx); !ok {
+		retryAfter(ctx, wait)
+		return busy
+	}
+	return nil
+}
+
+// settleLogin 按核对结果处理已占的次数，只有身份拒绝才保留为一次错误。
+func (s *Platform) settleLogin(ctx context.Context, account string, err error) {
+	switch {
+	case err == nil:
+		s.gate.LoginPassed(ctx, account)
+	case !errors.Is(err, identity.ErrUnauthenticated):
+		// 数据库故障没有得出口令结论，不能把人锁住。
+		s.gate.LoginRefund(ctx, account)
+	}
+}
+
+// loginFailure 受限时的返回不区分账号是否存在，日志只写规则名。
+func loginFailure(err error) error {
+	if errors.Is(err, errLoginSource) || errors.Is(err, errLoginAccount) {
+		log.Printf("PLAT_LOGIN_THROTTLED rule=%v", err)
+		return kerr.New(429, "LOGIN_TOO_FREQUENT", "登录太频繁，请稍后再试")
+	}
+	return failure(err)
+}
+
+// retryAfter 在返回 429 之前写入重试秒数，非 HTTP 调用没有应答头，直接跳过。
+func retryAfter(ctx context.Context, wait time.Duration) {
+	tr, ok := transport.FromServerContext(ctx)
+	if !ok {
+		return
+	}
+	tr.ReplyHeader().Set("Retry-After", strconv.Itoa(throttle.Seconds(wait)))
+}
+
+// Refresh 校验并轮换会话，只计入来源合计。
 func (s *Platform) Refresh(ctx context.Context, in *api.RefreshRequest) (*api.TokenReply, error) {
+	// 受限时不读取续期令牌，到时间后仍可继续使用。
+	if err := s.visit(ctx, errLoginSource); err != nil {
+		return nil, loginFailure(err)
+	}
 	if in.GrantType != "refresh_token" || len(in.RefreshToken) > 1024 {
 		return nil, failure(identity.ErrUnauthenticated)
 	}

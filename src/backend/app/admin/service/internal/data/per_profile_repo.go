@@ -23,6 +23,15 @@ type ProfileWorkQuery struct {
 
 // LockProfileWorks 从全部雇佣和未关闭截止重算，不依据当前页面可见范围删减。
 func LockProfileWorks(ctx context.Context, tx *ent.Tx, q ProfileWorkQuery) ([]ProfileUse, error) {
+	jobs, err := q.lockJobs(ctx, tx)
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	return q.loadCutoffs(ctx, tx, jobs)
+}
+
+// lockJobs 锁住本人和已核别名名下的全部雇佣，含已经结束的。
+func (q ProfileWorkQuery) lockJobs(ctx context.Context, tx *ent.Tx) ([]*ent.HcmPerEmployment, error) {
 	if tx == nil || q.Tenant <= 0 || q.Person <= 0 || q.At.IsZero() {
 		return nil, roles.ErrInvalid
 	}
@@ -30,12 +39,8 @@ func LockProfileWorks(ctx context.Context, tx *ent.Tx, q ProfileWorkQuery) ([]Pr
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := tx.HcmPerEmployment.Query().Where(work.TenantID(q.Tenant), work.PersonIDIn(roots...)).
+	return tx.HcmPerEmployment.Query().Where(work.TenantID(q.Tenant), work.PersonIDIn(roots...)).
 		Order(ent.Asc(work.FieldID)).ForUpdate().All(ctx)
-	if err != nil || len(jobs) == 0 {
-		return nil, err
-	}
-	return q.loadCutoffs(ctx, tx, jobs)
 }
 
 // loadCutoffs 先锁人员和全组工作，再核实际账套与有效截止。

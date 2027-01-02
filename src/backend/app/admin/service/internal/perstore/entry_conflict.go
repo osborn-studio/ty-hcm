@@ -12,13 +12,17 @@ import (
 	"go-wind-admin/app/admin/service/internal/flow"
 )
 
-// EntryConflict 仅在同账、同店且本人仍是经办时携带原单号。
+// EntryConflict 仅在同账、同店且本人仍是经办时携带原单号或名单说明。
 type EntryConflict struct {
-	caseID int64 // 未获准指向原单时保持为空。
+	caseID  int64 // 未获准指向原单时保持为空。
+	opening bool  // 发单人本人送交的在职名单仍待核对。
 }
 
 // Error 不向无权经办披露冲突对象、门店、原单号或数量。
 func (c EntryConflict) Error() string {
+	if c.opening {
+		return "该员工在你送交的在职名单里，还在等另一位 HR 核对。核对有结果后再发起入职。"
+	}
 	if c.caseID == 0 {
 		return "请联系有权限的 HR 办理"
 	}

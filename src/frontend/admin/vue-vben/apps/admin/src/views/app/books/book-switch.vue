@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// 顶部选择不会在确认前导航，底层页面与未完成的表单保持原样。
+// 账套名称一直看得见，只有一个时不给切换。确认前不导航，没填完的表单保持原样。
 import { computed, ref } from 'vue';
 
 import { useI18n } from '@vben/locales';
 import { useAccessStore } from '@vben/stores';
 
 import { Alert, Button, Modal, Radio } from 'ant-design-vue';
+
+import { $t } from '#/locales';
 
 import { bookSummary, showSwitch } from './book-summary';
 import { bookMessages } from './messages';
@@ -45,19 +47,24 @@ async function confirm() {
   <template
     v-if="enabled && !access.accessCodes.includes('hcm:books:required')"
   >
-    <Button
-      v-if="canSwitch"
-      data-testid="book-switcher"
-      type="text"
-      :title="t('changeRange')"
-      @click="choose"
-    >
-      <span class="max-w-48 truncate">{{ current?.name }}</span>
-      <span class="text-primary ml-2 text-xs">{{ t('switch') }}</span>
-    </Button>
-    <Button v-else-if="session.issue" type="link" @click="session.load()">
-      {{ t('refresh') }}
-    </Button>
+    <div v-if="current" class="book-now">
+      <span class="book-label">{{ $t('osShell.book.label') }}</span>
+      <button
+        v-if="canSwitch"
+        data-testid="book-switcher"
+        :title="t('changeRange')"
+        type="button"
+        @click="choose"
+      >
+        <b>{{ current.name }}</b>
+        <span class="book-change">{{ t('switch') }}</span>
+      </button>
+      <b v-else data-testid="book-name">{{ current.name }}</b>
+    </div>
+    <div v-else-if="session.issue" class="book-now">
+      <span class="book-label">{{ $t('osShell.book.label') }}</span>
+      <Button size="small" @click="session.load()">{{ t('refresh') }}</Button>
+    </div>
     <Modal
       :open="open"
       :title="t('changeRange')"
@@ -126,3 +133,67 @@ async function confirm() {
     </Modal>
   </template>
 </template>
+<style scoped>
+.book-now {
+  display: flex;
+  gap: var(--os-s2);
+  align-items: center;
+  min-width: 0;
+  max-width: 260px;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+
+  /* 手机上独占查找框下面的一行。 */
+  @media (width <= 760px) {
+    order: 9;
+    width: calc(100% + 2 * var(--os-s4));
+    max-width: none;
+    min-height: var(--os-ctl);
+    padding: 0 var(--os-s4);
+    margin: 0 calc(-1 * var(--os-s4));
+    background: var(--os-sunken);
+    border-top: var(--os-bw) solid var(--os-line);
+  }
+}
+
+.book-label {
+  flex: none;
+
+  /* 平板宽度放不下说明字，只给读屏读。 */
+  @media (width >= 761px) and (width <= 1180px) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.book-now b {
+  overflow: hidden;
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-now button[data-testid] {
+  display: flex;
+  gap: var(--os-s2);
+  align-items: center;
+  min-width: 0;
+  height: var(--os-ctl);
+  border-radius: var(--os-r-sm);
+
+  @media (width <= 760px) {
+    flex: 1;
+    justify-content: space-between;
+  }
+}
+
+.book-change {
+  flex: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+</style>

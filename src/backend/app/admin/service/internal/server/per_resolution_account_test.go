@@ -41,7 +41,7 @@ func registerPerson(t *testing.T, person string) {
 	t.Setenv(key, path)
 }
 
-// bindOrigin 通过管理端登记待核人员的原账号，授予可验证的独立读取权限。
+// bindOrigin 按核对结果登记待核人员的原账号，授予可验证的独立读取权限。
 func (a *termEnv) bindOrigin(t *testing.T) (*fixture, int64) {
 	t.Helper()
 	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -50,8 +50,7 @@ func (a *termEnv) bindOrigin(t *testing.T) (*fixture, int64) {
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "old_resolution_member", p.PersonKey
-	a.call(t, editorPath+"/preview", in, 200)
-	id := a.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, a.fixture, in)
 	// 记录旧账号已成功进入。
 	perDirect(t, a.fixture, id, "roster")
 	client := perLoginHTTP(t, a.fixture, object{"username": data["username"], "password": data["password"], "grant_type": "password"})

@@ -111,7 +111,7 @@ class Editor {
     try {
       return await this.lookup(login.trim(), store, company, name.trim());
     } catch (error) {
-      this.notice = { message: personnelMessage(error) };
+      this.notice = { message: personnelMessage(error, 'failed') };
       return false;
     } finally {
       this.busy = false;
@@ -259,7 +259,7 @@ class Editor {
       if (id === this.sequence) this.scopes = directoryChoices(reply.scopes);
     } catch (error) {
       if (id === this.sequence)
-        this.notice = { message: personnelMessage(error) };
+        this.notice = { message: personnelMessage(error, 'failed') };
     }
   }
 
@@ -283,7 +283,7 @@ class Editor {
       if (id === this.sequence) this.suggest();
     } catch (error) {
       if (id === this.sequence)
-        this.notice = { message: personnelMessage(error) };
+        this.notice = { message: personnelMessage(error, 'failed') };
     }
   }
 
@@ -348,7 +348,10 @@ class Editor {
       this.conflict = await this.snapshot();
       this.notice = undefined;
     } catch (error) {
-      this.notice = { message: personnelMessage(error), refresh: true };
+      this.notice = {
+        message: personnelMessage(error, 'failed'),
+        refresh: true,
+      };
     }
   }
 

@@ -4,6 +4,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"os"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -11,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/directory"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/service"
+	"go-wind-admin/app/admin/service/internal/startstage"
 )
 
 // MaterialWiring 装配前一次核齐资料期限、范围和跨进程删除互斥。
@@ -38,7 +40,13 @@ func PersonnelServer(svc *service.Platform, db *ent.Client, keys *data.Personnel
 	if svc == nil || db == nil || keys == nil || w.Uses.Clock == nil || w.Uses.Scopes == nil || w.Jobs.WithParts == nil {
 		return nil, errors.New("人员材料仓储缺少企业目录、用途计期、范围核对或分块互斥")
 	}
+	// 监听地址或时限无效时不装配任何设施，直接停止启动。
+	at, err := personnelSite(svc.Directory() != nil)
+	if err != nil {
+		return nil, err
+	}
 	svc.Database = db
+	// 保留原有的材料配置，只补上数据库和本企业的密钥。
 	previous := svc.Materials
 	svc.Materials = func(tenant int64) data.SecretRepo {
 		repo := data.SecretRepo{Reviewers: directory.DispatchNameReviewers}
@@ -48,13 +56,27 @@ func PersonnelServer(svc *service.Platform, db *ent.Client, keys *data.Personnel
 		repo.DB, repo.Keys = db, keys.Tenant(tenant)
 		return w.configure(repo)
 	}
-	// 密封与业务仓储沿用同一企业目录。
-	return newHTTP(svc, func(next http.Handler) http.Handler {
+	return newHTTP(svc, at, enterpriseVault(keys)), nil
+}
+
+// personnelSite 读取监听地址和收请求时限，写错时附上各自的启动代号。
+func personnelSite(directory bool) (site, error) {
+	addr, err := listenAddress(os.Getenv, directory)
+	if err != nil {
+		return site{}, startstage.Mark(startstage.Listen, err)
+	}
+	limits, err := readTimeouts(os.Getenv)
+	return site{addr: addr, limits: limits}, startstage.Mark(startstage.Config, err)
+}
+
+// enterpriseVault 让密封与业务仓储在每个请求中沿用同一企业目录。
+func enterpriseVault(keys *data.PersonnelKeys) khttp.FilterFunc {
+	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := perstore.WithEnterpriseVault(r.Context(), keys)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
-	}), nil
+	}
 }
 
 // configure 保留业务方为本次会话安装的查阅和导出授权，后台调度不可由 HTTP 伪造。

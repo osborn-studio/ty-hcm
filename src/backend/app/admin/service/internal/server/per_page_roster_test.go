@@ -9,14 +9,20 @@ import (
 // pageRoster3 使用正式启用的首位员工测试同一天的列表和详情。
 func pageRoster3(t *testing.T, extend func([]object) []object) (object, object) {
 	t.Helper()
-	x := startFormalWith0037(t, formalOptions0037{Extend: extend})
+	_, row, item := startFormalWith0037(t, formalOptions0037{Extend: extend}).pageOpened3(t)
+	return row, item
+}
+
+// pageOpened3 另返回打开详情的定位，供同一行点「查看」。
+func (x *formal0037) pageOpened3(t *testing.T) (object, object, object) {
+	t.Helper()
 	openFirst60(t, x)
 	perDirect(t, x.fixture, x.maker.User.UserID, "handle")
 	page := checkDaily61(t, x, "ACTIVE", 1)
 	row := page["items"].([]any)[0].(object)
 	q := object{"day": x.day, "tab": "ACTIVE", "snapshot": page["snapshot"], "key": row["key"]}
 	detail := x.reader.call(t, dailyPath61+"detail", q, 200)
-	return row, detail["items"].([]any)[0].(object)
+	return q, row, detail["items"].([]any)[0].(object)
 }
 
 // TestPERPage0003RosterNames 请求仍按原始编号，显示名称跟随可见字段。

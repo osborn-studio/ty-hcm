@@ -295,10 +295,9 @@ func (l *liveCase) samples(t *testing.T) []object {
 // createMember 500 个码点正常，501 拒绝。首授只选择一家门店。
 func (l *liveCase) createMember(t *testing.T) *transactionCase {
 	rid := enterpriseMemberRole(t, l.fixture)
-	in := editorInput(t, l.fixture)
+	in, login := soleLinkInput(t, l.fixture)
+	l.install(t, "PLAT_SCOPE_CATALOG_FILE")
 	in["allocations"] = []object{editorAllocation(rid, "a")}
-	data := in["directory"].(object)["data"].(object)
-	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 	c := &transactionCase{allocationCase: allocationCase{fixture: l.fixture, roleID: rid}}
 	before := c.state(t)
 	in["reason"] = strings.Repeat("核", 501)

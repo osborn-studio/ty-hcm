@@ -32,6 +32,176 @@ export interface DuplexStream<TIn, TOut> extends ServerStream<TOut> {
   send(data: TIn): void;
 }
 
+// 本人管理自己的 AI 工具登录。只认网页登录，个人令牌不能调用。
+export interface AgentAccess {
+  // 按短码看是哪台电脑
+  ReadAgentLogin(
+    request: hcmservicev1_AgentLoginQuery,
+  ): Promise<hcmservicev1_AgentLoginView>;
+  // 允许或拒绝
+  DecideAgentLogin(
+    request: hcmservicev1_AgentLoginDecision,
+  ): Promise<hcmservicev1_AgentLoginOutcome>;
+  // 本人已登录的电脑
+  ListAgentTokens(
+    request: hcmservicev1_Empty,
+  ): Promise<hcmservicev1_AgentTokenList>;
+  // 本人撤销，返回撤销后的清单
+  RemoveAgentToken(
+    request: hcmservicev1_AgentTokenRemoval,
+  ): Promise<hcmservicev1_AgentTokenList>;
+}
+
+export function createAgentAccessClient(
+  transport: ClientTransport,
+): AgentAccess {
+  return {
+    ReadAgentLogin(request) {
+      const path = `/admin/v1/agent-logins/view`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'AgentAccess',
+        method: 'ReadAgentLogin',
+      }) as Promise<hcmservicev1_AgentLoginView>;
+    },
+    DecideAgentLogin(request) {
+      const path = `/admin/v1/agent-logins/decide`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'AgentAccess',
+        method: 'DecideAgentLogin',
+      }) as Promise<hcmservicev1_AgentLoginOutcome>;
+    },
+    ListAgentTokens(request) {
+      const path = `/admin/v1/agent-tokens/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'AgentAccess',
+        method: 'ListAgentTokens',
+      }) as Promise<hcmservicev1_AgentTokenList>;
+    },
+    RemoveAgentToken(request) {
+      const path = `/admin/v1/agent-tokens/revoke`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'AgentAccess',
+        method: 'RemoveAgentToken',
+      }) as Promise<hcmservicev1_AgentTokenList>;
+    },
+  };
+}
+// 网页上「AI 工具」需要的内容。命令行用的 /agent/v1/ 不走这里。
+// 按短码查看是哪台电脑发起的登录。
+export type hcmservicev1_AgentLoginQuery = {
+  userCode: string | undefined;
+};
+
+// 允许之前给本人核对的内容。
+export type hcmservicev1_AgentLoginView = {
+  books: hcmservicev1_AgentBookChoice[] | undefined;
+  channel: string | undefined;
+  deviceName: string | undefined;
+  expiresAt: string | undefined;
+  profile: boolean | undefined;
+  startedAt: string | undefined;
+};
+
+// 本人可以选的账套。能读哪几项按本人现在的权限给出。
+export type hcmservicev1_AgentBookChoice = {
+  bookId: string | undefined;
+  name: string | undefined;
+  scopes: string[] | undefined;
+};
+
+// 本人允许或拒绝。账号取自当前登录，不接受页面指定。
+export type hcmservicev1_AgentLoginDecision = {
+  bookId: string | undefined;
+  days: number | undefined;
+  decision: string | undefined;
+  requestKey: string | undefined;
+  scopes: string[] | undefined;
+  userCode: string | undefined;
+};
+
+export type hcmservicev1_AgentLoginOutcome = {
+  decision: string | undefined;
+};
+
+// 无参数的登录态请求与空响应。
+export type hcmservicev1_Empty = {
+};
+
+export type hcmservicev1_AgentTokenList = {
+  enabled: boolean | undefined;
+  items: hcmservicev1_AgentTokenItem[] | undefined;
+};
+
+// 一台已登录的电脑。不含令牌和摘要。
+export type hcmservicev1_AgentTokenItem = {
+  book: string | undefined;
+  channel: string | undefined;
+  createdAt: string | undefined;
+  deviceName: string | undefined;
+  expiresAt: string | undefined;
+  id: string | undefined;
+  lastUsedAt: string | undefined;
+  scopes: string[] | undefined;
+  status: string | undefined;
+};
+
+// 本人撤销。
+export type hcmservicev1_AgentTokenRemoval = {
+  id: string | undefined;
+  requestKey: string | undefined;
+};
+
+// 用户管理中的 AI 工具登录，沿用用户管理现有权限。
+export interface EnterpriseAgentAccess {
+  // 查看指定账号已登录的电脑
+  ListUserAgentTokens(
+    request: hcmservicev1_AgentTokenOwner,
+  ): Promise<hcmservicev1_AgentTokenList>;
+  // 填写原因后撤销，返回撤销后的清单
+  RevokeUserAgentToken(
+    request: hcmservicev1_AgentTokenRevocation,
+  ): Promise<hcmservicev1_AgentTokenList>;
+}
+
+export function createEnterpriseAgentAccessClient(
+  transport: ClientTransport,
+): EnterpriseAgentAccess {
+  return {
+    ListUserAgentTokens(request) {
+      const path = `/admin/v1/enterprise-users/agent-tokens/list`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterpriseAgentAccess',
+        method: 'ListUserAgentTokens',
+      }) as Promise<hcmservicev1_AgentTokenList>;
+    },
+    RevokeUserAgentToken(request) {
+      const path = `/admin/v1/enterprise-users/agent-tokens/revoke`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterpriseAgentAccess',
+        method: 'RevokeUserAgentToken',
+      }) as Promise<hcmservicev1_AgentTokenList>;
+    },
+  };
+}
+// 管理员按账号查看。
+export type hcmservicev1_AgentTokenOwner = {
+  userId: number | undefined;
+};
+
+// 管理员撤销，不能替人签发。
+export type hcmservicev1_AgentTokenRevocation = {
+  id: string | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  userId: number | undefined;
+};
+
 // 企业账套仅在已开启账套隔离的整合实例提供。
 export interface EnterpriseBooks {
   // 当前登录的可用账套及开账核准项
@@ -78,10 +248,6 @@ export function createEnterpriseBooksClient(
     },
   };
 }
-// 无参数的登录态请求与空响应。
-export type hcmservicev1_Empty = {
-};
-
 // 未选中时 selected_id 为空，失效后即使余一也需重选。
 export type hcmservicev1_BookList = {
   items: hcmservicev1_BookOption[] | undefined;
@@ -823,6 +989,8 @@ export type hcmservicev1_DirectImpact = {
   from: string | undefined;
   itemName: string | undefined;
   objectName: string | undefined;
+  // 为真表示缺核准件，确认后只存为待核，由另一位系统管理员核准后才生效。
+  pending: boolean | undefined;
   tasks: string | undefined;
   until: string | undefined;
 };
@@ -3124,6 +3292,273 @@ export type hcmservicev1_WorkFile = {
   filename: string | undefined;
 };
 
+// 飞书登录与账号口令登录并存，默认关闭。关闭时除状态外全部拒绝。
+export interface FeishuLogin {
+  // 是否开启飞书登录
+  ReadFeishuStatus(
+    request: hcmservicev1_Empty,
+  ): Promise<hcmservicev1_FeishuStatusReply>;
+  // 取一次性校验值，浏览器方式同时取授权地址
+  BeginFeishu(
+    request: hcmservicev1_FeishuBeginRequest,
+  ): Promise<hcmservicev1_FeishuBeginReply>;
+  // 用登录码登录，没有绑定时返回绑定页凭据
+  LoginFeishu(
+    request: hcmservicev1_FeishuLoginRequest,
+  ): Promise<hcmservicev1_FeishuLoginReply>;
+  // 用绑定页凭据、HR 账号和口令完成首次绑定并登录
+  BindFeishu(
+    request: hcmservicev1_FeishuBindRequest,
+  ): Promise<hcmservicev1_FeishuLoginReply>;
+  // 本人解绑，需要再次输入口令
+  UnbindFeishu(
+    request: hcmservicev1_FeishuUnbindRequest,
+  ): Promise<hcmservicev1_FeishuUnbindReply>;
+}
+
+export function createFeishuLoginClient(
+  transport: ClientTransport,
+): FeishuLogin {
+  return {
+    ReadFeishuStatus(_request) {
+      const path = `/admin/v1/feishu/status`;
+      const body = null;
+      return transport.unary(path, 'GET', body, {
+        service: 'FeishuLogin',
+        method: 'ReadFeishuStatus',
+      }) as Promise<hcmservicev1_FeishuStatusReply>;
+    },
+    BeginFeishu(request) {
+      const path = `/admin/v1/feishu/begin`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'FeishuLogin',
+        method: 'BeginFeishu',
+      }) as Promise<hcmservicev1_FeishuBeginReply>;
+    },
+    LoginFeishu(request) {
+      const path = `/admin/v1/feishu/login`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'FeishuLogin',
+        method: 'LoginFeishu',
+      }) as Promise<hcmservicev1_FeishuLoginReply>;
+    },
+    BindFeishu(request) {
+      const path = `/admin/v1/feishu/bind`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'FeishuLogin',
+        method: 'BindFeishu',
+      }) as Promise<hcmservicev1_FeishuLoginReply>;
+    },
+    UnbindFeishu(request) {
+      const path = `/admin/v1/feishu/unbind`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'FeishuLogin',
+        method: 'UnbindFeishu',
+      }) as Promise<hcmservicev1_FeishuUnbindReply>;
+    },
+  };
+}
+// 飞书登录是否可用。关闭或配置不全时只返回未开启，不说明缺哪一项。
+export type hcmservicev1_FeishuStatusReply = {
+  appId: string | undefined;
+  enabled: boolean | undefined;
+};
+
+// 开始一次飞书登录。
+export type hcmservicev1_FeishuBeginRequest = {
+  codeChallenge: string | undefined;
+  mode: string | undefined;
+};
+
+export type hcmservicev1_FeishuBeginReply = {
+  authorizeUrl: string | undefined;
+  expiresIn: string | undefined;
+  state: string | undefined;
+};
+
+// 提交飞书给的登录码。
+export type hcmservicev1_FeishuLoginRequest = {
+  code: string | undefined;
+  codeVerifier: string | undefined;
+  state: string | undefined;
+};
+
+export type hcmservicev1_FeishuLoginReply = {
+  bindPage: hcmservicev1_FeishuBindPage | undefined;
+  outcome: string | undefined;
+  tokens: hcmservicev1_TokenReply | undefined;
+};
+
+// 绑定页需要的内容。没有账号和没有绑定返回相同，不提示系统里有没有这个人。
+export type hcmservicev1_FeishuBindPage = {
+  attempts: number | undefined;
+  displayName: string | undefined;
+  expiresIn: string | undefined;
+  ticket: string | undefined;
+};
+
+// 首次绑定。口令加密方式与账号口令登录相同，成功后返回内容与飞书登录相同。
+export type hcmservicev1_FeishuBindRequest = {
+  password: string | undefined;
+  ticket: string | undefined;
+  username: string | undefined;
+};
+
+// 本人解绑。账号取自当前登录，不接受页面指定。
+export type hcmservicev1_FeishuUnbindRequest = {
+  password: string | undefined;
+};
+
+export type hcmservicev1_FeishuUnbindReply = {
+  signedOut: boolean | undefined;
+};
+
+// 用户管理中的飞书绑定，沿用用户管理现有权限。
+export interface EnterpriseFeishu {
+  // 查看指定账号的绑定状态
+  ReadFeishuLink(
+    request: hcmservicev1_FeishuLinkQuery,
+  ): Promise<hcmservicev1_FeishuLinkView>;
+  // 填写原因后解绑，返回解绑后的状态
+  UnbindFeishuLink(
+    request: hcmservicev1_FeishuLinkRemoval,
+  ): Promise<hcmservicev1_FeishuLinkView>;
+}
+
+export function createEnterpriseFeishuClient(
+  transport: ClientTransport,
+): EnterpriseFeishu {
+  return {
+    ReadFeishuLink(request) {
+      const path = `/admin/v1/enterprise-users/feishu/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterpriseFeishu',
+        method: 'ReadFeishuLink',
+      }) as Promise<hcmservicev1_FeishuLinkView>;
+    },
+    UnbindFeishuLink(request) {
+      const path = `/admin/v1/enterprise-users/feishu/unbind`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterpriseFeishu',
+        method: 'UnbindFeishuLink',
+      }) as Promise<hcmservicev1_FeishuLinkView>;
+    },
+  };
+}
+// 管理员按账号查看绑定。
+export type hcmservicev1_FeishuLinkQuery = {
+  userId: number | undefined;
+};
+
+// 绑定状态。不返回飞书编号和飞书姓名。
+export type hcmservicev1_FeishuLinkView = {
+  linkId: number | undefined;
+  linked: boolean | undefined;
+  linkedAt: string | undefined;
+};
+
+// 管理员解绑。不能替人绑定。
+export type hcmservicev1_FeishuLinkRemoval = {
+  linkId: number | undefined;
+  reason: string | undefined;
+  userId: number | undefined;
+};
+
+// 待核授权只由当前账套的系统管理员查看、核准或放弃，发起人和受让人不能核准。
+export interface GrantHoldReview {
+  ListGrantHolds(
+    request: hcmservicev1_Empty,
+  ): Promise<hcmservicev1_GrantHoldList>;
+  ApproveGrantHold(
+    request: hcmservicev1_GrantHoldDecision,
+  ): Promise<hcmservicev1_GrantHoldReceipt>;
+  DropGrantHold(
+    request: hcmservicev1_GrantHoldDrop,
+  ): Promise<hcmservicev1_GrantHoldReceipt>;
+}
+
+export function createGrantHoldReviewClient(
+  transport: ClientTransport,
+): GrantHoldReview {
+  return {
+    ListGrantHolds(_request) {
+      const path = `/admin/v1/enterprise-access/holds`;
+      const body = null;
+      return transport.unary(path, 'GET', body, {
+        service: 'GrantHoldReview',
+        method: 'ListGrantHolds',
+      }) as Promise<hcmservicev1_GrantHoldList>;
+    },
+    ApproveGrantHold(request) {
+      const path = `/admin/v1/enterprise-access/holds/approve`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'GrantHoldReview',
+        method: 'ApproveGrantHold',
+      }) as Promise<hcmservicev1_GrantHoldReceipt>;
+    },
+    DropGrantHold(request) {
+      const path = `/admin/v1/enterprise-access/holds/drop`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'GrantHoldReview',
+        method: 'DropGrantHold',
+      }) as Promise<hcmservicev1_GrantHoldReceipt>;
+    },
+  };
+}
+// 只列当前账套未处理的申请，按申请先后排列。
+export type hcmservicev1_GrantHoldList = {
+  items: hcmservicev1_GrantHold[] | undefined;
+};
+
+// 一份尚未处理的待核授权。scope 与 direct 只有一项有值，日期为申请时核定的业务日期。
+export type hcmservicev1_GrantHold = {
+  createdAt: string | undefined;
+  direct: hcmservicev1_DirectChange | undefined;
+  id: string | undefined;
+  initiator: number | undefined;
+  // 核准时可以选作依据的在职工作，没有可用工作时为空。
+  jobs: hcmservicev1_GrantHoldJob[] | undefined;
+  kind: string | undefined;
+  // 目录内没有发起人和受让人以外的管理员，暂时无人可以核准。
+  lone: boolean | undefined;
+  scope: hcmservicev1_AllocationInput | undefined;
+  userId: number | undefined;
+};
+
+// 受让人此刻可以作为依据的一份在职工作，只有雇佣编号和公司名称，公司没有可显示的名称时留空。
+export type hcmservicev1_GrantHoldJob = {
+  company: string | undefined;
+  id: string | undefined;
+};
+
+// 核准只能指明依据，不能改动范围和期限。independent 与 jobs 必须且只能填写一项。
+export type hcmservicev1_GrantHoldDecision = {
+  id: string | undefined;
+  independent: boolean | undefined;
+  jobs: string[] | undefined;
+  proof: string | undefined;
+  userId: number | undefined;
+};
+
+// 核准后返回新授权编号，放弃时编号为零。
+export type hcmservicev1_GrantHoldReceipt = {
+  grantId: string | undefined;
+  id: string | undefined;
+};
+
+// 放弃申请不产生也不收回任何授权。
+export type hcmservicev1_GrantHoldDrop = {
+  id: string | undefined;
+};
+
 // 企业公共平台。所有身份和企业从平台会话取得。
 export interface HcmPlatform {
   // 平台登录
@@ -3858,6 +4293,324 @@ export type hcmservicev1_NameDecisionReply = {
   task: hcmservicev1_NameTask | undefined;
 };
 
+// 本人自己设密码。成功后不返回令牌，要用新密码重新登录。
+export interface SelfPassword {
+  // 用旧密码改成新密码，所有设备上的登录都结束
+  ChangePassword(
+    request: hcmservicev1_PasswordChangeRequest,
+  ): Promise<hcmservicev1_Empty>;
+  // 忘记密码的人用管理员当面给的凭据设新密码，不用登录
+  UsePasswordReset(
+    request: hcmservicev1_PasswordResetUse,
+  ): Promise<hcmservicev1_Empty>;
+}
+
+export function createSelfPasswordClient(
+  transport: ClientTransport,
+): SelfPassword {
+  return {
+    ChangePassword(request) {
+      const path = `/admin/v1/password/change`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'SelfPassword',
+        method: 'ChangePassword',
+      }) as Promise<hcmservicev1_Empty>;
+    },
+    UsePasswordReset(request) {
+      const path = `/admin/v1/password/reset`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'SelfPassword',
+        method: 'UsePasswordReset',
+      }) as Promise<hcmservicev1_Empty>;
+    },
+  };
+}
+// 本人改密码。账号取自当前登录，不接受页面指定。两项的加密方式与账号密码登录相同。
+export type hcmservicev1_PasswordChangeRequest = {
+  newPassword: string | undefined;
+  oldPassword: string | undefined;
+};
+
+// 本人用重置凭据设新密码，不用登录。
+export type hcmservicev1_PasswordResetUse = {
+  credential: string | undefined;
+  newPassword: string | undefined;
+  username: string | undefined;
+};
+
+// 用户管理中的密码重置，沿用用户管理现有权限。
+export interface EnterprisePassword {
+  // 能不能给这个账号重置，页面照着显示
+  ReadPasswordReset(
+    request: hcmservicev1_PasswordResetTarget,
+  ): Promise<hcmservicev1_PasswordResetState>;
+  // 当面核对本人后发一次性重置凭据，旧登录和旧密码马上作废
+  IssuePasswordReset(
+    request: hcmservicev1_PasswordResetTarget,
+  ): Promise<hcmservicev1_PasswordResetTicket>;
+}
+
+export function createEnterprisePasswordClient(
+  transport: ClientTransport,
+): EnterprisePassword {
+  return {
+    ReadPasswordReset(request) {
+      const path = `/admin/v1/enterprise-users/password-reset/read`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterprisePassword',
+        method: 'ReadPasswordReset',
+      }) as Promise<hcmservicev1_PasswordResetState>;
+    },
+    IssuePasswordReset(request) {
+      const path = `/admin/v1/enterprise-users/password-reset/issue`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'EnterprisePassword',
+        method: 'IssuePasswordReset',
+      }) as Promise<hcmservicev1_PasswordResetTicket>;
+    },
+  };
+}
+// 管理员当面核对本人后发重置凭据。只指明账号，不能替人定密码。
+export type hcmservicev1_PasswordResetTarget = {
+  userId: number | undefined;
+};
+
+// 能不能给这个账号重置。
+export type hcmservicev1_PasswordResetState = {
+  allowed: boolean | undefined;
+  reason: string | undefined;
+};
+
+// 重置凭据只在这一次返回里出现，之后查不到。
+export type hcmservicev1_PasswordResetTicket = {
+  credential: string | undefined;
+  expiresAt: string | undefined;
+  username: string | undefined;
+};
+
+// 账号和员工档案对应，一位管理员提交，另一位核对后才生效。
+export interface PersonLinkReview {
+  FindPersonLinkCandidates(
+    request: hcmservicev1_PersonLinkCandidateQuery,
+  ): Promise<hcmservicev1_PersonLinkCandidates>;
+  SubmitPersonLink(
+    request: hcmservicev1_PersonLinkSubmit,
+  ): Promise<hcmservicev1_PersonLinkReceipt>;
+  ListPersonLinks(
+    request: hcmservicev1_PersonLinkQuery,
+  ): Promise<hcmservicev1_PersonLinks>;
+  ApprovePersonLink(
+    request: hcmservicev1_PersonLinkApproval,
+  ): Promise<hcmservicev1_PersonLinkReceipt>;
+  ReturnPersonLink(
+    request: hcmservicev1_PersonLinkReturn,
+  ): Promise<hcmservicev1_PersonLinkReceipt>;
+  WithdrawPersonLink(
+    request: hcmservicev1_PersonLinkWithdrawal,
+  ): Promise<hcmservicev1_PersonLinkReceipt>;
+}
+
+export function createPersonLinkReviewClient(
+  transport: ClientTransport,
+): PersonLinkReview {
+  return {
+    FindPersonLinkCandidates(request) {
+      const path = `/admin/v1/enterprise-users/links/candidates`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonLinkReview',
+        method: 'FindPersonLinkCandidates',
+      }) as Promise<hcmservicev1_PersonLinkCandidates>;
+    },
+    SubmitPersonLink(request) {
+      const path = `/admin/v1/enterprise-users/links/submit`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonLinkReview',
+        method: 'SubmitPersonLink',
+      }) as Promise<hcmservicev1_PersonLinkReceipt>;
+    },
+    ListPersonLinks(request) {
+      const path = `/admin/v1/enterprise-users/links`;
+      const body = null;
+      const queryParams: string[] = [];
+      if (request.view) {
+        queryParams.push(
+          `view=${encodeURIComponent(request.view.toString())}`,
+        );
+      }
+      if (request.page) {
+        queryParams.push(
+          `page=${encodeURIComponent(request.page.toString())}`,
+        );
+      }
+      if (request.pageSize) {
+        queryParams.push(
+          `pageSize=${encodeURIComponent(request.pageSize.toString())}`,
+        );
+      }
+      let uri = path;
+      if (queryParams.length > 0) {
+        uri += `?${queryParams.join('&')}`;
+      }
+      return transport.unary(uri, 'GET', body, {
+        service: 'PersonLinkReview',
+        method: 'ListPersonLinks',
+      }) as Promise<hcmservicev1_PersonLinks>;
+    },
+    ApprovePersonLink(request) {
+      const path = `/admin/v1/enterprise-users/links/approve`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonLinkReview',
+        method: 'ApprovePersonLink',
+      }) as Promise<hcmservicev1_PersonLinkReceipt>;
+    },
+    ReturnPersonLink(request) {
+      const path = `/admin/v1/enterprise-users/links/return`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonLinkReview',
+        method: 'ReturnPersonLink',
+      }) as Promise<hcmservicev1_PersonLinkReceipt>;
+    },
+    WithdrawPersonLink(request) {
+      const path = `/admin/v1/enterprise-users/links/withdraw`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonLinkReview',
+        method: 'WithdrawPersonLink',
+      }) as Promise<hcmservicev1_PersonLinkReceipt>;
+    },
+  };
+}
+// 找员工的条件。用正文提交，姓名和工号不进入地址和访问日志。
+export type hcmservicev1_PersonLinkCandidateQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+  // 姓名或工号的一部分，空值列出全部。
+  query: string | undefined;
+  // ROSTER 为花名册，LIST 为没有档案时的核准名单，空值按 ROSTER。
+  source: string | undefined;
+};
+
+// 总数为本人花名册范围内符合条件的人数。
+export type hcmservicev1_PersonLinkCandidates = {
+  items: hcmservicev1_PersonLinkCandidate[] | undefined;
+  total: string | undefined;
+};
+
+// 一名可以辨认的员工。没有人员标识、证件、银行卡、工资和手机号。
+export type hcmservicev1_PersonLinkCandidate = {
+  // 不能选的固定原因：LINKED、LINKED_DISABLED、PENDING、NAME_HIDDEN。
+  blocked: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  // 选中后原样交回，只对本人有效，服务重启后失效。
+  ref: string | undefined;
+  selectable: boolean | undefined;
+  staffNo: string | undefined;
+  store: string | undefined;
+};
+
+// 提交一份对应申请。账号版本取自用户编辑页，期间有变化就拒绝。
+export type hcmservicev1_PersonLinkSubmit = {
+  accountVersion: string | undefined;
+  reason: string | undefined;
+  ref: string | undefined;
+  requestKey: string | undefined;
+  source: string | undefined;
+  userId: number | undefined;
+};
+
+// 办理后的申请号和状态。
+export type hcmservicev1_PersonLinkReceipt = {
+  id: string | undefined;
+  state: string | undefined;
+};
+
+// OPEN 为待核，DONE 为已处理，空值按 OPEN。
+export type hcmservicev1_PersonLinkQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+  view: string | undefined;
+};
+
+// 总数为本账套该状态下的全部申请。
+export type hcmservicev1_PersonLinks = {
+  items: hcmservicev1_PersonLink[] | undefined;
+  total: string | undefined;
+};
+
+// 一份对应申请。
+export type hcmservicev1_PersonLink = {
+  // BIND 为首次对应，REBIND 为换成另一名员工。
+  action: string | undefined;
+  // 通过时会收回的现有授权和委托数量。
+  assignments: string | undefined;
+  // 不能通过的固定原因，与接口失败原因相同。
+  blocked: string | undefined;
+  // 本人此刻可以做的动作。
+  canApprove: boolean | undefined;
+  canReturn: boolean | undefined;
+  canWithdraw: boolean | undefined;
+  delegations: string | undefined;
+  // 没有值表示不在本人花名册范围，或者已不在职。
+  employee: hcmservicev1_PersonLinkEmployee | undefined;
+  id: string | undefined;
+  // 账号显示名与员工姓名不同，页面须明显提示。
+  nameDiffers: boolean | undefined;
+  // 换人时原来对应的员工姓名，看不到时为空。
+  previousName: string | undefined;
+  realname: string | undefined;
+  reason: string | undefined;
+  reviewReason: string | undefined;
+  reviewedAt: string | undefined;
+  reviewer: string | undefined;
+  // 处理人、时间和退回原因，待核时为空。
+  reviewerId: number | undefined;
+  // 当前显示内容的版本，通过时原样交回。
+  revision: string | undefined;
+  source: string | undefined;
+  // OPEN、APPROVED、RETURNED、WITHDRAWN。
+  state: string | undefined;
+  submittedAt: string | undefined;
+  submitter: string | undefined;
+  submitterId: number | undefined;
+  userId: number | undefined;
+  username: string | undefined;
+};
+
+// 当前现查的员工资料，超出本人花名册范围时不返回。
+export type hcmservicev1_PersonLinkEmployee = {
+  name: string | undefined;
+  position: string | undefined;
+  staffNo: string | undefined;
+  store: string | undefined;
+};
+
+// 姓名不一致时，须由核对人明确确认仍是同一个人。
+export type hcmservicev1_PersonLinkApproval = {
+  acceptNameDifference: boolean | undefined;
+  id: string | undefined;
+  revision: string | undefined;
+};
+
+// 退回必须写原因。
+export type hcmservicev1_PersonLinkReturn = {
+  id: string | undefined;
+  reason: string | undefined;
+};
+
+// 只有提交人可以撤回。
+export type hcmservicev1_PersonLinkWithdrawal = {
+  id: string | undefined;
+};
+
 // 当面激活：用户管理发行、本人设密、用户管理回查结果。
 export interface PersonnelActivation {
   IssueActivation(
@@ -4299,6 +5052,9 @@ export interface PersonnelDaily {
   DetailDaily(
     request: hcmservicev1_DailyRosterRequest,
   ): Promise<hcmservicev1_DailyRosterReply>;
+  RevealDaily(
+    request: hcmservicev1_DailyRevealRequest,
+  ): Promise<hcmservicev1_DailyRevealReply>;
   ExportDaily(
     request: hcmservicev1_DailyRosterRequest,
   ): Promise<hcmservicev1_PersonnelExportReply>;
@@ -4323,6 +5079,14 @@ export function createPersonnelDailyClient(
         service: 'PersonnelDaily',
         method: 'DetailDaily',
       }) as Promise<hcmservicev1_DailyRosterReply>;
+    },
+    RevealDaily(request) {
+      const path = `/admin/v1/enterprise-personnel-daily/reveal`;
+      const body = JSON.stringify(request);
+      return transport.unary(path, 'POST', body, {
+        service: 'PersonnelDaily',
+        method: 'RevealDaily',
+      }) as Promise<hcmservicev1_DailyRevealReply>;
     },
     ExportDaily(request) {
       const path = `/admin/v1/enterprise-personnel-daily/export`;
@@ -4368,8 +5132,11 @@ export type hcmservicev1_DailyRosterLine = {
   employmentVersion?: string;
   events: hcmservicev1_DailyPost[] | undefined;
   exitOptions?: hcmservicev1_ExitOptions;
+  // 证件号和银行卡号不在这里，见 masked。
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
+  // 有权查看且有内容的 identity.number、bank.number、salary。号码给后四位，不足八位和工资给空值。
+  masked: { [key: string]: string } | undefined;
   multiple: boolean | undefined;
   // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
   names: { [key: string]: string } | undefined;
@@ -4447,6 +5214,18 @@ export type hcmservicev1_ExitOwner = {
 // 仅包含可选编号与对应中文名称。
 export type hcmservicev1_DailyOptions = {
   options: { [key: string]: string } | undefined;
+};
+
+// 点「查看」时沿用打开详情的定位，一次只看一项。
+export type hcmservicev1_DailyRevealRequest = {
+  item: string | undefined;
+  target: hcmservicev1_DailyRosterRequest | undefined;
+};
+
+// 查看记录和内容在同一次提交里，记录没有保存就没有内容。
+export type hcmservicev1_DailyRevealReply = {
+  item: string | undefined;
+  value: string | undefined;
 };
 
 // 本人专用会话与普通会话共用授权核查，不使用当前选账授权本人单据。
@@ -5593,6 +6372,59 @@ export type hcmservicev1_PersonnelMovePayReply = {
   currency: string | undefined;
   payGroup: string | undefined;
   unit: string | undefined;
+};
+
+// 本人资料只按当前登录会话读取，请求不带任何人员、工号或公司参数。
+export interface PersonnelMyProfile {
+  ReadMyProfile(
+    request: hcmservicev1_Empty,
+  ): Promise<hcmservicev1_MyProfileReply>;
+}
+
+export function createPersonnelMyProfileClient(
+  transport: ClientTransport,
+): PersonnelMyProfile {
+  return {
+    ReadMyProfile(_request) {
+      const path = `/admin/v1/hcm/my-profile`;
+      const body = null;
+      return transport.unary(path, 'GET', body, {
+        service: 'PersonnelMyProfile',
+        method: 'ReadMyProfile',
+      }) as Promise<hcmservicev1_MyProfileReply>;
+    },
+  };
+}
+// 本人资料只读返回，字段即对外白名单；工资、证件、银行卡、照片和手机号不得加入。
+export type hcmservicev1_MyProfileReply = {
+  // 今天有效的各份工作，按入职日期排序。
+  jobs: hcmservicev1_MyProfileJob[] | undefined;
+  // 登录账号是否已关联员工档案，未关联时其余字段为空。
+  linked: boolean | undefined;
+  // 本人姓名。
+  name: string | undefined;
+};
+
+// 一家公司的一份工作，只含今天已生效的主岗。
+export type hcmservicev1_MyProfileJob = {
+  // 公司名称。
+  company: string | undefined;
+  // 部门名称，历史任职没有登记部门时为空。
+  department: string | undefined;
+  // 入职日期，格式为年-月-日。
+  hiredOn: string | undefined;
+  // 岗位名称。
+  position: string | undefined;
+  // 用工关系名称。
+  relation: string | undefined;
+  // 本公司的工号，没有登记时为空。
+  staffNo: string | undefined;
+  // 在职状态名称。
+  status: string | undefined;
+  // 门店名称。
+  store: string | undefined;
+  // 直属上级姓名，没有设置时为空。
+  supervisor: string | undefined;
 };
 
 // 正式启用独立核对，不进入入职审批。
@@ -7540,6 +8372,8 @@ export type hcmservicev1_EntryVerifyReadRequest = {
   caseId: string | undefined;
   // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
   purpose: string | undefined;
+  // 仅 DETAIL 可用，点「查看」时填 salary、identity.number 或 bank.number，只返回这一项并留一条查看记录。
+  reveal: string | undefined;
 };
 
 // 当前核验状态投影，办理详情按本次用途附加可见安排，不含查重和内部意见。
@@ -7566,6 +8400,8 @@ export type hcmservicev1_EntryVerificationView = {
   identityKind?: string;
   identityNumber?: string;
   items: hcmservicev1_EntryVerifyItemView[] | undefined;
+  // 仅 DETAIL 返回，有权查看且有内容的遮住项。号码给后四位，不足八位和工资给空值。
+  masked: { [key: string]: string } | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   numberStatus?: string;
@@ -7621,15 +8457,22 @@ export type hcmservicev1_ApprovalOriginalViewAck = {
 };
 
 export class ApiClient {
+  private _agentAccess?: AgentAccess;
   private _enterpriseAccess?: EnterpriseAccess;
+  private _enterpriseAgentAccess?: EnterpriseAgentAccess;
   private _enterpriseBooks?: EnterpriseBooks;
+  private _enterpriseFeishu?: EnterpriseFeishu;
   private _enterpriseOrg?: EnterpriseOrg;
+  private _enterprisePassword?: EnterprisePassword;
   private _enterprisePersonnel?: EnterprisePersonnel;
   private _enterpriseRoles?: EnterpriseRoles;
   private _enterpriseUsers?: EnterpriseUsers;
   private _enterpriseWorkflow?: EnterpriseWorkflow;
+  private _feishuLogin?: FeishuLogin;
+  private _grantHoldReview?: GrantHoldReview;
   private _hcmPlatform?: HcmPlatform;
   private _nameReview?: NameReview;
+  private _personLinkReview?: PersonLinkReview;
   private _personnelActivation?: PersonnelActivation;
   private _personnelArrival?: PersonnelArrival;
   private _personnelAssignment?: PersonnelAssignment;
@@ -7642,6 +8485,7 @@ export class ApiClient {
   private _personnelIssue?: PersonnelIssue;
   private _personnelLegacy?: PersonnelLegacy;
   private _personnelMove?: PersonnelMove;
+  private _personnelMyProfile?: PersonnelMyProfile;
   private _personnelOpening?: PersonnelOpening;
   private _personnelOpeningPage?: PersonnelOpeningPage;
   private _personnelPageCompare?: PersonnelPageCompare;
@@ -7658,22 +8502,39 @@ export class ApiClient {
   private _personnelStewards?: PersonnelStewards;
   private _personnelVerify?: PersonnelVerify;
   private _platformDirectory?: PlatformDirectory;
+  private _selfPassword?: SelfPassword;
   private readonly _transport: ClientTransport;
 
   constructor(transport: ClientTransport) {
     this._transport = transport;
   }
 
+  get agentAccess(): AgentAccess {
+    return this._agentAccess ??= createAgentAccessClient(this._transport);
+  }
+
   get enterpriseAccess(): EnterpriseAccess {
     return this._enterpriseAccess ??= createEnterpriseAccessClient(this._transport);
+  }
+
+  get enterpriseAgentAccess(): EnterpriseAgentAccess {
+    return this._enterpriseAgentAccess ??= createEnterpriseAgentAccessClient(this._transport);
   }
 
   get enterpriseBooks(): EnterpriseBooks {
     return this._enterpriseBooks ??= createEnterpriseBooksClient(this._transport);
   }
 
+  get enterpriseFeishu(): EnterpriseFeishu {
+    return this._enterpriseFeishu ??= createEnterpriseFeishuClient(this._transport);
+  }
+
   get enterpriseOrg(): EnterpriseOrg {
     return this._enterpriseOrg ??= createEnterpriseOrgClient(this._transport);
+  }
+
+  get enterprisePassword(): EnterprisePassword {
+    return this._enterprisePassword ??= createEnterprisePasswordClient(this._transport);
   }
 
   get enterprisePersonnel(): EnterprisePersonnel {
@@ -7692,12 +8553,24 @@ export class ApiClient {
     return this._enterpriseWorkflow ??= createEnterpriseWorkflowClient(this._transport);
   }
 
+  get feishuLogin(): FeishuLogin {
+    return this._feishuLogin ??= createFeishuLoginClient(this._transport);
+  }
+
+  get grantHoldReview(): GrantHoldReview {
+    return this._grantHoldReview ??= createGrantHoldReviewClient(this._transport);
+  }
+
   get hcmPlatform(): HcmPlatform {
     return this._hcmPlatform ??= createHcmPlatformClient(this._transport);
   }
 
   get nameReview(): NameReview {
     return this._nameReview ??= createNameReviewClient(this._transport);
+  }
+
+  get personLinkReview(): PersonLinkReview {
+    return this._personLinkReview ??= createPersonLinkReviewClient(this._transport);
   }
 
   get personnelActivation(): PersonnelActivation {
@@ -7746,6 +8619,10 @@ export class ApiClient {
 
   get personnelMove(): PersonnelMove {
     return this._personnelMove ??= createPersonnelMoveClient(this._transport);
+  }
+
+  get personnelMyProfile(): PersonnelMyProfile {
+    return this._personnelMyProfile ??= createPersonnelMyProfileClient(this._transport);
   }
 
   get personnelOpening(): PersonnelOpening {
@@ -7810,6 +8687,10 @@ export class ApiClient {
 
   get platformDirectory(): PlatformDirectory {
     return this._platformDirectory ??= createPlatformDirectoryClient(this._transport);
+  }
+
+  get selfPassword(): SelfPassword {
+    return this._selfPassword ??= createSelfPasswordClient(this._transport);
   }
 }
 

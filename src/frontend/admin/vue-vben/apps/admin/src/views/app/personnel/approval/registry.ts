@@ -205,7 +205,12 @@ export function columnsFor(tab: Tab, rows: Ticket[]) {
     ...fields[tab],
   ];
   return [
-    ...keys.filter((key) => rows.some((row) => Boolean(row[key]))),
+    // 待办说明并在等待列内，只有说明时也要显示这一列。
+    ...keys.filter((key) =>
+      rows.some((row) =>
+        Boolean(row[key] || (key === 'waiting' && row.situation)),
+      ),
+    ),
     'actions',
   ];
 }

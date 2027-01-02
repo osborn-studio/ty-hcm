@@ -68,8 +68,7 @@ func reviewAgent28(t *testing.T, x *formal0037, person string, permissions ...st
 	in := editorInput(t, x.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "reviewer_"+person, person
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, x.fixture, in)
 	for _, action := range permissions {
 		perDirect(t, x.fixture, id, action)
 	}

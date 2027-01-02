@@ -218,7 +218,10 @@ func (v *SelfView) supplements(f EntryFacts) error {
 		if !ok || !v.expected(f, key, item) {
 			return roles.ErrConflict
 		}
-		v.Reasons[key] = reason
+		// 第一次沿用没有退回也没有变化，只列为待确认。
+		if reason != "" {
+			v.Reasons[key] = reason
+		}
 	}
 	return nil
 }
@@ -248,9 +251,21 @@ func (f EntryFacts) returnReasons(key string, item data.FormReturn) (string, boo
 		return "用工安排已变化，请重新核对并确认", true
 	}
 	if f.Form.Content.SharedConfirmation(key) {
-		return "在用资料已变化，请核对并确认", len(item.More) == 0
+		return f.sharedReason(), len(item.More) == 0
 	}
 	return f.manualReasons(item)
+}
+
+// sharedReason 在用资料要再核对的原因。待填写时只是沿用，资料没有变，不写原因。
+func (f EntryFacts) sharedReason() string {
+	switch {
+	case f.Form.Content.Retake:
+		return "原工作已截止，请重新核对并确认"
+	case f.Form.Stage == "FILL":
+		return ""
+	default:
+		return "在用资料已变化，请核对并确认"
+	}
 }
 
 // manualReasons 手工退补只投影本单有效说明，系统提示不借用密文原因。

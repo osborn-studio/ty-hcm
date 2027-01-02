@@ -2,6 +2,7 @@
 package data
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -54,13 +55,17 @@ func currentCardRow(ctx context.Context, db *ent.Client, q CardQuery, row *ent.H
 	if row.SecretID == nil {
 		return CardCurrent{}, roles.ErrConflict
 	}
-	value, err := db.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(q.Tenant), s.PersonID(q.Person),
+	value, err := db.HcmPerSecret.Query().Where(s.ID(*row.SecretID), s.TenantID(q.Tenant),
 		s.Item("CARD"), s.CipherNotNil(), s.PurgedAtIsNil(), s.EraseState("OPEN")).Only(ctx)
 	if err != nil && !ent.IsNotFound(err) {
 		return CardCurrent{}, err
 	}
 	if err != nil {
 		return CardCurrent{}, roles.ErrNotFound
+	}
+	// 合并转入的卡仍记原主，同样是本人的在用卡。
+	if ok, err := (profileOwner{tenant: q.Tenant, person: q.Person}).holdsCard(ctx, db, value.PersonID); err != nil || !ok {
+		return CardCurrent{}, cmp.Or(err, roles.ErrNotFound)
 	}
 	return CardCurrent{ProfileID: row.ID, Edition: row.Edition, Secret: value.ID, UID: value.UID,
 		Revision: row.RevisionID, From: row.ActiveFrom, Until: row.ActiveUntil}, nil

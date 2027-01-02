@@ -80,6 +80,16 @@ func lockAccounts(ctx context.Context, tx *ent.Tx, a Actor, targets ...uint32) e
 	return err
 }
 
+// LockAccount 排他锁住一个账号的代次行，与登录签发、停用、绑定和改密码互斥。账号不存在时返回查询错误。
+func LockAccount(ctx context.Context, tx *ent.Tx, userID uint32) (*ent.HcmAccountEpoch, error) {
+	return tx.HcmAccountEpoch.Query().Where(hcmaccountepoch.ID(int64(userID))).Modify(func(q *sql.Selector) {
+		// 本地单连接 SQLite 无需行锁。
+		if q.Dialect() == dialect.Postgres {
+			q.ForUpdate()
+		}
+	}).Only(ctx)
+}
+
 // LockDirectory 目录与原账户、分配入口共用账号、跨企业登录名和企业授权锁。
 // 锁定只保证串行顺序，调用方仍须按操作类型在锁内重新授权。
 func LockDirectory(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {

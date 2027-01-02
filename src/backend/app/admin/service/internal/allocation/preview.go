@@ -53,8 +53,9 @@ func (s *Store) Preview(ctx context.Context, a roles.Actor, in *api.AllocationIn
 			return err
 		}
 		var err error
-		p.snapshot, err = x.signature()
-		out = x.impact(in)
+		if p.snapshot, err = x.signature(); err == nil {
+			out, err = x.forecast(in)
+		}
 		return err
 	})
 	if err != nil {

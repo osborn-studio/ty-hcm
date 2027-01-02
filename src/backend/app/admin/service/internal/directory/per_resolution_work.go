@@ -35,6 +35,10 @@ func (f ResolutionFile) active() bool {
 // currentCard 两份均在职时须有同卡结论，只有一方在用则沿用该版。
 func (k ResolutionReview) currentCard() (int64, bool) {
 	a, b := k.From, k.To
+	// 换过卡再拆开时两边各用各的，新卡只留主档，不要求同卡。
+	if k.Changed {
+		return a.Card, k.Kind == "SPLIT" && a.Card >= 0 && b.Card >= 0
+	}
 	if !a.active() {
 		a.Card = 0
 	}

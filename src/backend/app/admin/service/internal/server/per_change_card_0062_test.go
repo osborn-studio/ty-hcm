@@ -34,9 +34,10 @@ func (x *formal0037) changeCard62(t *testing.T) {
 	// 单独撤销经办查阅，保留换卡写权也不能复用原页。
 	revokeEntry(t, x.fixture, x.maker.User.UserID, grant)
 	x.reader.call(t, dailyPath61+"detail", q, 403)
+	x.reader.call(t, maskReveal16, maskQuery16(q, "bank.number"), 403)
 }
 
-// checkChangedCard62 列表禁止输出卡号，详情的开户行和完整前导零必须属于同一版。
+// checkChangedCard62 列表禁止输出卡号，详情只给后四位，点「查看」后的完整前导零须和开户行属于同一版。
 func (x *formal0037) checkChangedCard62(t *testing.T, bank, number string) object {
 	t.Helper()
 	q := object{"day": x.day, "tab": "ACTIVE", "search": "合成换卡"}
@@ -46,8 +47,8 @@ func (x *formal0037) checkChangedCard62(t *testing.T, bank, number string) objec
 	require.NotContains(t, row["fields"], "bank.number")
 	q["snapshot"], q["key"] = page["snapshot"], row["key"]
 	detail := x.reader.call(t, dailyPath61+"detail", q, 200)
-	fields := detail["items"].([]any)[0].(object)["fields"].(object)
-	require.Equal(t, bank, fields["bank.name"])
-	require.Equal(t, number, fields["bank.number"])
+	item := detail["items"].([]any)[0].(object)
+	require.Equal(t, bank, item["fields"].(object)["bank.name"])
+	require.Equal(t, number, x.openMasked16(t, q, item, "bank.number"))
 	return q
 }

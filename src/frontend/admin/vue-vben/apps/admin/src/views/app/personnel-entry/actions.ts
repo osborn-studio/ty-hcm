@@ -167,5 +167,7 @@ export function jobKeys(values: Values) {
   );
   if (values.start) fields.push('probationEnd', 'noProbation');
   if (values.seat) fields.push('exemptReason');
+  // 批量导入可以先不选上级，送审前在这里补选。能打开这里的人必须也有权改上级，保存时后端会再查一次。
+  if (values.position) fields.push('supervisor');
   return [...new Set(fields)];
 }

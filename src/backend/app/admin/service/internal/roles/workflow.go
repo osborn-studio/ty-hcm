@@ -17,6 +17,14 @@ func (s *Store) WithWork(ctx context.Context, a Actor, op AccountOperation) erro
 	})
 }
 
+// ReadWork 在调用方已开好的只读快照里核对同样的账套和账号，不另开事务，也不接受写入。
+func ReadWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
+	if tx == nil || op.Write || !validWork(a, op) {
+		return ErrForbidden
+	}
+	return lockedWork(viewer.WithMember(ctx, a.UserID, a.TenantID), tx, a, op)
+}
+
 // validWork 在获取平台锁之前排除无效选账及空回调。
 func validWork(a Actor, op AccountOperation) bool {
 	return a.SelectionEnabled && a.BookID > 0 && a.Choice != nil && a.Choice.Current(a.BookID) && op.Run != nil

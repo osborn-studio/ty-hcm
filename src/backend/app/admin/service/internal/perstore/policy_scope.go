@@ -36,6 +36,7 @@ type policySpec struct {
 	duty          *dutyPolicy     // 按雇主、门店、工资组双签的责任资料
 	pay           *payPolicy      // 工资组合
 	route         *routePolicy    // 固定审批规则
+	sweep         *sweepPolicy    // 暂存清理作业的登记或停用
 }
 
 // policyNumbers 仅编号类允许发号参数。

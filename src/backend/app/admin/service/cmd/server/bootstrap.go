@@ -17,6 +17,9 @@ import (
 	"go-wind-admin/pkg/entgo/viewer"
 )
 
+// errInitDeployed 部署库只用 provision 开通，不建本机验收企业。
+var errInitDeployed = errors.New("已登记部署库，不能执行 init-local，请改用 provision")
+
 // initialGrant 在尝试迁移前检查显式输入，禁止猜测账套或默认授权时长。
 func initialGrant() (adminseed.Input, error) {
 	in := adminseed.Input{Code: strings.TrimSpace(os.Getenv("PLAT_BOOK_CODE")), Name: strings.TrimSpace(os.Getenv("PLAT_BOOK_NAME")),

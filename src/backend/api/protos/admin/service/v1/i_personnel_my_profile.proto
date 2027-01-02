@@ -1,0 +1,14 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/personnel_my_profile.proto";
+import "hcm/service/v1/platform.proto";
+
+// 本人资料只按当前登录会话读取，请求不带任何人员、工号或公司参数。
+service PersonnelMyProfile {
+  rpc ReadMyProfile(hcm.service.v1.Empty) returns (hcm.service.v1.MyProfileReply) {
+    option (google.api.http) = { get: "/admin/v1/hcm/my-profile" };
+  }
+}

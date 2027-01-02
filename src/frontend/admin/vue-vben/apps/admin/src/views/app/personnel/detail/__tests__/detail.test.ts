@@ -28,18 +28,37 @@ it('无工资卡证权限时整块移除，姓名与工号保持原值', () => {
 // 多公司时总数和用工条件按公司展示，账户字段只列一次。
 it('两个公司切换时分开工号和工资，共用卡号只出现一次', () => {
   const row = {
-    fields: { staffNo: '0007', 'bank.number': '00001234' },
+    fields: { staffNo: '0007' },
+    masked: { 'bank.number': '1234', salary: '' },
     companies: { a: '甲', b: '乙' },
-    salary: '9999999999999999.01',
   };
   const groups = detailGroups(row, '');
-  expect(groups.basic).toContainEqual({
-    label: 'bankNumber',
-    value: '00001234',
-  });
+  const card = { label: 'bankNumber', value: '', item: 'bank.number' };
+  expect(groups.basic).toContainEqual({ ...card, tail: '1234' });
   expect(groups.pay).toEqual([]);
   expect(groups.job).toContainEqual({ label: 'staffNo', value: '0007' });
-  expect(salaryText(row.salary)).toBe('9,999,999,999,999,999.01');
+  const pay = { label: 'salary', value: '', item: 'salary', tail: '' };
+  expect(groups.job).toContainEqual(pay);
+  expect(salaryText('9999999999999999.01')).toBe('9,999,999,999,999,999.01');
+});
+
+// 页面只认遮住后的那一组，旧接口或错误返回的完整内容也不显示。
+it('三类内容只按遮住项显示，混进来的完整内容不显示', () => {
+  const row = {
+    fields: { 'identity.number': '99000020000229001X', 'bank.number': '0001' },
+    salary: '6300.00',
+  };
+  const text = JSON.stringify(detailGroups(row, ''));
+  expect(text).not.toMatch(/9900|0001|6300/);
+  const masked = { 'identity.number': '001X' };
+  expect(detailGroups({ ...row, masked }, '').basic).toEqual([
+    {
+      label: 'identityNumber',
+      value: '',
+      item: 'identity.number',
+      tail: '001X',
+    },
+  ]);
 });
 
 // 在职不代表能够办理，历史和离职记录没有入口。
@@ -96,6 +115,16 @@ const query = {
   size: 20,
   filters: { store: '09' },
 };
+
+// 「查看」沿用打开详情时的定位，返回的不是所选项目时不显示。
+it('按原定位一次只看一项，答非所问按没有内容处理', async () => {
+  const { revealDaily } = await import('../reveal');
+  const RevealDaily = vi.fn(async () => ({ item: 'salary', value: '6300.00' }));
+  const reveal = (item: string) => revealDaily({ RevealDaily }, query, item);
+  expect(await reveal('salary')).toBe('6300.00');
+  expect(RevealDaily).toHaveBeenCalledWith({ target: query, item: 'salary' });
+  expect(await reveal('bank.number')).toBe('');
+});
 
 // 同名、相同工号均不能代替名册返回的定位。
 it('不同公司或失效快照不能显示为所选详情', async () => {
@@ -188,9 +217,8 @@ it('允许修改资料或合并时只生成对应入口', async () => {
 const fields = {
   'identity.clearedOn': '2026-12-01',
   'bank.missing': 'true',
-  'identity.number': '0001',
-  'bank.number': '0002',
 };
+const masked = { 'identity.number': '0001', 'bank.number': '0002' };
 
 // 已清除和待补不重显旧卡号，允许展示预计清除日的资料保留原值。
 it('卡证状态分开处理，按返回的业务日提示清除时间', async () => {
@@ -203,8 +231,8 @@ it('卡证状态分开处理，按返回的业务日提示清除时间', async (
   expect(
     documentStatus({ fields: { 'identity.dueOn': '2026-12-31' } }, 'identity'),
   ).toEqual({ label: 'clearDate', day: '2026-12-31' });
-  expect(detailGroups({ fields }, '').basic).toEqual([]);
-  expect(detailGroups({ fields }, '').pay).toEqual([]);
+  expect(detailGroups({ fields, masked }, '').basic).toEqual([]);
+  expect(detailGroups({ fields, masked }, '').pay).toEqual([]);
   expect(
     detailGroups({ fields: { 'identity.kind': 'PASSPORT' } }, '').basic,
   ).toContainEqual({ label: 'identityType', value: 'PASSPORT' });

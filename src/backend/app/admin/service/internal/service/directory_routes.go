@@ -50,5 +50,13 @@ func (s *Platform) landing(ctx context.Context, a identity.Actor) (string, error
 	if err != nil {
 		return "", dirFailure(err)
 	}
+	// 没有账套可选时，选账页无法继续办理，改到本人资料。
+	first, err := s.profileFirst(ctx, a)
+	if err != nil {
+		return "", err
+	}
+	if first {
+		return profileRoute().Path, nil
+	}
 	return s.navigation(codes).Redirect, nil
 }

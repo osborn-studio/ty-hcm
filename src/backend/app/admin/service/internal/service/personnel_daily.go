@@ -27,6 +27,17 @@ func (s *Platform) DetailDaily(ctx context.Context, in *api.DailyRosterRequest) 
 	return s.dailyCall(ctx, in, true)
 }
 
+// RevealDaily 点一次「查看」只给一项完整内容，定位必须和打开详情时相同。
+func (s *Platform) RevealDaily(ctx context.Context, in *api.DailyRevealRequest) (*api.DailyRevealReply, error) {
+	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.DailyRevealReply, error) {
+		q := in.Target
+		if q == nil || q.Key == "" || q.Snapshot == "" || q.RequestId != "" || len(q.Fields) > 0 || q.AccessOnly || !directory.MaskedItem(in.Item) {
+			return nil, roles.ErrInvalid
+		}
+		return a.RevealDaily(ctx, in, s.dailyVault(a))
+	})
+}
+
 // dailyCall 共用正式登录、限流及严格正文核对。
 func (s *Platform) dailyCall(ctx context.Context, in *api.DailyRosterRequest, detail bool) (*api.DailyRosterReply, error) {
 	return rosterCall(ctx, s, in, func(a directory.SelfAccess) (*api.DailyRosterReply, error) {

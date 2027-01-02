@@ -10,6 +10,7 @@ import { takeDaily } from '../../roster-context';
 const view = vi.hoisted(() => vi.fn()); // 原件读取
 const ack = vi.hoisted(() => vi.fn()); // 展示确认
 const lookup = vi.hoisted(() => vi.fn());
+const reveal = vi.hoisted(() => vi.fn()); // 点「查看」取完整内容
 const refresh = vi.fn(); // 快照失效时重新定位名单
 const push = vi.hoisted(() => vi.fn());
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }));
@@ -23,26 +24,30 @@ vi.mock('@vben/common-ui', () => ({
 vi.mock('#/api', () => ({
   onPersonnelClear: vi.fn(), // 模拟跨页面清场注册
   usePersonnel: () => ({
-    roster: { DetailDaily: lookup },
+    roster: { DetailDaily: lookup, RevealDaily: reveal },
     verify: { ViewEntryMaterial: view, AckEntryMaterialView: ack },
   }),
   personnelFailure: (e: { code: number }) => e.code,
 }));
 vi.mock('ant-design-vue', () => ({ notification: { error: vi.fn() } }));
-vi.mock('../../shared', () => ({
-  PersonnelPhoto: {
-    props: ['label', 'read', 'shown'],
-    template:
-      '<button class="photo" @click="read().then(reply=>shown(reply.readKey))">{{label}}</button>',
-  },
-  PersonnelTag: { template: '<span/>' },
-  PersonnelHistory: { template: '<div/>' },
-  PersonnelState: {
-    props: ['state', 'message'],
-    template:
-      '<section><slot v-if="state===\'ready\'"/>{{ message }}</section>',
-  },
-}));
+vi.mock('../../shared', async () => {
+  const masked = await import('../../shared/personnel-masked.vue');
+  return {
+    PersonnelMasked: masked.default,
+    PersonnelPhoto: {
+      props: ['label', 'read', 'shown'],
+      template:
+        '<button class="photo" @click="read().then(reply=>shown(reply.readKey))">{{label}}</button>',
+    },
+    PersonnelTag: { template: '<span/>' },
+    PersonnelHistory: { template: '<div/>' },
+    PersonnelState: {
+      props: ['state', 'message'],
+      template:
+        '<section><slot v-if="state===\'ready\'"/>{{ message }}</section>',
+    },
+  };
+});
 
 // 所有敏感资料均省略，服务端只允许本公司办理离职。
 function mount() {
@@ -53,13 +58,18 @@ function mount() {
     onRefresh: refresh,
   });
   const controls =
-    'a-button a-space a-tag a-dropdown a-menu a-menu-item a-tabs a-tab-pane a-popconfirm';
+    'a-button a-space a-tag a-dropdown a-menu a-menu-item a-tab-pane a-popconfirm';
   for (const name of controls.split(' ')) {
     app.component(name, {
       template:
         name === 'a-button' ? '<button><slot/></button>' : '<div><slot/></div>',
     });
   }
+  // 页签只保留切换动作，固定切到另一家公司。
+  app.component('a-tabs', {
+    emits: ['change'],
+    template: "<div data-tabs @click=\"$emit('change', 'other')\"/>",
+  });
   const host = document.createElement('div');
   app.mount(host);
   return { app, host, query };
@@ -154,20 +164,33 @@ it('待补入口只传名册键与资料类型', async () => {
 });
 
 // 只核对权限版本，普通详情的敏感资料不随计时器反复读取。
-function accessSample(version: string, salary?: string) {
-  const item = { key: 'selected', fields: { name: '示例甲' }, salary };
+function accessSample(version: string, masked?: Record<string, string>) {
+  const item = { key: 'selected', fields: { name: '示例甲' }, masked };
   return { snapshot: 's', items: [item], accessVersion: version };
+}
+
+// 点第一个「查看」，等完整内容显示出来。
+async function pressView(host: HTMLElement, item: string, value: string) {
+  reveal.mockResolvedValueOnce({ item, value });
+  host.querySelector<HTMLButtonElement>('button[aria-label]')?.click();
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 // 每次按新序列装入详情，组件销毁后恢复真实时钟。
 async function withAccess(run: (host: HTMLElement) => Promise<void>) {
   vi.useFakeTimers();
   refresh.mockClear();
-  lookup.mockReset().mockResolvedValueOnce(accessSample('v1', '6100.00'));
+  lookup.mockReset().mockResolvedValueOnce(accessSample('v1', { salary: '' }));
+  reveal.mockReset();
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   const { app, host } = mount();
   try {
     await vi.advanceTimersByTimeAsync(0);
+    // 打开时只有遮住的样子，也没有请求完整内容。
+    expect(host.textContent).toContain('••••••');
+    expect(host.textContent).not.toMatch(/6,?100/);
+    expect(reveal).not.toHaveBeenCalled();
+    await pressView(host, 'salary', '6100.00');
     expect(host.textContent).toContain('6,100.00');
     await run(host);
   } finally {
@@ -176,6 +199,60 @@ async function withAccess(run: (host: HTMLElement) => Promise<void>) {
     vi.useRealTimers();
   }
 }
+
+// 调薪入口看有没有工资这一项，不看金额。
+it('工资遮住时仍能从详情调薪，没有这一项权限时不出现', async () => {
+  const query = { key: 'selected', snapshot: 's', day: '2026-12-28' };
+  const item = { key: query.key, actions: ['pay_change'] };
+  lookup.mockReset();
+  lookup.mockResolvedValueOnce({
+    snapshot: 's',
+    items: [{ ...item, masked: { salary: '', 'bank.number': '5678' } }],
+  });
+  const first = mount();
+  const word = 'personnelProfile.salary';
+  await vi.waitFor(() => expect(first.host.textContent).toContain(word));
+  expect(first.host.textContent).toContain('•••• 5678');
+  first.app.unmount();
+  const masked = { 'bank.number': '5678' };
+  lookup.mockResolvedValueOnce({ snapshot: 's', items: [{ ...item, masked }] });
+  const next = mount();
+  await vi.waitFor(() => expect(next.host.textContent).toContain('5678'));
+  expect(next.host.textContent).not.toContain(word);
+  next.app.unmount();
+});
+
+// 两家公司的同一位员工，工资各看各的。
+function companySample(key: string) {
+  const companies = { selected: '甲', other: '乙' };
+  return {
+    snapshot: 's',
+    items: [{ key, companies, masked: { salary: '' } }],
+  };
+}
+
+// 「查看」带上当前公司的定位，切换公司后上一家的内容马上消失。
+it('切换公司后重新遮住，再看时用新公司的定位', async () => {
+  vi.useFakeTimers();
+  lookup.mockReset().mockResolvedValueOnce(companySample('selected'));
+  const { app, host, query } = mount();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    await pressView(host, 'salary', '6100.00');
+    expect(host.textContent).toContain('6,100.00');
+    lookup.mockResolvedValueOnce(companySample('other'));
+    host.querySelector<HTMLElement>('[data-tabs]')?.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.textContent).not.toContain('6,100.00');
+    await pressView(host, 'salary', '7200.00');
+    const target = { ...query, key: 'other' };
+    expect(reveal).toHaveBeenLastCalledWith({ target, item: 'salary' });
+    expect(host.textContent).toContain('7,200.00');
+  } finally {
+    app.unmount();
+    vi.useRealTimers();
+  }
+});
 
 it('详情仅查授权版本，变更时先清空再读，旧工资不闪回', async () => {
   await withAccess(async (host) => {
@@ -186,7 +263,7 @@ it('详情仅查授权版本，变更时先清空再读，旧工资不闪回', a
     lookup.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          resume = () => resolve(accessSample('v2'));
+          resume = () => resolve(accessSample('v2', { salary: '' }));
         }),
     );
     await vi.advanceTimersByTimeAsync(5000);
@@ -203,6 +280,7 @@ it('详情仅查授权版本，变更时先清空再读，旧工资不闪回', a
     resume();
     await vi.advanceTimersByTimeAsync(0);
     expect(host.textContent).toContain('示例甲');
+    expect(host.textContent).toContain('••••••');
     expect(host.textContent).not.toContain('6,100.00');
   });
 });

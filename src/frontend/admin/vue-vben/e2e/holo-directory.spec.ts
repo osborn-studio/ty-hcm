@@ -3,6 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
+import { headline } from './directory-row.tools';
 import {
   account,
   capture,
@@ -25,6 +26,7 @@ import {
   sample,
   save,
 } from './holo-directory.tools';
+import { entry } from './shell.tools';
 
 test.use({
   channel: 'chrome',
@@ -55,12 +57,18 @@ interface Objects {
   service: number; // 部门岗位
 }
 
+// 填过内容再取消会先问一句，点放弃才关。
+async function abandon(page: Page) {
+  await control(page, 'cancel').click();
+  await control(page, 'drawer-discard-confirm').click();
+  await expect(control(page, 'save')).toBeHidden();
+}
+
 // 取消后重新加载并确认服务器未新增记录。
 async function cancellation(page: Page) {
   const name = `撤销新建${sample}`;
   await create(page, name, `cancel${sample}`);
-  await control(page, 'cancel').click();
-  await expect(control(page, 'save')).toBeHidden();
+  await abandon(page);
   await page.reload();
   const data = await filter(page, 'org-units', name);
   expect(Number(data.total ?? 0)).toBe(0);
@@ -131,7 +139,7 @@ async function branch(
   expect(result.status()).toBe(200);
   const data = await result.json();
   expect(data.total).toBe(String(expected));
-  await expect(control(page, 'total')).toContainText(String(expected));
+  await expect(headline(page)).toContainText(String(expected));
 }
 
 // 父节点包含直属岗位和部门岗位，子节点只含后者。
@@ -178,7 +186,7 @@ async function roles(page: Page) {
   }
   const listing = await filter(page, 'roles', '');
   expect(Number(listing.total)).toBeGreaterThan(4);
-  await expect(control(page, 'total')).toContainText(String(listing.total));
+  await expect(headline(page)).toContainText(String(listing.total));
   await capture(page, '03-roles');
   return { observer: a, operator: b };
 }
@@ -250,8 +258,7 @@ async function leader(page: Page, all: Objects) {
   await expect(control(page, 'field-parentId')).toContainText(company);
   await capture(page, '01-organization-parent');
   await fill(page, 'sortOrder', '18');
-  await control(page, 'cancel').click();
-  await expect(control(page, 'save')).toBeHidden();
+  await abandon(page);
   await page.reload();
   const unchanged = await find(page, 'org-units', office);
   expect(unchanged.version).toBe(updated.version);
@@ -267,6 +274,8 @@ async function observe(page: Page) {
   await expect(row(page, office).getByTestId('edit')).toHaveCount(0);
   await expect(page.getByText('角色管理', { exact: true })).toHaveCount(0);
   await expect(page.getByText('用户管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'role')).toHaveCount(0);
+  await expect(entry(page, 'user')).toHaveCount(0);
   await capture(page, '05-read-only');
 }
 
@@ -316,7 +325,8 @@ async function rejected(page: Page) {
 async function verifyWelcome(page: Page) {
   await expect(control(page, 'no-access')).toBeVisible();
   await expect(page.getByText('组织管理', { exact: true })).toHaveCount(0);
-  await expect(control(page, 'total')).toHaveCount(0);
+  await expect(entry(page, 'org')).toHaveCount(0);
+  await expect(headline(page).filter({ hasText: /\d/u })).toHaveCount(0);
   await capture(page, '07-after-revocation');
 }
 

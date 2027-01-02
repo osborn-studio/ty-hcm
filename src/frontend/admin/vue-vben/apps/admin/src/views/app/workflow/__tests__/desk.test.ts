@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseWorkflow: api } }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 const item = {

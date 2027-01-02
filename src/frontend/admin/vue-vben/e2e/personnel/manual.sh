@@ -4,9 +4,23 @@ set -eo pipefail
 export PATH="$HOME/node22/bin:$PATH"
 export PER_DB_PORT=55620 PER_API_PORT=7820 PER_WEB_PORT=5700
 source "$(dirname "$0")/run.sh"
-root="$HOME/.ty-hcm-per-747285"
+root="${PER_MANUAL_ROOT:-$HOME/.ty-hcm-per-747285}"
 label=local.ty-hcm.per-747285
 domain="gui/$(id -u)"
+# 指定 PER_MANUAL_ROOT 就是本机预览，全程前台运行，不使用 launchd。
+preview() {
+  [[ -n ${PER_MANUAL_ROOT:-} ]]
+}
+
+# 预览目录只接受外置盘上固定名称的真实路径，并给数据库套接字留出长度。
+if preview; then
+  parent=$(cd "$(dirname "$root")" && pwd -P)
+  if [[ ! "$root" =~ ^/Volumes/[A-Za-z0-9_./-]+/ty-hcm-preview$ ||
+    "$parent/ty-hcm-preview" != "$root" || ${#root} -gt 85 ]]; then
+    echo '预览目录无效，未启动' >&2
+    exit 2
+  fi
+fi
 export PER_RUN="$root" PER_ORIGIN="http://127.0.0.1:$PER_WEB_PORT"
 export PGHOST=127.0.0.1 PGUSER=per_browser TMPDIR="$root/tmp"
 # 固定人工样本，不沿用调用终端的独立试走开关。
@@ -63,6 +77,8 @@ seed() (
   export PGPASSWORD
   database
   trap 'pg_ctl -D "$root/db" -m fast -w stop >/dev/null' EXIT
+  # 前台造数时按 Ctrl-C 或关窗口，也先停库再退出。
+  if preview; then trap 'exit 130' INT TERM HUP; fi
   PER_PASSWORD=$(cat "$root/password")
   export PER_PASSWORD
   export PLAT_TEST_DSN="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/plat_test?sslmode=disable"
@@ -81,6 +97,11 @@ seed() (
 prepareWeb() (
   cd "$frontend"
   if [[ ! -f node_modules/vite/bin/vite.js ]]; then
+    # 预览的依赖安装是单独一步，启动时不联网补装。
+    if preview; then
+      echo '还没有安装前端依赖，请先做手册里的安装步骤' >&2
+      exit 1
+    fi
     pnpm install --offline --frozen-lockfile --ignore-scripts
   fi
   if [[ ! -f internal/vite-config/dist/index.mjs ]]; then
@@ -107,6 +128,10 @@ api() {
   export PLAT_WORKSPACE=1 PLAT_BOOKS=1 PLAT_DIRECTORY_ONLY=0 PLAT_PER_LEGACY_DISABLED=1
   export PLAT_SCOPE_CATALOG_FILE="$root/PLAT_SCOPE_CATALOG_FILE"
   export PLAT_PER_KEYS_FILE="$root/PLAT_PER_KEYS_FILE"
+  # 已核实人员名单只在需要增设系统管理员时才有，没有这份文件时不影响其他功能。
+  if [[ -f "$root/PLAT_VERIFIED_PEOPLE_FILE" ]]; then
+    export PLAT_VERIFIED_PEOPLE_FILE="$root/PLAT_VERIFIED_PEOPLE_FILE"
+  fi
   export PLAT_PER_MATERIAL_DIR="$root/PLAT_PER_MATERIAL_DIR"
   export PLAT_PER_SOURCE_DIR="$root/PLAT_PER_SOURCE_DIR"
   export PLAT_DSN="postgres://$PGUSER:$(cat "$root/db-password")@$PGHOST:$PGPORT/plat_dev?sslmode=disable"
@@ -117,16 +142,38 @@ api() {
 # 启停只控制本服务刚创建的两个子进程与专属数据目录。
 shutdown() {
   set +e
+  # 清理期间不理会重复的 Ctrl-C，避免留下数据库。
+  if preview; then
+    trap '' INT TERM HUP
+    echo '正在停止，请稍等'
+  fi
   rm -f "$root/ready"
   local child
   for child in "${web_pid:-}" "${api_pid:-}"; do
     if [[ -n "$child" ]]; then
       kill "$child" 2>/dev/null
+      # 前台最多等 20 秒，仍不退出才强制结束，保证接着能停库。
+      if preview; then
+        for ((i=0;i<40;i++)); do
+          kill -0 "$child" 2>/dev/null || break
+          sleep .5
+        done
+        kill -9 "$child" 2>/dev/null
+      fi
       wait "$child"
     fi
   done
   if [[ -f "$root/db/postmaster.pid" ]]; then
     pg_ctl -D "$root/db" -m fast -w stop >/dev/null
+  fi
+  # 只有数据库确实停了才报告已停止。
+  if preview; then
+    rm -f "$root/pid"
+    if [[ -e "$root/db/postmaster.pid" ]]; then
+      echo '数据库尚未停止，请按手册处理'
+    else
+      echo '预览已停止'
+    fi
   fi
 }
 
@@ -142,6 +189,8 @@ supervise() {
   freePorts
   trap shutdown EXIT
   trap 'exit 0' TERM INT
+  # 关掉预览窗口等同按 Ctrl-C。
+  if preview; then trap 'exit 0' HUP; fi
   startPostgres
   VITE_AES_KEY=$(cat "$root/transport")
   api >"$root/api.log" 2>&1 &
@@ -156,6 +205,10 @@ supervise() {
     sleep .5
   done
   [[ -f "$root/ready" ]] || return 1
+  if preview; then
+    status || true
+    echo '看完按 Ctrl-C 停止，关掉这个窗口也会停止。'
+  fi
   while [[ ! -e "$root/stop" ]]; do
     kill -0 "$api_pid" "$web_pid"
     [[ -f "$root/db/postmaster.pid" ]] || return 1
@@ -180,6 +233,11 @@ PY
 
 # 以 launchd 的固定名称核对归属，不按端口或进程名批量停止。
 loaded() {
+  # 预览没有后台任务，以本目录记录的脚本进程为准。
+  if preview; then
+    [[ -f "$root/pid" ]] && ps -p "$(cat "$root/pid")" -o command= 2>/dev/null | grep -Fq manual.sh
+    return
+  fi
   launchctl print "$domain/$label" >/dev/null 2>&1
 }
 
@@ -209,8 +267,15 @@ startManual() {
   else
     initRoot
   fi
+  # 先登记进程，防止另一个窗口重复启动或在启动中清空。
+  if preview; then echo $$ >"$root/pid"; fi
   build
   rm -f "$root/stop" "$root/ready"
+  # 预览占用当前窗口直到停止。
+  if preview; then
+    supervise
+    return
+  fi
   touch "$root/service.log"
   chmod 600 "$root/service.log"
   register
@@ -232,7 +297,19 @@ stopManual() {
       [[ -e "$root/ready" || -e "$root/db/postmaster.pid" ]] || break
       sleep .5
     done
-    launchctl bootout "$domain/$label"
+    # 预览由启动窗口自行收尾，这里只等它结束。
+    if preview; then
+      for ((i=0;i<90;i++)); do
+        loaded || break
+        sleep .5
+      done
+      if loaded; then
+        echo '还在启动或停止中，请到启动窗口按 Ctrl-C'
+        return 1
+      fi
+    else
+      launchctl bootout "$domain/$label"
+    fi
   fi
   [[ ! -e "$root/db/postmaster.pid" ]] || { echo '数据库尚未停止'; return 1; }
   echo '人工环境已停止'

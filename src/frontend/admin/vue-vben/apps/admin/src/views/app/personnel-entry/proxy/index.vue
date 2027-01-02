@@ -9,12 +9,12 @@ import type { EntryData } from '#/views/app/my-entry/shared';
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
+import { $t } from '@vben/locales';
 
 import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 import {
-  entryLabel,
   EntryMaterials,
   EntryProfile,
   EntryRecognition,
@@ -25,14 +25,18 @@ import {
   PersonnelCompare,
   PersonnelState,
   PersonnelSteps,
-  PersonnelTag,
 } from '#/views/app/personnel/shared';
 
+import OsCard from '../../../../components/os/os-card.vue';
+import OsNotice from '../../../../components/os/os-notice.vue';
+import { useSeen } from '../../../../components/os/seen';
 import { photoHints } from '../../my-entry/material-view';
+import { entryMaterials } from '../../my-entry/shared/fields';
 import { unitText } from '../issue-schema';
 import { label } from '../presentation';
 import { sendOnce } from '../session';
 import { verificationTime } from '../verify/display';
+import { itemLabel, leftText, missingGroups } from './missing';
 import {
   materialCategory,
   materialSlot,
@@ -47,6 +51,10 @@ import {
   uploadRequest,
   witnessRequest,
 } from './proxy';
+import ProxyChecks from './proxy-checks.vue';
+import ProxyHead from './proxy-head.vue';
+import ProxyLeft from './proxy-left.vue';
+import WideFacts from './wide-facts.vue';
 
 const props = defineProps<{
   action: string; // 代录或核对
@@ -74,6 +82,7 @@ const busy = ref(false); // 在途
 const checking = ref(false); // 结果未知
 const conflict = ref(false); // 必须核对最新稿
 const message = ref(''); // 安全提示
+const failureNote = useSeen(message); // 失败说明，出现时滚到眼前
 let retry: (() => Promise<unknown>) | undefined; // 只核对原结果
 let finishing = false; // 完成签送
 const dirty = computed(
@@ -103,32 +112,73 @@ const items = computed(() =>
       [])
     : Object.keys(detail.value?.checked ?? {}),
 );
-const names = computed(() =>
-  [
-    detail.value?.names?.store ?? props.row.storeName,
-    detail.value?.names?.position ?? props.row.positionName,
-  ]
-    .filter(Boolean)
-    .join(' · '),
-);
-// 说明区随当前可见的姓名、岗位、工资和代录原因展示。
-const hasNote = computed(() => {
-  const page = detail.value;
-  const { employeeName, effectiveOn } = props.row;
-  return (
-    employeeName ||
-    page?.values?.name ||
-    effectiveOn ||
-    names.value ||
-    page?.arrangement?.date ||
-    page?.handler ||
-    page?.proxyReason ||
-    page?.proxyDetail ||
-    page?.arrangement?.salary
+// 代录说明只列当前可见的安排、工资和交件情况。
+const facts = computed(() => {
+  const { arrangement, handler, names, submittedAt, zone } = detail.value ?? {};
+  const place = [
+    names?.store ?? props.row.storeName,
+    names?.position ?? props.row.positionName,
+  ];
+  const values = {
+    proxyPosition: place.filter(Boolean).join(' · '),
+    proxyDate: arrangement?.date || props.row.effectiveOn,
+    amount:
+      arrangement?.salary && `${arrangement.salary}${unitText(arrangement)}`,
+    proxyHandler: handler,
+    lastSubmitted: submittedAt && verificationTime(submittedAt, zone),
+  };
+  return Object.entries(values).flatMap(([key, value]) =>
+    value ? [{ key, label: label(key), value }] : [],
   );
 });
 const canSave = computed(() => !meeting && data.value.allowed.length > 0); // 有可填写资料
 const canFinish = computed(() => canSave.value || items.value.length > 0); // 也可只重新签认安排
+
+// 还差什么只整理已有校验的结果，当面核对另看原件、逐项核对和说明。
+const remaining = computed(() => {
+  const shown = proof.value;
+  const photos = meeting ? (detail.value?.originals ?? []) : [];
+  return missingGroups({
+    fields: meeting ? [] : missingEntry(data.value),
+    unopened: photos.flatMap(({ category }) =>
+      category && !shown[category] ? [materialSlot(category)] : [],
+    ),
+    unchecked: items.value.filter((item) => !checked.value.includes(item)),
+    reason: meeting && !explanation.value.trim(),
+  });
+});
+// 当面核对写无法登录的原因，本人提出异议时写更正说明。
+const explain = computed(() => {
+  if (meeting) return 'loginReason';
+  return detail.value?.dispute === 'CHECK' ? 'correctionReason' : undefined;
+});
+// 有效期和持卡人写在对应照片的提示里，看不到那张照片时才单独列出。
+const extraHints = computed(() => {
+  if (meeting) return [];
+  const shown = new Set(entryMaterials(data.value).map((row) => row.category));
+  const hinted = (key: string) => data.value.hints?.[key];
+  return [
+    { key: 'identity.expiry', slots: ['ID_BACK', 'ID_BOTH'] },
+    { key: 'bank.holder', slots: ['BANK_CARD'] },
+  ]
+    .filter(({ key, slots }) => hinted(key) && !slots.some((s) => shown.has(s)))
+    .map(({ key }) => key);
+});
+
+// 说明和主按钮按当面核对、修改代录、第一次代录三种情况取词。
+const wording: Record<string, { finish: string; notice: string }> = {
+  EDIT_PROXY: { finish: 'proxyEdit', notice: 'proxyWarning' },
+  WITNESS: { finish: 'WITNESS', notice: 'witnessHint' },
+};
+const { finish, notice } = wording[props.action] ?? {
+  finish: 'proxyFinish',
+  notice: 'proxyNotice',
+};
+// 本行没有授权的动作不出现。
+const may = (action: string) =>
+  !meeting && !!props.row.actions?.includes(action);
+const canArrange = computed(() => may('EDIT_JOB'));
+const canReturn = computed(() => may('BY_SELF'));
 
 // 授权的照片控件逐件回执。
 const sources = computed(() =>
@@ -156,13 +206,6 @@ const comparison = computed(() =>
     ];
   }),
 );
-
-// 当面核对独有的证件有效期及持卡人。
-function itemLabel(key: string) {
-  if (key === 'bank.holder') return label('bankHolder');
-  if (key === 'identity.expiry') return label('expiry');
-  return entryLabel(key);
-}
 
 // 只解释已知的识别结果。
 function recognition(page: Detail) {
@@ -220,7 +263,7 @@ async function read(keep = false) {
     state.value = 'ready';
     return true;
   } catch (error) {
-    message.value = personnelMessage(error);
+    message.value = personnelMessage(error, 'failed');
     state.value = 'failed';
     return false;
   }
@@ -255,13 +298,15 @@ function edit(key: string, value: string) {
   errors.value = errors.value.filter((item) => item !== key);
 }
 
-// 定位到与识别项目对应的资料。
-function locate(key: string) {
+// 定位到与识别项目对应的资料，逐项核对的定位到那个按钮。
+function locate(key: string, group = '') {
+  const name = group === 'check' ? 'check' : 'entry';
   const element = [
-    ...document.querySelectorAll<HTMLElement>('[data-entry]'),
-  ].find((el) => el.dataset.entry === key);
+    ...document.querySelectorAll<HTMLElement>(`[data-${name}]`),
+  ].find((el) => el.dataset[name] === key);
   element?.scrollIntoView({ block: 'center' });
-  element?.querySelector('input')?.focus();
+  const control = element?.querySelector<HTMLElement>('input, textarea');
+  (control ?? element)?.focus();
 }
 
 // 核对项必须逐个确认，不能用一个总勾选代替。
@@ -280,7 +325,8 @@ function prepare() {
     missing ||
     (meeting && !explanation.value.trim())
   ) {
-    message.value = label(meeting ? 'witnessError' : 'proxyMissing');
+    const hint = label(meeting ? 'witnessError' : 'proxyMissing');
+    message.value = [hint, leftText(remaining.value)].filter(Boolean).join(' ');
     if (errors.value[0]) locate(errors.value[0]);
     return;
   }
@@ -375,76 +421,40 @@ onMounted(() => {
     :footer="false"
   >
     <PersonnelState :state="state" :message="message" @retry="read(true)">
-      <div class="flex flex-col gap-3">
-        <section class="bg-card flex items-center gap-3 rounded-md p-3">
-          <a-button type="link" @click="drawer.close()">
-            ‹ {{ label('back') }}
-          </a-button>
-          <strong>{{ title }}</strong>
-          <PersonnelTag :value="detail?.progress || row.progress" />
-          <a-tag v-if="detail?.confirmation" color="orange">
-            {{ detail.confirmation }}
-          </a-tag>
-        </section>
+      <div class="proxy-page">
+        <ProxyHead
+          :detail="detail"
+          :meeting="meeting"
+          :row="row"
+          @back="drawer.close()"
+        />
+        <!-- 走到哪一步、这一页要做什么 -->
         <PersonnelSteps :current="meeting ? 4 : 1" />
-        <p class="m-0 rounded-md bg-amber-50 p-3 text-amber-950">
-          {{
-            label(
-              meeting
-                ? 'witnessHint'
-                : action === 'EDIT_PROXY'
-                  ? 'proxyWarning'
-                  : 'proxyNotice',
-            )
-          }}
-        </p>
-        <a-card v-if="hasNote" :title="label('proxyNote')" :bordered="false">
-          <div class="grid gap-5 md:grid-cols-3">
-            <div v-if="row.employeeName || detail?.values?.name">
-              {{ label('proxyEmployee') }}
-              {{ row.employeeName || detail?.values?.name }}
-            </div>
-            <div v-if="names">{{ label('proxyPosition') }} {{ names }}</div>
-            <div v-if="detail?.arrangement?.date || row.effectiveOn">
-              {{ label('proxyDate') }}
-              {{ detail?.arrangement?.date || row.effectiveOn }}
-            </div>
-            <div v-if="detail?.submittedAt">
-              {{ label('lastSubmitted') }}
-              {{ verificationTime(detail.submittedAt, detail.zone) }}
-            </div>
-            <div v-if="detail?.handler">
-              {{ label('proxyHandler') }} {{ detail.handler }}
-            </div>
-            <div
-              v-if="
-                detail?.proxyReason &&
-                ['NO_COMPUTER', 'NO_LOGIN', 'OTHER'].includes(
-                  detail.proxyReason,
-                )
-              "
-            >
-              {{ label('proxyKind') }} {{ label(detail.proxyReason) }}
-            </div>
-            <div v-if="detail?.proxyDetail">
-              {{ label('proxyDetail') }} {{ detail.proxyDetail }}
-            </div>
-            <div v-if="detail?.arrangement?.salary">
-              {{ label('amount') }} {{ detail.arrangement.salary
-              }}{{ unitText(detail.arrangement) }}
+        <OsNotice>{{ label(notice) }}</OsNotice>
+        <ProxyLeft
+          v-if="canSave || items.length > 0"
+          :groups="remaining"
+          :meeting="meeting"
+          @locate="locate"
+        />
+        <!-- 只给有权限看的安排，改工资另去用工安排 -->
+        <OsCard v-if="facts.length > 0" :title="label('proxyNote')">
+          <WideFacts :rows="facts">
+            <template v-if="canArrange" #amount="{ row: fact }">
+              {{ fact.value }}
               <a-button
-                v-if="!meeting && row.actions?.includes('EDIT_JOB')"
+                class="proxy-pay"
                 type="link"
                 :disabled="busy || checking"
                 @click="leave('arrange')"
               >
                 {{ label('updatePay') }}
               </a-button>
-            </div>
-          </div>
-        </a-card>
+            </template>
+          </WideFacts>
+        </OsCard>
         <!-- 开放的字段和材料按当前代次重新计算。 -->
-        <div class="flex flex-col gap-3" :inert="busy || checking || conflict">
+        <div class="proxy-page" :inert="busy || checking || conflict">
           <EntryProfile
             :data="data"
             :errors="errors"
@@ -460,98 +470,78 @@ onMounted(() => {
             @uploaded="read(true)"
             @both="data.both = $event"
           />
+          <!-- 照片识别和填写不一致时只提醒，不拦提交 -->
           <EntryRecognition v-if="!meeting" :data="data" @edit="locate" />
-          <template v-if="!meeting">
-            <template
-              v-for="key in ['identity.expiry', 'bank.holder']"
-              :key="key"
-            >
-              <span v-if="data.hints?.[key]">
-                {{ itemLabel(key) }} · {{ data.hints[key] }}
-              </span>
-            </template>
-          </template>
-          <a-card
-            v-if="items.length > 0 || meeting || detail?.dispute === 'CHECK'"
-            :bordered="false"
-          >
-            <p v-if="meeting">{{ label('openPhotos') }}</p>
-            <div class="mb-4 flex flex-wrap gap-3">
-              <a-button
-                v-for="key in items"
-                :key="key"
-                :aria-pressed="checked.includes(key)"
-                :type="checked.includes(key) ? 'primary' : 'default'"
-                @click="toggle(key)"
-              >
-                {{ itemLabel(key) }} ·
-                {{
-                  label(checked.includes(key) ? 'checked' : 'confirmChecked')
-                }}
-              </a-button>
+          <OsNotice v-if="extraHints.length > 0">
+            <strong>{{ $t('osEntry.proxy.hints') }}</strong>
+            <div v-for="key in extraHints" :key="key">
+              {{ itemLabel(key) }} · {{ data.hints?.[key] }}
             </div>
-            <label v-if="meeting || detail?.dispute === 'CHECK'">
-              {{ label(meeting ? 'loginReason' : 'correctionReason') }}
-              <a-textarea
-                v-model:value="explanation"
-                :maxlength="500"
-                :rows="2"
-              />
-            </label>
-          </a-card>
+          </OsNotice>
+          <ProxyChecks
+            v-if="items.length > 0 || explain"
+            v-model="explanation"
+            :checked="checked"
+            :explain="explain"
+            :items="items"
+            :meeting="meeting"
+            @toggle="toggle"
+          />
         </div>
-        <div v-if="message" role="alert" class="text-destructive">
+        <!-- 结果没查清不算出错，其余失败要马上读出。 -->
+        <OsNotice
+          v-if="message"
+          ref="failureNote"
+          :kind="checking ? 'note' : 'bad'"
+          role="alert"
+        >
           {{ message }}
-        </div>
-        <a-card v-if="conflict" :title="label('showComparison')">
-          <PersonnelCompare :rows="comparison" conflict />
-          <a-space class="mt-3">
-            <a-button @click="resolve(false)">
+        </OsNotice>
+        <!-- 两个人同时改时先对照，选定以前不能保存。 -->
+        <OsCard v-if="conflict" :title="label('showComparison')">
+          <PersonnelCompare
+            v-if="comparison.length > 0"
+            :rows="comparison"
+            conflict
+          />
+          <p v-else class="proxy-same">{{ $t('osEntry.proxy.same') }}</p>
+          <!-- 用最新内容会放弃本次填写，保留的要重新提交 -->
+          <div class="proxy-choice">
+            <a-button
+              :type="meeting ? 'primary' : 'default'"
+              @click="resolve(false)"
+            >
               {{ label('useLatest') }}
             </a-button>
-            <a-button v-if="!meeting" @click="resolve(true)">
+            <a-button v-if="!meeting" type="primary" @click="resolve(true)">
               {{ label('keepMine') }}
             </a-button>
-          </a-space>
-        </a-card>
-        <a-space v-else class="bg-card sticky bottom-0 p-3">
-          <a-button
-            v-if="checking"
-            type="primary"
-            :loading="busy"
-            @click="submit(finishing)"
-          >
+          </div>
+        </OsCard>
+        <!-- 结果没查清时只能查，不能再交一次 -->
+        <div v-else-if="checking" class="proxy-bar">
+          <a-button type="primary" :loading="busy" @click="submit(finishing)">
             {{ label('recheck') }}
           </a-button>
-          <template v-else>
-            <a-button v-if="canSave" :disabled="busy" @click="submit(false)">
-              {{ label('save') }}
-            </a-button>
-            <a-button
-              v-if="!meeting && row.actions?.includes('BY_SELF')"
-              :disabled="busy"
-              @click="leave('self')"
-            >
-              {{ label('BY_SELF') }}
-            </a-button>
-            <a-button
-              v-if="canFinish"
-              type="primary"
-              :loading="busy"
-              @click="prepare"
-            >
-              {{
-                label(
-                  meeting
-                    ? 'WITNESS'
-                    : action === 'EDIT_PROXY'
-                      ? 'proxyEdit'
-                      : 'proxyFinish',
-                )
-              }}
-            </a-button>
-          </template>
-        </a-space>
+        </div>
+        <!-- 底部只有一个主按钮，没有可办的事就不出现。 -->
+        <div v-else-if="canSave || canReturn || canFinish" class="proxy-bar">
+          <a-button v-if="canSave" :disabled="busy" @click="submit(false)">
+            {{ label('save') }}
+          </a-button>
+          <a-button v-if="canReturn" :disabled="busy" @click="leave('self')">
+            {{ label('BY_SELF') }}
+          </a-button>
+          <a-button
+            v-if="canFinish"
+            class="proxy-main"
+            type="primary"
+            :loading="busy"
+            @click="prepare"
+          >
+            {{ label(finish) }}
+          </a-button>
+        </div>
       </div>
     </PersonnelState>
   </Drawer>
@@ -564,3 +554,64 @@ onMounted(() => {
     {{ label(meeting ? 'witnessConfirm' : 'proxyHint') }}
   </Confirm>
 </template>
+
+<style scoped>
+/* 各块上下排开，间距一致 */
+.proxy-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s3);
+  min-width: 0;
+  line-height: var(--os-lh);
+}
+
+.proxy-pay {
+  height: auto;
+  padding-block: 0;
+
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+
+.proxy-same {
+  margin: 0;
+}
+
+/* 两种选法并排，放不下就换行 */
+.proxy-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  margin-top: var(--os-s3);
+}
+
+/* 操作条贴住面板底边，铺满左右，按钮放不下就换行，不横向撑开。 */
+.proxy-bar {
+  position: sticky;
+  bottom: calc(-1 * var(--os-s4));
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  padding: var(--os-s3) var(--os-s4);
+  margin: 0 calc(-1 * var(--os-s4)) calc(-1 * var(--os-s4));
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.proxy-bar > *,
+.proxy-choice > * {
+  @media (width <= 760px) {
+    flex: 1 1 auto;
+    min-height: var(--os-ctl);
+  }
+}
+
+/* 手机上主按钮单独占一行。 */
+.proxy-bar > .proxy-main {
+  @media (width <= 760px) {
+    flex-basis: 100%;
+  }
+}
+</style>

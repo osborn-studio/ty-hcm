@@ -6,11 +6,14 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"slices"
 
 	"entgo.io/ent/dialect"
 	builder "entgo.io/ent/dialect/sql"
+	physical "entgo.io/ent/dialect/sql/schema"
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmagenttoken"
 	"go-wind-admin/app/admin/service/internal/data/ent/migrate"
 )
 
@@ -89,7 +92,11 @@ type record struct {
 // read 对所有生成表发起一条合并查询，表名和主键均来自编译时 Ent 元数据。
 func read(ctx context.Context, db *ent.Client, name string) (Snapshot, error) {
 	var records []record
-	query, err := allRows(name)
+	later, err := laterTables(ctx, db, name)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	query, err := allRows(name, later)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -118,10 +125,25 @@ func collect(name string, records []record) Snapshot {
 	return out
 }
 
+// laterTables 列出这个库还没有建的表。只认第二步安装才建的令牌表，其他表缺了仍然报错。
+func laterTables(ctx context.Context, db *ent.Client, schema string) (map[string]bool, error) {
+	table := hcmagenttoken.Table
+	found, err := db.Tenant.Query().Limit(1).Modify(func(s *builder.Selector) {
+		s.Select().AppendSelectExpr(builder.ExprFunc(func(b *builder.Builder) {
+			b.WriteString("CASE WHEN to_regclass(").Arg(schema + "." + table).WriteString(") IS NULL THEN 0 ELSE 1 END")
+		}))
+	}).Int(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{table: found == 0}, nil
+}
+
 // allRows 仅生成查询，不在循环中访问数据库。
-func allRows(schema string) (*builder.Selector, error) {
+func allRows(schema string, later map[string]bool) (*builder.Selector, error) {
 	var union *builder.Selector
-	for _, table := range migrate.Tables {
+	tables := slices.DeleteFunc(slices.Clone(migrate.Tables), func(one *physical.Table) bool { return later[one.Name] })
+	for _, table := range tables {
 		// 新增复合主键表须先补齐定位规则，不允许遗漏。
 		if len(table.PrimaryKey) != 1 {
 			return nil, errors.New("存在未配置的复合主键")

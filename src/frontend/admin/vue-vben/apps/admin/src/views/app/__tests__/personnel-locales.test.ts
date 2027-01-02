@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 const pages = import.meta.glob<string>(
   [
     '../permission/role/steward-panel.vue',
-    '../{personnel*,my-entry,workbench/pending,workbench/handled,workbench/mine,roles/personnel-fields}/**/*.{ts,vue}',
+    '../{personnel*,my-entry,my-profile,workbench/pending,workbench/handled,workbench/mine,roles/personnel-fields}/**/*.{ts,vue}',
     '!../**/*.test.ts',
     '!../**/__tests__/**',
   ],
@@ -103,6 +103,7 @@ it.each(['zh-CN', 'en-US'])('%s 人事页面引用的文案键均有翻译', (lo
   expect(found).toContain('personnelFields.scopeTitle');
   expect(found).toContain('personnelRoster.title');
   expect(found).toContain('personnel-verify.saveFirst');
+  expect(found).toContain('myProfile.unlinked');
   expect(missing).toEqual([]);
 });
 
@@ -118,7 +119,11 @@ it('动态词条的中英文目录一致', () => {
   const missing = new Set<string>();
   for (const [path, messages] of Object.entries(books)) {
     const name = posix.basename(path, '.json');
-    if (!name.startsWith('personnel') && name !== 'myEntry') continue;
+    if (
+      !name.startsWith('personnel') &&
+      !['myEntry', 'myProfile'].includes(name)
+    )
+      continue;
     for (const key of leaves(name, messages)) {
       if (!exists('zh-CN', key) || !exists('en-US', key)) missing.add(key);
     }

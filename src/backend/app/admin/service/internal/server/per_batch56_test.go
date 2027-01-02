@@ -163,8 +163,10 @@ func TestPER56Archive(t *testing.T) {
 	q := object{"caseId": fmt.Sprint(v.d.CaseID), "purpose": "DETAIL"}
 	got := x.reader.call(t, verifyPath+"read", q, 200)
 	require.NotEmpty(t, got["values"])
-	require.NotEmpty(t, got["values"].(object)["identity.number"])
-	require.NotEmpty(t, got["values"].(object)["bank.number"])
+	// 证件号和卡号默认遮住，点「查看」才给完整内容。
+	requireMasked16(t, got, map[string]string{"identity.number": x.person.Identity, "bank.number": x.person.Card})
+	require.Equal(t, x.person.Identity, x.entryMask16(t, q, "identity.number"))
+	require.Equal(t, x.person.Card, x.entryMask16(t, q, "bank.number"))
 	// 按本单详情用途检查原件及查看限制。
 	require.Len(t, got["originals"], 2)
 	require.Empty(t, got["items"])
@@ -206,6 +208,23 @@ func TestPER56OrgPreview(t *testing.T) {
 	require.Contains(t, fmt.Sprint(review["warnings"]), "入职")
 	require.NotContains(t, fmt.Sprint(reply), "reg-DRAFT")
 	x.call(t, uxApply, q, 409)
+}
+
+// TestPER56OrgSettled 在职名单已核对入册的原单不再算待核实，影响名单只列仍在办的入职单及日期。
+func TestPER56OrgSettled(t *testing.T) {
+	x := startFormal0037(t)
+	x.manager0037(t)
+	d := x.register0037(t)
+	// 名单原单的步骤停在核对，是否办结以执行回执为准。
+	opening := x.db.Client.HcmPerDocket.Query().Where(hcmperdocket.Kind("REVIEW")).OnlyX(x.ctx)
+	require.Equal(t, "REVIEW", opening.Stage)
+	require.Equal(t, opening.OrgID, x.db.Client.HcmPerDocket.GetX(x.ctx, d.ID).OrgID)
+	tree := x.call(t, treeRoute, nil, 200)
+	q := object{"requestKey": rand.Text(), "guardVersion": tree["guardVersion"], "change": object{"action": "DISABLE", "orgId": opening.OrgID, "effectiveOn": x.day, "reason": "停止运营"}}
+	reply := x.call(t, uxPreview, q, 200)
+	require.Equal(t, "BLOCKED", reply["route"])
+	warnings := reply["review"].(object)["warnings"].([]any)
+	require.Equal(t, []any{"待核实入职单 1 · 计划日期 " + x.day}, warnings)
 }
 
 // TestPER56OpeningEntry 正式身份证与启用模板的两种类别指向同一人，已发单必须拦住送核。

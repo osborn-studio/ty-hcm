@@ -93,6 +93,7 @@ func (z *recordCheck) inventory() *api.RecordPairInventory {
 		}
 	}
 	z.archives(out)
+	z.cardItems(out)
 	out.Basis = orgDigest(z.row.ID, z.row.Version, z.body.Digest, out, k.Traces)
 	return out
 }

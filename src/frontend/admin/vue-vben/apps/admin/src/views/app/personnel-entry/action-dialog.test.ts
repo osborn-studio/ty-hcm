@@ -21,7 +21,8 @@ vi.mock('./issue-schema', () => ({ proxyFields: () => [] }));
 vi.mock('./entry-fields.vue', () => ({
   default: {
     props: ['schema'],
-    template: '<div>{{ schema[0].componentProps.options }}</div>',
+    template:
+      '<div>{{ schema[0].componentProps.options }}<i class="pick" @click="$emit(\'change\', { member: 19 })" /></div>',
   },
 }));
 // 捕获原页面交给共用弹窗的回调。
@@ -29,7 +30,11 @@ vi.mock('@vben/common-ui', () => ({
   useVbenModal: (options: object) => {
     methods.modal(options);
     return [
-      { template: '<div><slot /></div>' },
+      {
+        props: ['confirmDisabled'],
+        template:
+          '<div><slot /><button class="ok" :disabled="confirmDisabled" /></div>',
+      },
       { open: vi.fn(), close: vi.fn() },
     ];
   },
@@ -136,6 +141,32 @@ it('接手候选使用本单版本和代次，续页沿用快照', async () => {
   page.app.unmount();
 });
 
+// 主按钮在选中可辨认的接手人后才能点，只填原因不算。
+it('没选接手人时不能点接手，选中后才能点', async () => {
+  methods.candidates.mockResolvedValueOnce({
+    items: [{ name: '顾甲', memberId: 19, storeName: '北店' }],
+  });
+  const page = mount('TAKE_OVER');
+  const ok = () => page.host.querySelector<HTMLButtonElement>('.ok');
+  await vi.waitFor(() => expect(page.host.textContent).toContain('北店'));
+  expect(ok()?.disabled).toBe(true);
+  page.host.querySelector('.pick')?.dispatchEvent(new Event('click'));
+  await nextTick();
+  expect(ok()?.disabled).toBe(false);
+  page.app.unmount();
+});
+
+// 候选过时后主按钮变成关闭，必须仍能点。
+it('候选过时后仍能点关闭', async () => {
+  methods.candidates.mockRejectedValueOnce({ code: 409 });
+  const page = mount('TAKE_OVER');
+  await vi.waitFor(() => expect(page.host.textContent).toContain('conflict'));
+  expect(page.host.querySelector<HTMLButtonElement>('.ok')?.disabled).toBe(
+    false,
+  );
+  page.app.unmount();
+});
+
 // 空候选或原版过时均不开放接手。
 it.each([false, true])('候选为空或版本过期时停留提示 %s', async (stale) => {
   if (stale) methods.candidates.mockRejectedValueOnce({ code: 409 });
@@ -184,4 +215,54 @@ it('续页同名同店重验已经选中的接手人', async () => {
   expect(page.selectable(15)).toBe(false);
   expect(page.selectable(18)).toBe(false);
   expect(page.selectable(23)).toBe(false);
+});
+
+// 弹窗里先写清是谁的哪张单，按钮文字对应这次动作。
+it.each([
+  ['TAKE_OVER', 'TAKE_OVER'],
+  ['WITHDRAW', 'WITHDRAW'],
+  ['DELETE', 'ok'],
+])('%s 写明办的是谁，确认按钮为 %s', async (action, text) => {
+  methods.candidates.mockResolvedValue({ items: [] });
+  const host = document.createElement('div');
+  const app = createApp(EntryAction, {
+    action,
+    row: {
+      caseId: '01',
+      revisionNo: '1',
+      version: '1',
+      employeeName: '合成新同事',
+      storeName: '合成一店',
+      positionName: '合成店员',
+      effectiveOn: '2026-12-08',
+    },
+  });
+  app.mount(host);
+  await nextTick();
+  expect(host.querySelector('.entry-action-who')?.textContent).toBe(
+    '合成新同事 · 合成一店 · 合成店员 · 2026-12-08',
+  );
+  expect(host.firstElementChild?.getAttribute('confirm-text')).toBe(text);
+  app.unmount();
+});
+
+// 分不清的接手人立即读出，页面里不写颜色名。
+it('重名候选的提醒立即读出，提示用图形加文字', async () => {
+  const same = { name: '合成甲', storeName: '一店' };
+  methods.candidates.mockResolvedValueOnce({
+    items: [
+      { ...same, memberId: 10 },
+      { ...same, memberId: 11 },
+    ],
+    total: '101',
+  });
+  const page = mount('TAKE_OVER');
+  await vi.waitFor(() =>
+    expect(page.host.querySelector('[role=alert]')?.textContent).toContain(
+      'sameCandidate',
+    ),
+  );
+  expect(page.host.querySelector('[role=alert] svg')).not.toBeNull();
+  expect(page.host.innerHTML).not.toContain('text-primary');
+  page.app.unmount();
 });

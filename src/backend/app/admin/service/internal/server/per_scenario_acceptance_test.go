@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func (b *acceptance71) verifySupplement(t *testing.T) {
 }
 
 // 审阅摘要绑定验收范围、快照、用例结论及证据全表，防止误换成另一条真实但无关的测试。
-const reviewed71 = "197d7b35168965b5b703f3bad4539674aaed2c46ce7ae833a22f471a8ae419ed"
+const reviewed71 = "e8237ab64b2de5e374f4c4d05d297263d7156a7fe2dfb65da7cba4075367fd19"
 
 // acceptance71 直接使用卡片里的两张表，不另维护场景副本。
 type acceptance71 struct {
@@ -106,7 +107,7 @@ func checkSources71(t *testing.T, prd string, rows [][]string) {
 	tasks := table71(t, plan, "| 用例 | 业务核对点 | 设计章节 | 任务 | 批次 |")
 	originals := table71(t, plan, "| 问次 | 原号 | 问题及已定处理 | 卡号 | 复核用例 |")
 	// 总量和次序同时固定，不能少一项再重复另一项。
-	if len(cases) != 123 || len(tasks) != len(cases) || len(originals) != 23 || len(rows) != len(cases)+len(originals) {
+	if len(cases) != 124 || len(tasks) != len(cases) || len(originals) != 23 || len(rows) != len(cases)+len(originals) {
 		t.Fatalf("场景 %d，分工 %d，原号 %d，记录 %d", len(cases), len(tasks), len(originals), len(rows))
 	}
 	// 案例原文和任务分工分别取自两个来源。
@@ -120,13 +121,16 @@ func checkSources71(t *testing.T, prd string, rows [][]string) {
 	checkDecisions71(t, prd, originals, rows[len(cases):])
 }
 
+// innerLink71 匹配需求文档的页内链接，这种链接抄到计划里就打不开，只留文字比对。
+var innerLink71 = regexp.MustCompile(`\[([^\]]+)\]\(#[^)]+\)`)
+
 // checkDecisions71 对照 PRD 6.14 已确认做法。主计划把两处分号排成逗号。
 func checkDecisions71(t *testing.T, prd string, questions, rows [][]string) {
 	t.Helper()
 	answers := make(map[string]string)
 	// 同一个问次可能有多个原号，用原号查决定。
 	for _, q := range table71(t, prd, "| 序号 | 问题 | 已确认的做法 | 影响 |") {
-		answers[q[0]] = q[1] + "？" + strings.ReplaceAll(q[2], "；", "，")
+		answers[q[0]] = q[1] + "？" + strings.ReplaceAll(innerLink71.ReplaceAllString(q[2], "$1"), "；", "，")
 	}
 	// 一一消费，防止重复号覆盖漏项。
 	for i, q := range questions {

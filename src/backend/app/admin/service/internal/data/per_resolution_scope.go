@@ -141,11 +141,12 @@ func (f *ResolutionFacts) ActiveWorks(ctx context.Context, tx *ent.Tx, at time.T
 	return q.loadCutoffs(ctx, tx, f.Jobs)
 }
 
-// lockMaterials 只锁本次双档现用证卡，不读取内容，也不为已清资料另开用途。
+// lockMaterials 只锁本次双档现用证卡，不读取内容，也不为已清资料另开用途。拆回可能恢复合并前的卡，历次整卡一并按编号锁定。
 func (l *resolutionLock) lockMaterials(rows []*ent.HcmPerProfile) error {
 	var keys []int64
 	for _, p := range rows {
-		if p.SecretID != nil && p.ActiveUntil == nil && (p.FieldCode == "CARD" || p.FieldCode == "ID") {
+		past := l.Kind == "SPLIT" && p.FieldCode == "CARD"
+		if p.SecretID != nil && (past || p.ActiveUntil == nil && (p.FieldCode == "CARD" || p.FieldCode == "ID")) {
 			keys = append(keys, *p.SecretID)
 		}
 	}

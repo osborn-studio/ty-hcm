@@ -206,7 +206,8 @@ async function attachment(page: Page, title: string, slot: string) {
   const part = page
     .getByRole('dialog')
     .last()
-    .locator('div.flex.items-start.gap-3')
+    .locator('div.gap-3')
+    .filter({ has: page.locator('input[type=file]') })
     .filter({ hasText: title });
   await expect(part).toHaveCount(1);
   const buffer = Buffer.from(await syntheticImage(page, slot), 'base64');
@@ -435,12 +436,7 @@ async function compareNames(page: Page, same: boolean) {
   await pending(page, '同名核对');
   const pictures = page.locator('figure').filter({ hasText: '身份证' });
   await expect(pictures).toHaveCount(2);
-  for (const item of await pictures.all()) {
-    const canvas = item.locator('canvas');
-    if (!(await canvas.isVisible()))
-      await item.getByRole('button', { name: /查\s*看/ }).click();
-    await expect(canvas).toBeVisible();
-  }
+  // 两张照片打开就显示，不用再点。显示后按钮只用来放大。
   await expect(page.locator('figure canvas:visible')).toHaveCount(2);
   await page
     .getByRole('radio', {

@@ -1,0 +1,68 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 网页上「AI 工具」需要的内容。命令行用的 /agent/v1/ 不走这里。
+// 按短码查看是哪台电脑发起的登录。
+message AgentLoginQuery {
+  string user_code = 1; // 终端里显示的短码，写法 XXXX-XXXX
+}
+// 本人可以选的账套。能读哪几项按本人现在的权限给出。
+message AgentBookChoice {
+  string book_id = 1;
+  string name = 2;
+  repeated string scopes = 3; // todo:self、org:read、position:read 中本人现在有的
+}
+// 允许之前给本人核对的内容。
+message AgentLoginView {
+  string device_name = 1; // 对方自报的电脑名字
+  string channel = 2; // cli 或 mcp，对方自报，只供显示
+  string started_at = 3; // 发起时间，UTC
+  string expires_at = 4; // 短码失效时间，UTC
+  bool profile = 5; // 能不能选本人资料
+  repeated AgentBookChoice books = 6; // 没有账套权限时为空
+}
+// 本人允许或拒绝。账号取自当前登录，不接受页面指定。
+message AgentLoginDecision {
+  string user_code = 1;
+  string decision = 2; // ALLOW 或 DENY
+  repeated string scopes = 3; // 允许时必填，只能从四项里选
+  uint32 days = 4; // 允许时必填，1 到 90
+  string book_id = 5; // 选了待办、组织、岗位时必填
+  string request_key = 6; // 防重复提交
+}
+message AgentLoginOutcome {
+  string decision = 1; // 实际生效的决定
+}
+// 一台已登录的电脑。不含令牌和摘要。
+message AgentTokenItem {
+  string id = 1;
+  string device_name = 2;
+  string channel = 3;
+  repeated string scopes = 4;
+  string book = 5; // 账套名称，没有选时为空
+  string created_at = 6; // UTC
+  string expires_at = 7; // UTC
+  string last_used_at = 8; // UTC，没用过时为空
+  string status = 9; // ACTIVE 有效，EXPIRED 已到期，REVOKED 已撤销，INVALID 因账号或权限变化失效
+}
+message AgentTokenList {
+  bool enabled = 1; // AI 接入有没有开启。关闭时仍可查看和撤销
+  repeated AgentTokenItem items = 2; // 有效的在前，再按建立时间从新到旧
+}
+// 本人撤销。
+message AgentTokenRemoval {
+  string id = 1;
+  string request_key = 2; // 防重复提交
+}
+// 管理员按账号查看。
+message AgentTokenOwner {
+  uint32 user_id = 1;
+}
+// 管理员撤销，不能替人签发。
+message AgentTokenRevocation {
+  uint32 user_id = 1;
+  string id = 2;
+  string reason = 3; // 必填，最多 500 字，写入业务记录
+  string request_key = 4; // 防重复提交
+}

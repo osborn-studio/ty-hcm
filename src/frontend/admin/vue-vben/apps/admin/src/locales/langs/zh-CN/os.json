@@ -1,0 +1,39 @@
+{
+  "none": "没有记录",
+  "close": "关闭提示",
+  "undo": "撤回",
+  "retry": "重新读取",
+  "steps": {
+    "done": "已完成",
+    "now": "当前这一步",
+    "all": "看全部步骤"
+  },
+  "change": {
+    "item": "项目",
+    "before": "现在",
+    "after": "之后"
+  },
+  "state": {
+    "loading": "正在读取",
+    "slow": "比平时慢，还在读取",
+    "failed": "{name}没有读取成功",
+    "failedHint": "可能是网络断开了。这里没有显示旧内容，也不是没有数据。",
+    "denied": "没有权限查看",
+    "deniedHint": "需要的话，请联系系统管理员开通。",
+    "page": "这一页"
+  },
+  "conflict": {
+    "title": "这一条刚被{name}改过",
+    "hint": "你打开之后，{name}保存了另一版。下面只列出不一样的内容，选一版保留。",
+    "theirs": "{name}的版本",
+    "mine": "你的版本",
+    "keepTheirs": "保留{name}的",
+    "keepMine": "保留我的",
+    "later": "先不保存"
+  },
+  "day": {
+    "today": "今天",
+    "yesterday": "昨天",
+    "tomorrow": "明天"
+  }
+}
