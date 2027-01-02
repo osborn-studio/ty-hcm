@@ -411,3 +411,30 @@ it('没有要办的入职和没有读取成功分开说', async () => {
   expect(root.textContent).toContain('os.retry');
   expect(root.textContent).not.toContain('myEntry.empty');
 });
+
+// 打勾只表示办完，走过去但没填的不算。往后走会先保存。
+it('没填完就往后走时，前一步不打勾，填齐了才打勾', async () => {
+  const form = {
+    actions: ['SAVE', 'SUBMIT'],
+    stage: 'FILL',
+    allowed: ['phone', 'bank.photo'],
+  };
+  await render(form);
+  const first = () => root.querySelector('.os-steps-list li')?.className;
+  await click('myEntry.startFill');
+  await click('myEntry.BANK_CARD');
+  expect(first()).toBe('os-step-wait');
+  await click('myEntry.phone');
+  const phone = root.querySelector<HTMLInputElement>('#entry-phone');
+  if (!phone) throw new Error('缺少手机号输入框');
+  phone.value = '13900000079';
+  phone.dispatchEvent(new Event('input'));
+  self.SaveMyEntry.mockResolvedValueOnce({});
+  self.ReadMyEntry.mockResolvedValueOnce({
+    ...form,
+    caseId: '001',
+    values: { phone: '+8613900000079' },
+  });
+  await click('myEntry.nextUpload');
+  await vi.waitFor(() => expect(first()).toBe('os-step-done'));
+});

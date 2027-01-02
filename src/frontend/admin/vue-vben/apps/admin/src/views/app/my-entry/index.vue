@@ -192,6 +192,15 @@ const showForm = computed(
   () => writable.value && (step.value > 0 || supplement.value),
 );
 // 填写分三步，提交以后按公司的办理进度显示。
+// 填写和照片两步各自还差没差，走过去但没填齐的不打勾。
+const unfinished = computed(() => {
+  const photos = new Set<string>(
+    entryMaterials(data.value).map((row) => row.category),
+  );
+  return [false, true].map((photo) =>
+    missing.value.some((key) => photos.has(key) === photo),
+  );
+});
 const steps = computed(() => {
   const own = showForm.value && !supplement.value;
   const keys = own
@@ -201,7 +210,10 @@ const steps = computed(() => {
   return keys.map((key, index) => ({
     key,
     title: entryLabel(key),
-    state: phase(index, now),
+    state:
+      own && index < now && unfinished.value[index]
+        ? 'wait'
+        : phase(index, now),
   }));
 });
 const cleared = computed(() =>
@@ -510,7 +522,7 @@ watch(
               </span>
             </template>
             <template v-else-if="writable">
-              <span v-if="view.offer?.start">
+              <span v-if="view.offer?.start" class="my-entry-due">
                 {{ text('due', { start: view.offer.start }) }}
               </span>
               <span v-if="tally.total > 0">
@@ -872,6 +884,11 @@ watch(
 /* 步骤、小字说明和并排按钮。 */
 .my-entry-steps {
   margin-bottom: var(--os-s4);
+}
+
+/* 两句话之间留一点空，英文句号后面不会贴在一起。 */
+.my-entry-due {
+  margin-inline-end: var(--os-s1);
 }
 
 .my-entry-facts {
