@@ -79,7 +79,7 @@ async function load() {
     pair.value = await readPair(caseId, revisionId);
     loaded.value = true;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

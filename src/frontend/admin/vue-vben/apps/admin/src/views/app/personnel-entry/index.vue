@@ -217,7 +217,7 @@ function handleFailure(error: unknown, page: number) {
     setTimeout(() => void grid.reload(), 0);
     return;
   }
-  failure.value = personnelMessage(error);
+  failure.value = personnelMessage(error, 'failed');
 }
 
 // 保留页签，重置翻页。

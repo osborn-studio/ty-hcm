@@ -34,7 +34,7 @@ async function load() {
     detail.value = reply.comparison;
     emit('ready', true);
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

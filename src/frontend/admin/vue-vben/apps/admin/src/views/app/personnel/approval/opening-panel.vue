@@ -66,7 +66,7 @@ async function load(current = 1) {
     total.value = data.total ?? 0;
     version = data.version;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   } finally {
     loading.value = false;
   }

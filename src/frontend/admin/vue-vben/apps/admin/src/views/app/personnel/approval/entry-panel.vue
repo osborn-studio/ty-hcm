@@ -69,7 +69,7 @@ async function load() {
     photos.value = prepare(data, caseId);
     entry.value = data;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

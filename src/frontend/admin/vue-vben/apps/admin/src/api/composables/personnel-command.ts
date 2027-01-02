@@ -124,7 +124,11 @@ export function companyDay(instant: string, timeZone: string) {
 }
 
 // 只展示本地化词条，不拼入后端堆栈、原始文案或内部标识。
-export function personnelMessage(error: unknown) {
+// 提交后没回音要先核对；只是读取时传 failed，直说没读到。
+export function personnelMessage(
+  error: unknown,
+  silent: 'failed' | 'unknown' = 'unknown',
+) {
   const code = personnelFailure(error);
   if (code === 'cancelled') return '';
   if (code === 403 || code === 404) return $t('personnel.denied');
@@ -137,6 +141,6 @@ export function personnelMessage(error: unknown) {
       ? $t('personnel.wait', { seconds })
       : $t('personnel.busy');
   }
-  if (code === 'network' || code === 503) return $t('personnel.unknown');
+  if (code === 'network' || code === 503) return $t(`personnel.${silent}`);
   return $t(`personnel.error${code}`);
 }

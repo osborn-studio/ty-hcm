@@ -119,7 +119,7 @@ async function read() {
   } catch (error) {
     if (ticket !== sequence) return;
     result.value = {};
-    failure.value = personnelMessage(error);
+    failure.value = personnelMessage(error, 'failed');
     state.value = 'failed';
   }
 }

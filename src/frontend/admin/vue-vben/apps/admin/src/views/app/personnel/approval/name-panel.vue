@@ -52,7 +52,7 @@ async function load() {
   try {
     task.value = await approval.GetNameTask({ reviewId: props.row.resultRef });
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

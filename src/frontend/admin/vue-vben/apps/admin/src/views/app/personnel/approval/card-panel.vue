@@ -57,7 +57,7 @@ async function load() {
     );
     if (!card.value) emit('conflict');
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

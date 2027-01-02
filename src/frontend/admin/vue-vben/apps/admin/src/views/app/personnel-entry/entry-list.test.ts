@@ -78,7 +78,9 @@ vi.mock('#/api', () => ({
     };
   },
   personnelFailure: (error: { code: number }) => error.code,
-  personnelMessage: () => '读取未成功',
+  // 读取要直说没读到，只有提交才叫人先核对。
+  personnelMessage: (_: unknown, silent?: string) =>
+    silent === 'failed' ? '读取未成功' : '先核对',
   personnelPaging: (page: object) => page,
 }));
 // 分页由 Vxe 代理传入，不使用全局缓存。

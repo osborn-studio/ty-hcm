@@ -261,7 +261,7 @@ async function read(keep = false) {
     state.value = 'ready';
     return true;
   } catch (error) {
-    message.value = personnelMessage(error);
+    message.value = personnelMessage(error, 'failed');
     state.value = 'failed';
     return false;
   }

@@ -54,7 +54,7 @@ async function load() {
     if (!row || row.version !== query.expectedVersion) emit('conflict');
     else old.value = row;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);

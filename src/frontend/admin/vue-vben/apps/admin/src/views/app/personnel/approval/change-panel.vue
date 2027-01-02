@@ -69,7 +69,7 @@ async function load() {
     }
     record.value = reply;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
