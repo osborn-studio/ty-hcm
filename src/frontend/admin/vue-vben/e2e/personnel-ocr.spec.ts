@@ -26,7 +26,7 @@ function root() {
 
 // 每份原件通过页面真实上传归单。
 async function upload(page: Page, index: number, slot: string) {
-  const row = page.locator(`tr[data-entry="${slot}"]`);
+  const row = page.locator(`[data-entry="${slot}"]`);
   const buffer = await syntheticOriginal(page, sample(index), slot);
   await row
     .locator('input[type=file]')
@@ -90,7 +90,7 @@ const reminders = [
 // 不重载页面、不主动取回单据，员工在提交前能看到对应的提示。
 async function employee(page: Page, index: number) {
   const hint = reminders[index];
-  const tips = page.locator('tr[data-entry] td');
+  const tips = page.locator('li[data-entry]');
   await recognize();
   if (hint) {
     await expect

@@ -42,7 +42,7 @@ test('补图03 本人未填时不显示姓名，保存后显示本人姓名', as
   await login(page, await applicant());
   await expect(button(page, '去填写')).toBeVisible();
   await shot(page, '03-before-fill');
-  await expect(page.getByText('你的入职单', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^欢迎加入/ })).toBeVisible();
   await button(page, '去填写').click();
   await expect(page.locator('#entry-name')).toBeEmpty();
   await page.locator('#entry-name').fill('合成填报员');
@@ -50,7 +50,7 @@ test('补图03 本人未填时不显示姓名，保存后显示本人姓名', as
   await button(page, '保存').click();
   const response = await saved;
   expect(response.status()).toBe(200);
-  const title = page.getByText('合成填报员，你的入职单', { exact: true });
+  const title = page.getByRole('heading', { name: /^合成填报员，欢迎加入/ });
   await page.reload();
   await expect(title).toBeVisible();
   await shot(page, '03-saved');

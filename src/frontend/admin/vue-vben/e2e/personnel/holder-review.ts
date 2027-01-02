@@ -70,7 +70,7 @@ async function sendBack(hr: Page) {
 async function replaceCard({ index, person, recognize }: Review) {
   await person.reload();
   await expect(person.getByText(/卡上不是本人/).first()).toBeVisible();
-  const row = person.locator('tr[data-entry="BANK_CARD"]');
+  const row = person.locator('[data-entry="BANK_CARD"]');
   const buffer = await syntheticOriginal(
     person,
     sample(index),
