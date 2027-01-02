@@ -1,21 +1,28 @@
 <script lang="ts" setup>
-// 复用 Holo 组织、岗位、用户与角色的 VxeGrid 列和组织树配置。
+// 组织、岗位、用户与角色的清单。电脑用表格，手机两三行一条，动作和权限一致。
 import type { DirectoryOptions, Resource, Row } from './model';
+import type { RowAction } from './row-actions';
 
-import type { VxeGridProps } from '#/adapter/vxe-table';
-
-import { onMounted, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import { Button, Tag } from 'ant-design-vue';
+import { useMediaQuery } from '@vueuse/core';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { OsList, OsRow, OsStatus } from '#/components/os';
 
-import { historyCell } from '../opm/org_unit/history';
-import { canEditTree } from '../permission/role/definitions';
-import BusinessActions from './business-actions.vue';
+import { cellText, nestedRows, rowState } from './directory-cells';
+import {
+  columnTitle,
+  directoryColumns,
+  fieldNames,
+  underName,
+} from './directory-columns';
 import { messages } from './locales';
+import { rowActions } from './row-actions';
+import RowMenu from './row-menu.vue';
+import { useWords } from './words';
 
 const props = defineProps<{
   bookRole: boolean; // 选账后原目录只改权限树
@@ -39,131 +46,122 @@ const emit = defineEmits<{
   saved: [];
 }>();
 const { t, locale } = useI18n({ messages, useScope: 'local' });
+const w = useWords();
+const phone = useMediaQuery('(max-width: 760px)');
 const tree = props.resource === 'org';
-const names: Record<Resource, string[]> = {
-  org: props.businessTree
-    ? [
-        'name',
-        'code',
-        'orgCategory',
-        'orgBrand',
-        'orgOwner',
-        'orgPeriod',
-        'orgPath',
-      ]
-    : ['name', 'code', 'type', 'leaderName', 'sortOrder'],
-  position: ['name', 'code', 'type', 'orgUnitName', 'headcount'],
-  user: ['realname', 'username', 'orgUnitIds', 'positionIds', 'roleIds'],
-  role: props.definitions
-    ? ['name', 'origin', 'permissionIds', 'memberIds']
-    : ['name', 'code', 'permissionIds', 'memberIds', 'sortOrder'],
-};
-const checks: Record<string, Resource> = {
-  leaderName: 'user',
-  memberIds: 'user',
-  orgUnitName: 'org',
-  orgUnitIds: 'org',
-  positionIds: 'position',
-  roleIds: 'role',
-};
-const labels: Record<string, keyof DirectoryOptions> = {
-  orgUnitIds: 'org',
-  positionIds: 'position',
-  roleIds: 'role',
-};
-
-// 短字段固定最小宽度，名称列优先占用空间。
-function width(field: string) {
-  if (field === 'actions' && props.inspectUser) return 190;
-  if (field === 'orgPath') return 260;
-  if (field === 'orgPeriod') return 255;
-  if (field === 'actions' && props.businessTree) return 144;
-  if (field === 'actions' && props.definitions) return 230;
-  if (field === 'permissionIds' && props.bookRole) return 170;
-  // 工作台模式为业务办理保留空间，成员入口只出现在授权可见的角色行。
-  if (field === 'actions' && props.business)
-    return props.resource === 'role' ? 260 : 200;
-  if (field === 'actions' && props.members) return 155;
-  if (field === 'actions') return 116;
-  return [
-    'headcount',
-    'memberIds',
-    'permissionIds',
-    'sortOrder',
-    'status',
-  ].includes(field)
-    ? 94
-    : 130;
-}
-
-// 权限过滤先于生成列，关联未授权时没有占位编号和统计。
-function columns(): VxeGridProps<Row>['columns'] {
-  const keys = names[props.resource].filter(
-    (k) => !checks[k] || props.has(checks[k]),
-  );
-  return [...keys, 'status', 'actions'].map((field, index) => ({
-    // permissionIds 仅统计 Holo 通用树，业务模板在角色详情中单独展示。
-    title: t(
-      props.bookRole && field === 'permissionIds'
-        ? 'generalPermissions'
-        : field,
-    ),
-    field,
-    treeNode: tree && index === 0,
-    // 常用操作固定在右侧，名称列保留独立换行空间。
-    // 名称按实际行高换行，避免全局省略配置裁切多行。
-    showOverflow:
-      index === 0 && ['position', 'user'].includes(props.resource)
-        ? false
-        : undefined,
-    fixed: field === 'actions' ? 'right' : undefined,
-    width: field === 'actions' ? width(field) : undefined,
-    minWidth: index === 0 ? 200 : width(field),
-    align: index === 0 ? 'left' : 'center',
-    slots: { default: ['actions', 'status'].includes(field) ? field : 'entry' },
-  }));
-}
+const fields = fieldNames(props);
+const first = fields[0] ?? 'name'; // 名称列
+const under = underName(props); // 名称下面的编码或登录名
 
 // 名称回显仅使用授权集合。每次刷新按最新候选重算。
-function cell(row: Row, key: keyof Row) {
-  if (props.businessTree && key.startsWith('org'))
-    return historyCell(row, key, t, locale?.value);
-  if (String(key) === 'origin')
-    return row.definition?.kind ? t(row.definition.kind) : '—';
-  const value = row[key];
-  if (key === 'type') return t(`kind.${value}`);
-  if (Array.isArray(value)) {
-    const kind = labels[key];
-    if (!kind) return value.length;
-    return (
-      props.options[kind]
-        .filter((i) => i.id && value.includes(i.id))
-        .map((i) => i.name)
-        .join('、') || '—'
-    );
-  }
-  if (['headcount', 'memberIds', 'permissionIds', 'sortOrder'].includes(key))
-    return value ?? 0;
-  return value || '—';
+function cell(row: Row, key: string) {
+  const { businessTree, options } = props;
+  return cellText(row, key, {
+    businessTree,
+    locale: locale?.value,
+    options,
+    t,
+    w,
+  });
+}
+
+// 手机上编码和类型排在第二行，关联内容排在第三行并写明是什么。
+const short = new Set(['code', 'type', 'username']);
+const brief = fields.filter((key) => short.has(key));
+const long = fields.slice(1).filter((key) => !short.has(key));
+// 有内容的逐项写，没有内容的合成一句，不重复好几遍。
+function facts(row: Row) {
+  const named = long.map((key) => ({
+    title: t(columnTitle(key, props)),
+    text: String(cell(row, key)),
+  }));
+  const empty = named.filter(({ text }) => text === w('none'));
+  const names = empty.map(({ title }) => title).join(w('comma'));
+  return [
+    ...named
+      .filter((item) => !empty.includes(item))
+      .map(({ text, title }) => `${title} ${text}`),
+    ...(names ? [w('noneOf', { names })] : []),
+  ];
+}
+const listed = computed(() =>
+  tree ? nestedRows(props.rows) : props.rows.map((row) => ({ depth: 0, row })),
+);
+
+// 状态文字没有给出时不猜。
+function state(row: Row) {
+  const { good, text } = rowState(row, props.definitions);
+  const kind: 'good' | 'note' = good ? 'good' : 'note';
+  return { kind, text: text ? t(text) : w('unread') };
+}
+
+// 同一时间只展开一行的「更多」。
+const opened = ref<number>();
+function toggle(row: Row) {
+  opened.value = opened.value === row.id ? undefined : row.id;
+}
+// 清单刷新时这一行还在就不收起，免得刚点开又没了。
+watch(
+  () => props.rows,
+  (rows) => {
+    if (!rows.some((row) => row.id === opened.value)) opened.value = undefined;
+  },
+);
+
+// 动作文字沿用原来的说法，业务办理的文字由它自己写。
+function label(action: RowAction) {
+  if (action === 'business') return '';
+  const texts = {
+    'access-detail': 'accessDetail',
+    edit: props.bookRole ? 'tree' : 'edit',
+    members: 'members',
+    'org-review': 'orgReview',
+    'role-detail': 'detail',
+  };
+  return t(texts[action]);
+}
+
+// 表格和手机清单用同一套动作。
+function menu(row: Row) {
+  const plan = rowActions(row, props);
+  return {
+    label,
+    name: String(cell(row, first)),
+    note: plan.note && t(plan.note),
+    open: opened.value === row.id,
+    plan,
+    resource: props.resource,
+    row,
+  };
 }
 
 // 搜索时树形展示会临时提升匹配节点。编辑只能使用真实上级和服务端版本。
-function edit(id: number) {
-  const original = props.rows.find((item) => item.id === id);
-  if (original && props.businessTree) return emit('review', original);
-  if (original) emit('edit', original);
+function original(row: Row) {
+  return props.rows.find((item) => item.id === row.id);
+}
+function run(action: RowAction, row: Row) {
+  const source = original(row);
+  if (action === 'access-detail') return emit('inspect', source ?? row);
+  if (action === 'members') return emit('members', source ?? row);
+  if (action === 'role-detail') return emit('definition', source ?? row);
+  if (!source) return;
+  if (action === 'org-review') return emit('review', source);
+  emit('edit', source);
 }
 
 const [Grid, api] = useVbenVxeGrid({
   gridOptions: {
-    columns: columns(),
-    // 仅平面岗位和用户列表需要长名称自适应行高。
-    showOverflow: !['position', 'user'].includes(props.resource),
+    columns: directoryColumns(props, t),
+    // 行高随内容走，长名称和展开的动作都能看全。
+    showOverflow: false,
     rowConfig: { isHover: true, keyField: 'id', useKey: true },
     pagerConfig: { enabled: false },
     toolbarConfig: { enabled: false },
     proxyConfig: { enabled: false },
-    height: 'auto',
+    // 表格有多高就排多高，只滚动整个页面。
+    minHeight: 0,
+    round: false,
+    scrollY: { enabled: false },
     treeConfig: tree
       ? {
           transform: true,
@@ -177,6 +175,8 @@ const [Grid, api] = useVbenVxeGrid({
 });
 // 不向 VxeGrid 传递草稿或原始响应，防止树展开状态污染编辑数据。
 async function display(list: Row[]) {
+  // 手机上没有画表格，不用放数据。
+  if (phone.value) return;
   const ids = new Set(list.map((i) => i.id));
   const data = list.map((i) => ({
     ...i,
@@ -190,111 +190,135 @@ onMounted(() => {
   if (tree && props.rows.length > 0) void display(props.rows);
 });
 watch(() => props.rows, display, { flush: 'post' });
+// 从手机宽度转回电脑宽度，表格是新画的，要重新放一次数据。
+watch(phone, async (small) => {
+  if (small) return;
+  await nextTick();
+  await display(props.rows);
+});
 </script>
 <template>
-  <Grid>
+  <OsList v-if="phone" class="directory-list" :label="t(resource)">
+    <OsRow
+      v-for="{ depth, row } in listed"
+      :key="row.id"
+      :style="{ '--directory-depth': depth }"
+    >
+      <span class="directory-title">
+        <span data-testid="directory-name">{{ cell(row, first) }}</span>
+        <OsStatus :kind="state(row).kind">{{ state(row).text }}</OsStatus>
+      </span>
+      <!-- 第二行是编码和类型，第三行是关联内容。 -->
+      <template #meta>
+        <span v-for="key in brief" :key="key">{{ cell(row, key) }}</span>
+        <span class="directory-facts">
+          <span v-for="text in facts(row)" :key="text">{{ text }}</span>
+        </span>
+      </template>
+      <template #action>
+        <RowMenu
+          v-bind="menu(row)"
+          @run="run($event, row)"
+          @saved="emit('saved')"
+          @toggle="toggle(row)"
+        />
+      </template>
+    </OsRow>
+  </OsList>
+  <Grid v-else class="directory-grid">
     <template #entry="{ row, column }">
-      <span
-        :key="row.id"
-        class="focus-visible:outline-primary block whitespace-normal break-words focus-visible:rounded-sm focus-visible:outline-2"
-        :data-testid="
-          column.field === names[resource][0] ? 'directory-name' : undefined
-        "
-        :tabindex="column.field === names[resource][0] ? 0 : undefined"
-        :title="
-          column.field === names[resource][0]
-            ? String(cell(row, column.field))
-            : undefined
-        "
-        :aria-label="
-          column.field === names[resource][0]
-            ? String(cell(row, column.field))
-            : undefined
-        "
-      >
+      <!-- 名称可以用键盘走到，完整内容同时给读屏和悬停提示。 -->
+      <div v-if="column.field === first" :key="row.id">
+        <span
+          :aria-label="String(cell(row, first))"
+          class="directory-cell directory-name"
+          data-testid="directory-name"
+          tabindex="0"
+          :title="String(cell(row, first))"
+        >
+          {{ cell(row, first) }}
+        </span>
+        <span v-if="under" class="directory-cell directory-under">
+          {{ cell(row, under) }}
+        </span>
+      </div>
+      <!-- 其余各列只显示文字，没有内容也写明。 -->
+      <span v-else :key="`${row.id}-${column.field}`" class="directory-cell">
         {{ cell(row, column.field) }}
       </span>
     </template>
     <template #status="{ row }">
-      <Tag
-        v-if="definitions"
-        :color="
-          row.definition?.state === 'ENABLED'
-            ? 'green'
-            : row.definition?.state === 'DRAFT'
-              ? 'blue'
-              : 'default'
-        "
-      >
-        {{ row.definition?.state ? t(row.definition.state) : '—' }}
-      </Tag>
-      <Tag v-else-if="['ON', 'NORMAL'].includes(row.status)" color="green">
-        {{ t('on') }}
-      </Tag>
-      <Tag v-else>{{ t('off') }}</Tag>
+      <OsStatus :kind="state(row).kind">{{ state(row).text }}</OsStatus>
     </template>
     <template #actions="{ row }">
-      <Button
-        v-if="inspectUser && resource === 'user' && row.id"
-        type="link"
-        size="small"
-        data-testid="access-detail"
-        @click="emit('inspect', row)"
-      >
-        {{ t('accessDetail') }}
-      </Button>
-      <Button
-        v-if="definitions"
-        type="link"
-        size="small"
-        data-testid="role-detail"
-        @click="emit('definition', row)"
-      >
-        {{ t('detail') }}
-      </Button>
-      <Button
-        v-if="businessTree && writable && row.status !== 'OFF'"
-        data-testid="org-review"
-        type="link"
-        size="small"
-        @click="edit(row.id)"
-      >
-        {{ t('orgReview') }}
-      </Button>
-      <span
-        v-else-if="row.protected && resource === 'role' && !definitions"
-        class="text-muted-foreground"
-      >
-        {{ t('locked') }}
-      </span>
-      <Button
-        v-else-if="!businessTree && writable && (!bookRole || canEditTree(row))"
-        data-testid="edit"
-        type="link"
-        size="small"
-        @click="edit(row.id)"
-      >
-        {{ t(bookRole ? 'tree' : 'edit') }}
-      </Button>
-      <span v-else-if="!definitions" class="text-muted-foreground">{{
-        t('readonly')
-      }}</span>
-      <!-- 查看与编辑分别核权，双向写入仍使用用户更新服务。 -->
-      <Button
-        v-if="members && (!definitions || row.version)"
-        data-testid="members"
-        size="small"
-        type="link"
-        @click="emit('members', row)"
-      >
-        {{ t('members') }}
-      </Button>
-      <BusinessActions
-        v-if="business"
-        :resource="resource"
-        :row="row"
+      <RowMenu
+        v-bind="menu(row)"
+        @run="run($event, row)"
         @saved="emit('saved')"
+        @toggle="toggle(row)"
       />
     </template>
   </Grid>
 </template>
+<style scoped>
+/* 手机上没有树形列，下级往里缩一点。 */
+.directory-list :deep(.os-row) {
+  align-items: flex-start;
+  padding-left: calc(var(--directory-depth, 0) * 16px);
+}
+
+/* 第一行是名称和状态，第三行是关联内容。 */
+.directory-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--os-s2);
+  align-items: center;
+}
+
+.directory-facts {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 2px var(--os-s3);
+}
+
+/* 长名称换行，不用省略号藏起来。 */
+.directory-cell {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.directory-name {
+  font-weight: var(--os-w-medium);
+}
+
+.directory-under {
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 表格只留横线，外框由外面的卡片画。 */
+.directory-grid {
+  height: auto;
+  background: transparent;
+
+  :deep(.vxe-grid) {
+    padding: 0;
+  }
+
+  :deep(.vxe-table--border-line) {
+    display: none;
+  }
+
+  :deep(.vxe-table--render-default) {
+    font-size: var(--os-t-md);
+    color: var(--os-ink);
+  }
+
+  :deep(.vxe-cell) {
+    padding-right: var(--os-s3);
+    padding-left: var(--os-s3);
+  }
+}
+</style>

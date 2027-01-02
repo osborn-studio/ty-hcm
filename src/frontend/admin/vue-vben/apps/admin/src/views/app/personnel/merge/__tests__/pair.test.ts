@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 
 import {
   blocker,
+  cardResults,
   decide,
   openInput,
   originalRows,
@@ -203,4 +204,20 @@ it('按拆回原档的工作和账号引用去重，不错配合并后的现根'
   expect(rows).toHaveLength(4);
   expect(rows.map((row) => row.side)).toEqual(['FROM', 'TO', 'TO', 'TO']);
   expect(rows.at(-1)?.staff).toBe('0007');
+});
+
+// 用卡结论只用于说明，不能混进逐条归属核对。
+it('换过卡再拆开时按两边工号给出用卡结论，不列入归属', () => {
+  const card = { category: 'CARD', reference: 'NEW', recipient: 'P1' };
+  const base = { ...pair, kind: 'SPLIT', fromNumber: 'P1', toNumber: 'P2' };
+  const changed = {
+    ...base,
+    items: [card, { ...card, reference: 'ORIGINAL', recipient: 'P2' }],
+  };
+  expect(cardResults(changed)).toEqual([
+    { staff: '0007', card: 'NEW' },
+    { staff: '0008', card: 'ORIGINAL' },
+  ]);
+  expect(originalRows(changed)).toHaveLength(originalRows(base).length);
+  expect(cardResults(base)).toEqual([]);
 });

@@ -141,9 +141,10 @@ func TestPER0026DocumentMaterialHTTP(t *testing.T) {
 	require.NotContains(t, row["fields"], "identity.number")
 	q["snapshot"], q["key"] = page["snapshot"], row["key"]
 	detail := oneRoster(t, x.reader.call(t, dailyPath61+"detail", q, 200))
-	require.Equal(t, tc.value, detail["fields"].(object)["identity.number"])
-	// 逐件审计必须指向采用的新密文。
+	// 只打开详情不算查看，点「查看」后才留下一条指向新密文的记录。
 	current := x.current26(t, job.PersonID, "ID")
+	require.Zero(t, x.db.Client.HcmPerViewLog.Query().Where(view.SecretID(*current.SecretID), view.Purpose("DETAIL"), view.Phase("GRANTED")).CountX(x.ctx))
+	require.Equal(t, tc.value, x.openMasked16(t, q, detail, "identity.number"))
 	require.Equal(t, 1, x.db.Client.HcmPerViewLog.Query().Where(view.SecretID(*current.SecretID), view.Purpose("DETAIL"), view.Phase("GRANTED")).CountX(x.ctx))
 }
 

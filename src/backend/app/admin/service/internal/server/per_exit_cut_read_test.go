@@ -51,7 +51,7 @@ func (a *formalExit52) readerSession(t *testing.T, other ...int64) (*fixture, ob
 	return user, login, tokens
 }
 
-// newExitReader 仅通过平台账号编辑入口绑定离职当事人，由各场景提供授权依据。
+// newExitReader 开户后按核对结果对上离职当事人，由各场景提供授权依据。
 func (a *formalExit52) newExitReader(t *testing.T) (int64, object) {
 	t.Helper()
 	key := a.db.Client.HcmPerPerson.GetX(a.ctx, a.job.PersonID).PersonKey
@@ -59,8 +59,7 @@ func (a *formalExit52) newExitReader(t *testing.T) (int64, object) {
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "exit_reader", key
-	a.call(t, editorPath+"/preview", in, 200)
-	id := int64(a.call(t, editorPath+"/apply", in, 200)["id"].(float64))
+	id := int64(hireLinked(t, a.fixture, in).(float64))
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 	return id, login
 }

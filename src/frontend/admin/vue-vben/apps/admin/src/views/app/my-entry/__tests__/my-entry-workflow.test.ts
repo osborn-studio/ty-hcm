@@ -3,6 +3,7 @@ import { ref } from 'vue';
 
 import { expect, it, vi } from 'vitest';
 
+import { closeToast, useToast } from '../../../../components/os/toast';
 import { useMyEntry } from '../workflow';
 
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -15,12 +16,23 @@ const self = vi.hoisted(() => ({
   AnswerMyEntry: vi.fn(),
   UploadMyEntryPhoto: vi.fn(),
 }));
+// 公共层清场的时机和是否还登录着，由测试控制。
+const session = vi.hoisted(() => ({
+  clear: () => {},
+  token: '虚构登录' as string | undefined,
+}));
+vi.mock('@vben/stores', () => ({
+  useAccessStore: () => ({ accessToken: session.token }),
+}));
 // 保留公共幂等、掩码和失权清场实现。
 vi.mock('#/api', async () => ({
   ...(await import('../../../../api/composables/personnel-command')),
   ...(await import('../../../../api/composables/personnel')),
   ...(await import('../../../../stores/personnel')),
-  usePersonnel: () => ({ self }),
+  usePersonnel: (clear: () => void) => {
+    session.clear = clear;
+    return { self };
+  },
   personnelPaging: () => ({ page: 1, pageSize: 20 }),
 }));
 
@@ -582,4 +594,200 @@ it('返聘单读取失败后只重试所选单，撤权后不读取其他单', a
   await page.retry();
   expect(page.view.value).toBeUndefined();
   expect(self.ReadMyEntry).toHaveBeenCalledTimes(3);
+});
+
+// 断网后本人一直卡在只能查询的状态，查明没送到就要能原样再送。
+it('查明没有送到后再送一次，沿用原请求号和原内容', async () => {
+  const page = await open();
+  page.change('name', '待送出');
+  self.SaveMyEntry.mockRejectedValueOnce(new Error('网络中断'));
+  await page.save();
+  expect(page.failure.value).toBe('osMine.noReply');
+  expect(page.unsent.value).toBeUndefined();
+  // 没查之前不能再送。
+  expect(await page.resend()).toBe(false);
+  await page.lookup();
+  expect(page.failure.value).toBe('osMine.notReceived');
+  expect(page.pending.value).toBe(true);
+  self.SaveMyEntry.mockResolvedValueOnce({ version: '03' });
+  self.ReadMyEntry.mockResolvedValue({
+    ...current,
+    version: '03',
+    values: { name: '待送出' },
+  });
+  expect(await page.resend()).toBe(true);
+  const [first, second] = self.SaveMyEntry.mock.calls;
+  expect(second?.[0]).toEqual(first?.[0]);
+  expect(page.pending.value).toBe(false);
+  expect(page.dirty.value).toBe(false);
+});
+
+it('再送一次又断网时内容还在，仍要先查再送', async () => {
+  const page = await open();
+  page.change('name', '待送出');
+  self.SaveMyEntry.mockRejectedValue(new Error('网络中断'));
+  await page.save();
+  await page.lookup();
+  await page.resend();
+  expect(self.SaveMyEntry).toHaveBeenCalledTimes(2);
+  expect(page.values.value.name).toBe('待送出');
+  expect(page.unsent.value).toBeUndefined();
+  expect(page.pending.value).toBe(true);
+});
+
+it('查询时仍连不上，说明内容还在，可以接着查', async () => {
+  const page = await open();
+  page.change('name', '待送出');
+  self.SaveMyEntry.mockRejectedValueOnce(new Error('网络中断'));
+  await page.save();
+  self.ReadMyEntryStatus.mockRejectedValueOnce(new Error('网络中断'));
+  await page.lookup();
+  expect(page.failure.value).toBe('osMine.stillOffline');
+  expect(page.pending.value).toBe(true);
+  expect(page.values.value.name).toBe('待送出');
+});
+
+// 合件丢了回执时，后台按原请求号回放，不会重复归单。
+it('最后一步没有回执时，同一份照片按原请求号再问一次', async () => {
+  const form = { ...current, allowed: ['name', 'bank.photo'] };
+  const page = await open(form);
+  page.change('name', '尚未保存');
+  const part = { ...rejectedPart, requestId: crypto.randomUUID() };
+  self.UploadMyEntryPhoto.mockResolvedValueOnce({ uploadId: '1' });
+  await page.upload('BANK_CARD', { ...part, phase: 'BEGIN' });
+  self.UploadMyEntryPhoto.mockRejectedValueOnce(new Error('网络中断'));
+  const attach = { ...part, phase: 'ATTACH' as const };
+  await expect(page.upload('BANK_CARD', attach)).rejects.toBeDefined();
+  expect(page.failure.value).toBe('osMine.uploadNoReply');
+  // 换一个请求号就是另一次办理，仍要先查清。
+  const other = { ...attach, requestId: crypto.randomUUID() };
+  await expect(page.upload('BANK_CARD', other)).rejects.toBeDefined();
+  self.UploadMyEntryPhoto.mockResolvedValueOnce({ assetId: '01' });
+  self.ReadMyEntry.mockResolvedValue({ ...form, version: '03' });
+  await page.upload('BANK_CARD', attach);
+  expect(self.UploadMyEntryPhoto).toHaveBeenCalledTimes(3);
+  expect(page.pending.value).toBe(false);
+  expect(page.values.value.name).toBe('尚未保存');
+});
+
+it('查明照片没有传到后放开页面，只重传那一份', async () => {
+  const page = await open({ ...current, allowed: ['name', 'bank.photo'] });
+  self.UploadMyEntryPhoto.mockRejectedValueOnce(new Error('网络中断'));
+  const attach = { ...rejectedPart, phase: 'ATTACH' as const };
+  await expect(page.upload('BANK_CARD', attach)).rejects.toBeDefined();
+  await page.lookup();
+  expect(page.failure.value).toBe('osMine.uploadNotReceived');
+  expect(page.blocked.value).toBe(false);
+  expect(await page.resend()).toBe(false);
+});
+
+it('填写内容没通过时单独标记，改完再存就撤下', async () => {
+  const page = await open();
+  page.change('name', '待改');
+  self.SaveMyEntry.mockRejectedValueOnce({ code: 400 });
+  await page.save();
+  expect(page.invalid.value).toBe(true);
+  expect(page.failure.value).toBe('personnel.error400');
+  self.SaveMyEntry.mockResolvedValueOnce({ version: '03' });
+  self.ReadMyEntry.mockResolvedValue({
+    ...current,
+    version: '03',
+    values: { name: '待改' },
+  });
+  await page.save();
+  expect(page.invalid.value).toBe(false);
+});
+
+// 登录过期后本人会被带到登录页，提示要跟着过去，并照实说没存的要再填。
+it('登录过期时提示重新登录，不说成没有这张单', async () => {
+  const page = await open();
+  page.change('name', '尚未保存');
+  self.SaveMyEntry.mockRejectedValueOnce({ code: 401 });
+  await page.save();
+  expect(page.failure.value).toBe('osMine.expired');
+  expect(useToast().toast.value?.text).toBe('osMine.expired');
+  expect(page.view.value).toBeUndefined();
+  closeToast();
+});
+
+// 会话真正失效时公共层先清场，本页收不到拒绝的回执。
+it('填到一半会话失效时提示重新登录，只换权限或没有未存内容时不提示', async () => {
+  const page = await open();
+  page.change('name', '尚未保存');
+  session.clear();
+  expect(useToast().toast.value).toBeUndefined();
+  await page.load();
+  session.token = undefined;
+  session.clear();
+  expect(useToast().toast.value).toBeUndefined();
+  await page.load();
+  page.change('name', '尚未保存');
+  session.clear();
+  session.token = '虚构登录';
+  expect(useToast().toast.value?.text).toBe('osMine.expired');
+  expect(page.values.value).toEqual({});
+  closeToast();
+});
+
+// 查到已经办成时不该再让本人核对一遍。
+it('查明已经保存或提交时不再报错，没办成又被改过才要求核对', async () => {
+  const page = await open();
+  page.change('name', '第一份');
+  self.SaveMyEntry.mockRejectedValueOnce(new Error('无回执'));
+  await page.save();
+  const values = { name: '第一份' };
+  const saved = { ...current, version: '03', values };
+  self.ReadMyEntry.mockResolvedValue(saved);
+  await page.lookup();
+  expect(page.failure.value).toBe('');
+  expect(page.sent.value).toBeUndefined();
+  // 提交没有回执，单据却被改过，要重新声明。
+  page.truth.value = true;
+  self.DeclareMyEntry.mockRejectedValueOnce(new Error('无回执'));
+  await page.declare();
+  self.ReadMyEntry.mockResolvedValue({ ...saved, version: '04' });
+  await page.lookup();
+  expect(page.failure.value).toBe('myEntry.submitAgain');
+  expect(page.truth.value).toBe(false);
+  page.truth.value = true;
+  self.DeclareMyEntry.mockRejectedValueOnce(new Error('无回执'));
+  await page.declare();
+  self.ReadMyEntry.mockResolvedValue({
+    ...saved,
+    version: '05',
+    stage: 'VERIFY',
+    actions: [],
+  });
+  await page.lookup();
+  expect(page.failure.value).toBe('');
+});
+
+it('查明照片已经传到时，没保存的文字不当成别处改过', async () => {
+  const form = { ...current, allowed: ['name', 'bank.photo'] };
+  const page = await open(form);
+  page.change('name', '尚未保存');
+  self.UploadMyEntryPhoto.mockRejectedValueOnce(new Error('网络中断'));
+  const attach = { ...rejectedPart, phase: 'ATTACH' as const };
+  await expect(page.upload('BANK_CARD', attach)).rejects.toBeDefined();
+  self.ReadMyEntry.mockResolvedValue({ ...form, version: '03' });
+  await page.lookup();
+  expect(page.conflict.value).toEqual([]);
+  expect(page.failure.value).toBe('');
+  expect(page.values.value.name).toBe('尚未保存');
+});
+
+// 后台会给手机号补上区号，查到的内容和本人填的写法不同。
+it('查明已经保存时，写法不同不算别处改过，页面换成已存的写法', async () => {
+  const form = { ...current, allowed: ['phone'] };
+  const page = await open(form);
+  page.change('phone', '13900000079');
+  self.SaveMyEntry.mockRejectedValueOnce(new Error('无回执'));
+  await page.save();
+  const values = { ...current.values, phone: '+8613900000079' };
+  self.ReadMyEntry.mockResolvedValue({ ...form, version: '03', values });
+  await page.lookup();
+  expect(page.conflict.value).toEqual([]);
+  expect(page.failure.value).toBe('');
+  expect(page.dirty.value).toBe(false);
+  expect(page.values.value.phone).toBe('+8613900000079');
 });

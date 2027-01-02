@@ -1,5 +1,5 @@
 // 卡 0018 公共浏览器步骤，仅接受独立验收脚本提供的临时环境。
-import type { Page } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -111,9 +111,33 @@ export function button(page: Page, name: string) {
   });
 }
 
+// 退回和重新识别用同一个地址，带退回项目的才是退回。
+function returned(response: Response) {
+  const request = response.request();
+  if (!request.url().endsWith('/enterprise-personnel-verify/item/verify'))
+    return false;
+  const { returns = [] } = request.postDataJSON() as { returns?: unknown[] };
+  return returns.length > 0;
+}
+
+// 确定退回，等办成了才算完。待核验的行里本来就有「请本人补交」按钮，
+// 只等“补交”会马上通过，页面一关请求就断了。
+export async function confirmReturn(page: Page, row: Locator) {
+  // 页面先等证件照片显示出来再提交，最多等 30 秒。
+  const done = page.waitForResponse(returned, { timeout: 45_000 });
+  await button(page, '确定退回').click();
+  const receipt = await done;
+  expect(receipt.status()).toBe(200);
+  await expect(row).toContainText('待补交');
+}
+
 // 对于输入式下拉，从可见选项中选择，不能直接设组件内部值。
 export async function choose(page: Page, field: string, label?: string) {
-  await page.locator(`[id="entry-${field}"]`).click();
+  // 点整个下拉框。已经选过时，里层的输入框被选中的文字盖着，点不到。
+  const input = page.locator(`[id="entry-${field}"]`);
+  // 外层框不可选时点了没反应，先等它可选。
+  await expect(input).toBeEnabled();
+  await page.locator('.ant-select').filter({ has: input }).click();
   const list = page.locator('.ant-select-item-option:visible');
   const option = label ? list.filter({ hasText: label }) : list.first();
   await option.click();

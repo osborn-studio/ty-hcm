@@ -6,6 +6,7 @@ import DefinitionEditor from '../definition-editor.vue';
 import RoleWorkspace from '../role-workspace.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 const service = vi.hoisted(() => ({

@@ -4,6 +4,8 @@ package grantbasis
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	x "go-wind-admin/app/admin/service/internal/data/ent/hcmperexitcurrent"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	b "go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/orgclock"
 )
 
@@ -69,13 +72,10 @@ func (r *registration) attach(rows []*ent.HcmPerAccessLink) error {
 
 // workFacts 事务中一次取出同一受让人被逐项批准的工作。
 func (r *registration) workFacts(ctx context.Context) (*facts, error) {
-	g, tx := r.target, r.tx
-	binding, err := tx.HcmPersonBinding.Query().Where(b.ID(g.Binding), b.PersonKey(g.Person), b.BoundAtLTE(g.At), b.EndedAtIsNil()).Exist(ctx)
-	if err != nil || !binding {
-		return nil, ErrSource
-	}
-	person, err := tx.HcmPerPerson.Query().Where(p.TenantID(g.Tenant), p.PersonKey(g.Person), p.CanonicalIDIsNil(), p.State("ACTIVE")).OnlyID(ctx)
-	if err != nil {
+	g := r.target
+	owners, err := holders(ctx, r.tx, scope{g.Tenant, g.At}, []int64{g.Binding})
+	o, known := owners[g.Binding]
+	if err != nil || !known || o.key != g.Person {
 		return nil, ErrSource
 	}
 	// 只用原件核准的编号筛选，账号没有自动认领的路径。
@@ -83,11 +83,47 @@ func (r *registration) workFacts(ctx context.Context) (*facts, error) {
 	for i, v := range r.work {
 		ids[i] = v.job
 	}
-	rows, err := tx.HcmPerEmployment.Query().Where(e.TenantID(g.Tenant), e.PersonID(person), e.IDIn(ids...)).All(ctx)
+	return loadFacts(ctx, r.tx, g.Tenant, e.PersonID(o.person), e.IDIn(ids...))
+}
+
+// scope 核对工作时固定的企业和时刻。
+type scope struct {
+	tenant int64     // 企业
+	at     time.Time // 事务内核定的时刻
+}
+
+// holder 一条在用关联对应的在册人员。
+type holder struct {
+	key    string // 人员核准键
+	person int64  // 在册档案主键
+}
+
+// holders 一次取出多条关联各自的人员。已解除的关联、已并档或停用的档案都不返回。
+func holders(ctx context.Context, tx *ent.Tx, q scope, ids []int64) (map[int64]holder, error) {
+	rows, err := tx.HcmPersonBinding.Query().Where(b.IDIn(ids...), b.BoundAtLTE(q.at), b.EndedAtIsNil()).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return r.windows(ctx, ids, rows)
+	keys := make([]string, len(rows))
+	for i, v := range rows {
+		keys[i] = v.PersonKey
+	}
+	people, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.tenant), p.PersonKeyIn(keys...), p.CanonicalIDIsNil(), p.State("ACTIVE")).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	known := make(map[string]int64, len(people))
+	for _, v := range people {
+		known[v.PersonKey] = v.ID
+	}
+	out := make(map[int64]holder, len(rows))
+	// 没有档案的账号没有任何工作可以作为依据。
+	for _, v := range rows {
+		if id := known[v.PersonKey]; id > 0 {
+			out[v.ID] = holder{v.PersonKey, id}
+		}
+	}
+	return out, nil
 }
 
 // facts 每个工作按自身原账套时区和当前未关闭的截止核实。
@@ -97,8 +133,12 @@ type facts struct {
 	cuts  map[int64]*ent.HcmPerExitCurrent // 离职实际截止
 }
 
-// windows 截止和账套都按集合加载，支持同一人跨公司用工。
-func (r *registration) windows(ctx context.Context, ids []int64, rows []*ent.HcmPerEmployment) (*facts, error) {
+// loadFacts 截止和账套都按集合加载，支持同一人跨公司用工。
+func loadFacts(ctx context.Context, tx *ent.Tx, tenant int64, where ...predicate.HcmPerEmployment) (*facts, error) {
+	rows, err := tx.HcmPerEmployment.Query().Where(append(where, e.TenantID(tenant))...).All(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := &facts{map[int64]*ent.HcmPerEmployment{}, map[int64]string{}, map[int64]*ent.HcmPerExitCurrent{}}
 	bookIDs := make([]int64, len(rows))
 	for i, j := range rows {
@@ -106,30 +146,29 @@ func (r *registration) windows(ctx context.Context, ids []int64, rows []*ent.Hcm
 		bookIDs[i] = j.OriginBookID
 	}
 	// 账套在同一企业内按真实工作归属加载。
-	tenant := r.target.Tenant
-	books, err := r.tx.HcmBook.Query().Where(hcmbook.TenantID(tenant), hcmbook.IDIn(bookIDs...)).All(ctx)
+	books, err := tx.HcmBook.Query().Where(hcmbook.TenantID(tenant), hcmbook.IDIn(bookIDs...)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, v := range books {
 		out.zones[v.ID] = v.TimeZone
 	}
-	return r.exits(ctx, ids, out)
+	return out, out.exits(ctx, tx, tenant)
 }
 
-// exits 同一工作不能有两个生效中的离职截止。
-func (r *registration) exits(ctx context.Context, ids []int64, out *facts) (*facts, error) {
-	cuts, err := r.tx.HcmPerExitCurrent.Query().Where(x.TenantID(r.target.Tenant), x.EmploymentIDIn(ids...), x.ClosedAtIsNil()).All(ctx)
+// exits 同一工作不能有两个生效中的离职截止，出现时这份工作不能作为依据。
+func (f *facts) exits(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	cuts, err := tx.HcmPerExitCurrent.Query().Where(x.TenantID(tenant), x.EmploymentIDIn(slices.Collect(maps.Keys(f.jobs))...), x.ClosedAtIsNil()).All(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, c := range cuts {
-		if out.cuts[c.EmploymentID] != nil {
-			return nil, ErrSource
+		if f.cuts[c.EmploymentID] != nil {
+			delete(f.jobs, c.EmploymentID)
 		}
-		out.cuts[c.EmploymentID] = c
+		f.cuts[c.EmploymentID] = c
 	}
-	return out, nil
+	return nil
 }
 
 // supports 生效日必须在真实的工作期间内。预约不按提交日认领工作。
@@ -153,6 +192,7 @@ func (f *facts) supports(w workSource) bool {
 	if err != nil || day < j.ValidFrom.Format(time.DateOnly) || j.ValidUntil != nil && day >= j.ValidUntil.Format(time.DateOnly) {
 		return false
 	}
+	// 收权时刻要到收权那一刻才写入。还没写入的，最后工作日当天仍然算数，与查询授权是否有效的规则相同。
 	c := f.cuts[j.ID]
-	return c == nil || day <= c.LastDay.Format(time.DateOnly) && c.CutAt != nil && at.Before(*c.CutAt)
+	return c == nil || day <= c.LastDay.Format(time.DateOnly) && (c.CutAt == nil || at.Before(*c.CutAt))
 }

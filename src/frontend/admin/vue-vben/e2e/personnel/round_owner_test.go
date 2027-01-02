@@ -30,8 +30,8 @@ func roundAgent(t *testing.T, x *formal0037, key string, permissions ...string) 
 	in := editorInput(t, x.fixture)
 	fields := in["directory"].(object)["data"].(object)
 	fields["username"], fields["realname"], in["personKey"] = "reviewer_"+key, names[key], key
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	// 一人办不成开户并对应，先开户再按核对通过的写入函数对上人员。
+	id := hireLinked(t, x.fixture, in)
 	for _, action := range permissions {
 		perDirect(t, x.fixture, id, action)
 	}
@@ -53,8 +53,12 @@ func roundOwners(t *testing.T, x *formal0037) {
 	}
 }
 
-// roundOwnerCatalog 仅为指定业务补齐对应的接手资格，不重复发布同一项。
+// roundOwnerCatalog 仅为指定业务补齐对应的接手或当面核对资格，不重复发布同一项。
 func roundOwnerCatalog(rows []object) []object {
+	// 当面核对要单独授权，到岗确认权不能代替。
+	if roundMode() == "witness" {
+		return witnessCatalog0036(rows)
+	}
 	if !roundOwner() {
 		return rows
 	}

@@ -30,14 +30,13 @@ func TestPERAcceptanceAuthoritySamePersonExternal(t *testing.T) {
 	})
 }
 
-// authorityAccount 通过企业编辑器建立同一自然人的另一个真实账号。
+// authorityAccount 建立同一自然人的另一个真实账号。核对流程不允许一人两号，这里直接按核对结果写入，验证审批仍会拦住。
 func authorityAccount(t *testing.T, a *approvalEnv, name string, permissions ...string) *fixture {
 	t.Helper()
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = name, "m1"
-	a.call(t, editorPath+"/preview", in, 200)
-	id := a.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, a.fixture, in)
 	// 每项审批能力都独立直授，不复用管理员身份。
 	for _, action := range permissions {
 		perDirect(t, a.fixture, id, action)

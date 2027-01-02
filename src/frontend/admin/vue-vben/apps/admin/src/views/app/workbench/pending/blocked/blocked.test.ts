@@ -96,6 +96,19 @@ it('链接带受阻页签和单据号时只打开授权页内的同一张单据'
   expect(missing.selected).toBeUndefined();
 });
 
+// 今日页点「去处理」只带单号，普通待办里有这张单就直接打开。
+it('链接只带单号时打开普通待办里的同一张，别的页签不认', async () => {
+  const { linkedDesk } = await import('./list');
+  const read = async () => ({ items: [{ caseId: '0007' }] });
+  const link = { caseId: '0007' };
+  const data = await linkedDesk('pending', link, read);
+  expect(data.selected?.caseId).toBe('0007');
+  const mine = await linkedDesk('mine', link, read);
+  expect(mine.selected).toBeUndefined();
+  const other = await linkedDesk('pending', { caseId: '7' }, read);
+  expect(other.selected).toBeUndefined();
+});
+
 // 无处置资格不发受阻请求，不能凭链接或旧计数展示入口。
 it('无权的受阻链接静默回普通待办，不打开详情', async () => {
   const { linkedDesk } = await import('./list');

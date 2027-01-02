@@ -7,6 +7,8 @@ import type { VbenFormSchema } from '#/adapter/form';
 
 import { computed, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { notification } from 'ant-design-vue';
 
 import {
@@ -17,8 +19,14 @@ import {
 } from '#/api';
 import { PersonnelUpload } from '#/views/app/personnel/shared';
 
+import OsCard from '../../../../components/os/os-card.vue';
+import OsList from '../../../../components/os/os-list.vue';
+import OsNotice from '../../../../components/os/os-notice.vue';
+import OsRow from '../../../../components/os/os-row.vue';
+import OsStatus from '../../../../components/os/os-status.vue';
 import EntryFields from '../entry-fields.vue';
 import { t } from '../intake/labels';
+import WideFacts from '../proxy/wide-facts.vue';
 import { resumeProof } from './binding';
 import { proofTransfer } from './rehire';
 import { approvedIssue, formerPeriod, originalRequest } from './resume';
@@ -69,6 +77,45 @@ const schema = computed<VbenFormSchema[]>(() => {
     field('note', 'Textarea', { maxlength: 500 }),
   ];
 });
+
+// 上传依据前再列一遍原来的工作，门店写名称。
+const recap = computed(() => {
+  const { formerName, from, lastDay, note, number, store } = data.value;
+  const shop = props.directory.stores?.find((item) => item.value === store);
+  const values = {
+    formerName,
+    number,
+    oldStore: shop?.label,
+    from,
+    lastDay,
+    note,
+  };
+  return Object.entries(values).map(([key, value]) => ({
+    key,
+    label: t(key),
+    value,
+  }));
+});
+
+// 核对清单里先写原来的工作要点，没有返回的不编。
+function former(row: Old) {
+  return [
+    [t('formerName'), row.formerName],
+    [t('number'), row.number],
+    [t('oldStore'), row.storeName],
+    [t('from'), row.from],
+  ].flatMap(([name, value]) => (value ? [`${name} ${value}`] : []));
+}
+
+// 退回要马上处理，核准用对勾，等别人核对只作说明。
+const states = {
+  PASS: { kind: 'good', text: 'passed' },
+  PENDING: { kind: 'note', text: 'pendingOld' },
+  RETURNED: { kind: 'bad', text: 'returned' },
+} as const;
+function status(row: Old) {
+  return states[row.state as keyof typeof states];
+}
 
 // 切换前清除已绑定的证明和表单，不跨员工复制。
 function reset() {
@@ -201,68 +248,134 @@ async function complete(row: Old) {
 }
 </script>
 <template>
-  <a-card :title="t('proofTitle')">
-    <p>{{ t('proofHint') }}</p>
-    <p v-if="message" class="text-destructive" role="alert">{{ message }}</p>
-    <template v-if="issue">
-      <div :inert="!!send">
+  <OsCard :title="t('proofTitle')">
+    <div class="old-staff">
+      <p class="old-staff-note">{{ t('proofHint') }}</p>
+      <OsNotice v-if="message" kind="bad">{{ message }}</OsNotice>
+      <template v-if="issue">
         <EntryFields
+          v-if="!send"
           ref="fields"
           :schema="schema"
           :values="data"
           @change="(values) => Object.assign(data, values)"
         />
-      </div>
-      <PersonnelUpload
-        v-if="send"
-        :send="send"
-        :label="t('proof')"
-        @uploaded="uploaded"
-      />
-      <a-space>
-        <a-button @click="reset">{{ t('cancel') }}</a-button>
-        <a-button v-if="!send" type="primary" @click="attach">
-          {{ t('attach') }}
-        </a-button>
-      </a-space>
-    </template>
-    <template v-else>
-      <a-space>
-        <a-button @click="start()">{{ t('prepareProof') }}</a-button>
-        <a-button :loading="busy" @click="progress(1)">
-          {{ t('progress') }}
-        </a-button>
-      </a-space>
-      <p v-if="rows?.length === 0">{{ t('listEmpty') }}</p>
-      <div
-        v-for="item in rows"
-        :key="item.revisionId"
-        class="flex items-center gap-4 border-b py-3"
-      >
-        <strong>{{ item.name }}</strong>
-        <span>{{ item.formerName }} {{ item.number }}</span>
-        <a-tag v-if="item.state === 'PENDING'">{{ t('pendingOld') }}</a-tag>
-        <template v-if="item.state === 'PASS'">
-          <a-tag color="green">{{ t('passed') }}</a-tag>
-          <a-popconfirm :title="t('sendOld')" @confirm="retrieve(item)">
-            <a-button :loading="busy">{{ t('resumeOld') }}</a-button>
-          </a-popconfirm>
-        </template>
-        <template v-if="item.state === 'RETURNED'">
-          <a-tag color="orange">{{ t('returned') }}</a-tag>
-          <a-button :disabled="busy" @click="retrieve(item)">
-            {{ t('supplement') }}
+        <!-- 内容锁定后先给要点，看清了再上传依据。 -->
+        <section v-else>
+          <h3>{{ $t('osEntry.rehire.again') }}</h3>
+          <WideFacts :rows="recap" />
+          <PersonnelUpload
+            class="old-staff-upload"
+            :send="send"
+            :label="t('proof')"
+            @uploaded="uploaded"
+          />
+        </section>
+        <!-- 取消会清掉本次填写，不留给下一个人 -->
+        <div class="old-staff-actions">
+          <a-button @click="reset">{{ t('cancel') }}</a-button>
+          <a-button v-if="!send" type="primary" @click="attach">
+            {{ t('attach') }}
           </a-button>
-        </template>
-      </div>
-      <a-space v-if="total > 20">
-        <a-button :disabled="page === 1" @click="progress(page - 1)">
-          {{ t('prev') }}
-        </a-button>
-        <a-button :disabled="page * 20 >= total" @click="progress(page + 1)">
-          {{ t('next') }}
-        </a-button>
-      </a-space>
-    </template>
-  </a-card>
+        </div>
+      </template>
+      <template v-else>
+        <!-- 先填原任职情况，也可以先看别人核对到哪一步 -->
+        <div class="old-staff-actions">
+          <a-button type="primary" @click="start()">
+            {{ t('prepareProof') }}
+          </a-button>
+          <a-button :loading="busy" @click="progress(1)">
+            {{ t('progress') }}
+          </a-button>
+        </div>
+        <p v-if="rows?.length === 0" role="status" class="old-staff-note">
+          {{ t('listEmpty') }}
+        </p>
+        <!-- 每条先写原来的工作，右边只放这一条能办的事。 -->
+        <OsList v-else-if="rows" :label="$t('osEntry.rehire.list')">
+          <OsRow v-for="item in rows" :key="item.revisionId">
+            {{ item.name || $t('os.none') }}
+            <template #meta>
+              <span v-for="part in former(item)" :key="part">{{ part }}</span>
+              <OsStatus v-if="status(item)" :kind="status(item).kind">
+                {{ t(status(item).text) }}
+              </OsStatus>
+            </template>
+            <!-- 核准的按原安排发起，退回的补证明，等核对的没有按钮 -->
+            <template v-if="item.state === 'PASS'" #action>
+              <a-popconfirm :title="t('sendOld')" @confirm="retrieve(item)">
+                <a-button :loading="busy">{{ t('resumeOld') }}</a-button>
+              </a-popconfirm>
+            </template>
+            <template v-else-if="item.state === 'RETURNED'" #action>
+              <a-button :disabled="busy" @click="retrieve(item)">
+                {{ t('supplement') }}
+              </a-button>
+            </template>
+          </OsRow>
+        </OsList>
+        <!-- 超过一页才翻页 -->
+        <div v-if="total > 20" class="old-staff-actions">
+          <a-button :disabled="page === 1" @click="progress(page - 1)">
+            {{ t('prev') }}
+          </a-button>
+          <a-button :disabled="page * 20 >= total" @click="progress(page + 1)">
+            {{ t('next') }}
+          </a-button>
+        </div>
+      </template>
+    </div>
+  </OsCard>
 </template>
+<style scoped>
+/* 各块上下排开，间距一致 */
+.old-staff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+  line-height: var(--os-lh);
+}
+
+.old-staff h3 {
+  margin: 0 0 var(--os-s2);
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+}
+
+/* 说明用次要颜色 */
+.old-staff-note {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+.old-staff-upload {
+  margin-top: var(--os-s3);
+}
+
+/* 按钮放不下就换行 */
+.old-staff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+/* 手机上按钮加高，动作换到要点下面，不挤窄文字。 */
+.old-staff .ant-btn {
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+
+.old-staff .os-row {
+  @media (width <= 760px) {
+    flex-wrap: wrap;
+  }
+}
+
+.old-staff .os-row > :deep(.os-row-body) {
+  @media (width <= 760px) {
+    flex-basis: 100%;
+  }
+}
+</style>

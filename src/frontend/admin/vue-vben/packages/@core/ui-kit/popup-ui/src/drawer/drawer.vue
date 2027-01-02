@@ -27,6 +27,8 @@ import { ELEMENT_ID_MAIN_CONTENT } from '@vben-core/shared/constants';
 import { globalShareState } from '@vben-core/shared/global-state';
 import { cn } from '@vben-core/shared/utils';
 
+import { useCandidateEscape } from '../use-candidate-escape';
+
 interface Props extends DrawerProps {
   drawerApi?: ExtendedDrawerApi;
 }
@@ -91,8 +93,10 @@ function interactOutside(e: Event) {
     e.preventDefault();
   }
 }
+const usedByCandidate = useCandidateEscape();
+// 候选展开时先收候选，这一层和已填内容都留着。
 function escapeKeyDown(e: KeyboardEvent) {
-  if (!closeOnPressEscape.value) {
+  if (!closeOnPressEscape.value || usedByCandidate(e)) {
     e.preventDefault();
   }
 }

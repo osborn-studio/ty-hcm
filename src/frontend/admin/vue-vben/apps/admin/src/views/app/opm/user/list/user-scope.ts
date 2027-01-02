@@ -20,14 +20,18 @@ function draftZone(draft: AllocationDraft): string {
   return draft.view.context?.timeZone ?? '';
 }
 
+/** 浏览器会省掉为零的秒，补齐后才能比较和换算。 */
+function fullWall(value: string) {
+  return value.length === 16 ? `${value}:00` : value;
+}
+
 /** 墙钟输入与同版原始上限相互转换。 */
 function draftInstant(
   value: string,
   draft: AllocationDraft,
   preserve?: string,
 ) {
-  const wall = value.length === 16 ? `${value}:00` : value;
-  return zonedInstant(wall, draftZone(draft), preserve);
+  return zonedInstant(fullWall(value), draftZone(draft), preserve);
 }
 
 // 只按已选事项和对象的组合核对，保留最早上限的纳秒原值。
@@ -59,7 +63,7 @@ export function selectedLimit(draft: AllocationDraft) {
 function originalUntil(draft: AllocationDraft) {
   const limit = selectedLimit(draft);
   const original = draft.view.userId ? draft.view.until : undefined;
-  const wall = draft.until.length === 16 ? `${draft.until}:00` : draft.until;
+  const wall = fullWall(draft.until);
   if (limit && wallTime(limit, draftZone(draft)) === wall) {
     if (
       !draft.useLimit &&
@@ -115,7 +119,31 @@ export function scopeDraft(
       group.dateTo = '';
     }
   }
-  return { ...draft, action, view, useLimit: false };
+  // opened 是表单刚打开时的内容。空着表示这份草稿本身就是一次更改。
+  return { ...draft, action, view, useLimit: false, opened: '' };
+}
+
+// 草稿里本人能改的内容。勾选先后和省掉的秒不影响结果，不算不同。
+function draftContent(draft: AllocationDraft) {
+  const { action, from, groups, reason, until, useLimit } = draft;
+  return JSON.stringify({
+    action,
+    from: fullWall(from),
+    groups: groups.map((group) => ({ ...group, ids: [...group.ids].sort() })),
+    reason,
+    until: fullWall(until),
+    useLimit,
+  });
+}
+
+/** 记下刚打开时的内容。只用于入口带出的表单，不用于撤回和新选的角色。 */
+export function markOpened(draft: AllocationDraft) {
+  draft.opened = draftContent(draft);
+}
+
+/** 和刚打开时相比有没有改过。没有记过的草稿一律算改过。 */
+export function draftEdited(draft: AllocationDraft) {
+  return draft.opened !== draftContent(draft);
 }
 
 // 无效的日历日期不允许被浏览器自动归一化。

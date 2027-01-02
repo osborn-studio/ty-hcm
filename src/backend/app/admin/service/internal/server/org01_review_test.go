@@ -118,7 +118,7 @@ func TestORG01ReviewRebind(t *testing.T) {
 	f := templateFixture(t)
 	catalog(t, f, "two")
 	rid := enterpriseMemberRole(t, f)
-	in := editorInput(t, f)
+	in, _ := soleLinkInput(t, f)
 	if sizeOf(f.call(t, editorPath+"/preview", in, 200)["allocations"]) != 0 {
 		t.Fatal("空操作造行")
 	}
@@ -135,23 +135,34 @@ func TestORG01ReviewRebind(t *testing.T) {
 
 // verifyRebinding 新绑定不复用前一个人的门店。
 func verifyRebinding(t *testing.T, f *fixture, id any, rid uint32) {
+	// 换人由两位管理员核对，收回的数量单列，之后再给新的人分工。
+	if linkPerson(t, f, uint32(id.(float64)), "m2").Assignments != 1 {
+		t.Fatal("换人没有单列收回的分工")
+	}
 	in := editExisting(t, f, id)
-	in["identityAction"], in["personKey"] = "REBIND", "m2"
 	in["allocations"] = []object{editorAllocation(rid, "b")}
-	checkIdentityLine(t, f.call(t, editorPath+"/preview", in, 200), "b", "1")
+	checkReviewLine(t, f.call(t, editorPath+"/preview", in, 200), "b")
 	f.call(t, editorPath+"/apply", in, 200)
 	checkLegacyImpact(t, f, rid, uint32(id.(float64)))
 }
 
-// checkIdentityLine 只在完整账套和动作下核空侧。
+// checkIdentityLine 同时办理关联时，另外核对收回的分工数。
 func checkIdentityLine(t *testing.T, p object, store, retired string) {
+	checkReviewLine(t, p, store)
+	if p["identity"].(object)["assignments"] != retired {
+		t.Fatal("清退统计不符")
+	}
+}
+
+// checkReviewLine 只在完整账套和动作下核空侧。
+func checkReviewLine(t *testing.T, p object, store string) {
 	r := p["allocations"].([]any)[0].(object)["review"].(object)
 	ctx := r["context"].(object)
 	if r["action"] != "ASSIGN" || r["sourceVersion"] != "v1" || ctx["bookId"] != "1" || ctx["timeZone"] != "Asia/Shanghai" || ctx["evaluatedAt"] != nil && ctx["evaluatedAt"] != "" {
 		t.Fatal("预览未固定账套、动作与版本")
 	}
-	if sizeOf(r["beforeRows"]) != 0 || sizeOf(r["afterRows"]) != 1 || r["afterRows"].([]any)[0].(object)["objectId"] != store || p["identity"].(object)["assignments"] != retired {
-		t.Fatal("新身份继承旧选择或清退统计不符")
+	if sizeOf(r["beforeRows"]) != 0 || sizeOf(r["afterRows"]) != 1 || r["afterRows"].([]any)[0].(object)["objectId"] != store {
+		t.Fatal("新身份继承旧选择")
 	}
 }
 

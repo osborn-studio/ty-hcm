@@ -11,6 +11,10 @@ import { expect, it, vi } from 'vitest';
 
 import UserDrawer from '../user-drawer.vue';
 
+// AI 工具登录另有测试，这里不让它去连接口。
+vi.mock('../agent-tokens.vue', () => ({ default: { template: '<i />' } }));
+// 重置密码另有测试。
+vi.mock('../password-reset.vue', () => ({ default: { template: '<i />' } }));
 vi.mock('@vben/locales', () => ({
   // 用户抽屉同时挂载员工专号激活入口，保留该组件使用的全局翻译。
   $t: (key: string) => key,

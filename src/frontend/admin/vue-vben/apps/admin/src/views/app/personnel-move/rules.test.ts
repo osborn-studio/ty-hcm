@@ -12,7 +12,7 @@ import {
 
 // 仅切换工资组不编辑金额，换计发单位或币种必须填写。
 const before = {
-  salary: '010.20',
+  masked: { salary: '' },
   salaryUnit: 'HOUR',
   currency: 'CNY',
   actions: ['pay_change'],
@@ -44,6 +44,18 @@ it('无调薪动作不显示前后金额且禁止夹带', () => {
   expect(amountFor(payRule('PAY', before), '27.60')).toEqual({
     amount: '27.60',
   });
+});
+
+// 能不能填新工资只看有没有工资这一项，不需要先看到原金额。
+it('工资遮住也能调薪，没有这一项权限时不能', () => {
+  const pay = payRule('PAY', before);
+  expect(pay).toEqual({ required: true, visible: true, before: undefined });
+  const denied = payRule('PAY', { ...before, masked: {} });
+  expect(denied.visible).toBe(false);
+  expect(() => amountFor(denied, '19')).toThrow();
+  // 草稿再编辑另行读取前后工资，有权时照旧显示原文。
+  const resumed = payRule('PAY', { ...before, salary: '010.20' });
+  expect(resumed).toMatchObject({ visible: true, before: '010.20' });
 });
 
 // 原末日只读，选定末日不得早于公司当天或超过工作止日。

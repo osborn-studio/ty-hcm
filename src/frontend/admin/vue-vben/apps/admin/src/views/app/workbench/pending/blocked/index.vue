@@ -7,6 +7,8 @@ import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+import { OsList, OsNotice, OsRow, OsStatus } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import Fields from '../../../personnel/approval/fields.vue';
 import {
@@ -84,16 +86,6 @@ const history = computed(
     [],
 );
 
-// 不生成未返回范围的空列。
-const columns = computed(() => {
-  const scope = page.value?.people.some((person) => person.scopes?.length);
-  return [
-    { title: b('name'), dataIndex: 'name' },
-    ...(scope ? [{ title: b('scope'), key: 'scope' }] : []),
-    { title: b(review.value ? 'canCheck' : 'eligible'), key: 'eligible' },
-  ];
-});
-
 // 只在本步需要查新候选时请求名单，不给用户选一个人。
 async function readCandidates(next: number) {
   const row = ticket.value;
@@ -147,47 +139,41 @@ onMounted(() => load());
     <template v-if="detail">
       <PersonnelSteps :current="flow.current" :steps="steps" />
       <!-- 核查中的单据不能复办，原因直接使用本单的获权文字。 -->
-      <a-alert
-        show-icon
-        :type="situation === 'checking' ? 'warning' : 'error'"
-        :message="b(`state.${situation}`)"
-      >
-        <template #description>
-          <p v-if="ticket.blockedReason" class="m-0">
-            {{ ticket.blockedReason }}
-          </p>
-          <p v-if="ticket.nextStep" class="m-0">{{ ticket.nextStep }}</p>
-          <p v-if="options.includes('REASSIGN')" class="m-0">
-            {{ b('all', { count: page?.total ?? 0 }) }}
-          </p>
-        </template>
-      </a-alert>
+      <OsNotice :kind="situation === 'checking' ? 'warn' : 'bad'">
+        <strong>{{ b(`state.${situation}`) }}</strong>
+        <p v-if="ticket.blockedReason">{{ ticket.blockedReason }}</p>
+        <p v-if="ticket.nextStep">{{ ticket.nextStep }}</p>
+        <p v-if="options.includes('REASSIGN')">
+          {{ b('all', { count: page?.total ?? 0 }) }}
+        </p>
+      </OsNotice>
       <section v-if="Object.values(detail.fields).some(Boolean)">
-        <h3 v-if="entry" class="mb-3 font-semibold">{{ b('entryInfo') }}</h3>
+        <h3 v-if="entry" class="blocked-title">{{ b('entryInfo') }}</h3>
         <Fields :values="detail.fields" />
       </section>
       <!-- 只展示当前处置授权下的合格人，前后页共用名单快照。 -->
       <section v-if="page && page.people.length > 0">
-        <h3 class="mb-3 font-semibold">
+        <h3 class="blocked-title">
           {{ b(review ? 'reviewers' : 'action.REASSIGN') }}
         </h3>
-        <a-table
-          size="small"
-          :pagination="false"
-          :data-source="page.people"
-          :loading="busy"
-          :row-key="(_: unknown, i: number) => i"
-          :columns="columns"
+        <OsList
+          :aria-busy="busy"
+          :label="b(review ? 'reviewers' : 'action.REASSIGN')"
         >
-          <template #bodyCell="{ column, record }">
-            <span v-if="column.key === 'scope'">{{
-              record.scopes?.join(b('separator'))
-            }}</span>
-            <a-tag v-if="column.key === 'eligible'" color="green">
-              {{ b('yes') }}
-            </a-tag>
-          </template>
-        </a-table>
+          <OsRow v-for="(person, i) in page.people" :key="i">
+            {{ person.name }}
+            <!-- 没有返回负责范围时不写空的一行。 -->
+            <template v-if="person.scopes?.length" #meta>
+              <span>{{ b('scope') }}</span>
+              <span>{{ person.scopes.join(b('separator')) }}</span>
+            </template>
+            <template #action>
+              <OsStatus kind="good">
+                {{ say(review ? 'blocked.canCheck' : 'blocked.canApprove') }}
+              </OsStatus>
+            </template>
+          </OsRow>
+        </OsList>
         <a-pagination
           v-if="page.total > 20"
           class="mt-3 text-right"
@@ -199,13 +185,10 @@ onMounted(() => load());
           @change="load"
         />
       </section>
-      <a-alert v-if="hint" type="info" :message="b(hint)" />
-      <a-alert
-        v-if="self"
-        type="info"
-        :message="b('self')"
-        :description="b('selfHint')"
-      >
+      <OsNotice v-if="hint">{{ b(hint) }}</OsNotice>
+      <OsNotice v-if="self">
+        <strong>{{ b('self') }}</strong>
+        <p>{{ b('selfHint') }}</p>
         <template #action>
           <a-button
             v-if="router.hasRoute('PersonnelMine')"
@@ -214,40 +197,24 @@ onMounted(() => load());
             {{ b('mine') }}
           </a-button>
         </template>
-      </a-alert>
+      </OsNotice>
       <!-- 每种受阻原因给出独立的处理指引，避免把未生效当作可以任意终止。 -->
       <section v-else-if="!approvalStep || !options.includes('REASSIGN')">
-        <h3 class="mb-3 font-semibold">{{ b('how') }}</h3>
-        <a-table
-          size="small"
-          :pagination="false"
-          row-key="situation"
-          :data-source="[{ situation }]"
-          :columns="[
-            { title: b('situation'), dataIndex: 'situation', width: 150 },
-            { title: b('solution'), key: 'solution' },
-          ]"
-        >
-          <template #bodyCell="{ column }">
-            <span v-if="column.dataIndex === 'situation'">{{
-              b(`state.${situation}`)
-            }}</span>
-            <template v-else>
-              {{ b(`guide.${instructions(ticket)}`) }}
-              <a-button
-                v-if="
-                  instructions(ticket) === 'exitOptions' &&
-                  router.hasRoute('PersonnelExit')
-                "
-                :disabled="locked"
-                type="link"
-                @click="go('PersonnelExit')"
-              >
-                {{ b('exit') }}
-              </a-button>
-            </template>
-          </template>
-        </a-table>
+        <h3 class="blocked-title">{{ b('how') }}</h3>
+        <p class="blocked-guide">
+          {{ b(`guide.${instructions(ticket)}`) }}
+          <a-button
+            v-if="
+              instructions(ticket) === 'exitOptions' &&
+              router.hasRoute('PersonnelExit')
+            "
+            :disabled="locked"
+            type="link"
+            @click="go('PersonnelExit')"
+          >
+            {{ b('exit') }}
+          </a-button>
+        </p>
       </section>
       <DecisionBar
         :ticket="ticket"
@@ -267,3 +234,20 @@ onMounted(() => load());
     </template>
   </PersonnelState>
 </template>
+<style scoped>
+.blocked-title {
+  margin: 0 0 var(--os-s2);
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+}
+
+.blocked-guide {
+  margin: 0;
+  line-height: var(--os-lh);
+}
+
+/* 提醒条里的说明接着标题往下写。 */
+:deep(.os-notice p) {
+  margin: 2px 0 0;
+}
+</style>

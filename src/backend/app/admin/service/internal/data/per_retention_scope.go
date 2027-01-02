@@ -4,6 +4,7 @@ package data
 import (
 	"context"
 	"strings"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperasset"
@@ -14,6 +15,15 @@ import (
 
 // Uses 正常查阅和复制共用同一批量核验入口。
 func (r RetentionRepo) Uses() UseGuard { return UseGuard{Clock: r, Scopes: r.Scopes} }
+
+// At 业务列表以本次会话的业务时点判定留存。数据库时刻快于应用时，刚取消的单据不会被当作期限未明。
+func (g UseGuard) At(at time.Time) UseGuard {
+	// 已指定时点或另行提供判定的调用方保持原样。
+	if clock, ok := g.Clock.(RetentionRepo); ok && clock.now == nil {
+		g.Clock = clock.At(at)
+	}
+	return g
+}
 
 // Scopes 不接收客户端的内容分类和拆分结果，不查询密文列。
 func (r RetentionRepo) Scopes(ctx context.Context, tx *ent.Tx, links []SecretLink) (map[SecretLink]per.PurgeScope, error) {

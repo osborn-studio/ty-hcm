@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
 import { approve, nextDay, pending, submit } from './personnel/lifecycle';
+import { salaryShown } from './personnel/masked';
 import { actionOn } from './personnel/moves';
 
 desktop();
@@ -121,6 +122,6 @@ test('第二组核实调薪生效', async ({ page }) => {
   await shot(page, '41-applied');
   await openPage(page, 'personnel');
   await button(page, '合成异动员').first().click();
-  await expect(page.getByText('7,100.00 元/月', { exact: true })).toBeVisible();
+  await salaryShown(page, '7,100.00 元/月');
   await shot(page, '44-roster');
 });

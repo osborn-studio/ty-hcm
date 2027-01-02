@@ -11,6 +11,7 @@ import RuleText from '../../permission/role/rule-text.vue';
 import { zoneLabel } from '../../presentation';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 const item = {

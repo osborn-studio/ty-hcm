@@ -8,6 +8,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 // 使用原 0003 辅助组件，登录与导航限定在本次独立实例。
+import { pageName, rowAction } from './directory-row.tools';
 import {
   account,
   capture,
@@ -21,7 +22,6 @@ import {
   // 公用表单及接口定位
   input,
   isCall,
-  panel,
   paths,
   pick,
   row,
@@ -79,7 +79,7 @@ async function visit(page: Page, kind: 'roles' | 'users') {
   await page.goto(origin + paths[kind]);
   const result = await pending;
   expect(result.status()).toBe(200);
-  await expect(panel(page).locator('h2')).toHaveText(
+  await expect(pageName(page)).toHaveText(
     kind === 'roles' ? '角色管理' : '用户管理',
   );
 }
@@ -116,7 +116,7 @@ async function inspect(page: Page, ids: Sample) {
   await visit(page, 'roles');
   const role = await find(page, 'roles', primary);
   expect(role.memberIds).toContain(ids.member);
-  await row(page, primary).getByTestId('members').click();
+  await rowAction(row(page, primary), 'members');
   await expect(control(page, 'role-members')).toBeVisible();
   const directory = control(page, 'member-directory');
   if (await directory.isVisible()) await directory.click();

@@ -1,7 +1,7 @@
 // 双档终审必须逐份核实，不能沿用经办人的确认。
 import { expect, it, vi } from 'vitest';
 
-import { pairReady, reviewPair } from '../pair';
+import { pairReady, reviewPair, splitCard } from '../pair';
 
 // 只核一边或缺一侧回执都不允许批准。
 it('逐份核对，缺证件时补登记资料、经历及证明', () => {
@@ -65,4 +65,17 @@ it('合并审批的预览和保存绑定原始逐条清单、双侧回执和独�
     items: [],
   });
   expect(api.mock.calls[1]?.[0]).not.toHaveProperty('fromUse');
+});
+
+// 换过工资卡再拆开，审批人按永久档案号看到本侧将用哪张。
+it('拆回只按本侧档案号取用卡结论，没换过卡时不显示', () => {
+  const card = { category: 'CARD', reference: 'NEW', recipient: 'P1' };
+  const items = [card, { ...card, reference: 'MISSING', recipient: 'P2' }].map(
+    (item) => ({ ...item, name: '合成姓名' }),
+  );
+  const pair = { from: {}, to: {}, items } as Parameters<typeof splitCard>[0];
+  expect(splitCard(pair, 'P1')).toBe('NEW');
+  expect(splitCard(pair, 'P2')).toBe('MISSING');
+  expect(splitCard(pair)).toBeUndefined();
+  expect(splitCard({ ...pair, items: [] }, 'P1')).toBeUndefined();
 });

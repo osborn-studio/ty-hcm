@@ -111,6 +111,16 @@ export function visited(detail: Arrival) {
   });
 }
 
+// 本人最近一次亲验仍有效时沿用。后端对同一次报到不收第二次签署，作废后才可重验。
+export function signedVisit(detail: Arrival) {
+  const visit = detail.facts?.filter((fact) => fact.kind === 'INSPECT').at(-1);
+  return (
+    detail.state === 'INSPECTED' &&
+    detail.checkState !== 'INVALID' &&
+    !!visit?.requestId
+  );
+}
+
 // 代录只能使用本人认可或已完成当面核对的结果。
 export function acknowledged(view: Entry) {
   if (view.confirmation === '本人说有误') return false;

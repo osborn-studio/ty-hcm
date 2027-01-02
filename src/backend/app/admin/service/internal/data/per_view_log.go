@@ -24,7 +24,8 @@ func (f *viewFrame) append(ctx context.Context, p *viewPiece, key, phase string)
 	r := f.grant.Route
 	q := SecretRead{Ref: p.ref, Book: r.Book, Scope: p.file.Scope, User: r.User, Binding: r.Binding, Purpose: r.Purpose}
 	d := delivery{request: q, row: p.row, scope: f.scope}
-	b := d.entry(ctx, f.Tx).SetRevisionID(r.Revision).SetSetDigest(f.digest).SetAssetID(p.file.ID).SetFieldCode(p.file.Category)
+	// 组装材料时已核对密文就是本单的，这里直接记本单。
+	b := d.entry(ctx, f.Tx).SetCaseID(r.Case).SetRevisionID(r.Revision).SetSetDigest(f.digest).SetAssetID(p.file.ID).SetFieldCode(p.file.Category)
 	if r.OwnerEpoch > 0 {
 		b.SetOwnerEpoch(r.OwnerEpoch)
 	}

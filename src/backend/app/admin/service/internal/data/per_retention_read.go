@@ -3,6 +3,8 @@ package data
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -81,7 +83,7 @@ func (f *retentionBatch) heldTarget(ctx context.Context, tx *ent.Tx, q SecretRea
 	if err != nil || f.load(ctx, tx, rows) != nil {
 		return nil, errSecret
 	}
-	v := soleReadUse(q, rows)
+	v := soleReadUse(q, latestUses(rows))
 	// 必须已到原定清除日并有明确暂缓，不恢复原用途窗口。
 	if v == nil || f.decide(v) != PurgeExpired || v.FromAt.After(f.at) {
 		return nil, errSecret
@@ -90,6 +92,21 @@ func (f *retentionBatch) heldTarget(ctx context.Context, tx *ent.Tx, q SecretRea
 		return nil, errSecret
 	}
 	return v, nil
+}
+
+// latestUses 同一份卡拆开后恢复使用时，同一工作会先后有两段用途，只取最后一段。
+func latestUses(rows []*ent.HcmPerRetention) []*ent.HcmPerRetention {
+	last := map[string]*ent.HcmPerRetention{}
+	for _, row := range rows {
+		key := strconv.FormatInt(row.BookID, 10) + "/" + row.ScopeKey
+		// 先后两段必须首尾不重叠，重叠的都保留，由后续唯一性核对拒绝。
+		if old := last[key]; old == nil || old.UseUntil != nil && !old.UseUntil.After(row.FromAt) {
+			last[key] = row
+		} else if row.UseUntil == nil || row.UseUntil.After(old.FromAt) {
+			return rows
+		}
+	}
+	return slices.Collect(maps.Values(last))
 }
 
 // permits 当前版、责任人、原事项和有效暂缓必须同时匹配。

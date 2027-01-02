@@ -3,22 +3,34 @@
 import type { Comparison } from './comparison';
 import type { Entry, Ticket } from './desk';
 
-import { onMounted, shallowRef } from 'vue';
+import { computed, onMounted, shallowRef } from 'vue';
+
+import { $t } from '@vben/locales';
 
 import { personnelMessage, usePersonnel } from '#/api';
 
+import OsCard from '../../../../components/os/os-card.vue';
 import {
   PersonnelHistory,
   PersonnelPhoto,
   PersonnelState,
   PersonnelSteps,
 } from '../shared';
-import { currentTicket, entryChecks, exemption } from './comparison';
-import { deskTime, entryFields, entryPhotos, target } from './desk';
+import Block from './block.vue';
+import { currentTicket } from './comparison';
+import { deskTime, entryPhotos, target } from './desk';
 import Fields from './fields.vue';
 import { t } from './labels';
-import { workFields } from './registry';
+import {
+  entryAccess,
+  entryOffer,
+  entryPerson,
+  entryResults,
+  entrySeat,
+  entryWork,
+} from './points';
 import ReviewChecks from './review-checks.vue';
+import Revised from './revised.vue';
 
 const props = defineProps<{ row: Ticket; zone?: string }>();
 const emit = defineEmits<{
@@ -30,6 +42,8 @@ const entry = shallowRef<Entry>(); // 审批投影
 const detail = shallowRef<Comparison>({}); // 当代核对结论
 const error = shallowRef(''); // 不回显请求
 const photos = shallowRef<ReturnType<typeof entryPhotos>>(); // 本次查看回执
+// 门店和工资没有权限时要写明，不能当作没填。
+const access = computed(() => entryAccess(entry.value ?? {}, props.row));
 
 // 将每份照片与原申请绑定。
 function prepare(data: Entry, caseId?: string) {
@@ -55,7 +69,7 @@ async function load() {
     photos.value = prepare(data, caseId);
     entry.value = data;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
@@ -82,45 +96,47 @@ async function shown(
         :steps="['verify', 'approve', 'arrive'].map(t)"
         :current="1"
       />
-      <Fields title="arrangement" :values="workFields(entry)" />
-      <Fields
-        title="headcount"
-        :values="{
-          seat: entry.arrangement?.seat,
-          balance: entry.arrangement?.balance,
-          exemptReason: exemption(detail, entry.arrangement?.exemptReason),
-        }"
-      />
-      <ReviewChecks :detail="detail" entry />
-      <Fields
-        title="identity"
-        :values="{
-          ...entryFields(entry),
-          ...entryChecks(detail),
-          bankVerified:
-            entryFields(entry).bankVerified || entryChecks(detail).bankVerified,
-        }"
-      />
-      <!-- 身份证件独立绘制，登记表和其他材料不显示原件入口。 -->
-      <section v-if="photos?.files.length">
-        <h3 class="mb-3 font-semibold">{{ t('photos') }}</h3>
-        <div class="grid grid-cols-2 gap-3">
-          <PersonnelPhoto
-            v-for="file in photos.files"
-            :key="file.ref.assetId"
-            inline
-            :label="t(file.category ?? 'ID_INFO')"
-            :read="
-              () =>
-                api.verify.ViewApprovalOriginal({
-                  ...file.ref,
-                  caseId: row.caseId,
-                })
-            "
-            :shown="(key) => shown(file, key)"
+      <!-- 先看上次退回后改了什么，再看这次的要点。 -->
+      <Revised :detail="detail" />
+      <OsCard :title="$t('osEntry.approval.points')">
+        <div class="desk-points">
+          <p v-if="entry.employeeName" class="desk-points-name">
+            {{ entry.employeeName }}
+          </p>
+          <Fields
+            title="arrangement"
+            :always="access.always"
+            :denied="access.denied"
+            :values="entryOffer(entry, row)"
           />
+          <Fields title="check" :values="entryResults(entry, detail)" />
         </div>
-      </section>
+      </OsCard>
+      <!-- 要点没有列过的安排，同一项不重复。 -->
+      <Fields
+        :heading="$t('osEntry.approval.more')"
+        :values="entryWork(entry)"
+      />
+      <Fields title="headcount" :values="entrySeat(entry, detail)" />
+      <ReviewChecks :detail="detail" entry />
+      <Fields title="identity" :values="entryPerson(entry)" />
+      <!-- 身份证件独立绘制，登记表和其他材料不显示原件入口。 -->
+      <Block v-if="photos?.files.length" :title="t('photos')" layout="grid">
+        <PersonnelPhoto
+          v-for="file in photos.files"
+          :key="file.ref.assetId"
+          inline
+          :label="t(file.category ?? 'ID_INFO')"
+          :read="
+            () =>
+              api.verify.ViewApprovalOriginal({
+                ...file.ref,
+                caseId: row.caseId,
+              })
+          "
+          :shown="(key) => shown(file, key)"
+        />
+      </Block>
       <!-- 办理时间按公司所在地显示。 -->
       <PersonnelHistory
         :rows="
@@ -134,3 +150,19 @@ async function shown(
     </template>
   </PersonnelState>
 </template>
+
+<style scoped>
+/* 要点里分三段：谁、怎么用工、核对结果。 */
+.desk-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+}
+
+.desk-points-name {
+  margin: 0;
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+}
+</style>

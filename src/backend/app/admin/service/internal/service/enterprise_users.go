@@ -29,9 +29,9 @@ func editorError(err error) error {
 		return nil
 	case errors.Is(err, adminwrite.ErrGap):
 		return adminError(err)
-	// 只返回固定的补证提示，内部凭据和来源文件不得进入响应。
+	// 缺核准件与内容过期分开，页面据此保留已填内容。内部凭据和来源文件不得进入响应。
 	case errors.Is(err, grantbasis.ErrSource):
-		return kerr.Conflict("USER_EDITOR_CHANGED", grantbasis.ErrSource.Error())
+		return kerr.Conflict("GRANT_UNAPPROVED", grantbasis.ErrSource.Error())
 	case errors.Is(err, roles.ErrConflict), errors.Is(err, directory.ErrConflict):
 		return kerr.Conflict("USER_EDITOR_CHANGED", "申请、身份、授权或预览已变化，请重新核对后确认")
 	case errors.Is(err, directory.ErrInvalid), errors.Is(err, directory.ErrForbidden), errors.Is(err, directory.ErrNotFound), errors.Is(err, directory.ErrInUse):

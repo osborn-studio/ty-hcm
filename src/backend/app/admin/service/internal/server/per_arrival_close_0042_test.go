@@ -119,12 +119,12 @@ func raceArrival43(srv *httptest.Server, calls [2]arrivalRaceCall43) [2]arrivalR
 	return [2]arrivalRaceResult43{<-out, <-out}
 }
 
-// postArrivalRetry43 只对并发受理限额重试，保留同一请求体与请求号。
+// postArrivalRetry43 只对并发受理限额（429）重试，保留同一请求体与请求号，服务故障不重试。
 func postArrivalRetry43(srv *httptest.Server, c arrivalRaceCall43) arrivalRaceResult43 {
 	r := arrivalRaceResult43{call: c}
 	for retry := 0; retry < 20; retry++ {
 		r.code, r.reply = personnelPost(srv, c.token, c.path, c.body)
-		if r.code != 503 {
+		if r.code != 429 {
 			return r
 		}
 		time.Sleep(50 * time.Millisecond)

@@ -61,10 +61,22 @@ func (r *ExitRecovery) jobs(ctx context.Context, tx *ent.Tx, x matterScope) erro
 	if err != nil {
 		return err
 	}
+	ids, err := r.takeJobs(o, jobs)
+	if err != nil {
+		return err
+	}
+	// 包含原工作截止时的主岗以及现有在职段。
+	r.Segments, err = tx.HcmPerSegment.Query().Where(s.TenantID(o.TenantID), s.EmploymentIDIn(ids...), s.ReplacedByIsNil(),
+		s.Or(s.ValidUntilIsNil(), s.ValidUntilGTE(r.From))).Order(ent.Asc(s.FieldID)).ForUpdate().All(ctx)
+	return err
+}
+
+// takeJobs 从已按编号排好的工作中挑出本次要核的，同公司已重入时不能恢复。
+func (r *ExitRecovery) takeJobs(o *ent.HcmPerDocket, jobs []*ent.HcmPerEmployment) ([]int64, error) {
 	var ids []int64
 	for _, row := range jobs {
 		if row.ID != *o.EmploymentID && row.EmployerKey == o.CompanyKey {
-			return flow.ErrConflict
+			return nil, flow.ErrConflict
 		}
 		// 历史更正不引入他司在职段的授权范围。
 		if !r.HistoryOnly || row.ID == *o.EmploymentID {
@@ -72,10 +84,7 @@ func (r *ExitRecovery) jobs(ctx context.Context, tx *ent.Tx, x matterScope) erro
 			r.Jobs = append(r.Jobs, row)
 		}
 	}
-	// 包含原工作截止时的主岗以及现有在职段。
-	r.Segments, err = tx.HcmPerSegment.Query().Where(s.TenantID(o.TenantID), s.EmploymentIDIn(ids...), s.ReplacedByIsNil(),
-		s.Or(s.ValidUntilIsNil(), s.ValidUntilGTE(r.From))).Order(ent.Asc(s.FieldID)).ForUpdate().All(ctx)
-	return err
+	return ids, nil
 }
 
 // current 同字段只沿用唯一有效版，已封存或已清除的旧值不可恢复。
@@ -89,17 +98,26 @@ func (r *ExitRecovery) current(ctx context.Context, tx *ent.Tx, x matterScope) e
 	return r.checkVersions(ctx, tx, x.next.Tenant)
 }
 
-// checkVersions 同一资料只能有一个现行版。
-func (r *ExitRecovery) checkVersions(ctx context.Context, tx *ent.Tx, tenant int64) error {
+// secretIDs 同一资料只能有一个现行版，返回需要核对清除状态的密文。
+func (r *ExitRecovery) secretIDs() ([]int64, error) {
 	seen, ids := map[string]bool{}, []int64{}
 	for _, row := range r.Profiles {
 		if seen[row.FieldCode] {
-			return flow.ErrConflict
+			return nil, flow.ErrConflict
 		}
 		seen[row.FieldCode] = true
 		if row.SecretID != nil {
 			ids = append(ids, *row.SecretID)
 		}
+	}
+	return ids, nil
+}
+
+// checkVersions 现行版和它引用的密文都须齐全。
+func (r *ExitRecovery) checkVersions(ctx context.Context, tx *ent.Tx, tenant int64) error {
+	ids, err := r.secretIDs()
+	if err != nil {
+		return err
 	}
 	// 只读取状态，不把已清除的证卡当成恢复前置条件。
 	rows, err := tx.HcmPerSecret.Query().Where(k.TenantID(tenant), k.IDIn(ids...)).Select(k.FieldID, k.FieldEraseState, k.FieldPurgedAt).All(ctx)

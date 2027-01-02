@@ -152,6 +152,10 @@ func validEpoch(row *ent.HcmAccountEpoch) bool { return row.Version >= 1 }
 // identified 核验成员具备唯一成员角色、正常账号、唯一匹配主凭据及有效版本。
 func (t *timeline) identified(m *ent.Membership) bool {
 	uid := int64(*m.UserID)
+	// 只看管理分配时，有成员角色关系即可。
+	if t.duty {
+		return t.memberRoles[int64(m.ID)] != nil
+	}
 	// 所有身份证据必须同时存在，匹配凭据不唯一时同样拒绝。
 	return t.memberRoles[int64(m.ID)] != nil && t.users[uid] != nil && t.epochs[uid] != nil && len(t.credentials[uid]) == 1
 }

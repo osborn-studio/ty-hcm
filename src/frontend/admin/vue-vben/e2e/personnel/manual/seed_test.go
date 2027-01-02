@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go-wind-admin/app/admin/service/internal/accounts"
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
@@ -26,36 +27,59 @@ import (
 
 // TestManualSeed 只能导出本脚本新建的本机隔离库，不能在其他联验中触发。
 func TestManualSeed(t *testing.T) {
-	root := os.Getenv("PER_RUN")
-	if root != os.Getenv("HOME")+"/.ty-hcm-per-747285" || os.Getenv("PGPORT") != "55620" ||
+	root, own := os.Getenv("PER_RUN"), os.Getenv("HOME")+"/.ty-hcm-per-747285"
+	// 预览目录由 manual.sh 核对后传入，名称固定，其他目录仍拒绝。
+	if dir := os.Getenv("PER_MANUAL_ROOT"); filepath.Base(dir) == "ty-hcm-preview" {
+		own = dir
+	}
+	if root != own || os.Getenv("PGPORT") != "55620" ||
 		!strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:55620/plat_test?sslmode=disable") {
 		t.Fatal("仅限人工测试隔离库")
 	}
+	// 经办 HR 看得到本单安排，工资默认遮住才有内容可核对。
+	t.Setenv("PER_ENTRY_TERMS", "1")
 	// 先办完历史单，普通待办和受阻单保留各自的原单。
 	x := browserSeed(t, manualStages)
+	// 给系统管理员换过口令后原会话已失效，后续开户要重新登录。
+	if os.Getenv("PER_REPAIR") == "1" {
+		x.token = e2eLogin(t, x.fixture, "operator", os.Getenv("PER_PASSWORD"))
+	}
 	manualIssuer(t, x)
 	manualSweep(t, x)
 	// 定时作业必须能在独立企业正常领取，不接受仅有循环但缺少调度登记。
 	_, err := service.RunDueUploadSweeps(x.ctx, x.db.Client, x.keys, time.Now())
 	ensure(t, err)
+	// 补充样本放在最后，不占用原有单据的编号。
+	manualSamples(t, x)
 	manualExport(t, root)
+	manualManagers(t, x, root)
 }
 
 // manualIssuer 通过企业用户编辑器开户并绑定合成人员，与经办、核验和审批人分开。
 func manualIssuer(t *testing.T, x *formal0037) {
 	const login = "manual_issuer"
-	registerPerson(t, login)
-	in := editorInput(t, x.fixture)
-	in["personKey"] = login
-	fields := in["directory"].(object)["data"].(object)
-	fields["username"], fields["realname"] = login, "合成激活经办员"
-	fields["password"] = encoded24(t, x.fixture, os.Getenv("PER_PASSWORD"))
 	// 开户、取得账套资格和分配目录权限分别办理。
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	id := manualMember(t, x, manualActor{login: login, name: "合成激活经办员", person: login})
 	manualIssuerBook(t, x, id)
 	manualIssuerRole(t, x, login)
-	manualIssuerCheck(t, x, object{"username": login, "password": fields["password"], "grant_type": "password"})
+	manualIssuerCheck(t, x, manualLogin(t, x, login))
+}
+
+// manualMember 开一个普通账号并对上已核实的人员，不带任何权限，返回账号编号。
+func manualMember(t *testing.T, x *formal0037, a manualActor) any {
+	registerPerson(t, a.person)
+	in := editorInput(t, x.fixture)
+	in["personKey"] = a.person
+	fields := in["directory"].(object)["data"].(object)
+	fields["username"], fields["realname"] = a.login, a.name
+	fields["password"] = encoded24(t, x.fixture, os.Getenv("PER_PASSWORD"))
+	// 开户和对应员工分开办理，对应用核对通过时的同一个写入函数。
+	return hireLinked(t, x.fixture, in)
+}
+
+// manualLogin 人工环境的账号共用本次随机口令。
+func manualLogin(t *testing.T, x *formal0037, name any) object {
+	return object{"username": name, "password": encoded24(t, x.fixture, os.Getenv("PER_PASSWORD")), "grant_type": "password"}
 }
 
 // manualIssuerBook 选账要求至少一条有效业务范围。沿用排班查看，只限本人，不能查看任何门店。
@@ -162,6 +186,30 @@ func manualExport(t *testing.T, root string) {
 	// pg_dump 只读取刚建的专属库，口令不进入参数。
 	cmd := exec.CommandContext(t.Context(), "pg_dump", "-w", "-Fc", "--no-owner", "--no-acl", "-f", filepath.Join(root, "seed.dump"), "plat_test")
 	ensure(t, cmd.Run())
+}
+
+// manualManagers 已核实名单和授权目录都写上第二位管理人。只是让页面能增设，仍要由首管在用户管理办理。
+func manualManagers(t *testing.T, x *formal0037, root string) {
+	const login = "manual_issuer"
+	id := x.db.Client.User.Query().Where(user.Username(login), user.TenantID(1)).OnlyIDX(x.ctx)
+	book := strconv.FormatInt(x.book.ID, 10)
+	rows, err := scopecatalog.LoadAll()
+	ensure(t, err)
+	for i := range rows {
+		if c := &rows[i]; c.TenantID == 1 && c.BookID == book {
+			c.Managers = append(c.Managers, scopecatalog.Manager{UserID: id, PersonKey: login})
+		}
+	}
+	// 人员键与两个账号各自的绑定一致，姓名都是虚构的。
+	people := []accounts.Person{
+		{TenantID: 1, BookID: book, PersonKey: "admin-verified", Name: "合成管理员", EvidenceRef: "manual"},
+		{TenantID: 1, BookID: book, PersonKey: login, Name: "合成激活经办员", EvidenceRef: "manual"},
+	}
+	for key, value := range map[string]any{"PLAT_SCOPE_CATALOG_FILE": rows, "PLAT_VERIFIED_PEOPLE_FILE": people} {
+		raw, err := json.Marshal(value)
+		ensure(t, err)
+		ensure(t, os.WriteFile(filepath.Join(root, key), raw, 0600))
+	}
 }
 
 // manualGrant 只为本人工环境的合成直授延长申请期限。

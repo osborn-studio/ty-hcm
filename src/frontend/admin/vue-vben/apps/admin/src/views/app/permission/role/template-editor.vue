@@ -9,11 +9,12 @@ import type {
 
 import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Button, Form, Input, Select } from 'ant-design-vue';
+import { Button, Input, Select } from 'ant-design-vue';
 
 import { enterpriseRoles } from '#/api/composables/enterprise-roles';
+import { OsFacts, OsNotice } from '#/components/os';
 import { localTime } from '#/views/hcm/allocations/scope-form';
 
 import Dimensions from '../../access/dimensions.vue';
@@ -23,6 +24,7 @@ import { zoneLabel } from '../../presentation';
 import { messages } from './definition-messages';
 import { useReview } from './review';
 import RoleReview from './role-review.vue';
+import RuleChanges from './rule-changes.vue';
 import RuleText from './rule-text.vue';
 import {
   canPublish,
@@ -51,6 +53,8 @@ const { t, locale } = useI18n({ messages, useScope: 'local' });
 const inputZone = computed(() =>
   zoneLabel(localZone, locale?.value ?? 'zh-CN'),
 );
+// 确认按钮写清保存的是什么。
+const confirmKey = props.action === 'EDIT' ? 'TEMPLATE' : props.action;
 const restoring = props.action === 'RESTORE';
 const copying = props.action === 'COPY';
 const rules = ref<TemplateRule[]>(
@@ -136,6 +140,14 @@ function setUntil(rule: TemplateRule, value: string) {
     : undefined;
 }
 
+// 每一项的名字写进移除按钮，读屏时分得清是哪一项。
+function ruleTitle(rule: TemplateRule, index: number) {
+  return (
+    findItem(props.target, rule)?.name ||
+    $t('osAccess.role.ruleNo', { n: index + 1 })
+  );
+}
+
 // 预览前检查模板来源、原因、对象与期限，恢复时保留完整核准快照。
 function next() {
   if (!canPublish(props.action, props.target, true, props.source)) {
@@ -161,23 +173,18 @@ function next() {
 onBeforeUnmount(() => clear());
 </script>
 <template>
-  <h3 class="mb-2 text-base font-semibold">
+  <h2 class="role-title">
     {{ t(action === 'EDIT' ? 'TEMPLATE' : action) }} · {{ target.role?.name }}
-  </h3>
+  </h2>
   <p v-if="copying" class="mb-3">
     {{ t('source') }} · {{ source?.role?.name }}
   </p>
   <p v-if="restoring" class="mb-3">
     {{ t('restoreVersion', { n: target.defaultVersion }) }}
   </p>
-  <Alert
-    type="info"
-    class="mb-4"
-    show-icon
-    :message="
-      t(copying ? 'copyStep' : restoring ? 'restoreHint' : 'templateHint')
-    "
-  />
+  <OsNotice class="mb-4">
+    {{ t(copying ? 'copyStep' : restoring ? 'restoreHint' : 'templateHint') }}
+  </OsNotice>
   <template v-if="copying && !source?.copyable?.length">
     <p>{{ t('emptyCatalog') }}</p>
     <Button class="mt-4" data-testid="role-cancel" @click="emit('cancel')">
@@ -189,6 +196,7 @@ onBeforeUnmount(() => clear());
     :busy="busy"
     :impact="impact"
     :issue="issue"
+    :label="$t(`osAccess.role.do.${confirmKey}`)"
     @cancel="emit('cancel')"
     @preview="next"
     @back="clear()"
@@ -204,12 +212,14 @@ onBeforeUnmount(() => clear());
       />
     </template>
     <template v-else>
-      <div
+      <fieldset
         v-for="(rule, index) in rules"
         :key="index"
-        class="mb-3 space-y-3 rounded-lg border p-3"
+        class="access-box mb-3 space-y-3"
       >
-        <div class="grid gap-3 sm:grid-cols-2">
+        <legend class="sr-only">{{ ruleTitle(rule, index) }}</legend>
+        <label class="access-field">
+          <span>{{ $t('osAccess.role.book') }}</span>
           <Select
             data-testid="rule-book"
             :disabled="copying || busy"
@@ -218,6 +228,10 @@ onBeforeUnmount(() => clear());
             :options="books"
             @change="(value) => setBook(rule, String(value))"
           />
+        </label>
+        <!-- 三项按「能做什么、能看谁、到什么时候」的顺序填。 -->
+        <label class="access-field">
+          <span>{{ $t('osAccess.grant.can') }}</span>
           <Select
             data-testid="rule-item"
             v-model:value="rule.itemId"
@@ -226,16 +240,19 @@ onBeforeUnmount(() => clear());
             :options="items(rule)"
             @change="rule.objectIds = []"
           />
-        </div>
-        <Select
-          v-model:value="rule.objectIds"
-          data-testid="rule-objects"
-          mode="multiple"
-          class="w-full"
-          :disabled="busy || !rule.itemId"
-          :placeholder="t('objects')"
-          :options="objects(rule)"
-        />
+        </label>
+        <label class="access-field">
+          <span>{{ $t('osAccess.grant.who') }}</span>
+          <Select
+            v-model:value="rule.objectIds"
+            data-testid="rule-objects"
+            mode="multiple"
+            class="w-full"
+            :disabled="busy || !rule.itemId"
+            :placeholder="t('objects')"
+            :options="objects(rule)"
+          />
+        </label>
         <!-- 模板配置保留五维原值，供管理核对。 -->
         <Dimensions
           advanced
@@ -243,8 +260,8 @@ onBeforeUnmount(() => clear());
           :ids="rule.objectIds"
         />
         <div class="flex flex-wrap items-end gap-3">
-          <label class="flex-1 text-sm">
-            <span>{{ t('until') }} · {{ inputZone }}</span>
+          <label class="access-field flex-1">
+            <span>{{ $t('osAccess.grant.until') }} · {{ inputZone }}</span>
             <Input
               data-testid="rule-until"
               type="datetime-local"
@@ -255,15 +272,16 @@ onBeforeUnmount(() => clear());
             />
           </label>
           <Button
-            type="text"
-            danger
+            :aria-label="
+              $t('osAccess.role.removeOne', { name: ruleTitle(rule, index) })
+            "
             :disabled="busy"
             @click="rules.splice(index, 1)"
           >
             {{ t('remove') }}
           </Button>
         </div>
-      </div>
+      </fieldset>
       <template v-if="!copying">
         <Button
           v-if="books?.length"
@@ -278,39 +296,26 @@ onBeforeUnmount(() => clear());
         <p v-else>{{ t('emptyCatalog') }}</p>
       </template>
     </template>
-    <p v-if="rules.length === 0" class="text-muted-foreground my-3">
+    <p v-if="rules.length === 0" class="access-hint role-gap">
       {{ t('emptyRules') }}
     </p>
-    <Form class="mt-4" layout="vertical">
-      <Form.Item required :label="t('reason')">
-        <Input.TextArea
-          v-model:value="reason"
-          data-testid="role-reason"
-          :disabled="busy"
-          :maxlength="500"
-          :rows="2"
-        />
-      </Form.Item>
-    </Form>
+    <label class="access-field mt-4">
+      <span>{{ t('reason') }}</span>
+      <Input.TextArea
+        v-model:value="reason"
+        data-testid="role-reason"
+        required
+        :disabled="busy"
+        :maxlength="500"
+        :rows="2"
+      />
+    </label>
     <!-- 确认使用服务器计算结果，显示受影响的原始对象和变更后对象。 -->
     <template #summary>
-      <p class="mb-3 break-words">{{ t('reason') }} · {{ reason }}</p>
-      <div
-        v-for="(change, index) in changes"
-        :key="index"
-        class="mb-3 rounded-lg border p-3"
-      >
-        <h4 class="mb-2 font-semibold">{{ t(change.action) }}</h4>
-        <template v-if="change.before">
-          <span class="text-muted-foreground text-xs">{{ t('before') }}</span>
-          <RuleText :target="target" :rule="change.before" />
-        </template>
-        <template v-if="change.after">
-          <span class="text-muted-foreground text-xs">{{ t('after') }}</span>
-          <RuleText :target="target" :rule="change.after" />
-        </template>
-      </div>
-      <p v-if="changes.length === 0">{{ t('unchanged') }}</p>
+      <RuleChanges :changes="changes" :target="target" />
+      <OsFacts :rows="[{ key: 'reason', label: t('reason'), value: reason }]" />
     </template>
   </RoleReview>
 </template>
+<style scoped src="../../access/access.css"></style>
+<style scoped src="./role.css"></style>

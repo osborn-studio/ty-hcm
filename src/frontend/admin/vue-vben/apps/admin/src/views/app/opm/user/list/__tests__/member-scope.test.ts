@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 
 import { endLimit, hasScope, periodState, prefill } from '../member-scope';
-import { scopeDraft } from '../user-scope';
+import { draftEdited, markOpened, scopeDraft } from '../user-scope';
 
 const store = {
   id: 4,
@@ -87,4 +87,38 @@ it('撤销和终止标签使用服务端时点的全部精度', () => {
   expect(periodState({ revokedAt: later }, at)).toBe('currentGrant');
   expect(periodState({ until: later }, at)).toBe('currentGrant');
   expect(periodState({ from: later }, at)).toBe('futureGrant');
+});
+
+// 本人重新勾选后的范围。
+function pick(draft: ReturnType<typeof scopeDraft>, ids: string[]) {
+  draft.groups = draft.groups.map((group) => ({ ...group, ids }));
+}
+
+// 勾选先后不同但范围一样，不算更改。没有记过初值的草稿一律算更改。
+it('和打开时比较范围，只看内容不看勾选先后', () => {
+  const pair = { ...item, limit: ['bj', 'wl'], selected: ['bj', 'wl'] };
+  const draft = scopeDraft({ ...view, items: [pair] }, 'ASSIGN');
+  expect(draftEdited(draft)).toBe(true);
+  markOpened(draft);
+  expect(draftEdited(draft)).toBe(false);
+  for (const [ids, edited] of [
+    [['wl', 'bj'], false],
+    [['bj'], true],
+    [['bj', 'wl', 'xh'], true],
+  ] as const) {
+    pick(draft, [...ids]);
+    expect(draftEdited(draft)).toBe(edited);
+  }
+  pick(draft, ['bj', 'wl']);
+  // 改用可授权上限会改变截止，照样算更改。
+  draft.useLimit = true;
+  expect(draftEdited(draft)).toBe(true);
+});
+it('从组织带出的范围是页面填的，取消勾选才算更改', () => {
+  const draft = scopeDraft(view, 'ASSIGN');
+  expect(prefill(draft, store)).toBe(true);
+  markOpened(draft);
+  expect(draftEdited(draft)).toBe(false);
+  pick(draft, []);
+  expect(draftEdited(draft)).toBe(true);
 });

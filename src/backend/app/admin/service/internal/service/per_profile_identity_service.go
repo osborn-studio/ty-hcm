@@ -227,7 +227,9 @@ func (x identityEvidenceInput) requireDocument(session *directory.ProfileSession
 	if !svc.validDocument(x.c.Kind, x.c.Value) {
 		return roles.ErrInvalid
 	}
-	return nil
+	// 页面只有后四位，新号码和在用证件相同由这里拦下。
+	return x.repo.storeRepo.RequireNewNumber(session.Context(), session.Tx(),
+		data.NewNumber{Tenant: int64(session.Operator().Actor.TenantID), Secret: x.repo.secret, Kind: x.c.Kind, Number: x.c.Value})
 }
 
 // evidenceError 缺资料证据按冲突处理，数据库错误原样交给外层分类。

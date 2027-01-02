@@ -32,6 +32,7 @@ type DuePurgeDeps struct {
 	Journal     data.PurgeJournal                                                      // 快照外连续事件副本
 	Objects     PurgeStorage                                                           // 外置删除与查证器
 	WithLock    func(context.Context, per.PurgeKey, func(context.Context) error) error // 与外置资料竞争写者共用同一会话互斥
+	Now         func() time.Time                                                       // 记录清除时刻，隔离用例换成业务钟，生产不填
 	dispatchNow func() time.Time                                                       // 隔离用例模拟等待授权过期，生产在锁内取系统时间
 }
 
@@ -76,7 +77,7 @@ type tenantPurge struct {
 // runTenantPurge 各阶段独立装配同一企业的受控依赖。
 func runTenantPurge(ctx context.Context, in tenantPurge, stage string) (int, error) {
 	repo := data.PurgeAssemblyWithOptions(data.PurgeAssemblyOptions{DB: in.db, Keys: in.keys, Tenant: in.tenant,
-		At: in.at, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil && in.deps.WithLock != nil})
+		At: in.at, Now: in.deps.Now, Journal: in.deps.Journal, AllowObjects: in.deps.Objects != nil && in.deps.WithLock != nil})
 	if repo.Store.Keys == nil {
 		return 0, nil
 	}

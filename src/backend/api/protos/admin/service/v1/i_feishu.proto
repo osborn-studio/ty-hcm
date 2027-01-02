@@ -1,0 +1,43 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/feishu.proto";
+import "hcm/service/v1/platform.proto";
+
+// 飞书登录与账号口令登录并存，默认关闭。关闭时除状态外全部拒绝。
+service FeishuLogin {
+  // 是否开启飞书登录
+  rpc ReadFeishuStatus(hcm.service.v1.Empty) returns (hcm.service.v1.FeishuStatusReply) {
+    option (google.api.http) = { get: "/admin/v1/feishu/status" };
+  }
+  // 取一次性校验值，浏览器方式同时取授权地址
+  rpc BeginFeishu(hcm.service.v1.FeishuBeginRequest) returns (hcm.service.v1.FeishuBeginReply) {
+    option (google.api.http) = { post: "/admin/v1/feishu/begin" body: "*" };
+  }
+  // 用登录码登录，没有绑定时返回绑定页凭据
+  rpc LoginFeishu(hcm.service.v1.FeishuLoginRequest) returns (hcm.service.v1.FeishuLoginReply) {
+    option (google.api.http) = { post: "/admin/v1/feishu/login" body: "*" };
+  }
+  // 用绑定页凭据、HR 账号和口令完成首次绑定并登录
+  rpc BindFeishu(hcm.service.v1.FeishuBindRequest) returns (hcm.service.v1.FeishuLoginReply) {
+    option (google.api.http) = { post: "/admin/v1/feishu/bind" body: "*" };
+  }
+  // 本人解绑，需要再次输入口令
+  rpc UnbindFeishu(hcm.service.v1.FeishuUnbindRequest) returns (hcm.service.v1.FeishuUnbindReply) {
+    option (google.api.http) = { post: "/admin/v1/feishu/unbind" body: "*" };
+  }
+}
+
+// 用户管理中的飞书绑定，沿用用户管理现有权限。
+service EnterpriseFeishu {
+  // 查看指定账号的绑定状态
+  rpc ReadFeishuLink(hcm.service.v1.FeishuLinkQuery) returns (hcm.service.v1.FeishuLinkView) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/feishu/read" body: "*" };
+  }
+  // 填写原因后解绑，返回解绑后的状态
+  rpc UnbindFeishuLink(hcm.service.v1.FeishuLinkRemoval) returns (hcm.service.v1.FeishuLinkView) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/feishu/unbind" body: "*" };
+  }
+}

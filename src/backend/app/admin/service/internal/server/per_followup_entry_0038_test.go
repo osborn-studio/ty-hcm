@@ -292,7 +292,7 @@ func (a *registeredExecution) raceFollowup38(t *testing.T, first, second object)
 	return codes
 }
 
-// followupCode38 只返回状态码；并发限额忙等后重排同一请求。
+// followupCode38 只返回状态码；并发限额（429）忙等后重排同一请求，服务故障不重试。
 func (a *registeredExecution) followupCode38(t *testing.T, body object) int {
 	t.Helper()
 	for retry := 0; retry < 20; retry++ {
@@ -304,10 +304,10 @@ func (a *registeredExecution) followupCode38(t *testing.T, body object) int {
 		req.Header.Set("Authorization", "Bearer "+a.reader.token)
 		out := httptest.NewRecorder()
 		a.reader.http.ServeHTTP(out, req)
-		if out.Code != 503 {
+		if out.Code != 429 {
 			return out.Code
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return 503
+	return 429
 }

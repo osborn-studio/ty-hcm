@@ -7,6 +7,7 @@ import { computed, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@vben/common-ui';
 
+import OsNotice from '../../../../components/os/os-notice.vue';
 import { blockedText } from '../../workbench/pending/blocked/labels';
 import { PersonnelTag } from '../shared';
 import DecisionBar from './decision-bar.vue';
@@ -80,24 +81,24 @@ defineExpose({ open, close });
         : t(tab === 'pending' ? 'drawer' : 'detail')
     "
   >
-    <div v-if="row" class="flex flex-col gap-6">
-      <a-alert v-if="conflict" type="warning" show-icon :message="conflict">
+    <div v-if="row" class="desk-drawer">
+      <!-- 已被别人处理时只留重新读取，出现时立即读出。 -->
+      <OsNotice v-if="conflict" kind="warn" role="alert">
+        {{ conflict }}
         <template #action>
           <a-button type="primary" @click="refresh">
             {{ t('latest') }}
           </a-button>
         </template>
-      </a-alert>
+      </OsNotice>
       <template v-else>
         <!-- 接收店只读专用面板的四项，不拼接提交人或原经办信息。 -->
-        <header class="flex flex-wrap items-center gap-3">
-          <h2 class="m-0 text-lg font-semibold">
-            {{ matter ? t(matter) : row.title }}
-          </h2>
+        <header class="desk-drawer-head">
+          <h2>{{ matter ? t(matter) : row.title }}</h2>
           <PersonnelTag v-if="row.progress" :value="row.progress" />
           <span
             v-if="row.requiredAction !== '确认接收'"
-            class="text-muted-foreground ml-auto"
+            class="desk-drawer-from"
           >
             {{ row.submitter }} {{ deskTime(row.submittedAt, zone) }}
           </span>
@@ -132,9 +133,9 @@ defineExpose({ open, close });
             opinion: row.opinion,
           }"
         />
-        <p v-if="tab !== 'pending' && matter === 'SPLIT'">
+        <OsNotice v-if="tab !== 'pending' && matter === 'SPLIT'">
           {{ t('splitResult') }}
-        </p>
+        </OsNotice>
         <DecisionBar
           v-if="tab === 'mine' || tab === 'handled' || (panel && !panel.review)"
           :row="current ?? row"
@@ -149,3 +150,37 @@ defineExpose({ open, close });
     </div>
   </Drawer>
 </template>
+
+<style scoped>
+.desk-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s5);
+}
+
+.desk-drawer-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s3);
+  align-items: center;
+}
+
+.desk-drawer-head h2 {
+  margin: 0;
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+}
+
+/* 提交人和时间在电脑上靠右，手机上另起一行。 */
+.desk-drawer-from {
+  margin-left: auto;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+
+  @media (width <= 760px) {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+</style>

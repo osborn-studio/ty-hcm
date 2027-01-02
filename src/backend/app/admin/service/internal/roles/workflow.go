@@ -8,13 +8,26 @@ import (
 
 // WithWork 普通经办人只锁当前企业和本人账号，业务权限由回调在事务内解析。
 func (s *Store) WithWork(ctx context.Context, a Actor, op AccountOperation) error {
+	return s.TryLocked(ctx, a, op).BusinessError()
+}
+
+// TryLocked 与 WithWork 做同样的事，保留本次事务的真实结果，由调用方判断能否从头再来。
+func (s *Store) TryLocked(ctx context.Context, a Actor, op AccountOperation) WorkAttempt {
 	if !validWork(a, op) {
-		return ErrForbidden
+		return WorkAttempt{Err: ErrForbidden}
 	}
 	ctx = viewer.WithMember(ctx, a.UserID, a.TenantID)
-	return s.inTx(ctx, func(tx *ent.Tx) error {
+	return AttemptTransaction(ctx, s.client, func(tx *ent.Tx) error {
 		return lockedWork(ctx, tx, a, op)
 	})
+}
+
+// ReadWork 在调用方已开好的只读快照里核对同样的账套和账号，不另开事务，也不接受写入。
+func ReadWork(ctx context.Context, tx *ent.Tx, a Actor, op AccountOperation) error {
+	if tx == nil || op.Write || !validWork(a, op) {
+		return ErrForbidden
+	}
+	return lockedWork(viewer.WithMember(ctx, a.UserID, a.TenantID), tx, a, op)
 }
 
 // validWork 在获取平台锁之前排除无效选账及空回调。

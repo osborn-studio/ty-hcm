@@ -107,8 +107,7 @@ func otherDraftEditor(t *testing.T, m *matchEnv) *fixture {
 	in := editorInput(t, m.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "second_draft_editor", "m2"
-	m.call(t, editorPath+"/preview", in, 200)
-	id := m.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, m.fixture, in)
 	perDirect(t, m.fixture, id, "entry")
 	perDirect(t, m.fixture, id, "download")
 	return perLoginHTTP(t, m.fixture, object{"username": data["username"], "password": data["password"], "grant_type": "password"})

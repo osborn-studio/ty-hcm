@@ -9,6 +9,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { button, desktop, login, openPage, shot } from './personnel/browser';
+import { reveal, salaryShown } from './personnel/masked';
 import { rehire } from './personnel/rehire';
 
 desktop();
@@ -152,6 +153,27 @@ test('图35 录入在职员工须交另一位 HR 核对', async ({ browser, page
   await independentReview(browser);
 });
 
+// 人多的名单超过普通请求的 64 KB，要从页面选文件一直走到后端检查完。
+test('图35 一千人的在职名单能上传检查', async ({ page }) => {
+  await login(page);
+  await openPage(page, 'personnel');
+  await button(page, '录入在职员工').click();
+  await expect(button(page, '下载模板')).toBeEnabled();
+  const request = page.waitForRequest((r) =>
+    r.url().endsWith('/enterprise-personnel-opening/preview'),
+  );
+  const reply = responseFor(page, 'enterprise-personnel-opening/preview');
+  await upload(page, 'opening-many.xlsx');
+  const sent = await request;
+  expect(sent.postData()?.length).toBeGreaterThan(65_536);
+  const { total } = await reply;
+  expect(total).toBe(1000);
+  await expect(
+    page.getByText('1000 人', { exact: true }).first(),
+  ).toBeVisible();
+  await shot(page, '35-many');
+});
+
 // 名册与详情必须从持久化结果重新加载，原工号保留前导零。
 test('核查在职员工 录入后详情', async ({ page }) => {
   await login(page);
@@ -161,13 +183,11 @@ test('核查在职员工 录入后详情', async ({ page }) => {
   await expect(
     page.getByText('2020-01-03', { exact: true }).last(),
   ).toBeVisible();
-  await expect(page.getByText('6,800.00 元/月', { exact: true })).toBeVisible();
+  await salaryShown(page, '6,800.00 元/月');
   await expect(page.getByText('合成银行', { exact: true })).toBeVisible();
   // 只比较合成值，失败也不输出卡号或页面正文。
-  const card = page.getByText(['0000', '0000', '0002'].join(''), {
-    exact: true,
-  });
-  expect(await card.isVisible()).toBe(true);
+  const card = await reveal(page, '银行卡号');
+  expect(card === ['0000', '0000', '0002'].join('')).toBe(true);
   await shot(page, '35-detail');
   await expect(
     page.locator('header').filter({ hasText: '合成录入员' }),
@@ -190,7 +210,7 @@ async function selectEntry(page: Page, name: string) {
     page.getByText('合成审批员', { exact: true }).first(),
   ).toBeVisible();
   await page
-    .getByText(/^等员工\s*\d+$/)
+    .getByRole('button', { name: /^等员工\s*\d+$/ })
     .first()
     .click();
   await page.locator('input.ant-input').first().fill(name);
@@ -206,7 +226,9 @@ async function checkEntry(page: Page, name: string) {
   await button(page, '查看').click();
   const { arrangement, names, records, stage } = await detail;
   expect(stage).toBe('FILL');
-  await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { exact: true, level: 1, name: `${name}入职` }),
+  ).toBeVisible();
   await shot(page, name === '合成返聘员' ? '21-detail' : '19-detail');
   expect(records?.length ?? 0).toBeGreaterThan(0);
   await expect(page.getByText('办理记录', { exact: true })).toBeVisible();

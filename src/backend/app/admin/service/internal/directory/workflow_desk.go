@@ -14,20 +14,27 @@ func (w Workflow) Desk(ctx context.Context, q *api.DeskQuery) (*api.WorkDesk, er
 	err := w.run(ctx, false, false, func(x *workSession) error {
 		out.BookId, out.Zone, out.CanConfigure = fmt.Sprint(x.Actor.BookID), x.team.Book.TimeZone, x.config
 		x.forms(out)
-		all, err := x.tickets(0)
+		all, err := x.visibleTickets()
 		if err != nil {
 			return err
 		}
 		// 同一次授权判断决定件数与明细。
 		for _, t := range all {
-			if t.current() && t.visible() {
-				addWork(out, q.Tab, t.item())
-			}
+			addWork(out, q.Tab, t.item())
 		}
 		out.Snapshot = orgDigest(x.Actor.UserID, x.Actor.BookID, x.Guard, q.Tab, out)
 		return workPage(out, q)
 	})
 	return out, err
+}
+
+// visibleTickets 只留当前修订里本人看得到的组织申请，工作台和 AI 只读待办共用。
+func (x *workSession) visibleTickets() ([]*ticket, error) {
+	all, err := x.tickets(0)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(t *ticket) bool { return !t.current() || !t.visible() }), nil
 }
 
 // forms 附件仅向具备对应发起资格的人员提供候选名称。

@@ -3,10 +3,12 @@ package directory
 
 import (
 	"context"
+	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perlog"
 )
 
 // entryDelivery 仅来自已提交的本次新尝试，重放不能创建。
@@ -27,10 +29,32 @@ func (w Workflow) deliverEntry(ctx context.Context, d *entryDelivery, accepted *
 		out, err = x.sendEntry(d)
 		return err
 	})
+	// 页面只能显示待核，中断原因必须留在后端日志。
 	if err != nil {
+		logDelivery(ctx, d.caseID, err)
 		return accepted
 	}
 	return out
+}
+
+// logDelivery 只记类别、原单编号和追踪号，不写错误原文。采集故障不改变已受理的结果。
+func logDelivery(ctx context.Context, id int64, err error) {
+	// 受控入口都已有追踪号，单独调用时另建一个。
+	if perlog.Trace(ctx) == "" {
+		var fault error
+		if ctx, fault = perlog.Begin(ctx, "APPROVAL"); fault != nil {
+			return
+		}
+	}
+	_ = perlog.RecordCase(ctx, deliveryOutcome(err), id, err)
+}
+
+// deliveryOutcome 复核没通过归为拒绝，要找人处理。超时和其他故障沿用后台任务的分类。
+func deliveryOutcome(err error) string {
+	if errors.Is(err, ErrConflict) || errors.Is(err, ErrForbidden) {
+		return "REFUSED"
+	}
+	return jobOutcome(err)
 }
 
 // sendEntry 重新核验提交的唯一尝试及其依赖，防止二次派发。
@@ -39,6 +63,11 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 	if err != nil {
 		return nil, err
 	}
+	return t.sendAttempt(d)
+}
+
+// sendAttempt 页面首次投递和后台接着办走同一条核对，只认已经登记的那次尝试。
+func (t *entryExecution) sendAttempt(d *entryDelivery) (*api.PersonnelApprovalReceipt, error) {
 	t.auto = d.auto
 	if t.current != d.state || d.auto == nil && !t.entryOperator("DISPATCH") {
 		return nil, ErrConflict
@@ -48,7 +77,7 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 	if t.owners != nil {
 		return t.sendRegistered(d)
 	}
-	if err = t.inspectEntry("DISPATCH"); err != nil {
+	if err := t.inspectEntry("DISPATCH"); err != nil {
 		return nil, err
 	}
 	// 批准后至投递之间任一资格变更均阻止首次发送。

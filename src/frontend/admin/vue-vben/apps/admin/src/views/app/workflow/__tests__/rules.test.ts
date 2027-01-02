@@ -6,6 +6,7 @@ import WorkRules from '../work-rules.vue';
 import { workChoice, workRules } from './fixtures';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

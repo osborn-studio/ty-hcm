@@ -16,6 +16,7 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
 
 import { PersonnelCompare } from '../shared';
 import { noteEditor, noteResult } from './note';
@@ -117,18 +118,13 @@ async function save(confirm = false) {
 </script>
 
 <template>
-  <section>
-    <div class="mb-3 flex items-center justify-between">
-      <h3 class="text-base font-semibold">{{ t('note') }}</h3>
+  <OsCard :title="t('note')">
+    <template #extra>
       <a-button v-if="!editing && daily" type="link" @click="editing = true">
         {{ t('edit') }}
       </a-button>
-    </div>
-    <p
-      v-if="!editing"
-      class="whitespace-pre-wrap break-words"
-      :class="{ 'text-muted-foreground': !saved }"
-    >
+    </template>
+    <p v-if="!editing" class="note-text" :class="{ 'roster-hint': !saved }">
       {{ saved || t('emptyNote') }}
     </p>
     <!-- 最新内容与本次填写并列呈现，按用户选择决定是否重新保存。 -->
@@ -137,25 +133,26 @@ async function save(confirm = false) {
         conflict
         :rows="[{ label: t('note'), ...editor.comparison }]"
       />
-      <a-space class="mt-3">
+      <div class="note-actions">
         <a-button @click="cancel">{{ t('latest') }}</a-button>
         <a-button type="primary" @click="editor.keepDraft()">
           {{ t('keep') }}
         </a-button>
-      </a-space>
+      </div>
     </template>
     <template v-else>
-      <p v-if="stale" role="alert" class="text-destructive mb-2">
+      <OsNotice v-if="stale" class="mb-3" kind="bad">
         {{ t('changed') }}
-      </p>
+      </OsNotice>
       <a-textarea
         v-model:value="editor.draft"
         :aria-label="t('note')"
         :rows="4"
         :disabled="busy || unknown || conflict"
       />
-      <div class="mt-2 flex items-center justify-between">
-        <span :class="{ 'text-destructive': editor.length > 500 }">
+      <!-- 超过字数时写明原因，不只变颜色。 -->
+      <div class="note-actions">
+        <span class="note-count" :class="{ 'note-over': editor.length > 500 }">
           {{ editor.length }} / 500
           {{ editor.length > 500 ? t('limit') : '' }}
         </span>
@@ -169,7 +166,7 @@ async function save(confirm = false) {
         >
           {{ t('check') }}
         </a-button>
-        <a-space v-else>
+        <template v-else>
           <a-button :disabled="busy" @click="cancel">
             {{ t('cancel') }}
           </a-button>
@@ -180,13 +177,40 @@ async function save(confirm = false) {
             :cancel-text="t('cancel')"
             @confirm="save(true)"
           >
-            <a-button danger :disabled="disabled">{{ t('save') }}</a-button>
+            <a-button :disabled="disabled">{{ t('save') }}</a-button>
           </a-popconfirm>
           <a-button v-else type="primary" :disabled="disabled" @click="save()">
             {{ t('save') }}
           </a-button>
-        </a-space>
+        </template>
       </div>
     </template>
-  </section>
+  </OsCard>
 </template>
+
+<style scoped>
+.note-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: var(--os-s3);
+}
+
+.note-count {
+  margin-right: auto;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.note-over {
+  color: var(--os-bad);
+}
+</style>

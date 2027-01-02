@@ -47,6 +47,10 @@ func AdoptProfile(ctx context.Context, tx *ent.Tx, a ProfileAdoption) (*ent.HcmP
 	if err != nil {
 		return nil, err
 	}
+	// 已归并到本档的旧档案同时停用同项旧版，否则原公司仍会读到旧值。
+	if err = a.closeAliases(ctx, tx); err != nil {
+		return nil, err
+	}
 	return a.install(ctx, tx, edition)
 }
 
@@ -130,9 +134,9 @@ func (a ProfileAdoption) endEdition(ctx context.Context, tx *ent.Tx, old *ent.Hc
 	return old.Edition + 1, a.closeUses(ctx, tx, old.ID)
 }
 
-// closeUses 只结束现值的工作用途，原单、历史和其他事项分别保留。
-func (a ProfileAdoption) closeUses(ctx context.Context, tx *ent.Tx, id int64) error {
-	return tx.HcmPerRetention.Update().Where(r.TenantID(a.Tenant), r.ProfileID(id), r.EmploymentIDNotNil(), r.CaseIDIsNil(),
+// closeUses 只结束所列版本的工作用途，原单、历史和其他事项分别保留。
+func (a ProfileAdoption) closeUses(ctx context.Context, tx *ent.Tx, ids ...int64) error {
+	return tx.HcmPerRetention.Update().Where(r.TenantID(a.Tenant), r.ProfileIDIn(ids...), r.EmploymentIDNotNil(), r.CaseIDIsNil(),
 		r.ScopeKeyHasPrefix("profile:"), r.FromAtLT(a.At), r.State("OPEN"), r.Or(r.UseUntilIsNil(), r.UseUntilGT(a.At))).
 		SetUseUntil(a.At).AddVersion(1).Exec(ctx)
 }

@@ -12,13 +12,21 @@ vi.mock('../../transport/rest/request-client', () => ({
   RequestClient: { getInstance: () => ({ request }) },
 }));
 
-// 只向菜单接口声明版本，避免污染其他业务。
-it('菜单使用唯一的第三版请求头', async () => {
-  for (const path of ['admin/v1/routes', 'admin/v1/users']) {
+// 只向菜单和人事资格两个接口声明版本，避免污染其他业务。
+it('菜单声明第三版，人事资格声明第一版，其余不带', async () => {
+  const caps = 'admin/v1/enterprise-personnel/capabilities';
+  for (const path of ['admin/v1/routes', caps, 'admin/v1/users']) {
     await requestApi({ path, method: 'GET', body: null });
   }
+  // 同一地址换了方法也不算这两个接口。
+  await requestApi({ path: caps, method: 'POST', body: '{}' });
   const headers = request.mock.calls.map((row) => row[1].headers ?? {});
-  expect(headers).toEqual([{ 'X-Hcm-Personnel-Entry': '3' }, {}]);
+  expect(headers).toEqual([
+    { 'X-Hcm-Personnel-Entry': '3' },
+    { 'X-Hcm-Personnel-Entry': '1' },
+    {},
+    {},
+  ]);
 });
 
 // 花名册详情由抽屉打开，第三版仅下发一条花名册。

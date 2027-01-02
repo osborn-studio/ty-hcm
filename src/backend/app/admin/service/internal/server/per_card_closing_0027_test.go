@@ -50,10 +50,15 @@ func (c cardCase27) assertRetiredAndSubmit27(t *testing.T, item object, state st
 	// 授权或卡现值变化后必须用新的办理依据。
 	c.basis = x.reader.call(t, cardPath27+"basis", c.read, 200)
 	photo := c.uploadCard27(t, 1, draftImage(t))
-	next := x.submit27(t, c.submitBody27(photo), c.person)
+	// 上一张卡可能已经生效，同号不收，新单换一个号码。
+	in := c.submitBody27(photo)
+	in["number"] = "0000567856785678"
+	next := x.submit27(t, in, c.person)
 	live := db.HcmPerExclusion.Query().Where(ex.Kind("CARD"), ex.ClosedAtIsNil()).OnlyX(ctx)
 	require.Equal(t, db.HcmPerReview.GetX(ctx, cardID27(t, next["reviewId"])).RevisionID, live.RevisionID)
 	require.NotEqual(t, row.RevisionID, live.RevisionID)
+	// 新号码同样不落明文。
+	require.NotContains(t, string(db.HcmRevision.GetX(ctx, live.RevisionID).Payload), "0000567856785678")
 }
 
 // TestPER0027CardReleaseRollback 用零行更新模拟释放冲突，核对、来源和整卡都不能部分提交。

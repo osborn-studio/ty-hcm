@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"go-wind-admin/app/admin/service/internal/orgperiod"
 )
@@ -43,27 +44,37 @@ func (x *orgRequest) personnelWarning(ctx context.Context, a *api.OrgApproval) e
 	return errOrgTrial
 }
 
-// pendingSummaries 仅列出本组织当前账套的业务种类和计划日，不读取姓名与原件。
+// pendingSummaries 仅列出本组织当前账套仍在办的业务种类和计划日，不读取姓名与原件。
 func (x personnelImpact) pendingSummaries(ctx context.Context, book int64) ([]string, error) {
 	rows, err := x.tx.HcmPerDocket.Query().Where(d.TenantID(x.tenant), d.BookID(book),
 		d.Or(d.OrgIDIn(x.units...), d.OtherOrgIDIn(x.units...)),
 		d.StageNotIn("COMPLETED", "CANCELLED", "APPLIED", "TERMINATED", "VOID", "CLOSED")).
-		Order(d.ByID()).Select(d.FieldKind, d.FieldEffectiveOn).All(ctx)
-	if err != nil {
+		Order(d.ByID()).Select(d.FieldID, d.FieldTenantID, d.FieldBookID, d.FieldCaseID, d.FieldRevisionID,
+		d.FieldKind, d.FieldEffectiveOn).All(ctx)
+	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
+	// 已核对入册的名单步骤仍停在核对，须按执行回执判断是否办结，与实际拦截口径一致。
+	if rows, err = x.inProgress(ctx, rows, docketFinished); err != nil {
+		return nil, err
+	}
+	return impactNotes(rows), nil
+}
+
+// impactNotes 按业务类型和日期区分单据，不暴露人员标识。
+func impactNotes(rows []*ent.HcmPerDocket) []string {
 	types := map[string]string{"ENTRY": "入职", "MOVE": "异动", "EXIT": "离职", "ENTRY_DATE": "入职改期"}
-	// 按业务类型和日期区分单据，不暴露人员标识。
 	var notes []string
 	for i, row := range rows {
 		kind := firstText(types[row.Kind], "人事")
 		label := fmt.Sprintf("待核实%s单 %d", kind, i+1)
+		// 尚未定日期的单据只写种类。
 		if row.EffectiveOn != nil {
 			label += " · 计划日期 " + row.EffectiveOn.Format("2006-01-02")
 		}
 		notes = append(notes, label)
 	}
-	return notes, nil
+	return notes
 }
 
 // ErrPersonnelInUse 保留原有冲突判定，区分人事依赖和同名错误。

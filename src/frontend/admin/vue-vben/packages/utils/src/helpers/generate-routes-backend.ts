@@ -40,7 +40,8 @@ function convertRoutes(
   pageMap: ComponentRecordType,
 ): RouteRecordRaw[] {
   return mapTree(routes, (node) => {
-    const route = node as unknown as RouteRecordRaw;
+    // 只改副本。菜单可能被反复转换，改了原件，下一次登录就装不上任何页面。
+    const route = { ...node } as unknown as RouteRecordRaw;
     const { component, name } = node;
 
     if (!name) {

@@ -56,8 +56,11 @@ func (p SelfPortImpl) LoadSelf(ctx context.Context, tx *ent.Tx, k identity.Entry
 		if action != "STATUS" {
 			return EntryFacts{}, errSelfVersion
 		}
-		f.Reauthenticate = true
-		return f, e.StartRetake(ctx, tx)
+		if f.Reauthenticate, err = e.StartRetake(ctx, tx); err != nil || f.Reauthenticate {
+			return f, err
+		}
+		// 停权时已经结束过登录，直接按刚列出的补交项重新读取。
+		return p.LoadSelf(ctx, tx, k, action)
 	}
 	load := selfFactsLoad{port: p, ctx: ctx, tx: tx, k: k, entry: e}
 	return load.project(f, action)
@@ -170,12 +173,25 @@ func (r selfFactsLoad) planValues(store data.SecretRepo, f *EntryFacts) error {
 	if f.Reasons, err = r.entry.Reasons(r.ctx, r.tx, store); err != nil {
 		return err
 	}
-	// 保留用工安排的原日期，按本单核准的业务日决定当前日期。
 	f.Offer, err = offerOf(r.ctx, r.tx, r.entry, store)
 	if err != nil {
 		return err
 	}
+	return r.offerDates(f)
+}
+
+// offerDates 保留用工安排的原日期，按本单核准的业务日和试用期结束日决定当前日期。
+func (r selfFactsLoad) offerDates(f *EntryFacts) error {
+	var err error
 	f.PreviousStart, f.Offer.Start, err = r.entry.EntryDates(r.ctx, r.tx, f.Offer.Start)
+	if err != nil || f.Offer.ProbationEnd == "" {
+		return err
+	}
+	// 改期时没有改试用期的，改期单里仍是原批准日。
+	last, err := data.EntryPlanTrial(r.ctx, r.tx.Client(), r.entry.Row)
+	if err == nil && last != "" {
+		f.Offer.ProbationEnd = last
+	}
 	return err
 }
 
@@ -310,9 +326,9 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 	return *row.Region, nil
 }
 
-// SelfProfileRules 使用账号所在属地的号码规则，未配置证件类型一律拒绝。
+// SelfProfileRules 使用账号所在属地的号码规则，页面上没有的证件类型一律拒绝。
 type SelfProfileRules struct {
-	Documents func(kind, number string) bool // 经批准的证件种类与号码规则。
+	Documents func(kind, number string) bool // 另行批准的证件规则，没有就按通用文本规则。
 }
 
 // PhoneAllowed 只接受已配置区号的数字号码。
@@ -320,9 +336,12 @@ func (SelfProfileRules) PhoneAllowed(region, local string) bool {
 	return region != "" && per.ProfileDigits(region) && per.ProfileDigits(local) && len(local) >= 4 && len(local) <= 15
 }
 
-// DocumentAllowed 非身份证类型缺少正式规则登记时拒绝保存。
+// DocumentAllowed 有另行批准的规则就用它，否则用入职共用的规则。
 func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
-	return r.Documents != nil && r.Documents(kind, number)
+	if r.Documents != nil {
+		return r.Documents(kind, number)
+	}
+	return per.EntryDocumentAllowed(kind, number)
 }
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。

@@ -8,7 +8,12 @@ import type { BaseFormComponentType } from '@vben/common-ui';
 import type { Component, SetupContext } from 'vue';
 import { h } from 'vue';
 
-import { ApiComponent, globalShareState, IconPicker } from '@vben/common-ui';
+import {
+  ApiComponent,
+  globalShareState,
+  holdCandidateEscape,
+  IconPicker,
+} from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
 import {
@@ -168,6 +173,9 @@ async function initComponentAdapter() {
       });
     },
   });
+
+  // 弹窗里展开下拉或日历时，第一次 Esc 只收这一层。
+  holdCandidateEscape();
 }
 
 export { initComponentAdapter };

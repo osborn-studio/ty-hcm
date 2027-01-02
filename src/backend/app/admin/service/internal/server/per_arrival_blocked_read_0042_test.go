@@ -3,6 +3,7 @@ package server_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -69,6 +70,12 @@ func (a *registeredExecution) checkBlockedDetail44(t *testing.T, out object, day
 	require.NotEmpty(t, out["lockBasis"])
 	require.Contains(t, fmt.Sprint(out["lockBasis"]), "ENTRY")
 	require.Contains(t, fmt.Sprint(out["lockBasis"]), day)
+	// 页面按每把锁的起止日期说明，凭据和内部编号不外传。
+	start, err := time.Parse(time.DateOnly, day)
+	require.NoError(t, err)
+	var basis struct{ Locks []map[string]string }
+	require.NoError(t, json.Unmarshal([]byte(fmt.Sprint(out["lockBasis"])), &basis))
+	require.Equal(t, []map[string]string{{"business": "ENTRY", "from": day, "until": start.AddDate(0, 0, 1).Format(time.DateOnly)}}, basis.Locks)
 	require.Equal(t, day, out["actualDay"])
 	require.Len(t, out["facts"], 2)
 }

@@ -6,6 +6,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import { enterGroup, loginUX, origin, setupUX } from './organization-ux.tools';
 
 setupUX();
@@ -80,12 +81,10 @@ test('门店店长一次确认、三处回读及成员独立重登', async ({ pa
   await page.goto(`${origin}/app/opm/org_unit`);
   await page.getByTestId('org-node-4').click();
   await page.getByTestId('org-grants').click();
-  await page
-    .locator('tr')
-    .filter({ hasText: '门店店长' })
-    .getByTestId('members')
-    .first()
-    .click();
+  await rowAction(
+    page.locator('tr').filter({ hasText: '门店店长' }),
+    'members',
+  );
   await page.getByTestId('member-business-4').click();
   const entry = page.getByTestId('member-editor');
   await expect(entry.getByTestId('user-scope-add')).toHaveCount(0);
@@ -118,12 +117,10 @@ test('门店店长一次确认、三处回读及成员独立重登', async ({ pa
   await expect(page.getByTestId('org-path')).toContainText('滨江店');
   // 再从同一组织进入，原有范围按当前权限回填，不能再次当作新增。
   await page.getByTestId('org-grants').click();
-  await page
-    .locator('tr')
-    .filter({ hasText: '门店店长' })
-    .getByTestId('members')
-    .first()
-    .click();
+  await rowAction(
+    page.locator('tr').filter({ hasText: '门店店长' }),
+    'members',
+  );
   await page.getByTestId('member-business-4').click();
   await expect(entry).toContainText('分配在有效期内');
   await entry.getByTestId('scope-edit').click();

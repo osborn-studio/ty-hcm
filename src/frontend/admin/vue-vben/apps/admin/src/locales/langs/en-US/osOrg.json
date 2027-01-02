@@ -1,0 +1,115 @@
+{
+  "none": "No record",
+  "noneOf": "No record for {names}",
+  "comma": ", ",
+  "unread": "Could not be read",
+  "outside": "Outside your view",
+  "outsidePost": "Outside your view or inactive",
+  "loading": "Loading",
+  "more": "More",
+  "moreOf": "More actions for {name}",
+  "filters": "Filters",
+  "chart": "Organization",
+  "head": {
+    "org": "{n} organizations",
+    "position": "{n} positions",
+    "user": "{n} accounts",
+    "role": "{n} roles"
+  },
+  "found": {
+    "org": "{n} organizations found",
+    "position": "{n} positions found",
+    "user": "{n} accounts found",
+    "role": "{n} roles found"
+  },
+  "empty": {
+    "org": "No organizations yet",
+    "position": "No positions yet",
+    "user": "No accounts yet",
+    "role": "No roles yet"
+  },
+  "miss": {
+    "org": "No matching organization",
+    "position": "No matching position",
+    "user": "No matching account",
+    "role": "No matching role"
+  },
+  "draft": {
+    "title": "{n} changes to save",
+    "keep": "Everything not listed stays the same.",
+    "off": {
+      "org": "Before disabling, the system checks for active child units, positions or members. If any remain, it cannot be disabled. The code and history are kept.",
+      "position": "Before disabling, the system checks for people in this position and unfinished onboarding, transfer or departure requests. If any remain, it cannot be disabled. The code and history are kept."
+    }
+  },
+  "field": {
+    "name": "Name",
+    "code": "Code",
+    "status": "Status",
+    "type": "Type",
+    "sortOrder": "Order",
+    "description": "Description",
+    "parentId": "Parent organization",
+    "leaderId": "Head",
+    "isLegalEntity": "Legal entity",
+    "registrationNumber": "Registration number",
+    "taxId": "Tax ID",
+    "address": "Address",
+    "phone": "Phone",
+    "email": "Email",
+    "headcount": "Headcount",
+    "orgUnitId": "Organization",
+    "permissionIds": "General permissions",
+    "realname": "Name",
+    "orgUnitIds": "Organizations",
+    "positionIds": "Positions",
+    "roleIds": "Roles",
+    "primaryPositionId": "Primary position",
+    "notes": "Account notes"
+  },
+  "value": {
+    "yes": "Yes",
+    "no": "No",
+    "on": "Active",
+    "off": "Disabled",
+    "count": "{n} items",
+    "top": "Top level"
+  },
+  "discard": {
+    "title": "Keep your unsaved changes?",
+    "text": "Keep editing to preserve what you typed. Discarding clears the draft.",
+    "unknownTitle": "The result is not confirmed yet",
+    "unknownText": "The request was sent. Closing does not cancel it. Check the result before you try again.",
+    "stay": "Keep editing",
+    "leave": "Discard changes",
+    "leaveUnknown": "Close and check later"
+  },
+  "panel": {
+    "day": "Showing organizations on {day}",
+    "childCount": "{n}"
+  },
+  "impact": {
+    "path": "Organization path",
+    "keep": "The original ID and history stay the same.",
+    "status": "Status",
+    "on": "Active",
+    "off": "Disabled",
+    "nothing": "Does not exist yet",
+    "stop": {
+      "DISABLE": "After this, onboarding and transfers can no longer choose this unit. It cannot be disabled while child units, positions, people or unfinished requests remain. Resolve them first.",
+      "MERGE": "After this, the original unit is disabled and the receiving unit is recorded. Child units, positions, people and unfinished requests are not moved for you. Resolve them first."
+    }
+  },
+  "user": {
+    "keep": "Details not listed stay the same.",
+    "noGroup": "No group recorded",
+    "person": "Linked person",
+    "period": "Valid",
+    "stop": {
+      "DISABLE": "Disabling blocks sign-in, ends current sessions, and ends existing role assignments and delegations. The linked person is kept. Enabling the account again does not restore access.",
+      "UNBIND": "Unlinking ends current sessions and existing role assignments and delegations.",
+      "REBIND": "Changing the person ends current sessions and existing role assignments and delegations. They do not pass to the new person."
+    },
+    "samePerson": "Linked person stays the same: {person}"
+  }
+}

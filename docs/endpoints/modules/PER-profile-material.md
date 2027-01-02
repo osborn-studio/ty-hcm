@@ -28,10 +28,22 @@
 2. 独立核对人按 personId 调用 reviews。原核对人仍有权时，也要重核原经办授权、工作范围、整卡和原照等依据，全部有效才保留原代。核对人失权后不再返回旧项。无人可办且补权后，合格替补打开列表会在锁内恢复仍有效的待核。原申请已失效则关闭旧单并释放占用，读取失败则回滚，稍后重试。新代不沿用旧核看。recognitionHints 只提供当前版 CARD_BANK、CARD_NUMBER、CARD_HOLDER 的 MATCH、DIFFERENCE、BLURRED、UNNAMED 或 UNAVAILABLE，不含识别原文。
 3. 按 personId、reviewId、generation 调用 photo，完整展示后用同次 viewKey 调用 display。取照、逐块传送和登记展示都要重核双方授权及原申请，失效即拒绝，无须先刷新列表。confirm 和 return 另带各自 requestId 和本代列表的 basis。差异、模糊、无印名或过期要有说明，核对人须确认本人。后台不自动采用。采用、退回或失效后释放本次换卡占用，同人可另行申请。换照片后原核对失效，须按新照片版重新提交。
 
+<a id="same-number"></a>
+## 新旧号码相同
+
+`card/submit` 和 `identity`（`field=ID`）在写入前核对新号码和现在用的号码，一样就返回 409 `PER_NUMBER_UNCHANGED`，提示「新号码和现在用的一样，不用更换。请核对后重新填写。」
+
+- 先核对办理权限、字段权限和 `basis`，都通过才比较。没有权限的仍返回 403。
+- 证件号码按类型和号码一起比较，末位 X 不分大小写。号码相同、类型不同的可以提交，用来改正填错的类型。
+- 卡号在后台解密后比较，用完清除。
+- 被拒时不建待核单、审批单和密文，也不写查看记录。返回和日志都不带号码。
+- 已合并的档案只比较主档现在用的号码。
+- 同一 `requestId` 的重试仍返回原回执，不受这条影响。
+
 ## 姓名、证件更正与审批看件
 
 1. 经办用 `POST /admin/v1/enterprise-personnel-profile/basis` 获取人员与字段的依据，按上文上传 NAME / PROOF 或 ID / PROOF。每个请求只选一份证明。
 2. 向同目录下的 `identity` 提交 personId、requestId、basis、field、value、reason，另将归单回执的 assetId、assetEdition 作为十进制字符串 proofId、proofEdition。改证件还需 kind、expiry，过期时须补 expiryNote。不得同时发送旧版直传字段 proof、extension。更正受理后沿用原 caseId、revisionId。旧件、其他经办或用途、过期依据均不可借用。同请求重试使用原回执。命中同名须先通过同名待办核清，证明不能充作本人的新证件。
 3. 独立审批人向 `POST /admin/v1/enterprise-personnel-verify/original/view` 提交 caseId、assetId、edition（即 assetEdition）。完整展示原件后向同目录的 `shown` 提交上述字段和本次 readKey。仅下载不得批准。再走审批 preview、change，采用后按日花名册与现行资料查询分别回读人员和版本。
 
-按日花名册的列表不含证件号码。以当日列表的原查询条件、snapshot 和 key 向 `POST /admin/v1/enterprise-personnel-daily/detail` 取在职详情。当前工作和资料矩阵均允许读取且查阅已成功登记时，fields 中才有 identity.number。历史版本用 `enterprise-personnel-profile/current` 按业务日查询，仅返回版本元数据和掩码。
+按日花名册的列表不含证件号码。以当日列表的原查询条件、snapshot 和 key 向 `POST /admin/v1/enterprise-personnel-daily/detail` 取在职详情。当前工作和资料矩阵均允许读取时，`masked` 中有 identity.number 的后四位，fields 中没有证件号码。完整号码另向 `POST /admin/v1/enterprise-personnel-daily/reveal` 取，查阅登记成功后才返回，见[员工详情](PER-entry-contract.md#reveal)。历史版本用 `enterprise-personnel-profile/current` 按业务日查询，仅返回版本元数据和掩码。

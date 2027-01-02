@@ -11,6 +11,18 @@ export function releaseBookRequests() {
   clearPersonnel();
 }
 
+// 菜单和人事资格各自协商应答版本，其余接口不带这个请求头。
+const entryVersions: Record<string, string> = {
+  'GET admin/v1/enterprise-personnel/capabilities': '1', // 只有查看权也返回可看的门店
+  'GET admin/v1/routes': '3', // 人事页面分组
+};
+
+// 取本次请求要声明的版本，地址和方法都要对上。
+function entryHeaders(method: string, path: string) {
+  const version = entryVersions[`${method} ${path}`];
+  return version ? { 'X-Hcm-Personnel-Entry': version } : {};
+}
+
 // 即便底层适配器忽略取消，已失效的成功响应也不能回填旧状态。
 export async function requestApi({
   path,
@@ -39,11 +51,8 @@ export async function requestApi({
       if (sent?.choice === bookEpoch.capture()?.choice && !signal.aborted)
         sent = bookEpoch.capture();
     },
-    // 菜单单独协商版本，重试沿用同一个请求头。
-    headers:
-      path === 'admin/v1/routes' && method === 'GET'
-        ? { 'X-Hcm-Personnel-Entry': '3' }
-        : {},
+    // 重试沿用同一个请求头。
+    headers: entryHeaders(method, path),
     data: body,
     signal,
   } as never);

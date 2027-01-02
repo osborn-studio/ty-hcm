@@ -14,6 +14,7 @@ import {
 } from 'ant-design-vue';
 
 import { useHcmAccounts } from '#/api';
+import { OsNotice } from '#/components/os';
 import { encryptPassword } from '#/stores/password';
 
 import AccountEditor from './account-editor.vue';
@@ -220,14 +221,16 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section>
-    <p v-if="failure" role="alert" class="text-destructive mb-3">
+  <section class="account-flow">
+    <OsNotice v-if="failure" kind="bad">
       {{ $t(`hcm.account.${failure}`) }}
-    </p>
+    </OsNotice>
+    <!-- 复核时带上打开抽屉时的账号，用来写出现在的状态。 -->
     <AccountSummary
       v-if="impact"
       :impact="impact"
       :reason="draft.reason"
+      :row="row"
       :pending="pending"
       :invalid="['expired', 'stale', 'missing', 'lastAdmin'].includes(failure)"
       @confirm="submit"
@@ -235,20 +238,19 @@ onBeforeUnmount(() => {
       @back="back"
     />
     <template v-else>
-      <p v-if="row" class="mb-3 break-all font-medium">
+      <p v-if="row" class="account-flow-name">
         {{ row.realname }} · {{ row.username }}
         <span v-if="row.personKey"> · {{ row.personKey }}</span>
       </p>
-      <p v-else class="text-muted-foreground mb-2 text-sm">
-        {{ $t('hcm.account.passwordHint') }}
-      </p>
-      <div v-if="linking" class="mb-4 space-y-2 rounded-md border p-3">
-        <p class="text-muted-foreground text-sm">
-          {{ $t('hcm.account.bindingHint') }}
-        </p>
+      <p v-else>{{ $t('hcm.account.passwordHint') }}</p>
+
+      <!-- 关联和换绑先查人员目录，候选再进入下面的表单。 -->
+      <div v-if="linking" class="account-flow-people">
+        <p>{{ $t('hcm.account.bindingHint') }}</p>
         <AInputSearch
           v-model:value="term"
           allow-clear
+          :aria-label="$t('hcm.account.picker')"
           :disabled="pending"
           :loading="loading"
           :placeholder="$t('hcm.account.picker')"
@@ -279,3 +281,33 @@ onBeforeUnmount(() => {
     </template>
   </section>
 </template>
+
+<style scoped>
+.account-flow,
+.account-flow-people {
+  display: grid;
+  gap: var(--os-s4);
+  min-width: 0;
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+}
+
+.account-flow p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+.account-flow p.account-flow-name {
+  font-weight: var(--os-w-bold);
+  color: var(--os-ink);
+  overflow-wrap: anywhere;
+}
+
+/* 人员查询和下面的正式表单分开。 */
+.account-flow-people {
+  gap: var(--os-s2);
+  padding: var(--os-s3) var(--os-s4);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+</style>

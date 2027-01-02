@@ -14,6 +14,17 @@ export type Row = {
 export type Resource = 'org' | 'position' | 'role' | 'user';
 export type DirectoryOptions = Record<'permission' | Resource, Row[]>;
 
+// 组织按本人获准的范围给。岗位候选还去掉了停用的，所以两种可能都要写。
+const outside: Partial<Record<keyof DirectoryOptions, string>> = {
+  org: 'outside',
+  position: 'outsidePost',
+};
+
+/** 有编号却没有名字时用哪一条说明，不把编号给人看。 */
+export function unseen(source: keyof DirectoryOptions) {
+  return outside[source] ?? 'unread';
+}
+
 // 与服务端字段白名单对齐。登录名与开户密码另行处理。
 const common = ['name', 'code', 'status', 'sortOrder', 'description'] as const;
 const fields: Record<Resource, (keyof Row)[]> = {
@@ -43,7 +54,8 @@ const fields: Record<Resource, (keyof Row)[]> = {
 };
 
 // 每个草稿持有全新数组，取消编辑不能影响列表。
-export function initial(kind: Resource): Row {
+// 已有用户没有给出联系方式时补成空值，填了又清空就不算改动。
+export function initial(kind: Resource, existing = false): Row {
   const base = { status: 'ON', sortOrder: 0 };
   switch (kind) {
     case 'org': {
@@ -56,7 +68,9 @@ export function initial(kind: Resource): Row {
       return { ...base, permissionIds: [] };
     }
     case 'user': {
-      return { status: 'NORMAL', orgUnitIds: [], roleIds: [], positionIds: [] };
+      const links = { orgUnitIds: [], roleIds: [], positionIds: [] };
+      const contact = existing ? { phone: '', email: '' } : {};
+      return { status: 'NORMAL', ...links, ...contact };
     }
   }
 }

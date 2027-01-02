@@ -5,15 +5,18 @@ import type { Row } from './list';
 
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
-import { personnelMessage, usePersonnel } from '#/api';
+import { personnelLabel, personnelMessage, usePersonnel } from '#/api';
+import { OsStatus } from '#/components/os';
 import {
   PersonnelHandover,
   PersonnelState,
 } from '#/views/app/personnel/shared';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { checklist, entries, followupActions } from './followup';
 import FollowupDialog from './followup-dialog.vue';
 import { t } from './presentation';
+import { handoverSummary, ownerText } from './progress';
 
 interface Note {
   followupId?: string; // 原事项
@@ -39,6 +42,13 @@ const rows = computed(() =>
     return { ...entry, note: description || undefined };
   }),
 );
+
+// 先说办了几项、还差什么、谁负责，再列完整清单。
+const summary = computed(() => handoverSummary(rows.value, items.value));
+function pending(row: (typeof rows.value)[number]) {
+  const name = row.title || personnelLabel('item', row.kind ?? '');
+  return [name, ownerText(rows.value, row)].filter(Boolean).join(' · ');
+}
 
 // 刷新以最新返回为准，不根据提交动作改写完成情况。
 async function read() {
@@ -80,10 +90,30 @@ onMounted(read);
     :message="error"
     @retry="read"
   >
+    <div v-if="rows.length > 0" class="followup-sum">
+      <OsStatus v-if="summary.left.length === 0" kind="good">
+        {{ say('exitEdit.none') }}
+      </OsStatus>
+      <template v-else>
+        <strong>
+          {{
+            say('exitEdit.ready', {
+              done: summary.done,
+              left: summary.left.length,
+            })
+          }}
+        </strong>
+        <ul>
+          <li v-for="(item, i) in summary.left" :key="i">
+            {{ pending(item) }}
+          </li>
+        </ul>
+      </template>
+    </div>
     <PersonnelHandover v-if="rows.length > 0" :rows="rows">
       <template #actions="{ index }">
-        <a-tag v-if="items[index]?.superseded">{{ t('prior') }}</a-tag>
-        <a-tag v-if="items[index]?.priorId">{{ t('correction') }}</a-tag>
+        <OsStatus v-if="items[index]?.superseded">{{ t('prior') }}</OsStatus>
+        <OsStatus v-if="items[index]?.priorId">{{ t('correction') }}</OsStatus>
         <a-button
           v-for="action in followupActions(items[index] ?? {})"
           :key="action"
@@ -105,3 +135,17 @@ onMounted(read);
     />
   </PersonnelState>
 </template>
+<style scoped>
+.followup-sum {
+  padding: var(--os-s3) var(--os-s4);
+  margin-bottom: var(--os-s4);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+
+.followup-sum ul {
+  padding-left: 20px;
+  margin: var(--os-s1) 0 0;
+  list-style: disc;
+}
+</style>

@@ -1,7 +1,8 @@
 #!/bin/bash
 # 卡 0018。默认跑一次全套，--interactive 可在同一实例逐条复查，输入 quit 收尾。
 set -eo pipefail
-source "$HOME/lina/.ty-hcm-dev/env.sh"
+# 未指定 PER_ENV_FILE 时沿用原开发机设置。
+source "${PER_ENV_FILE:-$HOME/lina/.ty-hcm-dev/env.sh}"
 set -u
 umask 077
 export TZ=UTC
@@ -64,6 +65,8 @@ const Replace = {};
 for (const name of fs.readdirSync(source).filter((file) => file.endsWith('_test.go'))) {
   Replace[`${target}/browser_0018_${name}`] = `${source}/${name}`;
 }
+// 登录模块按自己的时刻判断工作是否截止，推进业务日后要能跟上。
+Replace[require('node:path').join(target, '../identity/browser_0018_clock.go')] = `${source}/login_clock.go`;
 // 仅临时识别库为页面重试装配与后台相同的本机引擎，不修改后端目录和人工环境。
 if (mode === 'browser' && process.env.PER_OCR_E2E === '1') {
   const file = target + '/books_test.go';

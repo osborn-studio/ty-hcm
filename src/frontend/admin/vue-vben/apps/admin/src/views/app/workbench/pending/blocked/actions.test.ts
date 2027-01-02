@@ -81,8 +81,9 @@ it('不能把工号待核当作已用尽，也不混淆实到日和异动锁定'
   expect(disposition({ ...execution, issue: 'PER_NUMBER_EXHAUSTED' })).toBe(
     'exhausted',
   );
+  // 没有细分事由就没有锁期依据，只说改期涉及的期间被锁。
   expect(disposition({ ...execution, issue: 'PER_PERIOD_LOCK' })).toBe(
-    'arrivalLock',
+    'changeLock',
   );
   expect(
     disposition({ ...execution, issue: 'PER_PERIOD_LOCK', kind: 'MOVE' }),
@@ -155,6 +156,7 @@ it.each([
   ['NUMBER_EXHAUSTED', 'exhausted'],
   ['MOVE_LOCK', 'moveLock'],
   ['ARRIVAL_LOCK', 'arrivalLock'],
+  ['CHANGE_LOCK', 'changeLock'],
   ['EXIT_OWNER_LOST', 'exitOwner'],
   ['IDENTITY_LOST', 'identityLost'],
   ['BASIS_INVALID', 'basisInvalid'],
@@ -190,10 +192,27 @@ it('核对结果时不假定到岗，已确认到岗后才显示完成入职受�
 });
 
 // 锁定未解除时明确写出终止的是原单。
-it('按实到日受阻单据区分恢复查验、终止原入职和普通继续办理', async () => {
-  const { actionLabel } = await import('./actions');
-  const locked = { ...execution, blockedKind: 'ARRIVAL_LOCK' };
-  expect(actionLabel(locked, 'TERMINATE')).toBe('endArrival');
-  expect(actionLabel(locked, 'RESTORE')).toBe('restoreCheck');
-  expect(actionLabel(execution, 'RESTORE')).toBe('RESTORE');
+it.each(['ARRIVAL_LOCK', 'CHANGE_LOCK'])(
+  '%s 受阻单据区分恢复查验、终止原入职和普通继续办理',
+  async (blockedKind) => {
+    const { actionLabel, stepsFor } = await import('./actions');
+    const locked = { ...execution, blockedKind };
+    expect(actionLabel(locked, 'TERMINATE')).toBe('endArrival');
+    expect(actionLabel(locked, 'RESTORE')).toBe('restoreCheck');
+    expect(actionLabel(execution, 'RESTORE')).toBe('RESTORE');
+    // 已报到也仍停在到岗这一步，终止的是原入职单。
+    expect(stepsFor(locked, true).current).toBe(2);
+    expect(consequence(locked, 'TERMINATE')).toBe('arrivalEnded');
+  },
+);
+
+// 实际到岗日被锁和只锁中间某一天，页面说法不能混用。
+it('两种锁定的中文和英文说明各自写明锁的是哪一天', async () => {
+  const zh = await import('#/locales/langs/zh-CN/personnelBlocked.json');
+  const en = await import('#/locales/langs/en-US/personnelBlocked.json');
+  expect(zh.state.arrivalLock).toBe('实际到岗日被锁');
+  expect(zh.state.changeLock).toBe('改期涉及的期间被锁');
+  expect(en.state.arrivalLock).not.toBe(en.state.changeLock);
+  for (const text of [zh, en])
+    expect(text.guide.changeLock).toBe(text.guide.arrivalLock);
 });

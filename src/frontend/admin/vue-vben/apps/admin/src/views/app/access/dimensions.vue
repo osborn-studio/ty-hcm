@@ -33,11 +33,13 @@ const objects = computed(() =>
     .map((row) => objectLabel(row))
     .join('、'),
 );
+// 字段后面带上能怎么用，例如查看或修改。
 const fields = computed(() =>
   props.item?.fields
     ?.map((row) => [row.name, row.uses?.join('、')].filter(Boolean).join(' · '))
     .join('，'),
 );
+// 流程环节和单据状态写在一行。
 const flow = computed(() =>
   [props.item?.node, props.item?.flow, props.item?.states?.join('、')]
     .filter(Boolean)
@@ -48,21 +50,40 @@ const flow = computed(() =>
   <dl
     v-if="advanced ? item?.resource || item?.action : objects"
     data-testid="role-dimensions"
-    class="my-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 break-words text-sm"
+    class="dimensions"
   >
     <template v-if="advanced">
-      <dt class="text-muted-foreground">{{ t('menu') }}</dt>
-      <dd>{{ item?.resource || '—' }}</dd>
-      <dt class="text-muted-foreground">{{ t('action') }}</dt>
-      <dd>{{ item?.action || '—' }}</dd>
+      <dt>{{ t('menu') }}</dt>
+      <dd>{{ item?.resource || t('os.none') }}</dd>
+      <dt>{{ t('action') }}</dt>
+      <dd>{{ item?.action || t('os.none') }}</dd>
     </template>
-    <dt class="text-muted-foreground">{{ t('range') }}</dt>
-    <dd>{{ objects || '—' }}</dd>
+    <dt>{{ t('range') }}</dt>
+    <dd>{{ objects || t('os.none') }}</dd>
     <template v-if="advanced">
-      <dt class="text-muted-foreground">{{ t('field') }}</dt>
-      <dd>{{ fields || '—' }}</dd>
-      <dt class="text-muted-foreground">{{ t('flow') }}</dt>
-      <dd>{{ flow || '—' }}</dd>
+      <dt>{{ t('field') }}</dt>
+      <dd>{{ fields || t('os.none') }}</dd>
+      <dt>{{ t('flow') }}</dt>
+      <dd>{{ flow || t('os.none') }}</dd>
     </template>
   </dl>
 </template>
+<style scoped>
+/* 左边项目、右边内容，和资料栏同一套颜色。 */
+.dimensions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--os-s1) var(--os-s3);
+  margin: var(--os-s2) 0;
+  font-size: var(--os-t-sm);
+}
+
+.dimensions dt {
+  color: var(--os-ink-2);
+}
+
+.dimensions dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+</style>

@@ -44,7 +44,7 @@ async function load() {
   try {
     await viewer.open(preview.value);
   } catch (error) {
-    const message = personnelMessage(error);
+    const message = personnelMessage(error, 'failed');
     if (message) notification.error({ message });
   }
 }
@@ -55,7 +55,7 @@ async function loaded(event: Event) {
   try {
     await viewer.loaded(element.data);
   } catch (error) {
-    const message = personnelMessage(error);
+    const message = personnelMessage(error, 'failed');
     if (message) notification.error({ message });
   }
 }
@@ -64,6 +64,13 @@ async function loaded(event: Event) {
 function failed(event: Event) {
   if ((event.currentTarget as HTMLObjectElement).data === pdf.value)
     viewer.clear();
+}
+
+// 放大时退出键和手机返回键只缩小照片，不连外面的弹窗一起关。
+function shrink(event: KeyboardEvent) {
+  if (!expanded.value) return;
+  event.stopPropagation();
+  expanded.value = false;
 }
 
 // 隐藏后需用户重新查看。
@@ -86,8 +93,11 @@ defineExpose({ close });
   <figure
     v-if="inline"
     class="border-border bg-card m-0 overflow-hidden rounded-lg border"
-    :class="{ 'fixed inset-6 z-[1100] flex flex-col shadow-xl': expanded }"
-    @keydown.esc="expanded = false"
+    :class="{
+      'photo-large fixed inset-6 z-[1100] flex flex-col shadow-xl': expanded,
+    }"
+    :data-back-layer="expanded ? '' : undefined"
+    @keydown.esc="shrink"
   >
     <object
       v-if="pdf"
@@ -99,12 +109,15 @@ defineExpose({ close });
       @load="loaded"
       @error="failed"
     ></object>
-    <canvas
-      v-show="visible && !pdf"
-      ref="preview"
-      :aria-label="label"
-      class="min-h-0 w-full flex-1 object-contain"
-    ></canvas>
+    <!-- 放大后照片比屏幕宽时，只在这一框里滑动。 -->
+    <div v-show="visible && !pdf" class="min-h-0 flex-1 overflow-auto">
+      <canvas
+        ref="preview"
+        :aria-label="label"
+        class="block w-full object-contain"
+        :class="{ 'h-full': expanded }"
+      ></canvas>
+    </div>
     <figcaption class="flex items-center justify-between px-3 py-1">
       {{ label }}
       <a-button v-if="visible" type="link" @click="expanded = !expanded">
@@ -155,3 +168,20 @@ defineExpose({ close });
     </Modal>
   </template>
 </template>
+
+<style scoped>
+/* 手机页面不能双指放大。占满整屏，照片再放大一倍，证件上的字才看得清。 */
+@media (width <= 760px) {
+  .photo-large {
+    inset: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 0;
+  }
+
+  .photo-large canvas {
+    width: 200%;
+    max-width: none;
+    height: auto;
+  }
+}
+</style>

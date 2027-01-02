@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"go-wind-admin/app/admin/service/internal/flow"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 )
 
@@ -34,22 +35,41 @@ type exitChecked struct {
 
 // checkBasis 日期、受影响的工作与卡版各自冻结，时钟和审批人不进入经办的签名。
 func (v *exitReview) checkBasis(t *approvalTicket, actor flow.Actor) (exitCheck, error) {
-	st, err := v.arrangement().At(v.Now)
+	day, err := exitDay(v.arrangement(), v.Now)
 	if err != nil {
 		return exitCheck{}, err
 	}
-	b := perstore.ExitCheck{Day: v.Now.In(st.Cutoff.Location()).Format(time.DateOnly)}
-	if r := v.recovery; r != nil {
+	return t.exitCheck(actor, day, v.recovery), nil
+}
+
+// exitDay 办理地当天，跨日以原截止所在时区为准。
+func exitDay(a per.ExitArrangement, now time.Time) (string, error) {
+	st, err := a.At(now)
+	if err != nil {
+		return "", err
+	}
+	return now.In(st.Cutoff.Location()).Format(time.DateOnly), nil
+}
+
+// exitCheck 清单和批准入口用同一份依据比较，两处不会一边放行一边拦下。
+func (t *approvalTicket) exitCheck(actor flow.Actor, day string, r *perstore.ExitRecovery) exitCheck {
+	b := perstore.ExitCheck{Day: day}
+	if r != nil {
 		b.Materials, b.Card, b.Recovery = orgDigest(r.Profiles), r.CardRef(), !r.HistoryOnly
 		b.Scope = orgDigest(r.Jobs, r.Segments)
 	}
-	return exitCheck{Handler: actor, Epoch: t.owners.docket.OwnerEpoch, Source: orgDigest(t.row.ID, t.body.ExitLink), Review: b}, nil
+	return exitCheck{Handler: actor, Epoch: t.owners.docket.OwnerEpoch, Source: orgDigest(t.row.ID, t.body.ExitLink), Review: b}
+}
+
+// recheckKey 同一修订的核查记录共用一个事件号，按先后取最新一份。
+func recheckKey(id int64) string {
+	return fmt.Sprintf("EXIT_RECHECK-%d", id)
 }
 
 // latestExitCheck 原凭据遗失时停批，仍允许当前合格经办补记。
 func (t *approvalTicket) latestExitCheck() (*ent.HcmPerEvidence, error) {
 	r := t.row
-	row, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.ID), e.EventKey(fmt.Sprintf("EXIT_RECHECK-%d", r.ID))).Order(ent.Desc(e.FieldID)).ForShare().First(t.ctx)
+	row, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.ID), e.EventKey(recheckKey(r.ID))).Order(ent.Desc(e.FieldID)).ForShare().First(t.ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil
 	}
@@ -71,12 +91,21 @@ func (v *exitReview) requireExitCheck(t *approvalTicket) error {
 		return err
 	}
 	// 旧提交的经办、版本或资料不一致时保留原申请和独立退回路径。
-	var checked exitChecked
-	if row == nil || row.BindingID != a.BindingID || json.Unmarshal(row.Basis, &checked) != nil || row.Digest != orgDigest(checked) || checked.Basis != current {
+	checked, ok := checkedBasis(row, a)
+	if !ok || checked != current {
 		return ErrExitRecheck
 	}
-	v.checked, v.checkedID = checked.Basis.Review, row.ID
+	v.checked, v.checkedID = checked.Review, row.ID
 	return nil
+}
+
+// checkedBasis 只认本人当前绑定写下且未被改动的核查依据。
+func checkedBasis(row *ent.HcmPerEvidence, a flow.Actor) (exitCheck, bool) {
+	var saved exitChecked
+	if row == nil || row.BindingID != a.BindingID || json.Unmarshal(row.Basis, &saved) != nil || row.Digest != orgDigest(saved) {
+		return exitCheck{}, false
+	}
+	return saved.Basis, true
 }
 
 // appendExitCheck 核查证据与受理命令同事务追加，原审批版本不变。
@@ -93,7 +122,7 @@ func (t *approvalTicket) appendExitCheck(v *exitReview, cmd *ent.HcmCommand) err
 	}
 	r := t.row
 	return t.Tx.HcmPerEvidence.Create().SetTenantID(r.TenantID).SetBookID(r.BookID).SetRevisionID(r.ID).SetCommandID(cmd.ID).
-		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetEventKey(fmt.Sprintf("EXIT_RECHECK-%d", r.ID)).
+		SetMemberID(int64(a.MemberID)).SetBindingID(a.BindingID).SetActorKey(a.PersonKey).SetEventKey(recheckKey(r.ID)).
 		SetEdition(cmd.ID).SetDigest(orgDigest(saved)).SetBasis(raw).Exec(t.ctx)
 }
 
@@ -171,7 +200,7 @@ func (t *approvalTicket) recordExitCheck(req flow.Request) (*api.PersonnelApprov
 // recheckReceipt 仅回读同一命令在当前修订上实际追加的证据。
 func (t *approvalTicket) recheckReceipt(id int64) (*api.PersonnelApprovalReceipt, error) {
 	r := t.row
-	row, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.ID), e.CommandID(id), e.BindingID(t.me.BindingID), e.EventKey(fmt.Sprintf("EXIT_RECHECK-%d", r.ID))).Only(t.ctx)
+	row, err := t.Tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.ID), e.CommandID(id), e.BindingID(t.me.BindingID), e.EventKey(recheckKey(r.ID))).Only(t.ctx)
 	if err != nil {
 		return nil, err
 	}

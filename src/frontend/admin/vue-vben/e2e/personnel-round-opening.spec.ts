@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import { button, choose, login, openPage } from './personnel/browser';
-import { day, fresh, local, pick, round } from './personnel/retest';
+import { day, fresh, local, round } from './personnel/retest';
 
 const mode = round();
 const name = '合成归档甲';
@@ -60,7 +60,10 @@ async function second(page: Page) {
   await page.locator('#entry-name').fill(name);
   await page.locator('#entry-login').fill('joiner1');
   await choose(page, 'company', '合成乙公司');
-  await pick(page, await day());
+  // 侧栏里有两个日期框，填入职日期这一个。
+  await page.locator('#entry-start').click();
+  const today = await day();
+  await page.locator(`.ant-picker-cell[title="${today}"]:visible`).click();
   await choose(page, 'store', '一店');
   await choose(page, 'position');
   await choose(page, 'supervisor', '合成上级');

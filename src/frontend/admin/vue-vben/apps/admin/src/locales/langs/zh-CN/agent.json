@@ -1,0 +1,170 @@
+{
+  "title": "AI 工具",
+  "outside": "AI 工具读取的内容会发送给该工具的模型提供商。",
+  "readOnly": "只能查看，不能修改。",
+  "device": {
+    "selfNamed": "（对方自报）",
+    "noName": "没有名字",
+    "channel": "来源",
+    "cli": "命令行",
+    "mcp": "MCP",
+    "other": "不认识的来源",
+    "name": "电脑名字",
+    "startedAt": "发起时间",
+    "left": "剩余时间",
+    "minutes": "{minutes} 分 {seconds} 秒",
+    "seconds": "{seconds} 秒",
+    "over": "可能已经过期",
+    "scopes": "能读",
+    "book": "账套",
+    "noBook": "没有选",
+    "createdAt": "登录时间",
+    "expiresAt": "到期",
+    "lastUsedAt": "最后使用",
+    "neverUsed": "还没用过"
+  },
+  "scope": {
+    "join": "、",
+    "profile": "本人资料",
+    "todo": "本人待办",
+    "org": "组织",
+    "position": "岗位"
+  },
+  "status": {
+    "ACTIVE": "有效",
+    "EXPIRED": "已到期",
+    "REVOKED": "已撤销",
+    "INVALID": "已失效",
+    "invalidHint": "账号停用过、改过口令，或换了对应的员工。要用请重新登录。"
+  },
+  "login": {
+    "title": "允许 AI 工具登录",
+    "account": "当前账号：{name}",
+    "text": "你在电脑上运行登录命令后，终端会显示短码。请输入短码，核对是不是你自己的电脑。",
+    "code": "短码",
+    "codeTip": "8 个字母，写法是 XXXX-XXXX",
+    "view": "查看",
+    "another": "换一个短码",
+    "check": "核对这台电脑",
+    "onlyYours": "只允许你自己刚刚发起的登录",
+    "onlyYoursText": "不是你发起的，或者不认识这台电脑，请点「拒绝」。",
+    "scopes": "能读哪几项",
+    "book": "账套",
+    "bookTip": "请选择账套",
+    "bookFirst": "待办、组织和岗位要先选账套。",
+    "missing": "这个账套里没有权限",
+    "dropped": "换了账套，已取消：{items}。你在这个账套里没有这几项权限。",
+    "days": "多长时间",
+    "day": "{count} 天",
+    "needScope": "至少选一项，才能点「允许」。",
+    "nothing": "你现在没有可以给 AI 工具读的内容",
+    "nothingNext": "有疑问请联系系统管理员。这次登录请点「拒绝」。",
+    "allow": "允许",
+    "deny": "拒绝",
+    "retry": "可能已经办成了，所以选项先锁定。请再点一次「{action}」，不会重复办理。",
+    "allowed": "已允许",
+    "allowedText": "请回到终端，登录会自动完成。",
+    "allowedScopes": "「{device}」可以读：{items}，{count} 天内有效。",
+    "denied": "已拒绝",
+    "deniedText": "这次登录不会成功。你可以回到终端了。",
+    "openTools": "打开「AI 工具」页"
+  },
+  "tools": {
+    "text": "用 AI 工具查你自己在人事系统里能看到的内容。",
+    "start": "怎么开始",
+    "step1": "在自己的电脑上打开终端，运行这条命令：",
+    "step2": "终端会显示网址和短码。用浏览器打开网址，核对电脑名字和发起时间，再点「允许」。",
+    "step3": "回到终端，等它提示登录成功。",
+    "install": "电脑上没有这个命令时，请联系系统管理员。",
+    "closed": "AI 工具现在没有开启",
+    "closedText": "现在不能新登录。已经登录的电脑仍可以查看和撤销。需要使用，请联系系统管理员。",
+    "devices": "登录过的电脑",
+    "empty": "还没有登录过的电脑。"
+  },
+  "admin": {
+    "title": "AI 工具登录",
+    "count": "{count} 台有效",
+    "lastUsed": "最后使用 {time}",
+    "neverUsed": "还没用过",
+    "empty": "没有登录过的电脑",
+    "loading": "正在读取 AI 工具登录",
+    "reload": "重新读取"
+  },
+  "revoke": {
+    "button": "撤销",
+    "title": "撤销这台电脑的登录",
+    "text": "撤销后马上生效，这台电脑上的 AI 工具不能再读取。要再用，需要重新登录。",
+    "reason": "撤销原因",
+    "reasonTip": "请填写原因，最多 500 字",
+    "cancel": "取消",
+    "reload": "重新读取",
+    "done": "已撤销",
+    "doneText": "这台电脑上的 AI 工具不能再读取。"
+  },
+  "reason": {
+    "ACCOUNT_FORBIDDEN": {
+      "title": "你没有用户管理权限",
+      "next": "请联系系统管理员。"
+    },
+    "ACCOUNT_NOT_FOUND": {
+      "title": "找不到这个账号",
+      "next": "请刷新用户列表后再试。"
+    },
+    "AGENT_CODE_INVALID": {
+      "title": "短码不对或已过期",
+      "next": "请核对终端里的短码。还是不行，请回到终端重新登录。"
+    },
+    "AGENT_CODE_LIMITED": {
+      "title": "输错太多次",
+      "next": "请过一会儿再试。"
+    },
+    "AGENT_DISABLED": {
+      "title": "AI 工具现在没有开启",
+      "next": "请联系系统管理员。"
+    },
+    "AGENT_ENTRY_ONLY": {
+      "title": "正式入职后才能用 AI 工具",
+      "next": "现在不用处理。入职后，请回到终端重新登录。"
+    },
+    "AGENT_INVALID": {
+      "title": "提交的内容不符合要求",
+      "next": "请核对后再试一次。还是不行，请联系系统管理员。"
+    },
+    "AGENT_REASON_REQUIRED": {
+      "title": "没有填写撤销原因",
+      "next": "请填写原因，最多 500 字。"
+    },
+    "AGENT_REQUEST_CONFLICT": {
+      "title": "内容已变化",
+      "next": "请重新确认一次。"
+    },
+    "AGENT_SCOPE_CHANGED": {
+      "title": "你的权限或账套刚变过",
+      "next": "请重新点「查看」，核对后再选。"
+    },
+    "AGENT_TOKEN_LIMIT": {
+      "title": "已经有 5 台电脑可以使用",
+      "next": "请先到「AI 工具」页撤销不用的，再回来输入短码。"
+    },
+    "AGENT_TOKEN_NOT_FOUND": {
+      "title": "找不到这台电脑的登录",
+      "next": "清单可能已经变了，请重新读取。"
+    },
+    "NETWORK": {
+      "title": "连不上系统",
+      "next": "请检查网络后再试。"
+    },
+    "OUTCOME_LOST": {
+      "title": "不确定刚才有没有允许成功",
+      "next": "请到「AI 工具」页核对。有不认识的电脑，请马上撤销。"
+    },
+    "PLAT_UNAVAILABLE": {
+      "title": "系统暂时不能用",
+      "next": "请稍后再试。"
+    },
+    "UNKNOWN": {
+      "title": "没有办成",
+      "next": "请再试一次。还是不行，请联系系统管理员。"
+    }
+  }
+}

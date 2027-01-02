@@ -43,10 +43,8 @@ func TeamAt(ctx context.Context, db *ent.Client, k Key) (Team, error) {
 	}
 	x := teamReader{reader: reader{ctx: viewer.NewSystemViewerContext(ctx), db: db, k: k}}
 	// 当前身份核实后才能装配团队授权。
-	for _, load := range []func() error{x.source, x.staff, x.grantRoles, x.business, x.directs, x.project} {
-		if err := load(); err != nil {
-			return Team{}, err
-		}
+	if err := x.assemble(x.source); err != nil {
+		return Team{}, err
 	}
 	if k.Choice != nil && !k.Choice.Current(k.BookID) {
 		return Team{}, roles.ErrForbidden
@@ -54,13 +52,27 @@ func TeamAt(ctx context.Context, db *ent.Client, k Key) (Team, error) {
 	return x.out, nil
 }
 
+// assemble 来源核过以后按固定次序装配名单和授权，登录办理和后台核对共用。
+func (x *teamReader) assemble(source func() error) error {
+	for _, load := range []func() error{source, x.staff, x.grantRoles, x.business, x.directs, x.project} {
+		if err := load(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // source 先复核原登录、账套和企业，再读核准名单。
 func (x *teamReader) source() error {
-	k := x.k
 	if ok, err := x.verifyMember(false); err != nil || !ok {
 		return roles.ErrForbidden
 	}
-	// 核实企业配置后才允许使用该企业的组织范围。
+	return x.enabledBook()
+}
+
+// enabledBook 核实企业配置后才允许使用该企业的组织范围。
+func (x *teamReader) enabledBook() error {
+	k := x.k
 	var err error
 	x.book, err = x.db.HcmBook.Query().Where(hcmbook.TenantID(int64(k.TenantID)), hcmbook.ID(k.BookID), hcmbook.Status("ENABLED")).Only(x.ctx)
 	if err != nil {

@@ -10,7 +10,10 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction, rowWith } from './directory-row.tools';
 import { isolate } from './org01-isolation';
+import { writePath } from './read-posts.tools';
+import { entry, openEntry } from './shell.tools';
 
 // 跨重载的等待沿用 org01-switch 的 25 秒口径，原有断言仍用默认超时。
 const ready = expect.configure({ timeout: 25_000 });
@@ -67,7 +70,7 @@ interface Trace {
   trigger(): void; // 记录触发时刻，其后时刻均相对它
   triggered(): number; // 当前时刻相对触发时刻的毫秒
   unbound: BookRead[]; // 首个新文档之前发出的回读，只记录不断言
-  writes: number; // 甲页对 /admin/v1/ 的 POST 次数
+  writes: string[]; // 甲页对 /admin/v1/ 的写入地址，只读查询不算
 }
 
 // 从同一会话产生第二个标签页，不在浏览器持久化凭据。
@@ -318,8 +321,8 @@ async function latest(page: Page) {
 
 // 旧标签实际打开成员页。
 async function openMembers(page: Page) {
-  await page.getByRole('menuitem', { exact: true, name: '角色管理' }).click();
-  await page.getByTestId('members').first().click();
+  await openEntry(page, 'role');
+  await rowAction(rowWith(page, 'members'), 'members');
   await expect(page.getByTestId('role-members')).toBeVisible();
 }
 
@@ -357,6 +360,7 @@ async function current(page: Page, check: typeof expect) {
   await expect(page.getByTestId('role-members')).toHaveCount(0);
   await expect(page.getByTestId('members')).toHaveCount(0);
   await expect(page.getByText('角色管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'role')).toHaveCount(0);
 }
 
 // 甲页的写入计数与记录入口，须在乙页确认之前建立。
@@ -375,11 +379,11 @@ function watch(page: Page): Trace {
     },
     triggered: () => Date.now() - started,
     unbound: [],
-    writes: 0,
+    writes: [],
   };
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/admin/v1/'))
-      trace.writes++;
+    const path = writePath(request);
+    if (path?.includes('/admin/v1/')) trace.writes.push(path);
   });
   traceDocuments(page, trace);
   traceReads(page, trace);
@@ -640,5 +644,5 @@ test('补测 0014 旧标签刷新首帧与当前授权', async ({ page }, info) 
   bound(trace.reads(2), 2);
   sequence(trace);
   shielded(original);
-  expect(trace.writes).toBe(0);
+  expect(trace.writes).toEqual([]);
 });

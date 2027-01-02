@@ -10,12 +10,15 @@ import Checks from './checks.vue';
 
 // 只替换外围组件，实际挂载异动对照。
 vi.mock('#/api', () => ({ personnelLabel: (_: string, v: string) => v }));
-vi.mock('./presentation', () => ({ t: (key: keyof typeof zh) => zh[key] }));
-vi.mock('ant-design-vue', () => ({
-  Alert: { props: ['message'], template: '<p>{{message}}</p>' },
+vi.mock('./presentation', () => ({
+  t: (key: keyof typeof zh, values: { day?: string } = {}) =>
+    zh[key].replace('{day}', values.day ?? ''),
+}));
+vi.mock('@vben/locales', () => ({
+  $t: (key: string, values: Record<string, string> = {}) =>
+    [key, ...Object.values(values)].join(' '),
 }));
 vi.mock('../personnel/shared', () => ({
-  PersonnelCompare: { template: '<i/>' },
   PersonnelHistory: { template: '<i/>' },
 }));
 
@@ -82,4 +85,44 @@ it('未授权工号时只能显示冲突提示', () => {
   expect(text).toContain(zh.conflictMissing);
   expect(text).not.toContain('001');
   expect(text).not.toContain('无关工号');
+});
+
+// 挂载后取变化表的每一行。
+function table(detail: Comparison, day = '2027-01-08') {
+  const app = createApp(Checks, { day, detail });
+  const host = document.createElement('div');
+  app.mount(host);
+  const rows = [...host.querySelectorAll('tbody tr')].map((row) =>
+    [...row.children].map((cell) => cell.textContent?.trim()),
+  );
+  const result = {
+    keep: host.querySelector('tfoot')?.textContent,
+    rows,
+    text: host.textContent,
+  };
+  app.unmount();
+  return result;
+}
+
+it('变化表只列会变的，最后一行写什么不变和旧记录保留', () => {
+  const { keep, rows, text } = table({
+    after: { company: '合成甲公司', position: '领班', store: '二店' },
+    before: { company: '合成甲公司', position: '店员' },
+    moveType: '调动',
+  });
+  expect(rows).toEqual([
+    ['门店', 'os.none', '二店'],
+    ['岗位', '店员', '领班'],
+  ]);
+  expect(keep).toContain('公司 合成甲公司');
+  expect(keep).toContain('osMoves.change.keep');
+  expect(text).toContain('从 2027-01-08 开始');
+});
+
+it('提前结束写到哪天为止，没返回类型时只写生效日期', () => {
+  const ended = table({ moveType: '支援提前结束' });
+  expect(ended.text).toContain('到 2027-01-08 为止');
+  expect(table({}).text).toContain('生效日期 2027-01-08');
+  // 没有对照就不画空表。
+  expect(ended.keep).toBeUndefined();
 });

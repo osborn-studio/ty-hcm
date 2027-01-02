@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmexecution"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
@@ -44,21 +45,30 @@ func (a *termEnv) replaced94(t *testing.T, next *fixture, form, permission strin
 	perDirect(t, a.fixture, a.userID, form+"_approve")
 	perDirect(t, a.fixture, a.userID, form+"_withdraw")
 	draft := a.draft22(t, form)
-	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
-	p := db.HcmPerPerson.Query().OnlyX(ctx)
-	d := docket0015(t, a.approvalEnv, form, p.PersonKey)
-	// 旧离职单已有人员依据，批准时由冻结雇佣号补齐工作主键。
-	if form == "exit" {
-		legacyExitInventory(t, a.fixture)
-		db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
-	}
+	d := a.legacyDocket94(t, form)
 	sent := approvalConfirm(t, a.reader, approvalAction(draft, "SUBMIT"))
 	fresh := a.revise46(t, sent, "WITHDRAW")
 	// 原单转交后原人不能借恢复的办理权限继续操作。
 	q := a.takeDraft46(t, d, fresh, permission)
+	if form == "exit" {
+		checkOfficer56(t, next, "exits")
+	}
 	got := approvalConfirm(t, next, q)
 	perDirect(t, a.fixture, a.userID, permission)
 	return approvalConfirm(t, next, approvalAction(got, "SUBMIT"))
+}
+
+// legacyDocket94 旧离职单已有人员依据，批准时由冻结雇佣号补齐工作主键。
+func (a *termEnv) legacyDocket94(t *testing.T, form string) *ent.HcmPerDocket {
+	t.Helper()
+	ctx, db := viewer.NewSystemViewerContext(t.Context()), a.db.Client
+	p := db.HcmPerPerson.Query().OnlyX(ctx)
+	d := docket0015(t, a.approvalEnv, form, p.PersonKey)
+	if form == "exit" {
+		legacyExitInventory(t, a.fixture)
+		db.HcmPerDocket.UpdateOneID(d.ID).SetPersonID(p.ID).AddVersion(1).ExecX(ctx)
+	}
+	return d
 }
 
 // independent94 现任及原经办都有审批授权，均不能审批自己的原单。

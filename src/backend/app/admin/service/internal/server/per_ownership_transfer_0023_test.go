@@ -21,8 +21,7 @@ func original23(t *testing.T, x *formal0037) (uint32, object) {
 	in["personKey"] = "former"
 	data := in["directory"].(object)["data"].(object)
 	data["username"] = "former23"
-	x.call(t, editorPath+"/preview", in, 200)
-	x.call(t, editorPath+"/apply", in, 200)
+	hireLinked(t, x.fixture, in)
 	db, ctx := x.db.Client, x.ctx
 	u := db.User.Query().Where(user.Username("former23")).OnlyX(ctx)
 	// 借用合成开立修订作为历史档案来源，不建立工作。

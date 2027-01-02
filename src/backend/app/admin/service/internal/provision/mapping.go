@@ -3,6 +3,7 @@ package provision
 
 import (
 	"context"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 )
@@ -24,7 +25,16 @@ func (s *opening) mapRoot(ctx context.Context) error {
 		return nil
 	}
 	return s.tx.HcmBookOrg.Create().SetTenantID(r.TenantID).SetBookID(r.InitialBookID).SetOrgID(r.RootOrgID).
-		SetPurpose(purpose).SetBusiness("HR").SetIncludeChildren(true).SetValidFrom(s.now).SetEvidence(s.in.Evidence).Exec(ctx)
+		SetPurpose(purpose).SetBusiness("HR").SetIncludeChildren(true).SetValidFrom(s.mappingStart()).SetEvidence(s.in.Evidence).Exec(ctx)
+}
+
+// mappingStart 与首管同用核准的起点。规则按业务日零时核对映射，从点确认的时刻算起，当天就录不了规则。
+func (s *opening) mappingStart() time.Time {
+	// 接管已有账套的申请不带起止时间，仍从办理时刻算起。
+	if s.in.From.IsZero() {
+		return s.now
+	}
+	return s.in.From
 }
 
 // purpose 单体直接核算，集团汇总不重复登记主核算。

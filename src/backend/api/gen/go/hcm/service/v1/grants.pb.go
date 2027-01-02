@@ -661,15 +661,17 @@ func (x *DirectChange) GetRecordVersion() int64 {
 
 // 只描述待保存配置的影响，不用于展示模拟结果。
 type DirectImpact struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
-	ItemName      string                 `protobuf:"bytes,2,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
-	ObjectName    string                 `protobuf:"bytes,3,opt,name=object_name,json=objectName,proto3" json:"object_name,omitempty"`
-	From          string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
-	Until         string                 `protobuf:"bytes,5,opt,name=until,proto3" json:"until,omitempty"`
-	Tasks         int64                  `protobuf:"varint,6,opt,name=tasks,proto3" json:"tasks,omitempty"`
-	Affected      int64                  `protobuf:"varint,7,opt,name=affected,proto3" json:"affected,omitempty"`
-	Effect        string                 `protobuf:"bytes,8,opt,name=effect,proto3" json:"effect,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Action     string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	ItemName   string                 `protobuf:"bytes,2,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
+	ObjectName string                 `protobuf:"bytes,3,opt,name=object_name,json=objectName,proto3" json:"object_name,omitempty"`
+	From       string                 `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
+	Until      string                 `protobuf:"bytes,5,opt,name=until,proto3" json:"until,omitempty"`
+	Tasks      int64                  `protobuf:"varint,6,opt,name=tasks,proto3" json:"tasks,omitempty"`
+	Affected   int64                  `protobuf:"varint,7,opt,name=affected,proto3" json:"affected,omitempty"`
+	Effect     string                 `protobuf:"bytes,8,opt,name=effect,proto3" json:"effect,omitempty"`
+	// 为真表示缺核准件，确认后只存为待核，由另一位系统管理员核准后才生效。
+	Pending       bool `protobuf:"varint,9,opt,name=pending,proto3" json:"pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -758,6 +760,13 @@ func (x *DirectImpact) GetEffect() string {
 		return x.Effect
 	}
 	return ""
+}
+
+func (x *DirectImpact) GetPending() bool {
+	if x != nil {
+		return x.Pending
+	}
+	return false
 }
 
 // 受理完成后只回读独立授权的编号与版本。
@@ -1186,7 +1195,7 @@ const file_hcm_service_v1_grants_proto_rawDesc = "" +
 	"\adate_to\x18\v \x01(\tR\x06dateTo\x12\x16\n" +
 	"\x06reason\x18\f \x01(\tR\x06reason\x12\x1b\n" +
 	"\trecord_id\x18\r \x01(\x03R\brecordId\x12%\n" +
-	"\x0erecord_version\x18\x0e \x01(\x03R\rrecordVersion\"\xd8\x01\n" +
+	"\x0erecord_version\x18\x0e \x01(\x03R\rrecordVersion\"\xf2\x01\n" +
 	"\fDirectImpact\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1b\n" +
 	"\titem_name\x18\x02 \x01(\tR\bitemName\x12\x1f\n" +
@@ -1196,7 +1205,8 @@ const file_hcm_service_v1_grants_proto_rawDesc = "" +
 	"\x05until\x18\x05 \x01(\tR\x05until\x12\x14\n" +
 	"\x05tasks\x18\x06 \x01(\x03R\x05tasks\x12\x1a\n" +
 	"\baffected\x18\a \x01(\x03R\baffected\x12\x16\n" +
-	"\x06effect\x18\b \x01(\tR\x06effect\"9\n" +
+	"\x06effect\x18\b \x01(\tR\x06effect\x12\x18\n" +
+	"\apending\x18\t \x01(\bR\apending\"9\n" +
 	"\rDirectReceipt\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\"T\n" +

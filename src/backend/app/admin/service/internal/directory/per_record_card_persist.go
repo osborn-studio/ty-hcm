@@ -8,8 +8,11 @@ import (
 	"slices"
 )
 
-// persistCard 先记合拆修订和实际映射，再引用原密文。拆回已过期的只结束引用。
+// persistCard 先记合拆修订和实际映射，再处理整卡。换过卡的按两边各自归属，拆回已过期的只结束引用。
 func (z *recordCheck) persistCard(log *changeBatch) error {
+	if z.swap != nil {
+		return z.persistSwap(log)
+	}
 	if z.card == nil {
 		return nil
 	}
@@ -19,7 +22,11 @@ func (z *recordCheck) persistCard(log *changeBatch) error {
 	if len(z.card.Uses) == 0 {
 		return nil
 	}
-	// 保留原用途中仍有效的部分，不新增或延长任何使用许可。
+	return z.carryCard(log)
+}
+
+// carryCard 引用原密文另立一版，保留原用途中仍有效的部分，不新增或延长任何使用许可。
+func (z *recordCheck) carryCard(log *changeBatch) error {
 	if z.plan.Card != z.card.Original.ID {
 		return ErrConflict
 	}

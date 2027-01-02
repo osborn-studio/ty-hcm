@@ -53,6 +53,10 @@ func employmentGrants(t *testing.T, a *formalMove7) {
 	// 人工环境复用返聘样本的离职授权与流程。
 	if !intakeEnabled() {
 		for _, action := range []string{"exit", "reschedule_exit", "cancel_exit"} {
+			if roundNeedsTerm(action) {
+				roundGrant(t, a.formal0037, action)
+				continue
+			}
 			a.grant7(t, a.reader, action, "a")
 		}
 		a.grant7(t, a.checker, "exit_approve", "a")

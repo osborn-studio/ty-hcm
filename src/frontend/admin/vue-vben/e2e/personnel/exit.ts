@@ -116,13 +116,26 @@ export async function approveChange(
   await filterHandled(page, name, title);
 }
 
+// 选项每行较高，一屏放不下，没露出来就往下滚一点再找。
+async function chooseMatter(page: Page, title: string) {
+  await page.locator('.ant-select-selector:visible').first().click();
+  const option = page
+    .locator('.ant-select-item-option:visible')
+    .filter({ hasText: title });
+  const list = page.locator('.ant-select-dropdown:visible');
+  await expect(async () => {
+    if ((await option.count()) === 0)
+      await list
+        .locator('.rc-virtual-list-holder')
+        .evaluate((holder) => holder.scrollBy(0, 120));
+    await expect(option).toHaveCount(1, { timeout: 300 });
+  }).toPass({ timeout: 10_000 });
+  await option.click();
+}
+
 // 选项按后端中文事项筛选，不能把同一人的原离职当作改动的结果。
 async function filterHandled(page: Page, name: string, title: string) {
-  await page.locator('.ant-select-selector:visible').first().click();
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: title })
-    .click();
+  await chooseMatter(page, title);
   const [reply] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -149,9 +162,23 @@ export async function later(row: Locator, days = 1) {
   return day.toISOString().slice(0, 10);
 }
 
-// 关联申请必须经过新的预检和送审。
+// 改期、取消和更正都要写原因，再经过新的预检和送审。
 export async function submitChange(page: Page, figure: string) {
   await page.locator('textarea:visible').last().fill('当面核实调整离职安排');
+  await sendChange(page, figure);
+}
+
+// 替代沿用原来的日期、交接和离职内容，没有要填的，核对说明后直接送审。
+export async function submitReplacement(page: Page, figure: string) {
+  const dialog = page.getByRole('dialog').last();
+  await expect(dialog).toContainText('沿用当前员工、公司、最后工作日');
+  await expect(dialog).toContainText('重新独立审批');
+  await expect(dialog.locator('textarea,input')).toHaveCount(0);
+  await sendChange(page, figure);
+}
+
+// 送审成功后弹窗收起，不能只看按钮点过。
+async function sendChange(page: Page, figure: string) {
   await shot(page, figure);
   const [changed] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/approvals/change'), {
@@ -160,7 +187,7 @@ export async function submitChange(page: Page, figure: string) {
     button(page, '提交审批').last().click(),
   ]);
   expect(changed.status()).toBe(200);
-  await expect(page.locator('textarea:visible')).toHaveCount(0);
+  await expect(button(page, '提交审批')).toHaveCount(0);
 }
 
 // 只有确认动作的人员办结后无权继续查看，原经办人另行回读。

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPER0071HandleRaw 经办四页均可读到本单办理字段和银行卡现值。
+// TestPER0071HandleRaw 经办核验时看全卡号，名册详情默认遮住，点「查看」才有现值。
 func TestPER0071HandleRaw(t *testing.T) {
 	e := roleBase63(t)
 	entry := e.x.reader.call(t, verifyPath+"read", object{"caseId": e.caseID, "purpose": "VERIFY"}, 200)
@@ -16,7 +16,10 @@ func TestPER0071HandleRaw(t *testing.T) {
 	finishRole63(t, &e)
 	list, detail := dailyRaw63(t, &e, e.x.reader)
 	require.Contains(t, raw63(t, entry), e.x.person.Card)
-	require.Contains(t, raw63(t, detail), e.x.person.Card)
+	require.NotContains(t, raw63(t, detail), e.x.person.Card)
+	target := dailyTarget63(t, &e)
+	target["search"] = "端到端新人"
+	require.Equal(t, e.x.person.Card, e.x.revealMask16(t, target, "bank.number"))
 	rawForbidden63(t, map[string]object{"entry": entry, "desk": desk, "list": list, "detail": detail}, "OTHER_PERSON")
 }
 

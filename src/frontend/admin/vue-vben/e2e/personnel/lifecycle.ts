@@ -67,6 +67,13 @@ export async function approve(page: Page, name: string, figure: string) {
   await shot(page, figure);
   await button(page, '同意').click();
   await page.locator('.ant-popover:visible .ant-btn-primary').click();
+  // 提交中按钮会转圈、读不出“同意”。等到办成的提示再离开，已办里才有这一条。
+  await expect(
+    page
+      .locator('.ant-notification-notice')
+      .getByText('已办理', { exact: true })
+      .first(),
+  ).toBeVisible({ timeout: 15_000 });
   await expect(button(page, '同意')).toHaveCount(0);
   await openPage(page, 'workbench/handled');
   // 退回重送后保留原退回行，单独核对本次同意，不能按已办顺序猜测。

@@ -3,6 +3,7 @@ package directory
 
 import (
 	"go-wind-admin/app/admin/service/internal/data"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -20,7 +21,7 @@ func (x *openingSession) profileRefs() (perstore.OpeningProfile, error) {
 		return perstore.OpeningProfile{}, roles.ErrConflict
 	}
 	// 证件复用写入时的企业匹配标记规则。
-	doc, err := keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
+	doc, err := keys.DocumentMarker(per.DocumentKind(v["证件类型"]), []byte(v["证件号码"]))
 	if err != nil {
 		return perstore.OpeningProfile{}, roles.ErrConflict
 	}

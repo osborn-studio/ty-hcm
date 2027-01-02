@@ -431,6 +431,54 @@ it.each(['新登录', '新选账'] as const)(
   },
 );
 
+// 真实浏览器会通知其他窗口，通知可能先于退出请求回来，也可能在之后、新页面回来之前才到。
+// 两种先后都只为新会话重载一次。
+it.each([
+  ['新登录', '先到'],
+  ['新登录', '后到'],
+  ['新选账', '先到'],
+  ['新选账', '后到'],
+] as const)(
+  '退出请求期间另一窗口完成%s，通知%s：只重载一次，不清除其会话',
+  async (change, order) => {
+    const { bookEpoch, exit } = await restricted(missing);
+    const finish = peerSession(bookEpoch.key, change);
+    const notify = () => window.dispatchEvent(new Event('storage'));
+    api.exit.mockImplementationOnce(async () => {
+      await finish();
+      if (order === '先到') notify();
+    });
+    exit.click();
+    await settle();
+    if (order === '后到') notify();
+    expect(api.exit).toHaveBeenCalledOnce();
+    expect(window.location.reload).toHaveBeenCalledOnce();
+    expect(api.reset).not.toHaveBeenCalled();
+    expect(bookEpoch.available()).toBe(true);
+  },
+);
+
+// 重载要等新页面回来才生效，这段时间旧页面的计时器还在跑，不能把已退出的人的业务内容重新露出来。
+it('换账套被拒且核实不了时退出，重载完成前一直遮住原业务', async () => {
+  api.list.mockResolvedValue(active);
+  const { bookEpoch, open } = await enter('1');
+  open();
+  await settle();
+  const { switchBook } = await import('#/stores/switch-book');
+  api.select.mockRejectedValueOnce({ code: 403 });
+  api.list.mockResolvedValue(missing);
+  await expect(switchBook('2')).rejects.toMatchObject({ name: 'AbortError' });
+  const { exit } = controls();
+  exit.click();
+  await settle();
+  expect(bookEpoch.available()).toBe(false);
+  expect(api.reset).toHaveBeenCalledOnce();
+  window.dispatchEvent(new Event('storage'));
+  expect(document.body.inert).toBe(true);
+  expect(document.body.style.display).toBe('none');
+  expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
 // 注销成功后到重载前，能力清空不能让隐藏的业务树重新挂载（挂载即读取本人范围）。
 it('受限退出成功后至重载前不重新挂载业务区', async () => {
   const { exit } = await restricted(missing);

@@ -269,6 +269,12 @@ UNION ALL
 SELECT tenant_id,'hcm_per_delivery',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_per_delivery r
 `
 
+// perLedgerTokens 个人令牌按企业计入，摘要只在库内参与计算。
+const perLedgerTokens = `
+UNION ALL
+SELECT tenant_id,'hcm_agent_token',sha256(convert_to(to_jsonb(r)::text,'UTF8')) FROM hcm_agent_token r
+`
+
 // perBatchLeases 每个非空租约各算一笔，过期但尚未核清的任务也不能遗漏。
 const perBatchLeases = `), leases AS (
  SELECT tenant_id FROM hcm_per_batch WHERE lease_until IS NOT NULL`
@@ -318,10 +324,15 @@ func readPERTenants(ctx context.Context, tx *sql.Tx, fp string) ([]PERTenantInve
 // perLedgerQuery 按冻结目录选择已存在的表，旧版不尝试读取新增表。
 func perLedgerQuery(fp string) string {
 	rows, leases := perLedgerBase+perLedgerCases, perBatchLeases
-	switch fp {
-	case per0007TrustedFingerprint, per0011TrustedFingerprint, per0011IncrementFingerprint, perSeatReleaseFingerprint, perRelationFingerprint, perPaidMonthFingerprint, PERGuardFingerprint():
+	// 各代保护库的表都与末版兼容库相同，登记新版时不用再改这里。
+	if fp == per0007TrustedFingerprint || guardSource(fp) {
 		rows += perLedgerMaterials + perLedgerPeriods + perLedgerActions
 		leases += perRecognitionLeases + perDeliveryLeases
+	}
+	switch fp {
+	// 令牌表只在这一版以后才有。
+	case perAgentTokenFingerprint:
+		rows += perLedgerTokens
 	// 期间和资料两版都有识别任务，均尚无投递表。
 	case per0006TrustedFingerprint:
 		rows += perLedgerMaterials + perLedgerPeriods

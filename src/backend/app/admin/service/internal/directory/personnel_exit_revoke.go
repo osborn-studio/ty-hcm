@@ -2,6 +2,7 @@
 package directory
 
 import (
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
@@ -165,6 +166,12 @@ func (x *exitSources) endSessions(users map[int64]bool) error {
 	for id := range users {
 		ids = append(ids, id)
 	}
+	// 只结束旧登录。本人仍有效的入职入口跟着升到同一代，重新登录后可以接着填。
+	if err := data.KeepEntries(x.ctx, x.Tx, x.q.Tenant, ids); err != nil {
+		return err
+	}
 	n, err := x.Tx.HcmAccountEpoch.Update().Where(hcmaccountepoch.IDIn(ids...)).AddVersion(1).SetInvalidatedAt(x.Now).Save(x.ctx)
+	// 留给同一事务的后续步骤判断，避免同一账号升两代。
+	x.ended = users
 	return exitCount(n, ids, err)
 }

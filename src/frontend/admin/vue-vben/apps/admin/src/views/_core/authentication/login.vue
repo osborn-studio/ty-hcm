@@ -1,54 +1,39 @@
 <script lang="ts" setup>
-import type { VbenFormSchema } from '@vben/common-ui';
-
 import { computed } from 'vue';
 
-import { AuthenticationLogin, z } from '@vben/common-ui';
-import { $t } from '@vben/locales';
+import { AuthenticationLogin } from '@vben/common-ui';
 
 import { useAuthStore } from '#/stores';
 
+import { accountForm } from './account-form';
+// 飞书登录关闭时，按钮不显示，口令登录不变。
+import FeishuLogin from './feishu-login.vue';
 // 首次激活沿用原登录页，不携带账号参数。
 import MyEntryActivation from './my-entry-activation.vue';
+import PasswordHelp from './password-help.vue';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
 
-const formSchema = computed((): VbenFormSchema[] => {
-  return [
-    {
-      component: 'VbenInput',
-      componentProps: {
-        placeholder: $t('authentication.usernameTip'),
-      },
-      fieldName: 'username',
-      label: $t('authentication.username'),
-      rules: z.string().min(1, { message: $t('authentication.usernameTip') }),
-    },
-    {
-      component: 'VbenInputPassword',
-      componentProps: {
-        placeholder: $t('authentication.password'),
-      },
-      fieldName: 'password',
-      label: $t('authentication.password'),
-      rules: z.string().min(1, { message: $t('authentication.passwordTip') }),
-    },
-  ];
-});
+const formSchema = computed(accountForm);
 </script>
 
 <template>
-  <AuthenticationLogin
-    :form-schema="formSchema"
-    :loading="authStore.loginLoading"
-    :show-code-login="false"
-    :show-forget-password="false"
-    :show-qrcode-login="false"
-    :show-register="false"
-    :show-third-party-login="false"
-    @submit="authStore.authLogin"
-  />
-  <MyEntryActivation />
+  <div>
+    <!-- 只能有一个根节点，注释也不能放在外面，否则切到飞书处理页时画面是空的。 -->
+    <AuthenticationLogin
+      :form-schema="formSchema"
+      :loading="authStore.loginLoading"
+      :show-code-login="false"
+      :show-forget-password="false"
+      :show-qrcode-login="false"
+      :show-register="false"
+      :show-third-party-login="false"
+      @submit="authStore.authLogin"
+    />
+    <FeishuLogin />
+    <MyEntryActivation />
+    <PasswordHelp />
+  </div>
 </template>

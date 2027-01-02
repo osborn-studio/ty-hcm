@@ -23,6 +23,9 @@ func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk)
 		return err
 	}
 	rows := w.deskTickets(all, q, out, history)
+	if err = x.cardReminders(rows); err != nil {
+		return err
+	}
 	if err = x.addDeskRows(rows, q, out); err != nil {
 		return err
 	}
@@ -75,7 +78,7 @@ func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api
 	if err := x.pageFacts(rows); err != nil {
 		return err
 	}
-	if err := x.pageValues(rows); err != nil {
+	if err := x.deskValues(rows); err != nil {
 		return err
 	}
 	for _, p := range rows {

@@ -3,15 +3,19 @@ package server_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmperviewlog"
+	"go-wind-admin/app/admin/service/internal/roles"
 )
 
 // TestPER0060OpeningLostCandidate 唯一同名候选正式更名后，原待核组不能当作从未命中。
@@ -120,10 +124,15 @@ func assertOpeningShares60(t *testing.T, x *formal0037) {
 	tx, err := x.db.Client.Tx(x.ctx)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, tx.Rollback()) }()
-	card, err := x.store.DailyCard(x.ctx, tx, job)
+	// 取卡必须带实际查看人和范围，写下查看记录后才交出。
+	u := x.maker.User
+	store := x.store
+	store.Session = roles.Actor{TenantID: u.TenantID, UserID: u.UserID, MembershipID: u.MembershipID, Epoch: u.Epoch, BookID: u.BookID, Choice: u.Choice}
+	binding := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(u.UserID)), hcmpersonbinding.EndedAtIsNil()).OnlyIDX(x.ctx)
+	card, err := store.DailyCard(x.ctx, tx, data.DailyDocumentRead{Job: job, Binding: binding, Scope: strings.Repeat("a", 64)})
 	require.NoError(t, err)
 	require.NotEmpty(t, card)
-	clear(card)
+	require.Equal(t, 1, tx.HcmPerViewLog.Query().Where(hcmperviewlog.FieldCode("CARD"), hcmperviewlog.Purpose("DETAIL"), hcmperviewlog.PersonID(job.PersonID)).CountX(x.ctx))
 	// 原四项现值均有且只有一份对应本工作、本公司、本账套的用途。
 	rows := tx.HcmPerRetention.Query().Where(hcmperretention.EmploymentID(job.ID), hcmperretention.ProfileIDNotNil(), hcmperretention.State("OPEN")).AllX(x.ctx)
 	assertOpeningScopes60(t, x, job, rows)

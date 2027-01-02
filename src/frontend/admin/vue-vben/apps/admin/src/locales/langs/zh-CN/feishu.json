@@ -1,0 +1,171 @@
+{
+  "title": "飞书登录",
+  "button": "用飞书登录",
+  "opening": "正在打开飞书",
+  "working": "正在用飞书登录",
+  "workingText": "请稍等。等太久时，可以改用账号口令登录。",
+  "usePassword": "用账号口令登录",
+  "keepTitle": "飞书登录没有完成",
+  "keepText": "这台设备上还有一个已登录的账号。不是你的账号时，请先退出。",
+  "keepCurrent": "继续使用当前登录",
+  "leaveCurrent": "退出当前登录",
+  "join": "{title}。{next}",
+  "seconds": "{count} 秒",
+  "minutes": "{count} 分钟",
+  "waitNext": "请 {time}后再试。",
+  "attemptsNext": "还可以再试 {count} 次。",
+  "bind": {
+    "title": "绑定飞书",
+    "identity": "当前飞书身份：{name}",
+    "text": "第一次使用，请输入你的 HR 账号和口令，完成绑定。以后在飞书里打开会直接进入。",
+    "help": "没有 HR 账号，请联系 HR。",
+    "submit": "绑定并登录"
+  },
+  "self": {
+    "menu": "解除飞书绑定",
+    "title": "解除飞书绑定",
+    "text": "解除后，用飞书登录的页面会马上退出。下次在飞书打开要重新绑定。",
+    "password": "账号口令",
+    "passwordTip": "请输入账号口令",
+    "submit": "解除绑定",
+    "cancel": "取消",
+    "done": "已解除飞书绑定",
+    "doneText": "下次在飞书打开要重新绑定。"
+  },
+  "admin": {
+    "linked": "已绑定飞书",
+    "unlinked": "没有绑定飞书",
+    "linkedAt": "绑定时间 {time}",
+    "loading": "正在读取飞书绑定",
+    "reload": "重新读取",
+    "remove": "解除绑定",
+    "title": "解除飞书绑定",
+    "text": "解除后，这个人用飞书登录的页面会马上退出。口令登录不受影响，本人可以重新绑定。",
+    "reason": "解绑原因",
+    "reasonTip": "请填写原因，最多 500 字",
+    "cancel": "取消",
+    "done": "已解除飞书绑定"
+  },
+  "reason": {
+    "ACCOUNT_FORBIDDEN": {
+      "title": "你没有用户管理权限",
+      "next": "请联系管理员。"
+    },
+    "ACCOUNT_NOT_FOUND": {
+      "title": "找不到这个账号",
+      "next": "请刷新用户列表后再试。"
+    },
+    "ATTEMPTS_USED": {
+      "title": "账号或口令不对，次数已用完",
+      "next": "请重新点「用飞书登录」。"
+    },
+    "CANCELLED": {
+      "title": "已取消飞书登录",
+      "next": "可以用账号口令登录，也可以重新点「用飞书登录」。"
+    },
+    "CLIENT_OLD": {
+      "title": "当前飞书版本太旧",
+      "next": "请升级飞书，或用账号口令登录。"
+    },
+    "CODE_FAILED": {
+      "title": "飞书没有确认你的身份",
+      "next": "请重新点「用飞书登录」，或用账号口令登录。"
+    },
+    "FEISHU_ACCOUNT_BOUND": {
+      "title": "这个 HR 账号已经绑定了其他飞书账号",
+      "next": "请联系管理员。"
+    },
+    "FEISHU_ACCOUNT_UNAVAILABLE": {
+      "title": "这个账号现在不能使用",
+      "next": "请联系 HR。如果拿到了重置凭据，请先用它设置新密码。"
+    },
+    "FEISHU_ALREADY_BOUND": {
+      "title": "这个飞书账号已经绑定了其他 HR 账号",
+      "next": "请联系管理员。"
+    },
+    "FEISHU_BIND_REFUSED": {
+      "title": "账号或口令不对",
+      "next": "请核对后再试。"
+    },
+    "FEISHU_BUSY": {
+      "title": "现在登录的人太多",
+      "next": "请稍后再试，或用账号口令登录。"
+    },
+    "FEISHU_CODE_EXPIRED": {
+      "title": "登录已过期",
+      "next": "请重新点「用飞书登录」。"
+    },
+    "FEISHU_DISABLED": {
+      "title": "飞书登录没有开启",
+      "next": "请用账号口令登录。"
+    },
+    "FEISHU_INVALID": {
+      "title": "这次请求不完整",
+      "next": "请重新点「用飞书登录」。"
+    },
+    "FEISHU_LINK_CHANGED": {
+      "title": "绑定已变化",
+      "next": "请重新读取，核对后再办理。"
+    },
+    "FEISHU_NOT_BOUND": {
+      "title": "这个账号没有绑定飞书",
+      "next": "不用解除。"
+    },
+    "FEISHU_NO_ACCESS": {
+      "title": "你还没有使用这个应用的权限",
+      "next": "请联系管理员。"
+    },
+    "FEISHU_PASSWORD_WRONG": {
+      "title": "口令不对",
+      "next": "请重新输入。"
+    },
+    "FEISHU_REASON_REQUIRED": {
+      "title": "没有填写解绑原因",
+      "next": "请填写原因，最多 500 字。"
+    },
+    "FEISHU_STATE_INVALID": {
+      "title": "这次登录无法确认",
+      "next": "请重新点「用飞书登录」。"
+    },
+    "FEISHU_TENANT_MISMATCH": {
+      "title": "这个应用只供本公司使用",
+      "next": "请切换到公司的飞书账号，再重新打开。"
+    },
+    "FEISHU_TICKET_INVALID": {
+      "title": "绑定页已过期",
+      "next": "请重新点「用飞书登录」。"
+    },
+    "FEISHU_UNAVAILABLE": {
+      "title": "暂时连不上飞书",
+      "next": "请稍后再试，或用账号口令登录。"
+    },
+    "FEISHU_USER_SUSPENDED": {
+      "title": "飞书账号现在不能使用",
+      "next": "请联系管理员。"
+    },
+    "LOGIN_TOO_FREQUENT": {
+      "title": "操作太频繁",
+      "next": "请过一会儿再试。"
+    },
+    "NETWORK": {
+      "title": "连不上系统",
+      "next": "请检查网络后再试。"
+    },
+    "PLAT_UNAVAILABLE": {
+      "title": "系统暂时不能用",
+      "next": "请稍后再试。"
+    },
+    "SCRIPT_FAILED": {
+      "title": "飞书登录没有准备好",
+      "next": "请用账号口令登录，或稍后再试。"
+    },
+    "SIGN_IN_FAILED": {
+      "title": "登录没有完成",
+      "next": "请再试一次。"
+    },
+    "UNKNOWN": {
+      "title": "没有办成",
+      "next": "请再试一次。还是不行，请联系管理员。"
+    }
+  }
+}

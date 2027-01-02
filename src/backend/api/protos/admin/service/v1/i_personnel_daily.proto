@@ -16,6 +16,9 @@ service PersonnelDaily {
   rpc DetailDaily(hcm.service.v1.DailyRosterRequest) returns (hcm.service.v1.DailyRosterReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/detail" body: "*" };
   }
+  rpc RevealDaily(hcm.service.v1.DailyRevealRequest) returns (hcm.service.v1.DailyRevealReply) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/reveal" body: "*" };
+  }
   rpc ExportDaily(hcm.service.v1.DailyRosterRequest) returns (hcm.service.v1.PersonnelExportReply) {
     option (google.api.http) = { post: "/admin/v1/enterprise-personnel-daily/export" body: "*" };
   }

@@ -37,12 +37,20 @@ it('只清理人事页签', () => {
     'personnel',
     'personnel/entry',
     'my-entry',
+    'my-profile',
+    'today',
     'workbench/mine',
     'workbench/pending',
     'workbench/handled',
     'roles/personnel-fields',
   ])
     expect(isPersonnelTab(`/app/${page}`)).toBe(true);
-  for (const page of ['workbench', 'roles', 'books', 'personnel-other'])
+  for (const page of [
+    'workbench',
+    'roles',
+    'books',
+    'personnel-other',
+    'my-profile-other',
+  ])
     expect(isPersonnelTab(`/app/${page}`)).toBe(false);
 });

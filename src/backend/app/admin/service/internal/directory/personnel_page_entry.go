@@ -31,6 +31,7 @@ type EntryPage struct {
 	Bank        string                 // 仅显示核验状态
 	Reasons     map[string]string      // 有权查看的退回原因
 	Cleared     map[string]string      // 已清除的字段和日期
+	Masked      map[string]string      // 办理详情里有权查看的遮住项，号码给后四位，工资为空
 }
 
 // entryEvents 只公开办理事实，审批意见和同名核对始终不从事件提取。
@@ -41,6 +42,7 @@ var entryEvents = map[string]string{
 	"PER_PROXY_SAVE": "保存代录", "PER_PROXY_TO_SELF": "改为本人填写",
 	"PER_SUBMIT": "提交审批", "PER_APPROVE": "审批通过", "PER_RETURN": "审批退回", "PER_WITHDRAW": "撤回审批",
 	"PER_CANCEL": "取消办理", "PER_TAKEOVER": "接手办理", "PER_RESCHEDULE": "申请改期", "PER_DISPATCH": "办理入职",
+	"PER_RESUME": "系统接着办理",
 }
 
 // EntryRecords 在原单事务内批量查询，公开事件不含原因明文和内部审批信息。
@@ -99,7 +101,7 @@ func (p *EntryPage) addRecords(rows []*ent.HcmEvent, names map[int64]string, sel
 			action = "核验资料"
 		}
 		// 拒绝将未列入页面的审计动作外传。
-		if action == "" || self && (code == "PER_RETURN" || code == "PER_WITHDRAW") {
+		if action == "" || self && (code == "PER_RETURN" || code == "PER_WITHDRAW" || code == "PER_RESUME") {
 			continue
 		}
 		entry := &api.EntryPageRecord{At: row.CreatedAt.Format(time.RFC3339), Action: action}

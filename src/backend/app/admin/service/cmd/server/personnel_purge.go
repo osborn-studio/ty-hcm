@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data"
@@ -22,12 +23,20 @@ func startPersonnelPurge(db *ent.Client) (func(), bool) {
 	if len(keys.Tenants()) == 0 {
 		return func() {}, false
 	}
-	progress := &service.PurgeProgress{}
+	deps, note := purgeDeps(keys)
+	deps.Progress = &service.PurgeProgress{}
 	task := personnelTask{interval: personnelPurgeInterval, budget: personnelPurgeBudget, code: "PER_PURGE",
 		run: func(ctx context.Context, db *ent.Client, at time.Time) (int, error) {
-			return service.RunDuePurgesWith(ctx, db, keys, service.DuePurgeDeps{At: at, Progress: progress})
+			round := deps
+			round.At = at
+			return service.RunDuePurgesWith(ctx, db, keys, round)
 		}}
-	return task.start(db)
+	// 实际启动后才说明是否具备清除条件。
+	stop, running := task.start(db)
+	if running {
+		log.Print(note)
+	}
+	return stop, running
 }
 
 // startPersonnelUploadSweep 仅具备人事后台资格且已登记企业密钥时启动暂存清理。

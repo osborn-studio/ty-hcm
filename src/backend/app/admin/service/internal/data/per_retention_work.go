@@ -18,6 +18,7 @@ type retentionWork struct {
 	amendments map[int64]*ent.HcmPerDocket      // 已生效的改期或取消关联单
 	jobs       map[int64]*ent.HcmPerEmployment  // 工作及实际生效区间
 	people     map[int64]*ent.HcmPerPerson      // 永久主体
+	roots      map[int64][]int64                // 各档案历次并入过的主档
 	exits      map[int64]*ent.HcmPerExitCurrent // 当前唯一安排
 }
 
@@ -79,28 +80,44 @@ func (f *retentionBatch) collectResults(ctx context.Context, tx *ent.Tx, ids, re
 	return f.changedExits(ctx, tx)
 }
 
-// employment 不加载姓名和备注，只核对雇佣归属及当前安排。
+// employment 只核对雇佣归属及当前安排。
 func (f *retentionBatch) employment(ctx context.Context, tx *ent.Tx, ids []int64) error {
 	jobs, err := tx.HcmPerEmployment.Query().Where(j.TenantID(f.tenant), j.IDIn(ids...)).All(ctx)
 	if err != nil {
 		return err
 	}
 	f.jobs = retentionIndex(jobs, func(v *ent.HcmPerEmployment) int64 { return v.ID })
-	var people []int64
-	for _, job := range jobs {
-		people = append(people, job.PersonID)
-	}
-	persons, err := tx.HcmPerPerson.Query().Where(p.TenantID(f.tenant), p.IDIn(people...)).Select(p.FieldID, p.FieldPersonKey).All(ctx)
-	if err != nil {
+	if err = f.holders(ctx, tx, jobs); err != nil {
 		return err
 	}
-	f.people = retentionIndex(persons, func(v *ent.HcmPerPerson) int64 { return v.ID })
 	// 取消只用于验证原窗口能否解除，不作为新截止。
 	cuts, err := tx.HcmPerExitCurrent.Query().Where(e.TenantID(f.tenant), e.EmploymentIDIn(ids...), e.Or(e.ClosedAtIsNil(), e.State("CANCELLED"))).All(ctx)
 	if err != nil {
 		return err
 	}
 	f.exits = currentExits(cuts)
+	return nil
+}
+
+// holders 不加载姓名和备注，工作所属档案及其并入过的主档一次取齐。
+func (f *retentionBatch) holders(ctx context.Context, tx *ent.Tx, jobs []*ent.HcmPerEmployment) error {
+	people := make([]int64, 0, len(jobs))
+	for _, job := range jobs {
+		people = append(people, job.PersonID)
+	}
+	roots, err := mergedRoots(ctx, tx, f.tenant, people)
+	if err != nil {
+		return err
+	}
+	for _, ids := range roots {
+		people = append(people, ids...)
+	}
+	// 主体键只用来核对用途归属。
+	persons, err := tx.HcmPerPerson.Query().Where(p.TenantID(f.tenant), p.IDIn(people...)).Select(p.FieldID, p.FieldPersonKey).All(ctx)
+	if err != nil {
+		return err
+	}
+	f.people, f.roots = retentionIndex(persons, func(v *ent.HcmPerPerson) int64 { return v.ID }), roots
 	return nil
 }
 
@@ -136,14 +153,21 @@ func (f *retentionBatch) confirmed(v *ent.HcmPerRetention, job *ent.HcmPerEmploy
 
 // owns 资料归属与原工作不一致时不能认作新资料。
 func (f *retentionBatch) owns(job *ent.HcmPerEmployment, doc *ent.HcmPerDocket, subject string) bool {
-	person := f.people[job.PersonID]
-	if person == nil || person.PersonKey != subject {
-		return false
+	holder := f.holder(job, subject)
+	if holder == 0 || doc == nil {
+		return holder != 0
 	}
-	if doc == nil {
-		return true
+	return doc.EmploymentID != nil && *doc.EmploymentID == job.ID && doc.PersonID != nil && *doc.PersonID == holder
+}
+
+// holder 合并期间换的资料以主档登记，用途主体可以是工作所属档案，也可以是它并入过的主档。
+func (f *retentionBatch) holder(job *ent.HcmPerEmployment, subject string) int64 {
+	for _, id := range append([]int64{job.PersonID}, f.roots[job.PersonID]...) {
+		if person := f.people[id]; person != nil && person.PersonKey == subject {
+			return id
+		}
 	}
-	return doc.EmploymentID != nil && *doc.EmploymentID == job.ID && doc.PersonID != nil && *doc.PersonID == job.PersonID
+	return 0
 }
 
 // authorized 与离职方按相同修订、批准和实际执行核对，不调用反向加锁入口。

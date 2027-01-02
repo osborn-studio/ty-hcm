@@ -1,0 +1,39 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/agent.proto";
+import "hcm/service/v1/platform.proto";
+
+// 本人管理自己的 AI 工具登录。只认网页登录，个人令牌不能调用。
+service AgentAccess {
+  // 按短码看是哪台电脑
+  rpc ReadAgentLogin(hcm.service.v1.AgentLoginQuery) returns (hcm.service.v1.AgentLoginView) {
+    option (google.api.http) = { post: "/admin/v1/agent-logins/view" body: "*" };
+  }
+  // 允许或拒绝
+  rpc DecideAgentLogin(hcm.service.v1.AgentLoginDecision) returns (hcm.service.v1.AgentLoginOutcome) {
+    option (google.api.http) = { post: "/admin/v1/agent-logins/decide" body: "*" };
+  }
+  // 本人已登录的电脑
+  rpc ListAgentTokens(hcm.service.v1.Empty) returns (hcm.service.v1.AgentTokenList) {
+    option (google.api.http) = { post: "/admin/v1/agent-tokens/list" body: "*" };
+  }
+  // 本人撤销，返回撤销后的清单
+  rpc RemoveAgentToken(hcm.service.v1.AgentTokenRemoval) returns (hcm.service.v1.AgentTokenList) {
+    option (google.api.http) = { post: "/admin/v1/agent-tokens/revoke" body: "*" };
+  }
+}
+
+// 用户管理中的 AI 工具登录，沿用用户管理现有权限。
+service EnterpriseAgentAccess {
+  // 查看指定账号已登录的电脑
+  rpc ListUserAgentTokens(hcm.service.v1.AgentTokenOwner) returns (hcm.service.v1.AgentTokenList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/agent-tokens/list" body: "*" };
+  }
+  // 填写原因后撤销，返回撤销后的清单
+  rpc RevokeUserAgentToken(hcm.service.v1.AgentTokenRevocation) returns (hcm.service.v1.AgentTokenList) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/agent-tokens/revoke" body: "*" };
+  }
+}

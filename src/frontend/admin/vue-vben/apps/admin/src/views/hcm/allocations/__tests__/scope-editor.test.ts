@@ -143,3 +143,32 @@ it.each([403, 503])('受理后回读 %i 时清空明细且只能重新读取', a
   expect(w.emitted('saved')).toHaveLength(1);
   w.unmount();
 });
+
+// 申请只存为待核时，表单清空并说明还没有生效，不能提示重试，也不能通知父页面已保存。
+it('存为待核时清空配置和票据，不按失败或成功提示', async () => {
+  net.change.mockRejectedValueOnce({ code: 409, reason: 'GRANT_HELD' });
+  const w = await preview();
+  await w.get('[data-send]').trigger('click');
+  await flushPromises();
+  expect(w.get('[data-scope="held"]').text()).toContain('hcm.scope.held');
+  expect(w.find('[role="alert"]').exists()).toBe(false);
+  expect(w.find('[data-send]').exists()).toBe(false);
+  expect(w.find('[data-scope="reason"]').exists()).toBe(false);
+  // 没有在读取，不能一直显示读取中。
+  expect(w.find('[aria-busy="true"]').exists()).toBe(false);
+  expect(w.text()).not.toContain('一店');
+  expect(w.emitted('saved')).toBeUndefined();
+  expect(net.change).toHaveBeenCalledOnce();
+  expect(net.read).toHaveBeenCalledOnce();
+  w.unmount();
+});
+
+it('其他版本冲突仍要求重新读取，不当作待核', async () => {
+  net.change.mockRejectedValueOnce({ code: 409, reason: 'SCOPE_CONFLICT' });
+  const w = await preview();
+  await w.get('[data-send]').trigger('click');
+  await flushPromises();
+  expect(w.find('[data-scope="held"]').exists()).toBe(false);
+  expect(w.get('[role="alert"]').text()).toContain('hcm.scope.stale');
+  w.unmount();
+});

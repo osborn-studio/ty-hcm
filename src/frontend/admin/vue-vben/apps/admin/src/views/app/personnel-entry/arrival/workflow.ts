@@ -8,13 +8,14 @@ import { computed, reactive, ref, shallowRef } from 'vue';
 
 import { usePersonnel } from '#/api';
 
-import { arrivalStage, choices, inspectable } from './arrival';
+import { arrivalStage, choices, inspectable, signedVisit } from './arrival';
 import { invalid, operationGuard } from './guard';
 
 type State = ReturnType<typeof initial>;
 type Action = 'DISPATCH' | 'NO_SHOW';
 type Api = ReturnType<typeof usePersonnel>;
 type Approval = Parameters<Api['approval']['ChangePersonnelApproval']>[0];
+type Reply = Awaited<ReturnType<Api['approval']['ChangePersonnelApproval']>>;
 export type Flow = ReturnType<typeof useArrival>;
 
 // 本单草稿只在当前弹窗使用。
@@ -65,6 +66,8 @@ async function load(state: State) {
   state.view.value = {};
   state.inspected.value = false;
   const detail = await refresh(state);
+  // 关窗前已受理的本人亲验直接沿用，勾选仍须重新确认。
+  state.inspected.value = signedVisit(detail);
   const caseId = state.row.caseId;
   if (inspectable(state.row, detail)) {
     const view = await state.api.verify.ReadEntryVerification({
@@ -186,18 +189,44 @@ function finish(state: State, receipt: { execution?: string; state?: string }) {
   return true;
 }
 
+// 已受理却没有结果时，按原单核实有没有生效，不再发起第二次到岗。
+function verification(state: State) {
+  let target: Approval | undefined; // 本次受理对应的核实内容
+  let requestId = ''; // 核实的请求号，重试不换号
+  return {
+    // 没有回执时办理可能还在进行，不能核实，只读结果。
+    keep(body: Approval, { execution, executionVersion }: Reply) {
+      const unknown = execution === 'CHECKING' && !!executionVersion;
+      target = unknown
+        ? { ...body, action: 'CHECK', executionVersion }
+        : undefined;
+      // 预览不能带请求号。
+      delete target?.requestId;
+      requestId = crypto.randomUUID();
+    },
+    // 先读结果，仍未明才核实，核实后以该次到岗的结果为准。
+    async read(id: string) {
+      const found = await outcome(state, id);
+      if (found || !target) return found;
+      const proof = await signed(state, target);
+      const body = { ...target, requestId, proof };
+      await state.api.approval.ChangePersonnelApproval(body);
+      return outcome(state, id);
+    },
+  };
+}
+
 // 预览后沿用批准版本和指令版本，不将到岗事实版本当作审批版本。
 function execution(state: State) {
   let proof: string; // 本次预览凭证不参与判断业务正文是否改变
-  const submit = state.guard.command<Approval, boolean>(
-    async (body) => {
-      state.submitted.value = body.requestId;
-      const api = state.api.approval;
-      const reply = await api.ChangePersonnelApproval({ ...body, proof });
-      return finish(state, reply);
-    },
-    (id) => outcome(state, id),
-  );
+  const verify = verification(state);
+  const submit = state.guard.command<Approval, boolean>(async (body) => {
+    state.submitted.value = body.requestId;
+    const api = state.api.approval;
+    const reply = await api.ChangePersonnelApproval({ ...body, proof });
+    verify.keep(body, reply);
+    return finish(state, reply);
+  }, verify.read);
   return async (body: Approval) => {
     state.action.value = body.action === 'NO_SHOW' ? 'NO_SHOW' : 'DISPATCH';
     proof = await signed(state, body);

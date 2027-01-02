@@ -11,6 +11,7 @@ import (
 	r "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"google.golang.org/protobuf/proto"
+	"time"
 )
 
 // pageFacts 同原单的办理快照和修订事实相互隔离。
@@ -51,7 +52,7 @@ func (x *workSession) pageArrivals(ids []int64, cases map[int64]*pageTicket) err
 	for id, group := range byCase {
 		cases[id].arrivalFacts(group)
 	}
-	return nil
+	return x.pageLocks(cases)
 }
 
 // arrivalFacts 失效消息不阻断未入职，已报到事实不随改期重置。
@@ -63,9 +64,9 @@ func (p *pageTicket) arrivalFacts(rows []*ent.HcmPerArrival) {
 			continue
 		}
 		p.facts.Reported = true
-		// 只按已记录的两个业务日说明受影响的期间，不推测具体锁定日。
-		if v.ActualDay != nil && p.doc.EffectiveOn != nil && !v.ActualDay.Equal(*p.doc.EffectiveOn) {
-			p.differentArrivalDay = true
+		// 受锁说明只对照本版报到，重新填写前的旧报到不参与。
+		if v.RevisionID == p.doc.RevisionID && v.ActualDay != nil {
+			p.arrivedBusinessDate = v.ActualDay.Format(time.DateOnly)
 		}
 		if v.RevisionID == p.doc.RevisionID && (v.LockID != nil && p.facts.Stage == "ARRIVAL" || p.item.Issue == "PER_PERIOD_LOCK" && p.item.Execution == "BLOCKED") {
 			p.facts.Stage = "ARRIVAL_LOCKED"

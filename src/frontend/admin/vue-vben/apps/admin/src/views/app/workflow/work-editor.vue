@@ -11,8 +11,14 @@ import { computed } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
+import { Button } from 'ant-design-vue';
+
+import { OsChange, OsNotice } from '#/components/os';
+
+import { zoneLabel } from '../presentation';
 import { messages } from './messages';
-import { differences, draft, legacyBusiness } from './requests';
+import { changeRows } from './presentation';
+import { draft, legacyBusiness } from './requests';
 
 const props = defineProps<{
   conflict?: WorkDetail;
@@ -21,9 +27,13 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ cancel: []; latest: [WorkItem]; save: [] }>();
 const form = defineModel<WorkForm>({ required: true });
-const { t } = useI18n({ messages, useScope: 'local' });
+const { t, locale } = useI18n({ messages, useScope: 'local' });
 const org = computed(() => form.value.organization);
 const move = computed(() => form.value.business === 'MOVE');
+// 时区写名称，不写技术码。
+const zoneName = computed(() =>
+  zoneLabel(props.desk.zone ?? '', locale?.value ?? 'zh-CN'),
+);
 const scopes = computed(
   () =>
     props.desk.forms?.filter((choice) => legacyBusiness(choice.business)) ?? [],
@@ -39,7 +49,10 @@ const files = computed(() =>
     (v) => v.business === form.value.business && v.orgId === scope.value?.orgId,
   ),
 );
-const diff = computed(() => differences(props.conflict?.form, form.value));
+// 左边是服务器上最新的，右边是这次填的。
+const diff = computed(() =>
+  changeRows((key) => t(key), props.conflict?.form, form.value),
+);
 const kinds = computed(() => {
   switch (scope.value?.kind) {
     case 'DEPARTMENT':
@@ -69,19 +82,17 @@ function destination() {
 </script>
 <template>
   <form
-    class="space-y-4"
+    class="work-form"
     data-testid="work-editor"
     @submit.prevent="emit('save')"
   >
     <label>
-      <span>
-        {{ t('subject') }}
-      </span>
+      <span>{{ t('subject') }}</span>
       <select
-        :value="index"
+        data-testid="work-scope"
         :disabled="existing"
         required
-        data-testid="work-scope"
+        :value="index"
         @change="select"
       >
         <option disabled :value="-1">{{ t('select') }}</option>
@@ -90,11 +101,9 @@ function destination() {
         </option>
       </select>
     </label>
-    <div v-if="org" class="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div v-if="org" class="work-grid">
       <label v-if="move">
-        <span>
-          {{ t('parent') }}
-        </span>
+        <span>{{ t('parent') }}</span>
         <select
           v-model="org.parentId"
           data-testid="work-parent"
@@ -106,17 +115,13 @@ function destination() {
         </select>
       </label>
       <label v-else>
-        <span>
-          {{ t('kind') }}
-        </span>
+        <span>{{ t('kind') }}</span>
         <select v-model="org.kind" data-testid="work-kind">
           <option v-for="k in kinds" :key="k" :value="k">{{ t(k) }}</option>
         </select>
       </label>
       <label>
-        <span>
-          {{ t('name') }}
-        </span>
+        <span>{{ t('name') }}</span>
         <input
           v-model.trim="org.name"
           data-testid="work-name"
@@ -125,9 +130,7 @@ function destination() {
         />
       </label>
       <label>
-        <span>
-          {{ t('code') }}
-        </span>
+        <span>{{ t('code') }}</span>
         <input
           v-model.trim="org.code"
           data-testid="work-code"
@@ -136,9 +139,7 @@ function destination() {
         />
       </label>
       <label>
-        <span>
-          {{ t('brand') }}
-        </span>
+        <span>{{ t('brand') }}</span>
         <input
           v-model.trim="org.brand"
           data-testid="work-brand"
@@ -147,13 +148,11 @@ function destination() {
         />
       </label>
       <label>
-        <span> {{ t('effective') }} · {{ desk.zone }} </span>
-        <input v-model="org.effectiveOn" type="date" data-testid="work-date" />
+        <span>{{ t('effective') }} · {{ zoneName }}</span>
+        <input v-model="org.effectiveOn" data-testid="work-date" type="date" />
       </label>
       <label>
-        <span>
-          {{ t('proof') }}
-        </span>
+        <span>{{ t('proof') }}</span>
         <select v-model="form.evidenceId" data-testid="work-evidence">
           <option value="">{{ t('noFile') }}</option>
           <option v-for="v in files" :key="v.id" :value="v.id">
@@ -161,39 +160,38 @@ function destination() {
           </option>
         </select>
       </label>
-      <label class="md:col-span-3">
-        <span>
-          {{ t('reason') }}
-        </span>
+      <label class="work-wide">
+        <span>{{ t('reason') }}</span>
         <textarea
           v-model.trim="org.reason"
-          maxlength="500"
           data-testid="work-justification"
+          maxlength="500"
         ></textarea>
       </label>
     </div>
-    <div v-if="conflict?.item" class="space-y-2" role="alert">
+    <!-- 别人先保存时只能先看差别，不能直接覆盖对方的内容。 -->
+    <div v-if="conflict?.item" class="work-part" role="alert">
       <p>
-        {{ t('version') }} {{ conflict.item.version }} · {{ t('before') }} →
-        {{ t('after') }}
+        {{ t('version') }} {{ conflict.item.version }} · {{ t('conflictHint') }}
       </p>
-      <p v-for="d in diff" :key="d.key">
-        {{ t(d.key) }} · {{ d.before || '—' }} → {{ d.after || '—' }}
-      </p>
-      <button type="button" @click="emit('latest', conflict.item)">
-        {{ t('latest') }}
-      </button>
+      <OsChange v-if="diff.length > 0" :rows="diff" />
+      <OsNotice v-else>{{ t('same') }}</OsNotice>
+      <div>
+        <Button @click="emit('latest', conflict.item)">
+          {{ t('latest') }}
+        </Button>
+      </div>
     </div>
-    <div class="flex gap-2">
-      <button
-        class="primary"
-        :disabled="!scope || !!conflict"
+    <div class="work-buttons">
+      <Button
         data-testid="work-save"
-        type="submit"
+        :disabled="!scope || !!conflict"
+        html-type="submit"
+        type="primary"
       >
         {{ t('SAVE') }}
-      </button>
-      <button type="button" @click="emit('cancel')">{{ t('cancel') }}</button>
+      </Button>
+      <Button @click="emit('cancel')">{{ t('cancel') }}</Button>
     </div>
   </form>
 </template>

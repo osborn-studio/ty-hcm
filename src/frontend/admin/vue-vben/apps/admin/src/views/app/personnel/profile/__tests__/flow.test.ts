@@ -1,12 +1,14 @@
 // 图 40 只从本次名册重读获权资料，并核验版本和缺项。
 import { expect, it, vi } from 'vitest';
 
+import { changeInput } from '../change';
 import { loadBasis, materialInput, saveChange } from '../flow';
 
 // 虚构员工只保留允许的字段。
 const row = {
   personId: '007',
-  fields: { name: '示例甲', 'bank.missing': 'true', 'bank.number': '0001' },
+  fields: { name: '示例甲', 'bank.missing': 'true' },
+  masked: { 'bank.number': '0001' },
   actions: ['requestCard'],
 };
 const read = vi.fn(async () => ({
@@ -21,8 +23,38 @@ it('依据当前人员和字段读取，待补卡不沿用旧值', async () => {
   const target = await loadBasis(api, row, 'CARD', '2026-12-28');
   expect(read).toHaveBeenCalledWith({ personId: '007' });
   expect(target).toMatchObject({ missing: true, pending: true, basis: 'new' });
-  expect(target.number).toBeUndefined();
+  expect(target.tail).toBeUndefined();
   expect(JSON.stringify(target)).not.toContain('0001');
+});
+
+// 遮住的样子只用来对照，不能进申请。
+it.each([
+  ['CARD', 'bank.number', { number: '000000000009', bank: '示例银行' }],
+  [
+    'ID',
+    'identity.number',
+    { kind: 'PASSPORT', value: 'TEST0009', expiry: '2031-01-01' },
+  ],
+] as const)('%s 旧号码只有后四位，申请里不带', async (field, key, form) => {
+  const basis = async () => ({ basis: 'v1', personId: '007' });
+  const api = { ReadCardBasis: basis, ReadProfileBasis: basis };
+  const person = {
+    ...row,
+    fields: { name: '示例甲' },
+    masked: { [key]: '5678' },
+  };
+  const target = await loadBasis(api, person, field);
+  expect(target.tail).toBe('5678');
+  const proof = { assetId: '1', assetEdition: '1' };
+  const assets = { BANK_CARD: proof, PROOF: proof };
+  const body = changeInput(field, target, { ...form, reason: '更换' }, assets);
+  expect(body).toMatchObject(form);
+  expect(JSON.stringify(body)).not.toMatch(/5678|•|\*/);
+  // 混在原字段里的完整号码不采用。
+  const old = { ...person, fields: { name: '示例甲', [key]: 'FULL0001' } };
+  const again = await loadBasis(api, { ...old, masked: {} }, field);
+  expect(JSON.stringify(again)).not.toContain('FULL0001');
+  expect(again.tail).toBeUndefined();
 });
 
 // 分阶段和重传保留材料调用的请求号。

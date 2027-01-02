@@ -29,13 +29,18 @@ func (s *Store) VisibleTree(ctx context.Context, token, day string) (*api.Visibl
 	if err != nil {
 		return nil, err
 	}
-	if !a.SelectionEnabled || !a.ContextCurrent() {
+	if !treeSelected(a) {
 		return nil, ErrForbidden
 	}
 	if err = s.syncTree(ctx, a.TenantID, true); err != nil {
 		return nil, err
 	}
 	return s.readVisible(ctx, a, day)
+}
+
+// treeSelected 只有已选定有效账套的会话才能读组织。
+func treeSelected(a identity.Actor) bool {
+	return a.SelectionEnabled && a.ContextCurrent()
 }
 
 // orgReader 所有读权限、日期和节点均限于本次当前账套。
@@ -85,24 +90,33 @@ func (q *orgReader) calendar(ctx context.Context, day string) error {
 
 // populate 资料尚未接通时由旧目录处理，已接通后不回退到当前组织猜测。
 func (q *orgReader) populate(ctx context.Context) error {
-	records, err := q.db.HcmOrgVersion.Query().Where(hcmorgversion.TenantID(int64(q.actor.TenantID))).All(ctx)
-	if err != nil || len(records) == 0 {
+	view, err := q.nodes(ctx)
+	if err != nil || view == nil {
 		return err
 	}
 	q.out.Managed = true
+	return q.fillVisible(ctx, view)
+}
+
+// nodes 观察日有效的组织版本。企业还没有登记过版本时返回空值，由调用方决定怎样处理。
+func (q *orgReader) nodes(ctx context.Context) (map[uint32]orgperiod.Node, error) {
+	records, err := q.db.HcmOrgVersion.Query().Where(hcmorgversion.TenantID(int64(q.actor.TenantID))).All(ctx)
+	if err != nil || len(records) == 0 {
+		return nil, err
+	}
 	rows := make([]orgperiod.Node, 0, len(records))
 	for _, r := range records {
 		rows = append(rows, orgactivation.Node(r))
 	}
+	// 账套的起点组织在观察日不存在时，按没有找到处理。
 	view, err := orgperiod.At(rows, q.scope.root, q.out.Day)
 	if errors.Is(err, orgperiod.ErrNotFound) {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	if err != nil {
-		return ErrConflict
+		return nil, ErrConflict
 	}
-	return q.fillVisible(ctx, view)
-
+	return view, nil
 }
 
 // visibleSnapshots 只复制可见字段，合并目标、上级、品牌与负责人分别裁剪。
@@ -143,7 +157,12 @@ func (s *Store) readVisible(ctx context.Context, a identity.Actor, day string) (
 		return nil, err
 	}
 	defer cleanup.Finish(tx.Rollback)
-	q := orgReader{db: tx.Client(), actor: a, now: time.Now()}
+	return visibleAt(ctx, tx.Client(), a, day)
+}
+
+// visibleAt 在调用方给出的只读快照里取可见组织，读完再核一次选账，网页和 AI 只读接口共用。
+func visibleAt(ctx context.Context, db *ent.Client, a identity.Actor, day string) (*api.VisibleOrgTree, error) {
+	q := orgReader{db: db, actor: a, now: time.Now()}
 	result, err := q.read(ctx, day)
 	if !a.ContextCurrent() {
 		return nil, ErrForbidden

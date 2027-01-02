@@ -113,9 +113,7 @@ func TestBookAccountRetained(t *testing.T) {
 	row := f.call(t, "users", bookAccountRequest(t, f), 200)
 	// 从唯一账套进入多账套模式后，新账号仍属于原开账范围。
 	brand := f.call(t, "books", bookPayload(approvals[0], "ACCOUNT-A"), 200)
-	in := actionInput(detail(t, f, row), "BIND")
-	in["personKey"] = "m1"
-	f.call(t, changePath, confirmInput(t, f, in), 200)
+	linkPerson(t, f, uint32(row["id"].(float64)), "m1")
 	// 人员关联本身不产生业务分配或跨账套授权。
 	current := detail(t, f, row)
 	if current["personKey"] != "m1" || current["assignments"] != "0" {

@@ -218,7 +218,7 @@ func (OpeningNameSource) OpeningQueueQuery(repo SecretRepo, d *ent.HcmPerDocket,
 
 // openingRowFields 取名单第一行的姓名、证件类别和号码。
 func openingRowFields(values map[string]string) (string, string, string) {
-	return values["姓名"], openingNameDoc(values["证件类型"]), values["证件号码"]
+	return values["姓名"], per.DocumentKind(values["证件类型"]), values["证件号码"]
 }
 
 // raw 用提交时的用途和原单回读加密名单，不绕过保留期限。
@@ -238,11 +238,6 @@ func (c OpeningNameCall) raw() ([]byte, error) {
 	use := SecretUse{Tenant: c.Docket.TenantID, Book: c.Docket.BookID, Command: *line.CommandID, Case: c.Docket.CaseID,
 		Subject: c.Docket.SubjectKey, Company: line.CompanyKey, Scope: fmt.Sprintf("opening:%d", c.Docket.RevisionID)}
 	return c.Repo.OpeningOriginal(c.Context, c.Tx, use, frozen.Ref)
-}
-
-// openingNameDoc 复用启用模板的证件类别口径，标记域与资料现行值一致。
-func openingNameDoc(value string) string {
-	return map[string]string{"身份证": "ID", "居民身份证": "ID", "护照": "PASSPORT", "其他": "OTHER"}[value]
 }
 
 // work 锁候选并排除本人，同一次装载摘要和可用原件。

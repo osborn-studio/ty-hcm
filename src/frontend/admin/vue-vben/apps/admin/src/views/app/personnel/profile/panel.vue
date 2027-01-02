@@ -15,17 +15,23 @@ import { notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
 import { personnelCommand, personnelFailure, usePersonnel } from '#/api';
+import { OsNotice, OsStatus } from '#/components/os';
 
 import { PersonnelCompare, PersonnelState, PersonnelUpload } from '../shared';
+import { maskedText } from '../shared/masked-value';
 import {
   cardDigits,
   changeInput,
   fieldsFor,
   materialSlots,
+  numberKey,
   profileIssue,
+  refusedNumber,
 } from './change';
 import { loadBasis, materialInput, saveChange } from './flow';
 import { documentName, reasonSchema, schemaFor, label as t } from './form';
+
+import '../roster-look.css';
 
 const props = defineProps<{
   entry: Entry; // 修改入口
@@ -45,7 +51,7 @@ const current = shallowRef<Current>(); // 当前范围和原值
 const draft = ref<Draft>({}); // 只在窗口内保留
 const busy = ref(false); // 点击锁
 const error = ref(''); // 安全提示
-const duplicate = ref(''); // 重复号码只在本次输入期间比对
+const refused = ref(''); // 被退回的号码只在本次输入期间比对
 const reloaded = ref(false); // 冲突后是否成功获取最新版本
 const conflict = ref(false); // 冲突等待确认
 const unknown = ref(false); // 未知时只能查
@@ -69,6 +75,7 @@ const button = computed(() => {
   return field.value === 'PHONE' ? 'save' : 'submit';
 });
 const [Modal, modal] = useVbenModal({
+  openAutoFocus: true, // 打开后键盘从窗口里开始走
   onBeforeClose: () => !busy.value,
   onOpenChange(open) {
     if (open) return;
@@ -78,6 +85,7 @@ const [Modal, modal] = useVbenModal({
 });
 // 获得依据后挂载控件，切换姓名和证件时重新构建。
 const [Form, form] = useVbenForm({
+  layout: 'vertical', // 名称写在输入框上面，手机上不挤
   schema: schemaFor(field.value, {
     today: props.today,
     kind: props.row.fields?.['identity.kind'],
@@ -88,6 +96,7 @@ const [Form, form] = useVbenForm({
   wrapperClass: 'grid-cols-1',
 });
 const [Reason, reason] = useVbenForm({
+  layout: 'vertical',
   schema: reasonSchema(),
   showDefaultActions: false,
   wrapperClass: 'grid-cols-1',
@@ -98,8 +107,8 @@ function sync(values: Draft) {
   if (values.kind && draft.value.kind && draft.value.kind !== values.kind)
     assets.value = {};
   draft.value = { ...draft.value, ...values };
-  if (duplicate.value && duplicate.value !== draft.value.value?.trim()) {
-    duplicate.value = '';
+  if (refused.value && refused.value !== numberKey(field.value, draft.value)) {
+    refused.value = '';
     error.value = '';
   }
 }
@@ -162,7 +171,7 @@ async function choose(next: Field) {
     // 先重置两份仍挂载的表单，卸载后重置会等待下一次挂载。
     await Promise.all([form.resetForm(), reason.resetForm()]);
     field.value = next;
-    duplicate.value = '';
+    refused.value = '';
     current.value = undefined;
     form.setState({
       schema: schemaFor(next, {
@@ -199,6 +208,12 @@ function item(key: string, before?: string, after?: string) {
   return { label: t(key), before, after };
 }
 
+// 旧号码只显示遮住的样子，没有这一项权限时不出现。
+function previousNumber({ missing, tail }: Current) {
+  if (missing) return t('missing');
+  return tail === undefined ? undefined : maskedText(tail);
+}
+
 // 展示获权现值和本次输入，缺项不恢复旧号。
 const rows = computed(() => {
   const prev = current.value;
@@ -206,12 +221,11 @@ const rows = computed(() => {
   const { value, phone, number, kind } = draft.value;
   if (field.value === 'NAME') return [item('NAME', prev.name, value)];
   if (field.value === 'PHONE') return [item('oldPhone', prev.phone, phone)];
-  const empty = prev.missing ? t('missing') : undefined;
-  if (field.value === 'CARD')
-    return [item('oldCard', empty || prev.number, number)];
+  const old = previousNumber(prev);
+  if (field.value === 'CARD') return [item('oldCard', old, number)];
   return [
     item('kind', prev.kind && documentName(prev.kind), documentName(kind)),
-    item('ID', empty || prev.identity, value),
+    item('ID', old, value),
   ];
 });
 
@@ -258,8 +272,8 @@ async function failed(cause: unknown) {
   const code = personnelFailure(cause);
   unknown.value = code === 'network' || code === 503;
   error.value = unknown.value ? 'unknown' : issue(cause);
-  if (error.value === 'duplicate') {
-    duplicate.value = draft.value.value?.trim() ?? '';
+  if (refusedNumber(error.value)) {
+    refused.value = numberKey(field.value, draft.value);
     return;
   }
   if (code !== 409) return;
@@ -282,7 +296,7 @@ async function submit() {
   busy.value = true;
   try {
     const input = await collect();
-    if (!input || duplicate.value) return;
+    if (!input || refused.value) return;
     await send(input);
     done.value = status();
     draft.value = {};
@@ -301,7 +315,7 @@ onMounted(() => {
 
 <template>
   <Modal class="w-[540px] max-w-full" :title="title">
-    <p v-if="done" role="status">{{ t(done) }}</p>
+    <OsNotice v-if="done" kind="good" role="status">{{ t(done) }}</OsNotice>
     <PersonnelState
       v-else
       :state="current ? 'ready' : error ? 'failed' : 'loading'"
@@ -309,10 +323,10 @@ onMounted(() => {
       @retry="load(conflict)"
     >
       <template v-if="current">
-        <p v-if="current.pending && !unknown">
+        <OsNotice v-if="current.pending && !unknown">
           {{ t(current.missing ? 'missingCard' : 'pending') }}
-        </p>
-        <div v-else class="space-y-4">
+        </OsNotice>
+        <div v-else class="roster-look space-y-4">
           <a-tabs
             v-if="choices.length > 1"
             :active-key="field"
@@ -335,16 +349,16 @@ onMounted(() => {
             :rows="rows"
             :conflict="conflict"
           />
-          <p v-else-if="rows[0]?.before" class="pl-6">
-            <strong class="mr-3">{{ rows[0].label }}</strong>
-            <span>{{ rows[0].before }}</span>
+          <p v-else-if="rows[0]?.before" class="flex flex-wrap gap-x-3">
+            <span class="roster-hint">{{ rows[0].label }}</span>
+            <strong>{{ rows[0].before }}</strong>
           </p>
           <div :inert="busy || unknown || conflict">
             <Form />
             <div
               v-for="slot in slots"
               :key="field + slot + current.basis"
-              class="flex items-start gap-3"
+              class="flex flex-wrap items-center gap-3"
             >
               <PersonnelUpload
                 :label="t(slot)"
@@ -352,21 +366,17 @@ onMounted(() => {
                 :send="(part) => upload(slot, part)"
                 @uploaded="attached(slot, $event)"
               />
-              <a-tag v-if="assets[slot]" color="green">
+              <OsStatus v-if="assets[slot]" kind="good">
                 {{ t('uploaded') }}
-              </a-tag>
+              </OsStatus>
             </div>
             <Reason />
           </div>
-          <p>{{ t(hint) }}</p>
-          <div
-            v-if="error"
-            role="alert"
-            class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
-          >
+          <p class="roster-hint">{{ t(hint) }}</p>
+          <OsNotice v-if="error" kind="bad">
             {{ t(error) }}
             <p v-if="conflict">{{ t('conflict') }}</p>
-          </div>
+          </OsNotice>
         </div>
       </template>
     </PersonnelState>
@@ -399,7 +409,7 @@ onMounted(() => {
           v-else
           type="primary"
           :loading="busy"
-          :disabled="!!duplicate"
+          :disabled="!!refused"
           @click="submit"
         >
           {{ t(button) }}

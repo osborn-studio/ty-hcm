@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	review "go-wind-admin/app/admin/service/internal/data/ent/hcmperreview"
 	"go-wind-admin/app/admin/service/internal/perstore"
+	"go-wind-admin/app/admin/service/internal/roles"
 	"testing"
 	"time"
 )
@@ -134,7 +135,9 @@ func (f entryGuard) sharedAccessVersion25(t *testing.T, w data.SelfWrite) int64 
 		_, err := data.LoadEntryForm(f.ctx, tx, w.Session, time.Now().UTC())
 		return err
 	})
-	require.True(t, ent.IsNotFound(err), "旧入口未失效或读取异常：%v", err)
+	// 入口已换版，读写都按已变化处理，不能当作找不到或服务故障。
+	require.ErrorIs(t, err, roles.ErrWorkSetChanged, "旧入口未失效或读取异常")
+	require.ErrorIs(t, err, roles.ErrConflict, "旧入口未失效或读取异常")
 	// 从原入口核对本单身份，只允许专用标记和版本变化。
 	s := w.Session
 	a := f.db.Client.HcmPerEntryAccess.GetX(f.ctx, s.Access)

@@ -7,14 +7,9 @@ import { computed } from 'vue';
 import { useI18n } from '@vben/locales';
 
 // 复用项目现有表单组件。
-import {
-  Divider,
-  Form,
-  Input,
-  Select,
-  Switch,
-  TreeSelect,
-} from 'ant-design-vue';
+import { Form, Input, Select, Switch, TreeSelect } from 'ant-design-vue';
+
+import { OsNotice } from '#/components/os';
 
 import DirectoryFields from './directory-fields.vue';
 import { messages } from './locales';
@@ -43,13 +38,9 @@ const parentHint = computed(() => {
 </script>
 
 <template>
-  <p
-    v-if="locked"
-    data-testid="org-root-hint"
-    class="text-muted-foreground mb-4 text-sm"
-  >
+  <OsNotice v-if="locked" class="org-root" data-testid="org-root-hint">
     {{ t('rootHint') }}
-  </p>
+  </OsNotice>
   <DirectoryFields
     v-model="model"
     resource="org"
@@ -113,7 +104,7 @@ const parentHint = computed(() => {
   </DirectoryFields>
 
   <!-- 登记与联系信息均为可选项 -->
-  <Divider orientation="left">{{ t('companyInfo') }}</Divider>
+  <h3 class="org-section">{{ t('companyInfo') }}</h3>
   <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
     <Form.Item :label="t('registrationNumber')" name="registrationNumber">
       <div data-testid="field-registrationNumber">
@@ -164,3 +155,16 @@ const parentHint = computed(() => {
     </div>
   </Form.Item>
 </template>
+<style scoped>
+.org-root {
+  margin-bottom: var(--os-s4);
+}
+
+/* 登记和联系方式另起一段。 */
+.org-section {
+  padding-top: var(--os-s4);
+  margin: 0 0 var(--os-s3);
+  font-weight: var(--os-w-bold);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+</style>

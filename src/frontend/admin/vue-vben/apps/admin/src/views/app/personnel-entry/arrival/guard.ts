@@ -11,6 +11,8 @@ export function invalid(code = 400): never {
   throw Object.assign(new Error('PER_INVALID'), { code });
 }
 
+// 办理是当场完成的，超过一分钟还没结果就要告诉办理人下一步。
+const STALL = 60_000;
 type Lookup = () => Promise<unknown>;
 type Watch = ReturnType<typeof createState>;
 
@@ -21,8 +23,20 @@ function createState() {
     error: ref(''), // 安全提示
     conflict: ref(false), // 等待重读
     pending: ref(false), // 结果未明
+    stalled: ref(false), // 未明已久，提示下一步并允许离开
+    timer: undefined as ReturnType<typeof setTimeout> | undefined, // 未明计时
     lookup: undefined as Lookup | undefined, // 单步回查
   };
+}
+
+// 从第一次未明开始计时，再次查询不重新计，查清后收起提示。
+function hold(state: Watch, pending: boolean) {
+  if (pending === state.pending.value) return;
+  state.pending.value = pending;
+  state.stalled.value = false;
+  clearTimeout(state.timer);
+  if (pending)
+    state.timer = setTimeout(() => (state.stalled.value = true), STALL);
 }
 
 // 查询失败不能把未查清的状态切回可提交。
@@ -35,8 +49,10 @@ async function run(state: Watch, task: Lookup, query = false) {
     await task();
   } catch (error) {
     const kind = personnelFailure(error);
-    state.pending.value =
-      !!state.lookup && (query || kind === 503 || kind === 'network');
+    hold(
+      state,
+      !!state.lookup && (query || kind === 503 || kind === 'network'),
+    );
     state.conflict.value = !state.pending.value && kind === 409;
     // 同名未核优先说明前置条件，仍清空旧查验并要求重读。
     state.error.value = state.conflict.value
@@ -71,7 +87,7 @@ function track<T extends object, R>(
 async function lookup(state: Watch) {
   await state.lookup?.();
   state.lookup = undefined;
-  state.pending.value = false;
+  hold(state, false);
 }
 
 // 回读最新版本后再放行。

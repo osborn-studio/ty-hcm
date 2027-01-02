@@ -5,9 +5,13 @@ import type { Old, ResultEvents, Review } from './reviews';
 
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
 
+import OsCard from '../../../../components/os/os-card.vue';
 import { PersonnelPhoto, PersonnelState } from '../shared';
+import Block from './block.vue';
 import Fields from './fields.vue';
 import { t } from './labels';
 import ReviewActions from './review-actions.vue';
@@ -50,7 +54,7 @@ async function load() {
     if (!row || row.version !== query.expectedVersion) emit('conflict');
     else old.value = row;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
@@ -101,19 +105,17 @@ async function lookup(input: Review) {
     @retry="load"
   >
     <template v-if="old">
-      <Fields
-        :values="{
-          ...oldFields(old),
-          explanation: note,
-        }"
-      />
+      <OsCard :title="$t('osEntry.approval.oldStaff')">
+        <Fields :values="{ ...oldFields(old), explanation: note }" />
+      </OsCard>
       <PersonnelPhoto
         inline
         :label="t('oldProof')"
         :read="read"
         :shown="shown"
       />
-      <div class="flex flex-col gap-2">
+      <!-- 看过证明后逐项勾选，缺一项都不能通过。 -->
+      <Block :title="$t('osEntry.approval.eachCheck')" layout="stack">
         <a-checkbox
           v-for="key in ['person', 'company', 'history', 'number'] as const"
           :key="key"
@@ -121,7 +123,7 @@ async function lookup(input: Review) {
         >
           {{ t(`check_${key}`) }}
         </a-checkbox>
-      </div>
+      </Block>
       <ReviewActions
         v-if="row.actions?.includes('OLD_STAFF')"
         direct-return

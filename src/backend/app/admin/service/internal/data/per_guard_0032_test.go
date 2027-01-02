@@ -105,6 +105,11 @@ var seatIntegrityDDL string
 //go:embed migrations/per_card_owner.sql
 var seatCardOwnerDDL string
 
+// 个人令牌表在第二步建立，排在全部保护之后。
+//
+//go:embed migrations/per_agent_token.sql
+var seatTokenDDL string
+
 // guardedSeats 仅用已有隔离夹具，在空白随机模式构造核准后目录。
 func guardedSeats(t *testing.T) (*ent.Client, *sql.DB) {
 	t.Helper()
@@ -136,7 +141,7 @@ func installSeatDDL(t *testing.T, tx *sql.Tx) {
 		followupActionDDL, seatReferenceDDL, seatKeyDDL, seatPolicyDDL,
 		seatExclusionDDL, seatHistoryDDL, seatIntegrityDDL, seatIncrementDDL,
 		seatReleaseDDL, seatRelationDDL, seatMonthDDL, seatRecutDDL,
-		seatReturnDDL, seatReviewDDL, seatCardOwnerDDL,
+		seatReturnDDL, seatReviewDDL, seatCardOwnerDDL, seatTokenDDL,
 	} {
 		run(script)
 	}

@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import {
   capture,
   control,
@@ -62,7 +63,7 @@ async function accountEntry(page: Page) {
   const read = page.waitForResponse((r) =>
     r.url().includes('/admin/v1/hcm/administrators'),
   );
-  await row(page, admin).getByTestId('business').click();
+  await rowAction(row(page, admin), 'business');
   const response = await read;
   expect(response.status()).toBe(200);
   await expect(control(page, 'business-account')).toBeVisible();
@@ -86,7 +87,7 @@ async function roles(page: Page) {
   const check = page.waitForResponse((r) =>
     r.url().includes('/admin/v1/hcm/allocations'),
   );
-  await row(page, '管理层').getByTestId('business').click();
+  await rowAction(row(page, '管理层'), 'business');
   const response = await check;
   expect(response.status()).toBe(200);
   await capture(page, 'workspace-limit');

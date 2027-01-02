@@ -50,8 +50,7 @@ func sourceAccount(t *testing.T, f *fixture) any {
 	in := editorInput(t, f)
 	in["personKey"] = "m2"
 	in["directory"].(object)["data"].(object)["username"] = "source_worker"
-	f.call(t, editorPath+"/preview", in, 200)
-	return f.call(t, editorPath+"/apply", in, 200)["id"]
+	return hireLinked(t, f, in)
 }
 
 // TestPERGrantRepair 不允许同人核准、冒名换件或并发写出两份。

@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 
 import { fillReturning, returningCard } from './personnel/applicant';
 import { button, desktop, login, openPage, shot } from './personnel/browser';
+import { reveal, salaryShown } from './personnel/masked';
 import { rehire, review, rosterDay, verifyAgain } from './personnel/rehire';
 
 desktop();
@@ -119,18 +120,15 @@ async function inspectJob(page: Page, day: string, current: boolean) {
   const detail = heading.locator('..');
   await expect(detail.getByText(employer, { exact: true })).toBeVisible();
   await expect(detail.getByText(day, { exact: true }).first()).toBeVisible();
-  await expect(detail).toContainText(
-    current ? '6,250.00 元/月' : '6,300.00 元/月',
-  );
+  await salaryShown(detail, current ? '6,250.00 元/月' : '6,300.00 元/月');
   if (current) await checkCard(page);
   await shot(page, current ? '21-new-detail' : '21-old-detail');
 }
 
 // 原卡和新卡仅在内存中比较，断言及截图都不显示号码。
 async function checkCard(page: Page) {
-  const label = page.locator('dt').filter({ hasText: '银行卡号' });
-  const value = await label.locator('..').locator('dd').textContent();
-  expect(value?.trim() === returningCard(change)).toBe(true);
+  const value = await reveal(page, '银行卡号');
+  expect(value === returningCard(change)).toBe(true);
 }
 
 // 清空登录态再打开新工作详情。

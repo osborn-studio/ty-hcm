@@ -16,7 +16,8 @@ func TestPER0062FormalDetail(t *testing.T) {
 	require.NotContains(t, row["fields"], "bank.number")
 	q := object{"day": x.day, "tab": "ACTIVE", "snapshot": page["snapshot"], "key": row["key"]}
 	detail := x.reader.call(t, dailyPath61+"detail", q, 200)
-	fields := detail["items"].([]any)[0].(object)["fields"].(object)
-	require.Equal(t, "合成银行", fields["bank.name"])
-	require.Equal(t, "000000000001", fields["bank.number"])
+	item := detail["items"].([]any)[0].(object)
+	require.Equal(t, "合成银行", item["fields"].(object)["bank.name"])
+	// 卡号默认遮住，点「查看」才给完整内容并留一条记录。
+	require.Equal(t, "000000000001", x.openMasked16(t, q, item, "bank.number"))
 }

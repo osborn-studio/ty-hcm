@@ -111,7 +111,8 @@ func observeFinalImport67(t *testing.T, x *formal0037) {
 	}
 	p := applicant67(t, x)
 	// 对照 openingFile60 的真实合成单元格，不扫描无关随机号码。
-	p.markers["启用证件"], p.markers["启用手机"] = "000007", "13800000001"
+	// 证件带字母，才不会碰巧出现在密文的十六进制字符或时间里。
+	p.markers["启用证件"], p.markers["启用手机"] = "00ZK007", "13800000001"
 	p.markers["启用卡号"] = "000000000001"
 	p.watchImport67(x.reader)
 	p.watchImport67(x.checker)

@@ -151,6 +151,8 @@ type PurgeAssemblyOptions struct {
 	At           time.Time      // 本轮判定时点
 	Journal      PurgeJournal   // 快照外连续事件副本
 	AllowObjects bool           // 是否装配外置删除器
+
+	Now func() time.Time // 记录清除时刻，不填用系统时间
 }
 
 // PurgeAssembly 按企业返回未接库外副本的清除依赖，业务只能待处理不得删除。
@@ -171,5 +173,5 @@ func PurgeAssemblyWithOptions(opt PurgeAssemblyOptions) PurgeRepo {
 	store := SecretRepo{DB: opt.DB, Keys: ring, Uses: clock.Uses()}
 	// 守卫和记录绑定同一副本接口，未注入时不报成功。
 	return PurgeRepo{Store: store, Clock: clock, Guard: purgeGuardWith(opt.Journal, opt.AllowObjects),
-		Record: purgeRecordWith(opt.Journal), Journal: opt.Journal}
+		Record: purgeRecordWith(opt.Journal), Journal: opt.Journal, Now: opt.Now}
 }
