@@ -23,6 +23,7 @@ vi.mock('#/api/composables/directory', () => ({
 vi.mock('#/api/composables/enterprise-org', () => ({ enterpriseOrg: service }));
 vi.mock('#/api/composables/enterprise-workflow', () => ({ workflow: service }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
@@ -218,7 +219,7 @@ it('未知结果不能误示为未提交', async () => {
   await flushPromises();
   await view.get('[data-testid="intent-cancel"]').trigger('click');
   expect(view.get('[data-testid="drawer-discard"]').text()).toContain(
-    '结果尚未确认',
+    'osOrg.discard.unknownTitle',
   );
   await view.get('[data-testid="drawer-continue"]').trigger('click');
   await confirm.trigger('click');

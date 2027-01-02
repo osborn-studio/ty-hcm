@@ -9,7 +9,9 @@ import { computed, nextTick, ref } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import { Alert, Button, Checkbox, Drawer, Input, Select } from 'ant-design-vue';
+import { Button, Checkbox, Drawer, Input, Select } from 'ant-design-vue';
+
+import { OsChange, OsFacts, OsNotice } from '#/components/os';
 
 import DrawerDiscard from '../../directory/drawer-discard.vue';
 import {
@@ -18,7 +20,9 @@ import {
   draftChanged,
   useDrawerKeys,
 } from '../../directory/drawer-layer';
+import { useWords } from '../../directory/words';
 import { blankIntent, destinationRows } from './intent';
+import { intentChanges } from './intent-changes';
 import { intentLabels } from './intent-labels';
 import { useIntent } from './use-intent';
 
@@ -31,6 +35,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
 const { t } = useI18n({ messages: intentLabels, useScope: 'local' });
+const w = useWords();
 const {
   form,
   stage,
@@ -68,6 +73,48 @@ const categories = computed(() =>
 const blocked = computed(() => decision.value?.route === 'BLOCKED');
 const direct = computed(() => decision.value?.route === 'DIRECT');
 const review = computed(() => decision.value?.review);
+// 拟任负责人。这次没有涉及负责人就不列。
+const leader = computed(() => {
+  if (form.clear) return t('noOwner');
+  return users.value.find((user) => user.value === form.leader)?.label;
+});
+const changes = computed(() =>
+  intentChanges(
+    {
+      after: review.value?.after,
+      kind: props.kind,
+      leader: leader.value,
+      row: props.row,
+      target: destinations.value.find((n) => n.value === form.target)?.label,
+    },
+    { t, w },
+  ),
+);
+// 哪天生效、牵连多少，数字由服务端核定，省略就是 0。
+const effects = computed(() => [
+  { key: 'date', label: t('date'), value: form.date },
+  {
+    key: 'children',
+    label: t('children'),
+    value: review.value?.descendants ?? 0,
+  },
+  { key: 'books', label: t('books'), value: review.value?.books ?? 0 },
+  { key: 'reason', label: t('reason'), value: form.reason },
+  ...(direct.value
+    ? [
+        {
+          key: 'policy',
+          label: t('policy'),
+          value: decision.value?.policyVersion,
+        },
+      ]
+    : []),
+]);
+// 停用和合并要先说清影响。
+const stopping = computed(
+  () => props.kind === 'MERGE' || props.kind === 'DISABLE',
+);
+// 主按钮写这一步要做什么，不统一写确定。
 const confirmText = computed(() => {
   if (issue.value === 'unknown') return 'retry';
   if (direct.value) return 'save';
@@ -139,7 +186,7 @@ useDrawerKeys(intentBody, confirming, requestClose);
   <Drawer
     :open="true"
     :title="t(kind)"
-    width="min(500px, 100vw)"
+    width="min(480px, 100vw)"
     :mask-closable="false"
     :keyboard="false"
     :autofocus="false"
@@ -151,53 +198,59 @@ useDrawerKeys(intentBody, confirming, requestClose);
       ref="intentBody"
       @keydown.capture="candidateEscape"
       data-testid="org-intent"
-      class="relative flex flex-col gap-4"
+      class="org-intent"
     >
-      <div class="bg-accent rounded-lg px-4 py-3">
-        <div class="text-muted-foreground text-xs">{{ t('before') }}</div>
+      <div class="intent-now">
+        <span>{{ t('before') }}</span>
         <strong>{{ row.history?.pathName }}</strong>
       </div>
-      <Alert
+      <OsNotice
         v-if="issue"
-        :type="issue === 'noScope' ? 'info' : 'warning'"
-        :message="t(issue)"
-        show-icon
-      />
+        :kind="issue === 'noScope' ? 'note' : 'warn'"
+        role="alert"
+      >
+        {{ t(issue) }}
+      </OsNotice>
       <template v-if="stage === 'edit'">
-        <fieldset :disabled="busy" class="flex flex-col gap-4">
-          <label v-if="kind === 'CREATE'" class="block">
-            <span class="block">{{ t('category') }}</span>
+        <fieldset :disabled="busy">
+          <!-- 停用和合并先说清影响，再填日期和事由。 -->
+          <OsNotice v-if="stopping" data-testid="intent-stop" kind="warn">
+            {{ w(`impact.stop.${kind}`) }} {{ t('stop') }}
+          </OsNotice>
+          <label v-if="kind === 'CREATE'" class="intent-field">
+            <span>{{ t('category') }}</span>
             <Select
               v-model:value="form.category"
-              class="mt-1 w-full"
               :options="categories"
               :disabled="busy"
             />
           </label>
-          <label v-if="kind === 'CREATE' || kind === 'RENAME'" class="block">
-            <span class="block">{{ t('name') }}</span>
+          <label
+            v-if="kind === 'CREATE' || kind === 'RENAME'"
+            class="intent-field"
+          >
+            <span>{{ t('name') }}</span>
             <Input
               v-model:value="form.name"
-              class="mt-1"
               data-testid="intent-name"
               :maxlength="100"
             />
           </label>
-          <label v-if="kind === 'CREATE'" class="block">
-            <span class="block">{{ t('code') }}</span>
+          <!-- 编码只在新增时填写，以后不能改。 -->
+          <label v-if="kind === 'CREATE'" class="intent-field">
+            <span>{{ t('code') }}</span>
             <Input
               v-model:value="form.code"
-              class="mt-1"
               data-testid="intent-code"
               :maxlength="64"
             />
           </label>
           <label
             v-if="kind === 'CREATE' && form.category === 'BRAND'"
-            class="block"
+            class="intent-field"
           >
-            <span class="block">{{ t('brand') }}</span>
-            <Input v-model:value="form.brand" class="mt-1" :maxlength="64" />
+            <span>{{ t('brand') }}</span>
+            <Input v-model:value="form.brand" :maxlength="64" />
           </label>
           <template v-if="leaders && (kind === 'LEADER' || kind === 'CREATE')">
             <p v-if="kind === 'LEADER'">
@@ -206,15 +259,14 @@ useDrawerKeys(intentBody, confirming, requestClose);
                 row.leaderName || (row.leaderId ? t('failed') : t('noOwner'))
               }}
             </p>
-            <label class="block">
-              <span class="block">{{ t('leader') }}</span>
+            <label class="intent-field">
+              <span>{{ t('leader') }}</span>
               <Select
                 ref="leaderSelect"
                 v-model:value="form.leader"
                 :open="candidateOpen"
                 @dropdown-visible-change="candidateOpen = $event"
                 data-testid="intent-leader"
-                class="mt-1 w-full"
                 allow-clear
                 show-search
                 option-filter-prop="label"
@@ -230,15 +282,15 @@ useDrawerKeys(intentBody, confirming, requestClose);
             >
               {{ t('clear') }}
             </Checkbox>
-            <p class="text-muted-foreground text-xs">{{ t('note') }}</p>
+            <p class="intent-note">{{ t('note') }}</p>
           </template>
-          <label v-if="kind === 'MOVE' || kind === 'MERGE'" class="block">
-            <span class="block">{{
-              t(kind === 'MOVE' ? 'parent' : 'target')
-            }}</span>
+          <label
+            v-if="kind === 'MOVE' || kind === 'MERGE'"
+            class="intent-field"
+          >
+            <span>{{ t(kind === 'MOVE' ? 'parent' : 'target') }}</span>
             <Select
               v-model:value="form.target"
-              class="mt-1 w-full"
               data-testid="intent-target"
               show-search
               option-filter-prop="label"
@@ -246,120 +298,67 @@ useDrawerKeys(intentBody, confirming, requestClose);
               :options="destinations"
             />
           </label>
-          <Alert
-            v-if="kind === 'MERGE' || kind === 'DISABLE'"
-            type="warning"
-            :message="t('stop')"
-            show-icon
-          />
-          <label class="block">
-            <span class="block">{{ t('date') }}</span>
+          <label class="intent-field">
+            <span>{{ t('date') }}</span>
             <Input
               v-model:value="form.date"
               type="date"
-              class="mt-1"
               :min="tree.today"
               data-testid="intent-date"
             />
-            <small class="text-muted-foreground">{{ t('today') }}</small>
+            <small class="intent-note">{{ t('today') }}</small>
           </label>
-          <label class="block">
-            <span class="block">{{ t('reason') }}</span>
+          <label class="intent-field">
+            <span>{{ t('reason') }}</span>
             <Input.TextArea
               v-model:value="form.reason"
               data-testid="intent-reason"
               :maxlength="500"
               :rows="3"
-              class="mt-1"
             />
           </label>
         </fieldset>
       </template>
       <section v-else-if="blocked" data-testid="intent-blocked">
-        <Alert
-          type="warning"
-          :message="decision?.issue || t('blocked')"
-          show-icon
-        />
-        <ul v-if="review?.warnings?.length" class="mt-3 list-disc pl-5">
+        <OsNotice kind="warn">{{ decision?.issue || t('blocked') }}</OsNotice>
+        <ul v-if="review?.warnings?.length" class="intent-blockers">
           <li v-for="(notice, i) in review.warnings" :key="i">{{ notice }}</li>
         </ul>
       </section>
       <template v-else-if="review">
-        <Alert
-          :type="direct ? 'success' : 'info'"
-          :message="t(direct ? 'direct' : 'approval')"
-          show-icon
-        />
-        <dl
-          class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 rounded-lg border p-4"
-        >
-          <dt>{{ t('after') }}</dt>
-          <dd>
-            {{ review.after }}
-            <span v-if="kind === 'MERGE' || kind === 'DISABLE'">
-              · {{ t('closed') }}
-            </span>
-          </dd>
-          <template v-if="kind === 'MERGE'">
-            <dt>{{ t('target') }}</dt>
-            <dd>
-              {{ destinations.find((n) => n.value === form.target)?.label }}
-            </dd>
-          </template>
-          <template v-if="kind === 'LEADER' || form.leader">
-            <dt>{{ t('selected') }}</dt>
-            <dd>
-              {{
-                form.clear
-                  ? t('noOwner')
-                  : users.find((u) => u.value === form.leader)?.label
-              }}
-            </dd>
-          </template>
-          <dt>{{ t('date') }}</dt>
-          <dd>{{ form.date }}</dd>
-          <dt>{{ t('children') }}</dt>
-          <dd>{{ review.descendants }}</dd>
-          <dt>{{ t('books') }}</dt>
-          <dd>{{ review.books }}</dd>
-          <dt>{{ t('reason') }}</dt>
-          <dd class="break-words">{{ form.reason }}</dd>
-          <template v-if="direct">
-            <dt>{{ t('policy') }}</dt>
-            <dd>{{ decision?.policyVersion }}</dd>
-          </template>
-        </dl>
+        <OsNotice>{{ t(direct ? 'direct' : 'approval') }}</OsNotice>
+        <OsNotice v-if="stopping" kind="warn">
+          {{ w(`impact.stop.${kind}`) }}
+        </OsNotice>
+        <OsChange :keep="w('impact.keep')" :rows="changes" />
+        <OsFacts :rows="effects" />
         <label
           v-if="!direct && scope && !receipt && evidence.length > 0"
-          class="block"
+          class="intent-field"
         >
-          <span class="block">{{ t('file') }}</span>
+          <span>{{ t('file') }}</span>
           <Select
             v-model:value="form.file"
-            class="mt-1 w-full"
             :disabled="busy || issue === 'unknown'"
             :options="evidence.map((x) => ({ value: x.id, label: x.name }))"
           />
         </label>
         <template v-if="receipt">
-          <Alert
-            :message="t(stage === 'sent' ? 'sent' : 'drafted')"
-            type="success"
-            show-icon
-          />
+          <OsNotice kind="good">
+            {{ t(stage === 'sent' ? 'sent' : 'drafted') }}
+          </OsNotice>
           <p v-if="stage === 'submit'">
             {{ t('reviewers') }} · {{ checked?.reviewers?.join(' → ') }}
           </p>
           <p v-else-if="stage === 'drafted'">
             {{ checked?.missing?.join('、') || checked?.issue }} {{ t('info') }}
           </p>
-          <RouterLink class="text-primary" to="/app/workbench">
+          <RouterLink class="intent-link" to="/app/workbench">
             {{ t('go') }}
           </RouterLink>
         </template>
       </template>
-      <div class="mt-2 flex flex-wrap justify-end gap-2 border-t pt-4">
+      <footer>
         <Button
           data-testid="intent-cancel"
           :disabled="busy"
@@ -399,7 +398,7 @@ useDrawerKeys(intentBody, confirming, requestClose);
             {{ t(confirmText) }}
           </Button>
         </template>
-      </div>
+      </footer>
       <DrawerDiscard
         :open="confirming"
         :unknown="issue === 'unknown'"
@@ -409,3 +408,79 @@ useDrawerKeys(intentBody, confirming, requestClose);
     </div>
   </Drawer>
 </template>
+<style scoped>
+.org-intent {
+  position: relative;
+  display: grid;
+  gap: var(--os-s4);
+  align-content: start;
+  min-height: 100%;
+}
+
+.org-intent fieldset {
+  display: grid;
+  gap: var(--os-s4);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+/* 先写清现在办的是哪个组织。 */
+.intent-now {
+  display: grid;
+  gap: 2px;
+  padding: var(--os-s3);
+  overflow-wrap: anywhere;
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+
+  & > span {
+    font-size: var(--os-t-sm);
+    color: var(--os-ink-2);
+  }
+}
+
+.intent-field {
+  display: grid;
+  gap: var(--os-s1);
+
+  & > span {
+    font-weight: var(--os-w-medium);
+  }
+}
+
+.intent-note {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.intent-blockers {
+  padding-left: 20px;
+  margin: var(--os-s3) 0 0;
+  list-style: disc;
+}
+
+.intent-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--os-ctl);
+  color: var(--os-action);
+}
+
+/* 按钮留在侧栏底部，内容再长也看得见。 */
+.org-intent > footer {
+  position: sticky;
+  bottom: calc(var(--os-s5) * -1);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  padding: var(--os-s3) 0;
+  margin-bottom: calc(var(--os-s5) * -1);
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+</style>

@@ -29,6 +29,7 @@ vi.mock('#/api/composables/enterprise-roles', () => ({
 vi.mock('#/api/composables/directory', () => api);
 vi.mock('#/stores/authentication.store', () => ({ useAuthStore: () => ({}) }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 vi.mock('@vben/stores', () => ({

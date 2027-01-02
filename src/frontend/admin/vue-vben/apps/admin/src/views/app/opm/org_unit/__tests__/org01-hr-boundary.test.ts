@@ -12,6 +12,7 @@ import { historyCell } from '../history';
 import OrgPanel from '../org-panel.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key, locale: { value: 'zh-CN' } }),
 }));
 vi.mock('../intent-drawer.vue', () => ({ default: { template: '<div />' } }));

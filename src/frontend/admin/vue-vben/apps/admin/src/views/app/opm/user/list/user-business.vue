@@ -13,18 +13,20 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Button, Input, Select, Spin } from 'ant-design-vue';
+import { Button, Input, Select, Spin } from 'ant-design-vue';
 
 import {
   enterpriseUsers,
   sealEditor,
 } from '#/api/composables/enterprise-users';
+import { OsChange, OsFacts, OsNotice } from '#/components/os';
 
 import {
   focusReason,
   rememberPopup,
   retainPopup,
 } from '../../../access/reason';
+import { useWords } from '../../../directory/words';
 import { useReview } from '../../../permission/role/review';
 import { resolveMemberReview } from '../../../permission/role/scope-label';
 import {
@@ -62,6 +64,7 @@ const emit = defineEmits<{
   saved: [release: boolean];
 }>();
 const { t } = useI18n({ messages, useScope: 'local' });
+const w = useWords();
 const state = shallowRef<UserEditor>();
 const intent = ref(initialIntent());
 // 原目录草稿不含身份、分配和事由，关闭保护需同时核对该部分。
@@ -202,8 +205,65 @@ function back() {
   clear();
 }
 function date(value?: string) {
-  return value ? formatScopeTime(value, state.value?.context) || '—' : '—';
+  if (!value) return w('none');
+  return formatScopeTime(value, state.value?.context) || w('unread');
 }
+
+// 账号换了谁、会终止什么，人员标识和姓名都由服务端给出。
+const person = computed(() => {
+  const made = impact.value?.identity;
+  if (!made) return [];
+  const next = [made.nextName, made.nextPerson].filter(Boolean).join(' ');
+  const unbound = $t('hcm.account.unbound');
+  return [
+    {
+      label: w('user.person'),
+      before: made.previousPerson || unbound,
+      after: next || unbound,
+    },
+  ];
+});
+// 会终止几份分配和几份委托，数字由服务端核定。
+const ended = computed(() => [
+  {
+    key: 'assignments',
+    label: $t('hcm.account.assignments'),
+    value: impact.value?.identity?.assignments,
+  },
+  {
+    key: 'delegations',
+    label: $t('hcm.account.delegations'),
+    value: impact.value?.identity?.delegations,
+  },
+]);
+// 管理权限的起止和两个空档都要能核对。
+const administration = computed(() => {
+  const made = impact.value?.administrator;
+  return [
+    {
+      key: 'person',
+      label: w('user.person'),
+      value: [made?.personName, made?.personKey || made?.username]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    {
+      key: 'period',
+      label: w('user.period'),
+      value: `${date(made?.from)} – ${date(made?.until)}`,
+    },
+    {
+      key: 'before',
+      label: $t('hcm.admin.gapBefore'),
+      value: date(made?.gapBefore),
+    },
+    {
+      key: 'after',
+      label: $t('hcm.admin.gapAfter'),
+      value: date(made?.gapAfter),
+    },
+  ];
+});
 
 /** 预览影响按稳定角色键寻找冻结请求。 */
 function scopeInput(scope: ScopeImpact) {
@@ -242,7 +302,8 @@ function reviewSides(scope: ScopeImpact) {
 /** 成员预览时刻只使用自己的 review 账套上下文。 */
 function scopeTime(value: string | undefined, scope: ScopeImpact) {
   const context = scope.review?.context;
-  return value ? formatScopeTime(value, context) || '—' : '—';
+  if (!value) return w('none');
+  return formatScopeTime(value, context) || w('unread');
 }
 
 onMounted(read);
@@ -278,13 +339,12 @@ defineExpose({
         @denied="emit('denied')"
       />
       <!-- 首次关联和换绑必须独立选择新身份的通用角色，严禁自动继承。 -->
-      <section v-if="fresh && canAssign && !focusRole" class="mb-4 space-y-2">
-        <h4 class="font-semibold">{{ t('general') }}</h4>
-        <p class="text-muted-foreground text-sm">{{ t('freshRoles') }}</p>
+      <section v-if="fresh && canAssign && !focusRole" class="business-block">
+        <h4>{{ t('general') }}</h4>
+        <p class="business-note">{{ t('freshRoles') }}</p>
         <Select
           v-model:value="intent.freshRoles"
           mode="multiple"
-          class="w-full"
           data-testid="fresh-roles"
           option-filter-prop="label"
           show-search
@@ -302,23 +362,27 @@ defineExpose({
         @pending="loadingScope = $event"
         @denied="emit('denied')"
       />
-      <label v-if="sensitive" ref="reasonLabel" class="mb-4 block">
+      <label v-if="sensitive" ref="reasonLabel" class="business-reason">
         <span>{{ $t('hcm.account.reason') }} *</span>
         <Input.TextArea
           v-model:value="intent.reason"
-          class="scroll-mb-24"
           data-testid="user-reason"
           :rows="2"
         />
       </label>
     </div>
     <!-- 同一次预览放在原页核对，禁止透传单项票据及展示加密字段。 -->
-    <section v-else-if="impact" class="space-y-4" data-testid="user-impact">
-      <Alert type="info" show-icon :message="t('preview')" />
-      <p>
+    <section
+      v-else-if="impact"
+      class="business-impact"
+      data-testid="user-impact"
+    >
+      <OsNotice>{{ t('preview') }}</OsNotice>
+      <p class="business-who">
         {{ request?.directory?.data?.realname || row.realname }} ·
         {{ request?.directory?.data?.username || row.username }}
       </p>
+      <!-- 同一次提交的账号资料改了哪几项。 -->
       <UserDifferences
         v-if="request?.directory?.data"
         :before="row"
@@ -327,61 +391,31 @@ defineExpose({
         :positions="positions"
         :roles="roles"
       />
-      <div v-if="impact.identity" class="space-y-2 rounded-lg border p-4">
-        <h4 class="font-semibold">
-          {{ $t(`hcm.account.action.${impact.identity.action}`) }}
-        </h4>
-        <p>
-          {{ $t('hcm.account.previousPerson') }} ·
-          {{ impact.identity.previousPerson || '—' }}
-        </p>
-        <p>
-          {{ $t('hcm.account.nextPerson') }} · {{ impact.identity.nextName }}
-          {{ impact.identity.nextPerson || '—' }}
-        </p>
-        <p>
-          {{ $t('hcm.account.assignments') }} ·
-          {{ impact.identity.assignments }}
-        </p>
-        <p>
-          {{ $t('hcm.account.delegations') }} ·
-          {{ impact.identity.delegations }}
-        </p>
+      <section v-if="impact.identity">
+        <h4>{{ $t(`hcm.account.action.${impact.identity.action}`) }}</h4>
+        <!-- 先说清原来的登录会断开，再列换成谁。 -->
+        <OsNotice v-if="impact.identity.invalidateSessions" kind="warn">
+          {{ $t('hcm.account.invalidateSessions') }}
+        </OsNotice>
+        <OsChange :rows="person" />
+        <OsFacts :rows="ended" />
         <p v-if="impact.identity.preservesAdmin">
           {{ $t('hcm.admin.preserved') }}
         </p>
-        <p v-if="impact.identity.invalidateSessions">
-          {{ $t('hcm.account.invalidateSessions') }}
-        </p>
-      </div>
-      <div v-if="impact.administrator" class="space-y-2 rounded-lg border p-4">
-        <h4 class="font-semibold">
+      </section>
+      <!-- 管理权限的变更单独一块，空档写在最后。 -->
+      <section v-if="impact.administrator">
+        <h4>
           {{ $t(`hcm.admin.${impact.administrator.action}`) }} ·
           {{ impact.administrator.bookName }}
         </h4>
-        <p>
-          {{ impact.administrator.personName }} ·
-          {{ impact.administrator.personKey || impact.administrator.username }}
-        </p>
-        <p>
-          {{ date(impact.administrator.from) }} –
-          {{ date(impact.administrator.until) }}
-        </p>
-        <p>
-          {{ $t('hcm.admin.gapBefore') }} ·
-          {{ date(impact.administrator.gapBefore) }}
-        </p>
-        <p>
-          {{ $t('hcm.admin.gapAfter') }} ·
-          {{ date(impact.administrator.gapAfter) }}
-        </p>
-      </div>
-      <div
+        <OsFacts :rows="administration" />
+      </section>
+      <section
         v-for="(scope, n) in impact.allocations"
         :key="scope.review?.roleId ?? n"
-        class="space-y-2 rounded-lg border p-4"
       >
-        <h4 v-if="scope.review && issue !== 'blocked'" class="font-semibold">
+        <h4 v-if="scope.review && issue !== 'blocked'">
           {{ scope.roleName }} · {{ $t(`hcm.scope.${scope.review.action}`) }}
         </h4>
         <template v-if="resolvedReview(scope)">
@@ -389,10 +423,10 @@ defineExpose({
             {{ $t('hcm.scope.requestUntil') }} ·
             {{ scopeTime(scope.until, scope) }}
           </p>
-          <section
+          <div
             v-for="side in reviewSides(scope)"
             :key="side.name"
-            class="space-y-2"
+            class="business-side"
           >
             <h5>{{ $t(`hcm.scope.${side.name}`) }}</h5>
             <p v-if="side.rows.length === 0">{{ $t('hcm.scope.none') }}</p>
@@ -400,11 +434,10 @@ defineExpose({
               v-for="line in side.rows"
               v-else
               :key="`${line.itemId}:${line.objectId}`"
-              class="rounded border p-2"
             >
               <p>
                 {{ line.itemName }} · {{ line.objectName }} ·
-                {{ line.group || '—' }}
+                {{ line.group || w('user.noGroup') }}
               </p>
               <p>
                 {{
@@ -419,7 +452,7 @@ defineExpose({
                 {{ line.dateTo }}
               </p>
             </article>
-          </section>
+          </div>
         </template>
         <p v-else>{{ $t('hcm.scope.unresolved') }}</p>
         <p>
@@ -427,26 +460,21 @@ defineExpose({
           {{ $t('hcm.scope.rules') }} {{ scope.rules }} ·
           {{ $t('hcm.scope.tasks') }} {{ scope.tasks }}
         </p>
-      </div>
-      <p class="break-words">
-        {{ $t('hcm.account.reason') }} · {{ intent.reason }}
-      </p>
+      </section>
+      <p>{{ $t('hcm.account.reason') }} · {{ intent.reason }}</p>
     </section>
-    <Alert
+    <OsNotice
       v-if="issue"
-      class="my-3"
-      show-icon
-      type="warning"
-      :message="continuity || t(issueLabel)"
+      class="business-issue"
       data-testid="user-issue"
-    />
+      kind="bad"
+    >
+      {{ continuity || t(issueLabel) }}
+    </OsNotice>
     <Button v-if="!state && !loading && issue !== 'stale'" @click="read">
       {{ $t('hcm.account.refresh') }}
     </Button>
-    <footer
-      v-if="impact"
-      class="bg-card sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t py-3"
-    >
+    <footer v-if="impact">
       <Button data-testid="cancel" :disabled="busy" @click="emit('cancel')">
         {{ $t('hcm.account.cancel') }}
       </Button>
@@ -469,3 +497,78 @@ defineExpose({
     </footer>
   </section>
 </template>
+<style scoped>
+.business-block,
+.business-impact,
+.business-impact > section,
+.business-side {
+  display: grid;
+  gap: var(--os-s3);
+}
+
+/* 每一类影响单独成块，用横线分开。 */
+.business-impact > section {
+  padding-top: var(--os-s4);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.business-impact,
+.business-block {
+  margin-bottom: var(--os-s4);
+  overflow-wrap: anywhere;
+}
+
+/* 各块的标题字号不变，只加重。 */
+.business-block h4,
+.business-impact h4,
+.business-side h5 {
+  margin: 0;
+  font-weight: var(--os-w-bold);
+}
+
+.business-who {
+  font-weight: var(--os-w-medium);
+}
+
+.business-note {
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 每个对象一格，起止时间写在下面。 */
+.business-side > article {
+  padding: var(--os-s3);
+  font-size: var(--os-t-sm);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+
+/* 原因框滚到看得见的位置，不被底部按钮挡住。 */
+.business-reason {
+  display: grid;
+  gap: var(--os-s1);
+  margin-bottom: var(--os-s4);
+
+  & > :deep(.ant-input) {
+    scroll-margin-bottom: 96px;
+  }
+}
+
+.business-issue {
+  margin: var(--os-s3) 0;
+}
+
+/* 确认按钮留在侧栏底部。 */
+section > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  padding: var(--os-s3) 0;
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+</style>

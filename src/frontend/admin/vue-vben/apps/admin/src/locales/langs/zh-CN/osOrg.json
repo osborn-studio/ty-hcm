@@ -1,0 +1,112 @@
+{
+  "none": "没有记录",
+  "noneOf": "{names}没有记录",
+  "comma": "、",
+  "unread": "没有读到",
+  "loading": "正在读取",
+  "more": "更多",
+  "moreOf": "{name}的更多操作",
+  "filters": "筛选",
+  "chart": "组织",
+  "head": {
+    "org": "{n} 个组织",
+    "position": "{n} 个岗位",
+    "user": "{n} 个账号",
+    "role": "{n} 个角色"
+  },
+  "found": {
+    "org": "找到 {n} 个组织",
+    "position": "找到 {n} 个岗位",
+    "user": "找到 {n} 个账号",
+    "role": "找到 {n} 个角色"
+  },
+  "empty": {
+    "org": "还没有组织",
+    "position": "还没有岗位",
+    "user": "还没有账号",
+    "role": "还没有角色"
+  },
+  "miss": {
+    "org": "没有找到匹配的组织",
+    "position": "没有找到匹配的岗位",
+    "user": "没有找到匹配的账号",
+    "role": "没有找到匹配的角色"
+  },
+  "draft": {
+    "title": "这次会改 {n} 项",
+    "keep": "没有列出的项目保持不变。",
+    "off": {
+      "org": "停用以前会检查：还有启用的下级、岗位或成员，就不能停用。停用后编号和历史记录保留。",
+      "position": "停用以前会检查：还有人在这个岗位，或有没办完的入职、异动、离职单据，就不能停用。停用后编号和历史记录保留。"
+    }
+  },
+  "field": {
+    "name": "名称",
+    "code": "编码",
+    "status": "状态",
+    "type": "类型",
+    "sortOrder": "排序",
+    "description": "说明",
+    "parentId": "上级组织",
+    "leaderId": "负责人",
+    "isLegalEntity": "法人单位",
+    "registrationNumber": "注册登记号",
+    "taxId": "纳税人识别号",
+    "address": "联系地址",
+    "phone": "联系电话",
+    "email": "邮箱",
+    "headcount": "编制人数",
+    "orgUnitId": "所属组织",
+    "permissionIds": "通用权限",
+    "realname": "姓名",
+    "orgUnitIds": "所属组织",
+    "positionIds": "岗位",
+    "roleIds": "角色",
+    "primaryPositionId": "主岗",
+    "notes": "账号备注"
+  },
+  "value": {
+    "yes": "是",
+    "no": "不是",
+    "on": "启用",
+    "off": "停用",
+    "count": "{n} 项",
+    "top": "顶层组织"
+  },
+  "discard": {
+    "title": "保留未提交的更改？",
+    "text": "继续编辑会保留当前输入和校验状态，放弃更改才会清空草稿。",
+    "unknownTitle": "办理结果尚未确认",
+    "unknownText": "请求已发出。关闭不会撤销办理，请核对结果后再操作。",
+    "stay": "继续编辑",
+    "leave": "放弃更改",
+    "leaveUnknown": "关闭并稍后核对"
+  },
+  "panel": {
+    "day": "看的是 {day} 的组织",
+    "childCount": "{n} 个"
+  },
+  "impact": {
+    "path": "组织路径",
+    "keep": "原编号和历史记录不变。",
+    "status": "状态",
+    "on": "启用",
+    "off": "停用",
+    "nothing": "现在没有",
+    "stop": {
+      "DISABLE": "停用后，新入职和调岗不能再选这个组织。还有下级、岗位、人员或没办完的单据时，不能停用，要先处理好。",
+      "MERGE": "合并后，原组织停用，并记下承接组织。下级、岗位、人员和没办完的单据要先处理好，系统不会自动搬过去。"
+    }
+  },
+  "user": {
+    "keep": "没有列出的资料不变。",
+    "noGroup": "没有写所属分组",
+    "person": "关联人员",
+    "period": "有效期",
+    "stop": {
+      "DISABLE": "停用后，账号不能登录，已登录的设备会退出，现有的角色分配和委托会终止。人员关联保留，重新启用也不会恢复原授权。",
+      "UNBIND": "解除后，已登录的设备会退出，现有的角色分配和委托会终止。",
+      "REBIND": "换绑后，已登录的设备会退出，原来的角色分配和委托会终止，不会带给新的人。"
+    }
+  }
+}

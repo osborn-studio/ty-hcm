@@ -8,18 +8,13 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 
 import { $t, useI18n } from '@vben/locales';
 
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Input,
-  Pagination,
-  Select,
-} from 'ant-design-vue';
+import { Button, Checkbox, Input, Pagination, Select } from 'ant-design-vue';
 
 import { listHcmAccountPeople } from '#/api/composables/hcm-accounts';
+import { OsFacts, OsNotice, OsTimeline } from '#/components/os';
 import { localTime } from '#/views/hcm/allocations/scope-form';
 
+import { useWords } from '../../../directory/words';
 import { identityActions, needsPerson } from './editor';
 import { messages } from './editor-messages';
 
@@ -27,6 +22,7 @@ const props = defineProps<{ adminOnly?: boolean; view: UserEditor }>();
 const emit = defineEmits<{ denied: [] }>();
 const intent = defineModel<Intent>({ required: true });
 const { t } = useI18n({ messages, useScope: 'local' });
+const w = useWords();
 const admin = computed(() => props.view.administrator);
 const options = ref<{ label: string; value: string }[]>([]);
 const page = ref(1);
@@ -85,31 +81,50 @@ function manage(action: string) {
     intent.value.admin === 'ADD' ? localTime(admin.value?.ceilingUntil) : '';
 }
 function date(value?: string) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? new Date(value).toLocaleString() : w('none');
 }
+// 关联过谁，按关联时间排，没有结束的写至今。
+const bindings = computed(() =>
+  (props.view.bindings ?? []).map((item, key) => ({
+    key,
+    note: `${date(item.boundAt)} – ${
+      item.endedAt ? date(item.endedAt) : t('ongoing')
+    }`,
+    text: item.personKey || w('unread'),
+    time: item.boundAt ? new Date(item.boundAt).toLocaleDateString() : '',
+  })),
+);
+// 停用、解除和换绑会断开登录并终止授权，选中时先说清。
+const stopping = computed(() =>
+  ['DISABLE', 'REBIND', 'UNBIND'].includes(intent.value.identity),
+);
+// 管理权限的几个期限。没有返回的期限不列。
+const limits = computed(() =>
+  [
+    { key: 'actor', label: $t('hcm.admin.actorUntil'), at: 'actorUntil' },
+    { key: 'gap', label: $t('hcm.admin.gap'), at: 'gapAt' },
+  ].flatMap(({ at, ...row }) => {
+    const value = admin.value?.[at as 'actorUntil' | 'gapAt'];
+    return value ? [{ ...row, value: date(value) }] : [];
+  }),
+);
+// 离开后丢弃还没回来的查询。
 onBeforeUnmount(() => {
   sequence++;
 });
 </script>
 <template>
-  <section v-if="!adminOnly" class="space-y-3 border-t py-4">
-    <h3 class="font-medium">{{ t('identity') }}</h3>
+  <section v-if="!adminOnly" class="identity">
+    <h3>{{ t('identity') }}</h3>
     <p>
       {{ $t('hcm.account.personKey') }} ·
       {{ view.account?.personKey || $t('hcm.account.unbound') }}
     </p>
     <details v-if="view.bindings?.length" data-testid="user-bindings">
-      <summary class="cursor-pointer text-sm">{{ t('history') }}</summary>
-      <p
-        v-for="(item, index) in view.bindings"
-        :key="index"
-        class="text-muted-foreground py-1 text-sm"
-      >
-        {{ item.personKey }} · {{ date(item.boundAt) }} –
-        {{ item.endedAt ? date(item.endedAt) : t('ongoing') }}
-      </p>
+      <summary>{{ t('history') }}</summary>
+      <OsTimeline :label="t('history')" :rows="bindings" />
     </details>
-    <div class="flex flex-wrap gap-2">
+    <div class="identity-actions">
       <Button
         v-for="item in identityActions(view)"
         :key="item"
@@ -122,9 +137,12 @@ onBeforeUnmount(() => {
         {{ $t(`hcm.account.action.${item}`) }}
       </Button>
     </div>
+    <OsNotice v-if="stopping" data-testid="identity-stop" kind="warn">
+      {{ w(`user.stop.${intent.identity}`) }}
+    </OsNotice>
     <!-- 同名人员以服务端稳定标识区分，分页只查当前账套。 -->
     <template v-if="needsPerson(intent.identity)">
-      <div class="flex gap-2">
+      <div class="identity-search">
         <Input
           v-model:value="term"
           data-testid="user-person-search"
@@ -138,7 +156,6 @@ onBeforeUnmount(() => {
       <Select
         v-model:value="intent.personKey"
         data-testid="user-person"
-        class="w-full"
         :loading="loading"
         :options="options"
         :disabled="intent.allocations.length > 0"
@@ -154,39 +171,25 @@ onBeforeUnmount(() => {
         :show-size-changer="false"
         @change="people"
       />
-      <Alert
-        v-if="failed"
-        type="warning"
-        :message="$t('hcm.account.loadFailed')"
-      />
+      <OsNotice v-if="failed" kind="bad">
+        {{ $t('hcm.account.loadFailed') }}
+      </OsNotice>
     </template>
-    <p
-      v-if="intent.identity === 'ENABLE'"
-      class="text-muted-foreground text-sm"
-    >
+    <OsNotice v-if="intent.identity === 'ENABLE'">
       {{ $t('hcm.account.enableNotice') }}
-    </p>
+    </OsNotice>
   </section>
   <!-- 交接选择的是接替人，既有时段与未来缺口必须同屏可核对。 -->
-  <section
-    v-if="admin"
-    class="space-y-3 border-t py-4"
-    data-testid="user-admin"
-  >
-    <h3 class="font-medium">
-      {{ $t('hcm.admin.title') }} · {{ admin.bookName }}
-    </h3>
-    <p v-if="admin.actorUntil">
-      {{ $t('hcm.admin.actorUntil') }} {{ date(admin.actorUntil) }}
-    </p>
-    <p v-if="admin.gapAt">{{ $t('hcm.admin.gap') }} {{ date(admin.gapAt) }}</p>
+  <section v-if="admin" class="identity" data-testid="user-admin">
+    <h3>{{ $t('hcm.admin.title') }} · {{ admin.bookName }}</h3>
+    <OsFacts v-if="limits.length > 0" :rows="limits" />
     <p v-for="(item, index) in admin.windows" :key="index">
       {{ t('admin') }} · {{ date(item.from) }} – {{ date(item.until) }}
     </p>
-    <p v-if="admin.self" class="text-muted-foreground text-sm">
+    <p v-if="admin.self" class="identity-note">
       {{ $t('hcm.admin.self') }}
     </p>
-    <div v-else class="flex flex-wrap gap-2">
+    <div v-else class="identity-actions">
       <Checkbox
         v-if="admin.actions?.includes('ADD')"
         data-admin="ADD"
@@ -209,18 +212,20 @@ onBeforeUnmount(() => {
       >
         {{ $t(`hcm.admin.${action}`) }}
       </Button>
-      <p v-if="!admin.actions?.length" class="text-muted-foreground text-sm">
+      <p v-if="!admin.actions?.length" class="identity-note">
         {{ $t('hcm.admin.ineligible') }}
       </p>
     </div>
     <template v-if="intent.admin">
-      <Alert type="info" :message="$t(`hcm.admin.help${intent.admin}`)" />
+      <OsNotice :kind="intent.admin === 'ADD' ? 'note' : 'warn'">
+        {{ $t(`hcm.admin.help${intent.admin}`) }}
+      </OsNotice>
       <p v-if="intent.admin === 'ADD'">
         {{ $t('hcm.admin.limit') }} · {{ date(admin.ceilingUntil) }}
       </p>
-      <div class="block">
+      <div class="identity-field">
         <label for="admin-from">{{ $t('hcm.admin.from') }}</label>
-        <p class="text-muted-foreground text-xs">
+        <p class="identity-note">
           {{ $t('hcm.scope.optional') }}
         </p>
         <Input
@@ -231,7 +236,7 @@ onBeforeUnmount(() => {
           step="1"
         />
       </div>
-      <div v-if="intent.admin === 'ADD'" class="block">
+      <div v-if="intent.admin === 'ADD'" class="identity-field">
         <label for="admin-until">{{ $t('hcm.admin.until') }}</label>
         <Input
           id="admin-until"
@@ -244,3 +249,53 @@ onBeforeUnmount(() => {
     </template>
   </section>
 </template>
+<style scoped>
+.identity {
+  display: grid;
+  gap: var(--os-s3);
+  padding: var(--os-s4) 0;
+  border-top: var(--os-bw) solid var(--os-line);
+
+  & > h3 {
+    margin: 0;
+    font-weight: var(--os-w-bold);
+  }
+
+  & summary {
+    min-height: 28px;
+    font-size: var(--os-t-sm);
+    cursor: pointer;
+
+    @media (width <= 760px) {
+      min-height: 44px;
+      line-height: 44px;
+    }
+  }
+}
+
+/* 几个动作放不下时换行。 */
+.identity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  align-items: center;
+}
+
+/* 查找框占满，按钮保持原宽。 */
+.identity-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--os-s2);
+}
+
+.identity-field {
+  display: grid;
+  gap: var(--os-s1);
+}
+
+.identity-note {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+</style>

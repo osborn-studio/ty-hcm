@@ -6,6 +6,7 @@ import { $t } from '@vben/locales';
 
 import { Modal as AModal } from 'ant-design-vue';
 
+import { OsNotice } from '#/components/os';
 import {
   activationState,
   useActivation,
@@ -31,7 +32,7 @@ onScopeDispose(close);
 </script>
 
 <template>
-  <div class="mb-4 flex flex-wrap gap-2">
+  <div class="entry-query">
     <a-button :disabled="busy" @click="show(false)">
       {{ $t('myEntry.queryActivation') }}
     </a-button>
@@ -46,11 +47,11 @@ onScopeDispose(close);
     @cancel="close"
   >
     <p v-if="busy">{{ $t('personnel.loading') }}</p>
-    <p v-if="failure" role="alert" class="text-destructive">{{ failure }}</p>
+    <OsNotice v-if="failure" kind="bad">{{ failure }}</OsNotice>
     <template v-if="ticket">
       <p>{{ $t('myEntry.give') }}</p>
       <p>{{ $t('myEntry.issueNo') }} · {{ ticket.issueNo }}</p>
-      <p class="break-all">
+      <p class="entry-token">
         {{ $t('myEntry.credential') }} · {{ ticket.token }}
       </p>
       <p>{{ $t('myEntry.expires') }} · {{ ticket.expiresAt }}</p>
@@ -75,7 +76,7 @@ onScopeDispose(close);
         :cancel-text="$t('myEntry.cancel')"
         @confirm="show(true)"
       >
-        <a-button type="primary" :disabled="busy" class="mr-2">
+        <a-button type="primary" :disabled="busy" class="entry-issue">
           {{ $t('myEntry.issue') }}
         </a-button>
       </a-popconfirm>
@@ -88,3 +89,17 @@ onScopeDispose(close);
     </a-button>
   </AModal>
 </template>
+<style scoped>
+.entry-query {
+  margin-bottom: var(--os-s4);
+}
+
+/* 凭据很长，可以在任意位置换行。 */
+.entry-token {
+  word-break: break-all;
+}
+
+.entry-issue {
+  margin-right: var(--os-s2);
+}
+</style>

@@ -95,3 +95,29 @@ it.each(['position', 'user'] as const)(
     view.unmount();
   },
 );
+
+it('登录名和编码写在名称下面，窄屏少占一列', () => {
+  grid.locale = 'zh-CN';
+  const view = mount(DirectoryGrid, {
+    props: {
+      bookRole: false,
+      business: false,
+      definitions: false,
+      has: () => true,
+      members: false,
+      options: { org: [], permission: [], position: [], role: [], user: [] },
+      resource: 'user',
+      rows: [],
+      writable: true,
+    },
+  });
+  expect(grid.columns.map(({ field }) => field)).toEqual([
+    'realname',
+    'orgUnitIds',
+    'positionIds',
+    'roleIds',
+    'status',
+    'actions',
+  ]);
+  view.unmount();
+});
