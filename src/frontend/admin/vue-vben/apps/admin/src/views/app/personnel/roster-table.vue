@@ -48,6 +48,7 @@ import { progressMark, statusMark } from './roster-mark';
 import RosterPerson from './roster-person.vue';
 import { rosterTarget } from './roster-routes';
 import { personnelGrid } from './shared';
+import { columnWidth } from './shared/personnel-grid';
 
 import './roster-look.css';
 
@@ -174,7 +175,7 @@ function width(field: string) {
     progress: 190, // 受阻的说法比较长
     store: 76,
   };
-  return widths[field] ?? 88;
+  return columnWidth(widths[field] ?? 88);
 }
 
 // 同一份列定义用于表头和自选列。

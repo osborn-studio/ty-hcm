@@ -44,7 +44,7 @@ async function load() {
   try {
     await viewer.open(preview.value);
   } catch (error) {
-    const message = personnelMessage(error);
+    const message = personnelMessage(error, 'failed');
     if (message) notification.error({ message });
   }
 }
@@ -55,7 +55,7 @@ async function loaded(event: Event) {
   try {
     await viewer.loaded(element.data);
   } catch (error) {
-    const message = personnelMessage(error);
+    const message = personnelMessage(error, 'failed');
     if (message) notification.error({ message });
   }
 }
