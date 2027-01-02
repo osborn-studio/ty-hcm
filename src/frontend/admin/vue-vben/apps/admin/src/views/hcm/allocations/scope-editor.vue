@@ -15,7 +15,11 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { $t } from '@vben/locales';
 
 import { PaginationQuery, useHcmAllocations, useHcmRoles } from '#/api';
+import { OsNotice, OsState, OsStatus } from '#/components/os';
 
+import MomentText from './moment-text.vue';
+import { currentGrants, removedChoices } from './scope-current';
+import ScopeCurrent from './scope-current.vue';
 import {
   editScope,
   eligible,
@@ -25,6 +29,7 @@ import {
   selectable,
 } from './scope-form';
 import ScopeReview from './scope-review.vue';
+import { joinNames } from './show';
 
 const props = defineProps<{
   /** 成员入口只接收最新账号详情。 */
@@ -81,6 +86,28 @@ const groups = computed(() =>
     return [{ item, selection, options: objects(item, limit) }];
   }),
 );
+// 已选角色但配置还没读回，也没有出错。
+const reading = computed(() => !!roleId.value && !view.value && !failure.value);
+// 办理前先列出现在的授权，撤销时这份清单就是会收回的内容。
+const grants = computed(() =>
+  view.value ? currentGrants(view.value, form.value?.index) : [],
+);
+const grantsLabel = computed(() => {
+  if (limit) return $t('osAccess.hcm.scopeCurrentLimit');
+  return $t(`osAccess.hcm.scope${revoking.value ? 'Revoking' : 'Current'}`);
+});
+/** 取消勾选后立刻写明保存会收回什么，不等到预览。 */
+const removed = computed(() => {
+  if (!view.value || !form.value || revoking.value) return '';
+  const rows = removedChoices(view.value, form.value);
+  if (rows.length === 0) return '';
+  const list = joinNames(
+    rows.map(({ can, who }) =>
+      $t('osAccess.hcm.scopeRemovedItem', { can: can ?? '', who }),
+    ),
+  );
+  return $t('osAccess.hcm.scopeRemoved', { list });
+});
 /** 返回编辑时销毁票据。 */
 function back() {
   ticket.value = undefined;
@@ -247,23 +274,17 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="space-y-4">
-    <p
-      v-if="failure"
-      role="alert"
-      class="bg-destructive/5 text-destructive rounded-md p-3"
-    >
+  <section class="scope-editor">
+    <!-- 出错时只给重新读取，不留旧内容。 -->
+    <OsNotice v-if="failure" kind="bad">
       <span v-if="accepted">{{ $t('hcm.scope.accepted') }} </span>
       {{ $t(`hcm.scope.${failure}`) }}
-      <a-button
-        v-if="!view || invalid"
-        type="link"
-        :disabled="pending"
-        @click="refresh"
-      >
-        {{ $t('hcm.personal.refresh') }}
-      </a-button>
-    </p>
+      <template v-if="!view || invalid" #action>
+        <a-button size="small" :disabled="pending" @click="refresh">
+          {{ $t('hcm.personal.refresh') }}
+        </a-button>
+      </template>
+    </OsNotice>
     <ScopeReview
       v-if="impact && intent"
       :input="intent"
@@ -276,12 +297,14 @@ onBeforeUnmount(() => {
       @cancel="emit('cancel')"
     />
     <template v-else>
-      <div v-if="subject" class="space-y-2">
-        <h3 class="font-semibold">{{ subject }}</h3>
+      <!-- 给谁分配：先写清成员，再选一个已启用的角色。 -->
+      <div v-if="subject" class="scope-field">
+        <h3>{{ subject }}</h3>
         <a-select
           v-if="!accepted && failure !== 'denied'"
           data-scope="role"
           class="w-full"
+          :aria-label="$t('hcm.scope.pickRole')"
           :disabled="pending"
           :loading="loading"
           :value="roleId"
@@ -293,153 +316,169 @@ onBeforeUnmount(() => {
           @change="read"
         />
       </div>
+      <OsState v-if="reading" kind="loading" />
       <template v-if="view && form">
-        <div class="bg-muted/60 rounded-lg border p-3">
-          <div class="flex items-center justify-between gap-3">
+        <!-- 当前角色、是否已分配，以及这一步的规则。 -->
+        <div class="scope-field">
+          <div class="scope-head">
             <strong>{{ view.roleName }}</strong>
-            <a-tag v-if="!limit" :color="view.assigned ? 'green' : 'default'">
+            <OsStatus v-if="!limit" :kind="view.assigned ? 'good' : 'note'">
               {{
                 $t(
                   view.assigned ? 'hcm.scope.assigned' : 'hcm.scope.unassigned',
                 )
               }}
-            </a-tag>
-          </div>
-          <p class="text-muted-foreground mt-1 text-sm">
-            {{ $t(limit ? 'hcm.scope.limitHelp' : 'hcm.scope.memberHelp') }}
-          </p>
-          <a-button
-            v-if="view.assigned && !limit"
-            type="link"
-            class="mt-1"
-            :danger="!revoking"
-            data-scope="revoke"
-            :disabled="pending"
-            @click="
-              revoking = !revoking;
-              failure = '';
-            "
-          >
-            {{ $t(revoking ? 'hcm.scope.back' : 'hcm.scope.REVOKE') }}
-          </a-button>
-        </div>
-        <p v-if="revoking" class="text-destructive">
-          {{ $t('hcm.scope.revokeHelp') }}
-        </p>
-        <template v-else>
-          <div v-if="limit" class="flex flex-wrap gap-2">
+            </OsStatus>
             <a-button
-              v-for="(item, n) in view.items"
-              :key="item.id"
-              :type="form.index === n ? 'primary' : 'default'"
+              v-if="view.assigned && !limit"
+              size="small"
+              data-scope="revoke"
               :disabled="pending"
-              :data-item="item.id"
-              @click="choose(n)"
+              @click="
+                revoking = !revoking;
+                failure = '';
+              "
             >
-              {{ item.name }}
+              {{ $t(revoking ? 'hcm.scope.back' : 'hcm.scope.REVOKE') }}
             </a-button>
           </div>
-          <div
-            v-for="g in groups"
-            :key="g.item.id"
-            class="space-y-3 rounded-lg border p-4"
+          <p v-if="!revoking" class="scope-hint">
+            {{ $t(limit ? 'hcm.scope.limitHelp' : 'hcm.scope.memberHelp') }}
+          </p>
+        </div>
+        <OsNotice v-if="revoking" kind="warn">
+          {{ $t('hcm.scope.revokeHelp') }}
+        </OsNotice>
+        <!-- 上限一次只改一项，选中的用蓝底。 -->
+        <div
+          v-if="limit"
+          :aria-label="$t('osAccess.hcm.scopeItems')"
+          class="scope-items"
+          role="group"
+        >
+          <button
+            v-for="(item, n) in view.items"
+            :key="item.id"
+            :aria-pressed="form.index === n"
+            :data-item="item.id"
+            :disabled="pending"
+            type="button"
+            @click="choose(n)"
           >
-            <div class="flex items-center justify-between gap-2">
-              <strong>{{ g.item.name }}</strong>
-              <div class="text-muted-foreground text-xs tabular-nums">
-                {{ g.selection.ids.length }} / {{ g.options.length }}
-              </div>
-            </div>
-            <p
-              v-if="g.options.length === 0"
-              class="text-muted-foreground text-sm"
-            >
+            {{ item.name }}
+          </button>
+        </div>
+        <ScopeCurrent
+          v-if="grants.length > 0"
+          :grants="grants"
+          :label="grantsLabel"
+        />
+        <template v-if="!revoking">
+          <!-- 每个事项单独勾选范围，不从其他事项借用。 -->
+          <fieldset v-for="g in groups" :key="g.item.id" class="scope-group">
+            <legend>{{ g.item.name }}</legend>
+            <p v-if="g.options.length === 0" class="scope-hint">
               {{ $t('hcm.scope.noLimit') }}
             </p>
-            <div v-else class="grid gap-2 sm:grid-cols-2">
-              <label
-                v-for="o in g.options"
-                :key="o.id"
-                class="flex cursor-pointer items-center gap-2 rounded-md border p-2"
-                :class="
-                  g.selection.ids.includes(o.id ?? '')
-                    ? 'bg-primary/5 border-primary'
-                    : ''
-                "
-              >
-                <input
-                  v-model="g.selection.ids"
-                  class="accent-primary size-4"
-                  type="checkbox"
-                  :data-choice="`${g.item.id}-${o.id}`"
-                  :value="o.id"
-                  :disabled="pending"
-                />
-                <span class="min-w-0 break-all">
-                  {{ o.name }}
-                  <small class="text-muted-foreground block text-xs">
-                    {{ o.kind }} · {{ o.key }}
-                    {{ o.group ? ` / ${o.group}` : '' }}
-                  </small>
-                </span>
-              </label>
-            </div>
-            <p
-              v-if="!limit && g.item.until"
-              class="text-muted-foreground text-xs"
+            <template v-else>
+              <p class="scope-hint">
+                {{
+                  $t('osAccess.hcm.scopeChosen', {
+                    count: g.selection.ids.length,
+                    total: g.options.length,
+                  })
+                }}
+                <template v-if="!limit && g.item.until">
+                  · {{ $t('hcm.scope.ceilingUntil') }}
+                  <MomentText :value="g.item.until" />
+                </template>
+              </p>
+              <div class="scope-choices">
+                <label v-for="o in g.options" :key="o.id" class="scope-choice">
+                  <input
+                    v-model="g.selection.ids"
+                    type="checkbox"
+                    :data-choice="`${g.item.id}-${o.id}`"
+                    :value="o.id"
+                    :disabled="pending"
+                  />
+                  <span>
+                    {{ o.name || $t('osAccess.hcm.unread') }}
+                    <small>
+                      {{ o.kind }} · {{ o.key }}
+                      {{ o.group ? ` / ${o.group}` : '' }}
+                    </small>
+                  </span>
+                </label>
+              </div>
+            </template>
+            <div
+              v-if="!limit && g.selection.ids.length > 0"
+              class="scope-field"
             >
-              {{ $t('hcm.scope.ceilingUntil') }}
-              {{ new Date(g.item.until).toLocaleString() }}
-            </p>
-            <div v-if="!limit && g.selection.ids.length > 0" class="space-y-2">
-              <span class="text-sm">{{ $t('hcm.scope.dates') }}</span>
-              <div class="grid grid-cols-2 gap-2">
+              <span>{{ $t('hcm.scope.dates') }}</span>
+              <div class="scope-choices">
                 <a-input
                   type="date"
-                  :aria-label="$t('hcm.scope.dateFrom')"
+                  :aria-label="`${g.item.name} ${$t('hcm.scope.dateFrom')}`"
                   :disabled="pending"
                   v-model:value="g.selection.dateFrom"
                 />
                 <a-input
                   type="date"
-                  :aria-label="$t('hcm.scope.dateTo')"
+                  :aria-label="`${g.item.name} ${$t('hcm.scope.dateTo')}`"
                   :disabled="pending"
                   v-model:value="g.selection.dateTo"
                 />
               </div>
             </div>
-          </div>
-          <p v-if="groups.length === 0" class="text-muted-foreground">
+          </fieldset>
+          <p v-if="groups.length === 0" class="scope-hint">
             {{ $t('hcm.scope.noLimit') }}
           </p>
-          <div class="space-y-3">
-            <div v-if="!limit" class="block space-y-1">
-              <p class="font-medium">
-                {{ $t('hcm.scope.start') }} ·
-                {{ $t('hcm.scope.optional') }}
-              </p>
-              <a-input
-                type="datetime-local"
-                step="1"
-                :disabled="pending"
-                data-scope="from"
-                v-model:value="form.from"
-              />
-            </div>
-            <div class="block space-y-1">
-              <p class="font-medium">{{ $t('hcm.scope.end') }} *</p>
-              <a-input
-                type="datetime-local"
-                step="1"
-                :disabled="pending"
-                data-scope="until"
-                v-model:value="form.until"
-              />
-            </div>
+          <!-- 取消勾选就提前说明会收回什么。 -->
+          <div v-if="removed" aria-live="polite" data-scope-removed>
+            <OsNotice kind="warn">
+              {{ removed }}
+              {{
+                $t(
+                  `osAccess.hcm.scope${limit ? 'RemovedLimit' : 'RemovedMember'}`,
+                )
+              }}
+            </OsNotice>
           </div>
+          <label v-if="!limit" class="scope-field">
+            <span>
+              {{ $t('hcm.scope.start') }}
+              <small>{{ $t('hcm.scope.optional') }}</small>
+            </span>
+            <a-input
+              type="datetime-local"
+              step="1"
+              :disabled="pending"
+              data-scope="from"
+              v-model:value="form.from"
+            />
+          </label>
+          <label class="scope-field">
+            <span>
+              {{ $t('hcm.scope.end') }}
+              <small>{{ $t('osAccess.hcm.required') }}</small>
+            </span>
+            <a-input
+              type="datetime-local"
+              step="1"
+              :disabled="pending"
+              data-scope="until"
+              v-model:value="form.until"
+            />
+          </label>
         </template>
-        <div class="block space-y-1">
-          <p class="font-medium">{{ $t('hcm.scope.reason') }} *</p>
+        <label class="scope-field">
+          <span>
+            {{ $t('hcm.scope.reason') }}
+            <small>{{ $t('osAccess.hcm.required') }}</small>
+          </span>
           <a-textarea
             v-model:value="form.reason"
             data-scope="reason"
@@ -447,9 +486,9 @@ onBeforeUnmount(() => {
             :rows="2"
             :maxlength="500"
           />
-        </div>
+        </label>
       </template>
-      <div class="flex justify-end gap-3 border-t pt-4">
+      <div class="scope-actions">
         <a-button
           data-scope="cancel"
           :disabled="pending"
@@ -462,7 +501,6 @@ onBeforeUnmount(() => {
           type="primary"
           :loading="pending"
           data-scope="preview"
-          :danger="revoking"
           @click="preview"
         >
           {{ $t('hcm.account.preview') }}
@@ -471,3 +509,133 @@ onBeforeUnmount(() => {
     </template>
   </section>
 </template>
+<style scoped>
+.scope-editor,
+.scope-field {
+  display: grid;
+  gap: var(--os-s4);
+  min-width: 0;
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+  color: var(--os-ink);
+}
+
+.scope-field {
+  gap: var(--os-s2);
+}
+
+.scope-editor h3,
+.scope-field > span {
+  margin: 0;
+  font-weight: var(--os-w-medium);
+}
+
+/* 必填、选填和对象编号都用小一号的说明字。 */
+.scope-editor small,
+.scope-hint {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-normal);
+  color: var(--os-ink-2);
+}
+
+.scope-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2) var(--os-s3);
+  align-items: center;
+}
+
+.scope-head > button {
+  margin-left: auto;
+}
+
+/* 事项按钮：蓝色只表示当前选中。 */
+.scope-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.scope-items button {
+  min-height: var(--os-ctl);
+  padding: 0 var(--os-s4);
+  overflow-wrap: anywhere;
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-md);
+
+  &:hover {
+    background: var(--os-hover);
+  }
+
+  &[aria-pressed='true'] {
+    font-weight: var(--os-w-bold);
+    color: var(--os-action);
+    background: var(--os-selected);
+    border-color: var(--os-action);
+  }
+}
+
+.scope-group {
+  display: grid;
+  gap: var(--os-s3);
+  min-width: 0;
+  padding: var(--os-s2) var(--os-s4) var(--os-s4);
+  margin: 0;
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-md);
+}
+
+.scope-group legend {
+  padding: 0 var(--os-s1);
+  font-weight: var(--os-w-bold);
+}
+
+/* 放得下两列就两列，窄了自动一列。 */
+.scope-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: var(--os-s2);
+}
+
+.scope-choice {
+  display: flex;
+  gap: var(--os-s2);
+  align-items: center;
+  min-height: var(--os-ctl);
+  padding: var(--os-s2) var(--os-s3);
+  cursor: pointer;
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-md);
+
+  &:has(:checked) {
+    background: var(--os-selected);
+    border-color: var(--os-action);
+  }
+}
+
+.scope-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--os-action);
+}
+
+.scope-choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scope-choice small {
+  display: block;
+}
+
+.scope-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  padding-top: var(--os-s4);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+</style>

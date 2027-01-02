@@ -60,6 +60,7 @@ const personField: VbenFormSchema = {
   label: $t('hcm.account.personKey'),
   defaultValue: props.initial.personKey,
   componentProps: {
+    class: 'w-full',
     filterOption: filterPeople,
     options: props.people,
     showSearch: true,
@@ -109,9 +110,9 @@ async function showPreview() {
 </script>
 
 <template>
-  <div class="p-2">
+  <div>
     <Form />
-    <div class="mt-6 flex justify-end gap-2">
+    <div class="account-editor-actions">
       <a-button
         :disabled="pending"
         data-action="cancel"
@@ -131,3 +132,13 @@ async function showPreview() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.account-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  margin-top: var(--os-s4);
+}
+</style>

@@ -37,7 +37,7 @@ describe('账号当前详情', () => {
     expect(view.text()).not.toContain('hcm.account.assignments');
   });
 
-  // 当前详情完整展示稳定键、角色与原始 ISO 时间，且不进入复核模式。
+  // 当前详情完整展示稳定键与角色，时间写本地时刻并保留原文，且不进入复核模式。
   it('展示全部字段并保留稳定键和 ISO 时间原文', () => {
     const view = mountSummary({ row: detailRow });
 
@@ -49,20 +49,20 @@ describe('账号当前详情', () => {
     expect(view.text()).toContain(detailRow.personKey);
     expect(view.text()).toContain(detailRow.roles[0]);
     expect(view.text()).toContain(detailRow.roles[1]);
-    expect(view.text()).toContain(detailRow.startAt);
-    expect(view.text()).toContain(detailRow.endAt);
-    expect(view.text()).toContain(detailRow.boundAt);
+    expect(
+      view.findAll('time').map((time) => time.attributes('datetime')),
+    ).toEqual([detailRow.startAt, detailRow.endAt, detailRow.boundAt]);
     expect(view.find('[data-action="confirm"]').exists()).toBe(false);
   });
 
-  // 未绑定、无截止和无角色都有明确提示，缺失普通字段显示占位符。
+  // 未绑定、无截止和无角色都有明确提示，缺失普通字段写没有记录。
   it('空详情给出明确提示且不显示复核按钮', () => {
     const view = mountSummary({ row: { roles: [] } });
 
     expect(view.text()).toContain('hcm.account.unbound');
     expect(view.text()).toContain('hcm.account.unlimited');
     expect(view.text()).toContain('hcm.account.noRoles');
-    expect(view.text()).toContain('—');
+    expect(view.text()).toContain('os.none');
     expect(view.find('[data-action="cancel"]').exists()).toBe(false);
     expect(view.find('[data-action="back"]').exists()).toBe(false);
     expect(view.find('[data-action="confirm"]').exists()).toBe(false);
@@ -96,11 +96,12 @@ describe('账号操作影响复核', () => {
     expect(view.text()).toContain(reviewImpact.username);
     expect(view.text()).toContain(reviewImpact.realname);
     expect(view.text()).toContain('hcm.account.state.NORMAL');
-    expect(view.text()).toContain('hcm.account.previousPerson');
-    expect(view.text()).toContain(reviewImpact.previousPerson);
-    expect(view.text()).toContain('hcm.account.nextPerson');
-    expect(view.text()).toContain(reviewImpact.nextPerson);
-    expect(view.text()).toContain(reviewImpact.nextName);
+    // 原人员和新人员放在同一行的「现在」「之后」两列。
+    const person = view.get('.os-change tbody tr');
+    expect(person.get('th').text()).toBe('hcm.account.personKey');
+    expect(person.findAll('td')[0]?.text()).toBe(reviewImpact.previousPerson);
+    expect(person.findAll('td')[1]?.text()).toContain(reviewImpact.nextPerson);
+    expect(person.findAll('td')[1]?.text()).toContain(reviewImpact.nextName);
     expect(view.text()).toContain('hcm.account.assignments');
     expect(view.text()).toContain(reviewImpact.assignments);
     expect(view.text()).toContain('hcm.account.delegations');
