@@ -4,7 +4,9 @@
 # 用法
 #   ./feishu.sh on     逐项提问。应用密钥输入时不显示，也不会打印出来
 #   ./feishu.sh off    关闭飞书登录，并从 app.env 里去掉这几项
+#   ./feishu.sh check  只查看：开没开，最近半小时的飞书登录成没成功，失败是哪一项的问题
 #
+# 每一项到哪里找，照 runbook.md 第 10.2 节一步步点。
 # 应用密钥只在这里输入，不要发到聊天里，也不要写进命令行。重启后所有人要重新登录。
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib.sh"
@@ -43,6 +45,18 @@ replace() {
   mv -- "$APP_ENV.new" "$APP_ENV"
 }
 
+# ask_tenant：HR 企业编号从开通记录里读，按回车确认。没有记录，或确认时输入了别的，才提问。
+ask_tenant() {
+  local known reply=x
+  known=$(jq -r '.tenantId // empty' "$HRM_DIR/trial/company.json" 2>/dev/null) || known=''
+  if [[ $known =~ ^[1-9][0-9]{0,8}$ ]]; then
+    printf 'HR 企业编号是 %s，开通公司时记下的，按回车确认：' "$known"
+    IFS= read -r reply
+  fi
+  if [ -z "$reply" ]; then export PLAT_FEISHU_TENANT_ID=$known; return 0; fi
+  ask PLAT_FEISHU_TENANT_ID 'HR 企业编号，开通企业时显示过，是一个数字' '^[1-9][0-9]{0,8}$'
+}
+
 restart() { dc up -d --no-deps app && wait_healthy app 180; }
 
 # apply：换上新配置并重启。起不来就换回原来的，再重启一次。
@@ -63,17 +77,21 @@ on() {
   [ -t 0 ] || die '要在能输入的终端里运行，例如云控制台的网页终端。'
   PLAT_FEISHU_LOGIN=1 PLAT_PUBLIC_URL=https://$(need HRM_DOMAIN)
   export PLAT_FEISHU_LOGIN PLAT_PUBLIC_URL
-  say "对外网址是 ${PLAT_PUBLIC_URL}，飞书后台登记的回调地址应为 ${PLAT_PUBLIC_URL}/feishu/callback"
-  ask PLAT_FEISHU_APP_ID '应用编号，以 cli_ 开头' '^cli_[A-Za-z0-9]{8,40}$'
-  ask PLAT_FEISHU_APP_SECRET '应用密钥，输入时不显示' '^[A-Za-z0-9]{16,64}$' secret
-  ask PLAT_FEISHU_TENANT_KEY '飞书企业标识' '^[A-Za-z0-9_-]{6,64}$'
-  ask PLAT_FEISHU_TENANT_ID '对应的 HR 企业编号，开通企业时显示过' '^[1-9][0-9]{0,8}$'
+  say '飞书后台「安全设置」的重定向 URL，这两条都要登记：'
+  say "  ${PLAT_PUBLIC_URL}/feishu/entry"
+  say "  ${PLAT_PUBLIC_URL}/feishu/callback"
+  ask PLAT_FEISHU_APP_ID '应用编号 App ID，以 cli_ 开头' '^cli_[A-Za-z0-9]{8,40}$'
+  ask PLAT_FEISHU_APP_SECRET '应用密钥 App Secret，输入时不显示' '^[A-Za-z0-9]{16,64}$' secret
+  say '飞书企业标识是接口返回里的 tenant_key，不要用管理后台里的企业编号代替。用飞书的 API 调试台查，步骤见手册第 10.2 节。'
+  ask PLAT_FEISHU_TENANT_KEY '飞书企业标识 tenant_key' '^[A-Za-z0-9_-]{6,64}$'
+  ask_tenant
   acquire_lock
   write_app
   since=$(date -u +%FT%TZ)
   apply
   [ "$(logs_off "$since")" = 0 ] || die '后端启动了，但说飞书登录没有开启。查看：docker compose --env-file compose.env logs --tail 50 app'
-  say '飞书登录已开启，后端已重启。现在从飞书打开应用试一次。'
+  say '飞书登录已开启，后端已重启。这里查不出企业标识填得对不对，要从飞书打开应用试一次。'
+  say '看到「这个应用只供本公司使用」，多半是企业标识填错。执行 ./feishu.sh check 可以确认。'
 }
 
 off() {
@@ -83,8 +101,33 @@ off() {
   say '飞书登录已关闭，密钥已从 app.env 去掉。员工改用账号口令登录。'
 }
 
-need_cmd docker awk stat
+# meaning 结果：把后端日志里的登录结果换成能看懂的话。
+meaning() {
+  case "$1" in
+    SIGNED_IN | KEPT) say '登录成功' ;;
+    BIND_REQUIRED) say '身份核对通过，还没有绑定 HR 账号，按页面提示绑定' ;;
+    tenant) say '飞书企业标识不符。多半是 tenant_key 填错了，重新执行 ./feishu.sh on。也可能是打开的人不在这个飞书企业' ;;
+    *kind=unreachable*) say "服务器连不上飞书（$1）。查服务器能不能访问飞书开放平台" ;;
+    *kind=access*) say "这个人不在应用的可用范围里（$1）" ;;
+    *kind=suspended*) say "这个人的飞书账号已离职或冻结（$1）" ;;
+    *kind=code*) say "登录码过期、用过，或不属于这个应用（$1）。重新打开一次，还不行就核对应用编号" ;;
+    step=*) say "飞书没有接受请求（$1）。多半是应用编号或密钥填错了，重新执行 ./feishu.sh on" ;;
+    *) say "没有登录成功，原因代号 $1" ;;
+  esac
+}
+
+# check：只读。看开关，再把最近半小时的登录结果逐类列出来。
+check() {
+  local count result
+  if [ "$(env_get PLAT_FEISHU_LOGIN "$APP_ENV")" != 1 ]; then say '飞书登录没有开启。'; return 0; fi
+  say '飞书登录是开着的。'
+  dc logs --no-color --since 30m app 2>&1 | sed -n 's/.*FEISHU action=login result=\(.*\) cost=.*/\1/p' | sort | uniq -c >"$WORK/results"
+  [ -s "$WORK/results" ] || say '最近半小时没有人用飞书登录。'
+  while read -r count result; do say "$count 次：$(meaning "$result")"; done <"$WORK/results"
+}
+
+need_cmd docker awk stat jq
 load_settings
 check_private "$APP_ENV"
 WORK=$(mktemp -d "$HRM_DIR/.work.XXXXXX")
-case "${1:-}/$#" in on/1 | off/1) "$1" ;; *) die '用法：feishu.sh on，或 feishu.sh off' ;; esac
+case "${1:-}/$#" in on/1 | off/1 | check/1) "$1" ;; *) die '用法：feishu.sh on、off 或 check' ;; esac

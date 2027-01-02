@@ -143,7 +143,7 @@ func TestPER0057HireIssues(t *testing.T) {
 // TestPER0057OpeningIssues 初验卡证号码文本和免占原因，属地规则由上游业务复核。
 func TestPER0057OpeningIssues(t *testing.T) {
 	for col, values := range map[int][]string{
-		2: {"12345", "1234567890123456", "1234x2"}, 4: {"1e7", ""}, 5: {"1e7", ""}, 7: {" "},
+		2: {"12345", "1234567890123456", "1234x2"}, 3: {"驾驶证", "passport", ""}, 4: {"1e7", ""}, 5: {"1e7", ""}, 7: {" "},
 		13: {strings.Repeat("行", 61)}, 14: {"00000000000", "00000000000000000000", "12345678912a"}, 16: {"已离职"},
 		17: {"2026-01-01"}, 20: {"", strings.Repeat("因", 501)},
 	} {

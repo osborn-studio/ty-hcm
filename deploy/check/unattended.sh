@@ -102,10 +102,40 @@ borrow_secrets() {
 
 # ---- 3 到 5. 数据库、结构、公司 ----
 
+# holder 参数…：造一个没启动过的小容器，占着本站的附件卷。输出容器编号。
+holder() { docker create -v hrm-trial-material:/data/material "$@" --entrypoint /bin/true "$(site_image app)"; }
+
+# held_volumes：断的时机每次不同，所以固定造出“卷建了一半，还有容器占着”的样子，核对本站的会清掉，别人的绝不动。
+held_volumes() {
+  local other v
+  if docker container inspect hrm-trial-db-1 >/dev/null 2>&1; then fail '第 1 秒时数据库已经建好，这一项没有测到'; fi
+  touch trial/prepare.begun
+  for v in hrm-trial-db hrm-trial-material hrm-trial-purge; do docker volume create --label hrm.project=hrm-trial "$v" >/dev/null; done
+  other=$(holder -v check-foreign:/foreign)
+  expect_fail '卷被认不出的容器占着' '认不出是本站的' trial prepare
+  same '那个容器和卷都没有动' "$other hrm-trial-material" "$(docker ps -aq --no-trunc --filter "id=$other") $(docker volume ls -q --filter name=hrm-trial-material)"
+  docker rm "$other" >/dev/null; docker volume rm check-foreign >/dev/null
+  # 一个没有标签，一个带标签，都算本站的，下一次准备时应当自己清掉。
+  holder >/dev/null; holder --label hrm.project=hrm-trial >/dev/null
+}
+
+# count_strays：本站现有的一次性容器数量。
+count_strays() {
+  { docker ps -aq --filter label=com.docker.compose.project=hrm-trial --filter label=com.docker.compose.oneoff=True
+    docker ps -aq --filter label=hrm.project=hrm-trial; } | wc -l
+}
+
+# no_strays：办完以后，本站不能留下一次性容器。用完自动删要一点时间，最多等 10 秒。
+no_strays() {
+  for _ in $(seq 1 10); do [ "$(count_strays)" != 0 ] || break; sleep 1; done
+  same '留下的一次性容器' 0 "$(count_strays)"
+}
+
 step_prepare() {
   cd "$SITE"
-  # 断在半路两次，再从头执行，都要能接上。
-  cut_off 2 prepare; cut_off 5 prepare
+  # 断在不同的时刻，再从头执行，都要能接上。
+  cut_off 1 prepare; held_volumes
+  cut_off 2 prepare; cut_off 3 prepare; cut_off 4 prepare; cut_off 6 prepare
   trial prepare
   again '准备数据库' '数据库已在运行' prepare
   grep -o '\./deploy.sh up .*' release/commands.txt >"$ROOT/up.cmd"
@@ -125,11 +155,15 @@ step_install() {
   signer_desk
   rehearse
   take_inventory 1; sign_permit 1
+  cut_off 1 install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
+  cut_off 3 install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
   trial install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
+  no_strays
   again '第一轮安装' '跳过' install 1 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
   take_inventory 2
   expect_fail '拿第一份许可装第二步' '没有装成' trial install 2 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
   sign_permit 2
+  cut_off 2 install 2 "$(secret permit-2)" "$(cat "$ROOT/permit-verify.pub")"
   # 第二份从标准输入给。
   secret permit-2 | ./trial.sh install 2 - "$(cat "$ROOT/permit-verify.pub")" 2>&1 | tee -a "$ROOT/trial.txt"
   check_receipt "$(basename "$(ls receipts/trial-2-*.json | tail -n 1)" .json)" 0011
@@ -141,6 +175,7 @@ step_company() {
   local sum
   sum=$(trial company | sed -n 's/^核准摘要：//p')
   expect_fail '核准摘要不符时开通' '没有开通成功' trial company 0000000000000000000000000000000000000000000000000000000000000000
+  cut_off 1 company "$sum"; cut_off 2 company "$sum"
   trial company "$sum"
   cp trial/company.json "$ROOT/company.json"
   trial company "$sum"
@@ -165,21 +200,27 @@ check_password() {
 
 step_material() {
   cd "$SITE"
+  cut_off 1 material; cut_off 2 material
   trial material
   again '放资料' '跳过' material
-  same '登记密钥校验值' "$(wc -w <<<"$KEY_ITEMS")" "$(jq .initialized trial/init-key.out)"
+  same '登记密钥校验值' "$(wc -w <<<"$KEY_ITEMS")" "$(jq '.initialized + .unchanged' trial/init-key.out)"
   cp keys/personnel-keys.json "$SECRET/personnel-keys.json"
   check_password
 }
 
 step_purge() {
   cd "$SITE"
+  cut_off 1 purge; cut_off 3 purge
   trial purge
   again '启用到期清除' '现在是打开的' purge
 }
 
 # start_site：只有这一步和正式站的做法不同，启动后的核对共用。
-start_site() { trial up; }
+start_site() {
+  cut_off 4 up; cut_off 15 up
+  trial up
+  no_strays
+}
 
 # stop_site：停用、重新启动，再停用。数据都要还在。
 stop_site() {
@@ -210,11 +251,17 @@ step_feishu() {
   local key
   key=$(secret feishu)
   expect_fail '没有终端时填飞书' '要在能输入的终端里运行' ./feishu.sh on </dev/null
-  # 第一次故意多一个空格，应当重新问。
-  typed "cli_bad value\ncli_check0000\n$key\ncheck_tenant\n$(jq .tenantId "$ROOT/company.json")\n" on
+  # 第一次故意多一个空格，应当重新问。最后的空行是按回车确认 HR 企业编号。
+  typed "cli_bad value\ncli_check0000\n$key\ncheck_tenant\n\n" on
+  same 'HR 企业编号' "$(jq .tenantId "$ROOT/company.json")" "$(sed -n 's/^PLAT_FEISHU_TENANT_ID=//p' app.env)"
   same '密钥写进了配置' 1 "$(grep -cF "PLAT_FEISHU_APP_SECRET=$key" app.env)"
   same '配置文件权限' 600 "$(stat -c %a app.env)"
   wait_outside; check_outside
+  same '还没有人用飞书登录' 1 "$(./feishu.sh check | grep -c '没有人用飞书登录')"
+  # 用假的校验值登录一次，查看时要能列出来。
+  same '假的校验值不能登录' 403 "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+    --data '{"code": "check", "state": "check"}' "https://$DOMAIN/admin/v1/feishu/login")"
+  same '查看时列出失败' 1 "$(./feishu.sh check | grep -c '1 次：没有登录成功')"
   ./feishu.sh off | tee -a "$ROOT/trial.txt"
   same '关闭后密钥已去掉' 0 "$(grep -cF "$key" app.env || true)"
   wait_outside; check_outside

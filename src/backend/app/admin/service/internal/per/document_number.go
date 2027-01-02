@@ -14,6 +14,11 @@ func ResidentLetter[T ~[]byte | ~string](kind string, number T) bool {
 	return true
 }
 
+// DocumentKind 名单里写的证件类型对应的受控类别，页面上没有的写法返回空。
+func DocumentKind(name string) string {
+	return map[string]string{"身份证": "ID", "居民身份证": "ID", "护照": "PASSPORT", "其他": "OTHER"}[name]
+}
+
 // DocumentNumber 正式保存、识别比对与本人填写使用相同的规范化。
 func DocumentNumber(kind, number string) string {
 	if ResidentLetter(kind, number) && number[17] == 'x' {

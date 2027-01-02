@@ -335,12 +335,12 @@ check_outside() {
   check_login "https://$DOMAIN"
 }
 
-# post_size 网址 字节数：发一份指定大小的正文，输出状态码和对方收到的字节数。
+# post_size 网址 字节数：发一份指定大小的正文，输出状态码和对方收到的字节数。被拦下时只有状态码。
 post_size() {
   head -c "$2" /dev/zero >"$ROOT/body.bin"
   curl -sS -k --resolve "limits.example.net:443:172.31.242.40" -o "$ROOT/body.out" -w '%{http_code}' --data-binary "@$ROOT/body.bin" \
     "https://limits.example.net/admin/v1/$1" || printf 断开
-  if [ "$(stat -c %s "$ROOT/body.out")" -lt 20 ]; then printf ' %s' "$(cat "$ROOT/body.out")"; fi
+  if grep -Eqx '[0-9]{1,12}' "$ROOT/body.out" 2>/dev/null; then printf ' %s' "$(cat "$ROOT/body.out")"; fi
 }
 
 # check_limits：只测网关这一层的大小限制。另起一个同版本的网关，后面接一个什么都收的程序，网页容器和后端不参与。
@@ -352,7 +352,8 @@ check_limits() {
   } >"$GATEWAY/limits.caddy"
   python3 -I "$CHECK_DIR/sink.py" 172.31.242.1 & local sink=$!
   docker run -d --name check-limits --network check-clients --ip 172.31.242.40 -v "$GATEWAY/limits.caddy:/etc/caddy/Caddyfile:ro" "$GATEWAY_IMAGE" >/dev/null
-  curl -sS -k -o /dev/null --retry 20 --retry-all-errors --retry-delay 1 --resolve limits.example.net:443:172.31.242.40 https://limits.example.net/
+  # 网关刚启动，头一两次连不上是正常的。连上以后要先看到后面那个程序的回答，才开始测大小。
+  same '单独的网关已启动' ready "$(curl -fsS -k --retry 20 --retry-all-errors --retry-delay 1 --resolve limits.example.net:443:172.31.242.40 https://limits.example.net/ 2>/dev/null)"
   # 每一组各试一次刚好放行的和刚好超过的。
   same '网关放行普通接口 120 KB' '200 120000' "$(post_size hcm/accounts 120000)"
   same '网关拦下普通接口 140 KB' 413 "$(post_size hcm/accounts 140000)"

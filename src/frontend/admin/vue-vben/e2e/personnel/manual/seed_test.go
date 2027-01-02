@@ -36,6 +36,8 @@ func TestManualSeed(t *testing.T) {
 		!strings.HasSuffix(os.Getenv("PLAT_TEST_DSN"), "@127.0.0.1:55620/plat_test?sslmode=disable") {
 		t.Fatal("仅限人工测试隔离库")
 	}
+	// 经办 HR 看得到本单安排，工资默认遮住才有内容可核对。
+	t.Setenv("PER_ENTRY_TERMS", "1")
 	// 先办完历史单，普通待办和受阻单保留各自的原单。
 	x := browserSeed(t, manualStages)
 	// 给系统管理员换过口令后原会话已失效，后续开户要重新登录。

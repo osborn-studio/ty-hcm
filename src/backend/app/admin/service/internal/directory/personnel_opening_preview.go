@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
@@ -50,7 +51,7 @@ func (s *openingSheet) index(rows []perfile.Row) error {
 	// 冲突和格式问题已经由核准模板标在每个物理行上。
 	for _, r := range rows {
 		v := r.Values
-		key := [2]string{openingDocument(v["证件类型"]), v["证件号码"]}
+		key := [2]string{per.DocumentKind(v["证件类型"]), v["证件号码"]}
 		i, ok := byID[key]
 		if !ok || key[0] == "" || key[1] == "" {
 			i = len(s.people)

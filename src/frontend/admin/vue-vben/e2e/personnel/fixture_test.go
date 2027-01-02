@@ -146,6 +146,10 @@ func browserCatalog(rows []object) []object {
 	}
 	rows = roundOwnerCatalog(rows)
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
+	// 人工预览的经办 HR 还能看本单安排和工资，其他组不带这几项。
+	if os.Getenv("PER_ENTRY_TERMS") == "1" {
+		rows = pageCatalog3(rows)
+	}
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		return employmentCatalog(rows)
 	}

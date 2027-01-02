@@ -152,7 +152,7 @@ REFS_SQL="SELECT file_guid, content_hash, size FROM files WHERE provider = 'LOCA
 # material_run 卷名 读写方式 命令：用应用镜像开一次性容器读写附件卷，断网、非 root。
 material_run() {
   local volume=$1 mode=$2 script=$3
-  docker run --rm -i --network none --read-only --cap-drop ALL \
+  docker run --rm -i --label "hrm.project=$HRM_PROJECT" --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --user 10001:10001 \
     -v "$volume:/data/material:$mode" --entrypoint /bin/sh "$APP_IMAGE" -ec "$script"
 }
@@ -172,7 +172,7 @@ unmatched_refs() {
 
 # purge_volume 读写方式 命令：在断网的一次性容器里读写记录卷。
 purge_volume() {
-  docker run --rm -i --network none --read-only --cap-drop ALL \
+  docker run --rm -i --label "hrm.project=$HRM_PROJECT" --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges --user 10001:10001 \
     -v "$HRM_PURGE_VOLUME:$PURGE_IN:$1" --entrypoint /bin/sh "$APP_IMAGE" -ec "cd $PURGE_IN && $2"
 }

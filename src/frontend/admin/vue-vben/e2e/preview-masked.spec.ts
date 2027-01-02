@@ -127,30 +127,46 @@ test('默认遮住 MSK-04 没有工资权限的人看不到也取不到', async 
   expect(JSON.stringify(reply.body)).not.toContain('value');
 });
 
-test('默认遮住 MSK-05 办理详情的工资也遮住', async ({ page }) => {
-  const hr = await signIn(page, 'unified_member');
-  const list = await hr.call('enterprise-personnel/entries/list', {
-    keyword: '合成待批员',
-    page: 1,
-    pageSize: 20,
-  });
+// 入职办理详情里和工资有关的部分。
+interface Detail {
+  arrangement?: { salary?: string }; // 用工安排，默认不带金额
+  masked?: { salary?: string }; // 遮住的项目，工资的值为空
+}
+
+// 读取办理详情的接口。
+const path = 'enterprise-personnel-verify/read';
+
+// 按姓名找到入职单，返回打开办理详情的请求内容。
+async function detail(hr: Session, keyword: string) {
+  const query = { keyword, page: 1, pageSize: 20 };
+  const list = await hr.call('enterprise-personnel/entries/list', query);
   const [entry] = items<{ caseId: string }>(list);
   if (!entry) throw new Error('没有找到样本入职单');
-  const query = { caseId: entry.caseId, purpose: 'DETAIL' };
-  const path = 'enterprise-personnel-verify/read';
+  return { caseId: entry.caseId, purpose: 'DETAIL' };
+}
+
+test('默认遮住 MSK-05 办理详情的工资也遮住', async ({ page }) => {
+  const hr = await signIn(page, 'unified_member');
+  // 正在核验的单子才给安排和工资。
+  const query = await detail(hr, '合成核验员');
   const closed = await hr.call(path, query);
   answered(closed, [200]);
   // 只标示有工资这一项，没有金额。
-  const view = closed.body as {
-    arrangement?: { salary?: string };
-    masked?: { salary?: string };
-  };
+  const view = closed.body as Detail;
   expect(view.masked?.salary).toBe('');
   expect('salary' in (view.arrangement ?? {})).toBe(false);
   const opened = await hr.call(path, { ...query, reveal: 'salary' });
   answered(opened, [200]);
-  const { arrangement } = opened.body as typeof view;
+  const { arrangement } = opened.body as Detail;
   expect(/^\d+(?:\.\d+)?$/.test(arrangement?.salary ?? '')).toBe(true);
+  // 送审以后核验已停止，只给进度，直接要工资也被拒。
+  const sent = await detail(hr, '合成待批员');
+  const brief = await hr.call(path, sent);
+  answered(brief, [200]);
+  const { arrangement: terms, masked: hint } = brief.body as Detail;
+  expect('salary' in (terms ?? {})).toBe(false);
+  expect('salary' in (hint ?? {})).toBe(false);
+  refused(await hr.call(path, { ...sent, reveal: 'salary' }));
 });
 
 test.describe('手机宽度', () => {

@@ -260,7 +260,7 @@ func (x *openingSession) checkOpeningRow() error {
 // openingIdentity 已核在册人员按同证或原号复用，其他同名仍须先核实。
 func (x *openingSession) openingIdentity(rows []perfile.Row) error {
 	v := x.row.Values
-	marker, err := x.vault.Keys.DocumentMarker(openingDocument(v["证件类型"]), []byte(v["证件号码"]))
+	marker, err := x.vault.Keys.DocumentMarker(per.DocumentKind(v["证件类型"]), []byte(v["证件号码"]))
 	if err != nil {
 		return err
 	}
@@ -291,9 +291,4 @@ func (x *openingSession) linkParts() {
 	for _, y := range x.parts {
 		y.rev, y.group, y.command, y.frozen, y.unit = x.rev, x.group, x.command, x.frozen, x.unit
 	}
-}
-
-// openingDocument 对应受控资料的证件类别。
-func openingDocument(v string) string {
-	return map[string]string{"身份证": "ID", "居民身份证": "ID", "护照": "PASSPORT", "其他": "OTHER"}[v]
 }

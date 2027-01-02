@@ -110,7 +110,7 @@ dump_files() {
 
 # dump_config 目录：打包业务配置和证据。发现密钥内容就停，密钥不能和备份放在一起。
 dump_config() {
-  docker run --rm --network none --read-only --cap-drop ALL --user 10001:10001 \
+  docker run --rm --label "hrm.project=$HRM_PROJECT" --network none --read-only --cap-drop ALL --user 10001:10001 \
     -v "$HRM_DIR/config:/c:ro" --entrypoint /bin/sh "$APP_IMAGE" -ec \
     'if grep -rlq SealKey /c; then echo "config 目录里混入了密钥文件" >&2; exit 1; fi; cd /c && tar -cf - .' >"$1/config.tar"
   cp -- "$ENV_FILE" "$1/compose.env"

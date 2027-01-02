@@ -46,11 +46,32 @@ clear_lock() {
   if [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then die '另一个操作正在进行，等它结束再执行。'; fi
   rm -f -- "$LOCK_DIR/owner"
   rmdir -- "$LOCK_DIR"
+  # 上次的临时目录里可能有配置的副本，一起删。
+  rm -rf -- "$HRM_DIR"/.work.*
   say '上次中断留下的锁已清掉。'
 }
 
-# begin：会改东西的步骤开始前，核对环境并上锁。之后调用的脚本沿用这把锁。
-begin() { only_trial; clear_lock; acquire_lock; }
+# strays -q|-aq：本站的一次性容器，-q 只列还在跑的，-aq 全部列出。网页、后端、数据库这三个不算。
+strays() {
+  docker ps "$1" --filter "label=com.docker.compose.project=$HRM_PROJECT" --filter label=com.docker.compose.oneoff=True &&
+    docker ps "$1" --filter "label=hrm.project=$HRM_PROJECT"
+}
+
+# settle：命令被强行结束时，它启动的一次性容器可能还在跑，还连着数据库。等它自己跑完再接着办，不和它同时改。
+settle() {
+  local left=180 ids id
+  while :; do
+    ids=$(strays -q) || die '查不到容器状态。'
+    [ -n "$ids" ] || break
+    [ "$left" -gt 0 ] || die "上次的操作还在容器里运行，过几分钟再执行同一条命令。容器：$(xargs <<<"$ids")"
+    sleep 3; left=$((left - 3))
+  done
+  # 建好了没来得及启动的，不会再有人启动，删掉。不加强制，正在跑的删不掉。
+  for id in $(strays -aq); do docker rm "$id" >/dev/null 2>&1 || true; done
+}
+
+# begin：会改东西的步骤开始前，核对环境并上锁，再等上次留下的容器结束。之后调用的脚本沿用这把锁。
+begin() { only_trial; clear_lock; acquire_lock; settle; }
 
 digest() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 disk_free() { df -Pk "$(docker info --format '{{.DockerRootDir}}')" | awk 'NR == 2 { print int($4 / 1024) }'; }
@@ -217,14 +238,42 @@ config() {
 
 volumes() { printf '%s\n' "$HRM_DB_VOLUME" "$HRM_MATERIAL_VOLUME" "$HRM_PURGE_VOLUME"; }
 
+# ours 容器：带本站标签，或者挂的卷全是本站这三个，才算本站的。
+ours() {
+  local mark names name
+  for mark in com.docker.compose.project hrm.project; do
+    [ "$(docker container inspect --format "{{index .Config.Labels \"$mark\"}}" "$1" 2>/dev/null)" != "$HRM_PROJECT" ] || return 0
+  done
+  names=$(docker container inspect --format '{{range .Mounts}}{{.Type}}:{{.Name}} {{end}}' "$1" 2>/dev/null) || return 1
+  [ -n "${names// /}" ] || return 1
+  for name in $names; do volumes | sed 's/^/volume:/' | grep -Fx -- "$name" >/dev/null || return 1; done
+}
+
+# free_volumes：找出占着这三个卷的容器。有一个不是本站的就停，一个也不删；全是本站的才删。
+free_volumes() {
+  local v id held=''
+  for v in $(volumes); do
+    for id in $(docker ps -aq --no-trunc --filter "volume=$v"); do
+      # 刚好自己删掉了的不算。
+      docker container inspect "$id" >/dev/null 2>&1 || continue
+      ours "$id" || die "容器 $id 占着本站的卷，但认不出是本站的，没有动它。请先查清楚是谁的。"
+      held="$held $id"
+    done
+  done
+  for id in $held; do docker rm -f "$id" >/dev/null 2>&1 || true; done
+}
+
 # drop_unused：上次建到一半就断了，数据库从没启动过，卷是空的，删掉重来。不是本站建的绝不删。
 drop_unused() {
-  local v
+  local v mine=''
   for v in $(volumes); do
     docker volume inspect "$v" >/dev/null 2>&1 || continue
     [ "$(docker volume inspect --format '{{index .Labels "hrm.project"}}' "$v")" = "$HRM_PROJECT" ] || die "数据卷 $v 不是本站建的。"
-    docker volume rm "$v" >/dev/null
+    mine="$mine $v"
   done
+  free_volumes
+  # 容器刚删，卷可能要等一会儿才放开。
+  for v in $mine; do docker volume rm "$v" >/dev/null 2>&1 || { sleep 5; docker volume rm "$v" >/dev/null; }; done
 }
 
 # start_db：容器已经有了，或者已经准备过，只要启动就行。
@@ -330,7 +379,7 @@ company() {
 # ---- 7. 虚构资料和加密密钥 ----
 
 # put_config 名称：把做好的一份资料交给容器里的运行账号。
-put_config() { install -o 10001 -g 10001 -m 600 "$STATE/$1" "config/$1"; }
+put_config() { install -o 10001 -g 10001 -m 600 "$STATE/$1" "config/$1.new" && mv -- "config/$1.new" "config/$1"; }
 
 # make_people：权限目录用随成品带来的示例改出来，已核实人员里放一位虚构的第二管理员。
 make_people() {
@@ -380,7 +429,8 @@ material() {
   # 登记密钥校验值。口令从管道给，不进参数和环境变量。
   dc run --rm --no-deps -T -e PLAT_PER_CONFIG_FILE=/etc/hrm/init-key.json --entrypoint /app/server ops personnel-config \
     <"$SECRET/admin" >"$STATE/init-key.out" || die '密钥没有登记成功，看上面的原因。'
-  [ "$(jq .initialized "$STATE/init-key.out")" = "$(wc -w <<<"$KEY_ITEMS")" ] || die '登记的密钥数量不对。'
+  # 上次登记完就断了的，这次会算在“没有变”里，两个数加起来才是总数。
+  [ "$(jq '.initialized + .unchanged' "$STATE/init-key.out")" = "$(wc -w <<<"$KEY_ITEMS")" ] || die '登记的密钥数量不对。'
   rm -f -- config/init-key.json
   set_done material
   say '虚构资料已放好，加密密钥已登记。'

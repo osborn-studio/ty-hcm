@@ -92,7 +92,8 @@ prepare() {
   new_volume "$HRM_MATERIAL_VOLUME"
   new_volume "$HRM_PURGE_VOLUME"
   # 用一次性容器挂一次空卷，让卷继承镜像内目录的属主。
-  docker run --rm --network none -v "$HRM_MATERIAL_VOLUME:/data/material" -v "$HRM_PURGE_VOLUME:$PURGE_IN" --entrypoint /bin/true "$NEW_APP"
+  docker run --rm --label "hrm.project=$HRM_PROJECT" --network none -v "$HRM_MATERIAL_VOLUME:/data/material" \
+    -v "$HRM_PURGE_VOLUME:$PURGE_IN" --entrypoint /bin/true "$NEW_APP"
   dc up -d db
   wait_healthy db 120 || die '数据库没有启动成功。查看：docker compose --env-file compose.env logs db'
   say '数据库已启动，里面还没有表。下一步按 runbook.md 装结构、开通企业，再执行 deploy.sh up。'
@@ -130,7 +131,7 @@ go_back() {
 check_material() {
   local bad
   bad=$(awk -F= '/^PLAT_[A-Z_]+=\/etc\/hrm\// { print substr($0, length($1) + 2) }' "$HRM_DIR/app.env" |
-    docker run --rm -i --network none --read-only --cap-drop ALL --user 10001:10001 -v "$HRM_DIR/config:/etc/hrm:ro" \
+    docker run --rm -i --label "hrm.project=$HRM_PROJECT" --network none --read-only --cap-drop ALL --user 10001:10001 -v "$HRM_DIR/config:/etc/hrm:ro" \
       --entrypoint /bin/sh "$NEW_APP" -ec 'while IFS= read -r f; do [ -r "$f" ] || echo "$f"; done') || die '检查不了 config 目录。'
   [ -z "$bad" ] || die "app.env 里写了、但没放好或后端读不了的文件：$(printf '%s' "$bad" | tr '\n' ' ')"
 }

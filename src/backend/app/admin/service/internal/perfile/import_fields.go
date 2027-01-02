@@ -76,6 +76,8 @@ func importValueCode(key, v string) string {
 // importChoice 约束新版枚举，其他引用均按文本编号读取。
 func importChoice(key, v string) string {
 	switch key {
+	case "证件类型":
+		return issueWhen(per.DocumentKind(v) == "", "DOCUMENT")
 	case "用工类型":
 		return issueWhen(!per.IsKnownRelation(importRelation(v)), "VALUE")
 	case "员工状态":

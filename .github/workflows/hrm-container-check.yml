@@ -264,7 +264,8 @@ jobs:
           cp "$RUNNER_TEMP/result/out-rehearsal.json" rehearsal.json
           echo "$(sed -n 's/^images_sha256=//p' release.txt)  hrm-images.tar.zst" | sha256sum -c
           echo "$(sed -n 's/^deploy_sha256=//p' release.txt)  hrm-deploy.tar.gz" | sha256sum -c
-          { echo '### 演练全部通过'; echo '```'; cat release.txt; ls -l; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          # 上服务器要用的两个校验值从这里抄，不要从下载目录里抄。
+          { echo '### 演练全部通过'; echo '```'; cat release.txt; echo; sha256sum release.txt; ls -l; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: hrm-release-${{ github.sha }}
