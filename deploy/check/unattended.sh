@@ -152,6 +152,7 @@ take_inventory() {
 
 step_install() {
   cd "$SITE"
+  local second
   signer_desk
   rehearse
   take_inventory 1; sign_permit 1
@@ -163,7 +164,8 @@ step_install() {
   take_inventory 2
   expect_fail '拿第一份许可装第二步' '没有装成' trial install 2 "$(secret permit-1)" "$(cat "$ROOT/permit-verify.pub")"
   sign_permit 2
-  cut_off 2 install 2 "$(secret permit-2)" "$(cat "$ROOT/permit-verify.pub")"
+  # 第一轮断在第 1 秒和第 3 秒，这一轮断在容器刚要启动的时刻附近。
+  for second in 1 1.5 2 2.5; do cut_off "$second" install 2 "$(secret permit-2)" "$(cat "$ROOT/permit-verify.pub")"; done
   # 第二份从标准输入给。
   secret permit-2 | ./trial.sh install 2 - "$(cat "$ROOT/permit-verify.pub")" 2>&1 | tee -a "$ROOT/trial.txt"
   check_receipt "$(basename "$(ls receipts/trial-2-*.json | tail -n 1)" .json)" 0011

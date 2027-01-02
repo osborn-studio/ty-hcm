@@ -61,16 +61,19 @@ strays() {
 }
 
 # settle：命令被强行结束时，它启动的一次性容器可能还在跑，还连着数据库。等它自己跑完再接着办，不和它同时改。
+# 启动的请求可能刚发出去，容器看着还没启动，所以没启动的要连续看到三次，才当作不会再启动。
 settle() {
-  local left=180 ids id
+  local left=180 quiet=0 ids id
   while :; do
-    ids=$(strays -q) || die '查不到容器状态。'
-    [ -n "$ids" ] || break
+    ids=$(strays -aq) || die '查不到容器状态。'
+    [ -n "$ids" ] || return 0
+    if [ -n "$(strays -q)" ]; then quiet=0; else quiet=$((quiet + 1)); fi
+    [ "$quiet" -lt 3 ] || break
     [ "$left" -gt 0 ] || die "上次的操作还在容器里运行，过几分钟再执行同一条命令。容器：$(xargs <<<"$ids")"
-    sleep 3; left=$((left - 3))
+    sleep 2; left=$((left - 2))
   done
-  # 建好了没来得及启动的，不会再有人启动，删掉。不加强制，正在跑的删不掉。
-  for id in $(strays -aq); do docker rm "$id" >/dev/null 2>&1 || true; done
+  # 不加强制，正在跑的删不掉。
+  for id in $ids; do docker rm "$id" >/dev/null 2>&1 || true; done
 }
 
 # begin：会改东西的步骤开始前，核对环境并上锁，再等上次留下的容器结束。之后调用的脚本沿用这把锁。
@@ -347,7 +350,7 @@ install_step() {
   # 失败也会占用回执文件名，所以每次都用新名字。
   receipt=trial-$1-$(stamp).json
   PLAT_PER_PERMIT=$permit PLAT_PER_VERIFY_KEY=$3 dc run --rm --no-deps -T -e PLAT_PER_PERMIT -e PLAT_PER_VERIFY_KEY \
-    -e "PLAT_PER_RECEIPT=/receipts/$receipt" ops prepare </dev/null || die '没有装成。先查许可有没有过期、是不是这一轮的。'
+    -e "PLAT_PER_RECEIPT=/receipts/$receipt" ops prepare </dev/null || { settle; verified "$1" || die '没有装成。先查许可有没有过期、是不是这一轮的。'; }
   verified "$1" || die "没有通过核对，看回执 receipts/${receipt}。"
   say "第 $1 轮已装好。"
 }
