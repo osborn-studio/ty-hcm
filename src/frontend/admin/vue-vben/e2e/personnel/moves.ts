@@ -193,8 +193,15 @@ export async function checkDetail(page: Page, row: Change) {
 async function verifyResult(page: Page, row: Change, day: string) {
   const drawer = page.getByRole('dialog').last();
   await expect(drawer).toContainText(row.proof);
+  // 岗位记录一条分两行，地点在上、最后一天在下，按同一条核对。
   if (row.kind.includes('结束'))
-    await expect(drawer).toContainText(`${row.proof} · ${day}`);
+    await expect(
+      drawer
+        .getByRole('listitem')
+        .filter({ hasText: row.proof })
+        .filter({ hasText: day })
+        .first(),
+    ).toBeVisible();
   if (['兼岗', '支援'].includes(row.person))
     await expect(
       drawer.locator('tr').filter({ hasText: '主岗' }),
