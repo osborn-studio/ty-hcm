@@ -6,6 +6,27 @@
   outline-offset: 2px;
 }
 
+/* 带图标的输入框由外壳画焦点框，里面那一层不再画，免得叠成两圈。 */
+.ant-picker:has(input:focus-visible),
+.ant-input-number:has(input:focus-visible),
+.ant-input-affix-wrapper:has(input:focus-visible),
+.ant-select:has(input:focus-visible) .ant-select-selector {
+  outline: 3px solid var(--os-focus) !important;
+  outline-offset: 2px;
+}
+
+.ant-picker input:focus-visible:not([role='dialog']),
+.ant-input-number input:focus-visible:not([role='dialog']),
+.ant-input-affix-wrapper input:focus-visible:not([role='dialog']),
+.ant-select-selector input:focus-visible:not([role='dialog']) {
+  outline: none !important;
+}
+
+/* 弹层里的说明多是几行长句，行距放开才好读。 */
+[role='dialog'] p {
+  line-height: var(--os-lh);
+}
+
 /* 停用的按钮用虚线，和可点的一眼能分开。 */
 .ant-btn:disabled,
 .ant-btn.ant-btn-disabled {
