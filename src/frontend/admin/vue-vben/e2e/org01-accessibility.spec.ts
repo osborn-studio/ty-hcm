@@ -8,6 +8,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { isolate } from './org01-isolation';
+import { type Entry, openEntry } from './shell.tools';
 
 const viewports = [
   { height: 768, id: 4, name: '张三', width: 1366 },
@@ -59,9 +60,16 @@ async function login(page: Page, origin: string, secret: string) {
   });
 }
 
-// 从首页菜单进入实际目录。
+// 目录名称对应的顶栏入口，岗位在组织入口的第二行。
+const directories: Record<string, [Entry, string?]> = {
+  岗位管理: ['org', '岗位'],
+  用户管理: ['user'],
+  角色管理: ['role'],
+};
+
+// 从顶栏入口进入实际目录。
 async function openDirectory(page: Page, name: string) {
-  await page.getByRole('menuitem', { exact: true, name }).click();
+  await openEntry(page, ...(directories[name] ?? ['today']));
   await expect(
     page.locator('[data-testid=directory-page]:visible h2'),
   ).toHaveText(name);

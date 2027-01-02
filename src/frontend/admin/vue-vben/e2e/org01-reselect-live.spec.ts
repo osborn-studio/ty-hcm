@@ -16,7 +16,7 @@ test('真实撤甲后确认前双零，确认乙仅一次并回读菜单', async
   try {
     await openOrg01(member, 'HR01_RESELECT_MEMBER');
     await openOrg01(operator, 'HR01_OPERATOR');
-    await openOrg01Menu(operator, '用户管理');
+    await openOrg01Menu(operator, 'user');
     const username = process.env.HR01_RESELECT_MEMBER_USER;
     if (!username) throw new Error('缺少待重选成员样本');
     await operator.getByTestId('keyword').fill(username);

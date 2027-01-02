@@ -20,6 +20,7 @@ import {
   pick,
   sample,
 } from './holo-directory.tools';
+import { entry } from './shell.tools';
 
 const origin = 'http://127.0.0.1:5675/#';
 const path = `${origin}/app/books`;
@@ -144,6 +145,7 @@ async function pendingSelection(page: Page) {
   await expect(control(page, 'book-current')).toHaveCount(0);
   await expect(control(page, 'book-open')).toHaveCount(0);
   await expect(page.getByText('用户管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'user')).toHaveCount(0);
   await capture(page, 'books-03-pending');
 }
 

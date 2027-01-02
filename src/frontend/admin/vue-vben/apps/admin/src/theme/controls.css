@@ -39,3 +39,11 @@
     width: 100% !important;
   }
 }
+
+/* 顶栏菜单的每一行，手机上也点得到。 */
+.shell-item {
+  min-height: var(--os-ctl);
+  padding: 0 var(--os-s3);
+  font-size: var(--os-t-md);
+  cursor: pointer;
+}

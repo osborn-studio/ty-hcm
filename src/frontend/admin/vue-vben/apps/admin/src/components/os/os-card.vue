@@ -13,13 +13,13 @@ const id = useId();
 </script>
 <template>
   <section :aria-labelledby="id" class="os-card">
-    <header class="os-card-head">
+    <div class="os-card-head">
       <h2 :id="id">{{ title }}</h2>
       <span v-if="count !== undefined" class="os-card-count">{{ count }}</span>
       <div v-if="$slots.extra" class="os-card-extra">
         <slot name="extra"></slot>
       </div>
-    </header>
+    </div>
     <slot></slot>
   </section>
 </template>

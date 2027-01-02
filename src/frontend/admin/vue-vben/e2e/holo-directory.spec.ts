@@ -25,6 +25,7 @@ import {
   sample,
   save,
 } from './holo-directory.tools';
+import { entry } from './shell.tools';
 
 test.use({
   channel: 'chrome',
@@ -267,6 +268,8 @@ async function observe(page: Page) {
   await expect(row(page, office).getByTestId('edit')).toHaveCount(0);
   await expect(page.getByText('角色管理', { exact: true })).toHaveCount(0);
   await expect(page.getByText('用户管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'role')).toHaveCount(0);
+  await expect(entry(page, 'user')).toHaveCount(0);
   await capture(page, '05-read-only');
 }
 
@@ -316,6 +319,7 @@ async function rejected(page: Page) {
 async function verifyWelcome(page: Page) {
   await expect(control(page, 'no-access')).toBeVisible();
   await expect(page.getByText('组织管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'org')).toHaveCount(0);
   await expect(control(page, 'total')).toHaveCount(0);
   await capture(page, '07-after-revocation');
 }

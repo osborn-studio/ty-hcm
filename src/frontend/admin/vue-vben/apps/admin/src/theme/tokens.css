@@ -91,6 +91,10 @@
   --os-panel: 480px;
   --os-dialog: 440px;
   --os-bar: 56px;
+
+  /* 手机底栏的高度，和它实际占掉的位置。没有底栏时外框写成 0。 */
+  --os-tab: 60px;
+  --os-tabbar: 0px;
   --os-fast: 120ms;
   --os-slow: 200ms;
 }

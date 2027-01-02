@@ -11,6 +11,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { isolate } from './org01-isolation';
+import { entry, openEntry } from './shell.tools';
 
 // 跨重载的等待沿用 org01-switch 的 25 秒口径，原有断言仍用默认超时。
 const ready = expect.configure({ timeout: 25_000 });
@@ -318,7 +319,7 @@ async function latest(page: Page) {
 
 // 旧标签实际打开成员页。
 async function openMembers(page: Page) {
-  await page.getByRole('menuitem', { exact: true, name: '角色管理' }).click();
+  await openEntry(page, 'role');
   await page.getByTestId('members').first().click();
   await expect(page.getByTestId('role-members')).toBeVisible();
 }
@@ -357,6 +358,7 @@ async function current(page: Page, check: typeof expect) {
   await expect(page.getByTestId('role-members')).toHaveCount(0);
   await expect(page.getByTestId('members')).toHaveCount(0);
   await expect(page.getByText('角色管理', { exact: true })).toHaveCount(0);
+  await expect(entry(page, 'role')).toHaveCount(0);
 }
 
 // 甲页的写入计数与记录入口，须在乙页确认之前建立。
