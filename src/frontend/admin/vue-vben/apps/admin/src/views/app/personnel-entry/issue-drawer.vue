@@ -5,7 +5,7 @@ import type { Directory } from './issue-schema';
 import type { EntryRow } from './list';
 import type { Former } from './rehire/binding';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
 import { $t } from '@vben/locales';
@@ -185,6 +185,14 @@ function locate(key: Field) {
     : el?.querySelector('input');
   (input ?? el)?.focus();
 }
+
+// 对照表在最下面，出现时滚到眼前，免得以为没有反应。
+const compared = ref<InstanceType<typeof OsCard>>(); // 两人同时改时的对照
+watch(compared, (card) => {
+  const el = card?.$el as HTMLElement | undefined;
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus({ preventScroll: true });
+});
 
 // 手动保存与账号核对都在防抖计时结束前同步全部输入。
 async function flush(save: boolean) {
@@ -370,7 +378,13 @@ onMounted(() => {
           @done="emit('done', $event)"
         />
         <!-- 并发修改不自动覆盖。 -->
-        <OsCard v-if="conflict" :title="label('conflict')">
+        <OsCard
+          v-if="conflict"
+          ref="compared"
+          class="issue-conflict"
+          tabindex="-1"
+          :title="label('conflict')"
+        >
           <PersonnelCompare :rows="form.comparison.value" conflict />
           <div class="issue-choice">
             <a-button @click="form.resolve(false)">

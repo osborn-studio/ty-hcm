@@ -319,3 +319,14 @@ it('页面里没有写死的颜色名', () => {
   expect(host.textContent).toContain('没有保存成功');
   expect(button('查看最新内容')).toBeDefined();
 });
+
+it('别人先改过时把对照表滚到眼前，焦点落在上面', async () => {
+  mount();
+  port.form.conflict.value = {};
+  await nextTick();
+  await nextTick();
+  const card = host.querySelector('.issue-conflict');
+  expect(card).not.toBeNull();
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(document.activeElement).toBe(card);
+});
