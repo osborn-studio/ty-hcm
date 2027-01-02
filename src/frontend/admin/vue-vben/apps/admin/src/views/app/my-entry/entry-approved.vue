@@ -2,34 +2,28 @@
 // 退回时仍通过的项目列在独立只读区，不复用输入控件。
 import { $t } from '@vben/locales';
 
+import { OsCard, OsList, OsRow, OsStatus } from '#/components/os';
+
 import { entryLabel } from './shared/labels';
 
 defineProps<{ rows: { key: string; value: string }[] }>(); // 未受影响的已核资料
 </script>
 
 <template>
-  <a-card
+  <OsCard
     v-if="rows.length > 0"
-    :bordered="false"
+    :count="rows.length"
     :title="$t('myEntry.unchanged')"
   >
-    <table class="tasks">
-      <thead>
-        <tr>
-          <th>{{ $t('myEntry.item') }}</th>
-          <th>{{ $t('myEntry.details') }}</th>
-          <th>{{ $t('myEntry.result') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="row.key">
-          <td>{{ entryLabel(row.key) }}</td>
-          <td class="break-all">{{ row.value }}</td>
-          <td>
-            <a-tag color="green">{{ $t('myEntry.reviewed') }}</a-tag>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </a-card>
+    <!-- 已通过的写内容和结果，不能改。 -->
+    <OsList :label="$t('myEntry.unchanged')">
+      <OsRow v-for="row in rows" :key="row.key">
+        {{ entryLabel(row.key) }}
+        <template #meta>{{ row.value }}</template>
+        <template #action>
+          <OsStatus kind="good">{{ $t('myEntry.reviewed') }}</OsStatus>
+        </template>
+      </OsRow>
+    </OsList>
+  </OsCard>
 </template>
