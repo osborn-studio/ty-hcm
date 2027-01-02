@@ -297,8 +297,8 @@ async function checkDailyDetail(
   const drawer = page.getByRole('dialog').last();
   await expect(drawer.getByText(type, { exact: true })).toBeVisible();
   await expect(drawer).toContainText(group);
-  // 经办人在本账套没有历史工资读取权。
-  await (previous
+  // 看以前的日期要另有历史工资权，只有按日对照环境给了经办人。
+  await (previous && process.env.PER_CHECK_DAYS !== '1'
     ? expect(drawer.getByText('工资金额', { exact: true })).toHaveCount(0)
     : expect(drawer).toContainText('6,300.00 元/月'));
   await shot(page, `44-用工按日回查-${type}`);

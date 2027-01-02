@@ -1,0 +1,71 @@
+// 名册和详情里的工资只给有权的人：看以前的日期另要历史工资权，只管到岗的人一项都拿不到。
+package server_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// TestPERDailyPayHistory 当天的金额和以前的金额分开授权，不能拿当天的权限套用到以前。
+func TestPERDailyPayHistory(t *testing.T) {
+	for name, history := range map[string]bool{"只有当天权限": false, "另有历史权限": true} {
+		t.Run(name, func(t *testing.T) {
+			x := startFormalWith0037(t, formalOptions0037{Extend: payCatalog(history)})
+			openFirst60(t, x)
+			perDirect(t, x.fixture, x.maker.User.UserID, "handle")
+			before := x.day
+			day, err := time.Parse(time.DateOnly, before)
+			ensure(t, err)
+			x.choose0037(t, day.AddDate(0, 0, 1).Format(time.DateOnly))
+			now, old := x.dailyItem(t, day.AddDate(0, 0, 1).Format(time.DateOnly)), x.dailyItem(t, before)
+			for _, key := range []string{"salary", "salaryUnit", "currency"} {
+				// 当天两种授权都看得到，证明这三项本来有值。
+				require.NotEmpty(t, now[key])
+				if history {
+					require.Equal(t, now[key], old[key])
+				} else {
+					require.NotContains(t, old, key)
+				}
+			}
+		})
+	}
+}
+
+// TestPERDailyPayArrival 只管到岗的人不能用名册查工资组，同一人另有经办权时按经办的范围显示。
+func TestPERDailyPayArrival(t *testing.T) {
+	x := startFormalWith0037(t, formalOptions0037{Extend: detailCatalog3})
+	openFirst60(t, x)
+	q := object{"day": x.day, "tab": "ACTIVE"}
+	only := reviewAgent28(t, x, "arrival", "execute")
+	only.call(t, dailyPath61+"list", q, 403)
+	// 两种职责都有时，取经办允许看的范围。
+	both := reviewAgent28(t, x, "both", "execute", "handle")
+	page := both.call(t, dailyPath61+"list", q, 200)
+	require.NotEmpty(t, page["items"])
+	require.Contains(t, page["items"].([]any)[0].(object)["fields"], "payGroup")
+}
+
+// payCatalog 经办能看当天工资，历史工资按场景另给。
+func payCatalog(history bool) func([]object) []object {
+	return func(rows []object) []object {
+		rows = detailCatalog3(rows)
+		for _, row := range rows {
+			if row["action"] == "handle" && history {
+				row["profile"].(object)["fields"].(object)["history.salary"] = []string{"read"}
+			}
+		}
+		return rows
+	}
+}
+
+// dailyItem 按指定日期先查名册，再打开第一位员工的详情。
+func (x *formal0037) dailyItem(t *testing.T, day string) object {
+	t.Helper()
+	q := object{"day": day, "tab": "ACTIVE"}
+	page := x.reader.call(t, dailyPath61+"list", q, 200)
+	require.NotEmpty(t, page["items"])
+	q["snapshot"], q["key"] = page["snapshot"], page["items"].([]any)[0].(object)["key"]
+	return x.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
+}
