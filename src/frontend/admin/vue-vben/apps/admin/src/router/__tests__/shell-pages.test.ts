@@ -1,4 +1,4 @@
-// 更多只汇总本人已有的页面，不替任何人增加权限。
+// 今日和更多只汇总本人已有的页面，不替任何人增加权限。
 import type { RouteRecordStringComponent } from '@vben/types';
 
 import { expect, it } from 'vitest';
@@ -17,10 +17,19 @@ const root = (children: RouteRecordStringComponent[], rest = {}) => [
 const paths = (routes: RouteRecordStringComponent[]) =>
   routes[0]?.children?.map((row) => row.path);
 
-it('有人事待办的人加更多，原有页面不动', () => {
+it('有人事待办的人加今日和更多，原有页面不动', () => {
   const routes = withShellPages(root([desk]));
-  expect(paths(routes)).toEqual(['/app/workbench', '/app/more']);
-  expect(routes[0]?.redirect).toBe('/app/workbench');
+  expect(paths(routes)).toEqual(['/app/today', '/app/workbench', '/app/more']);
+});
+
+it('原来的工作台地址和登录落点都转到今日', () => {
+  const routes = withShellPages(root([{ ...desk, redirect: pending.path }]));
+  const bench = routes[0]?.children?.[1];
+  expect(bench).toMatchObject({
+    path: '/app/workbench',
+    redirect: '/app/today',
+  });
+  expect(bench?.children).toEqual([pending]);
 });
 
 it('没有人事待办的人沿用工作台，只加更多', () => {

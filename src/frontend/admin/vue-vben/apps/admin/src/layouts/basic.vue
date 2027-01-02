@@ -177,6 +177,11 @@ function handleLogout() {
   min-width: 0;
 }
 
+/* 框架外层原来会裁成自己的滚动区，页面底部的办理栏就贴不住。只裁切，不另起滚动。 */
+.shell-body :deep(> div > .overflow-hidden) {
+  overflow: clip;
+}
+
 /* 平时看不见，键盘走到时出现在左上角。 */
 .shell-skip {
   position: fixed;

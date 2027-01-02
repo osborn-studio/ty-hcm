@@ -2,10 +2,12 @@
 // 当前会话工作台。管理员和普通成员使用同一页面，入口按授权结果展示。
 import { computed } from 'vue';
 
-import { Page } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { findMenuByPath } from '@vben/utils';
+
+import { OsCard, OsFacts, OsPage } from '#/components/os';
+import PlainLink from '#/views/app/workbench/today/plain-link.vue';
 
 import { resolveScopeView } from './management-scope';
 import PersonalScopes from './personal-scopes.vue';
@@ -30,30 +32,34 @@ const scope = computed(() =>
     granted.value,
   ),
 );
+
+// 有账套名称时列一行，没有就不占位置。
+const book = computed(() =>
+  scope.value.bookName
+    ? [{ key: 'book', label: $t('hcm.home.book'), value: scope.value.bookName }]
+    : [],
+);
 </script>
 
 <template>
-  <Page auto-content-height>
-    <section class="bg-card rounded-lg border p-6 md:p-8">
-      <p class="text-muted-foreground text-sm">{{ $t('hcm.home.title') }}</p>
-      <h1 class="mb-6 mt-2 text-2xl font-semibold">
-        {{ user.userInfo?.realname || user.userInfo?.username }}
-      </h1>
-      <p v-if="scope.bookName" class="mb-4">
-        <span class="text-muted-foreground">{{ $t('hcm.home.book') }}</span>
-        <span class="ml-2 font-medium">{{ scope.bookName }}</span>
-      </p>
-      <RouterLink
-        v-if="scope.showRoles"
-        to="/hcm/roles"
-        class="text-primary inline-flex items-center font-medium hover:underline"
-      >
+  <OsPage :title="user.userInfo?.realname || user.userInfo?.username || ''">
+    <OsCard :title="$t('hcm.home.title')">
+      <OsFacts v-if="book.length > 0" :rows="book" />
+      <PlainLink v-if="scope.showRoles" to="/hcm/roles">
         {{ $t('hcm.home.roles') }}
-      </RouterLink>
-      <p v-else class="text-muted-foreground" role="status">
+      </PlainLink>
+      <!-- 没有管理入口时说明原因和找谁。 -->
+      <p v-else class="home-status" role="status">
         {{ $t(scope.statusKey) }}
       </p>
-    </section>
+    </OsCard>
     <PersonalScopes :key="user.userInfo?.id" />
-  </Page>
+  </OsPage>
 </template>
+<style scoped>
+.home-status {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--os-ink-2);
+}
+</style>
