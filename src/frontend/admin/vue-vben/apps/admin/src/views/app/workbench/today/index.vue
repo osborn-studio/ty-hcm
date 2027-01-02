@@ -19,7 +19,8 @@ import { aboutOf, headline, reasonOf, t, titleOf } from './words';
 
 defineOptions({ name: 'Today' });
 const router = useRouter();
-const { failed, load, loading, people, plan, rest, today, work } = useToday();
+const { denied, failed, load, loading, people, plan, rest, today, work } =
+  useToday();
 
 // 每一块都没读到，和「没有事」是两回事。
 const lost = computed(
@@ -30,11 +31,14 @@ const whole = computed(
 );
 const title = computed(() => {
   if (loading.value) return t('title.loading');
+  if (denied.value) return t('title.denied');
   if (lost.value) return t('title.failed');
   return headline(plan.value, whole.value, today.value);
 });
 const about = computed(() =>
-  loading.value || lost.value ? undefined : aboutOf(plan.value, today.value),
+  loading.value || denied.value || lost.value
+    ? undefined
+    : aboutOf(plan.value, today.value),
 );
 
 // 蓝块那件不在组里重复，空的组不出现。
@@ -68,6 +72,7 @@ function nameOf(key: BlockKey) {
       <PeopleCard :block="people" @retry="load('people')" />
     </template>
     <OsState v-if="loading" kind="loading" />
+    <OsState v-else-if="denied" kind="denied" />
     <!-- 全都没读到时只说一次，一起重读。 -->
     <OsState v-else-if="lost" kind="failed" :title="t('all')" @retry="reload" />
     <template v-else>

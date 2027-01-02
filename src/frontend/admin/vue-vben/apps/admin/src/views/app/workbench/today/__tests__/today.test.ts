@@ -178,6 +178,19 @@ it('一块失权会清掉全部人事内容，其余的自动重读一次', asyn
   view.unmount();
 });
 
+it('能看的几块全被收回时写没有权限，不说没有事', async () => {
+  given.add('PersonnelPending').add('PersonnelEntry');
+  client.desk.mockRejectedValue({ code: 403 });
+  client.entry.mockRejectedValue({ code: 403 });
+  const view = await open();
+  await flushPromises();
+  expect(view.get('h1').text()).toBe('没有权限查看今天的事');
+  expect(view.text()).toContain('没有权限查看');
+  expect(view.text()).not.toContain('现在没有事等你');
+  expect(view.find('[role=alert]').exists()).toBe(false);
+  view.unmount();
+});
+
 it('别处发现失权时立即撤下旧内容', async () => {
   given.add('PersonnelPending');
   client.desk.mockResolvedValueOnce(rows.approval);

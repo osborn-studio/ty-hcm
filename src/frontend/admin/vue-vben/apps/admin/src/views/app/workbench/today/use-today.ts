@@ -52,6 +52,11 @@ function summary(blocks: Blocks) {
   const found = computed(() => foundIn(work.value));
   const today = computed(() => todayOf(Object.values(found.value)));
   return {
+    // 能看的几块全被收回，和「没有事」是两回事。一块都没下发的不算。
+    denied: computed(() => {
+      const mine = [...blocks].filter(([key]) => key !== 'people');
+      return mine.length > 0 && work.value.length === 0;
+    }),
     failed: computed(() => keysIn(work.value, 'failed')),
     loading: computed(() =>
       work.value.some(([, { phase }]) => ['loading', 'stale'].includes(phase)),

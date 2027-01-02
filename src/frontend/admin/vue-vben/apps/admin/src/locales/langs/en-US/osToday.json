@@ -2,6 +2,7 @@
   "title": {
     "loading": "Loading today’s work",
     "failed": "Today’s work could not be loaded",
+    "denied": "You do not have access to today’s work",
     "none": "Nothing needs you right now",
     "nonePart": "Nothing needs you in the part that loaded",
     "part": "Needs you: {n} loaded so far",
