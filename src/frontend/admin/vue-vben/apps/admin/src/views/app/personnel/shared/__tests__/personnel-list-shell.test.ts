@@ -31,7 +31,9 @@ it('步骤、查询、页签、列表按顺序展示，切换交给业务页', a
   const host = document.createElement('div');
   const app = listApp(change);
   app.mount(host);
-  expect(host.textContent).toBe('步骤条件在职待入职名单');
+  expect(host.textContent?.replaceAll(/\s/g, '')).toBe(
+    '步骤条件在职待入职名单',
+  );
   host.querySelectorAll('button')[1]?.click();
   await nextTick();
   expect(change).toHaveBeenCalledWith('B');
@@ -70,6 +72,24 @@ it('三列查询区提交与重置', async () => {
   await props.handleReset();
   expect(form.resetForm).toHaveBeenCalledOnce();
   expect(search).toHaveBeenLastCalledWith({});
+  app.unmount();
+});
+
+// 手机先收起条件，收起后仍写明正在用几个条件。
+it('查询条件可展开收起，写明已用几项', async () => {
+  const host = document.createElement('div');
+  const app = createApp(PersonnelQuery, { schema: [] });
+  app.mount(host);
+  const toggle = host.querySelector('button') as HTMLElement;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(host.textContent).not.toContain('personnel.filtersUsed');
+  // 空数组和空文字都不算条件。
+  const props = options.mock.calls.at(-1)?.[0];
+  props.handleSubmit({ dates: [], keyword: '甲', waiting: '' });
+  toggle.click();
+  await nextTick();
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(toggle.textContent).toContain('personnel.filtersUsed');
   app.unmount();
 });
 

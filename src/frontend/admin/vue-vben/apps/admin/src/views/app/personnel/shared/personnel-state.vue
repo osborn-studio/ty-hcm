@@ -2,6 +2,9 @@
 // 只有读取成功才显示空集合，失败或加载时不挂载旧内容。
 import { $t } from '@vben/locales';
 
+import OsNotice from '../../../../components/os/os-notice.vue';
+import OsState from '../../../../components/os/os-state.vue';
+
 defineProps<{
   emptyText?: string; // 业务页空集合文案
   message?: string; // 已转译的失败原因和下一步
@@ -12,20 +15,16 @@ defineEmits<{ retry: [] }>();
 
 <template>
   <slot v-if="state === 'ready'"></slot>
-  <div
-    v-else
-    class="text-muted-foreground py-8 text-center"
-    :role="state === 'failed' ? 'alert' : 'status'"
-  >
-    <template v-if="state === 'failed'">
-      {{ message || $t('personnel.failed') }}
-      <a-button type="link" @click="$emit('retry')">
-        {{ $t('personnel.retry') }}
-      </a-button>
+  <!-- 原因已按错误类别转译，不再另猜是不是断网。 -->
+  <OsNotice v-else-if="state === 'failed'" kind="bad">
+    {{ message || $t('personnel.failed') }}
+    <template #action>
+      <a-button @click="$emit('retry')">{{ $t('personnel.retry') }}</a-button>
     </template>
-    <template v-else-if="state === 'loading'">
-      {{ $t('personnel.loading') }}
-    </template>
-    <template v-else>{{ emptyText || $t('personnel.empty') }}</template>
+  </OsNotice>
+  <OsState v-else-if="state === 'loading'" kind="loading" />
+  <!-- 读屏在查询结束后能听到没有结果。 -->
+  <div v-else role="status">
+    <OsState kind="empty" :title="emptyText || $t('personnel.empty')" />
   </div>
 </template>

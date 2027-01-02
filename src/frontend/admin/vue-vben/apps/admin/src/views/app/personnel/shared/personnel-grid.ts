@@ -29,6 +29,10 @@ export function personnelGrid<T>(
 ) {
   return {
     columns,
+    // 文字和日期一律靠左，方便从上往下扫。
+    align: 'left' as const,
+    // 说明和操作放不下时换行，不截断。
+    showOverflow: false,
     height: 'auto',
     stripe: true,
     rowConfig: { isHover: true },
