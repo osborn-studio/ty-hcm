@@ -100,9 +100,12 @@ const opened = ref<number>();
 function toggle(row: Row) {
   opened.value = opened.value === row.id ? undefined : row.id;
 }
+// 清单刷新时这一行还在就不收起，免得刚点开又没了。
 watch(
   () => props.rows,
-  () => (opened.value = undefined),
+  (rows) => {
+    if (!rows.some((row) => row.id === opened.value)) opened.value = undefined;
+  },
 );
 
 // 动作文字沿用原来的说法，业务办理的文字由它自己写。

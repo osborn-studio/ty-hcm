@@ -91,6 +91,18 @@ it('只露编辑，点更多才看到权限详情，再点收起', async () => {
   view.unmount();
 });
 
+it('清单刷新后这一行还在就保持展开，不在了才收起', async () => {
+  const view = list();
+  await view.get('[data-testid="row-more"]').trigger('click');
+  await view.setProps({ rows: [{ ...row }] });
+  expect(view.get('[data-testid="access-detail"]').isVisible()).toBe(true);
+  // 换成别人以后再换回来，不会自己展开。
+  await view.setProps({ rows: [{ ...row, id: 8 }] });
+  await view.setProps({ rows: [row] });
+  expect(view.get('[data-testid="access-detail"]').isVisible()).toBe(false);
+  view.unmount();
+});
+
 it('电脑仍用表格', () => {
   screen.phone = false;
   const view = list();
