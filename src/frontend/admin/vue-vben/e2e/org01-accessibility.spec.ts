@@ -158,9 +158,12 @@ function readBox(el: Element) {
 async function action(page: Page, id: string, key: string) {
   const matches = page.locator(`tr[rowid="${id}"]`).getByTestId(key);
   await expect(matches.first()).toBeAttached();
-  // 次要动作收在「更多」里，先展开这一行再量取。
-  if ((await matches.filter({ visible: true }).count()) === 0)
+  // 次要动作收在「更多」里，先展开这一行，等它画出来再量取。
+  const shown = matches.filter({ visible: true });
+  if ((await shown.count()) === 0) {
     await openMore(page.locator(`tr[rowid="${id}"]`));
+    await expect(shown.first()).toBeVisible();
+  }
   for (const node of await matches.all()) {
     if (!(await node.isVisible())) continue;
     const box = await measure(node);

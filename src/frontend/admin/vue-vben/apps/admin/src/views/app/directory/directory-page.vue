@@ -470,7 +470,8 @@ onActivated(() => {
         <span v-if="history && !failure">
           · {{ w('panel.day', { day: history.day ?? '' }) }}
         </span>
-        <span v-else-if="kind === 'org' && !failure">
+        <!-- 还没读到时不写数量，免得看成 0。 -->
+        <span v-else-if="kind === 'org' && !failure && !loading">
           · {{ t('roots') }} {{ roots }}
         </span>
         <!-- 从组织页过来的，留一条回去的路。 -->
@@ -545,8 +546,14 @@ onActivated(() => {
           />
         </aside>
         <div class="directory-main">
+          <!-- 第一次读取画轮廓，超过 5 秒说明比平时慢。 -->
           <OsState
-            v-if="!loading && rows.length === 0"
+            v-if="loading && rows.length === 0"
+            data-testid="reading"
+            kind="loading"
+          />
+          <OsState
+            v-else-if="rows.length === 0"
             data-testid="empty"
             kind="empty"
             :title="
