@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"reflect"
 
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -271,7 +272,7 @@ func (v CardView) authorize(ctx context.Context, tx *ent.Tx, route per.ViewRoute
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
 	entry, err := data.CardEntry(ctx, tx.Client(), row)
-	if err != nil || entry != v.Entry {
+	if err != nil || !reflect.DeepEqual(entry, v.Entry) {
 		return per.ViewGrant{}, roles.ErrForbidden
 	}
 	source, err := v.check.source(session, v.Person, row)

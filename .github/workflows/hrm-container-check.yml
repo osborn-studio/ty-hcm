@@ -1,0 +1,281 @@
+# 构建 OS HRM 的三个镜像，并在临时机器上把安装、更新、回滚、备份和恢复从头走一遍。
+# 不连接任何服务器，不推镜像仓库。全部通过后，镜像和清单作为产物保留 7 天。
+# 口令、密钥和许可都在临时机器上现场生成，日志里会遮住，用完随机器一起销毁。
+name: HRM 容器安装演练
+
+on:
+  push:
+    branches: [codex/hrm-container-check]
+  # 工作流文件在默认分支上时，才会出现手动运行的按钮。
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hrm-container-check
+  cancel-in-progress: true
+
+env:
+  # 不上传构建记录，里面会带构建参数。
+  DOCKER_BUILD_SUMMARY: "false"
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+  # 飞书客户端脚本，打进网页。出处是飞书官方文档 open.feishu.cn/document/client-docs/h5/introduction，
+  # 2027-01-02 核实是文档给出的最新版。换版本时先到那一页核对，再改这里。
+  FEISHU_SDK_URL: https://lf-scm-cn.feishucdn.com/lark/op/h5-js-sdk-1.5.48.js
+
+jobs:
+  build:
+    name: 构建镜像
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # docker/setup-buildx-action v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: 算出版本、结构指纹和登录传输密钥
+        id: meta
+        run: |
+          set -euo pipefail
+          data=src/backend/app/admin/service/internal/data
+          key=$(openssl rand -hex 16)
+          # 这把密钥会写进公开的页面脚本，不是机密。遮住只是为了日志干净。
+          echo "::add-mask::$key"
+          {
+            echo "login_key=$key"
+            echo "short=${GITHUB_SHA:0:12}"
+            echo "source_tree=$(git rev-parse HEAD:src)"
+            echo "schema_tree=$(git rev-parse "HEAD:$data/migrations")-$(git rev-parse "HEAD:$data/ent/schema")"
+          } >>"$GITHUB_OUTPUT"
+
+      # docker/build-push-action v7.4.0，三个镜像各一次，共用缓存。
+      - name: 构建后端镜像
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: app
+          platforms: linux/amd64
+          provenance: false
+          load: true
+          tags: hrm-app:${{ steps.meta.outputs.short }}
+          cache-from: type=gha,scope=hrm-app
+          cache-to: type=gha,scope=hrm-app,mode=max
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SCHEMA_TREE=${{ steps.meta.outputs.schema_tree }}
+      - name: 构建网页镜像
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: web
+          platforms: linux/amd64
+          provenance: false
+          load: true
+          tags: hrm-web:${{ steps.meta.outputs.short }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            SCHEMA_TREE=${{ steps.meta.outputs.schema_tree }}
+            VITE_AES_KEY=${{ steps.meta.outputs.login_key }}
+            VITE_FEISHU_SDK_URL=${{ env.FEISHU_SDK_URL }}
+      - name: 准备数据库镜像
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: db
+          platforms: linux/amd64
+          provenance: false
+          load: true
+          tags: hrm-db:${{ steps.meta.outputs.short }}
+
+      - name: 打包镜像和部署文件，写出清单
+        env:
+          GIT_SHA: ${{ github.sha }}
+          SHORT: ${{ steps.meta.outputs.short }}
+          SOURCE_TREE: ${{ steps.meta.outputs.source_tree }}
+          SCHEMA_TREE: ${{ steps.meta.outputs.schema_tree }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/extra"
+          # 试用站的权限目录从示例改出来，直接取源代码里的那一份，免得两处不一致。
+          install -m 644 src/backend/app/admin/service/internal/uxisolation/testdata/personnel-catalog.example.json "$RUNNER_TEMP/extra/trial-catalog.json"
+          # 放虚构资料的程序也直接取那一份，只去掉它自己的测试。
+          cp -Rp plans/203216/trial "$RUNNER_TEMP/extra/trial-seed"
+          rm -- "$RUNNER_TEMP/extra/trial-seed/test_data.py"
+          test -x "$RUNNER_TEMP/extra/trial-seed/data.sh"
+          docker save -o "$RUNNER_TEMP/images.tar" "hrm-app:$SHORT" "hrm-web:$SHORT" "hrm-db:$SHORT"
+          zstd -q -T0 -10 "$RUNNER_TEMP/images.tar" -o "$RUNNER_TEMP/release/hrm-images.tar.zst"
+          # 服务器只需要编排、脚本和样例，构建文件和演练脚本不带。
+          tar -czf "$RUNNER_TEMP/release/hrm-deploy.tar.gz" --owner=0 --group=0 --exclude=check --exclude='Dockerfile*' \
+            --exclude=Caddyfile.web --exclude=./README.md -C deploy . -C "$RUNNER_TEMP/extra" ./trial-catalog.json ./trial-seed
+          python3 -I deploy/check/release.py "$RUNNER_TEMP/release" "$RUNNER_TEMP/images.tar"
+          cat "$RUNNER_TEMP/release/release.txt"
+          ls -l "$RUNNER_TEMP/release"
+
+      # actions/upload-artifact v7.0.2
+      - name: 交给演练用
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hrm-candidate
+          path: ${{ runner.temp }}/release
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  walk:
+    name: 安装演练（${{ matrix.stage }}）
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        # 正式站按手册逐条走，加密备份。试用站全部用 trial.sh 走，以 root 执行，并走启用旧备份。
+        # 两种 Docker 镜像存储方式、机器自带的 Docker 28 和 Ubuntu 软件源里的 Docker 29 各走一遍。
+        include:
+          - { stage: production, containerd: false }
+          - { stage: trial, containerd: true }
+    env:
+      HRM_CHECK_STAGE: ${{ matrix.stage }}
+      WALK: ${{ matrix.containerd && 'sudo -E deploy/check/walk.sh' || 'deploy/check/walk.sh' }}
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # actions/download-artifact v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hrm-candidate
+          path: ${{ runner.temp }}/release
+      - name: 换成 Ubuntu 软件源里的 Docker 29
+        if: matrix.containerd
+        run: |
+          set -euo pipefail
+          sudo systemctl stop docker.socket docker containerd
+          dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'docker*' 'containerd*' | awk '$1 == "ii" { print $2 }' |
+            xargs sudo apt-get -qq purge -y >/dev/null
+          sudo rm -rf /var/lib/docker /var/lib/containerd /usr/libexec/docker /usr/local/lib/docker
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y docker.io docker-compose-v2 docker-buildx >/dev/null
+          # 版本变了要重新看一遍结果，所以不是这两个版本就停。
+          docker --version | grep -F ' 29.' && docker compose version | grep -F ' 2.40.'
+      - name: 定好目录和 Docker 存储方式
+        run: |
+          set -euo pipefail
+          echo "HRM_CHECK_ROOT=$RUNNER_TEMP/hrm-check" >>"$GITHUB_ENV"
+          echo "HRM_CHECK_RELEASE=$RUNNER_TEMP/release" >>"$GITHUB_ENV"
+          echo '{"features":{"containerd-snapshotter":${{ matrix.containerd }}}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          sudo docker info --format '{{.ServerVersion}} {{.Driver}} {{.DriverStatus}}'
+          sudo docker compose version
+      - name: 模拟共用网关和别的站点
+        run: $WALK host
+      - name: 建目录和配置，试用站在这里下载和导入镜像
+        run: $WALK config
+      - name: 导入镜像，只启动数据库
+        run: $WALK prepare
+      - name: 两轮清点、演练、签发、安装
+        run: $WALK install
+      - name: 开通企业
+        run: $WALK company
+      - name: 放业务资料和密钥
+        run: $WALK material
+      - name: 启用到期清除
+        run: $WALK purge
+      - name: 启动后端和网页，登录并读接口
+        run: $WALK up
+      - name: 试用站放虚构资料，正式站核对会拒绝
+        run: $WALK seed
+      - name: 网关检查、放置、撤下
+        run: $WALK gateway
+      - name: 填写飞书设置
+        run: $WALK feishu
+      - name: 登录次数限制
+        run: $WALK throttle
+      - name: 备份、核对、恢复演练
+        run: $WALK backup
+      - name: 更新、自动换回、回滚
+        run: $WALK update
+      - name: 内存
+        run: $WALK memory
+      - name: 启用旧备份
+        run: $WALK disaster
+      - name: 占用
+        run: $WALK sizes
+      - name: 停用
+        run: $WALK stop
+      - name: 日志里没有口令和密钥
+        run: $WALK leaks
+      - name: 汇总
+        run: $WALK summary
+      # 出错时只看容器状态和后端、网页、数据库最后几行，里面的口令已经遮住。
+      - name: 出错时的容器状态
+        if: failure()
+        run: |
+          sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}' || true
+          sudo sh -c 'cd "$1/site" && docker compose --env-file compose.env logs --no-color --tail 40' sh "$HRM_CHECK_ROOT" || true
+      - name: 取出演练结果
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/result"
+          for f in out-rehearsal.json timings.txt memory.txt sizes.txt; do
+            sudo install -m 644 "$HRM_CHECK_ROOT/$f" "$RUNNER_TEMP/result/$f"
+          done
+      - name: 交出演练结果
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hrm-result-${{ matrix.stage }}
+          path: ${{ runner.temp }}/result
+          retention-days: 7
+          if-no-files-found: error
+
+  roster:
+    name: 后端办大名单的内存
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 在限了内存的容器里办一份接近 20 MB 的名单
+        run: deploy/check/roster.sh
+
+  publish:
+    name: 交出定稿镜像
+    needs: [walk, roster]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hrm-candidate
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: hrm-result-production
+          path: ${{ runner.temp }}/result
+      - name: 核对并写进运行页面
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          # 结构演练的结果随成品交给签发人，签发许可时要用。
+          cp "$RUNNER_TEMP/result/out-rehearsal.json" rehearsal.json
+          echo "$(sed -n 's/^images_sha256=//p' release.txt)  hrm-images.tar.zst" | sha256sum -c
+          echo "$(sed -n 's/^deploy_sha256=//p' release.txt)  hrm-deploy.tar.gz" | sha256sum -c
+          # 上服务器要用的两个校验值从这里抄，不要从下载目录里抄。
+          { echo '### 演练全部通过'; echo '```'; cat release.txt; echo; sha256sum release.txt; ls -l; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hrm-release-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error

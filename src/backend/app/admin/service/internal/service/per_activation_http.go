@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	kerr "github.com/go-kratos/kratos/v2/errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -84,6 +85,9 @@ func (s *Platform) issueLocked(ctx context.Context, tx *ent.Tx, login identity.A
 		return nil, err
 	}
 	if err := verifyIssueActor(ctx, tx, login); err != nil {
+		return nil, err
+	}
+	if err := activationSeen(ctx, tx, login, req.GetUserId()); err != nil {
 		return nil, err
 	}
 	q := issueCommand(login, req)
@@ -234,11 +238,35 @@ func issueCommand(login identity.Actor, req *api.ActivationIssueRequest) activat
 // ConsumeActivation 本人按原密码协议提交单次凭据，页面不携带账号或企业。
 func (s *Platform) ConsumeActivation(ctx context.Context, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
 	return draftResult(personnelAction(ctx, func(ctx context.Context) (*api.ActivationConsumeReply, error) {
+		// 与登录、续期共用来源合计，无效请求同样计入。
+		if err := s.visit(ctx, errPERBusy); err != nil {
+			return nil, err
+		}
 		if req == nil || req.GetIssueNo() == "" || req.GetToken() == "" || req.GetPassword() == "" || !activationKeyOK(req.GetRequestId()) {
 			return nil, roles.ErrInvalid
 		}
-		return s.consumeActivation(ctx, req)
+		return s.consumeLimited(ctx, req)
 	}))
+}
+
+// consumeLimited 先占用票据号的一次机会再核对凭据，成功或依赖故障时退回。
+func (s *Platform) consumeLimited(ctx context.Context, req *api.ActivationConsumeRequest) (*api.ActivationConsumeReply, error) {
+	number, err := activationNumber(req.GetIssueNo())
+	if err != nil {
+		return nil, err
+	}
+	// 按解析后的数值计数，前导零或正号不能另开一份次数。
+	ticket := strconv.FormatInt(number, 10)
+	if wait, ok := s.gate.Ticket(ticket); !ok {
+		retryAfter(ctx, wait)
+		return nil, errPERBusy
+	}
+	out, err := s.consumeActivation(ctx, req)
+	// 对外归为服务故障的错误没有得出票据结论。
+	if err == nil || kerr.Code(personnelStatus(err)) >= 500 {
+		s.gate.TicketRefund(ticket)
+	}
+	return out, err
 }
 
 // consumeActivation 先由主凭据核定企业和本人，再查原命令或在锁内重核。
@@ -453,6 +481,9 @@ func (s *Platform) readActivation(ctx context.Context, login identity.Actor, tar
 		if err := activationReadable(ctx, tx, login); err != nil {
 			return err
 		}
+		if err := activationSeen(ctx, tx, login, target); err != nil {
+			return err
+		}
 		var err error
 		out, err = activationResult(ctx, tx, login.TenantID, target)
 		return err
@@ -473,6 +504,15 @@ func activationReadable(ctx context.Context, tx *ent.Tx, login identity.Actor) e
 		return roles.ErrForbidden
 	}
 	return nil
+}
+
+// activationSeen 目标账号要在用户目录的查看范围里，看不到的和不存在的答复相同。
+func activationSeen(ctx context.Context, tx *ent.Tx, login identity.Actor, target uint32) error {
+	ok, err := directory.SeesUser(ctx, tx.Client(), login, target)
+	if err == nil && !ok {
+		return roles.ErrForbidden
+	}
+	return err
 }
 
 // activationResult 只取本企业账号主凭据的当前状态与时刻。

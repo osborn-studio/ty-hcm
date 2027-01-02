@@ -1,0 +1,151 @@
+/* 员工清单、详情和几个侧栏共用的写法。侧栏挂在页面外层，所以不用 scoped，靠外层类名限定范围。 */
+
+/* 行内动作的字色和下划线由公共样式给，这里只定点击区。 */
+.roster-look .ant-btn-link:not(:disabled) {
+  min-width: var(--os-ctl-s);
+  height: var(--os-ctl-s);
+  padding: 0 var(--os-s1);
+}
+
+/* 这个小箭头的字形画在格子上沿，往下放到和文字齐平。 */
+.roster-more {
+  position: relative;
+  top: 5px;
+  margin-left: var(--os-s1);
+  font-size: var(--os-t-xs);
+}
+
+/* 标题右边的小动作不把标题撑高。 */
+.roster-look .os-card-extra .ant-btn-link {
+  margin: calc(var(--os-s2) * -1) calc(var(--os-s1) * -1);
+}
+
+/* 小标题和正文说明。 */
+.roster-look h3 {
+  margin: 0 0 var(--os-s2);
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+}
+
+.roster-look .roster-hint {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 普通表格：表头灰字不铺底，行间一条细线，文字左对齐。 */
+.roster-grid {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+
+.roster-grid th {
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink-2);
+}
+
+.roster-grid th,
+.roster-grid td {
+  padding: 10px var(--os-s3) 10px 0;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  border-bottom: var(--os-bw) solid var(--os-line);
+}
+
+.roster-grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* 手机上一行变成一段，每格前面写出列名，不横向滚动。 */
+@media (width <= 760px) {
+  .roster-grid-stack,
+  .roster-grid-stack tbody,
+  .roster-grid-stack tr,
+  .roster-grid-stack td {
+    display: block;
+    width: auto;
+  }
+
+  .roster-grid-stack thead {
+    display: none;
+  }
+
+  .roster-grid-stack tr {
+    padding: var(--os-s2) 0;
+    border-bottom: var(--os-bw) solid var(--os-line);
+  }
+
+  .roster-grid-stack tr:last-child {
+    border-bottom: 0;
+  }
+
+  .roster-grid-stack td {
+    display: flex;
+    gap: var(--os-s3);
+    justify-content: space-between;
+    padding: var(--os-s1) 0;
+    text-align: right;
+    border-bottom: 0;
+  }
+
+  .roster-grid-stack td[data-label]::before {
+    flex: none;
+    font-size: var(--os-t-sm);
+    color: var(--os-ink-2);
+    text-align: left;
+    content: attr(data-label);
+  }
+}
+
+/* 详情里的资料：名称在左、内容在右，不画格子。 */
+.detail-facts {
+  margin: 0;
+  font-size: var(--os-t-sm);
+}
+
+.detail-facts > div {
+  display: flex;
+  gap: var(--os-s4);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--os-s1) 0;
+}
+
+.detail-facts dt {
+  flex: none;
+  max-width: 45%;
+  color: var(--os-ink-2);
+}
+
+.detail-facts dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* 左边宽的那一栏几项并排，名称在上、内容在下。 */
+@media (width > 760px) {
+  .detail-facts-wide {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: var(--os-s3) var(--os-s4);
+  }
+
+  .detail-facts-wide > div {
+    display: block;
+    padding: 0;
+  }
+
+  .detail-facts-wide dt {
+    max-width: none;
+  }
+
+  .detail-facts-wide dd {
+    font-size: var(--os-t-md);
+    text-align: left;
+  }
+}

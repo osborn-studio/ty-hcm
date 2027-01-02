@@ -1,0 +1,155 @@
+/* 组件库主题给不了的几处：键盘焦点框、停用样式、出错边框。规则对所有页面一样。 */
+
+/* 弹窗打开时焦点先落在整个弹窗上，那一下不画框，里面的控件照常画。 */
+:focus-visible:not([role='dialog'], [tabindex='-1']) {
+  outline: 3px solid var(--os-focus) !important;
+  outline-offset: 2px;
+}
+
+/* 带图标的输入框由外壳画焦点框，里面那一层不再画，免得叠成两圈。 */
+.ant-picker:has(input:focus-visible),
+.ant-input-number:has(input:focus-visible),
+.ant-input-affix-wrapper:has(input:focus-visible),
+.ant-select:has(input:focus-visible) .ant-select-selector {
+  outline: 3px solid var(--os-focus) !important;
+  outline-offset: 2px;
+}
+
+.ant-picker input:focus-visible:not([role='dialog']),
+.ant-input-number input:focus-visible:not([role='dialog']),
+.ant-input-affix-wrapper input:focus-visible:not([role='dialog']),
+.ant-select-selector input:focus-visible:not([role='dialog']) {
+  outline: none !important;
+}
+
+/* 弹层里的说明多是几行长句，行距放开才好读。 */
+[role='dialog'] p {
+  line-height: var(--os-lh);
+}
+
+/* 停用的按钮用虚线，和可点的一眼能分开。 */
+.ant-btn:disabled,
+.ant-btn.ant-btn-disabled {
+  border-style: dashed;
+}
+
+/* 出错的输入框边框加粗，不只靠颜色。 */
+.ant-input-status-error:not(.ant-input-disabled),
+.ant-select-status-error .ant-select-selector {
+  border-width: 2px !important;
+}
+
+/* 手机输入框小于 16px 时系统会自动放大页面。 */
+@media (width <= 760px) {
+  .ant-input,
+  .ant-input-number-input,
+  .ant-picker-input > input,
+  .ant-select-selection-search-input {
+    font-size: var(--os-t-md) !important;
+  }
+}
+
+/* 输入框里的清空图标和小开关只有一个字大，手机上四周都算点到。 */
+@media (width <= 760px) {
+  .ant-input-clear-icon {
+    position: relative;
+  }
+
+  .ant-input-clear-icon::after,
+  .ant-select-clear::after,
+  .ant-picker-clear::after,
+  .ant-switch::after {
+    position: absolute;
+    inset: -14px -10px;
+    content: '';
+  }
+}
+
+/* 两三个字母的英文按钮也要够宽，手机上才点得准。 */
+@media (width <= 760px) {
+  .ant-btn:not(.ant-btn-icon-only) {
+    min-width: var(--os-ctl);
+  }
+}
+
+/* 单选和多选一行只有一行字高，换行后上下挨着，手机上撑到点得准。 */
+@media (width <= 760px) {
+  .ant-radio-wrapper,
+  .ant-checkbox-wrapper {
+    align-items: center;
+    min-height: var(--os-ctl);
+  }
+}
+
+/* 分页的当前页码在深色下是浅底，文字要用深色。 */
+.vxe-pager .vxe-pager--num-btn.is--active {
+  color: var(--os-on-action) !important;
+}
+
+/* 弹窗和侧栏标题栏里的图标按钮只有 32，手机上放大到点得准。 */
+@media (width <= 760px) {
+  .ant-modal-close,
+  .ant-drawer-close {
+    min-width: var(--os-ctl);
+    min-height: var(--os-ctl);
+  }
+
+  [role='dialog'] button:has(> .lucide:only-child) {
+    min-width: var(--os-ctl);
+    min-height: var(--os-ctl);
+  }
+
+  /* 固定在右上角的关闭按钮放大后往外让一半，图标仍和标题对齐。 */
+  .ant-modal-close,
+  [role='dialog'] > button.absolute:has(> .lucide:only-child) {
+    margin: calc((24px - var(--os-ctl)) / 2);
+  }
+
+  /* 底部按钮一行放不下时换行，英文比中文长，不能切掉。 */
+  [role='dialog'] .ant-space-horizontal {
+    flex-wrap: wrap;
+  }
+
+  /* 弹层里的页签只有一行字高，上下补到点得准。 */
+  [role='dialog'] .ant-tabs-tab-btn {
+    display: flex;
+    align-items: center;
+    min-height: var(--os-ctl);
+  }
+}
+
+/* 侧栏在手机上占满整屏，最下面给机身底部的横条留位置。 */
+@media (width <= 760px) {
+  .ant-drawer-content-wrapper {
+    width: 100% !important;
+  }
+
+  .ant-drawer-right .ant-drawer-content,
+  [role='dialog']:is(.inset-y-0, .size-full) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* 手机上通知和提示条占同样的宽，位置在 app.vue 里定，不盖住账套和底部的按钮。 */
+@media (width <= 760px) {
+  .ant-notification.ant-notification-top {
+    right: var(--os-s3) !important;
+    left: var(--os-s3) !important;
+    margin: 0;
+    transform: none !important;
+  }
+
+  .ant-notification .ant-notification-notice {
+    width: 100%;
+    max-width: none;
+    padding: var(--os-s3) var(--os-s4);
+  }
+}
+
+/* 顶栏菜单的每一行，手机上也点得到。 */
+.shell-item {
+  min-height: var(--os-ctl);
+  padding: 0 var(--os-s3);
+  font-size: var(--os-t-md);
+  cursor: pointer;
+}

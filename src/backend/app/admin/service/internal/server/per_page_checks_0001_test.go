@@ -123,7 +123,8 @@ func TestPERPage0001Book(t *testing.T) {
 	f.token = f.call(t, "login", f.login, 200)["access_token"].(string)
 	book := f.call(t, "books", bookPayload(rows[0], "A"), 200)
 	first := perLoginHTTP(t, f, f.login)
-	require.Len(t, pageRoutes1(entryRoot(t, first, "3")), 1)
+	// 本人资料不依赖账套，除此之外只有选账入口。
+	require.Equal(t, map[string]string{"EnterpriseBooks": "Directory", "MyProfile": "Directory"}, pageRoutes1(entryRoot(t, first, "3")))
 	first.call(t, "books/select", object{"bookId": book["id"]}, 200)
 	_, code := entryGet(t, first, "routes", "3")
 	require.Equal(t, 401, code)

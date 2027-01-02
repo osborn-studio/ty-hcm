@@ -1,5 +1,5 @@
 // 双会话从真实开户开始，禁止将初始凭据写入快照和证据。
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -7,6 +7,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { pageName, rowAction } from './directory-row.tools';
 import {
   capture,
   control,
@@ -17,10 +18,11 @@ import {
   paths,
   row,
   sample,
+  save,
 } from './holo-directory.tools';
+import { linkPerson } from './person-link.tools';
 
 const host = 'http://127.0.0.1:5679/#';
-const endpoint = 'enterprise-users/editor';
 const prefix = 'enterprise-access/';
 const username = `direct_${sample}`;
 const secret = randomUUID();
@@ -70,33 +72,25 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 
-// 仅绑定核准人员，无角色、通用岗位和业务分配。
-async function register(page: Page) {
+// 先开户，再由两位管理员对上核准人员。无角色、通用岗位和业务分配。
+async function register(browser: Browser, page: Page) {
   const person = process.env.ACCESS_PERSON;
   if (!person) throw new Error('缺少独立核准人员');
   await page.goto(host + paths.users);
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText('用户管理');
+  await expect(pageName(page)).toHaveText('用户管理');
   await control(page, 'create').click();
   await fill(page, 'username', username);
   await fill(page, 'realname', name);
   await fill(page, 'password', secret);
-  await page.locator('[data-identity=BIND]').click();
-  await choose(page, 'user-person', person);
-  await control(page, 'user-reason').fill('个人授权联验');
-  await post(page, 'save', `${endpoint}/preview`);
-  const accepted = await post(page, 'user-confirm', `${endpoint}/apply`);
-  await expect(control(page, 'user-confirm')).toBeHidden();
-  const receipt = await accepted.json();
-  const id = receipt.id as number;
+  const id = await save(page, 'users');
+  await linkPerson(browser, page, { person, realname: name });
   await find(page, 'users', name);
   const panel = page.waitForResponse((r) => isCall(r, 'GET', `${prefix}panel`));
-  await row(page, name).getByTestId('access-detail').click();
+  await rowAction(row(page, name), 'access-detail');
   const checked = await panel;
   expect(checked.status()).toBe(200);
   await expect(control(page, 'access-current')).toBeVisible({
@@ -205,7 +199,7 @@ test('无角色成员 · 预览与模拟 · 五维访问和撤回下载', async 
   page,
 }) => {
   await sign(page);
-  const user = await register(page);
+  const user = await register(browser, page);
   await simulate(page, '尾号', false);
   await grant(page, view);
   await simulate(page, '尾号', true);

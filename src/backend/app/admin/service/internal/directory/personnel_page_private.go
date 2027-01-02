@@ -14,26 +14,41 @@ import (
 	"time"
 )
 
-// salary 只返回业务日唯一有效的待遇。
+// salaryAllowed 看今天的工资要工资权限，看以前的日期还要「历史工资」权限。
+func (d pageDetail) salaryAllowed() bool {
+	return d.readable("salary") && (d.span.From == d.basis.Today || d.readable("history.salary"))
+}
+
+// salary 有权且有待遇时只标示遮住，给出计薪单位和币种，不给任何数字。
 func (d pageDetail) salary() error {
-	if !d.readable("salary") {
+	if !d.salaryAllowed() {
 		return nil
 	}
-	if d.span.From != d.basis.Today && !d.readable("history.salary") {
-		return nil
-	}
-	row, err := d.Tx.HcmPerPay.Query().Where(p.TenantID(d.job.TenantID), p.EmploymentID(d.job.ID), p.ValidFromLTE(d.day), p.Or(p.ValidUntilIsNil(), p.ValidUntilGT(d.day)), p.ReplacedByIsNil()).Only(d.ctx)
-	if ent.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
+	q, err := d.payRead()
+	if err != nil || q == nil {
 		return err
 	}
-	// 金额通过受控资料读取并留证。
-	q := data.PageSalary{DailyDocumentRead: data.DailyDocumentRead{Job: d.job, Binding: d.binding, Scope: orgDigest(d.item.Key, "salary", row.ID)}, Pay: row}
-	d.item.Salary, err = d.vault.DailySalary(d.ctx, d.Tx, q)
-	d.item.SalaryUnit, d.item.Currency = row.UnitKey, row.Currency
-	return err
+	if err = d.vault.SalaryKept(d.ctx, d.Tx, *q); err != nil {
+		return err
+	}
+	// 遮住项不带任何数字，只表示有内容可以查看。
+	maskItem(d.item, "salary", "")
+	d.item.SalaryUnit, d.item.Currency = q.Pay.UnitKey, q.Pay.Currency
+	return nil
+}
+
+// payRead 定位业务日唯一有效的待遇和本次查看范围，没有待遇时返回空。
+func (d pageDetail) payRead() (*data.PageSalary, error) {
+	row, err := d.Tx.HcmPerPay.Query().Where(p.TenantID(d.job.TenantID), p.EmploymentID(d.job.ID), p.ValidFromLTE(d.day), p.Or(p.ValidUntilIsNil(), p.ValidUntilGT(d.day)), p.ReplacedByIsNil()).Only(d.ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// 范围绑定本次名册行和这份待遇，查看记录据此核对。
+	read := data.DailyDocumentRead{Job: d.job, Binding: d.binding, Scope: orgDigest(d.item.Key, "salary", row.ID)}
+	return &data.PageSalary{DailyDocumentRead: read, Pay: row}, nil
 }
 
 // note 按工作和业务日选择备注版，清空不回退。

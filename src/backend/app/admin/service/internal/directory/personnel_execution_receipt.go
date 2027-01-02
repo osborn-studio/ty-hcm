@@ -34,13 +34,23 @@ func (t *entryExecution) registeredReceipt(cmd *ent.HcmCommand, mode string) (*a
 		return nil, err
 	}
 	// 回执证据和相应的生效、受阻处理在同一事务中保存。
-	if _, err = t.executionEvidence(cmd, "RECEIPT", cmd.ID, r); err != nil {
+	if err = t.receiptEvidence(cmd, r); err != nil {
 		return nil, err
 	}
 	if err = t.persistReceipt(cmd, next); err != nil {
 		return nil, err
 	}
 	return t.receipt(), nil
+}
+
+// receiptEvidence 每次核对的回执各留一份，同一命令再次核对时不覆盖上一份。
+func (t *entryExecution) receiptEvidence(cmd *ent.HcmCommand, r flow.Receipt) error {
+	edition, err := t.registered.ReceiptEdition(t.ctx, t.Tx, cmd.ID)
+	if err != nil {
+		return err
+	}
+	_, err = t.executionEvidence(cmd, "RECEIPT", edition, r)
+	return err
 }
 
 // persistReceipt 回执、受阻指针、封代与业务事实按结果一次提交。
@@ -73,12 +83,17 @@ func (t *entryExecution) receiptReview(cmd *ent.HcmCommand, r flow.Receipt) (flo
 	if err := t.periods("RECEIPT"); err != nil {
 		return flow.PersonnelExecutionReview{}, err
 	}
-	// 处理方明确未采用本身就是依赖受阻，但不构成永久终止事由。
-	if t.closing.Cause == "" {
-		t.closing.Cause = "PER_DEPENDENCY"
-		t.closing.Basis = orgDigest(t.closing.Basis, t.closing.Cause, r)
-	}
+	t.defaultCause(r)
 	p := t.closeReview("CHECK", "", cmd.ID)
 	p.NewBlockID = cmd.ID
 	return p, nil
+}
+
+// defaultCause 确认没有生效、又没有查到具体阻碍时按依赖受阻登记，不构成永久终止事由。
+func (t *entryExecution) defaultCause(proof any) {
+	if t.closing.Cause != "" {
+		return
+	}
+	t.closing.Cause = "PER_DEPENDENCY"
+	t.closing.Basis = orgDigest(t.closing.Basis, t.closing.Cause, proof)
 }

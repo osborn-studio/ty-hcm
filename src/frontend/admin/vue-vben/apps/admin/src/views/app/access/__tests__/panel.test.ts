@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseAccess: api } }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
@@ -180,6 +181,17 @@ it('只撤销点选的记录并登记独立原因，取消预览不生效', asyn
   );
   await view.get('[data-testid="direct-back"]').trigger('click');
   expect(api.ApplyDirect).not.toHaveBeenCalled();
+  view.unmount();
+});
+it('新增授权时的按钮写“关闭权限详情”，只有撤销时才写“取消撤销”', async () => {
+  const view = await drawer();
+  // 没有选中记录时，这个按钮只关闭抽屉。
+  const dismiss = 'osAccess.access.dismiss';
+  expect(view.get('[data-testid="direct-dismiss"]').text()).toBe(dismiss);
+  expect(view.find('[data-testid="direct-cancel"]').exists()).toBe(false);
+  await view.get('[data-testid="direct-revoke"]').trigger('click');
+  expect(view.get('[data-testid="direct-cancel"]').text()).toBe('cancel');
+  expect(view.get('[data-testid="direct-dismiss"]').text()).toBe(dismiss);
   view.unmount();
 });
 it('模拟只有账号、选定案例和核验时刻，展示来源与审计编号，不使用真实访问', async () => {

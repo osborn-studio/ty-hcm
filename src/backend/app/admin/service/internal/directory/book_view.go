@@ -20,6 +20,7 @@ type directoryView struct {
 	shared bool              // 是否具有企业级目录资格
 	root   uint32            // 受控开通的唯一根
 	links  []*ent.HcmBookOrg // 当前选择的有效组织范围
+	own    map[uint32]bool   // 本人获准的组织，空值表示不按本人裁剪
 }
 
 // viewFor 只查当前企业的有效映射，未完成开通不能从旧目录取得全量数据。
@@ -105,7 +106,8 @@ func (v directoryView) scopedRows(ctx context.Context, db *ent.Client, a identit
 	if err != nil {
 		return nil, err
 	}
-	visible := v.visible(tr)
+	// 看不到的组织和不存在的组织答复相同。
+	visible := v.sees(tr)
 	if q.OrgUnitId != 0 && !visible[q.OrgUnitId] {
 		return nil, ErrNotFound
 	}

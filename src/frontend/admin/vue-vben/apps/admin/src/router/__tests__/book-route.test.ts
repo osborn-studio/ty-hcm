@@ -22,3 +22,12 @@ it('待选时只能进入账套入口，旧版和已选会话不受影响', () =
     bookRoute('/app/opm/org_unit', active, '/app/workbench'),
   ).toBeUndefined();
 });
+
+it('本人页面不依赖账套，没有选账也能打开', () => {
+  const pending = ['hcm:books:enabled', 'hcm:books:required'];
+  for (const path of ['/app/my-profile', '/app/my-entry'])
+    expect(bookRoute(path, pending, '/app/books')).toBeUndefined();
+  // 名称相近的地址和业务页面仍然回到选账。
+  for (const path of ['/app/my-profile-other', '/app/personnel'])
+    expect(bookRoute(path, pending, '/app/my-profile')).toBe('/app/books');
+});

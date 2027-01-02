@@ -6,11 +6,13 @@ import type { HcmRole } from '#/api';
 
 import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Form, Input } from 'ant-design-vue';
+import { Form, Input } from 'ant-design-vue';
 
 import { enterpriseRoles } from '#/api/composables/enterprise-roles';
+import { OsChange, OsFacts, OsNotice } from '#/components/os';
+import { roleChanges } from '#/views/hcm/roles/role-changes';
 
 import { draftChanged } from '../../directory/drawer-layer';
 import { messages } from './definition-messages';
@@ -68,6 +70,24 @@ const { busy, clear, confirm, impact, issue, preview } = useReview({
   saved: (row) => emit('saved', row),
 });
 const summary = computed(() => impact.value?.row);
+// 已有角色写改前改后。删除没有改后的状态，由上面的提示说明后果。
+const changes = computed(() =>
+  props.action === 'DELETE'
+    ? []
+    : roleChanges(props.action, props.row, summary.value),
+);
+// 新建时还没有改前内容，把要建的资料列全。
+const facts = computed(() => {
+  const row = { ...fields, ...summary.value };
+  const list = [{ key: 'name', label: t('name'), value: row.name }];
+  // 编码只在新建时提交，启停和编辑不带。
+  if (props.action === 'CREATE')
+    list.push(
+      { key: 'code', label: t('code'), value: row.code },
+      { key: 'description', label: t('description'), value: row.description },
+    );
+  return [...list, { key: 'reason', label: t('reason'), value: fields.reason }];
+});
 // 只向父抽屉报告差异和提交锁，不复用或改写提交逻辑。
 watch(fields, () => emit('dirty', draftChanged(initialFields, fields)), {
   deep: true,
@@ -86,25 +106,23 @@ function next() {
 onBeforeUnmount(() => clear());
 </script>
 <template>
-  <h3 class="mb-3 text-base font-semibold">
-    {{ t(source ? 'COPY' : action) }}
-  </h3>
+  <h2 class="role-title">{{ t(source ? 'COPY' : action) }}</h2>
   <p v-if="source" class="mb-3">{{ t('source') }} · {{ source.name }}</p>
-  <p v-else-if="row" class="mb-3">
-    {{ row.name }}
-  </p>
-  <Alert
+  <p v-else-if="row" class="mb-3">{{ row.name }}</p>
+  <!-- 填写和确认时都看得到后果。 -->
+  <OsNotice
     v-if="hints[action]"
     class="mb-4"
-    :type="destructive ? 'warning' : 'info'"
-    show-icon
-    :message="t(hints[action])"
-  />
+    :kind="destructive ? 'warn' : 'note'"
+  >
+    {{ t(hints[action]) }}
+  </OsNotice>
   <RoleReview
     :busy="busy"
     :issue="issue"
     :impact="impact"
     :danger="destructive"
+    :label="$t(`osAccess.role.do.${action}`)"
     @preview="next"
     @confirm="confirm()"
     @back="clear()"
@@ -150,15 +168,9 @@ onBeforeUnmount(() => clear());
       </Form.Item>
     </Form>
     <template #summary>
-      <div class="space-y-2 break-words rounded-lg border p-4">
-        <p class="font-medium">
-          {{ summary?.name || fields.name }} ·
-          {{ summary?.code || fields.code }}
-        </p>
-        <p v-if="summary?.state">{{ t('status') }} · {{ t(summary.state) }}</p>
-        <p v-if="editable">{{ summary?.description || fields.description }}</p>
-        <p v-if="fields.reason">{{ t('reason') }} · {{ fields.reason }}</p>
-      </div>
+      <OsChange v-if="changes.length > 0" :rows="changes" />
+      <OsFacts :rows="facts" />
     </template>
   </RoleReview>
 </template>
+<style scoped src="./role.css"></style>

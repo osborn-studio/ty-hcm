@@ -30,6 +30,8 @@ type recordWork struct {
 type recordCheck struct {
 	*identityChange                       // 经原流程持久化的逐条归属变更
 	card            *cardTransfer         // 经准确定位的唯一在用整卡
+	swap            *cardSwap             // 合并后换过整卡时两边各自的去向
+	works           []data.ProfileUse     // 双方当前在职工作及截止
 	facts           *data.ResolutionFacts // 本次原始范围
 	check           ResolutionReview      // 本次双方事实与审批依据
 	plan            ResolutionPlan        // 后续落账只能使用实际核对的结论
@@ -177,6 +179,7 @@ func (z *recordCheck) loadSides() error {
 	if err != nil {
 		return err
 	}
+	z.works = active
 	k := &z.check
 	k.Kind, k.Tenant, k.Book, k.At = z.proof.Value, z.q.Tenant, z.q.Book, z.Now
 	k.From = ResolutionFile{ID: z.from.ID, Key: z.from.PersonKey}

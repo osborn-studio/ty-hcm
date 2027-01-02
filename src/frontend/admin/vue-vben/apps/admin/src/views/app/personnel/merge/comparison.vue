@@ -1,9 +1,13 @@
 <script setup lang="ts">
-// 两份档案并列并双侧标黄，核实人不能误把保留方向当作资料变更。
+// 两份档案并列，不一样的行写明并加粗，核实人不能误把保留方向当作资料变更。
 import type { RecordLine } from './pair';
 import type { Context } from './review';
 
 import { computed } from 'vue';
+
+import { $t } from '@vben/locales';
+
+import { OsStatus } from '#/components/os';
 
 import { PersonnelTag } from '../shared';
 import { comparison, text as t } from './display';
@@ -17,41 +21,63 @@ const rows = computed(() => comparison(props.here, props.other, props.context));
 </script>
 
 <template>
-  <table class="w-full table-fixed break-words text-left">
-    <thead class="bg-muted">
+  <table class="roster-grid merge-pair">
+    <thead>
       <tr>
-        <th class="w-28"></th>
-        <th>{{ t('here') }}</th>
-        <th>{{ t('other') }}</th>
+        <td></td>
+        <th scope="col">{{ t('here') }}</th>
+        <th scope="col">{{ t('other') }}</th>
       </tr>
     </thead>
     <tbody>
-      <tr v-for="row in rows" :key="row.key">
-        <th class="bg-muted font-normal">{{ t(row.key) }}</th>
-        <td
-          v-for="side in ['left', 'right'] as const"
-          :key="side"
-          class="whitespace-pre-line"
-          :class="{ 'bg-amber-50 text-slate-900': row.left !== row.right }"
-        >
+      <tr
+        v-for="row in rows"
+        :key="row.key"
+        :class="{ 'merge-differs': row.left !== row.right }"
+      >
+        <th scope="row">
+          {{ t(row.key) }}
+          <OsStatus v-if="row.left !== row.right">{{ t('differs') }}</OsStatus>
+        </th>
+        <td v-for="side in ['left', 'right'] as const" :key="side">
           <PersonnelTag
             v-if="row.key === 'status'"
             group="status"
             :value="row[side]"
           />
-          <template v-else>{{ row[side] }}</template>
+          <template v-else>{{ row[side] || $t('os.none') }}</template>
         </td>
       </tr>
     </tbody>
   </table>
-  <p class="text-muted-foreground mt-1 text-sm">{{ t('diff') }}</p>
+  <p class="roster-hint">{{ t('diff') }}</p>
 </template>
 
 <style scoped>
-/* 按图 38 留出三列的对照间距。 */
-td,
-th {
-  padding: 9px 12px;
-  border: 1px solid hsl(var(--border));
+/* 三列宽度固定，长号码在自己那格里换行。 */
+.merge-pair {
+  table-layout: fixed;
+}
+
+.merge-pair td {
+  white-space: pre-line;
+}
+
+.merge-pair thead td {
+  width: 128px;
+
+  @media (width <= 760px) {
+    width: 84px;
+  }
+}
+
+.merge-pair tbody th {
+  color: var(--os-ink-2);
+}
+
+/* 不一样的行加粗并铺浅灰底，不占用快到期的棕黄色。 */
+.merge-differs td {
+  font-weight: var(--os-w-bold);
+  background: var(--os-sunken);
 }
 </style>

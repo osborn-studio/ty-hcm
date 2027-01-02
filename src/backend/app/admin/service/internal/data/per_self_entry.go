@@ -70,11 +70,23 @@ func selfScopeReady(k identity.EntryScope) bool {
 	return k.Access > 0 && k.Version > 0 && k.Binding > 0 && k.Epoch > 0 && k.Case > 0
 }
 
+// errEntryMoved 登录核验以后、取锁以前，入口已被取消或换版。读取可以重新取一次，写入提示本人重新核对。
+var errEntryMoved = errors.Join(roles.ErrWorkSetChanged, roles.ErrConflict)
+
 // lockSelfAccess 锁内按专用链接、账号、成员、绑定和代次定位本人入口。
 func lockSelfAccess(ctx context.Context, tx *ent.Tx, k identity.EntryScope, at time.Time) (*ent.HcmPerEntryAccess, error) {
-	return tx.HcmPerEntryAccess.Query().Where(e.ID(k.Access), e.Version(k.Version), e.BindingID(k.Binding), e.Epoch(k.Epoch),
+	row, err := tx.HcmPerEntryAccess.Query().Where(e.ID(k.Access), e.Version(k.Version), e.BindingID(k.Binding), e.Epoch(k.Epoch),
 		e.TenantID(int64(k.Tenant)), e.BookID(k.Book), e.CaseID(k.Case), e.UserID(int64(k.User)), e.MemberID(int64(k.Member)),
 		e.Or(e.ExpiresAtIsNil(), e.ExpiresAtGT(at))).ForUpdate().Only(ctx)
+	return row, entryMoved(err)
+}
+
+// entryMoved 锁内按核过的版本找不到，说明已被别人改过，不能报成服务故障。其他数据库错误原样交出，仍按服务不可用处理。
+func entryMoved(err error) error {
+	if ent.IsNotFound(err) {
+		return errEntryMoved
+	}
+	return err
 }
 
 // Actor 只由专用链接的已核成员、账套和代次构造。

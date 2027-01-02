@@ -1,9 +1,12 @@
 // 异动联验共用步骤，按本人获权的员工、单据和菜单定位。
 import type { Page } from '@playwright/test';
 
+import process from 'node:process';
+
 import { expect } from '@playwright/test';
 
 import { button, login, openPage, shot } from './browser';
+import { salaryShown } from './masked';
 
 // 每种异动选一名独立员工，提前结束只沿用已生效的原岗。
 export interface Change {
@@ -193,8 +196,15 @@ export async function checkDetail(page: Page, row: Change) {
 async function verifyResult(page: Page, row: Change, day: string) {
   const drawer = page.getByRole('dialog').last();
   await expect(drawer).toContainText(row.proof);
+  // 岗位记录一条分两行，地点在上、最后一天在下，按同一条核对。
   if (row.kind.includes('结束'))
-    await expect(drawer).toContainText(`${row.proof} · ${day}`);
+    await expect(
+      drawer
+        .getByRole('listitem')
+        .filter({ hasText: row.proof })
+        .filter({ hasText: day })
+        .first(),
+    ).toBeVisible();
   if (['兼岗', '支援'].includes(row.person))
     await expect(
       drawer.locator('tr').filter({ hasText: '主岗' }),
@@ -208,7 +218,7 @@ async function verifyResult(page: Page, row: Change, day: string) {
     await expect(drawer).toContainText('NT00002');
   }
   if (['用工', '调岗', '调店'].includes(row.person))
-    await expect(drawer).toContainText('6,300.00 元/月');
+    await salaryShown(drawer, '6,300.00 元/月');
 }
 
 // 退回后原单应保留，理由与新稿在终审时分别核对。
@@ -297,10 +307,10 @@ async function checkDailyDetail(
   const drawer = page.getByRole('dialog').last();
   await expect(drawer.getByText(type, { exact: true })).toBeVisible();
   await expect(drawer).toContainText(group);
-  // 经办人在本账套没有历史工资读取权。
-  await (previous
+  // 看以前的日期要另有历史工资权，只有按日对照环境给了经办人。
+  await (previous && process.env.PER_CHECK_DAYS !== '1'
     ? expect(drawer.getByText('工资金额', { exact: true })).toHaveCount(0)
-    : expect(drawer).toContainText('6,300.00 元/月'));
+    : salaryShown(drawer, '6,300.00 元/月'));
   await shot(page, `44-用工按日回查-${type}`);
 }
 

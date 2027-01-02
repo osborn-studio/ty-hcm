@@ -15,6 +15,14 @@ export type Pair = {
   toUse?: string; // 原件用途
 } & Omit<Request, 'action' | 'from' | 'to'>;
 
+// 换过工资卡再拆开时，只取本侧将用哪张的结论，不含卡号。
+export function splitCard(pair: Pair, number?: string) {
+  if (!number) return;
+  return pair.items?.find(
+    (item) => item.category === 'CARD' && item.recipient === number,
+  )?.reference;
+}
+
 // 有一份无可用原件就要两份独立核实关联依据。
 export function needsProof(pair: Pair) {
   return pair.fromUse !== 'AVAILABLE' || pair.toUse !== 'AVAILABLE';

@@ -30,6 +30,8 @@ type EntryReviewPage struct {
 func (a OriginalAccess) ApprovalPage(ctx context.Context, id int64) (EntryReviewPage, error) {
 	var page EntryReviewPage
 	err := a.Workflow.runPERScope(ctx, &data.PERApprovalScope{Case: id}, false, func(x *workSession) error {
+		// 从头再来时不能带着上一次读到一半的清单。
+		page = EntryReviewPage{}
 		rows, err := x.approvalTickets(id)
 		if err != nil || len(rows) != 1 {
 			return ErrForbidden

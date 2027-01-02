@@ -22,7 +22,10 @@ it('只取授权名称，工资按文本保留精度，岗位代码和工资组�
     'start',
     'amount',
   ]);
-  expect(rows.at(-1)?.value).toContain('9007199254740993.19');
+  // 人民币写「元」，不写币种代号。
+  expect(rows.at(-1)?.value).toBe(
+    '9007199254740993.19 personnelDetail.yuan/personnelDetail.month',
+  );
   expect(rows.map((row) => row.value)).not.toContain('内部工资组');
   expect(offerRows({})).toEqual([]);
 });

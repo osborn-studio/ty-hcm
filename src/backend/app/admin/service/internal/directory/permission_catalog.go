@@ -134,7 +134,15 @@ func resolveView(ctx context.Context, db *ent.Client, a identity.Actor) (directo
 		return v, nil, err
 	}
 	codes, err := accessCodes(ctx, db, a)
-	return v, v.restrict(codes), err
+	return v, v.restrict(organizerCodes(a, codes)), err
+}
+
+// organizerCodes 分账套的企业里组织只由系统管理员维护，其他人的角色勾了组织维护也不生效，避免没有逐店范围的改动。
+func organizerCodes(a identity.Actor, codes []string) []string {
+	if !a.SelectionEnabled || a.Admin {
+		return codes
+	}
+	return slices.DeleteFunc(codes, func(code string) bool { return code == "directory:org:write" })
 }
 
 // accessCodes 获取账套内有效目录码。

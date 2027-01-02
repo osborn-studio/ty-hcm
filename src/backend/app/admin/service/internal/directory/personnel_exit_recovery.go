@@ -40,18 +40,32 @@ func (v *exitReview) recoverExit(actor flow.Actor) error {
 	return v.recoveryScope(actor)
 }
 
+// recoveryFrom 按原截止和办理时刻定出核查起点，已过去的更正只补历史。
+func (l exitLink) recoveryFrom(a per.ExitArrangement, now time.Time) (*perstore.ExitRecovery, error) {
+	today, err := exitDay(a, now)
+	if err != nil {
+		return nil, err
+	}
+	day, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return nil, err
+	}
+	last, err := time.Parse(time.DateOnly, a.LastDay)
+	if err != nil {
+		return nil, err
+	}
+	// 原末日次日起失效，当天及以后仍在职的才需要核现行资料。
+	r := &perstore.ExitRecovery{Day: day, At: now, From: last.AddDate(0, 0, 1)}
+	r.HistoryOnly = l.Action == "RESTORE_EXIT" && !l.Revoke && l.Last < today
+	return r, nil
+}
+
 // loadRecovery 从原失效日开始检查，遇在办时需独立核实可见范围。
 func (v *exitReview) loadRecovery() (*perstore.ExitRecovery, error) {
-	st, err := v.arrangement().At(v.Now)
+	r, err := v.link.recoveryFrom(v.arrangement(), v.Now)
 	if err != nil {
 		return nil, err
 	}
-	day, err := time.Parse(time.DateOnly, v.Now.In(st.Cutoff.Location()).Format(time.DateOnly))
-	if err != nil {
-		return nil, err
-	}
-	r := &perstore.ExitRecovery{Day: day, At: v.Now, From: v.cut.LastDay.AddDate(0, 0, 1)}
-	r.HistoryOnly = v.link.Action == "RESTORE_EXIT" && !v.link.Revoke && v.link.Last < day.Format(time.DateOnly)
 	if err = r.Load(v.ctx, v.Tx, v.owners.docket); err != nil {
 		// 仅对已定位的原单生成权限提示。
 		if r.BlockingRevision > 0 {

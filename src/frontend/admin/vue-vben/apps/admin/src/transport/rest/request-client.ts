@@ -24,7 +24,7 @@ import {
 } from './preset-interceptors';
 import { bindMethods, defaultIdGenerator, getDefaultErrorMsg } from './utils';
 
-// 人事限流只保留等待时间，不透传含凭据的原始响应头。
+// 人事、登录和短码限流只保留等待时间，不透传含凭据的原始响应头。
 function unwrapFailure(url: string, error: unknown) {
   if (!error || typeof error !== 'object' || !('response' in error))
     return error;
@@ -35,7 +35,11 @@ function unwrapFailure(url: string, error: unknown) {
     /^\/?admin\/v1\/(?:enterprise-personnel|my-entry|personnel-activation)(?:[-/]|$)/.test(
       url,
     );
-  if (personnel && response.status === 429)
+  // 登录、绑定和解绑受限时，页面要写明还要等多久。
+  const login = response.data?.reason === 'LOGIN_TOO_FREQUENT';
+  // 短码输错太多次时同样要写明等多久。
+  const agent = /^\/?admin\/v1\/agent-logins(?:\/|$)/.test(url);
+  if ((personnel || login || agent) && response.status === 429)
     return {
       ...response.data,
       code: 429,

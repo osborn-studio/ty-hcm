@@ -1,5 +1,5 @@
 // 双会话从真实开户开始，禁止将初始凭据写入快照和证据。
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -7,7 +7,9 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { pageName, rowAction } from './directory-row.tools';
 import {
+  branch,
   capture,
   control,
   evidence,
@@ -17,10 +19,12 @@ import {
   paths,
   row,
   sample,
+  save,
+  under,
 } from './holo-directory.tools';
+import { linkPerson } from './person-link.tools';
 
 const host = 'http://127.0.0.1:5680/#';
-const endpoint = 'enterprise-users/editor';
 const prefix = 'enterprise-access/';
 const flow = 'enterprise-workflow/';
 const people = [
@@ -77,7 +81,7 @@ async function choose(page: Page, field: string, text: string) {
   const options = menu.locator('.ant-select-item-option-content');
   await expect(options.first()).toBeVisible();
   if (
-    ['direct-item', 'user-person'].includes(field) &&
+    field === 'direct-item' &&
     (await options.filter({ hasText: text }).count()) === 0
   ) {
     await menu.hover();
@@ -90,33 +94,25 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 
-// 仅绑定核准人员，无角色、通用岗位和业务分配。
-async function register(page: Page, who: Person) {
+// 先开户，再由两位管理员对上核准人员。无角色、通用岗位和业务分配。
+async function register(browser: Browser, page: Page, who: Person) {
   const { name, person, secret, username } = who;
   if (!person) throw new Error('缺少独立核准人员');
   await page.goto(host + paths.users);
-  await expect(
-    page.locator('[data-testid=directory-page]:visible h2'),
-  ).toHaveText('用户管理');
+  await expect(pageName(page)).toHaveText('用户管理');
   await control(page, 'create').click();
   await fill(page, 'username', username);
   await fill(page, 'realname', name);
   await fill(page, 'password', secret);
-  await page.locator('[data-identity=BIND]').click();
-  await choose(page, 'user-person', person);
-  await control(page, 'user-reason').fill('个人授权联验');
-  await post(page, 'save', `${endpoint}/preview`);
-  const accepted = await post(page, 'user-confirm', `${endpoint}/apply`);
-  await expect(control(page, 'user-confirm')).toBeHidden();
-  const receipt = await accepted.json();
-  const id = receipt.id as number;
+  const id = await save(page, 'users');
+  await linkPerson(browser, page, { person, realname: name });
   await find(page, 'users', name);
   const panel = page.waitForResponse((r) => isCall(r, 'GET', `${prefix}panel`));
-  await row(page, name).getByTestId('access-detail').click();
+  await rowAction(row(page, name), 'access-detail');
   const checked = await panel;
   expect(checked.status()).toBe(200);
   await expect(control(page, 'access-current')).toBeVisible({
@@ -163,9 +159,14 @@ async function grant(page: Page, item: string) {
 }
 
 // 分别建立两个普通成员并按当前根组织授权。
-async function account(page: Page, who: Person, items: string[]) {
+async function account(
+  browser: Browser,
+  page: Page,
+  who: Person,
+  items: string[],
+) {
   await sign(page);
-  const id = await register(page, who);
+  const id = await register(browser, page, who);
   for (const label of items) await grant(page, label);
   return id;
 }
@@ -263,7 +264,7 @@ async function verifyTree(page: Page, orgId: number) {
   );
   expect(visible).toHaveLength(1);
   expect(Number(visible[0].node.id)).toBe(orgId);
-  await expect(row(page, title)).toContainText('天沐餐饮集团');
+  await under(page, title, '天沐餐饮集团');
   await capture(page, 'org');
   await verifyPrevious(page, title);
 }
@@ -280,17 +281,17 @@ async function verifyPrevious(page: Page, title: string) {
   await input.fill(date.toISOString().slice(0, 10));
   const response = await next;
   expect(response.status()).toBe(200);
-  await expect(row(page, title)).toHaveCount(0);
+  await expect(branch(page, title)).toHaveCount(0);
   await capture(page, 'previous');
   await control(page, 'org-today').click();
-  await expect(row(page, title)).toBeVisible();
+  await expect(branch(page, title)).toBeVisible();
 }
 
 test('三方独立登录，组织原单经审批执行并核对附件和原树', async ({
   browser,
   page,
 }) => {
-  const maker = await account(page, people[0], [
+  const maker = await account(browser, page, people[0], [
     '发起下级新增',
     '组织申请送审',
     '下载组织证明',
@@ -300,7 +301,7 @@ test('三方独立登录，组织原单经审批执行并核对附件和原树',
   const owner = await browser.newPage();
   const checker = await browser.newPage();
   try {
-    const handler = await account(admin, people[1], [
+    const handler = await account(browser, admin, people[1], [
       '批准组织变更',
       '组织办理审计',
     ]);

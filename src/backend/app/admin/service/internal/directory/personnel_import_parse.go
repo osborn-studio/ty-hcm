@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"maps"
+	"slices"
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/perfile"
@@ -87,6 +88,8 @@ type ImportReview struct {
 	VerifyPerson   bool  // 存疑登记或同名同安排，须先核实
 	NeedSupervisor bool  // 送审前须指定上级
 	Shortage       bool  // 新人只提醒，启用名单不可写
+	// 已知未通过的列和原因，只来自本次模板
+	Problems []perfile.Issue
 }
 
 // CheckedImport 仅在受控内存使用，原文和报告交由上传方加密、继承原截止。
@@ -143,11 +146,24 @@ func (p ImportPreflight) hireGuidance(rows, checked []perfile.Row) {
 	}
 }
 
+// appendColumns 同一列已有问题时不再重复，例如没填公司只提示补齐。
+func appendColumns(issues, more []perfile.Issue) []perfile.Issue {
+	out := slices.Clone(issues)
+	for _, v := range more {
+		if !slices.ContainsFunc(out, func(x perfile.Issue) bool { return x.Column == v.Column }) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // checked 同一行可以有多列问题，提示不允许夹带业务值。
 func (p ImportPreflight) checked(rows []perfile.Row, reviews map[int]ImportReview, columns map[int]int) (CheckedImport, error) {
 	for i, row := range rows {
 		v := reviews[row.Line]
 		switch {
+		case !v.Checked && len(v.Problems) > 0:
+			rows[i].Issues = appendColumns(row.Issues, v.Problems)
 		case !v.Checked:
 			rows[i].Issues = append(row.Issues, perfile.Issue{Column: max(1, columns[row.Line]), Code: "SCOPE"})
 		case v.VerifyPerson:

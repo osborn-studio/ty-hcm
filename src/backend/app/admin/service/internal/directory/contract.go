@@ -31,6 +31,7 @@ type Operation struct {
 	ID            uint32             // 更新对象，零为新建
 	Admin         bool               // 是否有有效管理资格
 	Codes         []string           // 当前可用权限
+	Orgs          map[uint32]bool    // 可以增减归属的组织，空值表示不按本人限制
 	PasswordHash  string             // 仅开户短暂持有
 	Mask          []string           // 明确更新的字段
 	Data          *api.DirectoryItem // 输入数据

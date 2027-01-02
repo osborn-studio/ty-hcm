@@ -18,7 +18,12 @@ func CreatePERCompatible(ctx context.Context, sc *migrate.Schema, opts ...schema
 	if !restoreCompatibleIndexes(tables) {
 		return errPERGate
 	}
-	return migrate.Create(ctx, sc, tables, opts...)
+	return migrate.Create(ctx, sc, withoutAgentToken(tables), opts...)
+}
+
+// withoutAgentToken 个人令牌表只由保护阶段的固定脚本建立，兼容库的已核准目录不变。
+func withoutAgentToken(tables []*schema.Table) []*schema.Table {
+	return slices.DeleteFunc(tables, func(table *schema.Table) bool { return table.Name == "hcm_agent_token" })
 }
 
 // restoreCompatibleIndexes 兼容库只含三列席位键，查版索引留待受控升级。

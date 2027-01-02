@@ -33,7 +33,7 @@ func TestPER0009LineEndings(t *testing.T) {
 func checkoutSQL9(t *testing.T, end string) {
 	t.Helper()
 	for _, ddl := range []*string{&personDDL, &employmentDDL, &effectDDL, &batchDDL, &docketGuardDDL,
-		&materialGuardDDL, &periodGuardDDL, &actionGuardDDL, &policyGuardDDL, &seatGuardDDL, &integrityGuardDDL, &incrementGuardDDL, &releaseGuardDDL, &relationGuardDDL, &monthGuardDDL, &recutGuardDDL, &relationReturnDDL, &cardOwnerDDL} {
+		&materialGuardDDL, &periodGuardDDL, &actionGuardDDL, &policyGuardDDL, &seatGuardDDL, &integrityGuardDDL, &incrementGuardDDL, &releaseGuardDDL, &relationGuardDDL, &monthGuardDDL, &recutGuardDDL, &relationReturnDDL, &cardOwnerDDL, &agentTokenDDL} {
 		original := *ddl
 		t.Cleanup(func() { *ddl = original })
 		*ddl = strings.ReplaceAll(strings.ReplaceAll(original, "\r\n", "\n"), "\n", end)

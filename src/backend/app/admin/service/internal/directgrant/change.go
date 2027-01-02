@@ -23,6 +23,7 @@ type Context struct {
 	Catalog    scopecatalog.Catalog  // 受控可转授目录
 	Orgs       *orgscope.View        // 当期组织与人员边界
 	Records    []*ent.HcmDirectGrant // 该成员在本账的记录
+	Approved   bool                  // 第二位管理员已核准本次申请
 }
 
 // change 使用同一受控事项和一个对象产生全部授权字段。
@@ -35,7 +36,7 @@ type change struct {
 	effect  string              // 允许或拒绝
 }
 
-// Change 预览和确认共用本次写入，事务、审计和幂等均由调用者处理。
+// Change 预览和确认共用本次写入，事务、审计和幂等均由调用者处理。回执编号为零表示授权待核，没有写入。
 func (x Context) Change(ctx context.Context, tx *ent.Tx, q *api.DirectChange) (*api.DirectImpact, *api.DirectReceipt, error) {
 	if ctx == nil || tx == nil || q == nil {
 		return nil, nil, roles.ErrInvalid

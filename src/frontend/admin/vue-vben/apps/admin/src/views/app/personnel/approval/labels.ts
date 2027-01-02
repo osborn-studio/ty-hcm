@@ -8,6 +8,14 @@ export function t(key: string) {
   return $t(`personnelDesk.${key}`);
 }
 
+// 几个名称连成一句，分隔符按语言取。
+export function listText(items: string[]) {
+  let text = items[0] ?? '';
+  for (const b of items.slice(1))
+    text = $t('osEntry.approval.joiner', { a: text, b });
+  return text;
+}
+
 // 枚举字段与自由文本分开处理。
 const enums = new Set([
   'candidatePhotoState',
@@ -49,4 +57,24 @@ export function display(
 export function displayComparison(key: string, value?: string) {
   if (!value) return value;
   return enums.has(key) ? display(key, value) : value;
+}
+
+// 核验结果和银行卡自动比对的项目。
+const results = new Set([
+  'bankVerified',
+  'CARD_BANK',
+  'CARD_HOLDER',
+  'CARD_NUMBER',
+  'materials',
+  'registration',
+]);
+
+/** 核对结果的图形：通过是对勾，不一致和过期是问题，其余是说明。不是结果的项目不带图形。 */
+export function resultKind(key: string, value: unknown) {
+  if (!value || !results.has(key)) return;
+  if (value === true || ['MATCH', 'PASSED', '已核验'].includes(String(value)))
+    return 'good' as const;
+  return ['DIFFERENCE', 'EXPIRED'].includes(String(value))
+    ? ('bad' as const)
+    : ('note' as const);
 }

@@ -28,7 +28,13 @@ const [Form, form] = useVbenForm({
       fieldName: 'reason',
       label: props.label ?? $t('personnel.reason'),
       rules: 'required',
-      componentProps: { rows: 4, maxlength: 500, showCount: true },
+      // 占满一行，手机上才好写。
+      componentProps: {
+        class: 'w-full',
+        maxlength: 500,
+        rows: 4,
+        showCount: true,
+      },
     },
   ],
 });

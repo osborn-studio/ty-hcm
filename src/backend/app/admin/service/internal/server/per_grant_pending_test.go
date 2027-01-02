@@ -85,7 +85,7 @@ func TestPERGrantBatch(t *testing.T) {
 	f := templateFixture(t)
 	catalog(t, f, "two")
 	first, second := enterpriseMemberRole(t, f), secondEditorRole(t, f)
-	in := editorInput(t, f)
+	in, _ := soleLinkInput(t, f)
 	in["allocations"] = []object{editorAllocation(first, "a"), editorAllocation(second, "b")}
 	f.call(t, editorPath+"/preview", in, 200)
 	ctx := viewer.NewSystemViewerContext(t.Context())

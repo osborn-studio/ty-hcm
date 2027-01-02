@@ -148,6 +148,15 @@ it('有权看原单时保留长编号，范围外只能联系 HR', () => {
   });
 });
 
+// 名单是本人送交的才写明在等谁，不带单号，也不说明是哪家公司。
+it('员工还在本人送交的名单里时提示先等核对', () => {
+  const message =
+    '该员工在你送交的在职名单里，还在等另一位 HR 核对。核对有结果后再发起入职。';
+  expect(issueFailure({ code: 409, reason: 'PER_CONFLICT', message })).toEqual({
+    hint: 'openingWait',
+  });
+});
+
 // 登录名冲突与公司错误分别处理。
 it('登录名占用提示更换，已有和新开账号分开，换公司须取消原单', () => {
   expect(loginHint('TAKEN')).toBe('taken');

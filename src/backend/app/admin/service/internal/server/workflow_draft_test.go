@@ -13,8 +13,7 @@ func workAccount(t *testing.T, x *orgFixture, key string, actions ...string) (an
 	in["personKey"] = key
 	data := in["directory"].(object)["data"].(object)
 	data["username"] = "worker_" + key
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, x.fixture, in)
 	for _, a := range actions {
 		workGrant(t, x, id, a)
 	}

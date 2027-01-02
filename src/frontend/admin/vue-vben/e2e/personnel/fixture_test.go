@@ -146,6 +146,10 @@ func browserCatalog(rows []object) []object {
 	}
 	rows = roundOwnerCatalog(rows)
 	rows = cardCatalog27(profilePhoneCatalog26(rows))
+	// 人工预览的经办 HR 还能看本单安排和工资，其他组不带这几项。
+	if os.Getenv("PER_ENTRY_TERMS") == "1" {
+		rows = pageCatalog3(rows)
+	}
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		return employmentCatalog(rows)
 	}
@@ -195,7 +199,7 @@ func browserAccounts(t *testing.T, x *formal0037) {
 		perDirect(t, x.fixture, x.maker.User.UserID, action)
 	}
 	second := roundAgent(t, x, "second", "handle", "card_check", "verify")
-	roundAgent(t, x, "store", "storeView", "execute", "entry")
+	roundAgent(t, x, "store", roundStore()...)
 	reviewAgent28(t, x, "plain")
 	if os.Getenv("PER_LIFECYCLE") == "1" {
 		employmentSetup(t, x, second)
@@ -224,6 +228,10 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	ensure(t, err)
 	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {
 		t.Fatal("验收账号未配齐")
+	}
+	// 上面给管理员换了口令，原会话随之失效，重新登录后才能发放激活凭据。
+	if os.Getenv("PER_REPAIR") == "1" {
+		x.token = e2eLogin(t, x.fixture, "operator", os.Getenv("PER_PASSWORD"))
 	}
 }
 
@@ -323,6 +331,7 @@ func browserAdvance(t *testing.T, e *e2eCase, n int, blocked bool) {
 func browserServe(t *testing.T, x *formal0037, root string) {
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", os.Getenv("PLAT_DIRECTORY_PORT")))
 	ensure(t, err)
+	x.auth.FollowClock(&roundLogin)
 	service := http.Server{Handler: x.http, ReadHeaderTimeout: 10 * time.Second}
 	defer service.Close()
 	done := make(chan error, 1)

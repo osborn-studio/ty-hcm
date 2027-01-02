@@ -2,20 +2,18 @@
 import type { EntryData } from './shared/fields';
 import type { Entry } from './workflow';
 
+import { payUnit } from '../personnel/detail/pay-unit';
 import { entryFields, entryMaterials, materialName } from './shared/fields';
 import { entryLabel, entryValue } from './shared/labels';
 
 type Offer = Partial<NonNullable<Entry['offer']>>;
 
-// 工资保持原始十进制字符串，单位使用业务名称。
+// 工资保持原始十进制字符串，单位和员工详情、审批单用同一种写法。
 function pay(offer: Offer) {
   if (!offer.amount) return;
-  const unit = offer.unit?.toLowerCase().replace(/ly$/, '');
-  const period =
-    unit && ['day', 'hour', 'month'].includes(unit)
-      ? `/${entryLabel(unit)}`
-      : '';
-  return [offer.amount, offer.currency].filter(Boolean).join(' ') + period;
+  return [offer.amount, payUnit(offer.currency, offer.unit)]
+    .filter(Boolean)
+    .join(' ');
 }
 
 // 只按公开字段顺序选取名称，不回退为内部编号。

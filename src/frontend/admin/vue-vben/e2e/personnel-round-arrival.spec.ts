@@ -13,6 +13,7 @@ import {
   inspect,
   pick,
   round,
+  sendBack,
   sign,
   signal,
 } from './personnel/retest';
@@ -60,7 +61,13 @@ async function reschedule(page: Page) {
     await page.locator('textarea:visible').last().fill('证件在到店日有效');
     await button(page, '新日期仍有效').click();
   }
+  // 列表标签也写“审批中”，须以提交返回成功为准，再做后面的改动。
+  const sent = page.waitForResponse((r) =>
+    r.url().endsWith('/enterprise-personnel-reschedule/submit'),
+  );
   await button(page, '提交重新审批').click();
+  const result = await sent;
+  expect(result.status()).toBe(200);
   await expect(page.getByText('审批中', { exact: true }).last()).toBeVisible();
 }
 
@@ -97,8 +104,7 @@ async function reject(page: Page) {
   await pending(page, worker);
   await button(page, '退回').click();
   await page.locator('textarea:visible').fill('重新核实到岗日期和证明');
-  await button(page, '退回给经办人').click();
-  await expect(button(page, '退回给经办人')).toHaveCount(0);
+  await sendBack(page);
 }
 
 // 不点重试或刷新绕过第一次读到的失效状态。
@@ -180,6 +186,8 @@ test('R2 P27 P39 送审后缩编提示缺额日', async ({ page }) => {
   test.skip(mode !== 'reduce');
   const row = await entry(page, locked, 'reviewer_store');
   await row.getByRole('button', { name: '申请改入职日期' }).click();
+  // 弹窗出来后再填，否则会填到列表上的筛选日期。
+  await expect(page.getByRole('dialog').getByText('新入职日期')).toBeVisible();
   await pick(page, await day(1));
   await reschedule(page);
   await signal('reduce');
@@ -188,7 +196,13 @@ test('R2 P27 P39 送审后缩编提示缺额日', async ({ page }) => {
     const reply = p.waitForResponse((r) =>
       r.url().endsWith('/approvals/preview'),
     );
+    // 名额不够时只核对，不能继续发出批准。
+    const approved: string[] = [];
+    p.on('request', (r) => {
+      if (r.url().endsWith('/approvals/change')) approved.push(r.url());
+    });
     await button(p, '同意').click();
+    await p.locator('.ant-popover:visible .ant-btn-primary').click();
     const receipt = await reply;
     expect(receipt.status()).toBe(409);
     const message = p
@@ -200,6 +214,7 @@ test('R2 P27 P39 送审后缩编提示缺额日', async ({ page }) => {
     await expect(
       p.locator('.ant-popover:visible .ant-btn-primary'),
     ).toHaveCount(0);
+    expect(approved).toHaveLength(0);
   });
 });
 

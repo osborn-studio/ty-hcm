@@ -31,8 +31,7 @@ func (a *approvalEnv) selfAccount12(t *testing.T, action string) (*fixture, any)
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "self_roster", person.PersonKey
-	a.call(t, editorPath+"/preview", in, 200)
-	id := a.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, a.fixture, in)
 	// 授权在实际登录前完成，不能依赖登录后的临时字段。
 	perDirect(t, a.fixture, id, action)
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}

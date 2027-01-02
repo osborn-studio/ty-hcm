@@ -36,7 +36,7 @@ func (z *recordCheck) reconcileCards() error {
 		basis := orgDigest(k.From.Card, k.To.Card)
 		k.From.CardBasis, k.To.CardBasis = basis, basis
 	}
-	return nil
+	return z.restorable()
 }
 
 // originalCard 只有原核准时确实转移过卡引用的拆回才需要定位转入版。
@@ -57,6 +57,10 @@ func (z *recordCheck) originalCard() error {
 		return ErrConflict
 	}
 	k.Original = old.Traces
+	// 合并后换过卡的按两边各自归属处理，没换过的仍原样还回。
+	if err = z.changedCards(old); err != nil || z.swap != nil {
+		return err
+	}
 	return z.traceCarry(old)
 }
 
@@ -76,7 +80,7 @@ func (z *recordCheck) traceCarry(old pairEvidence) error {
 	return nil
 }
 
-// carriedVersion 归属、原件、修订和起止点都须相接，任何后续换卡都先停办。
+// carriedVersion 归属、原件、修订和起止点都须相接。换过卡的已另按各自归属处理，不会走到这里。
 func carriedVersion(a, b *ent.HcmPerProfile, k *ResolutionReview) bool {
 	return a != nil && b != nil && a.FieldCode == "CARD" && b.FieldCode == "CARD" && a.PersonID == k.To.ID && b.PersonID == k.From.ID &&
 		a.ActiveUntil != nil && a.ActiveUntil.Equal(b.ActiveFrom) && b.ActiveUntil == nil && valueOf(b.RevisionID) == k.Prior[0].RevisionID &&

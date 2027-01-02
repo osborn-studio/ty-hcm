@@ -64,6 +64,17 @@ export async function entry(page: Page, name: string, user = 'unified_member') {
   return row;
 }
 
+// 点下后按钮先转圈，名字跟着变，不能拿按钮消失当作已经退回。等服务器办完再离开。
+export async function sendBack(page: Page) {
+  const changed = page.waitForResponse((r) =>
+    r.url().endsWith('/approvals/change'),
+  );
+  await button(page, '退回给经办人').click();
+  const response = await changed;
+  expect(response.status()).toBe(200);
+  await expect(button(page, '退回给经办人')).toHaveCount(0);
+}
+
 // 复用身份切换后的全新页面上下文，不共享任一角色的缓存。
 export async function fresh(page: Page, run: (p: Page) => Promise<void>) {
   const browser = page.context().browser();

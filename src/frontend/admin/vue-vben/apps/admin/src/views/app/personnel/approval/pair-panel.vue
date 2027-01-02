@@ -6,12 +6,16 @@ import type { Pair } from './pair';
 
 import { computed, onMounted, ref, watch } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { personnelMessage, usePersonnel } from '#/api';
 
+import OsCard from '../../../../components/os/os-card.vue';
 import { PersonnelState } from '../shared';
+import Block from './block.vue';
 import Fields from './fields.vue';
-import { t } from './labels';
-import { needsProof, pairReady } from './pair';
+import { listText, t } from './labels';
+import { needsProof, pairReady, splitCard } from './pair';
 
 const props = defineProps<{ detail: Comparison; row: Ticket }>();
 const emit = defineEmits<{ pair: [value: Pair]; ready: [value: boolean] }>();
@@ -30,12 +34,16 @@ const split = computed(
 const sides = computed(() => [
   {
     key: 'from' as const,
+    title: t(split.value ? 'splitSource' : 'from'),
     archive: props.detail.pair?.fromArchive,
+    card: splitCard(pair.value, props.detail.pair?.fromNumber),
     number: identity.value.fromIdentity,
   },
   {
     key: 'to' as const,
+    title: t(split.value ? 'splitTarget' : 'to'),
     archive: props.detail.pair?.toArchive,
+    card: splitCard(pair.value, props.detail.pair?.toNumber),
     number: identity.value.toIdentity,
   },
 ]);
@@ -73,7 +81,7 @@ async function load() {
     pair.value = await readPair(caseId, revisionId);
     loaded.value = true;
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
@@ -93,92 +101,96 @@ watch(
     :message="error"
     @retry="load"
   >
-    <section v-if="split" class="space-y-2">
-      <h3 class="font-semibold">{{ t('splitTitle') }}</h3>
+    <!-- 先说同意后的结果和保留的工号，再逐份核实。 -->
+    <Block v-if="split" :title="t('splitTitle')" layout="stack">
       <p>{{ t('splitResult') }}</p>
-    </section>
+      <!-- 换过工资卡才提醒核对，只写用哪张，不写卡号。 -->
+      <p v-if="sides.some((side) => side.card)">{{ t('splitCardCheck') }}</p>
+    </Block>
     <Fields v-else title="impact" :values="{ selected: detail.selected }" />
-    <section class="grid grid-cols-2 gap-4">
-      <article
-        v-for="side in sides"
-        :key="side.key"
-        class="border-border space-y-3 rounded-md border p-3"
-      >
-        <h3 class="font-semibold">
-          {{
-            t(
-              split
-                ? side.key === 'from'
-                  ? 'splitSource'
-                  : 'splitTarget'
-                : side.key,
-            )
-          }}
-        </h3>
-        <Fields
-          :values="{
-            employeeName: side.archive?.name,
-            documentNo: side.number,
-          }"
-        />
-        <Fields
-          v-for="(job, i) in side.archive?.jobs"
-          :key="i"
-          :values="{
-            company: job.company,
-            store: job.stores?.join('、'),
-            staffNo: job.staffNumber,
-            first: job.validFrom,
-            last: job.validUntil,
-          }"
-        />
-        <!-- 独立核实两侧，不预选经办人结论。 -->
-        <div v-if="needsProof(pair)" class="flex flex-col gap-2">
-          <a-checkbox
-            v-for="field in [
-              'register',
-              'history',
-              'linkProof',
-              'changed',
-              'changeProof',
-            ] as const"
-            :key="field"
-            v-model:checked="pair[side.key][field]"
-          >
-            {{ t(field) }}
-          </a-checkbox>
-        </div>
-        <a-checkbox
-          v-if="side.number && !split"
-          v-model:checked="pair[side.key].correct"
-        >
-          {{ t('correct') }}
-        </a-checkbox>
-        <a-checkbox v-model:checked="pair[side.key].verified">
-          {{ t('confirmedSide') }}
-        </a-checkbox>
-      </article>
-    </section>
-    <!-- 逐公司列出保留工号，号码只在本次办理中输入。 -->
-    <Fields
-      v-for="(company, i) in detail.pair?.companies"
-      :key="i"
-      :values="{ company: company.company, staffNo: company.staffNumber }"
-    />
-    <section v-if="needsProof(pair)" class="flex gap-3">
+    <Block
+      v-if="detail.pair?.companies?.length"
+      :title="$t('osEntry.approval.keptNumbers')"
+      layout="lines"
+    >
+      <Fields
+        v-for="(company, i) in detail.pair.companies"
+        :key="i"
+        :values="{ company: company.company, staffNo: company.staffNumber }"
+      />
+    </Block>
+    <Block layout="grid">
+      <OsCard v-for="side in sides" :key="side.key" :title="side.title">
+        <Block layout="lines">
+          <Fields
+            :values="{
+              employeeName: side.archive?.name,
+              documentNo: side.number,
+              splitCard: side.card && t(`splitCard${side.card}`),
+            }"
+          />
+          <!-- 同一份档案在几家公司任职时分段列出。 -->
+          <Fields
+            v-for="(job, i) in side.archive?.jobs"
+            :key="i"
+            :values="{
+              company: job.company,
+              store: listText(job.stores ?? []),
+              staffNo: job.staffNumber,
+              first: job.validFrom,
+              last: job.validUntil,
+            }"
+          />
+          <!-- 独立核实两侧，不预选经办人结论。 -->
+          <Block layout="stack">
+            <template v-if="needsProof(pair)">
+              <a-checkbox
+                v-for="field in [
+                  'register',
+                  'history',
+                  'linkProof',
+                  'changed',
+                  'changeProof',
+                ] as const"
+                :key="field"
+                v-model:checked="pair[side.key][field]"
+              >
+                {{ t(field) }}
+              </a-checkbox>
+            </template>
+            <a-checkbox
+              v-if="side.number && !split"
+              v-model:checked="pair[side.key].correct"
+            >
+              {{ t('correct') }}
+            </a-checkbox>
+            <a-checkbox v-model:checked="pair[side.key].verified">
+              {{ t('confirmedSide') }}
+            </a-checkbox>
+          </Block>
+        </Block>
+      </OsCard>
+    </Block>
+    <!-- 号码只在本次办理中输入，不保存。 -->
+    <Block
+      v-if="needsProof(pair)"
+      :title="$t('osEntry.approval.document')"
+      layout="grid"
+    >
       <a-select
         v-model:value="pair.documentKind"
+        :aria-label="t('documentType')"
         :placeholder="t('documentType')"
-        class="w-48"
         :options="
           ['CN_ID', 'PASSPORT'].map((value) => ({ label: t(value), value }))
         "
       />
       <a-input
         v-model:value="pair.temporaryNumber"
+        :aria-label="t('currentDocument')"
         autocomplete="off"
         :placeholder="t('currentDocument')"
       />
-    </section>
+    </Block>
   </PersonnelState>
 </template>

@@ -68,7 +68,7 @@ func TestPERPage0004OpeningStores(t *testing.T) {
 	x := startFormalWith0037(t, formalOptions0037{Extend: moveCatalog7})
 	openingGrant60(t, x)
 	a := openingOtherShop(t, x, "co2")
-	second := openingNameRow60("合成上级", "0009", "000007")
+	second := openingNameRow60("合成上级", "0009", "00ZK007")
 	second[1], second[5], second[6], second[7], second[8], second[10], second[13], second[14] = "13800000001", "co2", "4002", "4002", "post2", "pay3", "000000000001", "2022-06-15"
 	q := pageOpeningFile(t, x, second)
 	out := x.reader.call(t, openingPath60+"preview", q, 200)

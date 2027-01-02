@@ -1,10 +1,12 @@
 // 人事页面共用视图入口。
 export { default as PersonnelCompare } from './personnel-compare.vue';
-export { personnelGrid } from './personnel-grid';
+export { columnWidth, personnelGrid } from './personnel-grid';
 export { default as PersonnelHandover } from './personnel-handover.vue';
 
 export { default as PersonnelHistory } from './personnel-history.vue';
 export { default as PersonnelList } from './personnel-list.vue';
+// 证件号、银行卡号和工资默认遮住。
+export { default as PersonnelMasked } from './personnel-masked.vue';
 
 export { default as PersonnelPhoto } from './personnel-photo.vue';
 export { default as PersonnelQuery } from './personnel-query.vue';

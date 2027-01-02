@@ -161,3 +161,15 @@ it('本人上传被拒后先核对单据权限，其他接口仍即时清场', a
     scope.stop();
   }
 });
+
+// 本人资料没有任何可指定他人的条件，传输层也不带查询和正文。
+it('本人资料只发固定地址', async () => {
+  unary.mockResolvedValueOnce({ linked: false });
+  await expect(api.self.ReadMyProfile({})).resolves.toEqual({ linked: false });
+  const [path, method, body] = unary.mock.calls.at(-1) ?? [];
+  expect([path, method, body]).toEqual([
+    '/admin/v1/hcm/my-profile',
+    'GET',
+    null,
+  ]);
+});

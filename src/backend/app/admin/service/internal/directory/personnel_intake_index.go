@@ -10,6 +10,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/perselect"
 	"go-wind-admin/app/admin/service/internal/roles"
+	"slices"
 	"strconv"
 )
 
@@ -82,11 +83,29 @@ func IntakeSubject(r *ent.HcmPerRegistration) string {
 // addIntake 账号归属未经核实时保留逐人核实提示，不能盲目开户。
 func (x ImportIndex) addIntake(r perfile.Row, reg *ent.HcmPerRegistration, j IntakeJob) {
 	v := r.Values
-	if reg == nil || v["公司"] != j.Company || v["门店"] != j.Intake.Lookup.Store {
+	if problems := j.mismatches(v, reg != nil); len(problems) > 0 {
+		x.Reviews[r.Line] = ImportReview{Problems: problems}
 		return
 	}
 	x.Facts[r.Line] = perfile.ImportIdentity{Book: reg.IssueBookID, RegKey: reg.RegKey, Company: j.Company, Subject: IntakeSubject(reg)}
 	x.Reviews[r.Line] = ImportReview{RegistrationID: reg.ID, Checked: reg.State == "ISSUED" || reg.State == "VERIFIED" && reg.CaseID != nil, VerifyPerson: reg.AliasID != nil || v["登录账号"] != "", NeedSupervisor: true}
+}
+
+// mismatches 列出与本次模板对不上的列。查不到的登记号一律同样提示，不说明它是否属于别处。
+func (j IntakeJob) mismatches(v map[string]string, issued bool) []perfile.Issue {
+	fields := importColumns(perfile.HireLayout)
+	var out []perfile.Issue
+	if !issued {
+		out = append(out, perfile.Issue{Column: 1, Code: "REGISTRATION"})
+	}
+	// 公司和门店只与模板本身比较，不查填写值是否存在。
+	if v["公司"] != j.Company {
+		out = append(out, perfile.Issue{Column: slices.Index(fields, "company") + 1, Code: "TEMPLATE"})
+	}
+	if v["门店"] != j.Intake.Lookup.Store {
+		out = append(out, perfile.Issue{Column: slices.Index(fields, "store") + 1, Code: "TEMPLATE"})
+	}
+	return out
 }
 
 // intakeHistory 已有原单却缺少组依据时保持待核，不能认作空登记。

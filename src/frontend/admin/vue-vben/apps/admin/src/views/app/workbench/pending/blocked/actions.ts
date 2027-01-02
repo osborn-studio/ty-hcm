@@ -42,7 +42,8 @@ export function allowed(row: Ticket, pool?: Pool): Action[] {
 const issues: Record<string, string> = {
   APPROVAL_EMPTY: 'approval', // 原步骤无人
   RESULT_PENDING: 'checking', // 结果未知
-  ARRIVAL_LOCK: 'arrivalLock', // 到岗日受阻
+  ARRIVAL_LOCK: 'arrivalLock', // 实际到岗日被锁
+  CHANGE_LOCK: 'changeLock', // 只锁原日与实到日之间的某一天
   MOVE_LOCK: 'moveLock', // 异动日期受阻
   NUMBER_PENDING: 'numberPending', // 可用新号仍待核
   NUMBER_EXHAUSTED: 'exhausted', // 发号确已用尽
@@ -69,13 +70,19 @@ export function disposition(row: Ticket) {
   if (issue === 'PER_NUMBER_EXHAUSTED') return 'exhausted';
   if (issue === 'PER_PERIOD_LOCK' && kind === 'MOVE') return 'moveLock';
   if (kind === 'ENTRY_DATE') return 'dateChange';
-  if (issue === 'PER_PERIOD_LOCK' && kind === 'ENTRY') return 'arrivalLock';
+  // 服务端没细分时，不断言锁的就是实际到岗日。
+  if (issue === 'PER_PERIOD_LOCK' && kind === 'ENTRY') return 'changeLock';
   if (
     kind === 'EXIT' &&
     ['PER_IDENTITY_LOST', 'PER_INITIATOR'].includes(issue ?? '')
   )
     return 'exitOwner';
   return 'failed';
+}
+
+// 两种锁定说法不同，处理办法相同：恢复后都要重新查验。
+function arrivalLocked(row: Ticket) {
+  return ['arrivalLock', 'changeLock'].includes(disposition(row) ?? '');
 }
 
 // 原离职的改期、取消和替代从离职清单办理。
@@ -114,7 +121,7 @@ export function consequence(row: Ticket, action: Action) {
   if (kind === 'EXIT') return 'exitOptions';
   if (kind === 'MOVE') return 'moveEnded';
   if (kind !== 'ENTRY') return 'ended';
-  return disposition(row) === 'arrivalLock' ? 'arrivalEnded' : 'entryEnded';
+  return arrivalLocked(row) ? 'arrivalEnded' : 'entryEnded';
 }
 
 // 不能把改变主意写成查实无法办理的客观事实。
@@ -152,13 +159,13 @@ export function stepsFor(row: Ticket, arrived: boolean) {
   // 发号待核可能发生在审批中，此时不能把审批标为已完成。
   if (reason === 'approval' || row.state !== 'APPROVED')
     return { keys, current: 1 };
-  if (!arrived || reason === 'arrivalLock') return { keys, current: 2 };
+  if (!arrived || arrivalLocked(row)) return { keys, current: 2 };
   return { keys: [...keys, 'join'], current: 3 };
 }
 
-// 实际日期被锁的原入职恢复后必须重新查验。
+// 因锁定没送成改期的原入职恢复后必须重新查验。
 export function actionLabel(row: Ticket, action: Action) {
-  if (disposition(row) !== 'arrivalLock') return action;
+  if (!arrivalLocked(row)) return action;
   if (action === 'TERMINATE') return 'endArrival';
   return action === 'RESTORE' ? 'restoreCheck' : action;
 }

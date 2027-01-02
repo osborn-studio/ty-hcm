@@ -52,6 +52,16 @@ it('三个菜单各自只展示获准列', () => {
   ]);
 });
 
+// 拆回生效后没有等待人，核对工资卡的提醒仍要在列表上看得到。
+it('只有说明没有等待人时，仍显示等待列', () => {
+  const row = { title: '撤销误合并', situation: '请核对两边的工资卡' };
+  expect(columnsFor('mine', [row])).toEqual(['title', 'waiting', 'actions']);
+  expect(columnsFor('mine', [{ title: '撤销误合并' }])).toEqual([
+    'title',
+    'actions',
+  ]);
+});
+
 // 不把编码、银行卡信息作为用户资料。
 it('用工安排只用授权名称和文字金额', () => {
   expect(

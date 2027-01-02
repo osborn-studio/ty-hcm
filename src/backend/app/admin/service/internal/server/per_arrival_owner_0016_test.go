@@ -19,6 +19,8 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperpolicy"
 	"go-wind-admin/app/admin/service/internal/data/ent/position"
 	"go-wind-admin/pkg/entgo/viewer"
+
+	"github.com/stretchr/testify/require"
 )
 
 // arrivalItems16 同一目录分别列出接手、经办、审批和执行资格。
@@ -136,7 +138,7 @@ func TestPER0016ScopeArrival(t *testing.T) {
 			}
 			authorizeOnboard(t, a.approvalEnv, a.spec)
 			a.inspectOther16(t)
-			a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+			a.ownerLapsed16(t)
 			perDirect(t, a.fixture, a.executionOwner(t), "entry")
 			a.applyOnce16(t)
 		})
@@ -150,7 +152,38 @@ func TestPER0016ReboundArrival(t *testing.T) {
 	a.takeArrival16(t)
 	authorizeOnboard(t, a.approvalEnv, a.spec)
 	a.inspectOther16(t)
-	a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+	denied := a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+	// 换绑续授权也没有用，不能照着过期的说法去找人续。
+	require.Equal(t, "PER_CONFLICT", denied["reason"])
+}
+
+// ownerLapsed16 原经办人授权失效时说明原因和找谁续，不写出是谁，单据保持原样。
+func (a *registeredExecution) ownerLapsed16(t *testing.T) {
+	t.Helper()
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	before := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.before.ID)).OnlyX(ctx)
+	denied := a.officer.call(t, approvalPath+"preview", entryAction(a.ready, "DISPATCH"), 409)
+	require.Equal(t, "PER_ENTRY_OWNER_LAPSED", denied["reason"])
+	require.Equal(t, "原经办人的入职办理授权已过期或被收回，请联系系统管理员续上后再办理。", denied["message"])
+	// 没有派发，也没有改动执行记录。
+	after := db.HcmExecution.Query().Where(hcmexecution.RevisionID(a.before.ID)).OnlyX(ctx)
+	require.Equal(t, before.Version, after.Version)
+	require.Zero(t, after.AttemptNo)
+}
+
+// TestPER0016ExpiredArrival 授权自然到期和被收回同样处理，续上后按原批准办成。
+func TestPER0016ExpiredArrival(t *testing.T) {
+	a := arrivalOwner16(t)
+	db, ctx := a.db.Client, viewer.NewSystemViewerContext(t.Context())
+	g := db.HcmDirectGrant.Query().Where(hcmdirectgrant.MembershipID(a.docket.OwnerMember), hcmdirectgrant.ItemID("per.entry")).OnlyX(ctx)
+	end := g.ValidUntil
+	db.HcmDirectGrant.UpdateOne(g).SetValidUntil(time.Now().UTC().Add(-time.Second)).AddVersion(1).ExecX(ctx)
+	authorizeOnboard(t, a.approvalEnv, a.spec)
+	a.inspectOther16(t)
+	a.ownerLapsed16(t)
+	// 虚构授权恢复原到期时刻，相当于管理员续期。
+	db.HcmDirectGrant.UpdateOneID(g.ID).SetValidUntil(end).AddVersion(1).ExecX(ctx)
+	a.applyOnce16(t)
 }
 
 // TestPER0016LeftArrival 当前雇佣已凭离职原单结束，撤权和结束绑定不能把离职误判为换绑。

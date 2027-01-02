@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go-wind-admin/app/admin/service/internal/data"
 	g71 "go-wind-admin/app/admin/service/internal/data/ent/hcmdirectgrant"
 	d71 "go-wind-admin/app/admin/service/internal/data/ent/hcmperdecision"
 	e71 "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
@@ -81,10 +80,5 @@ func (f *dateFlow41) verifyLink71(t *testing.T, id int64, episode string) {
 
 // alignRetention71 清除判定与模拟企业锁同用 25 日，避免把本次真实终止误当成未来事实。
 func (f *dateFlow41) alignRetention71() {
-	original := f.x.platform.Materials
-	f.x.platform.Materials = func(tenant int64) data.SecretRepo {
-		repo := original(tenant)
-		repo.Uses = data.RetentionRepo{}.At(time.Now().Add(time.Duration(f.x.offset.Load()))).Uses()
-		return repo
-	}
+	f.x.alignRetention()
 }

@@ -39,9 +39,12 @@ func (a *formalMove7) receivedFields(t *testing.T, input object) {
 	fields := item["fields"].(object)
 	require.Equal(t, "co2", fields["company"])
 	require.Equal(t, "NT00002", fields["staffNo"])
-	require.NotEmpty(t, item["salary"])
-	for _, field := range []string{"identity.number", "identity.kind", "phone", "bank.number"} {
+	for _, field := range []string{"identity.kind", "phone"} {
 		require.NotEmpty(t, fields[field], field)
+	}
+	// 三类内容默认遮住，按新工作点「查看」都能取到。
+	for field := range maskCodes16 {
+		require.NotEmpty(t, a.openMasked16(t, input, item, field), field)
 	}
 }
 
@@ -133,8 +136,9 @@ func (a *formalMove7) checkTransferDetail(t *testing.T) string {
 	require.Equal(t, "co2", fields["company"])
 	require.Equal(t, "NT00002", fields["staffNo"])
 	require.Equal(t, "post2", fields["position"])
-	for _, field := range []string{"identity.number", "phone", "bank.number"} {
-		require.NotEmpty(t, fields[field], field)
+	require.NotEmpty(t, fields["phone"])
+	for _, field := range []string{"identity.number", "bank.number"} {
+		require.NotEmpty(t, a.openMasked16(t, q, item, field), field)
 	}
 	return line["key"].(string)
 }
@@ -149,6 +153,7 @@ func (a *formalMove7) checkSourceDetail(t *testing.T) string {
 	require.Empty(t, item["companies"])
 	for _, field := range []string{"identity.number", "phone", "bank.number"} {
 		require.NotContains(t, fields, field)
+		require.NotContains(t, maskOf16(item), field)
 	}
 	return q["key"].(string)
 }
@@ -161,6 +166,10 @@ func (a *formalMove7) checkHiddenTransfer(t *testing.T, day, key string) {
 	require.Empty(t, p["items"])
 	q["key"], q["snapshot"] = key, p["snapshot"]
 	a.reader.call(t, dailyPath61+"detail", q, 403)
+	// 别的公司的员工也不能直接请求「查看」。
+	for field := range maskCodes16 {
+		a.reader.call(t, maskReveal16, maskQuery16(q, field), 403)
+	}
 }
 
 // checkPriorTransfer 模拟旧版已调入但从未登记共用资料用途的工作，不能借原公司的份额。
@@ -180,6 +189,7 @@ func (a *formalMove7) checkPriorTransfer(t *testing.T) {
 	require.Empty(t, item["photoTargets"])
 	for _, field := range []string{"identity.number", "identity.kind", "identity.missing", "phone", "bank.number", "bank.missing"} {
 		require.NotContains(t, fields, field)
+		require.NotContains(t, maskOf16(item), field)
 	}
 	require.False(t, db.HcmPerRetention.Query().Where(u.EmploymentID(next.ID), u.ProfileIDNotNil()).ExistX(a.ctx))
 }

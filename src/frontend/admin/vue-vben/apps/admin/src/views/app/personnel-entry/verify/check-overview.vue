@@ -4,12 +4,16 @@ import type { View } from './decision';
 
 import { computed } from 'vue';
 
-import { Alert as AAlert } from 'ant-design-vue';
+import { $t } from '@vben/locales';
 
 import { PersonnelHistory } from '#/views/app/personnel/shared';
 
+import OsCard from '../../../../components/os/os-card.vue';
+import OsNotice from '../../../../components/os/os-notice.vue';
+import EntryMasked from '../entry-masked.vue';
 import { arrangement, preflight } from './checks';
 import { label, verificationTime } from './display';
+import FactGrid from './fact-grid.vue';
 
 const props = defineProps<{
   busy: boolean; // 禁用转交
@@ -29,7 +33,11 @@ const record = computed(() => {
   return duplicate === 'REHIRE' ? 'byRehire' : 'byRecord';
 });
 const check = computed(() => preflight(props.view));
-const terms = computed(() => arrangement(props.view));
+// 名称由本页词条给出，只列有值的用工安排。
+const terms = computed(() =>
+  arrangement(props.view).map((row) => ({ ...row, label: label(row.key) })),
+);
+const pay = computed(() => terms.value.find((row) => row.item)); // 送审后工资只有遮住的一项
 const can = (key: string) => props.view.actions?.includes(key);
 
 // 共用的申请信息只呈现实际存在的字段。
@@ -51,8 +59,38 @@ const info = computed(() => {
     proxyReview: mode === 'PROXY' ? confirmation : undefined,
     proxyReason,
   };
-  return Object.entries(values).filter(([, value]) => value);
+  // 后端没给的项目不显示，不留空行。
+  return Object.entries(values).flatMap(([key, value]) =>
+    value ? [{ key, label: label(key), value }] : [],
+  );
 });
+
+// 查重、工号、编制和待办事项排成一组，有问题的用问题样式。
+const notices = computed(() => {
+  const { match, number, capacity, saveFirst, issues } = check.value;
+  const linked = record.value === 'linked';
+  return [
+    match && {
+      kind: match.word === 'clear' ? ('good' as const) : ('note' as const),
+      text: label(linked ? 'linked' : match.word),
+    },
+    number && {
+      kind: number.ready ? ('note' as const) : ('warn' as const),
+      text: label(number.word),
+    },
+    // 没有剩余编制时按不能提交提醒。
+    capacity && {
+      kind: capacity.count === '0' ? ('bad' as const) : ('note' as const),
+      text: label(capacity.word, capacity),
+    },
+    saveFirst && { kind: 'note' as const, text: label('saveFirst') },
+    ...issues.map((word) => ({ kind: 'bad' as const, text: label(word) })),
+  ].filter((row) => !!row);
+});
+// 只有查重没做完或有阻碍时才需要重新检查。
+const recheckable = computed(
+  () => check.value.blocked || check.value.match?.word === 'checkAgain',
+);
 const history = computed(
   () =>
     props.view.records?.map((row) => ({
@@ -63,33 +101,9 @@ const history = computed(
 );
 </script>
 <template>
-  <dl
-    v-if="top && info.length > 0"
-    class="bg-card m-0 flex flex-wrap gap-x-8 gap-y-2 rounded-md p-5"
-  >
-    <div v-for="[key, value] in info" :key="key" class="flex gap-3">
-      <dt class="text-muted-foreground">{{ label(key) }}</dt>
-      <dd class="m-0">{{ value }}</dd>
-    </div>
-  </dl>
+  <FactGrid v-if="top && info.length > 0" class="overview-top" :rows="info" />
   <template v-if="!top">
-    <!-- 查重结论不附带候选原始载荷。 -->
-    <AAlert
-      v-if="check.match"
-      show-icon
-      :type="check.match.word === 'clear' ? 'success' : 'info'"
-      :message="label(record === 'linked' ? 'linked' : check.match.word)"
-    />
-    <section
-      v-if="record && record !== 'linked'"
-      class="bg-card rounded-md p-4"
-    >
-      <p>{{ label('ownership') }}</p>
-      <a-button type="primary" :disabled="busy" @click="$emit('pause')">
-        {{ label(record) }}
-      </a-button>
-    </section>
-    <div v-if="can('TAKE_OVER') || can('EDIT_PROXY')" class="flex gap-2">
+    <div v-if="can('TAKE_OVER') || can('EDIT_PROXY')" class="overview-actions">
       <a-button
         v-if="can('TAKE_OVER')"
         :disabled="busy"
@@ -105,65 +119,92 @@ const history = computed(
         {{ label('editProxy') }}
       </a-button>
     </div>
-    <section v-if="terms.length > 0" class="bg-card rounded-md p-5">
-      <header class="mb-4 flex items-center justify-between">
-        <b>{{ label('arrangement') }}</b>
+    <OsCard v-if="terms.length > 0" :title="label('arrangement')">
+      <template v-if="can('EDIT_JOB')" #extra>
         <a-button
-          v-if="can('EDIT_JOB')"
           type="link"
           :disabled="busy"
           @click="$emit('action', 'EDIT_JOB')"
         >
           {{ label('editJob') }}
         </a-button>
-      </header>
-      <dl class="m-0 grid gap-x-6 gap-y-4 md:grid-cols-3">
-        <div
-          v-for="row in terms"
-          :key="row.key"
-          class="grid grid-cols-[8rem_1fr] gap-3"
-        >
-          <dt class="text-right font-medium">{{ label(row.key) }}</dt>
-          <dd class="m-0 break-words">{{ row.value }}</dd>
-        </div>
-      </dl>
-    </section>
-    <!-- 预检阻碍不会修改任何逐项结论。 -->
-    <AAlert
-      v-if="check.number"
-      show-icon
-      :type="check.number.ready ? 'info' : 'warning'"
-      :message="label(check.number.word)"
-    />
-    <AAlert
-      v-if="check.capacity"
-      show-icon
-      :type="check.capacity.count === '0' ? 'error' : 'info'"
-      :message="label(check.capacity.word, check.capacity)"
-    />
-    <AAlert
-      v-if="check.saveFirst"
-      show-icon
-      type="info"
-      :message="label('saveFirst')"
-    />
-    <AAlert
-      v-for="word in check.issues"
-      :key="word"
-      show-icon
-      type="error"
-      :message="label(word)"
-    />
-    <a-button
-      v-if="check.blocked || check.match?.word === 'checkAgain'"
-      :disabled="busy"
-      @click="$emit('reload')"
-    >
-      {{ label('recheck') }}
-    </a-button>
-    <details v-if="history.length > 0" class="bg-card rounded-md p-4">
-      <summary class="cursor-pointer">{{ label('history') }}</summary>
-      <PersonnelHistory class="mt-4" :rows="history" />
+      </template>
+      <FactGrid :rows="terms">
+        <template v-if="pay" #[pay.key]>
+          <EntryMasked
+            :case-id="view.target?.caseId"
+            :item="pay.key"
+            :label="pay.label"
+            :unit="pay.unit"
+          />
+        </template>
+      </FactGrid>
+    </OsCard>
+    <!-- 查重结论不附带候选原始载荷，预检阻碍不会修改任何逐项结论。 -->
+    <OsCard v-if="notices.length > 0" :title="$t('osEntry.verify.checks')">
+      <div class="overview-checks">
+        <OsNotice v-for="row in notices" :key="row.text" :kind="row.kind">
+          {{ row.text }}
+        </OsNotice>
+      </div>
+      <div v-if="record && record !== 'linked'" class="overview-owner">
+        <p>{{ label('ownership') }}</p>
+        <a-button :disabled="busy" @click="$emit('pause')">
+          {{ label(record) }}
+        </a-button>
+      </div>
+      <a-button
+        v-if="recheckable"
+        class="overview-again"
+        :disabled="busy"
+        @click="$emit('reload')"
+      >
+        {{ label('recheck') }}
+      </a-button>
+    </OsCard>
+    <details v-if="history.length > 0" class="overview-history">
+      <summary>{{ label('history') }}</summary>
+      <PersonnelHistory :rows="history" />
     </details>
   </template>
 </template>
+<style scoped>
+.overview-top,
+.overview-history {
+  padding: var(--os-s3) 20px;
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-lg);
+
+  @media (width <= 760px) {
+    padding: var(--os-s3) var(--os-s4);
+  }
+}
+
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.overview-checks {
+  display: grid;
+  gap: var(--os-s2);
+}
+
+.overview-owner,
+.overview-again {
+  margin-top: var(--os-s3);
+}
+
+.overview-owner p {
+  margin: 0 0 var(--os-s2);
+}
+
+.overview-history summary {
+  min-height: var(--os-ctl);
+  padding: 10px 0;
+  font-weight: var(--os-w-medium);
+  cursor: pointer;
+}
+</style>

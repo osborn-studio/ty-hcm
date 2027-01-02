@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/memberwrite"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/app/admin/service/internal/scopeitem"
@@ -30,6 +31,14 @@ func (s *Store) Change(ctx context.Context, a roles.Actor, c *api.AllocationConf
 		return nil, err
 	}
 	s.discard(key)
+	return granted(out)
+}
+
+// granted 申请已经提交但没有授权时，不能返回授予成功的回执。
+func granted(out *api.AllocationReceipt) (*api.AllocationReceipt, error) {
+	if out == nil {
+		return nil, grantbasis.ErrHeld
+	}
 	return out, nil
 }
 
@@ -47,16 +56,31 @@ func (s *Store) discard(key [32]byte) {
 	delete(s.drafts, key)
 }
 
-// accept 票据内容、企业版本、授权上限和核准依据全部核对后才能写业务表。
+// accept 票据内容、企业版本、授权上限和核准依据全部核对后才能写业务表。回执为空表示只存了待核申请。
 func (x *operation) accept(c *api.AllocationConfirm, p draft) (*api.AllocationReceipt, error) {
 	prior, err := x.replay(c)
 	if prior != nil || err != nil {
 		return prior, err
 	}
-	// 重新核对预览依赖，再把授权、事件和版本作为整体提交。
+	// 同一请求已存为待核时只回原结果，不重复登记。
+	if done, err := x.holdRequest(c).Prior(x.ctx, x.tx.Client()); done || err != nil {
+		return nil, err
+	}
 	if err = x.recheck(c, p); err != nil {
 		return nil, err
 	}
+	held, err := x.held(p.input)
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		return nil, x.saveHold(c, p.input)
+	}
+	return x.commit(c, p)
+}
+
+// commit 把授权、事件和版本作为整体提交。
+func (x *operation) commit(c *api.AllocationConfirm, p draft) (*api.AllocationReceipt, error) {
 	id, err := x.persist(p.input)
 	if err != nil {
 		return nil, err

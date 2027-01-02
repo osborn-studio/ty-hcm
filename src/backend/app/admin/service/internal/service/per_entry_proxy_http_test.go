@@ -39,7 +39,12 @@ func TestPER0036EntryProfileRules(t *testing.T) {
 	require.True(t, rules.PhoneAllowed("86", "13800000000"))
 	require.False(t, rules.PhoneAllowed("", "13800000000"))
 	require.False(t, rules.PhoneAllowed("86", "abc"))
-	require.False(t, rules.DocumentAllowed("PASSPORT", "E12345678"))
+	require.True(t, rules.DocumentAllowed("PASSPORT", "E12345678"))
+	require.True(t, rules.DocumentAllowed("OTHER", "E12345678"))
+	// 遮住的号码、页面上没有的证件类型，以及要另行校验的居民身份证都不走这条规则。
+	require.False(t, rules.DocumentAllowed("PASSPORT", "E1234***8"))
+	require.False(t, rules.DocumentAllowed("LIBRARY_CARD", "E12345678"))
+	require.False(t, rules.DocumentAllowed("CN_ID", "E12345678"))
 }
 
 // TestPER0036ProxyBothSlots 核对按实际文件版本，不可只取最后上传的一面或把字段版当作资产版。

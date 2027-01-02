@@ -38,8 +38,7 @@ func (a *approvalEnv) loginAgent(t *testing.T, permissions []string) *fixture {
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "approval_agent", "m3"
-	a.call(t, editorPath+"/preview", in, 200)
-	id := a.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, a.fixture, in)
 	for _, action := range permissions {
 		perDirect(t, a.fixture, id, action)
 	}

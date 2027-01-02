@@ -18,7 +18,11 @@ test('R2 P52 代录后未确认送审', async ({ page }) => {
   await row.getByRole('button', { name: /核\s*验/ }).click();
   await verifyAgain(page);
   await button(page, '核验通过，提交审批').click();
-  await button(page, '确定提交').click();
+  // 本人还没确认时先说明后果，再由代录人决定是否继续。
+  const ask = page.getByRole('dialog').last();
+  await expect(ask).toContainText('本人还没有确认这些资料');
+  await expect(button(page, '先等本人确认')).toBeVisible();
+  await button(page, '继续提交').click();
   await expect(button(page, '撤回审批')).toBeVisible();
   await fresh(page, async (p) => {
     await pending(p, employee);

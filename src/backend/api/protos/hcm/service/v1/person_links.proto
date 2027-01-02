@@ -1,0 +1,126 @@
+syntax = "proto3";
+package hcm.service.v1;
+option go_package = "go-wind-admin/api/gen/go/hcm/service/v1;hcmv1";
+
+// 找员工的条件。用正文提交，姓名和工号不进入地址和访问日志。
+message PersonLinkCandidateQuery {
+  uint32 page = 1;
+  uint32 page_size = 2;
+  // 姓名或工号的一部分，空值列出全部。
+  string query = 3;
+  // ROSTER 为花名册，LIST 为没有档案时的核准名单，空值按 ROSTER。
+  string source = 4;
+}
+
+// 一名可以辨认的员工。没有人员标识、证件、银行卡、工资和手机号。
+message PersonLinkCandidate {
+  // 选中后原样交回，只对本人有效，服务重启后失效。
+  string ref = 1;
+  string name = 2;
+  string staff_no = 3;
+  string store = 4;
+  string position = 5;
+  bool selectable = 6;
+  // 不能选的固定原因：LINKED、LINKED_DISABLED、PENDING、NAME_HIDDEN。
+  string blocked = 7;
+}
+
+// 总数为本人花名册范围内符合条件的人数。
+message PersonLinkCandidates {
+  repeated PersonLinkCandidate items = 1;
+  int64 total = 2;
+}
+
+// 提交一份对应申请。账号版本取自用户编辑页，期间有变化就拒绝。
+message PersonLinkSubmit {
+  uint32 user_id = 1;
+  int64 account_version = 2;
+  string ref = 3;
+  string source = 4;
+  string reason = 5;
+  string request_key = 6;
+}
+
+// OPEN 为待核，DONE 为已处理，空值按 OPEN。
+message PersonLinkQuery {
+  string view = 1;
+  uint32 page = 2;
+  uint32 page_size = 3;
+}
+
+// 当前现查的员工资料，超出本人花名册范围时不返回。
+message PersonLinkEmployee {
+  string name = 1;
+  string staff_no = 2;
+  string store = 3;
+  string position = 4;
+}
+
+// 一份对应申请。
+message PersonLink {
+  int64 id = 1;
+  // OPEN、APPROVED、RETURNED、WITHDRAWN。
+  string state = 2;
+  // BIND 为首次对应，REBIND 为换成另一名员工。
+  string action = 3;
+  string source = 4;
+  uint32 user_id = 5;
+  string username = 6;
+  string realname = 7;
+  // 没有值表示不在本人花名册范围，或者已不在职。
+  PersonLinkEmployee employee = 8;
+  // 账号显示名与员工姓名不同，页面须明显提示。
+  bool name_differs = 9;
+  // 换人时原来对应的员工姓名，看不到时为空。
+  string previous_name = 10;
+  // 通过时会收回的现有授权和委托数量。
+  int64 assignments = 11;
+  int64 delegations = 12;
+  uint32 submitter_id = 13;
+  string submitter = 14;
+  string submitted_at = 15;
+  string reason = 16;
+  // 处理人、时间和退回原因，待核时为空。
+  uint32 reviewer_id = 17;
+  string reviewer = 18;
+  string reviewed_at = 19;
+  string review_reason = 20;
+  // 本人此刻可以做的动作。
+  bool can_approve = 21;
+  bool can_return = 22;
+  bool can_withdraw = 23;
+  // 不能通过的固定原因，与接口失败原因相同。
+  string blocked = 24;
+  // 当前显示内容的版本，通过时原样交回。
+  string revision = 25;
+}
+
+// 总数为本账套该状态下的全部申请。
+message PersonLinks {
+  repeated PersonLink items = 1;
+  int64 total = 2;
+}
+
+// 姓名不一致时，须由核对人明确确认仍是同一个人。
+message PersonLinkApproval {
+  int64 id = 1;
+  string revision = 2;
+  bool accept_name_difference = 3;
+}
+
+// 退回必须写原因。
+message PersonLinkReturn {
+  int64 id = 1;
+  string reason = 2;
+}
+
+// 只有提交人可以撤回。
+message PersonLinkWithdrawal {
+  int64 id = 1;
+}
+
+// 办理后的申请号和状态。
+message PersonLinkReceipt {
+  int64 id = 1;
+  string state = 2;
+}

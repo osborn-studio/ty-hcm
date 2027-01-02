@@ -3,7 +3,6 @@ package per
 
 import (
 	"strings"
-	"time"
 
 	"go-wind-admin/app/admin/service/internal/orgfacts"
 )
@@ -61,25 +60,9 @@ func (f EntryForm) document(r EntryFormat) bool {
 		return false
 	}
 	if f.Document == "ID" {
-		return !f.Proof.Other && residentID(f.Number)
+		return !f.Proof.Other && ResidentID(f.Number)
 	}
 	return f.Proof.Other && r.Document != nil && r.Document(f.Document, f.Number)
-}
-
-// residentID 居民身份证的 17 位本体码、出生日期和最后一位校验码须一致。
-func residentID(n string) bool {
-	if len(n) != 18 || !decimalDigits(n[:17], 17, 17) || n[:6] == "000000" || n[14:17] == "000" {
-		return false
-	}
-	birth, err := time.Parse("20060102", n[6:14])
-	if err != nil || birth.Year() == 0 {
-		return false
-	}
-	sum := 0
-	for i, w := range [...]int{7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2} {
-		sum += int(n[i]-'0') * w
-	}
-	return strings.EqualFold(n[17:], string("10X98765432"[sum%11]))
 }
 
 // bankPhotos 每幅卡照都必须有独立受控引用，不能拿证件副本凑数。

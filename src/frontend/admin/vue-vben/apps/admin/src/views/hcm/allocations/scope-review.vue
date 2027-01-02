@@ -6,6 +6,11 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
+import { OsFacts, OsNotice, OsStatus } from '#/components/os';
+
+import MomentText from './moment-text.vue';
+import { countText, validCount } from './show';
+
 const props = defineProps<{
   /** 服务端冻结的变更影响。 */
   impact: HcmAllocationImpact;
@@ -57,11 +62,6 @@ function isAction(value?: string): value is ScopeAction {
   return ACTIONS.includes(value as ScopeAction);
 }
 
-/** 十进制非负整数保持字符串形态，避免大整数精度损失。 */
-function validCount(value?: string): boolean {
-  return typeof value === 'string' && /^\d+$/.test(value);
-}
-
 /** 前后列表及三项影响计数必须完整。 */
 function validImpact(impact: HcmAllocationImpact): boolean {
   return (
@@ -88,15 +88,75 @@ function positiveInteger(value?: number): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
-/** 已知动作使用约定翻译，未知动作只显示占位符。 */
+/** 已知动作使用约定翻译，未知动作写没有记录。 */
 function actionText(value?: string): string {
-  return isAction(value) ? $t(`hcm.scope.${value}`) : '—';
+  return isAction(value) ? $t(`hcm.scope.${value}`) : $t('os.none');
 }
 
-/** 非法或缺失计数不展示原值，以免误导复核。 */
-function countText(value?: string): string {
-  return validCount(value) ? (value as string) : '—';
+/** 两边都完整时才逐条比较，另一边没有的标出来。 */
+function compare(own?: string[], other?: string[]) {
+  const known = Array.isArray(own) && Array.isArray(other);
+  return (own ?? []).map((text) => ({
+    changed: known && !other.includes(text),
+    text,
+  }));
 }
+
+// 改前改后两栏。改前多出来的会收回，改后多出来的是新增。
+const sides = computed(() => [
+  {
+    key: 'before',
+    mark: $t(
+      `osAccess.hcm.scope${props.input.action === 'REVOKE' ? 'Taken' : 'Gone'}`,
+    ),
+    rows: compare(props.impact.before, props.impact.after),
+    title: $t('hcm.scope.before'),
+  },
+  {
+    key: 'after',
+    mark: $t('osAccess.hcm.scopeFresh'),
+    rows: compare(props.impact.after, props.impact.before),
+    title: $t('hcm.scope.after'),
+  },
+]);
+
+// 收回分配，或原范围有任何一条不再保留时，先写清影响。
+const effect = computed(() => {
+  const { action } = props.input;
+  const gone = sides.value[0]?.rows.some((row) => row.changed);
+  if (!isAction(action) || (action !== 'REVOKE' && !gone)) return '';
+  return $t(`osAccess.hcm.scopeEffect${action}`);
+});
+
+// 确认按钮写动作和对象，未知动作保留原文字且不可点。
+const confirmText = computed(() => {
+  const { action } = props.input;
+  return isAction(action)
+    ? $t(`osAccess.hcm.scopeConfirm${action}`)
+    : $t('hcm.scope.confirm');
+});
+
+// 身份、影响数量、原因和授权时刻均只读展示。
+const facts = computed(() => [
+  { key: 'role', label: $t('hcm.scope.role'), value: props.impact.roleName },
+  ...(hasSubject.value
+    ? [
+        {
+          key: 'member',
+          label: $t('hcm.scope.member'),
+          value: props.subject,
+        },
+      ]
+    : []),
+  ...(['members', 'rules', 'tasks'] as const).map((key) => ({
+    key,
+    label: $t(`hcm.scope.${key}`),
+    value: countText(props.impact[key]),
+  })),
+  { key: 'start', label: $t('hcm.scope.start') },
+  { key: 'end', label: $t('hcm.scope.end') },
+  { key: 'reason', label: $t('hcm.scope.reason'), value: props.input.reason },
+]);
 
 /** 处理确认时再次检查门禁，禁止绕过按钮状态发送事件。 */
 function handleConfirm(): void {
@@ -106,133 +166,66 @@ function handleConfirm(): void {
 </script>
 
 <template>
-  <section aria-live="polite" class="grid gap-5">
+  <section aria-live="polite" class="scope-review">
     <header>
-      <h2 class="mb-2 text-lg font-semibold">{{ $t('hcm.scope.review') }}</h2>
-      <p class="text-muted-foreground">
+      <h2>{{ $t('hcm.scope.review') }}</h2>
+      <p>
         {{ actionText(props.input.action) }} ·
-        {{ props.impact.roleName || '—' }}
+        {{ props.impact.roleName || $t('os.none') }}
       </p>
     </header>
 
-    <!-- 身份、影响数量、原因和授权时刻均只读展示。 -->
-    <dl class="grid gap-3 rounded-lg border p-4">
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.role') }}</dt>
-        <dd class="break-words text-right">
-          {{ props.impact.roleName || '—' }}
-        </dd>
-      </div>
-      <div v-if="hasSubject" class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.member') }}</dt>
-        <dd class="break-words text-right">{{ props.subject }}</dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt v-if="hasSubject">{{ $t('hcm.scope.members') }}</dt>
-        <dt
-          v-else
-          class="scope-members-label"
-          :data-label="$t('hcm.scope.members')"
-        ></dt>
-        <dd class="break-all font-semibold tabular-nums">
-          {{ countText(props.impact.members) }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.rules') }}</dt>
-        <dd class="break-all tabular-nums">
-          {{ countText(props.impact.rules) }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.tasks') }}</dt>
-        <dd class="break-all tabular-nums">
-          {{ countText(props.impact.tasks) }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.reason') }}</dt>
-        <dd class="whitespace-pre-wrap break-words text-right">
-          {{ props.input.reason || '—' }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.start') }}</dt>
-        <dd class="break-all text-right">
-          {{ props.impact.from || $t('hcm.scope.now') }}
-        </dd>
-      </div>
-      <div class="flex items-start justify-between gap-3">
-        <dt>{{ $t('hcm.scope.end') }}</dt>
-        <dd class="break-all text-right">{{ props.impact.until || '—' }}</dd>
-      </div>
-    </dl>
+    <!-- 有范围会被收回时，后果写在最前面。 -->
+    <OsNotice v-if="effect" kind="warn">{{ effect }}</OsNotice>
 
-    <!-- 前后完整条件并列复核，空集合明确解释为空数据范围。 -->
-    <div class="grid gap-4 md:grid-cols-2">
-      <section class="rounded-lg border p-4">
-        <h3 class="mb-3 font-medium">{{ $t('hcm.scope.before') }}</h3>
-        <p
-          v-if="!props.impact.before?.length"
-          class="text-muted-foreground"
-          data-scope-empty
-        >
+    <!-- 前后完整条件逐条对照，空集合明确解释为空数据范围。 -->
+    <div class="scope-review-sides">
+      <section v-for="side in sides" :key="side.key" :data-side="side.key">
+        <h3>{{ side.title }}</h3>
+        <p v-if="side.rows.length === 0" data-scope-empty>
           {{ $t('hcm.scope.none') }}
         </p>
-        <ul v-else class="grid list-disc gap-2 pl-5">
-          <li
-            v-for="(scope, index) in props.impact.before"
-            :key="`before-${index}`"
-            class="break-words"
-          >
-            {{ scope }}
-          </li>
-        </ul>
-      </section>
-      <section class="rounded-lg border p-4">
-        <h3 class="mb-3 font-medium">{{ $t('hcm.scope.after') }}</h3>
-        <p
-          v-if="!props.impact.after?.length"
-          class="text-muted-foreground"
-          data-scope-empty
-        >
-          {{ $t('hcm.scope.none') }}
-        </p>
-        <ul v-else class="grid list-disc gap-2 pl-5">
-          <li
-            v-for="(scope, index) in props.impact.after"
-            :key="`after-${index}`"
-            class="break-words"
-          >
-            {{ scope }}
+        <ul v-else>
+          <li v-for="(row, index) in side.rows" :key="`${side.key}-${index}`">
+            <span>{{ row.text }}</span>
+            <OsStatus
+              v-if="row.changed"
+              :kind="side.key === 'before' ? 'warn' : 'note'"
+            >
+              {{ side.mark }}
+            </OsStatus>
           </li>
         </ul>
       </section>
     </div>
 
+    <!-- 身份、数量和时刻。原始时刻留在标签里供核对。 -->
+    <OsFacts :rows="facts">
+      <template #start>
+        <MomentText :empty="$t('hcm.scope.now')" :value="props.impact.from" />
+      </template>
+      <template #end><MomentText :value="props.impact.until" /></template>
+    </OsFacts>
+
     <!-- 每个显式日期组独立成行，不展示事项或对象的内部标识。 -->
-    <section v-if="dateChoices.length > 0" class="rounded-lg border p-4">
-      <h3 class="mb-3 font-medium">{{ $t('hcm.scope.dates') }}</h3>
-      <dl class="grid gap-3">
-        <div
-          v-for="(choice, index) in dateChoices"
-          :key="index"
-          class="grid gap-2 sm:grid-cols-2"
-          data-scope-date
-        >
-          <div class="flex items-start justify-between gap-3">
-            <dt>{{ $t('hcm.scope.start') }}</dt>
-            <dd class="break-all text-right">{{ choice.dateFrom || '—' }}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-3">
-            <dt>{{ $t('hcm.scope.end') }}</dt>
-            <dd class="break-all text-right">{{ choice.dateTo || '—' }}</dd>
-          </div>
-        </div>
-      </dl>
+    <section v-if="dateChoices.length > 0">
+      <h3>{{ $t('hcm.scope.dates') }}</h3>
+      <div v-for="(choice, index) in dateChoices" :key="index" data-scope-date>
+        <OsFacts
+          :rows="[
+            {
+              key: 'from',
+              label: $t('hcm.scope.dateFrom'),
+              value: choice.dateFrom,
+            },
+            { key: 'to', label: $t('hcm.scope.dateTo'), value: choice.dateTo },
+          ]"
+        />
+      </div>
     </section>
 
-    <div class="flex flex-wrap justify-end gap-2">
+    <!-- 取消和返回始终可用，确认只在预览完整时可点。 -->
+    <div class="scope-review-actions">
       <a-button
         :disabled="props.pending"
         data-scope="cancel"
@@ -254,15 +247,75 @@ function handleConfirm(): void {
         type="primary"
         @click="handleConfirm"
       >
-        {{ $t('hcm.scope.confirm') }}
+        {{ confirmText }}
       </a-button>
     </div>
   </section>
 </template>
 
 <style scoped>
-/* 空成员名称时仍以伪元素展示成员计数标签。 */
-.scope-members-label::before {
-  content: attr(data-label);
+.scope-review {
+  display: grid;
+  gap: var(--os-s4);
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+  color: var(--os-ink);
+}
+
+.scope-review h2 {
+  margin: 0;
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+}
+
+.scope-review h3 {
+  margin: 0;
+  font-weight: var(--os-w-bold);
+}
+
+.scope-review p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+/* 侧栏宽度不够两栏时自动上下排。 */
+.scope-review-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--os-s3);
+}
+
+.scope-review-sides > section {
+  min-width: 0;
+  padding: var(--os-s3) var(--os-s4);
+  border: var(--os-bw) solid var(--os-line);
+  border-radius: var(--os-r-md);
+}
+
+.scope-review-sides ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* 每条范围一行文字，变化标记紧跟在下面。 */
+.scope-review-sides li {
+  display: grid;
+  gap: var(--os-s1);
+  padding: var(--os-s2) 0;
+  font-size: var(--os-t-sm);
+  overflow-wrap: anywhere;
+}
+
+.scope-review-sides li + li,
+[data-scope-date] + [data-scope-date] {
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.scope-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
 }
 </style>

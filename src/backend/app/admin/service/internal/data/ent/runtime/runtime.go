@@ -9,6 +9,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmagenttoken"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
@@ -208,6 +209,120 @@ func init() {
 	hcmaccountepochDescID := hcmaccountepochFields[0].Descriptor()
 	// hcmaccountepoch.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	hcmaccountepoch.IDValidator = hcmaccountepochDescID.Validators[0].(func(int64) error)
+	hcmagenttokenFields := schema.HcmAgentToken{}.Fields()
+	_ = hcmagenttokenFields
+	// hcmagenttokenDescCreatedAt is the schema descriptor for created_at field.
+	hcmagenttokenDescCreatedAt := hcmagenttokenFields[1].Descriptor()
+	// hcmagenttoken.DefaultCreatedAt holds the default value on creation for the created_at field.
+	hcmagenttoken.DefaultCreatedAt = hcmagenttokenDescCreatedAt.Default.(func() time.Time)
+	// hcmagenttokenDescTenantID is the schema descriptor for tenant_id field.
+	hcmagenttokenDescTenantID := hcmagenttokenFields[2].Descriptor()
+	// hcmagenttoken.TenantIDValidator is a validator for the "tenant_id" field. It is called by the builders before save.
+	hcmagenttoken.TenantIDValidator = hcmagenttokenDescTenantID.Validators[0].(func(int64) error)
+	// hcmagenttokenDescUserID is the schema descriptor for user_id field.
+	hcmagenttokenDescUserID := hcmagenttokenFields[3].Descriptor()
+	// hcmagenttoken.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	hcmagenttoken.UserIDValidator = hcmagenttokenDescUserID.Validators[0].(func(int64) error)
+	// hcmagenttokenDescMembershipID is the schema descriptor for membership_id field.
+	hcmagenttokenDescMembershipID := hcmagenttokenFields[4].Descriptor()
+	// hcmagenttoken.MembershipIDValidator is a validator for the "membership_id" field. It is called by the builders before save.
+	hcmagenttoken.MembershipIDValidator = hcmagenttokenDescMembershipID.Validators[0].(func(int64) error)
+	// hcmagenttokenDescBindingID is the schema descriptor for binding_id field.
+	hcmagenttokenDescBindingID := hcmagenttokenFields[5].Descriptor()
+	// hcmagenttoken.BindingIDValidator is a validator for the "binding_id" field. It is called by the builders before save.
+	hcmagenttoken.BindingIDValidator = hcmagenttokenDescBindingID.Validators[0].(func(int64) error)
+	// hcmagenttokenDescAccountEpoch is the schema descriptor for account_epoch field.
+	hcmagenttokenDescAccountEpoch := hcmagenttokenFields[6].Descriptor()
+	// hcmagenttoken.AccountEpochValidator is a validator for the "account_epoch" field. It is called by the builders before save.
+	hcmagenttoken.AccountEpochValidator = hcmagenttokenDescAccountEpoch.Validators[0].(func(int64) error)
+	// hcmagenttokenDescCredentialMark is the schema descriptor for credential_mark field.
+	hcmagenttokenDescCredentialMark := hcmagenttokenFields[7].Descriptor()
+	// hcmagenttoken.CredentialMarkValidator is a validator for the "credential_mark" field. It is called by the builders before save.
+	hcmagenttoken.CredentialMarkValidator = func() func(string) error {
+		validators := hcmagenttokenDescCredentialMark.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(credential_mark string) error {
+			for _, fn := range fns {
+				if err := fn(credential_mark); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmagenttokenDescBookID is the schema descriptor for book_id field.
+	hcmagenttokenDescBookID := hcmagenttokenFields[8].Descriptor()
+	// hcmagenttoken.BookIDValidator is a validator for the "book_id" field. It is called by the builders before save.
+	hcmagenttoken.BookIDValidator = hcmagenttokenDescBookID.Validators[0].(func(int64) error)
+	// hcmagenttokenDescTokenDigest is the schema descriptor for token_digest field.
+	hcmagenttokenDescTokenDigest := hcmagenttokenFields[9].Descriptor()
+	// hcmagenttoken.TokenDigestValidator is a validator for the "token_digest" field. It is called by the builders before save.
+	hcmagenttoken.TokenDigestValidator = func() func(string) error {
+		validators := hcmagenttokenDescTokenDigest.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(token_digest string) error {
+			for _, fn := range fns {
+				if err := fn(token_digest); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmagenttokenDescDeviceName is the schema descriptor for device_name field.
+	hcmagenttokenDescDeviceName := hcmagenttokenFields[10].Descriptor()
+	// hcmagenttoken.DeviceNameValidator is a validator for the "device_name" field. It is called by the builders before save.
+	hcmagenttoken.DeviceNameValidator = func() func(string) error {
+		validators := hcmagenttokenDescDeviceName.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(device_name string) error {
+			for _, fn := range fns {
+				if err := fn(device_name); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmagenttokenDescChannel is the schema descriptor for channel field.
+	hcmagenttokenDescChannel := hcmagenttokenFields[11].Descriptor()
+	// hcmagenttoken.ChannelValidator is a validator for the "channel" field. It is called by the builders before save.
+	hcmagenttoken.ChannelValidator = func() func(string) error {
+		validators := hcmagenttokenDescChannel.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(channel string) error {
+			for _, fn := range fns {
+				if err := fn(channel); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// hcmagenttokenDescRevokedBy is the schema descriptor for revoked_by field.
+	hcmagenttokenDescRevokedBy := hcmagenttokenFields[16].Descriptor()
+	// hcmagenttoken.RevokedByValidator is a validator for the "revoked_by" field. It is called by the builders before save.
+	hcmagenttoken.RevokedByValidator = hcmagenttokenDescRevokedBy.Validators[0].(func(int64) error)
+	// hcmagenttokenDescRevokeReason is the schema descriptor for revoke_reason field.
+	hcmagenttokenDescRevokeReason := hcmagenttokenFields[17].Descriptor()
+	// hcmagenttoken.RevokeReasonValidator is a validator for the "revoke_reason" field. It is called by the builders before save.
+	hcmagenttoken.RevokeReasonValidator = hcmagenttokenDescRevokeReason.Validators[0].(func(string) error)
+	// hcmagenttokenDescID is the schema descriptor for id field.
+	hcmagenttokenDescID := hcmagenttokenFields[0].Descriptor()
+	// hcmagenttoken.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hcmagenttoken.IDValidator = hcmagenttokenDescID.Validators[0].(func(int64) error)
 	hcmassignmentFields := schema.HcmAssignment{}.Fields()
 	_ = hcmassignmentFields
 	// hcmassignmentDescCreatedAt is the schema descriptor for created_at field.

@@ -6,16 +6,17 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"go-wind-admin/pkg/entgo/viewer"
 )
 
-// bindEditor 在隔离企业内同时开户与关联，保留密文仅供独立重登。
+// bindEditor 在隔离企业内开户并按核对结果对上员工，保留密文仅供独立重登。
 func bindEditor(t *testing.T, f *fixture) (any, object) {
 	t.Helper()
 	catalog(t, f, "editor")
 	in := editorInput(t, f)
 	data := in["directory"].(object)["data"].(object)
-	f.call(t, editorPath+"/preview", in, 200)
-	id := f.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, f, in)
 	return id, object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 }
 
@@ -57,14 +58,14 @@ func checkEditorHandover(t *testing.T, f *fixture, id any, login object) {
 	second.call(t, editorPath, nil, 200)
 }
 
-// TestEditorRollback 关联后发生的事件写入故障不允许留下资料、身份和版本的部分更新。
+// TestEditorRollback 解除关联时发生的事件写入故障不允许留下资料、身份和版本的部分更新。
 func TestEditorRollback(t *testing.T) {
 	f := templateFixture(t)
 	id, login := bindEditor(t, f)
 	in := editExisting(t, f, id)
 	d := in["directory"].(object)
 	d["data"], d["updateMask"] = object{"description": "关联备注"}, []string{"description"}
-	in["identityAction"], in["personKey"] = "REBIND", "m2"
+	in["identityAction"] = "UNBIND"
 	f.call(t, editorPath+"/preview", in, 200)
 	old := *f
 	old.token = old.call(t, "login", login, 200)["access_token"].(string)
@@ -81,9 +82,10 @@ func TestEditorRollback(t *testing.T) {
 	verifyChangedEditor(t, f, id)
 }
 
-// verifyChangedEditor 一次确认后，历史关联与新账号同时可见。
+// verifyChangedEditor 换人改由两位管理员核对，解除后对上新的人，历史关联与新账号同时可见。
 func verifyChangedEditor(t *testing.T, f *fixture, id any) {
 	t.Helper()
+	linkPerson(t, f, uint32(id.(float64)), "m2")
 	v := f.call(t, fmt.Sprint(editorPath, "?userId=", id), nil, 200)
 	if v["account"].(object)["personKey"] != "m2" || sizeOf(v["bindings"]) != 2 || memberEntry(t, f, "users", id)["description"] != "关联备注" {
 		t.Fatal("换绑历史或备注未保存")
@@ -98,7 +100,7 @@ func TestEditorMixedTarget(t *testing.T) {
 	in["administrator"] = object{"action": "ADD", "userId": 1, "until": managerState(t, f, 0)["gapAt"]}
 	f.call(t, editorPath+"/preview", in, 400)
 	delete(in, "administrator")
-	in["identityAction"], in["personKey"] = "REBIND", "m2"
+	in["identityAction"] = "UNBIND"
 	f.call(t, editorPath+"/preview", in, 200)
 	in["reason"] = "替换受理依据"
 	f.call(t, editorPath+"/apply", in, 409)
@@ -110,8 +112,9 @@ func TestEditorCommonRole(t *testing.T) {
 	f := templateFixture(t)
 	catalog(t, f, "common")
 	role := enterpriseMemberRole(t, f)
-	in := editorInput(t, f)
-	in["directory"].(object)["data"].(object)["roleIds"] = []any{role}
+	in, _ := soleLinkInput(t, f)
+	d := in["directory"].(object)
+	d["data"], d["updateMask"] = object{"roleIds": []any{role}}, []string{"roleIds"}
 	f.call(t, editorPath+"/preview", in, 200)
 	id := f.call(t, editorPath+"/apply", in, 200)["id"]
 	if !memberPair(t, f, object{"id": float64(role)}, object{"id": id}) {
@@ -119,21 +122,26 @@ func TestEditorCommonRole(t *testing.T) {
 	}
 }
 
-// TestEditorMultiScopes 新账号同时办理两个角色，按角色分配不同对象，无一项重复。
+// TestEditorMultiScopes 新对上员工的账号同时办理两个角色，按角色分配不同对象，无一项重复。
 func TestEditorMultiScopes(t *testing.T) {
 	f := templateFixture(t)
 	catalog(t, f, "two")
 	first := enterpriseMemberRole(t, f)
 	second := secondEditorRole(t, f)
-	in := editorInput(t, f)
+	in, _ := soleLinkInput(t, f)
 	in["allocations"] = []object{editorAllocation(first, "a"), editorAllocation(second, "b")}
 	p := f.call(t, editorPath+"/preview", in, 200)
 	if sizeOf(p["allocations"]) != 2 {
 		t.Fatal("未完整预览")
 	}
-	onlyDirectoryRows(t, f, "users", 1)
+	// 预览不能留下关联或分工，重复确认也不能再开一个账号。
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	if f.db.Client.HcmPersonBinding.Query().ExistX(ctx) || f.db.Client.HcmAssignment.Query().CountX(ctx) != 1 {
+		t.Fatal("预览提前写入")
+	}
 	id := f.call(t, editorPath+"/apply", in, 200)["id"]
 	f.call(t, editorPath+"/apply", in, 200)
+	onlyDirectoryRows(t, f, "users", 2)
 	checkEditorScopes(t, f, id, first)
 	checkSecondScope(t, f, id, second)
 }

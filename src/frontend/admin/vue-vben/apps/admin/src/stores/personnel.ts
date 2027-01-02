@@ -47,7 +47,7 @@ export function personnelGuard() {
 
 // 筛选受影响的页签，不关闭无关的工作台和角色管理页面。
 export function isPersonnelTab(path: string) {
-  return /^\/app\/(?:personnel|my-entry|roles\/personnel-fields|workbench\/(?:pending|mine|handled))(?:\/|$)/.test(
+  return /^\/app\/(?:personnel|my-entry|my-profile|roles\/personnel-fields|today|workbench\/(?:pending|mine|handled))(?:\/|$)/.test(
     path,
   );
 }

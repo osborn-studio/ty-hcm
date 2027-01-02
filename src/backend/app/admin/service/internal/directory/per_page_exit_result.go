@@ -67,10 +67,13 @@ func exitTotals(rows []*ent.HcmPerFollowup, pending map[int64]bool) map[int64]ex
 	return out
 }
 
+// unchecked 没有核对结果时的说法，不能写成未结清或已结清。
+const unchecked = "还没核对"
+
 // exitHold 具体结清问题优先于通用的待核文案。
 func exitHold(prior string, r *ent.HcmPerFollowup) string {
 	if r.Status == "VERIFY" {
-		return firstText(prior, "还没核对")
+		return uncheckedHold(prior, r.Kind)
 	}
 	if r.Kind == "PAY" || r.Kind == "SETTLEMENT" {
 		return "工资未结清"
@@ -79,6 +82,20 @@ func exitHold(prior string, r *ent.HcmPerFollowup) string {
 		return "争议未了"
 	}
 	return firstText(prior, "交接未完成")
+}
+
+// uncheckedHold 只剩工资或争议没核对时写明是哪一项，还有别的没核对就不单列。
+func uncheckedHold(prior, kind string) string {
+	named := map[string]string{"PAY": "工资", "SETTLEMENT": "工资", "DISPUTE": "争议"}
+	text := named[kind] + unchecked
+	if prior == "" || prior == text {
+		return text
+	}
+	// 前面已有明确没结清的，那一条更要紧。
+	if strings.HasSuffix(prior, unchecked) {
+		return unchecked
+	}
+	return prior
 }
 
 // exitProofs 只取本企业本账套当版离职的确认和替代核实两类事实。

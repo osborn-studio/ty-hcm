@@ -6,6 +6,8 @@ import {
 
 import { resetStaticRoutes } from '@vben/utils';
 
+import { layeredHistory } from '#/layouts/back';
+
 import { createRouterGuard } from './guard';
 import { routes } from './routes';
 
@@ -13,10 +15,12 @@ import { routes } from './routes';
  *  @zh_CN 创建vue-router实例
  */
 const router = createRouter({
-  history:
+  // 返回先经过弹层，没有打开的层时才交给路由换页。
+  history: layeredHistory(() =>
     import.meta.env.VITE_ROUTER_HISTORY === 'hash'
       ? createWebHashHistory(import.meta.env.VITE_BASE)
       : createWebHistory(import.meta.env.VITE_BASE),
+  ),
   // 应该添加到路由的初始路由列表。
   routes,
   scrollBehavior: (to, _from, savedPosition) => {

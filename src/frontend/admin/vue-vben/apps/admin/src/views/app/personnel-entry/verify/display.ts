@@ -1,5 +1,5 @@
 // 只翻译业务名称，未知识别状态统一指向人工核对。
-import type { Decision, Item, View } from './decision';
+import type { Decision, Drafts, Item, View } from './decision';
 
 import { $t } from '@vben/locales';
 
@@ -72,21 +72,43 @@ export function comparison(row: Item, view: Partial<View>) {
   const value = read
     ? entryValue(key, view.recognizedValues?.[key])
     : undefined;
+  // 读数和来源分开给，页面不会把照片名当成读数。
   return {
     text: label(skip ? 'skip' : hint),
-    reading: value || manual(key, view),
     recognized: value,
     source: manual(key, view),
-    color: tone(code),
+    kind: tone(code),
+    // 本该有读数却没有，和不在照片上的项目分开写。
+    lacking: !value && !skip && !read,
+    skip,
   };
 }
 
-// 一致、可疑和无法识别采用不同颜色，保留文字。
+// 一致、有问题、要留意和说明四类，图形和文字由状态组件给出。
 function tone(code: string) {
-  if (code === 'MATCH') return 'green';
-  if (code === 'DIFFERENCE' || code === 'EXPIRED') return 'red';
-  if (code === 'BLURRED' || code === 'UNNAMED') return 'orange';
-  return 'default';
+  if (code === 'MATCH') return 'good' as const;
+  if (code === 'DIFFERENCE' || code === 'EXPIRED') return 'bad' as const;
+  if (code === 'BLURRED' || code === 'UNNAMED') return 'warn' as const;
+  return 'note' as const;
+}
+
+// 行内复用本次核验草稿，保留原始编号文字。
+export function reviewRow(item: Item, view: Partial<View>, draft: Drafts) {
+  const key = item.item ?? '';
+  return {
+    key,
+    item,
+    data: draft[key] ?? {},
+    value: entered(key, view),
+    ...comparison(item, view),
+  };
+}
+export type ReviewLine = ReturnType<typeof reviewRow>;
+
+// 改为退回时不把内部说明带给员工。
+export function choose(data: Decision, value: Decision['choice']) {
+  if (data.choice !== value) data.note = '';
+  data.choice = value;
 }
 
 // 退回说明始终与内部核验说明区分。

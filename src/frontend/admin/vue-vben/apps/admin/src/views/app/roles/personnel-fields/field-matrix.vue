@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 线稿 51、52 的五职责矩阵，只渲染服务端返回的职责与资料。
+// 线稿 51、52 的五职责矩阵，只渲染服务端返回的职责与资料。电脑和平板用这张表。
 import type { FieldPermission } from './field-catalog';
 import type { FieldCell, FieldColumn } from './field-matrix';
 
@@ -7,8 +7,9 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { allowedCellStates } from './field-catalog';
+import CellView from './field-cell.vue';
 import { fieldLabel, matrixColumns, matrixFields } from './field-label';
+import { dutyScope } from './field-scope';
 
 const props = defineProps<{
   columns: FieldColumn[]; // 当前矩阵草稿或只读快照
@@ -22,147 +23,94 @@ const emit = defineEmits<{
 const ordered = computed(() => matrixColumns(props.columns));
 const fields = computed(() => matrixFields(props.columns));
 
-// 缺单元格与明确不显示都按未开放处理。
-function value(column: FieldColumn, field: string) {
-  return column.cells?.[field] ?? 'none';
-}
-
-// 勾选改必带看，取消看必取消改，目标值还须在允许子集内。
-function toggle(
-  duty: string | undefined,
-  field: string,
-  kind: 'read' | 'write',
-) {
-  const column = props.columns.find((row) => row.duty === duty);
-  if (!column) return;
-  const next = nextState(column, field, kind);
-  if (unavailable(duty, field, next)) return;
-  emit('change', duty ?? '', field, next);
-}
-
-// 当前状态与点击的看改框共同确定目标状态。
-function nextState(column: FieldColumn, field: string, kind: 'read' | 'write') {
-  const current = value(column, field);
-  if (kind === 'write') return current === 'write' ? 'read' : 'write';
-  return current === 'none' ? 'read' : 'none';
-}
-
-// 缺少元数据、禁改或目标值不允许时均不可点击。
-function unavailable(duty: string | undefined, field: string, next: FieldCell) {
-  const meta = props.permissions?.find(
-    (row) => row.duty === duty && row.field === field,
-  );
-  const allowed = allowedCellStates(props.permissions ?? [], duty, field);
-  return Boolean(props.disabled || !meta?.editable || !allowed.includes(next));
-}
-
-// 禁用原因使用服务端中文原文。
-function restriction(duty: string | undefined, field: string) {
-  return (
-    props.permissions?.find((row) => row.duty === duty && row.field === field)
-      ?.reason ?? ''
-  );
-}
-
-// 门店独立设置与公司原值不同的单元格标黄。
-function differs(column: FieldColumn, field: string) {
-  const original = props.compareColumns?.find(
-    (row) => row.duty === column.duty,
-  );
-  return original && value(original, field) !== value(column, field);
-}
-
-// 每类职责只显示 PRD 规定的适用范围。
-function scopeHint(duty?: string) {
-  const scopes: Record<string, string> = {
-    approvalView: 'approverScope',
-    handle: 'operatorScope',
-    selfView: 'employeeScope',
-    storeView: 'storeScope',
-    arrivalView: 'arrivalScope',
-    APPROVER: 'approverScope',
-    HR: 'operatorScope',
-    SELF: 'employeeScope',
-    STORE_MANAGER: 'storeScope',
-    approver: 'approverScope',
-    employee: 'employeeScope',
-    operator: 'operatorScope',
-    storeManager: 'storeScope',
-  };
-  const key = scopes[duty ?? ''] ?? 'arrivalScope';
-  return $t(`personnelFields.${key}`);
+// 格子已核对过允许值，这里原样上交。
+function change(duty: string, field: string, value: FieldCell) {
+  emit('change', duty, field, value);
 }
 </script>
 
 <template>
-  <div class="overflow-x-auto">
-    <table class="w-full min-w-[880px] table-fixed text-left">
-      <thead class="bg-muted">
+  <!-- 列宽平分，放不下的字换行，整张表不超出页面。表很长，只在自己这一块里上下滚。 -->
+  <div
+    :aria-label="$t('osAccess.fields.matrix')"
+    class="field-matrix-scroll"
+    role="region"
+    tabindex="0"
+  >
+    <table class="field-matrix">
+      <thead>
         <tr>
-          <th class="w-56 px-4 py-3">{{ $t('personnelFields.field') }}</th>
-          <th
-            v-for="column in ordered"
-            :key="column.duty"
-            class="px-3 py-3 text-center"
-          >
+          <th scope="col">{{ $t('personnelFields.field') }}</th>
+          <th v-for="column in ordered" :key="column.duty" scope="col">
             <div>{{ fieldLabel('duties', column.duty) }}</div>
-            <small class="text-muted-foreground font-normal">
-              {{ scopeHint(column.duty) }}
-            </small>
+            <small>{{ dutyScope(column.duty) }}</small>
           </th>
         </tr>
       </thead>
-      <tbody class="divide-border divide-y">
+      <tbody>
+        <!-- 一行一类资料，每格是一个角色的看和改。 -->
         <tr v-for="field in fields" :key="field">
-          <th scope="row" class="px-4 py-3 font-normal">
-            {{ fieldLabel('fields', field) }}
-          </th>
-          <td
-            v-for="column in ordered"
-            :key="column.duty"
-            class="px-3 py-3 text-center"
-            :class="{ 'bg-warning/10': differs(column, field) }"
-          >
-            <a-checkbox
-              :checked="value(column, field) !== 'none'"
-              :disabled="
-                unavailable(
-                  column.duty,
-                  field,
-                  nextState(column, field, 'read'),
-                )
-              "
-              :title="restriction(column.duty, field)"
-              :data-testid="`read-${column.duty}-${field}`"
-              @change="toggle(column.duty, field, 'read')"
-            >
-              {{ $t('personnelFields.read') }}
-            </a-checkbox>
-            <a-checkbox
-              class="ml-2"
-              :checked="value(column, field) === 'write'"
-              :disabled="
-                unavailable(
-                  column.duty,
-                  field,
-                  nextState(column, field, 'write'),
-                )
-              "
-              :title="restriction(column.duty, field)"
-              :data-testid="`write-${column.duty}-${field}`"
-              @change="toggle(column.duty, field, 'write')"
-            >
-              {{ $t('personnelFields.write') }}
-            </a-checkbox>
-            <p
-              v-if="restriction(column.duty, field)"
-              class="text-muted-foreground mt-1 text-xs"
-            >
-              {{ restriction(column.duty, field) }}
-            </p>
+          <th scope="row">{{ fieldLabel('fields', field) }}</th>
+          <td v-for="column in ordered" :key="column.duty">
+            <CellView
+              :column="column"
+              :compare-columns="compareColumns"
+              :disabled="disabled"
+              :field="field"
+              :permissions="permissions"
+              @change="change"
+            />
           </td>
         </tr>
       </tbody>
     </table>
   </div>
 </template>
+
+<style scoped>
+/* 表头和下面的保存按钮始终看得到，矮屏也至少露出几行。 */
+.field-matrix-scroll {
+  max-height: max(360px, calc(100vh - 430px));
+  overflow: hidden auto;
+}
+
+.field-matrix {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+
+.field-matrix th,
+.field-matrix td {
+  padding: var(--os-s2) 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  border-bottom: var(--os-bw) solid var(--os-line);
+}
+
+/* 往下翻时表头留在上面，始终知道这一列是谁。 */
+.field-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: var(--os-w-medium);
+  background: var(--os-sunken);
+}
+
+.field-matrix small {
+  font-size: var(--os-t-xs);
+  font-weight: var(--os-w-normal);
+  color: var(--os-ink-2);
+}
+
+/* 资料名一列窄一些，把宽度留给五个角色。 */
+.field-matrix thead th:first-child {
+  width: 17%;
+}
+
+.field-matrix tbody th {
+  font-weight: var(--os-w-medium);
+}
+</style>

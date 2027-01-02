@@ -12,6 +12,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/scopecatalog"
 	// 消息描述与当前接口保持一致。
 	"google.golang.org/protobuf/encoding/protojson"
@@ -31,6 +32,10 @@ func draftBody(ctx context.Context, in proto.Message) bool {
 	}
 	if q, ok := in.(*api.PersonnelApprovalAction); ok && q.Action == "REDISPATCH" {
 		limit += nameDocumentSize(q.NameDocument)
+	}
+	// 在职名单带整本工作簿，只按实际文件补足，其余字段仍按普通上限。
+	if q, ok := in.(*api.OpeningRequest); ok && len(q.Content) <= perfile.MaxFile {
+		limit += base64.StdEncoding.EncodedLen(len(q.Content))
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, int64(limit+1)))
 	if err != nil || len(raw) > limit {

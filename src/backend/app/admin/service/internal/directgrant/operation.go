@@ -46,7 +46,7 @@ func (c *change) open(ctx context.Context, tx *ent.Tx) (*ent.HcmDirectGrant, err
 	if err := c.window(); err != nil {
 		return nil, err
 	}
-	return c.insert(ctx, tx)
+	return c.place(ctx, tx)
 }
 
 // revoke 使用原件和预期版本，不接受替换事项、时间或范围。
@@ -121,10 +121,10 @@ func (c change) impact(ctx context.Context, tx *ent.Tx, row *ent.HcmDirectGrant)
 	if err != nil {
 		return nil, err
 	}
-	// 只回传原办理人已可见的范围与数量。
+	// 只回传原办理人已可见的范围与数量。没有写入授权行的新增只能存为待核。
 	q := c.input
 	out := &api.DirectImpact{Action: q.Action, ItemName: c.item.Name, ObjectName: c.obj.Name, From: q.From,
-		Until: stamp(row.ValidUntil), Affected: 1, Tasks: int64(n), Effect: c.effect}
+		Until: stamp(row.ValidUntil), Affected: 1, Tasks: int64(n), Effect: c.effect, Pending: row.ID == 0}
 	if q.Action == "REVOKE" {
 		out.From = q.From
 	}

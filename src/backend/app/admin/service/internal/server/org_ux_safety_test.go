@@ -38,8 +38,7 @@ func uxClerk(t *testing.T, x *orgFixture) *fixture {
 	in := editorInput(t, x.fixture)
 	account := in["directory"].(object)["data"].(object)
 	account["roleIds"] = []any{role["id"]}
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, x.fixture, in)
 	workGrant(t, x, id, "create")
 	workGrant(t, x, id, "submit")
 	return directLogin(t, x.fixture, object{"username": account["username"], "password": account["password"], "grant_type": "password"})

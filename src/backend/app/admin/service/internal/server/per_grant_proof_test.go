@@ -85,12 +85,12 @@ func TestPERGrantBadProof(t *testing.T) {
 	require.Zero(t, f.db.Client.HcmPerAccessLink.Query().CountX(ctx))
 }
 
-// TestPERGrantNewAccount 批量开户的预览和确认会取到不同自增编号，审批按核准人员和实际请求匹配。
+// TestPERGrantNewAccount 首次对人同时分工时，审批按核准人员和实际请求匹配，不看账号编号。
 func TestPERGrantNewAccount(t *testing.T) {
 	f := templateFixture(t)
 	catalog(t, f, "two")
 	role := enterpriseMemberRole(t, f)
-	in := editorInput(t, f)
+	in, _ := soleLinkInput(t, f)
 	item := editorAllocation(role, "a")
 	in["allocations"] = []object{item}
 	raw, err := json.Marshal(item)

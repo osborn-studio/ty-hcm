@@ -168,13 +168,21 @@ func (r exitCutRun) execute(task *ent.HcmPerDelivery) (bool, error) {
 		return false, err
 	}
 	// 清退与回执在同一事务，任一步失败整笔回滚。
-	if err = r.revoke(task, r.session(docket, cut, job)); err != nil {
+	if err = r.close(task, r.session(docket, cut, job)); err != nil {
 		return false, err
 	}
 	if err = r.record(task, cut); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// close 先撤本份工作的授权，再看是不是最后一份工作，是就结束旧登录。
+func (r exitCutRun) close(task *ent.HcmPerDelivery, v *termChange) error {
+	if err := r.revoke(task, v); err != nil {
+		return err
+	}
+	return v.endLastLogin()
 }
 
 // settleExitCut 当前安排已过截止且尚未停权时，仅由实际写入在账号和企业排他锁内补做并重取安排。

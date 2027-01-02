@@ -18,6 +18,9 @@ type File func(*sql.Selector)
 // HcmAccountEpoch is the predicate function for hcmaccountepoch builders.
 type HcmAccountEpoch func(*sql.Selector)
 
+// HcmAgentToken is the predicate function for hcmagenttoken builders.
+type HcmAgentToken func(*sql.Selector)
+
 // HcmAssignment is the predicate function for hcmassignment builders.
 type HcmAssignment func(*sql.Selector)
 

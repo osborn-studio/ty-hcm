@@ -6,6 +6,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	owner "go-wind-admin/app/admin/service/internal/data/ent/hcmperstaffowner"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perfile"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -201,7 +202,7 @@ func (x *openingSession) openingCompanies() []string {
 
 // openingMarkers 国内居民证件在启用模板和入职原件中的类别不同，只对该类别补查。
 func (x *openingSession) openingMarkers(marker string) (map[string]string, error) {
-	kind := openingDocument(x.row.Values["证件类型"])
+	kind := per.DocumentKind(x.row.Values["证件类型"])
 	markers := map[string]string{marker: kind}
 	if kind == "ID" {
 		alias, err := x.vault.Keys.DocumentMarker("CN_ID", []byte(x.row.Values["证件号码"]))

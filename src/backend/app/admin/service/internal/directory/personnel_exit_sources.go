@@ -24,6 +24,7 @@ type exitSources struct {
 	revoke  map[string][]int64      // 移除独立来源后仍需清退的授权
 	shared  map[grantOrigin]bool    // 到期停权时保留原件，仍须使受影响会话失效
 	members map[uint32]bool         // 需失效旧会话的成员
+	ended   map[int64]bool          // 本次已经结束旧登录的账号
 }
 
 // loadSources 不根据员工号、姓名或账号猜测授权来源。

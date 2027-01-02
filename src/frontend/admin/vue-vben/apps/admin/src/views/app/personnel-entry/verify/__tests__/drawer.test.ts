@@ -16,6 +16,7 @@ vi.mock('#/api', async () => ({
   ...(await import('../../../../../api/composables/personnel-command')),
   ...(await import('../../../../../api/composables/personnel')),
   usePersonnel: () => api,
+  personnelApi: { PersonnelCapabilities: async () => ({ items: [] }) },
   onPersonnelClear: vi.fn(),
 }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
@@ -51,7 +52,9 @@ vi.mock('#/views/app/personnel/shared', async () => {
   const { default: PersonnelState } = await import(
     '../../../personnel/shared/personnel-state.vue'
   );
+  const masked = await import('../../../personnel/shared/personnel-masked.vue');
   return {
+    PersonnelMasked: masked.default,
     PersonnelState,
     PersonnelPhoto: {
       props: ['label'],
@@ -154,6 +157,35 @@ it('没有编制时标出门店岗位并禁止送审，保留已通过项目', a
   expect(button('submit')?.disabled).toBe(true);
 });
 
+it('全部核验通过但被编制或工号拦住时，保留不能点的送审按钮并指明去哪里看原因', async () => {
+  const { root, button } = await render({
+    actions: ['VERIFY'],
+    numberStatus: '暂时没有余量',
+    blockers: ['NUMBER'],
+  });
+  // 后端不给送审动作时，页面不能只剩一个保存按钮。
+  expect(button('personnel-verify.submit')?.disabled).toBe(true);
+  expect(root.textContent).toContain('personnel-verify.staffFull');
+  expect(root.textContent).toContain('osEntry.verify.held');
+  button('personnel-verify.submit')?.click();
+  await nextTick();
+  expect(api.approval.PreviewPersonnelApproval).not.toHaveBeenCalled();
+});
+
+it('还有待核项，或没有核验权时，不出现送审按钮', async () => {
+  const { root, button } = await render({
+    actions: ['VERIFY'],
+    blockers: ['CAPACITY'],
+    positionFree: 0,
+    items: [{ item: 'name', state: 'PENDING', generation: 1 }],
+  });
+  expect(button('personnel-verify.submit')).toBeUndefined();
+  expect(root.textContent).not.toContain('osEntry.verify.held');
+  app.unmount();
+  const viewer = await render({ actions: ['VIEW'], blockers: ['CAPACITY'] });
+  expect(viewer.button('personnel-verify.submit')).toBeUndefined();
+});
+
 it('代录未确认展示风险，预览后才送审批，审批中按详情动作开放撤回', async () => {
   const { button, root } = await render({
     actions: ['SUBMIT'],
@@ -223,4 +255,79 @@ it('免占编制不提示占住或余量用尽', async () => {
   });
   expect(root.textContent).toContain('劳务免占');
   expect(root.textContent).not.toContain('noVacancy');
+});
+
+// 审批中的单子按办理详情读取，工资要点「查看」才取，只问这一项。
+it('送审后工资默认遮住，点了才按原单取这一项', async () => {
+  const masked = { salary: '' };
+  const { root } = await render({
+    stage: 'APPROVING',
+    arrangement: {},
+    masked,
+  });
+  expect(root.textContent).toContain('••••••');
+  const arrangement = { salary: '6300.00' };
+  api.verify.ReadEntryVerification.mockResolvedValue({ target, arrangement });
+  root.querySelector<HTMLButtonElement>('button[aria-label]')?.click();
+  await vi.waitFor(() => expect(root.textContent).toContain('6300.00'));
+  expect(api.verify.ReadEntryVerification).toHaveBeenLastCalledWith({
+    caseId: target.caseId,
+    purpose: 'DETAIL',
+    reveal: 'salary',
+  });
+});
+
+// 全部已通过的单据点送审，由后端给出不同的失败。
+async function submitFailed(code: number) {
+  const page = await render({ actions: ['SUBMIT'] });
+  api.approval.PreviewPersonnelApproval.mockRejectedValue(
+    Object.assign(new Error('PER_INVALID'), { code }),
+  );
+  page.button('submit')?.click();
+  await vi.waitFor(() =>
+    expect(page.root.querySelector('footer [role=alert]')).not.toBeNull(),
+  );
+  return page;
+}
+
+it('没办成时在按钮旁说明原因，并写明结论还在', async () => {
+  const { root } = await submitFailed(400);
+  expect(root.querySelector('footer')?.textContent).toContain(
+    'osEntry.verify.draftKept',
+  );
+});
+
+it('别人改过资料时不说结论还在，并给出查看最新内容的入口', async () => {
+  const { root, button } = await submitFailed(409);
+  expect(root.textContent).not.toContain('osEntry.verify.draftKept');
+  expect(root.textContent).toContain('personnel-verify.reviewAgain');
+  expect(button('accept')).toBeTruthy();
+});
+
+it('已有送审入口时它是唯一的主按钮，没有退回项时不显示退回 0 项', async () => {
+  const { root, button } = await render({
+    actions: ['VERIFY', 'RETURN_FIELDS', 'SUBMIT'],
+  });
+  const main = [...root.querySelectorAll('button[type=primary]')];
+  expect(main.map((node) => node.textContent?.trim())).toEqual([
+    'personnel-verify.submit',
+  ]);
+  expect(button('sendBack')).toBeUndefined();
+});
+
+it('还有项目没结论时写明差几项', async () => {
+  const { root } = await render({
+    actions: ['VERIFY'],
+    items: [{ item: 'name', state: 'PENDING', generation: 1 }],
+  });
+  const foot = root.querySelector('footer');
+  expect(foot?.textContent).toContain('osEntry.verify.undecided');
+  expect(foot?.querySelector('button[type=primary]')?.textContent).toContain(
+    'personnel-verify.save',
+  );
+});
+
+it('没有可办的事时不留空的操作条', async () => {
+  const { root } = await render({ stage: 'RETURNED', actions: [] });
+  expect(root.querySelector('footer')).toBeNull();
 });

@@ -40,7 +40,7 @@ func openingFile60(t *testing.T, x *formal0037) string {
 	// 先核准实际工作表，再准备本次上传。
 	x.publish0037(t, "TEMPLATE", "HISTORY", object{"columns": sheet[0].Rows[0], "checkVersion": 1, "signature": strings.Repeat("a", 64)})
 	x.publish0037(t, "APPROVAL", "ENABLE", object{"employerKey": "co1", "enabledFrom": x.day})
-	row := []string{"合成上级", "13800000001", "其他", "000007", "0008", "co1", "4001", "4001", "post1", "全职", "pay2", "6800.00", "合成银行", "000000000001", "2020-01-02", "正式", "", "是", "是", ""}
+	row := []string{"合成上级", "13800000001", "其他", "00ZK007", "0008", "co1", "4001", "4001", "post1", "全职", "pay2", "6800.00", "合成银行", "000000000001", "2020-01-02", "正式", "", "是", "是", ""}
 	sheet[0].Rows = append(sheet[0].Rows, row)
 	raw, err = perfile.Workbook(sheet)
 	require.NoError(t, err)

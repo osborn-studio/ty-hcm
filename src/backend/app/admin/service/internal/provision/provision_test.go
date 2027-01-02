@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 	"go-wind-admin/app/admin/service/internal/localdb"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -59,5 +60,30 @@ func TestInitialGroup(t *testing.T) {
 		db.HcmBookOrg.Query().OnlyX(ctx).Purpose != "SUMMARY" || db.Role.Query().CountX(ctx) != 4 ||
 		db.User.Query().CountX(ctx) != 1 || db.HcmAssignment.Query().CountX(ctx) != 1 {
 		t.Fatal("企业底账不完整或重复")
+	}
+}
+
+// TestMappingStart 账套映射从核准的起点生效，不从点确认的那一刻算。否则开通当天录不了任何规则。
+func TestMappingStart(t *testing.T) {
+	ctx, db := isolated(t)
+	in := approved()
+	in.Kind, in.From = "SINGLE", in.From.Add(-48*time.Hour)
+	if _, err := Apply(ctx, db, in); err != nil {
+		t.Fatal(err)
+	}
+	if got := db.HcmBookOrg.Query().OnlyX(ctx); !got.ValidFrom.Equal(in.From) || got.ValidUntil != nil {
+		t.Fatalf("映射起点 %v 与核准的 %v 不同", got.ValidFrom, in.From)
+	}
+}
+
+// TestCompatibleUnverified 兼容结构还没有正式保护，开通时不能写授权来源验收记录。
+func TestCompatibleUnverified(t *testing.T) {
+	ctx, db := isolated(t)
+	r, err := Apply(ctx, db, approved())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := db.HcmEvent.Query().Where(hcmevent.TenantID(r.TenantID), hcmevent.EventCode("PER_GRANTS_VERIFIED")).CountX(ctx); n != 0 {
+		t.Fatalf("兼容结构写了 %d 条验收记录", n)
 	}
 }

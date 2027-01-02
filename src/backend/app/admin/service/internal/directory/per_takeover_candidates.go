@@ -14,7 +14,7 @@ import (
 
 // takeoverPage 核对当前原单和代次，禁止借换审批人权限查询接手资料。
 func (t *approvalTicket) takeoverPage(q *api.PersonnelReassignmentQuery) (*api.PersonnelReassignmentReply, error) {
-	if t.owners == nil || t.owners.docket == nil || (t.row.FormKey != "entry" && t.owners.docket.Kind != "MOVE") || !t.permit(t.me, "takeover", "takeover", t.Value.State) {
+	if !t.transferable() || !t.permit(t.me, "takeover", "takeover", t.Value.State) {
 		return nil, ErrForbidden
 	}
 	d := t.owners.docket
@@ -26,6 +26,14 @@ func (t *approvalTicket) takeoverPage(q *api.PersonnelReassignmentQuery) (*api.P
 		return nil, ErrForbidden
 	}
 	return t.takeoverChoices(q)
+}
+
+// transferable 可接手的单据和接手命令一致，入职、异动、离职都能先看名单再接手。
+func (t *approvalTicket) transferable() bool {
+	if t.owners == nil || t.owners.docket == nil {
+		return false
+	}
+	return t.row.FormKey == "entry" || slices.Contains([]string{"MOVE", "EXIT"}, t.owners.docket.Kind)
 }
 
 // takeoverChoices 正式办理前按同一批历史重建候选资格。

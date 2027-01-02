@@ -62,67 +62,98 @@ async function denied(page: Page) {
   await expect(page.locator('input[type=password]')).toBeVisible();
 }
 
+// 停用和恢复都在当天做，和正式环境一样只有一个时间，次日再回来办原单。
 test('R2 P12 P22 原确认人临时停用恢复', async ({ page }) => {
   test.skip(!['exit-right', 'move-right'].includes(mode ?? ''));
-  const exit = mode === 'exit-right';
-  await (exit ? signal('cut') : nextDay());
-  await login(page, 'reviewer_second');
-  await openPage(page, exit ? 'personnel/exit' : 'personnel/move');
-  const row = page
-    .locator('tr[rowid]')
-    .filter({ hasText: exit ? '合成离职员' : '合成调店员' });
-  await expect(row.first()).toBeVisible();
-  await expect(row.first()).toContainText(exit ? '待确认' : '待生效');
+  // 先看到菜单和这一页，后面的“没有”才说明确实被收回。
+  await fresh(page, granted);
   await fresh(page, (p) => status(p, false));
   await fresh(page, denied);
   await fresh(page, (p) => status(p, true));
-  await fresh(page, (p) => scope(p, false));
+  await fresh(page, revoked);
 });
 
-// 启用不会恢复原直授。逐次取当前范围，不能把页面还没加载当成旧授权已失效。
-async function scope(page: Page, granted: boolean) {
+// 原确认人要办的页面。
+const target = mode === 'exit-right' ? 'personnel/exit' : 'personnel/move';
+const missing = /未找到页面/; // 没有权限的地址统一显示这一页
+
+// 打开原确认人的清单，返回这次要办的那一行。
+async function original(page: Page) {
+  await openPage(page, target);
+  await expect(page.getByText(missing)).toHaveCount(0);
+  const row = page
+    .locator('tr[rowid]')
+    .filter({ hasText: mode === 'exit-right' ? '合成离职员' : '合成调店员' })
+    .first();
+  await expect(row).toBeVisible();
+  return row;
+}
+
+// 停用前和重新授权后，都能从“更多”看到自己能管的范围。
+async function ownScopes(page: Page) {
+  await page.getByTestId('nav-more').click();
+  await page.locator('main a[href$="#/app/my-scopes"]').click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '我的授权范围' }),
+  ).toBeVisible();
+  await expect(page.locator('[data-personal="row"]').first()).toBeVisible();
+}
+
+// 有授权时从“办理”进得去。“办理”下有几页时在下一行列出。
+async function granted(page: Page) {
   await login(page, 'reviewer_second');
-  await expect(page.locator('[data-personal=count]')).toBeVisible();
-  const expand = button(page, '展开全部');
-  if (await expand.isVisible()) await expand.click();
-  const rows = page.locator('[data-personal=row]');
-  const target = rows.filter({
-    hasText:
-      mode === 'exit-right' ? /确认离职/ : /调动|调店|调岗|transfer_execute/,
-  });
-  if (granted) {
-    await expect(target.first()).toBeVisible();
-    await expect(target.first()).not.toContainText(
-      /term_execute|pay_execute|transfer_execute|secondment_execute/,
-    );
-  } else {
-    await expect(target).toHaveCount(0);
-    await expect(
-      page.getByText(mode === 'exit-right' ? '员工离职' : '员工异动', {
-        exact: true,
-      }),
-    ).toHaveCount(0);
+  await page.getByTestId('nav-handle').click();
+  const entry = page
+    .locator('[data-testid=main-nav] a, [data-testid=sub-nav] a')
+    .and(page.locator(`[href$="/app/${target}"]`));
+  await expect(entry.first()).toBeVisible();
+  await ownScopes(page);
+  if (mode === 'exit-right') {
+    await original(page);
+    return;
+  }
+  // 只有确认权的人，异动单到生效日才列给他，当天先核对这一页打得开。
+  await openPage(page, target);
+  await expect(
+    page.getByRole('heading', { name: '没有要办的异动' }),
+  ).toBeVisible();
+}
+
+// 启用不会恢复原直授。这个人只有直授，收回后一个账套都进不去，登录后只剩本人的“我的资料”。
+async function revoked(page: Page) {
+  await login(page, 'reviewer_second');
+  await expect(page).toHaveURL(/#\/app\/my-profile$/);
+  await closed(page, '这个账号还没有对应的员工档案，请联系 HR。');
+  // 从收藏夹直接打开原来的地址也一样，只说明没有账套，不能露出原单和原来的授权范围。
+  for (const path of [target, 'my-scopes']) {
+    const address = new URL(`/#/app/${path}`, page.url()).href;
+    await page.goto('about:blank');
+    await page.goto(address);
+    await expect(page).toHaveURL(/#\/app\/books$/);
+    await closed(page, '现在没有可用的账套');
   }
 }
 
-// 先独立核查已重授的范围与菜单，入口 404 单独记录，不与原直接授权未恢复混为一项。
+// 出现说明才算读完，不能把页面还没加载当成旧授权已失效。
+async function closed(page: Page, reason: string) {
+  await expect(page.getByText(reason, { exact: true })).toBeVisible();
+  // 只剩“我的”一个入口，点开是本人的资料，别的页面都没有。
+  const links = page.getByTestId('main-nav').getByRole('link');
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAttribute('href', /#\/app\/my-profile$/);
+  await expect(page.getByTestId('nav-handle')).toHaveCount(0);
+  await expect(page.locator('tr[rowid]')).toHaveCount(0);
+}
+
+// 先核对重新授权后的菜单和原单，再到办理日看原单能不能办。
 test('R2 P12 P22 原确认人重新授权后有菜单和入口', async ({ page }) => {
   test.skip(!['exit-right', 'move-right'].includes(mode ?? ''));
-  await signal('regrant');
-  await scope(page, true);
   const exit = mode === 'exit-right';
-  const title = exit ? '员工离职' : '员工异动';
-  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
-  await openPage(page, exit ? 'personnel/exit' : 'personnel/move');
-  await expect(page.getByText(/找不到页面|页面不存在|404/).first()).toHaveCount(
-    0,
-  );
-  await expect(
-    page
-      .locator('tr[rowid]')
-      .filter({ hasText: exit ? '合成离职员' : '合成调店员' })
-      .first(),
-  ).toBeVisible();
+  await signal('regrant');
+  await fresh(page, granted);
+  await (exit ? signal('cut') : nextDay());
+  await login(page, 'reviewer_second');
+  await expect(await original(page)).toContainText(exit ? '待确认' : '待生效');
 });
 
 test('R2 P12 P22 原确认人重授后办理原单', async ({ page }) => {

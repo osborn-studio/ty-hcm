@@ -43,6 +43,7 @@ type timeline struct {
 	db          *ent.Client                       // 调用方提供的客户端，通常为事务客户端
 	tenantID    uint32                            // 企业
 	at          time.Time                         // 核验时刻
+	duty        bool                              // 只看管理分配，不看账号能否登录
 	role        uint32                            // 受保护的系统管理员预设
 	tenant      *ent.Tenant                       // 本企业当前有效配置
 	permission  uint32                            // 真实有效的权限目录标识
@@ -63,12 +64,20 @@ type timeline struct {
 // run 批量加载证据后逐条求区间，读取失败时包装为受控错误并保留底层原因。
 func (t *timeline) run(ctx context.Context) ([]continuity.Window, error) {
 	// 读取失败不返回部分结果。
-	if err := runSteps(ctx, []step{t.loadTenant, t.loadRole, t.loadProfile, t.loadBooks, t.loadAssignments,
-		t.loadCatalog, t.loadRelations, t.loadGrants, t.loadScopes, t.loadMembers, t.loadBindings, t.loadMemberRoles,
-		t.loadUsers, t.loadCredentials, t.loadEpochs}); err != nil {
+	if err := runSteps(ctx, t.steps()); err != nil {
 		return nil, &fault{cause: err}
 	}
 	return t.resolve(), nil
+}
+
+// steps 先读管理分配的证据，再读账号能否登录的证据。
+func (t *timeline) steps() []step {
+	list := []step{t.loadTenant, t.loadRole, t.loadProfile, t.loadBooks, t.loadAssignments, t.loadCatalog,
+		t.loadRelations, t.loadGrants, t.loadScopes, t.loadMembers, t.loadBindings, t.loadMemberRoles}
+	if t.duty {
+		return list
+	}
+	return append(list, t.loadUsers, t.loadCredentials, t.loadEpochs)
 }
 
 // runSteps 依次执行读取步骤；某步表示证据不足或读取失败即停止。

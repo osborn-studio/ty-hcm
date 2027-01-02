@@ -271,13 +271,13 @@ func (a *registeredExecution) arrivalCode42(t *testing.T, action string, in obje
 	t.Helper()
 	for retry := 0; retry < 20; retry++ {
 		code, _ := a.post42(t, action, in)
-		// 503 为并发受理限额，沿用同一请求号重试。
-		if code != 503 {
+		// 429 才是并发受理限额，沿用同一请求号重试。503 是服务故障，直接交给断言。
+		if code != 429 {
 			return code
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return 503
+	return 429
 }
 
 // detail42 回读本原单的到岗事实与查验结论。

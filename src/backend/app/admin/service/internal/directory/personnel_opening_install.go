@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperidentifier"
 	"go-wind-admin/app/admin/service/internal/orgfacts"
+	"go-wind-admin/app/admin/service/internal/per"
 	"go-wind-admin/app/admin/service/internal/perstore"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
@@ -84,7 +85,7 @@ func (x *openingSession) recordOpeningIdentity(in openingInstall, add perstore.O
 	if add.Document == "" {
 		return nil
 	}
-	kind := openingDocument(x.row.Values["证件类型"])
+	kind := per.DocumentKind(x.row.Values["证件类型"])
 	marker, err := x.vault.Keys.DocumentMarker(kind, []byte(x.row.Values["证件号码"]))
 	if err != nil || marker != add.Document {
 		return roles.ErrConflict

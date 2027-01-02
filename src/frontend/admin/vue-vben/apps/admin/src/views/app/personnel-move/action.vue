@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { Alert as AAlert, Modal as AModal, notification } from 'ant-design-vue';
+import { Modal as AModal, notification } from 'ant-design-vue';
 
 import {
   personnelFailure,
@@ -16,6 +16,8 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import { OsFacts, OsNotice } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { dailySession } from '../personnel/roster-daily';
 import {
@@ -99,6 +101,26 @@ const title = computed(() => {
   });
 });
 const hint = computed(() => t(`${action}_hint`));
+// 办的是谁的哪一件，没有返回的项目不占一行。
+const facts = computed(() => {
+  const { content, effectiveOn, employeeName, situation, staffNo } = props.row;
+  const moveType = detail.value?.moveType ? undefined : typeName.value;
+  const values = {
+    employeeName: [employeeName, staffNo].filter(Boolean).join(' · '),
+    moveType,
+    content,
+    effectiveOn,
+    situation,
+  };
+  return Object.entries(values)
+    .filter(([, value]) => value)
+    .map(([key, value]) => ({ key, label: t(key), value }));
+});
+// 被别人改过、结果没查清、普通失败，三种说法分开。
+const warning = computed(() => {
+  if (unknown.value) return t('pendingResult');
+  return blocked.value ? say('change.moved') : error.value;
+});
 
 // 对照缺失或编制冲突时保留查看与返回，不提供送审。
 const allowed = computed(() => {
@@ -226,37 +248,23 @@ onBeforeUnmount(clear);
     @cancel="!busy && emit('close')"
   >
     <div class="flex flex-col gap-3">
-      <p>
-        {{
-          [
-            row.employeeName,
-            row.staffNo,
-            detail?.moveType ? undefined : typeName,
-            row.effectiveOn,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        }}
-      </p>
-      <p v-if="row.content">
-        {{ row.content }}
-      </p>
-      <p v-if="row.situation">
-        {{ row.situation }}
-      </p>
+      <OsFacts v-if="facts.length > 0" :rows="facts" />
       <PersonnelState
         v-if="!blocked"
         :state="loaded ? 'ready' : error ? 'failed' : 'loading'"
         :message="error"
         @retry="load"
       >
-        <Checks v-if="detail" :detail="detail" :pay="data?.pay" />
+        <Checks
+          v-if="detail"
+          :day="row.effectiveOn"
+          :detail="detail"
+          :pay="data?.pay"
+        />
         <template v-if="action === 'SUBMIT'">
-          <AAlert
-            v-if="!allowed"
-            type="error"
-            :message="t('submissionBlocked')"
-          />
+          <OsNotice v-if="!allowed" kind="bad">
+            {{ t('submissionBlocked') }}
+          </OsNotice>
           <p v-else>
             {{
               t(
@@ -286,14 +294,9 @@ onBeforeUnmount(clear);
           {{ hint }}
         </p>
       </PersonnelState>
-      <AAlert
-        v-if="blocked || (error && loaded)"
-        show-icon
-        type="warning"
-        :message="
-          unknown ? t('pendingResult') : blocked ? t('mismatch') : error
-        "
-      />
+      <OsNotice v-if="blocked || (error && loaded)" kind="bad">
+        {{ warning }}
+      </OsNotice>
       <div v-if="latest">
         <strong>
           {{ t('latest') }}

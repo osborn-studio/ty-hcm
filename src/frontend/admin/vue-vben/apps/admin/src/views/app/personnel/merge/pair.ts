@@ -93,6 +93,19 @@ function originalSide(side: Side, archive?: Archive): Original[] {
   return [...records, ...accounts];
 }
 
+// 合并后换过工资卡才有的结论，只说明拆开后各用哪张，不含卡号。
+export function cardResults(pair: Pair) {
+  const cards = (pair.items ?? []).filter((item) => item.category === 'CARD');
+  return cards.map((item) => {
+    // 按档案定位取工号，优先显示在职工作的。
+    const jobs =
+      (item.recipient === pair.toNumber ? pair.toArchive : pair.fromArchive)
+        ?.jobs ?? [];
+    const job = jobs.find((row) => row.active) ?? jobs.at(-1);
+    return { staff: job?.staffNumber, card: item.reference };
+  });
+}
+
 // 只忽略已在原工作与有效账号中完整列出的同一条记录。
 function represented(item: Item, archive?: Archive) {
   const { category, reference } = item;

@@ -6,6 +6,7 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { isolate } from './org01-isolation';
+import { writePath } from './read-posts.tools';
 
 test.use({
   channel: 'chrome',
@@ -66,12 +67,9 @@ for (const [timezoneId, width, height] of [
       page.setDefaultTimeout(90_000);
       const writes: string[] = [];
       page.on('request', (request) => {
-        const path = new URL(request.url()).pathname;
-        if (
-          request.method() === 'POST' &&
-          path.startsWith('/admin/v1/') &&
-          path !== '/admin/v1/login'
-        )
+        // 登录和只读查询不算写入。
+        const path = writePath(request);
+        if (path?.startsWith('/admin/v1/') && path !== '/admin/v1/login')
           writes.push(path);
       });
       const { context, items } = await readPersonal(page);

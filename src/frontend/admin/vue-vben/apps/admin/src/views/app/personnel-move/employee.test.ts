@@ -40,9 +40,11 @@ const worker = {
 // 真实挂载后等待名册详情读取完成。
 async function open(regularize = false) {
   const change = vi.fn();
+  const select = vi.fn();
   const app = createApp(Employee, {
     initial: 'k',
     regularize,
+    onSelect: select,
     'onUpdate:kind': change,
   });
   app.component('a-card', { template: '<section><slot/></section>' });
@@ -54,7 +56,7 @@ async function open(regularize = false) {
   await nextTick();
   const content = host.textContent;
   app.unmount();
-  return { change, content };
+  return { change, content, select };
 }
 
 // 正式员工即使旧动作列表含转正，也不能选；已结束支援与未来兼岗不能提前结束。
@@ -65,10 +67,15 @@ it('按原查询读详情，只展示今天可办的类型', async () => {
     { kind: 'SECONDMENT', segmentNo: 'b', lastDay: '2026-12-22' },
   ];
   calls.DetailDaily.mockResolvedValueOnce({
+    accessVersion: 'v1',
     snapshot: 's',
     items: [{ ...worker, posts }],
   });
-  const { content } = await open();
+  const { content, select } = await open();
+  // 一并交出定位和权限版本，查看变动前工资时沿用。
+  const source = { query: { ...query, key: 'k' }, version: 'v1' };
+  const args = [expect.objectContaining({ key: 'k' }), query.day, source];
+  expect(select).toHaveBeenLastCalledWith(...args);
   expect(calls.DetailDaily).toHaveBeenCalledWith({ ...query, key: 'k' });
   expect(content).toContain('TRANSFER');
   expect(content).not.toContain('PROBATION');

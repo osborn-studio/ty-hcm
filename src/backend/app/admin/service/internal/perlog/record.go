@@ -39,7 +39,7 @@ var failedResults = map[string]struct{}{
 	resultRefused: {}, resultFailed: {}, resultPanic: {}, resultTimeout: {},
 }
 
-// entry 是封闭的白名单记录，字段固定，禁止增减或改作承载自由文本。
+// entry 是封闭的白名单记录，字段固定，禁止增减或改作承载自由文本。原单编号只能是数字。
 type entry struct {
 	Time    string   `json:"time"`             // 记录时间
 	Level   string   `json:"level"`            // 级别
@@ -47,6 +47,7 @@ type entry struct {
 	Action  string   `json:"action"`           // 已登记的动作名
 	Result  string   `json:"result"`           // 已登记的结果码
 	Reason  *string  `json:"reason,omitempty"` // 已许可的分类原因，仅异常记录出现
+	Case    int64    `json:"case,omitempty"`   // 原单内部编号，仅办理中断时出现，供定位单据
 	Stack   []string `json:"stack,omitempty"`  // 无参安全位置栈，仅异常记录出现
 }
 

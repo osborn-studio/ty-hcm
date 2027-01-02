@@ -23,17 +23,20 @@ const _ = http.SupportPackageIsVersion1
 const OperationPersonnelDailyDetailDaily = "/admin.service.v1.PersonnelDaily/DetailDaily"
 const OperationPersonnelDailyExportDaily = "/admin.service.v1.PersonnelDaily/ExportDaily"
 const OperationPersonnelDailyListDaily = "/admin.service.v1.PersonnelDaily/ListDaily"
+const OperationPersonnelDailyRevealDaily = "/admin.service.v1.PersonnelDaily/RevealDaily"
 
 type PersonnelDailyHTTPServer interface {
 	DetailDaily(context.Context, *v1.DailyRosterRequest) (*v1.DailyRosterReply, error)
 	ExportDaily(context.Context, *v1.DailyRosterRequest) (*v1.PersonnelExportReply, error)
 	ListDaily(context.Context, *v1.DailyRosterRequest) (*v1.DailyRosterReply, error)
+	RevealDaily(context.Context, *v1.DailyRevealRequest) (*v1.DailyRevealReply, error)
 }
 
 func RegisterPersonnelDailyHTTPServer(s *http.Server, srv PersonnelDailyHTTPServer) {
 	r := s.Route("/")
 	r.POST("/admin/v1/enterprise-personnel-daily/list", _PersonnelDaily_ListDaily0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-daily/detail", _PersonnelDaily_DetailDaily0_HTTP_Handler(srv))
+	r.POST("/admin/v1/enterprise-personnel-daily/reveal", _PersonnelDaily_RevealDaily0_HTTP_Handler(srv))
 	r.POST("/admin/v1/enterprise-personnel-daily/export", _PersonnelDaily_ExportDaily0_HTTP_Handler(srv))
 }
 
@@ -81,6 +84,28 @@ func _PersonnelDaily_DetailDaily0_HTTP_Handler(srv PersonnelDailyHTTPServer) fun
 	}
 }
 
+func _PersonnelDaily_RevealDaily0_HTTP_Handler(srv PersonnelDailyHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in v1.DailyRevealRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationPersonnelDailyRevealDaily)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.RevealDaily(ctx, req.(*v1.DailyRevealRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*v1.DailyRevealReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 func _PersonnelDaily_ExportDaily0_HTTP_Handler(srv PersonnelDailyHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
 		var in v1.DailyRosterRequest
@@ -107,6 +132,7 @@ type PersonnelDailyHTTPClient interface {
 	DetailDaily(ctx context.Context, req *v1.DailyRosterRequest, opts ...http.CallOption) (rsp *v1.DailyRosterReply, err error)
 	ExportDaily(ctx context.Context, req *v1.DailyRosterRequest, opts ...http.CallOption) (rsp *v1.PersonnelExportReply, err error)
 	ListDaily(ctx context.Context, req *v1.DailyRosterRequest, opts ...http.CallOption) (rsp *v1.DailyRosterReply, err error)
+	RevealDaily(ctx context.Context, req *v1.DailyRevealRequest, opts ...http.CallOption) (rsp *v1.DailyRevealReply, err error)
 }
 
 type PersonnelDailyHTTPClientImpl struct {
@@ -148,6 +174,19 @@ func (c *PersonnelDailyHTTPClientImpl) ListDaily(ctx context.Context, in *v1.Dai
 	pattern := "/admin/v1/enterprise-personnel-daily/list"
 	path := binding.EncodeURL(pattern, in, false)
 	opts = append(opts, http.Operation(OperationPersonnelDailyListDaily))
+	opts = append(opts, http.PathTemplate(pattern))
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *PersonnelDailyHTTPClientImpl) RevealDaily(ctx context.Context, in *v1.DailyRevealRequest, opts ...http.CallOption) (*v1.DailyRevealReply, error) {
+	var out v1.DailyRevealReply
+	pattern := "/admin/v1/enterprise-personnel-daily/reveal"
+	path := binding.EncodeURL(pattern, in, false)
+	opts = append(opts, http.Operation(OperationPersonnelDailyRevealDaily))
 	opts = append(opts, http.PathTemplate(pattern))
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
 	if err != nil {

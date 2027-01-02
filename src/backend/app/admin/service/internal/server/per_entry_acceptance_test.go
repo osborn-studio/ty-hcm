@@ -4,7 +4,6 @@ package server_test
 import (
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/cleanup"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -127,62 +126,51 @@ func checkEntrySession(t *testing.T, staff *fixture, target object) {
 	other.call(t, rosterPath+"list", object{"day": "invalid"}, 400)
 }
 
-// entryReadBarrier 为本机内存处理器提供可控的空请求体，在完成会话校验后同步。
-type entryReadBarrier struct {
-	entered chan struct{} // 已进入受控读取
-	release chan struct{} // 统一释放
+// holdAccounts 锁住账号表，请求占住名额后停在核对身份这一步。正文由最外层先收完，慢慢发正文占不住名额。
+func holdAccounts(t *testing.T, f *fixture) (release func()) {
+	t.Helper()
+	tx, err := schemaConn(t, f).Begin()
+	ensure(t, err)
+	// 收尾时重复放开没有影响，失败退出也不会留下锁。
+	t.Cleanup(func() { _ = tx.Rollback() })
+	_, err = tx.Exec("LOCK TABLE sys_users IN ACCESS EXCLUSIVE MODE")
+	ensure(t, err)
+	return func() { ensure(t, tx.Rollback()) }
 }
 
-// Read 保持请求内容为空，只控制测试时间顺序。
-func (b entryReadBarrier) Read([]byte) (int, error) {
-	b.entered <- struct{}{}
-	<-b.release
-	return 0, io.EOF
-}
-
-// holdEntry 只在当前测试持有的内存处理器执行，禁用网络。
-func holdEntry(f *fixture, b entryReadBarrier, done chan int) {
-	req := httptest.NewRequest(http.MethodGet, "/admin/v1/"+perCapabilitiesPath, b)
+// callEntry 读一次通用能力，把原始应答交回主测试检查。
+func callEntry(f *fixture, done chan *httptest.ResponseRecorder) {
+	req := httptest.NewRequest(http.MethodGet, "/admin/v1/"+perCapabilitiesPath, nil)
 	req.Header.Set("Authorization", "Bearer "+f.token)
 	req.Header.Set("X-Hcm-Personnel-Entry", "1")
 	out := httptest.NewRecorder()
 	f.http.ServeHTTP(out, req)
-	done <- out.Code
+	done <- out
 }
 
-// checkEntryLimit 先核实所有名额确已占用，最后确认名额归还。
+// checkEntryLimit 五十一个请求一起来，正好一个立即被拒，其余五十个放开后都成功。
 func checkEntryLimit(t *testing.T, f *fixture) {
 	t.Helper()
-	gate := entryReadBarrier{make(chan struct{}, 50), make(chan struct{})}
-	done := make(chan int, 50)
-	defer func() {
-		close(gate.release)
-		for range 50 {
-			if code := <-done; code != 200 {
-				t.Errorf("释放后应能读取其余通用能力，状态 %d", code)
-			}
+	const limit = 50
+	release := holdAccounts(t, f)
+	done := make(chan *httptest.ResponseRecorder, limit+1)
+	for range limit + 1 {
+		go callEntry(f, done)
+	}
+	// 名额没有占满时没有人会先回来。
+	select {
+	case out := <-done:
+		if out.Code != 429 || !strings.Contains(out.Body.String(), "PER_BUSY") {
+			t.Errorf("满额返回 %d", out.Code)
 		}
-	}()
-	fillEntryLimit(t, f, gate, done)
-	out, code := entryGet(t, f, perCapabilitiesPath, "1")
-	if code != 429 || out["reason"] != "PER_BUSY" {
-		t.Errorf("满额返回 %d", code)
+	case <-time.After(5 * time.Second):
+		t.Error("名额没有占满")
 	}
-}
-
-// fillEntryLimit 等待所有合成请求到达受控读取点。
-func fillEntryLimit(t *testing.T, f *fixture, gate entryReadBarrier, done chan int) {
-	t.Helper()
-	// 占满本机测试处理器的五十个名额。
-	for range 50 {
-		go holdEntry(f, gate, done)
-	}
-	deadline := time.After(8 * time.Second)
-	for range 50 {
-		select {
-		case <-gate.entered:
-		case <-deadline:
-			t.Fatal("未达预期容量")
+	release()
+	// 名额归还后，其余请求都要办完。
+	for range limit {
+		if out := <-done; out.Code != 200 {
+			t.Errorf("释放后应能读取其余通用能力，状态 %d", out.Code)
 		}
 	}
 }

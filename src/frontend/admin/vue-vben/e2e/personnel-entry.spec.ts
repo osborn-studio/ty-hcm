@@ -163,10 +163,15 @@ function localTimes(items: { decidedAt: string }[], zone: string) {
 }
 
 // 只读时间列，服务端的项目顺序可与展示顺序不同。
-async function checkTimes(page: Page, times: string[]) {
-  const cells = page
+function passedTimes(page: Page) {
+  return page
     .locator('tbody td:last-child')
     .filter({ hasText: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/ });
+}
+
+// 逐项比较显示的时刻，不依赖项目顺序。
+async function checkTimes(page: Page, times: string[]) {
+  const cells = passedTimes(page);
   await expect(cells).toHaveCount(10);
   const displayed = await cells.allTextContents();
   expect(displayed.toSorted()).toEqual(times.toSorted());
@@ -221,7 +226,11 @@ async function blockedByQuota(page: Page) {
   await entryRow(page)
     .getByRole('button', { name: /^核\s*验$/ })
     .click();
-  await expect(page.getByText('核验结果', { exact: true })).toBeVisible();
+  // 十项核验结果都要保留，每项仍有核验时间，没有重新变成待核验。
+  await expect(
+    page.getByRole('heading', { name: '已通过的项目' }),
+  ).toBeVisible();
+  await expect(passedTimes(page)).toHaveCount(10);
   await expect(page.getByText(/编制|名额/).first()).toBeVisible();
   await expect(button(page, '核验通过，提交审批')).toBeDisabled();
   await expect(button(page, '撤回审批')).toHaveCount(0);

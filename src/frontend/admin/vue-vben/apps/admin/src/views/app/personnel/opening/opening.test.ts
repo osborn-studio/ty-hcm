@@ -93,6 +93,20 @@ it('快照或人组首行不全时不提交', async () => {
   }
 });
 
+// 名单整本发送，网络太慢时服务端会断开。工作簿留在页面上，不用重新选。
+it('网络太慢没传完时留着工作簿，用原号原内容再检查一次', async () => {
+  const api = endpoint(checked);
+  api.PreviewOpening.mockRejectedValueOnce({ code: 408 });
+  const batch = openingBatch(api, scope, content);
+  await expect(batch.preview()).rejects.toMatchObject({ code: 408 });
+  expect(batch.state).toMatchObject({ conflict: false, unknown: false });
+  await batch.preview();
+  const [first, second] = api.PreviewOpening.mock.calls;
+  expect(second).toEqual(first);
+  expect(second?.[0]).toMatchObject({ content });
+  expect(batch.state.count).toBe(1);
+});
+
 // 固定的合成回执。
 const receipt = {
   state: 'PENDING',

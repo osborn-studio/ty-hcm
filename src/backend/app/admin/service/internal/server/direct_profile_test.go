@@ -35,8 +35,7 @@ func profileUser(t *testing.T, f *fixture, role uint32, store, person string) (a
 	input["allocations"] = []object{editorAllocation(role, store)}
 	data := input["directory"].(object)["data"].(object)
 	data["username"] = "profile_" + store
-	f.call(t, editorPath+"/preview", input, 200)
-	id := f.call(t, editorPath+"/apply", input, 200)["id"]
+	id := hireLinked(t, f, input)
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 	return id, directLogin(t, f, login)
 }

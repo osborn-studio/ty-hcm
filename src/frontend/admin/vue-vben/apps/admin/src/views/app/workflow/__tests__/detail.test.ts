@@ -6,6 +6,7 @@ import WorkDetail from '../work-detail.vue';
 import { orgApproval, workDetail, workForm, workItem } from './fixtures';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

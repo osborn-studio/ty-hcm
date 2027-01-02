@@ -3,6 +3,7 @@ package directory
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	api "go-wind-admin/api/gen/go/identity/service/v1"
@@ -24,32 +25,61 @@ func positionItem(e *ent.Position) *api.DirectoryItem {
 
 // listPositions 以组织分支过滤岗位，保持与用户筛选一致。
 func listPositions(ctx context.Context, db *ent.Client, tenant uint32, q *api.DirectoryQuery) (*api.DirectoryList, error) {
-	return objectKey{tenant: tenant}.positions(ctx, db, q, false)
+	return positionScope{tenant: tenant}.list(ctx, db, q)
 }
 
-// positions 仅用户分配候选预先核验有效期，岗位维护仍可查看历史数据。
-func (key objectKey) positions(ctx context.Context, db *ent.Client, q *api.DirectoryQuery, candidates bool) (*api.DirectoryList, error) {
-	tr, err := orgLoad(ctx, db, key.tenant)
+// positionScope 一次岗位查询的范围。
+type positionScope struct {
+	tenant     uint32        // 当前企业
+	view       directoryView // 账套和本人的组织范围
+	candidates bool          // 只要今天有效的岗位，供用户分配时选择
+}
+
+// list 仅用户分配候选预先核验有效期，岗位维护仍可查看历史数据。
+func (s positionScope) list(ctx context.Context, db *ent.Client, q *api.DirectoryQuery) (*api.DirectoryList, error) {
+	tr, err := orgLoad(ctx, db, s.tenant)
 	if err != nil {
 		return nil, err
 	}
-	query := db.Position.Query().Where(position.TenantID(key.tenant), position.DeletedAtIsNil())
-	if candidates {
-		activePositionWindow(query, time.Now().UTC())
+	// 先定下能看的组织，再用一次查询取出岗位。
+	orgs, err := s.orgs(tr, q.OrgUnitId)
+	if err != nil {
+		return nil, err
 	}
-	// 空筛选查看获权企业；选中分支时只查本节点和下级。
-	if q.OrgUnitId != 0 {
-		nodes, err := tr.branch(q.OrgUnitId)
-		if err != nil {
-			return nil, err
-		}
-		query.Where(position.OrgUnitIDIn(orgIDs(nodes)...))
-	}
-	rows, err := query.Order(position.BySortOrder(), position.ByID()).All(ctx)
+	rows, err := s.query(db, orgs).Order(position.BySortOrder(), position.ByID()).All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return tr.positionResults(rows, q)
+}
+
+// query 组织编号为空值表示全企业。一个组织都没有获准时是空列表，查询结果也为空。
+func (s positionScope) query(db *ent.Client, orgs []uint32) *ent.PositionQuery {
+	query := db.Position.Query().Where(position.TenantID(s.tenant), position.DeletedAtIsNil())
+	if s.candidates {
+		activePositionWindow(query, time.Now().UTC())
+	}
+	if orgs != nil {
+		query.Where(position.OrgUnitIDIn(orgs...))
+	}
+	return query
+}
+
+// orgs 选中分支时只查本节点和下级。按本人裁剪时，看不到的分支按不存在处理。
+func (s positionScope) orgs(tr *orgTree, root uint32) ([]uint32, error) {
+	if root == 0 && s.view.own == nil {
+		return nil, nil
+	}
+	nodes, err := tr.branch(root)
+	if err != nil || s.view.own == nil {
+		return orgIDs(nodes), err
+	}
+	// 分支根本身看不到时，不能靠筛选试出它是否存在。
+	visible := s.view.sees(tr)
+	if root != 0 && !visible[root] {
+		return nil, ErrNotFound
+	}
+	return orgIDs(slices.DeleteFunc(nodes, func(n *orgNode) bool { return !visible[n.Id] })), nil
 }
 
 // positionResults 复用批量查询的组织名称，筛选后再统计和分页。

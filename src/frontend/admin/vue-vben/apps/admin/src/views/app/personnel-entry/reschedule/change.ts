@@ -54,14 +54,27 @@ export function changes(
   return { before: detail.before?.[key], after: detail.after?.[key] };
 }
 
-// 锁期记录的内部定位不参与显示。
-export function lockPeriods(blocks: string[] = []) {
+// 锁期记录的内部定位不参与显示，读不懂的不返回。
+function lockSpans(blocks: string[] = []) {
   return blocks.flatMap((block) => {
     const match = /^lock:\d+:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/.exec(
       block,
     );
-    return match ? [`${match[1]} — ${match[2]}`] : [];
+    return match ? [{ from: match[1] ?? '', until: match[2] ?? '' }] : [];
   });
+}
+
+// 每段起止连成一句，止日不含当天。
+export function lockPeriods(blocks?: string[]) {
+  return lockSpans(blocks).map(({ from, until }) => `${from} — ${until}`);
+}
+
+// 实际到岗日真在锁期内才说这一天被锁，只锁两日之间某一天时说期间被锁。
+export function lockCase(blocks: string[] | undefined, day: string) {
+  const hit = lockSpans(blocks).some(
+    ({ from, until }) => from <= day && day < until,
+  );
+  return hit ? 'lockedDay' : 'lockedSpan';
 }
 
 // 同一个弹窗的日期与说明。

@@ -1,0 +1,176 @@
+# OS-HRM 服务器编排。试用站和正式站各用一份目录、一份 compose.env。
+# 三个常驻容器：web（静态页和转发）、app（后端）、db（数据库）。都不开宿主机端口。
+# 脚本只从 compose.env 取版本和名称，机密只在 app.env、db.env。
+name: "${HRM_PROJECT:?请在 compose.env 设置 HRM_PROJECT}"
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  logging: *logging
+
+services:
+  db:
+    <<: *hardening
+    image: "${DB_IMAGE:?先执行 deploy.sh prepare}"
+    pull_policy: never
+    # 官方镜像里 postgres 用户的编号。空卷首次挂载时会沿用镜像内目录的属主。
+    user: "999:999"
+    env_file: [{ path: ./db.env, format: raw }]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_INITDB_ARGS: "--data-checksums --encoding=UTF8 --auth-host=scram-sha-256"
+      HRM_DB_NAME: "${HRM_DB_NAME:?}"
+      HRM_DB_USER: "${HRM_DB_USER:?}"
+      HRM_STAGE: "${HRM_STAGE:?}"
+    # 后端连接上限 15，程序要求不超过总数的三分之一，所以总数不能低于 45。
+    command: ["postgres", "-c", "max_connections=60", "-c", "shared_buffers=192MB", "-c", "effective_cache_size=512MB", "-c", "log_min_duration_statement=-1", "-c", "log_parameter_max_length_on_error=0"]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db-init.sh:/docker-entrypoint-initdb.d/10-hrm.sh:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U postgres -d \"$$HRM_DB_NAME\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    shm_size: 128m
+    mem_limit: 768m
+    cpus: 1.0
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  app:
+    <<: *hardening
+    image: "${APP_IMAGE:?}"
+    pull_policy: never
+    init: true
+    env_file: [{ path: ./app.env, format: raw }]
+    environment: &appenv
+      PLAT_WORKSPACE: "1"
+      PLAT_BOOKS: "1"
+      PLAT_DIRECTORY_ONLY: "0"
+      PLAT_PER_LEGACY_DISABLED: "1"
+      PLAT_DB_MAX_OPEN_CONNS: "15"
+      PLAT_PER_MATERIAL_DIR: /data/material
+      # 空值就是不做到期清除。首次启用和恢复后重新打开都由 purge.sh 改写，不要手工填。
+      PLAT_PER_PURGE_JOURNAL_DIR: "${HRM_PURGE_DIR-}"
+      PLAT_PER_KEYS_FILE: /run/hrm-keys/personnel-keys.json
+      # 登录口令传输用的对称密钥，由脚本从网页镜像的标签取，前后端总是同一个值。
+      VITE_AES_KEY: "${HRM_LOGIN_KEY:?先执行 deploy.sh prepare}"
+      PLAT_LISTEN_ADDR: 0.0.0.0:7788
+      # 只信任两层代理：本站网页容器和网关。写单个地址，不写网段。
+      PLAT_TRUSTED_PROXY: "${FRONT_WEB_IP:?}/32,${GATEWAY_PROXY_IP:?}/32"
+      # 连接串必须与登记的目标完全相同，连上后还要核对库里的标记。
+      PLAT_DB_TARGET: "db:5432/${HRM_DB_NAME:?}"
+      PLAT_DB_MARK: "${HRM_STAGE:?}"
+      GOMEMLIMIT: 600MiB
+    volumes:
+      - material:/data/material
+      - purge-log:/data/purge
+      - ./config:/etc/hrm:ro
+      - ./keys:/run/hrm-keys:ro
+    depends_on:
+      db: { condition: service_healthy }
+    # front 给 web 用，database 连库，egress 只用来访问飞书。app 不进网关网络。
+    networks: [front, database, egress]
+    healthcheck:
+      # /readyz 会查数据库，短暂失败只标记为不健康。
+      # Docker 不会因为不健康而重启容器，这正是需要的：重启会让所有人重新登录。
+      # 不要另装“不健康就重启”的工具。
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:7788/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 768m
+    cpus: 1.0
+    # 后端先等在办请求 12 秒，再等导入导出 10 秒。给足时间，避免被强行结束。
+    stop_grace_period: 45s
+    restart: unless-stopped
+
+  web:
+    <<: *hardening
+    image: "${WEB_IMAGE:?}"
+    pull_policy: never
+    init: true
+    environment:
+      GATEWAY_PROXY_IP: "${GATEWAY_PROXY_IP:?请填写网关容器在网关网络里的地址}"
+      GOMEMLIMIT: 320MiB
+    depends_on:
+      app: { condition: service_healthy }
+    networks:
+      front:
+        # 固定地址，供后端识别可信代理。重建容器后也不变。
+        ipv4_address: "${FRONT_WEB_IP:?请在 compose.env 设置 FRONT_WEB_IP}"
+      gateway:
+        # 固定地址没有默认值。脚本会先查它是否已被别的容器占用。
+        ipv4_address: "${GATEWAY_WEB_IP:?请在 compose.env 设置 GATEWAY_WEB_IP}"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/web-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    # 上传先在内存里收完，单个最大 57 MB，同时来几个也要放得下。
+    mem_limit: 384m
+    cpus: 0.5
+    # 比 Caddyfile.web 里的 12 秒长，让在办的请求先收尾。
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  # 一次性维护命令：清点、装结构、开通企业、登记密钥、到期清除。平时不运行，不连外网。
+  ops:
+    <<: *hardening
+    profiles: [ops]
+    image: "${APP_IMAGE:?}"
+    pull_policy: never
+    entrypoint: ["/app/provision"]
+    env_file: [{ path: ./app.env, format: raw }]
+    environment: *appenv
+    volumes:
+      - material:/data/material
+      - purge-log:/data/purge
+      - ./config:/etc/hrm:ro
+      # 只有这里能改密钥目录和写回执。
+      - ./keys:/run/hrm-keys
+      - ./receipts:/receipts
+    networks: [database]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 512m
+    restart: "no"
+
+networks:
+  front:
+    internal: true
+    ipam:
+      config:
+        # 本站自己的内部网段，由人选定，不能与服务器上已有网络重叠。
+        - subnet: "${FRONT_SUBNET:?请在 compose.env 设置 FRONT_SUBNET}"
+  database: { internal: true }
+  egress: {}
+  gateway:
+    external: true
+    name: "${GATEWAY_NETWORK:?请填写现有网关网络的名称}"
+
+# 三个卷都由脚本先建好，声明为外部卷，误用 down -v 也不会删掉。
+volumes:
+  db-data:
+    external: true
+    name: "${HRM_DB_VOLUME:?}"
+  material:
+    external: true
+    name: "${HRM_MATERIAL_VOLUME:?}"
+  # 到期清除记录。单独保管，恢复旧备份时不跟着退回，否则查不出哪些资料已经清除。
+  purge-log:
+    external: true
+    name: "${HRM_PURGE_VOLUME:?}"

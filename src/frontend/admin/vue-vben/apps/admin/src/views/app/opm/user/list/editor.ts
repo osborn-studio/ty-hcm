@@ -23,6 +23,7 @@ import { type AllocationDraft, scopeFields, scopeProblem } from './user-scope';
 type Snapshot = {
   account?: Partial<HcmAccount>; // 受管账号
   administrator?: Partial<HcmAdminStatus>; // 服务端允许的办理窗口
+  bindings?: object[]; // 对应过的员工，有过就不算首次
   context?: UserEditor['context']; // 同次已获权账套时间
   guardVersion?: string; // 当前授权版本
 };
@@ -76,12 +77,39 @@ export function hasIntent(input: Intent) {
   return Boolean(input.identity || input.admin || input.allocations.length > 0);
 }
 
-// 未建账号允许办理开户时绑定。已建账号按回读状态决定可办理动作。
-export function identityActions(view: Snapshot) {
+// 选账版里只有两种情形还能直接对应，其余首次对应和换人都要另一位系统管理员核对。
+// first 是首任管理员第一次对上本人，sole 是给授权目录已登记的账号对上登记的人。最终由服务端判断。
+export function directLink(view: Snapshot): '' | 'first' | 'sole' {
+  const { account: row, administrator: admin, bindings } = view;
+  const used = !!row?.personKey || !!bindings?.length;
+  if (row?.status !== 'NORMAL' || used) return '';
+  if (!admin?.self) return admin?.personKey ? 'sole' : '';
+  const clean = Number(row.assignments ?? 0) <= 1;
+  return admin.windows?.length && clean ? 'first' : '';
+}
+
+// 授权目录登记的是谁就只能对上谁，不能改选。
+export function listedPerson(view: Snapshot) {
+  return directLink(view) === 'sole'
+    ? (view.administrator?.personKey ?? '')
+    : '';
+}
+
+// 直接对应时选的人要和现在的不同。人已经固定的，只能是登记的那位。
+function personFits(view: Snapshot, personKey: string) {
+  const listed = listedPerson(view);
+  if (!personKey || personKey === view.account?.personKey) return false;
+  return !listed || personKey === listed;
+}
+
+// 开户时不能同时选人。已建账号按回读状态决定可办理动作，换人一律另外提交。
+export function identityActions(view: Snapshot): string[] {
   const row = view.account;
-  return row
-    ? availableActions(row.status, Boolean(row.personKey), true)
-    : ['BIND'];
+  if (!row) return [];
+  const direct = !!directLink(view);
+  return availableActions(row.status, Boolean(row.personKey), true).filter(
+    (action) => action !== 'REBIND' && (action !== 'BIND' || direct),
+  );
 }
 export function needsPerson(action: string) {
   return action === 'BIND' || action === 'REBIND';
@@ -147,10 +175,7 @@ export function editorIssue(view: Snapshot, input: Intent) {
   }
   if (input.identity && !identityActions(view).includes(input.identity))
     return 'invalid';
-  if (
-    needsPerson(input.identity) &&
-    (!input.personKey || input.personKey === view.account?.personKey)
-  )
+  if (needsPerson(input.identity) && !personFits(view, input.personKey))
     return 'personError';
 }
 

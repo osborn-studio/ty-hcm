@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
@@ -29,7 +30,7 @@ func (x *directRequest) replayDirect(ctx context.Context) error {
 	cmd, err := x.Tx.HcmCommand.Query().Where(hcmcommand.TenantID(int64(a.TenantID)), hcmcommand.BookID(a.BookID),
 		hcmcommand.ActorKey(accessPrincipal(a)), hcmcommand.ActionCode("DIRECT_CHANGE"), hcmcommand.RequestKey(x.in.RequestKey)).Only(ctx)
 	if ent.IsNotFound(err) {
-		return nil
+		return x.priorHold(ctx)
 	}
 	if err != nil {
 		return err
@@ -63,8 +64,16 @@ type directEvent struct {
 	Impact  *api.DirectImpact  // 确认时的影响
 }
 
-// recordDirect 使用独立事件与命令，不推进其他目录版本。
+// recordDirect 没有编号的回执表示授权待核，只登记申请。
 func (x *directRequest) recordDirect(ctx context.Context) error {
+	if x.receipt.Id == 0 {
+		return x.holdDirect(ctx)
+	}
+	return x.recordGrant(ctx)
+}
+
+// recordGrant 使用独立事件与命令，不推进其他目录版本。
+func (x *directRequest) recordGrant(ctx context.Context) error {
 	a, r := x.Actor, x.receipt
 	payload, err := json.Marshal(directEvent{x.in.Action, x.in.Reason, r, x.impact})
 	if err != nil {
@@ -78,13 +87,21 @@ func (x *directRequest) recordDirect(ctx context.Context) error {
 	}
 	// 撤回在更新原件时就已同步关闭来源。
 	if x.in.Action != "REVOKE" {
-		g := grantbasis.Grant{Tenant: cmd.TenantID, Book: a.BookID, Kind: grantbasis.Direct, Row: r.Id,
-			Binding: x.target.BindingID, Command: cmd.ID, At: x.Now, Person: x.target.PersonKey, From: x.in.From, Intent: grantbasis.Intent(x.in)}
-		if err = grantbasis.Record(ctx, x.Tx, []grantbasis.Grant{g}); err != nil {
+		if err = x.recordBasis(ctx, cmd); err != nil {
 			return err
 		}
 	}
 	return x.directHistory(ctx, cmd, payload)
+}
+
+// recordBasis 登记来源依据，并在授权已生效时解除受让账号的入职专用。明确拒绝不会解除。
+func (x *directRequest) recordBasis(ctx context.Context, cmd *ent.HcmCommand) error {
+	g := grantbasis.Grant{Tenant: cmd.TenantID, Book: x.Actor.BookID, Kind: grantbasis.Direct, Row: x.receipt.Id, Deny: x.in.Action == "DENY",
+		Binding: x.target.BindingID, Command: cmd.ID, At: x.Now, Person: x.target.PersonKey, From: x.in.From, Intent: grantbasis.Intent(x.in)}
+	if err := grantbasis.Record(ctx, x.Tx, []grantbasis.Grant{g}); err != nil {
+		return err
+	}
+	return data.OpenEntryAccount(ctx, x.Tx, g)
 }
 
 // directHistory 受理和授权依据落在同一事务，失败不留下半份授权。

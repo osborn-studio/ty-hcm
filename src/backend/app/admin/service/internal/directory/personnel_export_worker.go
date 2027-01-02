@@ -51,7 +51,9 @@ func (s SelfAccess) scheduleExport(request string, out *api.PersonnelExportReply
 	if _, busy := exportActive.LoadOrStore(key, true); busy {
 		return
 	}
-	go (&exportRun{request: request, task: id}).background(s, key)
+	job := &exportRun{request: request, task: id}
+	// 登记后停机时会限时等它办完。
+	personnelJobs.start(func() { job.background(s, key) })
 }
 
 // background 后台期限独立于请求，重复回查由数据库租约串行化。

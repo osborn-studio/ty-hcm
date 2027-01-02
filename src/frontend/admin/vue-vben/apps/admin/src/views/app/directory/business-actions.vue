@@ -11,12 +11,16 @@ import { useVbenDrawer } from '@vben/common-ui';
 import { $t, useI18n } from '@vben/locales';
 import { useAccessStore, useUserStore } from '@vben/stores';
 
-import { Alert, Button, Spin } from 'ant-design-vue';
+import { Button, Spin } from 'ant-design-vue';
 
 import { useHcmAccounts } from '#/api';
+import { OsNotice } from '#/components/os';
 import { useAuthStore } from '#/stores/authentication.store';
 import AccountFlow from '#/views/hcm/accounts/account-flow.vue';
-import { availableActions } from '#/views/hcm/accounts/account-form';
+import {
+  availableActions,
+  directActions,
+} from '#/views/hcm/accounts/account-form';
 import AccountSummary from '#/views/hcm/accounts/account-summary.vue';
 import AdminCoverage from '#/views/hcm/accounts/admin-coverage.vue';
 import ScopeEditor from '#/views/hcm/allocations/scope-editor.vue';
@@ -58,10 +62,13 @@ const allowed = computed(() =>
 );
 const title = computed(() => t(props.resource === 'role' ? 'limit' : 'entry'));
 const actions = computed(() =>
-  availableActions(
-    selected.value?.status,
-    !!selected.value?.personKey,
-    allowed.value,
+  directActions(
+    availableActions(
+      selected.value?.status,
+      !!selected.value?.personKey,
+      allowed.value,
+    ),
+    access.accessCodes,
   ),
 );
 let sequence = 0;
@@ -127,16 +134,15 @@ onBeforeUnmount(clear);
 <template>
   <Button
     v-if="allowed && (role || resource === 'user')"
-    type="link"
     data-testid="business"
     size="small"
     @click="open"
   >
     {{ title }}
   </Button>
-  <Drawer class="w-[560px] max-w-full" :title="title">
+  <Drawer class="w-[480px] max-w-full" :title="title">
     <Spin v-if="busy" />
-    <Alert v-else-if="failed" :message="t('failed')" type="error" show-icon />
+    <OsNotice v-else-if="failed" kind="bad">{{ t('failed') }}</OsNotice>
     <ScopeEditor
       v-else-if="role && allowed"
       :role="role"
@@ -168,7 +174,7 @@ onBeforeUnmount(clear);
           @released="released"
           @denied="saved"
         />
-        <div class="mt-6 flex flex-wrap justify-end gap-2">
+        <div class="access-actions">
           <Button
             v-if="selectable(selected)"
             data-account="assign"
@@ -181,7 +187,6 @@ onBeforeUnmount(clear);
             v-for="action in actions"
             :key="action"
             :data-account="action"
-            :danger="['UNBIND', 'DISABLE'].includes(action)"
             @click="editing = action"
           >
             {{ $t(`hcm.account.action.${action}`) }}
@@ -191,3 +196,12 @@ onBeforeUnmount(clear);
     </template>
   </Drawer>
 </template>
+<style scoped>
+.access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  margin-top: var(--os-s5);
+}
+</style>

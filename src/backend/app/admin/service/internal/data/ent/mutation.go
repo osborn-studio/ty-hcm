@@ -12,6 +12,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/directorychange"
 	"go-wind-admin/app/admin/service/internal/data/ent/file"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmaccountepoch"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmagenttoken"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmassignment"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
@@ -128,6 +129,7 @@ const (
 	TypeDirectoryChange    = "DirectoryChange"
 	TypeFile               = "File"
 	TypeHcmAccountEpoch    = "HcmAccountEpoch"
+	TypeHcmAgentToken      = "HcmAgentToken"
 	TypeHcmAssignment      = "HcmAssignment"
 	TypeHcmBook            = "HcmBook"
 	TypeHcmBookOrg         = "HcmBookOrg"
@@ -4833,6 +4835,1572 @@ func (m *HcmAccountEpochMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *HcmAccountEpochMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown HcmAccountEpoch edge %s", name)
+}
+
+// HcmAgentTokenMutation represents an operation that mutates the HcmAgentToken nodes in the graph.
+type HcmAgentTokenMutation struct {
+	config
+	op               Op
+	typ              string
+	id               *int64
+	created_at       *time.Time
+	tenant_id        *int64
+	addtenant_id     *int64
+	user_id          *int64
+	adduser_id       *int64
+	membership_id    *int64
+	addmembership_id *int64
+	binding_id       *int64
+	addbinding_id    *int64
+	account_epoch    *int64
+	addaccount_epoch *int64
+	credential_mark  *string
+	book_id          *int64
+	addbook_id       *int64
+	token_digest     *string
+	device_name      *string
+	channel          *string
+	scopes           *[]string
+	appendscopes     []string
+	expires_at       *time.Time
+	last_used_at     *time.Time
+	revoked_at       *time.Time
+	revoked_by       *int64
+	addrevoked_by    *int64
+	revoke_reason    *string
+	clearedFields    map[string]struct{}
+	done             bool
+	oldValue         func(context.Context) (*HcmAgentToken, error)
+	predicates       []predicate.HcmAgentToken
+}
+
+var _ ent.Mutation = (*HcmAgentTokenMutation)(nil)
+
+// hcmagenttokenOption allows management of the mutation configuration using functional options.
+type hcmagenttokenOption func(*HcmAgentTokenMutation)
+
+// newHcmAgentTokenMutation creates new mutation for the HcmAgentToken entity.
+func newHcmAgentTokenMutation(c config, op Op, opts ...hcmagenttokenOption) *HcmAgentTokenMutation {
+	m := &HcmAgentTokenMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeHcmAgentToken,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withHcmAgentTokenID sets the ID field of the mutation.
+func withHcmAgentTokenID(id int64) hcmagenttokenOption {
+	return func(m *HcmAgentTokenMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *HcmAgentToken
+		)
+		m.oldValue = func(ctx context.Context) (*HcmAgentToken, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().HcmAgentToken.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withHcmAgentToken sets the old HcmAgentToken of the mutation.
+func withHcmAgentToken(node *HcmAgentToken) hcmagenttokenOption {
+	return func(m *HcmAgentTokenMutation) {
+		m.oldValue = func(context.Context) (*HcmAgentToken, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m HcmAgentTokenMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m HcmAgentTokenMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of HcmAgentToken entities.
+func (m *HcmAgentTokenMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *HcmAgentTokenMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *HcmAgentTokenMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().HcmAgentToken.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *HcmAgentTokenMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *HcmAgentTokenMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *HcmAgentTokenMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetTenantID sets the "tenant_id" field.
+func (m *HcmAgentTokenMutation) SetTenantID(i int64) {
+	m.tenant_id = &i
+	m.addtenant_id = nil
+}
+
+// TenantID returns the value of the "tenant_id" field in the mutation.
+func (m *HcmAgentTokenMutation) TenantID() (r int64, exists bool) {
+	v := m.tenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTenantID returns the old "tenant_id" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldTenantID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTenantID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTenantID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTenantID: %w", err)
+	}
+	return oldValue.TenantID, nil
+}
+
+// AddTenantID adds i to the "tenant_id" field.
+func (m *HcmAgentTokenMutation) AddTenantID(i int64) {
+	if m.addtenant_id != nil {
+		*m.addtenant_id += i
+	} else {
+		m.addtenant_id = &i
+	}
+}
+
+// AddedTenantID returns the value that was added to the "tenant_id" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedTenantID() (r int64, exists bool) {
+	v := m.addtenant_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTenantID resets all changes to the "tenant_id" field.
+func (m *HcmAgentTokenMutation) ResetTenantID() {
+	m.tenant_id = nil
+	m.addtenant_id = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *HcmAgentTokenMutation) SetUserID(i int64) {
+	m.user_id = &i
+	m.adduser_id = nil
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *HcmAgentTokenMutation) UserID() (r int64, exists bool) {
+	v := m.user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// AddUserID adds i to the "user_id" field.
+func (m *HcmAgentTokenMutation) AddUserID(i int64) {
+	if m.adduser_id != nil {
+		*m.adduser_id += i
+	} else {
+		m.adduser_id = &i
+	}
+}
+
+// AddedUserID returns the value that was added to the "user_id" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedUserID() (r int64, exists bool) {
+	v := m.adduser_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *HcmAgentTokenMutation) ResetUserID() {
+	m.user_id = nil
+	m.adduser_id = nil
+}
+
+// SetMembershipID sets the "membership_id" field.
+func (m *HcmAgentTokenMutation) SetMembershipID(i int64) {
+	m.membership_id = &i
+	m.addmembership_id = nil
+}
+
+// MembershipID returns the value of the "membership_id" field in the mutation.
+func (m *HcmAgentTokenMutation) MembershipID() (r int64, exists bool) {
+	v := m.membership_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMembershipID returns the old "membership_id" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldMembershipID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMembershipID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMembershipID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMembershipID: %w", err)
+	}
+	return oldValue.MembershipID, nil
+}
+
+// AddMembershipID adds i to the "membership_id" field.
+func (m *HcmAgentTokenMutation) AddMembershipID(i int64) {
+	if m.addmembership_id != nil {
+		*m.addmembership_id += i
+	} else {
+		m.addmembership_id = &i
+	}
+}
+
+// AddedMembershipID returns the value that was added to the "membership_id" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedMembershipID() (r int64, exists bool) {
+	v := m.addmembership_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMembershipID resets all changes to the "membership_id" field.
+func (m *HcmAgentTokenMutation) ResetMembershipID() {
+	m.membership_id = nil
+	m.addmembership_id = nil
+}
+
+// SetBindingID sets the "binding_id" field.
+func (m *HcmAgentTokenMutation) SetBindingID(i int64) {
+	m.binding_id = &i
+	m.addbinding_id = nil
+}
+
+// BindingID returns the value of the "binding_id" field in the mutation.
+func (m *HcmAgentTokenMutation) BindingID() (r int64, exists bool) {
+	v := m.binding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBindingID returns the old "binding_id" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldBindingID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBindingID: %w", err)
+	}
+	return oldValue.BindingID, nil
+}
+
+// AddBindingID adds i to the "binding_id" field.
+func (m *HcmAgentTokenMutation) AddBindingID(i int64) {
+	if m.addbinding_id != nil {
+		*m.addbinding_id += i
+	} else {
+		m.addbinding_id = &i
+	}
+}
+
+// AddedBindingID returns the value that was added to the "binding_id" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedBindingID() (r int64, exists bool) {
+	v := m.addbinding_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBindingID clears the value of the "binding_id" field.
+func (m *HcmAgentTokenMutation) ClearBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+	m.clearedFields[hcmagenttoken.FieldBindingID] = struct{}{}
+}
+
+// BindingIDCleared returns if the "binding_id" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) BindingIDCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldBindingID]
+	return ok
+}
+
+// ResetBindingID resets all changes to the "binding_id" field.
+func (m *HcmAgentTokenMutation) ResetBindingID() {
+	m.binding_id = nil
+	m.addbinding_id = nil
+	delete(m.clearedFields, hcmagenttoken.FieldBindingID)
+}
+
+// SetAccountEpoch sets the "account_epoch" field.
+func (m *HcmAgentTokenMutation) SetAccountEpoch(i int64) {
+	m.account_epoch = &i
+	m.addaccount_epoch = nil
+}
+
+// AccountEpoch returns the value of the "account_epoch" field in the mutation.
+func (m *HcmAgentTokenMutation) AccountEpoch() (r int64, exists bool) {
+	v := m.account_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccountEpoch returns the old "account_epoch" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldAccountEpoch(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccountEpoch is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccountEpoch requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccountEpoch: %w", err)
+	}
+	return oldValue.AccountEpoch, nil
+}
+
+// AddAccountEpoch adds i to the "account_epoch" field.
+func (m *HcmAgentTokenMutation) AddAccountEpoch(i int64) {
+	if m.addaccount_epoch != nil {
+		*m.addaccount_epoch += i
+	} else {
+		m.addaccount_epoch = &i
+	}
+}
+
+// AddedAccountEpoch returns the value that was added to the "account_epoch" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedAccountEpoch() (r int64, exists bool) {
+	v := m.addaccount_epoch
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccountEpoch resets all changes to the "account_epoch" field.
+func (m *HcmAgentTokenMutation) ResetAccountEpoch() {
+	m.account_epoch = nil
+	m.addaccount_epoch = nil
+}
+
+// SetCredentialMark sets the "credential_mark" field.
+func (m *HcmAgentTokenMutation) SetCredentialMark(s string) {
+	m.credential_mark = &s
+}
+
+// CredentialMark returns the value of the "credential_mark" field in the mutation.
+func (m *HcmAgentTokenMutation) CredentialMark() (r string, exists bool) {
+	v := m.credential_mark
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredentialMark returns the old "credential_mark" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldCredentialMark(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredentialMark is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredentialMark requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredentialMark: %w", err)
+	}
+	return oldValue.CredentialMark, nil
+}
+
+// ResetCredentialMark resets all changes to the "credential_mark" field.
+func (m *HcmAgentTokenMutation) ResetCredentialMark() {
+	m.credential_mark = nil
+}
+
+// SetBookID sets the "book_id" field.
+func (m *HcmAgentTokenMutation) SetBookID(i int64) {
+	m.book_id = &i
+	m.addbook_id = nil
+}
+
+// BookID returns the value of the "book_id" field in the mutation.
+func (m *HcmAgentTokenMutation) BookID() (r int64, exists bool) {
+	v := m.book_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookID returns the old "book_id" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldBookID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookID: %w", err)
+	}
+	return oldValue.BookID, nil
+}
+
+// AddBookID adds i to the "book_id" field.
+func (m *HcmAgentTokenMutation) AddBookID(i int64) {
+	if m.addbook_id != nil {
+		*m.addbook_id += i
+	} else {
+		m.addbook_id = &i
+	}
+}
+
+// AddedBookID returns the value that was added to the "book_id" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedBookID() (r int64, exists bool) {
+	v := m.addbook_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBookID clears the value of the "book_id" field.
+func (m *HcmAgentTokenMutation) ClearBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+	m.clearedFields[hcmagenttoken.FieldBookID] = struct{}{}
+}
+
+// BookIDCleared returns if the "book_id" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) BookIDCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldBookID]
+	return ok
+}
+
+// ResetBookID resets all changes to the "book_id" field.
+func (m *HcmAgentTokenMutation) ResetBookID() {
+	m.book_id = nil
+	m.addbook_id = nil
+	delete(m.clearedFields, hcmagenttoken.FieldBookID)
+}
+
+// SetTokenDigest sets the "token_digest" field.
+func (m *HcmAgentTokenMutation) SetTokenDigest(s string) {
+	m.token_digest = &s
+}
+
+// TokenDigest returns the value of the "token_digest" field in the mutation.
+func (m *HcmAgentTokenMutation) TokenDigest() (r string, exists bool) {
+	v := m.token_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenDigest returns the old "token_digest" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldTokenDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenDigest: %w", err)
+	}
+	return oldValue.TokenDigest, nil
+}
+
+// ResetTokenDigest resets all changes to the "token_digest" field.
+func (m *HcmAgentTokenMutation) ResetTokenDigest() {
+	m.token_digest = nil
+}
+
+// SetDeviceName sets the "device_name" field.
+func (m *HcmAgentTokenMutation) SetDeviceName(s string) {
+	m.device_name = &s
+}
+
+// DeviceName returns the value of the "device_name" field in the mutation.
+func (m *HcmAgentTokenMutation) DeviceName() (r string, exists bool) {
+	v := m.device_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceName returns the old "device_name" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldDeviceName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceName: %w", err)
+	}
+	return oldValue.DeviceName, nil
+}
+
+// ResetDeviceName resets all changes to the "device_name" field.
+func (m *HcmAgentTokenMutation) ResetDeviceName() {
+	m.device_name = nil
+}
+
+// SetChannel sets the "channel" field.
+func (m *HcmAgentTokenMutation) SetChannel(s string) {
+	m.channel = &s
+}
+
+// Channel returns the value of the "channel" field in the mutation.
+func (m *HcmAgentTokenMutation) Channel() (r string, exists bool) {
+	v := m.channel
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChannel returns the old "channel" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldChannel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChannel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChannel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChannel: %w", err)
+	}
+	return oldValue.Channel, nil
+}
+
+// ResetChannel resets all changes to the "channel" field.
+func (m *HcmAgentTokenMutation) ResetChannel() {
+	m.channel = nil
+}
+
+// SetScopes sets the "scopes" field.
+func (m *HcmAgentTokenMutation) SetScopes(s []string) {
+	m.scopes = &s
+	m.appendscopes = nil
+}
+
+// Scopes returns the value of the "scopes" field in the mutation.
+func (m *HcmAgentTokenMutation) Scopes() (r []string, exists bool) {
+	v := m.scopes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScopes returns the old "scopes" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldScopes(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScopes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScopes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScopes: %w", err)
+	}
+	return oldValue.Scopes, nil
+}
+
+// AppendScopes adds s to the "scopes" field.
+func (m *HcmAgentTokenMutation) AppendScopes(s []string) {
+	m.appendscopes = append(m.appendscopes, s...)
+}
+
+// AppendedScopes returns the list of values that were appended to the "scopes" field in this mutation.
+func (m *HcmAgentTokenMutation) AppendedScopes() ([]string, bool) {
+	if len(m.appendscopes) == 0 {
+		return nil, false
+	}
+	return m.appendscopes, true
+}
+
+// ResetScopes resets all changes to the "scopes" field.
+func (m *HcmAgentTokenMutation) ResetScopes() {
+	m.scopes = nil
+	m.appendscopes = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *HcmAgentTokenMutation) SetExpiresAt(t time.Time) {
+	m.expires_at = &t
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *HcmAgentTokenMutation) ExpiresAt() (r time.Time, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldExpiresAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *HcmAgentTokenMutation) ResetExpiresAt() {
+	m.expires_at = nil
+}
+
+// SetLastUsedAt sets the "last_used_at" field.
+func (m *HcmAgentTokenMutation) SetLastUsedAt(t time.Time) {
+	m.last_used_at = &t
+}
+
+// LastUsedAt returns the value of the "last_used_at" field in the mutation.
+func (m *HcmAgentTokenMutation) LastUsedAt() (r time.Time, exists bool) {
+	v := m.last_used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastUsedAt returns the old "last_used_at" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldLastUsedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastUsedAt: %w", err)
+	}
+	return oldValue.LastUsedAt, nil
+}
+
+// ClearLastUsedAt clears the value of the "last_used_at" field.
+func (m *HcmAgentTokenMutation) ClearLastUsedAt() {
+	m.last_used_at = nil
+	m.clearedFields[hcmagenttoken.FieldLastUsedAt] = struct{}{}
+}
+
+// LastUsedAtCleared returns if the "last_used_at" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) LastUsedAtCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldLastUsedAt]
+	return ok
+}
+
+// ResetLastUsedAt resets all changes to the "last_used_at" field.
+func (m *HcmAgentTokenMutation) ResetLastUsedAt() {
+	m.last_used_at = nil
+	delete(m.clearedFields, hcmagenttoken.FieldLastUsedAt)
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *HcmAgentTokenMutation) SetRevokedAt(t time.Time) {
+	m.revoked_at = &t
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *HcmAgentTokenMutation) RevokedAt() (r time.Time, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldRevokedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// ClearRevokedAt clears the value of the "revoked_at" field.
+func (m *HcmAgentTokenMutation) ClearRevokedAt() {
+	m.revoked_at = nil
+	m.clearedFields[hcmagenttoken.FieldRevokedAt] = struct{}{}
+}
+
+// RevokedAtCleared returns if the "revoked_at" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) RevokedAtCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldRevokedAt]
+	return ok
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *HcmAgentTokenMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	delete(m.clearedFields, hcmagenttoken.FieldRevokedAt)
+}
+
+// SetRevokedBy sets the "revoked_by" field.
+func (m *HcmAgentTokenMutation) SetRevokedBy(i int64) {
+	m.revoked_by = &i
+	m.addrevoked_by = nil
+}
+
+// RevokedBy returns the value of the "revoked_by" field in the mutation.
+func (m *HcmAgentTokenMutation) RevokedBy() (r int64, exists bool) {
+	v := m.revoked_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedBy returns the old "revoked_by" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldRevokedBy(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedBy: %w", err)
+	}
+	return oldValue.RevokedBy, nil
+}
+
+// AddRevokedBy adds i to the "revoked_by" field.
+func (m *HcmAgentTokenMutation) AddRevokedBy(i int64) {
+	if m.addrevoked_by != nil {
+		*m.addrevoked_by += i
+	} else {
+		m.addrevoked_by = &i
+	}
+}
+
+// AddedRevokedBy returns the value that was added to the "revoked_by" field in this mutation.
+func (m *HcmAgentTokenMutation) AddedRevokedBy() (r int64, exists bool) {
+	v := m.addrevoked_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRevokedBy clears the value of the "revoked_by" field.
+func (m *HcmAgentTokenMutation) ClearRevokedBy() {
+	m.revoked_by = nil
+	m.addrevoked_by = nil
+	m.clearedFields[hcmagenttoken.FieldRevokedBy] = struct{}{}
+}
+
+// RevokedByCleared returns if the "revoked_by" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) RevokedByCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldRevokedBy]
+	return ok
+}
+
+// ResetRevokedBy resets all changes to the "revoked_by" field.
+func (m *HcmAgentTokenMutation) ResetRevokedBy() {
+	m.revoked_by = nil
+	m.addrevoked_by = nil
+	delete(m.clearedFields, hcmagenttoken.FieldRevokedBy)
+}
+
+// SetRevokeReason sets the "revoke_reason" field.
+func (m *HcmAgentTokenMutation) SetRevokeReason(s string) {
+	m.revoke_reason = &s
+}
+
+// RevokeReason returns the value of the "revoke_reason" field in the mutation.
+func (m *HcmAgentTokenMutation) RevokeReason() (r string, exists bool) {
+	v := m.revoke_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokeReason returns the old "revoke_reason" field's value of the HcmAgentToken entity.
+// If the HcmAgentToken object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *HcmAgentTokenMutation) OldRevokeReason(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokeReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokeReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokeReason: %w", err)
+	}
+	return oldValue.RevokeReason, nil
+}
+
+// ClearRevokeReason clears the value of the "revoke_reason" field.
+func (m *HcmAgentTokenMutation) ClearRevokeReason() {
+	m.revoke_reason = nil
+	m.clearedFields[hcmagenttoken.FieldRevokeReason] = struct{}{}
+}
+
+// RevokeReasonCleared returns if the "revoke_reason" field was cleared in this mutation.
+func (m *HcmAgentTokenMutation) RevokeReasonCleared() bool {
+	_, ok := m.clearedFields[hcmagenttoken.FieldRevokeReason]
+	return ok
+}
+
+// ResetRevokeReason resets all changes to the "revoke_reason" field.
+func (m *HcmAgentTokenMutation) ResetRevokeReason() {
+	m.revoke_reason = nil
+	delete(m.clearedFields, hcmagenttoken.FieldRevokeReason)
+}
+
+// Where appends a list predicates to the HcmAgentTokenMutation builder.
+func (m *HcmAgentTokenMutation) Where(ps ...predicate.HcmAgentToken) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the HcmAgentTokenMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *HcmAgentTokenMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.HcmAgentToken, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *HcmAgentTokenMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *HcmAgentTokenMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (HcmAgentToken).
+func (m *HcmAgentTokenMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *HcmAgentTokenMutation) Fields() []string {
+	fields := make([]string, 0, 17)
+	if m.created_at != nil {
+		fields = append(fields, hcmagenttoken.FieldCreatedAt)
+	}
+	if m.tenant_id != nil {
+		fields = append(fields, hcmagenttoken.FieldTenantID)
+	}
+	if m.user_id != nil {
+		fields = append(fields, hcmagenttoken.FieldUserID)
+	}
+	if m.membership_id != nil {
+		fields = append(fields, hcmagenttoken.FieldMembershipID)
+	}
+	if m.binding_id != nil {
+		fields = append(fields, hcmagenttoken.FieldBindingID)
+	}
+	if m.account_epoch != nil {
+		fields = append(fields, hcmagenttoken.FieldAccountEpoch)
+	}
+	if m.credential_mark != nil {
+		fields = append(fields, hcmagenttoken.FieldCredentialMark)
+	}
+	if m.book_id != nil {
+		fields = append(fields, hcmagenttoken.FieldBookID)
+	}
+	if m.token_digest != nil {
+		fields = append(fields, hcmagenttoken.FieldTokenDigest)
+	}
+	if m.device_name != nil {
+		fields = append(fields, hcmagenttoken.FieldDeviceName)
+	}
+	if m.channel != nil {
+		fields = append(fields, hcmagenttoken.FieldChannel)
+	}
+	if m.scopes != nil {
+		fields = append(fields, hcmagenttoken.FieldScopes)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, hcmagenttoken.FieldExpiresAt)
+	}
+	if m.last_used_at != nil {
+		fields = append(fields, hcmagenttoken.FieldLastUsedAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, hcmagenttoken.FieldRevokedAt)
+	}
+	if m.revoked_by != nil {
+		fields = append(fields, hcmagenttoken.FieldRevokedBy)
+	}
+	if m.revoke_reason != nil {
+		fields = append(fields, hcmagenttoken.FieldRevokeReason)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *HcmAgentTokenMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case hcmagenttoken.FieldCreatedAt:
+		return m.CreatedAt()
+	case hcmagenttoken.FieldTenantID:
+		return m.TenantID()
+	case hcmagenttoken.FieldUserID:
+		return m.UserID()
+	case hcmagenttoken.FieldMembershipID:
+		return m.MembershipID()
+	case hcmagenttoken.FieldBindingID:
+		return m.BindingID()
+	case hcmagenttoken.FieldAccountEpoch:
+		return m.AccountEpoch()
+	case hcmagenttoken.FieldCredentialMark:
+		return m.CredentialMark()
+	case hcmagenttoken.FieldBookID:
+		return m.BookID()
+	case hcmagenttoken.FieldTokenDigest:
+		return m.TokenDigest()
+	case hcmagenttoken.FieldDeviceName:
+		return m.DeviceName()
+	case hcmagenttoken.FieldChannel:
+		return m.Channel()
+	case hcmagenttoken.FieldScopes:
+		return m.Scopes()
+	case hcmagenttoken.FieldExpiresAt:
+		return m.ExpiresAt()
+	case hcmagenttoken.FieldLastUsedAt:
+		return m.LastUsedAt()
+	case hcmagenttoken.FieldRevokedAt:
+		return m.RevokedAt()
+	case hcmagenttoken.FieldRevokedBy:
+		return m.RevokedBy()
+	case hcmagenttoken.FieldRevokeReason:
+		return m.RevokeReason()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *HcmAgentTokenMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case hcmagenttoken.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case hcmagenttoken.FieldTenantID:
+		return m.OldTenantID(ctx)
+	case hcmagenttoken.FieldUserID:
+		return m.OldUserID(ctx)
+	case hcmagenttoken.FieldMembershipID:
+		return m.OldMembershipID(ctx)
+	case hcmagenttoken.FieldBindingID:
+		return m.OldBindingID(ctx)
+	case hcmagenttoken.FieldAccountEpoch:
+		return m.OldAccountEpoch(ctx)
+	case hcmagenttoken.FieldCredentialMark:
+		return m.OldCredentialMark(ctx)
+	case hcmagenttoken.FieldBookID:
+		return m.OldBookID(ctx)
+	case hcmagenttoken.FieldTokenDigest:
+		return m.OldTokenDigest(ctx)
+	case hcmagenttoken.FieldDeviceName:
+		return m.OldDeviceName(ctx)
+	case hcmagenttoken.FieldChannel:
+		return m.OldChannel(ctx)
+	case hcmagenttoken.FieldScopes:
+		return m.OldScopes(ctx)
+	case hcmagenttoken.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case hcmagenttoken.FieldLastUsedAt:
+		return m.OldLastUsedAt(ctx)
+	case hcmagenttoken.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	case hcmagenttoken.FieldRevokedBy:
+		return m.OldRevokedBy(ctx)
+	case hcmagenttoken.FieldRevokeReason:
+		return m.OldRevokeReason(ctx)
+	}
+	return nil, fmt.Errorf("unknown HcmAgentToken field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmAgentTokenMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case hcmagenttoken.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case hcmagenttoken.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTenantID(v)
+		return nil
+	case hcmagenttoken.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case hcmagenttoken.FieldMembershipID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMembershipID(v)
+		return nil
+	case hcmagenttoken.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBindingID(v)
+		return nil
+	case hcmagenttoken.FieldAccountEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccountEpoch(v)
+		return nil
+	case hcmagenttoken.FieldCredentialMark:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredentialMark(v)
+		return nil
+	case hcmagenttoken.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookID(v)
+		return nil
+	case hcmagenttoken.FieldTokenDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenDigest(v)
+		return nil
+	case hcmagenttoken.FieldDeviceName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceName(v)
+		return nil
+	case hcmagenttoken.FieldChannel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChannel(v)
+		return nil
+	case hcmagenttoken.FieldScopes:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScopes(v)
+		return nil
+	case hcmagenttoken.FieldExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case hcmagenttoken.FieldLastUsedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastUsedAt(v)
+		return nil
+	case hcmagenttoken.FieldRevokedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	case hcmagenttoken.FieldRevokedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedBy(v)
+		return nil
+	case hcmagenttoken.FieldRevokeReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokeReason(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmAgentToken field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *HcmAgentTokenMutation) AddedFields() []string {
+	var fields []string
+	if m.addtenant_id != nil {
+		fields = append(fields, hcmagenttoken.FieldTenantID)
+	}
+	if m.adduser_id != nil {
+		fields = append(fields, hcmagenttoken.FieldUserID)
+	}
+	if m.addmembership_id != nil {
+		fields = append(fields, hcmagenttoken.FieldMembershipID)
+	}
+	if m.addbinding_id != nil {
+		fields = append(fields, hcmagenttoken.FieldBindingID)
+	}
+	if m.addaccount_epoch != nil {
+		fields = append(fields, hcmagenttoken.FieldAccountEpoch)
+	}
+	if m.addbook_id != nil {
+		fields = append(fields, hcmagenttoken.FieldBookID)
+	}
+	if m.addrevoked_by != nil {
+		fields = append(fields, hcmagenttoken.FieldRevokedBy)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *HcmAgentTokenMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case hcmagenttoken.FieldTenantID:
+		return m.AddedTenantID()
+	case hcmagenttoken.FieldUserID:
+		return m.AddedUserID()
+	case hcmagenttoken.FieldMembershipID:
+		return m.AddedMembershipID()
+	case hcmagenttoken.FieldBindingID:
+		return m.AddedBindingID()
+	case hcmagenttoken.FieldAccountEpoch:
+		return m.AddedAccountEpoch()
+	case hcmagenttoken.FieldBookID:
+		return m.AddedBookID()
+	case hcmagenttoken.FieldRevokedBy:
+		return m.AddedRevokedBy()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *HcmAgentTokenMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case hcmagenttoken.FieldTenantID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTenantID(v)
+		return nil
+	case hcmagenttoken.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUserID(v)
+		return nil
+	case hcmagenttoken.FieldMembershipID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMembershipID(v)
+		return nil
+	case hcmagenttoken.FieldBindingID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBindingID(v)
+		return nil
+	case hcmagenttoken.FieldAccountEpoch:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccountEpoch(v)
+		return nil
+	case hcmagenttoken.FieldBookID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookID(v)
+		return nil
+	case hcmagenttoken.FieldRevokedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevokedBy(v)
+		return nil
+	}
+	return fmt.Errorf("unknown HcmAgentToken numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *HcmAgentTokenMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(hcmagenttoken.FieldBindingID) {
+		fields = append(fields, hcmagenttoken.FieldBindingID)
+	}
+	if m.FieldCleared(hcmagenttoken.FieldBookID) {
+		fields = append(fields, hcmagenttoken.FieldBookID)
+	}
+	if m.FieldCleared(hcmagenttoken.FieldLastUsedAt) {
+		fields = append(fields, hcmagenttoken.FieldLastUsedAt)
+	}
+	if m.FieldCleared(hcmagenttoken.FieldRevokedAt) {
+		fields = append(fields, hcmagenttoken.FieldRevokedAt)
+	}
+	if m.FieldCleared(hcmagenttoken.FieldRevokedBy) {
+		fields = append(fields, hcmagenttoken.FieldRevokedBy)
+	}
+	if m.FieldCleared(hcmagenttoken.FieldRevokeReason) {
+		fields = append(fields, hcmagenttoken.FieldRevokeReason)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *HcmAgentTokenMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *HcmAgentTokenMutation) ClearField(name string) error {
+	switch name {
+	case hcmagenttoken.FieldBindingID:
+		m.ClearBindingID()
+		return nil
+	case hcmagenttoken.FieldBookID:
+		m.ClearBookID()
+		return nil
+	case hcmagenttoken.FieldLastUsedAt:
+		m.ClearLastUsedAt()
+		return nil
+	case hcmagenttoken.FieldRevokedAt:
+		m.ClearRevokedAt()
+		return nil
+	case hcmagenttoken.FieldRevokedBy:
+		m.ClearRevokedBy()
+		return nil
+	case hcmagenttoken.FieldRevokeReason:
+		m.ClearRevokeReason()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmAgentToken nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *HcmAgentTokenMutation) ResetField(name string) error {
+	switch name {
+	case hcmagenttoken.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case hcmagenttoken.FieldTenantID:
+		m.ResetTenantID()
+		return nil
+	case hcmagenttoken.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case hcmagenttoken.FieldMembershipID:
+		m.ResetMembershipID()
+		return nil
+	case hcmagenttoken.FieldBindingID:
+		m.ResetBindingID()
+		return nil
+	case hcmagenttoken.FieldAccountEpoch:
+		m.ResetAccountEpoch()
+		return nil
+	case hcmagenttoken.FieldCredentialMark:
+		m.ResetCredentialMark()
+		return nil
+	case hcmagenttoken.FieldBookID:
+		m.ResetBookID()
+		return nil
+	case hcmagenttoken.FieldTokenDigest:
+		m.ResetTokenDigest()
+		return nil
+	case hcmagenttoken.FieldDeviceName:
+		m.ResetDeviceName()
+		return nil
+	case hcmagenttoken.FieldChannel:
+		m.ResetChannel()
+		return nil
+	case hcmagenttoken.FieldScopes:
+		m.ResetScopes()
+		return nil
+	case hcmagenttoken.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case hcmagenttoken.FieldLastUsedAt:
+		m.ResetLastUsedAt()
+		return nil
+	case hcmagenttoken.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	case hcmagenttoken.FieldRevokedBy:
+		m.ResetRevokedBy()
+		return nil
+	case hcmagenttoken.FieldRevokeReason:
+		m.ResetRevokeReason()
+		return nil
+	}
+	return fmt.Errorf("unknown HcmAgentToken field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *HcmAgentTokenMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *HcmAgentTokenMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *HcmAgentTokenMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *HcmAgentTokenMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *HcmAgentTokenMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *HcmAgentTokenMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *HcmAgentTokenMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown HcmAgentToken unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *HcmAgentTokenMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown HcmAgentToken edge %s", name)
 }
 
 // HcmAssignmentMutation represents an operation that mutates the HcmAssignment nodes in the graph.

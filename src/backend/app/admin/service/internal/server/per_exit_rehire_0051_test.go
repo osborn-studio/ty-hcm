@@ -39,9 +39,9 @@ func (a *formalExit52) rehireDetail51(t *testing.T, current formalApplicant0037,
 	fields := item["fields"].(object)
 	require.Equal(t, "ST00001", fields["staffNo"])
 	require.Equal(t, a.today0037(), fields["date"])
-	require.True(t, fields["identity.number"] == current.Identity)
+	require.True(t, a.openMasked16(t, q, item, "identity.number") == current.Identity)
 	require.True(t, fields["phone"] == current.Phone)
-	require.True(t, fields["bank.number"] == current.Card)
+	require.True(t, a.openMasked16(t, q, item, "bank.number") == current.Card)
 	a.oldRehireDetail51(t, q, revision)
 }
 
@@ -60,12 +60,14 @@ func (a *formalExit52) oldRehireDetail51(t *testing.T, q object, revision int64)
 	require.NotEmpty(t, withoutCard["fields"].(object)["phone"])
 	require.NotContains(t, withoutCard["fields"], "bank.number")
 	require.NotContains(t, withoutCard["fields"], "bank.missing")
+	require.NotContains(t, maskOf16(withoutCard), "bank.number")
 	require.Equal(t, 2, db.HcmPerRetention.Delete().Where(r.EmploymentID(id), r.ProfileIDNotNil()).ExecX(a.ctx))
 	// 整份旧工作未登记时只能看已获权的工作资料。
 	item := a.reader.call(t, dailyPath61+"detail", q, 200)["items"].([]any)[0].(object)
 	require.Equal(t, "ST00001", item["fields"].(object)["staffNo"])
 	for _, field := range []string{"identity.number", "identity.missing", "phone", "bank.number", "bank.missing"} {
 		require.NotContains(t, item["fields"], field)
+		require.NotContains(t, maskOf16(item), field)
 	}
 }
 
@@ -76,10 +78,13 @@ func (a *formalExit52) checkPartialDetails(t *testing.T, q object) {
 	fields := item["fields"].(object)
 	for _, field := range []string{"identity.number", "identity.kind", "identity.missing"} {
 		require.NotContains(t, fields, field)
+		require.NotContains(t, maskOf16(item), field)
 	}
 	require.NotContains(t, item["photos"], "ID_BOTH")
 	require.NotEmpty(t, fields["phone"])
-	require.NotEmpty(t, fields["bank.number"])
+	require.NotEmpty(t, a.openMasked16(t, q, item, "bank.number"))
+	// 证件用途缺失时，直接请求「查看」同样被拒。
+	a.reader.call(t, maskReveal16, maskQuery16(q, "identity.number"), 403)
 }
 
 // rejoin51 本人重新报到并亲验，不套用新人尚无公司号的前置条件。

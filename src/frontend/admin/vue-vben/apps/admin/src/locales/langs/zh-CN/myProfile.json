@@ -1,0 +1,15 @@
+{
+  "note": "这里只显示基本资料。内容有误请联系 HR 修改。",
+  "staffNo": "工号",
+  "department": "部门",
+  "store": "门店",
+  "position": "岗位",
+  "supervisor": "直属上级",
+  "relation": "用工类型",
+  "status": "员工状态",
+  "hiredOn": "入职日期",
+  "unlinked": "这个账号还没有对应的员工档案，请联系 HR。",
+  "noJob": "当前没有在职工作。",
+  "denied": "正式入职后才能查看自己的资料。",
+  "expired": "登录或权限有变化，请重新加载。"
+}

@@ -12,6 +12,11 @@ import {
   trapFocus,
 } from '../drawer-layer';
 
+// 确认框的文字改从语言文件取，这里只核对焦点和按键。
+vi.mock('@vben/locales', () => ({
+  useI18n: () => ({ t: (key: string) => key }),
+}));
+
 // 测试 DOM 必须存在，缺失时直接报告选择器错误。
 function element(selector: string) {
   const value = document.querySelector<HTMLElement>(selector);

@@ -32,7 +32,8 @@ type pageTicket struct {
 	facts               per.DeskCase           // 实际阶段
 	access              per.DeskAccess         // 动作交集
 	returnRefs          map[int64]int64        // 本版退回原因与核验命令
-	differentArrivalDay bool                   // 报到日期与安排日不同，锁定原因可能在两日之间
+	arrivedBusinessDate string                 // 本版已报到的实际到岗日
+	lockedDays          []lockedSpan           // 最近一次查验命中的锁期
 	pendingArrival      bool                   // 本版仍待核实的消息或异议
 	absenceBlocked      bool                   // 原单有关联到店消息、异议或到岗事实
 	cut                 *ent.HcmPerExitCurrent // 当前有效截止代
@@ -50,11 +51,7 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 	}
 	rows := make([]*pageTicket, 0, len(all))
 	for _, t := range all {
-		if t.Value.State == "VOID" || t.owners == nil || t.owners.docket.Kind != kind || !t.matchesDocket(t.owners.docket) {
-			continue
-		}
-		p := t.pageScope(w)
-		if p != nil && p.selected(q) {
+		if p := t.pageRow(w, kind, q); p != nil {
 			rows = append(rows, p)
 		}
 	}
@@ -63,7 +60,22 @@ func (x *workSession) storePages(w Workflow, kind string, q *api.PersonnelPageQu
 		return nil, err
 	}
 	attachExitLinks(rows, all)
+	// 关联单要不要补核，也在装载前成批算好。
+	if err := x.recheckExits(rows); err != nil {
+		return nil, err
+	}
 	return x.completePages(rows, q)
+}
+
+// pageRow 作废、类别不符或登记已换代的不列出，其余按本人范围和筛选决定。
+func (t *approvalTicket) pageRow(w Workflow, kind string, q *api.PersonnelPageQuery) *pageTicket {
+	if t.Value.State == "VOID" || t.owners == nil || t.owners.docket.Kind != kind || !t.matchesDocket(t.owners.docket) {
+		return nil
+	}
+	if p := t.pageScope(w); p != nil && p.selected(q) {
+		return p
+	}
+	return nil
 }
 
 // pageApprovals 按原店、接收店并集过滤。当前办理授权在装载修订后再次核准。

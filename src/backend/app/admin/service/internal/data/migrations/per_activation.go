@@ -9,7 +9,8 @@ import (
 // guardSource 各代保护都只认已独立核准的完整目录。
 func guardSource(fp string) bool {
 	return fp == per0011TrustedFingerprint || fp == per0011IncrementFingerprint || fp == perSeatReleaseFingerprint ||
-		fp == perRelationFingerprint || fp == perPaidMonthFingerprint || fp == perMultiOriginFingerprint || fp == perCardOwnerFingerprint || fp == PERGuardFingerprint()
+		fp == perRelationFingerprint || fp == perPaidMonthFingerprint || fp == perMultiOriginFingerprint || fp == perCardOwnerFingerprint ||
+		fp == perRelationReturnFingerprint || fp == PERGuardFingerprint()
 }
 
 // guardTarget 起点限末版兼容库和已核准的保护库，签发目标只允许本次增量。

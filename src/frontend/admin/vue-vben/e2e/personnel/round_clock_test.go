@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,10 +18,15 @@ import (
 var roundExit *formalExit52         // 仅保存本进程从正式流程生效的甲公司工作
 var roundLock *ent.HcmPerPeriodLock // 指向本案唯一新建的锁期
 var roundVisit *registeredExecution // 原经办离任时进行核实的待到岗单
+var roundLogin atomic.Int64         // 登录模块相对真实时刻的偏移，只在明确要求时跟上业务日
 
-// roundLong 延长经办名册授权仅用于清除边界查证。
+// roundLong 这些分组要推进到资料清除日，经办授权和清除任务都须覆盖到那一天。
 func roundLong() bool {
-	return roundMode() == "salary" || roundMode() == "dispute" || roundMode() == "cancelled" || roundMode() == "cancelled-late"
+	switch roundMode() {
+	case "salary", "dispute", "retain", "cancelled", "cancelled-late":
+		return true
+	}
+	return false
 }
 
 // roundStandalone 这些分组需要唯一离职或独立新表，不能同时发四张主线入职。
@@ -68,6 +74,11 @@ func roundStart(t *testing.T, x *formal0037) {
 		return
 	}
 	ensure(t, os.WriteFile(filepath.Join(os.TempDir(), "base-day"), []byte(x.today0037()), 0600))
+	// 这几组要看清除日当天还能不能打开原件，查看期限须和业务日用同一个钟。
+	switch roundMode() {
+	case "salary", "dispute", "retain":
+		x.alignRetention()
+	}
 }
 
 // roundLeave 与正式离任场景相同，撤销特定旧授权并结束原工作与绑定，保留负责人资格做反查。
@@ -75,15 +86,10 @@ func roundLeave(t *testing.T, x *formal0037) {
 	if roundVisit == nil {
 		t.Fatal("未准备待到岗原单")
 	}
-	a := roundVisit
-	a.revokeEntry0016(t)
 	end, err := time.Parse(time.DateOnly, x.today0037())
 	ensure(t, err)
-	db := x.db.Client
-	person := db.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(x.book.ID).SetRevisionID(a.before.ID).SetPersonKey("m1").
-		SetPersonNo("old01").SetDisplayName("原经办").SetProofRef("verified").SetState("ACTIVE").SaveX(x.ctx)
-	a.endedJob16(t, person.ID, end)
-	db.HcmPersonBinding.UpdateOneID(a.before.OwnerBindingID).SetEndedAt(time.Now().UTC()).AddVersion(1).ExecX(x.ctx)
+	// 离任人的旧工作用自己的入职修订，不和待到岗员工共用。
+	roundVisit.leaveOwner16(t, end)
 	roundVisit = nil
 }
 
@@ -104,6 +110,9 @@ func roundCommand(t *testing.T, x *formal0037, root string) {
 		roundDepart(t, x)
 	case "reduce":
 		roundReduce(t, x)
+	case "login":
+		// 先核对旧登录已被结束，再推进登录时刻，不能拿会话自然到期当作结束。
+		roundLogin.Store(x.offset.Load())
 	case "unlock":
 		if roundLock == nil {
 			t.Fatal("无本案锁期")
@@ -142,7 +151,8 @@ func roundTick(t *testing.T, x *formal0037, command string) {
 	}
 	if command == "cut" || command == "next" {
 		employmentDate(t, x).nextDayStart7(t)
-	} else {
+	} else if target != x.today0037() {
+		// 同一天只补跑任务。重设时刻会退回当天中午，刚办结的事项就成了以后的事。
 		x.choose0037(t, target)
 	}
 	if x.today0037() != target {
@@ -188,7 +198,7 @@ func roundDate(t *testing.T, start time.Time, command string) time.Time {
 
 // roundPurge 暂缓时仍要由页面查明原因，不能凭任务返回行数判断已清除。
 func roundPurge(t *testing.T, x *formal0037, now time.Time) {
-	_, err := service.RunDuePurgesWith(x.ctx, x.db.Client, x.keys, service.DuePurgeDeps{At: now, Journal: newJournalServer56()})
+	_, err := service.RunDuePurgesWith(x.ctx, x.db.Client, x.keys, service.DuePurgeDeps{At: now, Now: x.now, Journal: newJournalServer56()})
 	if !errors.Is(err, data.ErrPurgePending) {
 		ensure(t, err)
 	}

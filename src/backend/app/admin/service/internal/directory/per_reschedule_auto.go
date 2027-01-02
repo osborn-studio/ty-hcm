@@ -68,11 +68,20 @@ func (t *entryExecution) dateOperator() error {
 	return nil
 }
 
+// dateRequest 同一次改期只有一个请求号，操作人记原查验人，批准后续办和后台接着办都认它。
+func (x *workSession) dateRequest(a *dateContinuation) flow.Request {
+	req := x.request("DISPATCH", dateRequestKey(a.amend), caseRef(a.root), a.visit)
+	req.ActorKey, req.ActionCode = a.visit.ActorKey, "PER_DISPATCH"
+	return req
+}
+
+// dateRequestKey 按改期执行编号生成，重试不换号。
+func dateRequestKey(amend int64) string { return fmt.Sprintf("date-auto-%d", amend) }
+
 // dispatchDate 复用已登记原单派发前的完整核对、尝试登记和处理方。
 func (t *entryExecution) dispatchDate() (*entryDelivery, error) {
 	a := t.auto
-	req := t.request("DISPATCH", fmt.Sprintf("date-auto-%d", a.amend), caseRef(a.root), a.visit)
-	req.ActorKey, req.ActionCode = a.visit.ActorKey, "PER_DISPATCH"
+	req := t.dateRequest(a)
 	if old, err := t.prior(req); err != nil || old != nil {
 		return nil, err
 	}

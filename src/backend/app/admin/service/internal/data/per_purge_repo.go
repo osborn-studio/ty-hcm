@@ -24,6 +24,15 @@ type PurgeRepo struct {
 	Guard       func(context.Context, *ent.Tx, per.PurgeKey) (per.PurgeScope, error)   // 缺席拒办
 	Record      func(context.Context, *ent.Tx, PurgeEvent) error                       // 同事务记撤权、意图和回执并交连续事件复制
 	Journal     PurgeJournal                                                           // 快照外连续事件副本，缺失时不清除
+	Now         func() time.Time                                                       // 记录撤权和清除的时刻，不填用系统时间
+}
+
+// moment 清除时刻按实际发生记录，不能用本轮开始时的判定时点代替。
+func (r PurgeRepo) moment() time.Time {
+	if r.Now != nil {
+		return r.Now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // PurgeEvent 不含原文、文件路径、摘要或标记。撤用按每份用途和原版防重。
@@ -130,7 +139,7 @@ func (p *purgeTxn) loadRow(ctx context.Context) error {
 		return errSecret
 	}
 	p.row = row
-	p.now = time.Now().UTC()
+	p.now = p.repo.moment()
 	return nil
 }
 

@@ -2,7 +2,9 @@ import type { RouteRecordRaw } from 'vue-router';
 
 import { mergeRouteModules, traverseTreeValues } from '@vben/utils';
 
+import { agentRoutes } from './agent';
 import { coreRoutes, fallbackNotFoundRoute } from './core';
+import { passwordRoutes } from './password';
 
 const dynamicRouteFiles = import.meta.glob('./modules/**/*.ts', {
   eager: true,
@@ -25,6 +27,9 @@ const externalRoutes: RouteRecordRaw[] = [];
  *  无需走权限验证（会一直显示在菜单中） */
 const routes: RouteRecordRaw[] = [
   ...coreRoutes,
+  // 要登录，但不由服务器菜单下发。
+  ...agentRoutes,
+  ...passwordRoutes,
   ...externalRoutes,
   fallbackNotFoundRoute,
 ];

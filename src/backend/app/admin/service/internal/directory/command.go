@@ -175,7 +175,7 @@ func (s *Store) authorize(ctx context.Context, tx *ent.Tx, token string, c *comm
 	if a.SelectionEnabled {
 		c.op.BookID, c.op.ActorEpoch, c.op.ActorMemberID, c.op.RootID = a.BookID, a.Epoch, a.MembershipID, v.root
 	}
-	return nil
+	return c.guardScope(ctx, tx.Client(), a, v)
 }
 
 // roleEdit 用户开户未授角色时无需额外的角色维护权限。

@@ -1,17 +1,23 @@
 <script setup lang="ts">
-// 成对展示获权资料，长编号、卡号和金额只按文字处理。
+// 成对展示获权资料，证件号、卡号和工资默认遮住，长编号只按文字处理。
 import type { DailyRow } from '../roster-daily';
+import type { Cell } from './model';
 
 import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { PersonnelTag } from '../shared';
+import RosterBadge from '../roster-badge.vue';
+import { statusMark } from '../roster-mark';
+import { PersonnelMasked } from '../shared';
+import { salaryText } from './model';
 import { payUnit } from './pay-unit';
 
 const props = defineProps<{
-  cells: { label: string; value: string }[]; // 获权资料
+  cells: Cell[]; // 获权资料
+  reveal: (item: string) => Promise<string>; // 点「查看」取一项完整内容
   row: DailyRow; // 只读原始金额单位
+  wide?: boolean; // 左边宽的那一栏，几项并排
 }>();
 const t = (key: string) => $t(`personnelDetail.${key}`); // 字段标题
 
@@ -28,24 +34,24 @@ const fee = computed(() => payUnit(props.row.currency, props.row.salaryUnit));
 </script>
 
 <template>
-  <dl class="border-border grid grid-cols-1 border-l border-t sm:grid-cols-2">
-    <div
-      v-for="item in cells"
-      :key="item.label"
-      class="border-border grid grid-cols-[36%_1fr] border-b border-r"
-    >
-      <dt class="bg-muted text-muted-foreground px-3 py-2">
-        {{ t(item.label) }}
-      </dt>
-      <dd class="m-0 break-all px-3 py-2">
-        <PersonnelTag
+  <dl class="detail-facts" :class="{ 'detail-facts-wide': wide }">
+    <div v-for="item in cells" :key="item.label">
+      <dt>{{ t(item.label) }}</dt>
+      <dd>
+        <RosterBadge
           v-if="item.label === 'status'"
-          group="status"
-          :value="item.value"
+          :mark="statusMark(item.value)"
         />
-        <template v-else-if="item.label === 'salary'">
-          {{ item.value }} {{ fee }}
-        </template>
+        <PersonnelMasked
+          v-else-if="item.item"
+          :format="item.item === 'salary' ? salaryText : undefined"
+          :label="t(item.label)"
+          :read="() => reveal(item.item ?? '')"
+          :subject="row.key"
+          :tail="item.tail"
+        >
+          <span v-if="item.item === 'salary' && fee">{{ fee }}</span>
+        </PersonnelMasked>
         <template v-else-if="item.label === 'identityType'">
           {{ identityKind(item.value) }}
         </template>

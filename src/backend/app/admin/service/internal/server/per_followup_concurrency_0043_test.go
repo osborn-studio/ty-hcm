@@ -206,7 +206,7 @@ func raceHTTP43(t *testing.T, first, second httpCall43) []int {
 	return codes
 }
 
-// httpCodeRetry43 只返回状态码，并发受理繁忙时以同一请求号重排。
+// httpCodeRetry43 只返回状态码，并发受理限额（429）时以同一请求号重排，服务故障不重试。
 func httpCodeRetry43(t *testing.T, call httpCall43) int {
 	t.Helper()
 	for retry := 0; retry < 30; retry++ {
@@ -218,10 +218,10 @@ func httpCodeRetry43(t *testing.T, call httpCall43) int {
 		req.Header.Set("Authorization", "Bearer "+call.f.token)
 		out := httptest.NewRecorder()
 		call.f.http.ServeHTTP(out, req)
-		if out.Code != 503 {
+		if out.Code != 429 {
 			return out.Code
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return 503
+	return 429
 }

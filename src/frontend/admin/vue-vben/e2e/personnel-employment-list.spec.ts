@@ -14,7 +14,8 @@ test.skip(process.env.PER_LIFECYCLE !== '1', '需要第二组受权岗位和在�
 test('图45 暂无离职单', async ({ page }) => {
   await login(page);
   await openPage(page, 'personnel/exit');
-  await expect(page.getByRole('status')).toHaveText('没有符合条件的离职单');
+  const empty = page.getByRole('status').filter({ hasText: '没有符合条件' });
+  await expect(empty).toHaveText('没有符合条件的离职单');
 });
 
 // 先核对经办人独立授权的入口和表单。

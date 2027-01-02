@@ -74,7 +74,10 @@ func (e *userEdit) checkOrgPositions(ctx context.Context, db *ent.Client) error 
 	if err := e.checkPositions(ctx, db, orgs, positions); err != nil {
 		return err
 	}
-	return e.choosePrimary(ctx, db, positions)
+	if err := e.choosePrimary(ctx, db, positions); err != nil {
+		return err
+	}
+	return e.checkScope(ctx, db, orgs, positions)
 }
 
 // checkOrgs 只接受本企业启用的组织编号。

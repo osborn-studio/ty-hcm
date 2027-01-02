@@ -143,7 +143,7 @@ func TestPER0057HireIssues(t *testing.T) {
 // TestPER0057OpeningIssues 初验卡证号码文本和免占原因，属地规则由上游业务复核。
 func TestPER0057OpeningIssues(t *testing.T) {
 	for col, values := range map[int][]string{
-		2: {"12345", "1234567890123456", "1234x2"}, 4: {"1e7", ""}, 5: {"1e7", ""}, 7: {" "},
+		2: {"12345", "1234567890123456", "1234x2"}, 3: {"驾驶证", "passport", ""}, 4: {"1e7", "", "E12****78", "•••• 5678"}, 5: {"1e7", ""}, 7: {" "},
 		13: {strings.Repeat("行", 61)}, 14: {"00000000000", "00000000000000000000", "12345678912a"}, 16: {"已离职"},
 		17: {"2026-01-01"}, 20: {"", strings.Repeat("因", 501)},
 	} {
@@ -164,7 +164,12 @@ func checkBrokenField(t *testing.T, layout ImportLayout, col int, values []strin
 		row[col-1] = v
 		lines = append(lines, slices.Clone(row))
 	}
-	got, err := layout.Check(importBook(t, Sheet{Name: string(layout), Rows: lines}))
+	sheets, err := ReadWorkbook(importBook(t, Sheet{Name: string(layout), Rows: lines}))
+	if err != nil || len(sheets) != 1 {
+		t.Fatal("工作簿不能读取", err)
+	}
+	// 证件号码的规则只用于新交的名单，所以从新交的入口检查。
+	got, _, err := layout.CheckNew(sheets[0])
 	if err != nil || len(got) != len(values) {
 		t.Fatal("未逐行返回", err)
 	}
@@ -331,5 +336,82 @@ func TestPER0057ExpandedBytes(t *testing.T) {
 	parts["docProps/app.xml"] = append(parts["docProps/app.xml"], ' ')
 	if _, err = HireLayout.Check(packTest(t, parts)); err == nil {
 		t.Fatal("超一字节未拒绝")
+	}
+}
+
+// numberCase 一种证件类型和号码，以及检查新交名单时应有的提示。
+type numberCase struct {
+	kind   string // 名单里写的证件类型
+	number string // 名单里写的号码
+	code   string // 应有的提示，空表示通过
+}
+
+// TestOpeningDocumentNumber 新交名单的证件号码同一格只提示一次。
+func TestOpeningDocumentNumber(t *testing.T) {
+	for _, v := range []numberCase{
+		{"护照", "E0123456", ""}, {"护照", "E12****78", "DOCUMENT_NO"}, {"其他", "＊＊＊＊5678", "DOCUMENT_NO"},
+		// 没填和科学计数法已有各自的提示。
+		{"护照", "", "REQUIRED"}, {"其他", "1e7", "TEXT_ID"}, {"身份证", "", "REQUIRED"},
+		{"其他", strings.Repeat("号", 22), "DOCUMENT_NO"},
+		// 居民身份证核对位数、日期和校验码，末位大小写都认。
+		{"居民身份证", "000007", "RESIDENT_ID"}, {"身份证", "990000200002290012", "RESIDENT_ID"},
+		{"身份证", residentUpper, ""}, {"居民身份证", strings.ToLower(residentUpper), ""},
+	} {
+		got, _, err := OpeningLayout.CheckNew(numberSheet(v))
+		v.require(t, got, err)
+		// 已受理的原件重新读取时，不再按现在的规则判断号码。
+		if v.code == "DOCUMENT_NO" || v.code == "RESIDENT_ID" {
+			v.code = ""
+			got, err = OpeningLayout.CheckSheet(numberSheet(v))
+			v.require(t, got, err)
+		}
+	}
+}
+
+// residentUpper 地区不存在、日期和校验码正确的虚构号码，末位是 X。
+const residentUpper = "99000020000229001X"
+
+// numberSheet 只有一行的名单，换成给定的证件类型和号码。
+func numberSheet(rows ...numberCase) Sheet {
+	s := Sheet{Name: string(OpeningLayout), Rows: [][]string{openingColumns}}
+	for _, v := range rows {
+		row := openingExample()
+		row[2], row[3] = v.kind, v.number
+		s.Rows = append(s.Rows, row)
+	}
+	return s
+}
+
+// require 每种情况最多一条提示，并且落在证件号码这一列。
+func (v numberCase) require(t *testing.T, got []Row, err error) {
+	t.Helper()
+	if err != nil || len(got) != 1 {
+		t.Fatal("没有逐行返回", err)
+	}
+	want := []Issue{}
+	if v.code != "" {
+		want = append(want, Issue{Column: 4, Code: v.code, Fix: v.code})
+	}
+	if !slices.Equal(got[0].Issues, want) {
+		t.Errorf("%s %q 提示 %v，应为 %v", v.kind, v.number, got[0].Issues, want)
+	}
+}
+
+// TestOpeningResidentLetters 只改居民身份证末位的小写 x，护照和其他证件里的字母原样保留。
+func TestOpeningResidentLetters(t *testing.T) {
+	lower := strings.ToLower(residentUpper)
+	s := numberSheet(numberCase{"身份证", " " + lower + " ", ""}, numberCase{"护照", lower, ""}, numberCase{"其他", lower, ""})
+	got, changed, err := OpeningLayout.CheckNew(s)
+	if err != nil || !changed || len(got) != 3 {
+		t.Fatal("没有统一末位字母", changed, err)
+	}
+	for i, want := range []string{residentUpper, lower, lower} {
+		if got[i].Values["证件号码"] != want {
+			t.Errorf("第 %d 行号码是 %q，应为 %q", i+2, got[i].Values["证件号码"], want)
+		}
+	}
+	// 本来就是大写的不用重新生成工作簿。
+	if _, changed, err = OpeningLayout.CheckNew(numberSheet(numberCase{"身份证", residentUpper, ""})); err != nil || changed {
+		t.Error("没有改动却要求重新生成", err)
 	}
 }

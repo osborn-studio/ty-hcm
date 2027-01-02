@@ -33,8 +33,7 @@ func perRoleUser(t *testing.T, f *fixture, role uint32) (any, *fixture) {
 	allocation["choices"] = []object{choice("per.entry", "a")}
 	input["allocations"] = []object{allocation}
 	data := input["directory"].(object)["data"].(object)
-	f.call(t, editorPath+"/preview", input, 200)
-	id := f.call(t, editorPath+"/apply", input, 200)["id"]
+	id := hireLinked(t, f, input)
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 	return id, directLogin(t, f, login)
 }
@@ -43,13 +42,13 @@ func perRoleUser(t *testing.T, f *fixture, role uint32) (any, *fixture) {
 func perAdminUser(t *testing.T, f *fixture, role uint32) (any, *fixture) {
 	t.Helper()
 	catalog(t, f, "per")
-	bad := editorInput(t, f)
+	id, login := bindEditor(t, f)
+	bad := editExisting(t, f, id)
 	allocation := editorAllocation(role, "a")
 	allocation["choices"] = []object{choice("per.entry", "a")}
 	bad["allocations"] = []object{allocation}
 	f.call(t, editorPath+"/preview", bad, 404)
 	// 按管理人变更规则开通后，仍须独立取得人事权限。
-	id, login := bindEditor(t, f)
 	in := editExisting(t, f, id)
 	in["administrator"] = object{"action": "ADD", "until": managerState(t, f, 0)["gapAt"]}
 	f.call(t, editorPath+"/preview", in, 200)

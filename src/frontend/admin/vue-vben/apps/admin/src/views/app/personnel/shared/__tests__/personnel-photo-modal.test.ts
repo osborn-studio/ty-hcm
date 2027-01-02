@@ -73,3 +73,42 @@ it('详情照片支持放大缩小，关闭清空，重新打开恢复默认比�
   expect(canvas.classList.contains('w-[200%]')).toBe(false);
   app.unmount();
 });
+
+// 核验和到岗弹窗里的照片放大后盖满屏幕，退出键只缩小照片，不连外面的弹窗一起关。
+it('内嵌照片放大后按退出键只缩小，平时不拦退出键', async () => {
+  decoder();
+  const draw = { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    draw as never,
+  );
+  const app = createApp(PersonnelPhoto, {
+    inline: true,
+    label: '证件',
+    read: vi.fn().mockResolvedValue({ content: 'AQID', readKey: '合成凭据' }),
+    shown: vi.fn(),
+  });
+  app.component('a-button', { template: '<button><slot /></button>' });
+  const host = document.createElement('div');
+  const outside = vi.fn(); // 外面的弹窗收到的退出键
+  host.addEventListener('keydown', outside);
+  app.mount(host);
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnel.enlarge'),
+  );
+  const figure = host.querySelector('figure') as HTMLElement;
+  const escape = () =>
+    figure.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }),
+    );
+  host.querySelector('button')?.dispatchEvent(new Event('click'));
+  await nextTick();
+  // 放大时带上返回键认得的标记。
+  expect(figure.dataset.backLayer).toBe('');
+  escape();
+  await nextTick();
+  expect(figure.dataset.backLayer).toBeUndefined();
+  expect(outside).not.toHaveBeenCalled();
+  escape();
+  expect(outside).toHaveBeenCalledOnce();
+  app.unmount();
+});

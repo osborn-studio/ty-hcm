@@ -47,11 +47,12 @@ type PolicyVersionSummary struct {
 // PolicyVersionDetail 是核对前展示的单版摘要与脱敏内容。
 type PolicyVersionDetail struct {
 	PolicyVersionSummary
-	Subtype  string          `json:"subtype,omitempty"`  // 白名单子类
-	Company  string          `json:"company,omitempty"`  // 实际业务公司
-	Proof    string          `json:"proof,omitempty"`    // 核准依据引用（脱敏）
-	Spec     any             `json:"spec,omitempty"`     // 脱敏后的配置内容
-	Staffing *PolicyStaffing `json:"staffing,omitempty"` // 审批规则逐步候选人数
+	Subtype  string          `json:"subtype,omitempty"`       // 白名单子类
+	Company  string          `json:"company,omitempty"`       // 实际业务公司
+	Proof    string          `json:"proof,omitempty"`         // 核准依据引用（脱敏）
+	Spec     any             `json:"spec,omitempty"`          // 脱敏后的配置内容
+	Staffing *PolicyStaffing `json:"staffing,omitempty"`      // 审批规则逐步候选人数
+	PostID   int64           `json:"postId,string,omitempty"` // 岗位名册原号，核对通过后才有，编制规则要引用它
 }
 
 // PolicyInspection 返回当前有效版、待核版、差异和全部版本摘要。
@@ -116,7 +117,7 @@ func (s SelfAccess) CheckConfigReadiness(ctx context.Context, q ConfigReadinessQ
 		if !s.User.Admin && !r.hasConfigAccess(false) {
 			return nil, roles.ErrForbidden
 		}
-		return x.readiness(r, q)
+		return x.sweepReadiness(r, q)
 	})
 }
 
@@ -393,7 +394,17 @@ func (x *workSession) buildPolicyDetail(viewer policyViewer, row *ent.HcmPerPoli
 	if desc.Form != "" {
 		detail.Staffing = x.policyRowStaffing(row, desc)
 	}
-	return detail, nil
+	return detail, x.policyPost(row, detail)
+}
+
+// policyPost 只有核对通过的岗位名册才有原号，其他规则不填。
+func (x *workSession) policyPost(row *ent.HcmPerPolicy, detail *PolicyVersionDetail) error {
+	id, err := x.Tx.HcmPerPostVersion.Query().Where(pv.TenantID(row.TenantID), pv.PolicyID(row.ID)).OnlyID(x.ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	detail.PostID = id
+	return err
 }
 
 // policyMakerBinding 返回准备人绑定号，缺失时为零。
@@ -639,7 +650,11 @@ type configRequirement struct {
 
 // matches 检查政策事实是否满足本项要求且位于当前账套。
 func (r configRequirement) matches(f policyFact, book int64) bool {
-	if f.kind != r.kind || f.desc.Subtype != r.subtype || !slices.Contains(f.desc.Books, book) {
+	if f.kind != r.kind || !slices.Contains(f.desc.Books, book) {
+		return false
+	}
+	// 查重规则不限子类，其他各项都要对上。
+	if r.subtype != "" && f.desc.Subtype != r.subtype {
 		return false
 	}
 	if r.company != "" && f.desc.Company != r.company {

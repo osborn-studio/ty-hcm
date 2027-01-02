@@ -126,15 +126,44 @@ func readResource(ctx context.Context, db *ent.Client, a identity.Actor, req res
 	return req.finish(ctx, db, resourceResult{a, codes, out})
 }
 
-// read 仅在选账版用户岗位候选中应用生效时段。
+// read 组织、岗位、用户和角色成员都按本人获准的组织裁剪，权限点按企业读取。
 func (req resourceRequest) read(ctx context.Context, db *ent.Client, a identity.Actor, v directoryView) (*api.DirectoryList, error) {
-	if !v.shared && req.kind == "org" {
+	if req.kind != "org" && req.kind != "position" {
+		return req.readPeople(ctx, db, a, v)
+	}
+	v, err := v.narrow(ctx, db, a)
+	if err != nil {
+		return nil, err
+	}
+	// 仅在选账版用户岗位候选中应用生效时段。
+	if req.kind == "position" {
+		candidates := a.SelectionEnabled && req.query.All && req.query.Status == "ON"
+		return positionScope{tenant: a.TenantID, view: v, candidates: candidates}.list(ctx, db, req.query)
+	}
+	if !v.shared || v.own != nil {
 		return v.scopedRows(ctx, db, a, req.query)
 	}
-	if a.SelectionEnabled && req.kind == "position" && req.query.All && req.query.Status == "ON" {
-		return objectKey{tenant: a.TenantID, kind: req.kind}.positions(ctx, db, req.query, true)
+	return listOrgUnits(ctx, db, a.TenantID, req.query)
+}
+
+// readPeople 有管理资格的人读全企业，其他人只读看得到的用户和角色成员。
+func (req resourceRequest) readPeople(ctx context.Context, db *ent.Client, a identity.Actor, v directoryView) (*api.DirectoryList, error) {
+	if req.kind == "permission" {
+		return listPermissions(ctx, db, a.TenantID, req.query)
 	}
-	return readers[req.kind](ctx, db, a.TenantID, req.query)
+	s, err := v.scopeUsers(ctx, db, a)
+	if err != nil {
+		return nil, err
+	}
+	if s != nil && req.kind == "user" {
+		return s.list(ctx, db, req.query)
+	}
+	// 角色本身仍按企业列出，只裁剪其中的成员。
+	out, err := readers[req.kind](ctx, db, a.TenantID, req.query)
+	if err == nil && s != nil {
+		err = s.trimMembers(ctx, db, out)
+	}
+	return out, err
 }
 
 // resourceResult 结果处理仍在原始只读事务内完成。

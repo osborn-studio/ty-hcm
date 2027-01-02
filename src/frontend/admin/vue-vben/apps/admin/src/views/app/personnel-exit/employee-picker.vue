@@ -3,9 +3,10 @@
 import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
 import type { Employee } from './issue';
 
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue';
 
 import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
+import { OsNotice } from '#/components/os';
 
 import { takeDaily } from '../personnel/roster-context';
 import {
@@ -17,6 +18,7 @@ import {
 import { employeeLabel, initialEmployee } from './employee';
 import { t } from './presentation';
 
+// 把标签和控件连起来
 const props = defineProps<{
   employee?: Employee;
   initial?: string;
@@ -24,7 +26,8 @@ const props = defineProps<{
 }>(); // 原始名册入口
 const emit = defineEmits<{
   select: [employee?: Employee, source?: DailyQuery];
-}>(); // 仅返回已核验的工作
+}>();
+const uid = useId(); // 仅返回已核验的工作
 const api = usePersonnel(reset);
 const session = dailySession(); // 同一时间只接收最新查询
 const choices = shallowRef<{ label: string; value: string }[]>([]); // 获权选项
@@ -134,13 +137,17 @@ onBeforeUnmount(reset);
 </script>
 <template>
   <div>
+    <!-- 外层表单的标签连不到这里，给读屏补一个。 -->
+    <label class="sr-only" :for="uid">{{ t('employee') }}</label>
     <a-input
       v-if="locked || initial !== undefined"
+      :id="uid"
       readonly
       :value="employee && employeeLabel(employee)"
     />
     <a-select
       v-else
+      :id="uid"
       class="w-full"
       allow-clear
       show-search
@@ -160,6 +167,6 @@ onBeforeUnmount(reset);
     >
       {{ t('more') }}
     </a-button>
-    <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+    <OsNotice v-if="error" class="mt-2" kind="bad">{{ error }}</OsNotice>
   </div>
 </template>

@@ -19,7 +19,8 @@ func withoutActions7(tables []*schema.Table) []*schema.Table {
 	restoreCompatibleIndexes(tables)
 	trimActionColumns7(tables)
 	added := actionColumns7()
-	return slices.DeleteFunc(tables, func(table *schema.Table) bool {
+	// 个人令牌表也晚于所有这些版本。
+	return slices.DeleteFunc(withoutAgentToken(tables), func(table *schema.Table) bool {
 		name, per := strings.CutPrefix(table.Name, "hcm_per_")
 		_, found := added[name]
 		return per && found

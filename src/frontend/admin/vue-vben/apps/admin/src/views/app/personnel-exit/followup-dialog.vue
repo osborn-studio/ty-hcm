@@ -14,6 +14,7 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import { OsNotice } from '#/components/os';
 
 import EntryFields from '../personnel-entry/entry-fields.vue';
 import { sendOnce } from '../personnel-entry/session';
@@ -41,6 +42,7 @@ const send = sendOnce<Submit, Awaited<ReturnType<typeof sendFollowup>>>(
   },
 );
 const [Modal, modal] = useVbenModal({
+  openAutoFocus: true, // 打开后焦点进到弹窗里
   onConfirm: save,
   onBeforeClose: () => !busy.value && !checking.value,
   onOpenChange(open) {
@@ -165,6 +167,6 @@ onMounted(() => modal.open());
     <p v-if="action === 'CORRECT'">{{ t('correctHint') }}</p>
     <p v-if="action === 'CLOSE'">{{ t('closeHint') }}</p>
     <p v-if="action.startsWith('MANUAL')">{{ t('manualHint') }}</p>
-    <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
+    <OsNotice v-if="error" class="mt-3" kind="bad">{{ error }}</OsNotice>
   </Modal>
 </template>

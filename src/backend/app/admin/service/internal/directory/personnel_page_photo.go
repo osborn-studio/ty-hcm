@@ -32,12 +32,29 @@ func (d pageDetail) photos() error {
 	if err != nil {
 		return err
 	}
+	rows, err = d.openPhotos(rows)
+	if err != nil {
+		return err
+	}
 	for _, row := range rows {
 		f := row.file
 		d.item.Photos = append(d.item.Photos, f.Category)
 		d.item.PhotoTargets = append(d.item.PhotoTargets, &api.DailyPhoto{CaseId: fmt.Sprint(row.route.Case), AssetId: fmt.Sprint(f.ID), Edition: fmt.Sprint(f.Edition), Category: f.Category})
 	}
 	return nil
+}
+
+// openPhotos 满期或满期后仍有未结事项的原件不给入口。单件查看另按排他锁核对，不经此处。
+func (d pageDetail) openPhotos(rows []dailyOriginal) ([]dailyOriginal, error) {
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.file.Secret)
+	}
+	open, err := d.vault.OpenOriginals(d.ctx, d.Tx, d.job.TenantID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(row dailyOriginal) bool { return !open[row.file.Secret] }), nil
 }
 
 // photoRows 一次查询本人当前有权且在本工作用途内的证卡资料版。
@@ -169,7 +186,7 @@ func (d pageDetail) matchPhotos(files map[int64]dailyOriginal, ids []int64) ([]d
 func (s SelfAccess) DailyPicture(ctx context.Context, in *api.DailyRosterRequest, store data.SecretRepo, q per.ViewRequest) (data.ViewRepo, per.ViewRequest, error) {
 	store.Session = s.personnelActor()
 	access := dailyAccess{s, in, store}
-	row, err := rosterWork(ctx, s, false, func(x *rosterSession) (*dailyOriginal, error) { return access.picture(x, q) })
+	row, err := rosterWork(ctx, s, false, func(x *rosterSession) (*dailyOriginal, error) { return access.openPicture(x, q) })
 	if err != nil {
 		return data.ViewRepo{}, q, err
 	}
@@ -183,6 +200,24 @@ type dailyAccess struct {
 	self  SelfAccess              // 认证会话
 	in    *api.DailyRosterRequest // 原始查询
 	store data.SecretRepo         // 企业资料仓储
+}
+
+// openPicture 取件前先用名册同一份判定核一次，过了清除日直接拒绝。取件事务另按排他锁再核，两步不同事务，不会互等。
+func (a dailyAccess) openPicture(x *rosterSession, q per.ViewRequest) (*dailyOriginal, error) {
+	row, err := a.picture(x, q)
+	if err != nil {
+		return nil, err
+	}
+	id := row.file.Secret
+	open, err := a.store.OpenOriginals(x.ctx, x.Tx, row.route.Tenant, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	// 旧入口和没有权限一样处理，不说成服务故障。
+	if !open[id] {
+		return nil, roles.ErrForbidden
+	}
+	return row, nil
 }
 
 // picture 原单和件版同时一致才允许取件。

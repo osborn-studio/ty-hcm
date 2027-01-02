@@ -71,7 +71,8 @@ async function chooseDate(page: Page, day: string) {
   const field = page.locator('.ant-picker-input input:visible').last();
   await field.click();
   const date = page.locator(`.ant-picker-cell[title="${day}"]:visible`);
-  // 月末可能需要切到下一月。
+  // 日历画出来再判断，月末可能需要切到下一月。
+  await expect(page.locator('.ant-picker-cell:visible').first()).toBeVisible();
   if ((await date.count()) === 0)
     await page.locator('.ant-picker-header-next-btn:visible').click();
   await date.first().click();

@@ -130,8 +130,7 @@ func perLabLoadAccount(t *testing.T, a *approvalEnv, number int) perLabLoadIdent
 	data["username"] = fmt.Sprintf("load_member_%02d", number)
 	key := fmt.Sprintf("load-person-%02d", number)
 	in["personKey"] = key
-	a.call(t, editorPath+"/preview", in, 200)
-	id := perLabLoadUserID(t, a.call(t, editorPath+"/apply", in, 200)["id"])
+	id := perLabLoadUserID(t, hireLinked(t, a.fixture, in))
 	// 只通过既有权限入口授予与其他人相同的一店名册查看资格。
 	perDirect(t, a.fixture, id, "roster")
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}

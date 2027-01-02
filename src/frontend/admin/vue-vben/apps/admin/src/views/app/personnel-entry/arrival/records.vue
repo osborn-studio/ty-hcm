@@ -14,11 +14,12 @@ import {
   PersonnelReason,
 } from '#/views/app/personnel/shared';
 
+import OsNotice from '../../../../components/os/os-notice.vue';
 import EntryFields from '../entry-fields.vue';
 import { conflicting, unresolved } from './arrival';
 import { field, t } from './display';
 import { invalid } from './guard';
-import { lockRange, needsCorrection } from './issues';
+import { lockSpans, lockText, needsCorrection } from './issues';
 
 const props = defineProps<{
   flow: Flow;
@@ -34,7 +35,24 @@ const fields = ref<InstanceType<typeof EntryFields>>(); // 消息表单
 const form = ref({ reportedDay: '', source: '' });
 const schema = [field('reportedDay', 'DatePicker'), field('source', 'Input')];
 const facts = computed(() => detail.value.facts ?? []);
-const range = computed(() => lockRange(detail.value.lockBasis));
+// 受阻时列明锁了哪几天，没有锁时不显示。
+const range = computed(() =>
+  lockSpans(detail.value.lockBasis)
+    .map((span) => lockText(span))
+    .join('、'),
+);
+// 需要先处理的事项，原经办失效排最前。
+const warnings = computed(() => {
+  const locked = !!range.value || detail.value.issue === 'PER_PERIOD_LOCK';
+  const correct = needsCorrection(facts.value);
+  return [
+    detail.value.takeoverRequired ? t('takeover') : '',
+    correct ? t('correct') : '',
+    !correct && unresolved(detail.value) ? t('pending') : '',
+    conflicting(detail.value) ? t('inconsistent') : '',
+    locked ? t('lockedDetails') : '',
+  ].filter(Boolean);
+});
 const last = computed(() => deskTime(changed.value[0], detail.value.zone));
 
 // 只输出可识别的业务事实和获准回读的经办说明。
@@ -57,6 +75,7 @@ function text(fact: Fact) {
     .filter(Boolean)
     .join(' ');
 }
+// 没有可读内容的记录不显示。
 const records = computed(() =>
   facts.value
     .map((fact) => ({
@@ -65,6 +84,17 @@ const records = computed(() =>
       opinion: text(fact),
     }))
     .filter((item) => item.opinion),
+);
+// 后端允许登记消息时才给出表单。
+const messaging = computed(() => detail.value.actions?.includes('MESSAGE'));
+// 没有提醒、记录和可办事项时不占空行。
+const shown = computed(
+  () =>
+    warnings.value.length > 0 ||
+    records.value.length > 0 ||
+    pending.value.length > 0 ||
+    !!last.value ||
+    messaging.value,
 );
 
 // 明确属实的是报到消息还是资料不符。
@@ -103,56 +133,34 @@ async function message() {
 </script>
 
 <template>
-  <section class="my-3 grid gap-3">
-    <a-alert
-      v-if="detail.takeoverRequired"
-      type="warning"
-      show-icon
-      :message="t('takeover')"
-    />
-    <a-alert
-      v-if="needsCorrection(facts)"
-      type="warning"
-      show-icon
-      :message="t('correct')"
-    />
-    <a-alert
-      v-else-if="unresolved(detail)"
-      type="warning"
-      show-icon
-      :message="t('pending')"
-    />
-    <a-alert
-      v-if="conflicting(detail)"
-      type="warning"
-      show-icon
-      :message="t('inconsistent')"
-    />
-    <template v-if="range || detail.issue === 'PER_PERIOD_LOCK'">
-      <a-alert type="warning" show-icon :message="t('lockedDetails')" />
-      <p v-if="range">{{ t('periods') }} {{ range }}</p>
-    </template>
+  <section v-if="shown" class="records">
+    <OsNotice v-for="warning in warnings" :key="warning" kind="warn">
+      {{ warning }}
+    </OsNotice>
+    <p v-if="range">{{ t('lockDates') }} {{ range }}</p>
     <!-- 本人或经办已提交的原说明仅按原单获权文本显示。 -->
     <p v-if="last">{{ t('notices') }} {{ last }}</p>
     <PersonnelHistory :title="t('details')" :rows="records" />
-    <div v-for="item in pending" :key="item.id" class="bg-muted rounded p-3">
-      <p class="mb-2 whitespace-pre-wrap">{{ text(item) }}</p>
-      <a-button
-        v-for="yes in [false, true]"
-        :key="String(yes)"
-        class="mr-2"
-        :disabled="guard.busy.value"
-        @click="review(item, yes)"
-      >
-        {{ decision(item, yes) }}
-      </a-button>
+    <div v-for="item in pending" :key="item.id" class="records-item">
+      <p>{{ text(item) }}</p>
+      <div class="records-buttons">
+        <a-button
+          v-for="yes in [false, true]"
+          :key="String(yes)"
+          :disabled="guard.busy.value"
+          @click="review(item, yes)"
+        >
+          {{ decision(item, yes) }}
+        </a-button>
+      </div>
     </div>
     <!-- 经办收到的消息单独登记。 -->
-    <details v-if="detail.actions?.includes('MESSAGE')">
-      <summary class="cursor-pointer">{{ t('message') }}</summary>
-      <p class="my-3">{{ t('messageHelp') }}</p>
+    <details v-if="messaging" class="records-message">
+      <summary>{{ t('message') }}</summary>
+      <p>{{ t('messageHelp') }}</p>
       <EntryFields
         ref="fields"
+        single-column
         :schema="schema"
         :values="form"
         @change="Object.assign(form, $event)"
@@ -178,3 +186,50 @@ async function message() {
     "
   />
 </template>
+
+<style scoped>
+.records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--os-s3);
+}
+
+.records p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* 每条待核事实和它的两个结论放在一起。 */
+.records-item {
+  display: grid;
+  gap: var(--os-s2);
+  padding: var(--os-s3);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+
+.records-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.records-buttons > * {
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+
+.records-message summary {
+  min-height: var(--os-ctl);
+  padding: 10px 0;
+  font-weight: var(--os-w-medium);
+  cursor: pointer;
+}
+
+.records-message p {
+  margin-bottom: var(--os-s3);
+  color: var(--os-ink-2);
+}
+</style>

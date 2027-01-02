@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest';
 import HistoryToolbar from '../history-toolbar.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

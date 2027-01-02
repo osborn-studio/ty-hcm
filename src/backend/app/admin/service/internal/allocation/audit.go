@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
+	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmcommand"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
@@ -92,8 +93,19 @@ func (x *operation) record(c *api.AllocationConfirm, in *api.AllocationInput, ou
 		if err = grantbasis.Record(x.ctx, x.tx, []grantbasis.Grant{g}); err != nil {
 			return err
 		}
+		if err = x.openEntry(g, len(x.scopes)); err != nil {
+			return err
+		}
 	}
 	return x.event(cmd, raw, out.GuardVersion).Exec(x.ctx)
+}
+
+// openEntry 授权已生效时解除受让账号的入职专用。没有选定任何门店等范围的角色分配不算业务授权。
+func (x *operation) openEntry(g grantbasis.Grant, scopes int) error {
+	if g.Kind == grantbasis.Assignment && scopes == 0 {
+		return nil
+	}
+	return data.OpenEntryAccount(x.ctx, x.tx, g)
 }
 
 // command 单角色与整批办理都按角色和目标账号区分操作对象。

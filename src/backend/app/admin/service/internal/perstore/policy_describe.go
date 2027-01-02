@@ -13,6 +13,8 @@ type PolicyDescriptor struct {
 	Company string      // 实际业务公司
 	Books   []int64     // 适用账套
 	Units   []int64     // 适用组织
+	Zone    string      // 业务日时区
+	Enabled bool        // 登记为真，停用为假，仅暂存清理作业填写
 	Form    string      // 固定审批表单，仅审批规则填写
 	Object  string      // 目录对象标识，仅审批规则填写
 	Steps   []flow.Node // 已核实的审批步骤，仅审批规则填写
@@ -24,7 +26,11 @@ func DescribePolicy(kind string, raw []byte) (PolicyDescriptor, error) {
 	if err != nil {
 		return PolicyDescriptor{}, err
 	}
-	out := PolicyDescriptor{Subtype: spec.Subtype, Company: spec.Company, Books: slices.Clone(spec.Books), Units: slices.Clone(spec.Units)}
+	out := PolicyDescriptor{Subtype: spec.Subtype, Company: spec.Company, Books: slices.Clone(spec.Books), Units: slices.Clone(spec.Units), Zone: spec.Zone}
+	// 解析时已确认开关必填。
+	if spec.sweep != nil {
+		out.Enabled = *spec.sweep.Enabled
+	}
 	// 只有固定审批规则携带表单、对象和节点。
 	if spec.route != nil {
 		out.Form, out.Object, out.Steps = spec.route.Form, spec.route.Object, slices.Clone(spec.route.nodes)

@@ -4,6 +4,7 @@ import (
 	"context"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 )
 
 // ReadAccess 有完整用户及角色经办权限才可打开授权面板。
@@ -33,6 +34,10 @@ func (s *Platform) ApplyDirect(ctx context.Context, q *api.DirectChange) (*api.D
 		return nil, err
 	}
 	_, out, err := u.ChangeDirect(ctx, q, true)
+	// 没有编号的回执表示只存了申请，不能按授予成功返回。
+	if err == nil && out.GetId() == 0 {
+		return nil, scopeError(grantbasis.ErrHeld)
+	}
 	return out, editorError(err)
 }
 

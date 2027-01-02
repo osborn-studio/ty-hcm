@@ -175,25 +175,32 @@ func pendingScoped24(t *testing.T, x *formal0037, login string) uint32 {
 	return x.db.Client.User.Query().Where(user.Username(login)).OnlyX(x.ctx).ID
 }
 
-// newActivationManager24 经真实编辑器绑定、直授业务范围并加载自定义目录角色进入。
+// newActivationManager24 按核对结果对上员工、直授业务范围并加载自定义目录角色进入。
 func newActivationManager24(t *testing.T, x *formal0037, write bool) *activationManager24 {
 	t.Helper()
 	return boundManager24(t, x, write, "m2")
 }
 
-// boundManager24 独立核对按自然人而非登录名区分，其他激活用例仍使用原绑定。
+// boundManager24 独立核对按自然人而非登录名区分，其他激活用例仍使用原绑定。激活只对看得到的账号办理，所以同时授予这家门店的组织查看。
 func boundManager24(t *testing.T, x *formal0037, write bool, person string) *activationManager24 {
 	t.Helper()
+	mgr := bareManager24(t, x, write, person)
+	grantOrganization(t, x.fixture, mgr.userID)
+	return mgr
+}
+
+// bareManager24 只有用户目录角色和入职业务范围，没有任何组织查看授权。
+func bareManager24(t *testing.T, x *formal0037, write bool, person string) *activationManager24 {
+	t.Helper()
 	ctx, db := viewer.NewSystemViewerContext(t.Context()), x.db.Client
-	// 用真实企业编辑器绑定新成员并取得登录密文。
+	// 开户后按核对结果对上新成员，并取得登录密文。
 	in := editorInput(t, x.fixture)
 	in["personKey"] = person
 	data := in["directory"].(object)["data"].(object)
 	data["username"] = "act_" + rand.Text()[:8]
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
-	// 预览确认后授予最小业务范围并建立目录角色。
-	x.call(t, editorPath+"/preview", in, 200)
-	id := x.call(t, editorPath+"/apply", in, 200)["id"]
+	// 对上员工后授予最小业务范围并建立目录角色。
+	id := hireLinked(t, x.fixture, in)
 	perDirect(t, x.fixture, id, "entry")
 	roleRow, readID, writeID := activationRole24(t, db, write)
 	user := db.User.Query().Where(user.Username(data["username"].(string))).OnlyX(ctx)

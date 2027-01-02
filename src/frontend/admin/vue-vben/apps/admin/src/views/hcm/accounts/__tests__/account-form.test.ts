@@ -9,6 +9,7 @@ import {
   availableActions,
   checkForm,
   cleanFields,
+  directActions,
 } from '../account-form';
 
 /** ASCII 字母与数字，每个字符占 1 个 UTF-8 字节。 */
@@ -373,5 +374,18 @@ describe('表单校验', () => {
         'personKey',
       );
     });
+  });
+});
+
+// 选账版里首次对应和换人要另一位系统管理员核对，旧入口预览时就会被拒绝。
+describe('选账版的旧入口', () => {
+  it('不再提供关联和换绑，其余动作和原版不变', () => {
+    const books = ['hcm:books:enabled'];
+    const bound = availableActions('NORMAL', true, true);
+    const free = availableActions('NORMAL', false, true);
+    expect(directActions(bound, books)).toEqual(['UNBIND', 'DISABLE']);
+    expect(directActions(free, books)).toEqual(['DISABLE']);
+    expect(directActions(bound, [])).toEqual(bound);
+    expect(directActions(free, [])).toEqual(free);
   });
 });

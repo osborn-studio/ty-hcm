@@ -58,6 +58,9 @@ func personnelStepStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_ENTRY_CAPACITY", shortage.Error())
 	case errors.Is(err, directory.ErrNameRecheck):
 		return kerr.Conflict("PER_NAME_RECHECK", "请先由另一位有权人员核对同名员工。")
+	// 到岗确认人不一定认识经办人，只说明授权失效和找谁续，不写姓名。
+	case errors.Is(err, directory.ErrEntryOwnerLapsed):
+		return kerr.Conflict("PER_ENTRY_OWNER_LAPSED", "原经办人的入职办理授权已过期或被收回，请联系系统管理员续上后再办理。")
 	}
 	return personnelWorkflowStatus(err)
 }
@@ -70,6 +73,9 @@ func personnelWorkflowStatus(err error) *kerr.Error {
 		return kerr.Conflict("PER_RECORD_CARD_MISMATCH", "两份档案的在用工资卡不同，请先按换卡流程核对。")
 	case errors.Is(err, data.ErrDifferentDocumentOwner):
 		return kerr.Conflict("PER_DOCUMENT_DUPLICATE", "该证件已登记在其他档案，请先核实人员归属。")
+	// 页面看不到完整旧号码，要把没有变化说清楚，不能当成资料已被别人改过。
+	case errors.Is(err, data.ErrSameNumber):
+		return kerr.Conflict("PER_NUMBER_UNCHANGED", "新号码和现在用的一样，不用更换。请核对后重新填写。")
 	case errors.Is(err, directory.ErrPageChanged):
 		return kerr.Conflict("PER_CONFLICT", directory.ErrPageChanged.Error())
 	case errors.As(err, &conflict):
@@ -151,6 +157,9 @@ func personnelAccessStatus(err error) *kerr.Error {
 // personnelRecordStatus 记录不存在和版本冲突分别允许重新查询、重新核对。
 func personnelRecordStatus(err error) *kerr.Error {
 	switch {
+	// 本人的单已取消要先于不可见判断，否则后到的写入会被说成找不到。
+	case errors.Is(err, identity.ErrEntryClosed):
+		return kerr.Conflict("PER_CONFLICT", "状态已变化，请重新核对")
 	case errors.Is(err, roles.ErrNotFound), errors.Is(err, identity.ErrEntryHidden):
 		return kerr.NotFound("PER_NOT_FOUND", "未找到可访问记录")
 	case errors.Is(err, errSelfVersion), errors.Is(err, errSelfInReview):

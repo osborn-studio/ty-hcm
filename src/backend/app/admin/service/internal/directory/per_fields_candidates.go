@@ -78,6 +78,8 @@ func (x *fieldQueue) reviewCandidates(row *ent.HcmPerDocket, r *ent.HcmPerReview
 	case "NAME", "CHECK_NAME", "SAME_NAME":
 		step.action, step.fields = "checkName", []string{"name", "identity.number", "identity.photo"}
 	case "CARD", "CHECK_CARD":
+		// 核卡授权固定登记在 card 节点，单据类别不能当作节点。
+		step.node = "card"
 		step.action, step.fields = "checkCard", []string{"name", "bank.name", "bank.number", "bank.holder", "bank.photo"}
 	default:
 		return false
@@ -229,7 +231,8 @@ func (x *fieldQueue) canActAt(m *scopeproof.Colleague, s fieldStep, q policy.Req
 	items := personnelItems(x.team.Catalog)
 	for _, r := range m.Rows {
 		item := items[r.ItemID]
-		if item.Action != q.Action || r.Kind != "STORE" || r.Key != target.store || r.Group != "" || !matchesRosterLeaf(item, r) {
+		// 目录登记对外名，与实际办理使用同一份换算。
+		if !profileCatalogAction(item.Action, q.Action) || r.Kind != "STORE" || r.Key != target.store || r.Group != "" || !matchesRosterLeaf(item, r) {
 			continue
 		}
 		// 把节点、用途和状态限定在当前授权内，不能从其他授予补足。

@@ -20,6 +20,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	_ "go-wind-admin/app/admin/service/internal/data/ent/runtime"
 	"go-wind-admin/app/admin/service/internal/data/migrations"
+	"go-wind-admin/app/admin/service/internal/startstage"
 )
 
 // Database 生命周期仅覆盖当前进程，测试使用独立模式。
@@ -43,26 +44,28 @@ func validTarget(raw string) bool {
 	return u.Path == "/plat_test" || u.Path == "/plat_dev"
 }
 
-// Open 仅打开已配置的开发库，不自动迁移数据。
+// Open 仅打开本机开发库或已登记的部署库，不自动迁移数据。
 func Open(ctx context.Context, raw string) (*Database, error) {
-	if !validTarget(raw) {
-		return nil, errTarget
+	t, err := openTarget(raw, os.Getenv)
+	if err != nil {
+		return nil, startstage.Mark(startstage.DBTarget, err)
 	}
-	u, _ := url.Parse(raw)
-	if u.Path != "/plat_dev" {
-		return nil, errTarget
-	}
-	return connect(ctx, u)
+	return connectMarked(ctx, t.url, t.mark)
 }
 
-// 实际连接后复核数据库，连接异常不输出 DSN。
+// connect 连接本机测试库，不核对环境标记。
 func connect(ctx context.Context, u *url.URL) (*Database, error) {
+	return connectMarked(ctx, u, "")
+}
+
+// connectMarked 实际连接后复核数据库和环境标记，连接异常不输出 DSN。
+func connectMarked(ctx context.Context, u *url.URL, mark string) (*Database, error) {
 	db, err := sql.Open("postgres", u.String())
 	if err != nil {
-		return nil, errTarget
+		return nil, startstage.Mark(startstage.DBConnect, errTarget)
 	}
 	db.SetConnMaxLifetime(15 * time.Minute)
-	if err = configurePool(ctx, db, u.Path); err != nil {
+	if err = configurePool(ctx, db, u.Path, mark); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -70,13 +73,11 @@ func connect(ctx context.Context, u *url.URL) (*Database, error) {
 	return &Database{Client: ent.NewClient(ent.Driver(driver)), db: db}, nil
 }
 
-// configurePool 复核实际数据库及总连接数，给维护和其他进程保留至少三分之二的容量。
-func configurePool(ctx context.Context, db *sql.DB, path string) error {
-	var name string
-	var total int
-	const q = "SELECT current_database(), current_setting('max_connections')::int"
-	if err := db.QueryRowContext(ctx, q).Scan(&name, &total); err != nil || "/"+name != path {
-		return errTarget
+// configurePool 复核实际数据库、环境标记及总连接数，给维护和其他进程保留至少三分之二的容量。
+func configurePool(ctx context.Context, db *sql.DB, path, mark string) error {
+	total, err := checkDatabase(ctx, db, path, mark)
+	if err != nil {
+		return err
 	}
 	// 未显式指定时也按实例实际总量限制。
 	raw := os.Getenv("PLAT_DB_MAX_OPEN_CONNS")
@@ -85,7 +86,7 @@ func configurePool(ctx context.Context, db *sql.DB, path string) error {
 	}
 	limit, err := strconv.Atoi(raw)
 	if err != nil || limit < 1 || limit > total/3 {
-		return errors.New("PLAT_DB_MAX_OPEN_CONNS 必须是正整数且不超过数据库总连接数的三分之一")
+		return startstage.Mark(startstage.DBPool, errors.New("PLAT_DB_MAX_OPEN_CONNS 必须是正整数且不超过数据库总连接数的三分之一"))
 	}
 	db.SetMaxOpenConns(limit)
 	return nil

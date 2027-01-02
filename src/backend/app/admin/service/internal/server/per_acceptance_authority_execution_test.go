@@ -125,13 +125,10 @@ func authoritySameBinding(t *testing.T, a *approvalEnv, original int64) {
 	}
 }
 
-// authorityRebind 通过企业编辑器预览并确认真实人员换绑。
+// authorityRebind 按核对结果把账号换给另一个人。
 func authorityRebind(t *testing.T, a *approvalEnv, id any, person string) {
 	t.Helper()
-	in := editExisting(t, a.fixture, id)
-	in["identityAction"], in["personKey"] = "REBIND", person
-	a.call(t, editorPath+"/preview", in, 200)
-	a.call(t, editorPath+"/apply", in, 200)
+	linkPerson(t, a.fixture, uint32(id.(float64)), person)
 }
 
 // authorityRestores 两个窗口取得同一受阻执行版本的恢复凭据。

@@ -1,0 +1,61 @@
+/* 权限详情几个分区共用的排法：分区标题、填写项、说明小字和结果框。 */
+.access-block {
+  min-width: 0;
+}
+
+.access-block h3 {
+  margin: 0 0 var(--os-s2);
+  font-size: var(--os-t-md);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+}
+
+/* 填写项：名称在上，输入在下。 */
+.access-field {
+  display: grid;
+  gap: var(--os-s1);
+  min-width: 0;
+}
+
+.access-field > span:first-child {
+  font-weight: var(--os-w-medium);
+}
+
+.access-hint {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 核对和结果用一个框围起来，和填写区分开。 */
+.access-box {
+  padding: var(--os-s3) var(--os-s4);
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-md);
+}
+
+/* 收起的部分：点开那一行要够高，手指好点。 */
+.access-more > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--os-ctl);
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+  color: var(--os-action);
+  cursor: pointer;
+}
+
+/* 按钮贴在底部，长内容滚动时也能点到。 */
+.access-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+  padding: var(--os-s3) 0;
+  margin-top: var(--os-s4);
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}

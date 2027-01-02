@@ -429,6 +429,9 @@ func selfProfileOpen0035(t *testing.T, v *intake0035, f *fixture) {
 	initial := v.selfRead0037(t, f)
 	require.Equal(t, "FILL", initial["stage"])
 	require.NotContains(t, fmt.Sprint(initial["allowed"]), "name")
+	// 第一次打开只是沿用，要逐项核对，但没有退回，也没有变化。
+	require.Empty(t, initial["reasons"])
+	require.Len(t, initial["confirm"].(object), 6)
 	v.selfPhoto0037(t, f, "ID_BOTH")
 	v.selfPhoto0037(t, f, "BANK_CARD")
 	view := v.selfRead0037(t, f)

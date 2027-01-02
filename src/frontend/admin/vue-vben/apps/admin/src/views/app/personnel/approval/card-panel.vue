@@ -5,11 +5,17 @@ import type { Card, ResultEvents, Review } from './reviews';
 
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 
+import { $t } from '@vben/locales';
+
 import { personnelMessage, usePersonnel } from '#/api';
 
-import { PersonnelPhoto, PersonnelState } from '../shared';
+import OsCard from '../../../../components/os/os-card.vue';
+import OsNotice from '../../../../components/os/os-notice.vue';
+import { PersonnelCompare, PersonnelPhoto, PersonnelState } from '../shared';
+import Block from './block.vue';
 import Fields from './fields.vue';
 import { t } from './labels';
+import NoteInput from './note-input.vue';
 import ReviewActions from './review-actions.vue';
 import { cardChecks, cardResult, reviewTarget } from './reviews';
 
@@ -25,6 +31,21 @@ const status = computed(() =>
   cardChecks(card.value?.recognitionHints ?? {}, check),
 );
 
+// 读出原卡才列变化。没有读到时分不清是没有原卡还是没有权限，只列新卡。
+const replaced = computed(() => {
+  const { bank, bankNumber, oldBank, oldNumber } = values.value;
+  if (!oldBank && !oldNumber) return [];
+  return [
+    { label: t('bank'), before: oldBank, after: bank },
+    { label: t('bankNumber'), before: oldNumber, after: bankNumber },
+  ];
+});
+// 已经在变化表里的卡号不再重复列。
+const plain = computed(() => {
+  const { bank, bankNumber } = values.value;
+  return replaced.value.length > 0 ? {} : { bank, bankNumber };
+});
+
 // 待核按人重验，本次代次不能自动切到另一笔。
 async function load() {
   try {
@@ -36,7 +57,7 @@ async function load() {
     );
     if (!card.value) emit('conflict');
   } catch (error_) {
-    error.value = personnelMessage(error_);
+    error.value = personnelMessage(error_, 'failed');
   }
 }
 onMounted(load);
@@ -93,13 +114,27 @@ async function lookup(input: Review) {
     @retry="load"
   >
     <template v-if="card">
-      <Fields
-        :values="{
-          employeeName: row.employeeName,
-          staffNo: row.staffNo,
-          ...values,
-        }"
-      />
+      <!-- 先看是谁、卡改成什么，再看照片和比对。 -->
+      <OsCard
+        :title="
+          $t(
+            replaced.length > 0
+              ? 'osEntry.approval.cardChange'
+              : 'osEntry.approval.newCard',
+          )
+        "
+      >
+        <Block layout="stack">
+          <Fields
+            :values="{
+              employeeName: row.employeeName,
+              staffNo: row.staffNo,
+              ...plain,
+            }"
+          />
+          <PersonnelCompare :rows="replaced" />
+        </Block>
+      </OsCard>
       <PersonnelPhoto
         inline
         :label="t('cardPhoto')"
@@ -115,16 +150,13 @@ async function lookup(input: Review) {
         }"
       />
       <!-- 识别提示不代替人工核实。 -->
-      <a-alert type="info" :message="t('cardHint')" />
-      <a-checkbox v-model:checked="check.owner">
-        {{ t('ownerConfirmed') }}
-      </a-checkbox>
-      <a-textarea
-        v-if="status.explain"
-        v-model:value="check.explanation"
-        :placeholder="t('explain')"
-        :maxlength="500"
-      />
+      <Block layout="stack">
+        <OsNotice>{{ t('cardHint') }}</OsNotice>
+        <a-checkbox v-model:checked="check.owner">
+          {{ t('ownerConfirmed') }}
+        </a-checkbox>
+        <NoteInput v-if="status.explain" v-model="check.explanation" />
+      </Block>
       <ReviewActions
         v-if="row.actions?.includes('CHECK_CARD')"
         action="CONFIRM"

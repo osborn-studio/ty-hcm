@@ -19,6 +19,18 @@ export async function loginUX(page: Page, account = 'admin') {
   await page.waitForURL(/#\/app\//u);
 }
 
+// 没有账套的账号登录后先到「我的资料」。直接打开业务页面仍回选账页，也没有管理入口。
+export async function withoutBook(page: Page) {
+  await expect(page).toHaveURL(/#\/app\/my-profile$/u);
+  await expect(page.locator('body')).toContainText(
+    '这个账号还没有对应的员工档案',
+  );
+  await page.goto(`${origin}/app/workbench`);
+  await expect(page.getByTestId('book-limited')).toBeVisible();
+  await expect(page.getByTestId('book-switcher')).toHaveCount(0);
+  await expect(page.getByTestId('book-open')).toHaveCount(0);
+}
+
 // 多账套账号必须明确选择集团账。
 export async function enterGroup(page: Page) {
   await loginUX(page);

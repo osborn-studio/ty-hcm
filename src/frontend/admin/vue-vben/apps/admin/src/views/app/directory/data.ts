@@ -117,6 +117,13 @@ export function useDirectory(kind: Resource) {
         ? !history.value && orgAccess.value.writable && !loading.value
         : has(kind) && has(kind, 'write')),
   );
+  // 选账后只有系统管理员看得到全部用户，其他人只看本人获准的组织，页面按这一项收窄。
+  const scoped = computed(
+    () =>
+      kind === 'user' &&
+      orgAccess.value.books &&
+      !access.accessCodes.includes('hcm:account:manage'),
+  );
   const branch = ref<number>();
   const keyword = ref('');
   const page = ref(1);
@@ -339,6 +346,7 @@ export function useDirectory(kind: Resource) {
     page,
     roots,
     rows,
+    scoped,
     select,
     size,
     total,

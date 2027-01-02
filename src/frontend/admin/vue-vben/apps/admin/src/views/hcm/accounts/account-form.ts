@@ -161,3 +161,9 @@ export function availableActions(
     }
   }
 }
+
+/** 选账版里首次对应和换人要在用户详情提交，由另一位系统管理员核对，旧入口不再提供。 */
+export function directActions(actions: AccountAction[], codes: string[]) {
+  if (!codes.includes('hcm:books:enabled')) return actions;
+  return actions.filter((action) => !['BIND', 'REBIND'].includes(action));
+}

@@ -209,8 +209,7 @@ func independentOfficer0054(t *testing.T, a *closing0017) *fixture {
 	in := editorInput(t, a.fixture)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "exit_confirm_agent", "m4"
-	a.call(t, editorPath+"/preview", in, 200)
-	id := a.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, a.fixture, in)
 	perDirect(t, a.fixture, id, "exit_execute")
 	return perLoginHTTP(t, a.fixture, object{"username": data["username"], "password": data["password"], "grant_type": "password"})
 }

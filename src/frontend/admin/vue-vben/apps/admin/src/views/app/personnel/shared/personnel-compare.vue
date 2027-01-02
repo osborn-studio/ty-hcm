@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// 按获权资料构造对照表，单侧没有值时不推测原因。
+// 按获权资料构造对照表，单侧没有值时写明没有记录，不推测原因。
 import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
+
+import OsChange from '../../../../components/os/os-change.vue';
 
 interface Comparison {
   label: string; // 资料名称
@@ -21,33 +23,69 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <table
-    v-if="shown.length > 0"
-    class="w-full table-fixed break-words text-left"
-  >
-    <thead class="bg-muted">
+  <!-- 保留用户填写的换行和原样金额。 -->
+  <OsChange
+    v-if="shown.length > 0 && !conflict"
+    class="whitespace-pre-wrap"
+    :rows="shown"
+  />
+  <!-- 两人同时改过时表头要写清哪一列是别人的。 -->
+  <table v-else-if="shown.length > 0" class="personnel-compare">
+    <thead>
       <tr>
-        <th class="px-3 py-2">{{ $t('personnel.item') }}</th>
-        <th class="px-3 py-2">
-          {{ $t(conflict ? 'personnel.latest' : 'personnel.before') }}
-        </th>
-        <th class="px-3 py-2">
-          {{ $t(conflict ? 'personnel.draft' : 'personnel.after') }}
-        </th>
+        <th scope="col">{{ $t('personnel.item') }}</th>
+        <th scope="col">{{ $t('personnel.latest') }}</th>
+        <th scope="col">{{ $t('personnel.draft') }}</th>
       </tr>
     </thead>
-    <!-- 使用文本插值保留用户填写的换行和原样金额。 -->
-    <tbody class="divide-border divide-y whitespace-pre-wrap">
+    <tbody>
       <tr v-for="(row, i) in shown" :key="i">
-        <th scope="row" class="px-3 py-2 font-normal">{{ row.label }}</th>
-        <td class="px-3 py-2">{{ row.before }}</td>
-        <td
-          class="px-3 py-2"
-          :class="{ 'text-primary': row.after !== row.before }"
-        >
-          {{ row.after }}
+        <th scope="row">{{ row.label }}</th>
+        <td>{{ row.before || $t('os.none') }}</td>
+        <td :class="{ 'personnel-compare-new': row.after !== row.before }">
+          {{ row.after || $t('os.none') }}
         </td>
       </tr>
     </tbody>
   </table>
 </template>
+
+<style scoped>
+/* 与变化表同一外观，只有表头不同。 */
+.personnel-compare {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-md);
+}
+
+.personnel-compare th,
+.personnel-compare td {
+  padding: 10px var(--os-s3);
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  vertical-align: top;
+}
+
+.personnel-compare thead th:first-child {
+  width: 28%;
+}
+
+.personnel-compare th {
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink-2);
+}
+
+.personnel-compare tbody td,
+.personnel-compare tbody th {
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.personnel-compare .personnel-compare-new {
+  font-weight: var(--os-w-bold);
+}
+</style>

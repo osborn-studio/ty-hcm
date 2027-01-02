@@ -9,12 +9,16 @@ import { computed } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import { Tag } from 'ant-design-vue';
-
-import { timeLabel } from './direct';
+import { timeText } from './display';
+import GrantFacts from './grant-facts.vue';
 import { messages } from './messages';
 
-const props = defineProps<{ origin: AccessOrigin; panel: AccessPanel }>();
+const props = defineProps<{
+  /** 已经按来源分组时，来源写在组名上，这里不再重复。 */
+  grouped?: boolean;
+  origin: AccessOrigin;
+  panel: AccessPanel;
+}>();
 const { t, locale } = useI18n({ messages, useScope: 'local' });
 const item = computed(() =>
   props.panel.catalog?.items?.find((row) => row.id === props.origin.itemId),
@@ -22,15 +26,28 @@ const item = computed(() =>
 const object = computed(() =>
   item.value?.objects?.find((row) => row.id === props.origin.objectId),
 );
+// 角色写角色名，个人授权没有名字，只写类型。
+const source = computed(() => {
+  const type = t(props.origin.source || 'unknown');
+  if (props.origin.source !== 'ROLE') return type;
+  const name = props.origin.label || t('unavailableName');
+  return [name, type];
+});
+// 换算不出时间时不写标签，由资料栏写「没有记录」。
+const until = computed(() => {
+  const time = timeText(
+    props.origin.until,
+    locale?.value,
+    props.panel.timeZone,
+  );
+  return time && `${t('currentUntil')} · ${time}`;
+});
 </script>
 <template>
-  <div class="break-words py-1 text-sm">
-    <Tag>{{ t(origin.source || 'unknown') }}</Tag>
-    {{ origin.label }} · {{ item?.name || t('unavailableName') }} ·
-    {{ object?.name || t('unavailableName') }}
-    <p class="text-muted-foreground">
-      {{ t('currentUntil') }} ·
-      {{ timeLabel(origin.until, locale, panel.timeZone) }}
-    </p>
-  </div>
+  <GrantFacts
+    :can="item?.name || t('unavailableName')"
+    :source="grouped ? undefined : source"
+    :until="until"
+    :who="object?.name || t('unavailableName')"
+  />
 </template>

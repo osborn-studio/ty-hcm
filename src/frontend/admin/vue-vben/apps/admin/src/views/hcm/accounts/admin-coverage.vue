@@ -7,13 +7,18 @@ import type {
   HcmAdminStatus,
 } from '#/api';
 
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 import { $t } from '@vben/locales';
 
 import { useHcmAdministration } from '#/api';
+import { OsCard, OsChange, OsFacts, OsNotice, OsState } from '#/components/os';
 
+import GrantFacts from '../../app/access/grant-facts.vue';
+import MomentText from '../allocations/moment-text.vue';
 import { localTime } from '../allocations/scope-form';
+import { momentText } from '../allocations/show';
+import { adminChanges, gapText } from './admin-display';
 
 const props = defineProps<{ userId?: number }>();
 const emit = defineEmits<{ denied: []; released: []; saved: [] }>();
@@ -33,14 +38,40 @@ const review = shallowRef<{
 let active = true;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-// 显示本机时间和偏移，方便区分账套及本地操作时刻。
-function date(value?: string) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'long',
-  });
-}
+// 标题写明是谁的管理权限和哪个账套。
+const heading = computed(() => {
+  const name = $t(props.userId ? 'hcm.admin.member' : 'hcm.admin.title');
+  return view.value ? `${name} · ${view.value.bookName}` : name;
+});
+// 交接和撤销会收回权限，用留意提醒；增设只是说明。
+const taking = computed(() => action.value !== 'ADD');
+// 复核时的改前改后和其余资料，都来自服务端预览。
+const changes = computed(() => {
+  const impact = review.value?.impact;
+  return view.value && impact ? adminChanges(view.value, impact) : [];
+});
+const facts = computed(() => {
+  const impact = review.value?.impact;
+  if (!impact) return [];
+  return [
+    {
+      key: 'person',
+      label: $t('hcm.scope.member'),
+      value: `${view.value?.username} · ${impact.personName || impact.personKey}`,
+    },
+    {
+      key: 'gapBefore',
+      label: $t('hcm.admin.gapBefore'),
+      value: gapText(impact.gapBefore),
+    },
+    {
+      key: 'gapAfter',
+      label: $t('hcm.admin.gapAfter'),
+      value: gapText(impact.gapAfter),
+    },
+    { key: 'reason', label: $t('hcm.account.reason'), value: reason.value },
+  ];
+});
 // 打开独立草稿。默认截止精确沿用原上限，不能因界面截秒留下空档。
 function edit(mode = '') {
   review.value = undefined;
@@ -250,16 +281,13 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section
-    class="bg-card mb-3 space-y-3 rounded-lg border p-4 text-sm"
-    :class="{ 'mt-4': userId }"
+  <OsCard
+    :title="heading"
+    class="admin-coverage"
+    :class="{ 'admin-coverage-member': userId }"
     data-admin="coverage"
   >
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="font-medium">
-        {{ $t(userId ? 'hcm.admin.member' : 'hcm.admin.title') }}
-        <span v-if="view"> · {{ view.bookName }}</span>
-      </div>
+    <template #extra>
       <a-button
         v-if="!action || failure === 'stale'"
         type="link"
@@ -270,116 +298,145 @@ onBeforeUnmount(() => {
       >
         {{ $t('hcm.account.refresh') }}
       </a-button>
-    </div>
-    <p v-if="failure" role="alert" class="text-destructive">
-      {{ $t(`hcm.admin.${failure}`) }}
-    </p>
-    <template v-if="view">
-      <div v-if="!userId" class="flex flex-wrap gap-x-6 gap-y-1 tabular-nums">
-        <p>{{ $t('hcm.admin.actorUntil') }} {{ date(view.actorUntil) }}</p>
-        <p
-          v-if="view.gapAt"
-          class="font-medium text-amber-700 dark:text-amber-400"
-        >
-          {{ $t('hcm.admin.gap') }} {{ date(view.gapAt) }}
-        </p>
-      </div>
+    </template>
+
+    <!-- 读取中、没有权限、没读到分开写，都不留旧内容。 -->
+    <OsState v-if="!view && pending" kind="loading" />
+    <OsState
+      v-else-if="!view && failure === 'denied'"
+      kind="denied"
+      :title="$t('hcm.admin.denied')"
+    />
+    <OsState
+      v-else-if="!view && failure"
+      kind="failed"
+      :title="heading"
+      @retry="read"
+    />
+    <div v-else-if="view" class="admin-body">
+      <OsNotice v-if="failure" kind="bad">
+        {{ $t(`hcm.admin.${failure}`) }}
+      </OsNotice>
+
+      <!-- 列表页写自己的管理权限和无人接替的时刻。 -->
+      <template v-if="!userId">
+        <GrantFacts
+          :can="$t('osAccess.hcm.adminCan')"
+          :until="momentText(view.actorUntil)"
+          :who="view.bookName"
+        />
+        <OsNotice v-if="view.gapAt" kind="warn">
+          {{
+            $t('osAccess.hcm.adminGapNote', { time: momentText(view.gapAt) })
+          }}
+        </OsNotice>
+      </template>
+
+      <!-- 账号详情写这个账号的每一段管理时间。 -->
       <template v-else>
-        <p v-if="view.personName" class="font-medium">
+        <p v-if="view.personName" class="admin-person">
           {{ view.personName }} · {{ view.personKey }}
         </p>
-        <div v-for="w in view.windows" :key="w.until" class="tabular-nums">
-          {{ w.from ? date(w.from) : $t('hcm.admin.active') }} —
-          {{ date(w.until) }}
-        </div>
-        <p v-if="view.self" class="text-muted-foreground">
-          {{ $t('hcm.admin.self') }}
+        <p v-if="!view.windows?.length">
+          {{ $t('osAccess.hcm.adminNone') }}
         </p>
-        <p v-else-if="!view.actions?.length" class="text-muted-foreground">
+        <ul
+          v-else
+          :aria-label="$t('osAccess.hcm.adminWindows')"
+          class="admin-windows"
+        >
+          <li v-for="w in view.windows" :key="w.until" data-admin="window">
+            <GrantFacts
+              :can="$t('osAccess.hcm.adminCan')"
+              :from="momentText(w.from) || $t('osAccess.hcm.adminStarted')"
+              :until="momentText(w.until)"
+              :who="view.bookName"
+            />
+          </li>
+        </ul>
+        <p v-if="view.self">{{ $t('hcm.admin.self') }}</p>
+        <p v-else-if="!view.actions?.length">
           {{ $t('hcm.admin.ineligible') }}
         </p>
-        <div v-else-if="!action" class="flex flex-wrap gap-2">
+        <div v-else-if="!action" class="admin-actions">
           <a-button
             v-for="kind in view.actions"
             :key="kind"
             :data-admin="kind"
-            :danger="kind === 'REMOVE'"
             :disabled="pending"
             @click="edit(kind)"
           >
             {{ $t(`hcm.admin.${kind}`) }}
           </a-button>
         </div>
+
         <template v-if="action">
-          <p class="bg-muted rounded-md p-3">
+          <!-- 办理前先写清后果，交接还要写明不能自己收回。 -->
+          <OsNotice :kind="taking ? 'warn' : 'note'">
             {{ $t(`hcm.admin.${action}`) }} ·
             {{ $t(`hcm.admin.help${action}`) }}
-          </p>
-          <div v-if="review" class="space-y-2 break-words">
-            <p>
-              {{ view.username }} ·
-              {{ review.impact.personName || review.impact.personKey }}
-            </p>
-            <p>
-              {{ $t('hcm.admin.from') }}
-              {{
-                review.impact.from
-                  ? date(review.impact.from)
-                  : $t('hcm.scope.now')
-              }}
-            </p>
-            <p v-if="review.impact.until">
-              {{ $t('hcm.admin.until') }} {{ date(review.impact.until) }}
-            </p>
-            <p>
-              {{ $t('hcm.admin.gapBefore') }}
-              {{ date(review.impact.gapBefore) }}
-            </p>
-            <p>
-              {{ $t('hcm.admin.gapAfter') }} {{ date(review.impact.gapAfter) }}
-            </p>
-            <p>{{ $t('hcm.account.reason') }} · {{ reason }}</p>
-          </div>
-          <div v-else class="space-y-3">
-            <label class="block">
-              <span>{{ $t('hcm.admin.from') }}</span>
-              <small class="ml-1">{{ $t('hcm.scope.optional') }}</small>
+            <template v-if="action === 'HANDOVER'">
+              {{ $t('osAccess.hcm.adminHanded') }}
+            </template>
+          </OsNotice>
+          <template v-if="review">
+            <OsChange
+              :keep="$t('osAccess.hcm.adminKeep')"
+              :rows="changes"
+              class="admin-change"
+            />
+            <OsFacts :rows="facts" />
+          </template>
+
+          <!-- 起止时间和理由，起点留空即在确认时生效。 -->
+          <template v-else>
+            <label class="admin-field">
+              <span>
+                {{ $t('hcm.admin.from') }}
+                <small>{{ $t('hcm.scope.optional') }}</small>
+              </span>
               <input
                 v-model="from"
                 type="datetime-local"
-                class="bg-background mt-1 w-full rounded-md border p-2"
                 data-admin="from"
                 step="1"
                 :disabled="pending"
               />
             </label>
-            <label v-if="action === 'ADD'" class="block">
-              <span>{{ $t('hcm.admin.until') }} *</span>
+            <label v-if="action === 'ADD'" class="admin-field">
+              <span>
+                {{ $t('hcm.admin.until') }}
+                <small>{{ $t('osAccess.hcm.required') }}</small>
+              </span>
               <input
                 v-model="until"
                 type="datetime-local"
-                class="bg-background mt-1 w-full rounded-md border p-2"
                 data-admin="until"
                 step="1"
                 :disabled="pending"
               />
-              <small class="text-muted-foreground block text-xs">
-                {{ $t('hcm.admin.limit') }} {{ date(view.ceilingUntil) }}
+              <small>
+                {{ $t('hcm.admin.limit') }}
+                <MomentText :value="view.ceilingUntil" />
               </small>
             </label>
-            <label class="block">
-              <span>{{ $t('hcm.account.reason') }} *</span>
+            <label class="admin-field">
+              <span>
+                {{ $t('hcm.account.reason') }}
+                <small>{{ $t('osAccess.hcm.required') }}</small>
+              </span>
               <textarea
                 v-model="reason"
-                class="bg-background mt-1 w-full rounded-md border p-2"
                 data-admin="reason"
                 rows="2"
                 maxlength="500"
                 :disabled="pending"
               ></textarea>
             </label>
-          </div>
-          <div class="flex justify-end gap-2">
+          </template>
+
+          <!-- 先预览再确认，确认按钮写这次的动作。 -->
+          <div class="admin-actions admin-actions-end">
             <a-button data-admin="cancel" :disabled="pending" @click="edit()">
               {{ $t('hcm.scope.cancel') }}
             </a-button>
@@ -390,7 +447,7 @@ onBeforeUnmount(() => {
               :loading="pending"
               @click="confirm"
             >
-              {{ $t('hcm.admin.confirm') }}
+              {{ $t(`hcm.admin.${action}`) }}
             </a-button>
             <a-button
               v-else
@@ -405,6 +462,87 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </template>
-    </template>
-  </section>
+    </div>
+  </OsCard>
 </template>
+
+<style scoped>
+/* 接在账号摘要后面时留一段间距。 */
+.admin-coverage-member {
+  margin-top: var(--os-s4);
+}
+
+.admin-body {
+  display: grid;
+  gap: var(--os-s4);
+  font-size: var(--os-t-md);
+  line-height: var(--os-lh);
+}
+
+.admin-body p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+.admin-body p.admin-person {
+  font-weight: var(--os-w-bold);
+  color: var(--os-ink);
+}
+
+.admin-windows {
+  display: grid;
+  gap: var(--os-s3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.admin-windows li {
+  padding: var(--os-s2) var(--os-s4);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+
+/* 几段管理时间各占一行。 */
+.admin-change :deep(td) {
+  white-space: pre-line;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.admin-actions-end {
+  justify-content: flex-end;
+}
+
+.admin-field {
+  display: grid;
+  gap: var(--os-s1);
+}
+
+.admin-field > span {
+  font-weight: var(--os-w-medium);
+}
+
+.admin-field small {
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-normal);
+  color: var(--os-ink-2);
+}
+
+/* 原生输入框用统一的边线、底色和高度，手机上字号由变量升到 16px。 */
+.admin-field input,
+.admin-field textarea {
+  width: 100%;
+  min-height: var(--os-ctl);
+  padding: var(--os-s2) var(--os-s3);
+  font-size: var(--os-t-md);
+  color: var(--os-ink);
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-md);
+}
+</style>

@@ -53,7 +53,11 @@ func (a formalApplicant0037) applicant0037(n int) formalApplicant0037 {
 
 // document0037 按居民身份证校验位算法填充固定测试地区和生日后的顺序号。
 func document0037(n int) string {
-	body := fmt.Sprintf("99000020000229%03d", n)
+	return residentNumber(fmt.Sprintf("99000020000229%03d", n))
+}
+
+// residentNumber 给 17 位虚构本体码补上正确的校验码。本体码用不存在的地区，不会对上真人。
+func residentNumber(body string) string {
 	sum := 0
 	for i, weight := range []int{7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2} {
 		sum += int(body[i]-'0') * weight

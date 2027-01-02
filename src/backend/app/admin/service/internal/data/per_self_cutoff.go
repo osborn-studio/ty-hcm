@@ -27,22 +27,26 @@ func (f EntryForm) NeedsRetake() bool {
 	return false
 }
 
-// StartRetake 先在旧代次上合并原单补交项，再使所有旧会话失效。
-func (e SelfEntry) StartRetake(ctx context.Context, tx *ent.Tx) error {
+// StartRetake 先在旧代次上合并原单补交项，再使所有旧会话失效，返回本人是否要重新登录。
+func (e SelfEntry) StartRetake(ctx context.Context, tx *ent.Tx) (bool, error) {
 	if !e.Form.NeedsRetake() {
-		return roles.ErrConflict
+		return false, roles.ErrConflict
 	}
 	at := time.Now().UTC()
 	k := reviewDocket{row: e.Row, self: entryWriter(e.Access)}
 	changed := e.Form.retakeItems()
 	if err := e.Form.Content.retireOriginals(ctx, tx, e.Row.TenantID); err != nil {
-		return err
+		return false, err
 	}
 	q := EntryReviewCommand{Target: e.Form.Target, OwnerEpoch: e.Row.OwnerEpoch, At: at, Values: changed}
 	if err := k.refreshShared(ctx, tx, &e.Form, q); err != nil {
-		return err
+		return false, err
 	}
-	return e.renewAccess(ctx, tx, at)
+	ended, err := e.loginEnded(ctx, tx)
+	if err != nil || ended {
+		return false, err
+	}
+	return true, e.renewAccess(ctx, tx, at)
 }
 
 // renewAccess 与补交基线一起提升账号代次，旧票据不能继续处理。

@@ -2,6 +2,7 @@
 import type { ApprovalTarget } from './approval';
 import type { View } from './decision';
 
+import { payUnit } from '../../personnel/detail/pay-unit';
 import { label } from './display';
 
 type Names = Record<string, string>;
@@ -73,14 +74,30 @@ function balance(terms: Names) {
     return [label('exempt'), terms.exemptReason].filter(Boolean).join(' · ');
 }
 
-// 金额按原始文本展示，保留精度和单位。
+// 金额按原始文本展示，保留精度。单位写「元/月」这样的名称，不写代号。
 function amount(terms: Names) {
   if (!terms.salary) return;
-  return [terms.salary, terms.unit ?? terms.currency].filter(Boolean).join(' ');
+  return [terms.salary, payUnit(terms.currency, terms.unit)]
+    .filter(Boolean)
+    .join(' ');
 }
 
-// 工资、币种和单位沿用原文，姓名和门店按字典名称显示。
-export function arrangement(view: Partial<View>) {
+interface Term {
+  item?: string; // 默认遮住的项目，用于点「查看」
+  key: string; // 标题
+  unit?: string; // 遮住时仍显示的单位
+  value: string; // 可直接显示的内容
+}
+
+// 送审后按办理详情读取，工资只有遮住的一项，核验时照旧直接显示。
+function maskedPay({ arrangement: terms, masked }: Partial<View>): Term[] {
+  if (terms?.salary || masked?.salary === undefined) return [];
+  const unit = payUnit(terms?.currency, terms?.unit);
+  return [{ key: 'salary', value: '', item: 'salary', unit }];
+}
+
+// 工资沿用原文，单位、姓名和门店按名称显示。
+export function arrangement(view: Partial<View>): Term[] {
   const names = view.names ?? {};
   const terms = view.arrangement ?? {};
   const rows = {
@@ -96,9 +113,10 @@ export function arrangement(view: Partial<View>) {
     balance: balance(terms),
     worksite: names.worksite,
   };
-  return Object.entries(rows).flatMap(([key, value]) =>
-    value ? [{ key, value }] : [],
-  );
+  return Object.entries(rows).flatMap(([key, value]): Term[] => {
+    if (key === 'salary' && !value) return maskedPay(view);
+    return value ? [{ key, value }] : [];
+  });
 }
 // 接口文案与任务卡的五个工号提示一一对应。
 const results: Record<string, string> = {

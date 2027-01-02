@@ -25,6 +25,9 @@ export function approvalConflict(error: unknown, kind?: string) {
     case 'PER_ENTRY_CAPACITY': {
       return capacityMessage(Reflect.get(error, 'message'));
     }
+    case 'PER_ENTRY_OWNER_LAPSED': {
+      return t('ownerLapsed');
+    }
     case 'PER_EXIT_RECHECK': {
       return t('exitRecheck');
     }

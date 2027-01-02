@@ -1,7 +1,7 @@
 // 切换只经过原会话服务，取消保留现有页面与输入。
 import { expect, test } from '@playwright/test';
 
-import { loginUX, origin, setupUX } from './organization-ux.tools';
+import { loginUX, origin, setupUX, withoutBook } from './organization-ux.tools';
 
 setupUX();
 test('多账说明、取消、切换与刷新后只展示当前授权', async ({ page }) => {
@@ -52,11 +52,9 @@ test('单账直接进入，工作台不误报管理资格且旧路由可达', as
   await page.goto(`${origin}/app/books`);
   await expect(page.getByTestId('book-current')).toBeVisible();
 });
-test('没有候选时强制停留在原选择路由，无管理入口', async ({ page }) => {
+test('没有候选时先看我的资料，业务页面仍回选账页，无管理入口', async ({
+  page,
+}) => {
   await loginUX(page, 'zhang');
-  await expect(page.getByTestId('book-limited')).toBeVisible();
-  await page.goto(`${origin}/app/workbench`);
-  await expect(page.getByTestId('book-limited')).toBeVisible();
-  await expect(page.getByTestId('book-switcher')).toHaveCount(0);
-  await expect(page.getByTestId('book-open')).toHaveCount(0);
+  await withoutBook(page);
 });

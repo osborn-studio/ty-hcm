@@ -24,6 +24,7 @@ export type DeskResponse = {
   blocked?: string; // 可处置的单据数
   canResolveBlocked?: boolean; // 是否显示受阻页签
   items?: Ticket[]; // 当前页
+  missing?: boolean; // 网址带的单据不在本人的待办里
   openingObjects?: string[]; // 核对名单入口
   pending?: string; // 等我办的单据数
   selected?: Ticket; // 仅本页有权单据可自动展开
@@ -122,7 +123,9 @@ class DeskPage {
     if (turn !== this.epoch) return { items: [], total: 0 };
     this.snapshot = data.snapshot;
     const items = (data.items ?? []).map((row) => deskRow(row));
-    accept?.({ ...data, items });
+    // 自动打开的单据和列表里的一样裁剪，不多给内容。
+    const selected = data.selected && deskRow(data.selected);
+    accept?.({ ...data, items, selected });
     return { items, total: Number(data.total ?? 0) };
   }
 }

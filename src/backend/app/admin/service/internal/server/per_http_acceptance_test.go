@@ -133,6 +133,7 @@ func roster0070() map[string]acceptanceSpec {
 	const day = `{"day":"2026-01-01","tab":"ACTIVE"`
 	specs[daily+"list"] = acceptanceDeny(day + "}")
 	specs[daily+"detail"] = acceptanceDeny(day + `,"snapshot":"s","key":"row"}`)
+	specs[daily+"reveal"] = acceptanceDeny(`{"target":` + day + `,"snapshot":"s","key":"row"},"item":"salary"}`)
 	specs[daily+"export"] = acceptanceDeny(day + `,"snapshot":"s","requestId":"r","fields":["name"]}`)
 	specs[acceptanceRoot+"approvals/desk"] = acceptanceApprovalSpecs()["approvals/desk"]
 	specs[acceptanceRoot+"exports/create"] = acceptanceDeny(`{"requestId":"r","kind":"EXPORT","roster":{"day":"2026-01-01","snapshot":"s"},"fields":["name"]}`)

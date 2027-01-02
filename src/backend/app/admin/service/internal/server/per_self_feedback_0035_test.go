@@ -12,14 +12,14 @@ import (
 	"testing"
 )
 
-// TestPER0035FeedbackHTTP 缺项提示、未配规则和查阅留痕均由真实本人请求触发。
+// TestPER0035FeedbackHTTP 缺项提示、不合规则的证件号和查阅留痕均由真实本人请求触发。
 func TestPER0035FeedbackHTTP(t *testing.T) {
 	x := startFormal0037(t)
 	x.prepareApplicant0037(t, formalApplicant0037{})
 	v, f := x.selfOpen0035(t, x.register0037(t))
 	t.Run("missing", func(t *testing.T) { v.missing0035(t, f, "bank.photo", "identity.photo", "name") })
 	t.Run("document", func(t *testing.T) {
-		body := v.selfBody0037(t, map[string]string{"identity.kind": "PASSPORT", "identity.number": "X00000001"})
+		body := v.selfBody0037(t, map[string]string{"identity.kind": "PASSPORT", "identity.number": "X0000***1"})
 		require.Contains(t, f.call(t, "my-entry/save", body, 400)["message"], "证件类型")
 	})
 	// 本人保存同一请求两次后，仍只应有一次变更。

@@ -113,7 +113,7 @@ func LoadEntryForm(ctx context.Context, tx *ent.Tx, s identity.EntryScope, at ti
 		e.TenantID(int64(s.Tenant)), e.BookID(s.Book), e.CaseID(s.Case), e.UserID(int64(s.User)), e.MemberID(int64(s.Member)),
 		e.StateIn("WRITABLE", "READ_ONLY"), e.Or(e.ExpiresAtIsNil(), e.ExpiresAtGT(at))).ForUpdate().Only(ctx)
 	if err != nil {
-		return EntryForm{}, err
+		return EntryForm{}, entryMoved(err)
 	}
 	// 原单当前修订优先，旧办理稿不得遮盖新版本。
 	row, err := currentDocket(ctx, tx, access)

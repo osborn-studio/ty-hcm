@@ -128,15 +128,15 @@ func (f *dateFlow41) compete(t *testing.T, q object, path string, other object) 
 	return []int{<-results, code}
 }
 
-// postDate 并发容量限制不视作业务冲突。
+// postDate 并发容量限制（429）不视作业务冲突，服务故障不重试。
 func (f *dateFlow41) postDate(t *testing.T, path string, q object) int {
 	for i := 0; i < 20; i++ {
-		if code := personnelHTTPCode(t, f.reader, path, q); code != 503 {
+		if code := personnelHTTPCode(t, f.reader, path, q); code != 429 {
 			return code
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return 503
+	return 429
 }
 
 // TestPER0041CloseRaceHTTP 预览后改期与未入职终止竞争，后者必须在锁内重新判断。
