@@ -11,3 +11,4 @@ export { say } from './text';
 export { default as TicketFrame } from './ticket-frame.vue';
 export { default as TicketQuery } from './ticket-query.vue';
 export { default as TicketState } from './ticket-state.vue';
+export { default as WideFacts } from './wide-facts.vue';

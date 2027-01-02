@@ -87,7 +87,6 @@
     "check": "核对后提交",
     "for": "给{name}办理离职",
     "ready": "办完 {done} 项，还差 {left} 项",
-    "left": "还差 {count} 项",
     "none": "都办完了",
     "owner": "负责人 {name}",
     "noOwner": "没有写负责人"

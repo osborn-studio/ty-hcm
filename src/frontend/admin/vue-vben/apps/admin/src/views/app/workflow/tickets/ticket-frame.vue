@@ -92,6 +92,12 @@ const options = computed(() =>
   border-radius: var(--os-r-lg);
 }
 
+/* 长的进度名在格子里换行，不压到旁边一列。 */
+.ticket-sheet :deep(.ant-tag) {
+  max-width: 100%;
+  white-space: normal;
+}
+
 /* 空白和失败提示的文字不居中，长句好读。 */
 .ticket-sheet :deep(.vxe-table--empty-content) {
   width: 100%;

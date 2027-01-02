@@ -23,6 +23,8 @@ it('中英文键和参数一致，没有空词条', () => {
   expect(Object.keys(right).toSorted()).toEqual(Object.keys(left).toSorted());
   for (const [key, text] of Object.entries(left)) {
     expect(text.trim() && right[key]?.trim(), key).toBeTruthy();
-    expect(params(right[key]), key).toEqual(params(text));
+    // 英文带数量时分单数和复数两种写法，每一种都要带齐参数。
+    for (const form of right[key]?.split(' | ') ?? [])
+      expect(params(form), key).toEqual(params(text));
   }
 });
