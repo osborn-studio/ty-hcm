@@ -41,14 +41,14 @@
   "moves": {
     "label": "Changes list",
     "open": "{count} change still open | {count} changes still open",
-    "none": "All changes are done",
+    "none": "No changes to handle",
     "found": "{count} change matches | {count} changes match",
     "hint": "You see what changes and from which date before submitting. Past job records are kept."
   },
   "exits": {
     "label": "Departures list",
     "open": "{count} departure still open | {count} departures still open",
-    "none": "All departures are done",
+    "none": "No departures to handle",
     "found": "{count} departure matches | {count} departures match",
     "hint": "Last working days that are close or already passed are marked."
   },

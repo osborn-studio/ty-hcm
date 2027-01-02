@@ -18,6 +18,7 @@ defineProps<{
   text-underline-offset: 4px;
 
   @media (width <= 760px) {
+    min-width: 44px;
     min-height: 44px;
   }
 }

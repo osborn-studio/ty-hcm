@@ -51,6 +51,7 @@ function choices(key: 'storeId' | (typeof extra)[number]) {
     id: `${id}-${key}`,
     optionFilterProp: 'label',
     options: key === 'waiting' ? waitingChoices() : options[key],
+    placeholder: $t('ui.placeholder.select'),
     showSearch: true,
   };
 }

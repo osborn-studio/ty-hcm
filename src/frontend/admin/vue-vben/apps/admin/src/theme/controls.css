@@ -49,6 +49,13 @@
   }
 }
 
+/* 两三个字母的英文按钮也要够宽，手机上才点得准。 */
+@media (width <= 760px) {
+  .ant-btn:not(.ant-btn-icon-only) {
+    min-width: var(--os-ctl);
+  }
+}
+
 /* 单选和多选一行只有一行字高，换行后上下挨着，手机上撑到点得准。 */
 @media (width <= 760px) {
   .ant-radio-wrapper,
