@@ -46,7 +46,7 @@ type Management struct {
 
 // Platform 所有方法复用同一会话管理器和角色仓储。
 type Platform struct {
-	EntryDocuments func(kind, number string) bool // 仅装配已批准的非居民证件规则，未装配时拒绝。
+	EntryDocuments func(kind, number string) bool // 另行批准的非居民证件规则，未装配时按通用文本规则。
 	Materials      func(int64) data.SecretRepo    // 按已选企业提供独立密钥和用途守卫。
 	Database       *ent.Client                    // 本人入口的独立事务，不使用普通选账锁。
 	ApprovalViews  directory.ApprovalViews        // 批次 3 接入材料服务，未接入时不认定核看。

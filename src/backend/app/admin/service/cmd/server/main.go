@@ -90,6 +90,7 @@ func serve(db *localdb.Database) error {
 		return startstage.Mark(startstage.Config, err)
 	}
 	warnPersonnelKeys()
+	warnBusinessFiles()
 	// 旧备份没有再次清除前不开放服务。
 	if err = guardPurgeLedger(context.Background(), db.Client); err != nil {
 		return startstage.Mark(startstage.DBStale, err)
@@ -217,6 +218,9 @@ func serveHTTP(db *localdb.Database, key string, mode directory.Mode) error {
 	// 本地识别只使用启动装配的配置，停用或未就绪时停止函数为空操作。
 	stopRecognition, _ := startPersonnelRecognition(db.Client, bundle.Platform)
 	defer stopRecognition()
+	// 中断的到岗和合并要用同一份资料仓储接着办，装配完成后才能启动。
+	stopResume, _ := startPersonnelEntryResume(db.Client, bundle.Platform)
+	defer stopResume()
 	// 两个检查路径只供部署内部探测。
 	registerHealth(bundle, db)
 	return runServer(bundle, directory.WaitPersonnelJobs)

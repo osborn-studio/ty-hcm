@@ -143,18 +143,18 @@ func (x *operation) distinct(one, two string) error {
 	if one == "" || two == "" || one == two {
 		return roles.ErrForbidden
 	}
-	return x.settled(one, two)
-}
-
-// settled 人员档案没有归并也没有停用，还没建档的人员不受影响。
-func (x *operation) settled(keys ...string) error {
-	merged, err := x.tx.HcmPerPerson.Query().Where(p.TenantID(int64(x.actor.TenantID)), p.PersonKeyIn(keys...),
-		p.Or(p.CanonicalIDNotNil(), p.StateNEQ("ACTIVE"))).Exist(x.ctx)
+	merged, err := x.retired(one, two)
 	if err != nil {
 		return err
 	}
-	if merged {
+	if len(merged) > 0 {
 		return roles.ErrForbidden
 	}
 	return nil
+}
+
+// retired 这些人员里档案已经归并或停用的，还没建档的人员不受影响。
+func (x *operation) retired(keys ...string) ([]string, error) {
+	return x.tx.HcmPerPerson.Query().Where(p.TenantID(int64(x.actor.TenantID)), p.PersonKeyIn(keys...),
+		p.Or(p.CanonicalIDNotNil(), p.StateNEQ("ACTIVE"))).Select(p.FieldPersonKey).Strings(x.ctx)
 }

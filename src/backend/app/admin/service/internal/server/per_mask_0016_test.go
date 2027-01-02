@@ -318,15 +318,15 @@ func TestPERMask16Exited(t *testing.T) {
 	}
 }
 
-// TestPERMask16Short 启用名单里只有六位的证件号不给后四位，整项遮住。
+// TestPERMask16Short 启用名单里只有七位的证件号不给后四位，整项遮住。
 func TestPERMask16Short(t *testing.T) {
 	x := startFormalWith0037(t, formalOptions0037{Extend: detailCatalog5})
 	openFirst60(t, x)
 	perDirect(t, x.fixture, x.maker.User.UserID, "handle")
 	q, item := detailRow5(t, x, "合成上级")
 	require.Equal(t, object{"identity.number": "", "bank.number": "0001", "salary": ""}, item["masked"])
-	require.NotContains(t, raw63(t, item), "0007")
-	require.Equal(t, "000007", x.revealMask16(t, q, "identity.number"))
+	require.NotContains(t, raw63(t, item), "K007")
+	require.Equal(t, "00ZK007", x.revealMask16(t, q, "identity.number"))
 }
 
 // TestPERMask16Draft 异动草稿对照同样只给遮住的工资。

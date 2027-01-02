@@ -171,9 +171,12 @@ final_backup() {
 
 # show_lost：列出行数不同的表。行数相同也可能改过内容，所以不能据此认为没有损失。
 show_lost() {
+  local lost
   row_counts "$HRM_DB_NAME" >"$WORK/rows.live" || { warn '现用库读不出行数。'; return 0; }
   say '现用库与备份行数不同的表：'
-  diff "$HRM_DIR/restores/$TARGET.rows" "$WORK/rows.live" | grep '^[<>]' || say '没有。内容仍可能改过。'
+  # 有差别时 diff 也算失败，所以先收下结果再判断。
+  lost=$(diff "$HRM_DIR/restores/$TARGET.rows" "$WORK/rows.live" | grep '^[<>]') || true
+  say "${lost:-没有。内容仍可能改过。}"
 }
 
 # swap_db 现用库改成的名字 要启用的库：两次改名放在一个事务里，要么都成，要么都不变。
@@ -239,9 +242,8 @@ export_reclean() {
 
 # activate：停服务，留底，改名切换。换库后先停下，等人签好再次清除的清单。
 activate() {
-  # 再次清除的命令已经接好，但还没有在容器里演练过。
-  # 在试用站演练通过之前，正式站一律拒绝启用。到时由人审查后再去掉这一行。
-  [ "$HRM_STAGE" = trial ] || die '正式站暂时不能启用旧备份：再次清除还没有在容器里演练过。'
+  # 试用站的做法已在临时机器上走通。正式站放的是真实资料，要由人审查后再去掉这一行。
+  [ "$HRM_STAGE" = trial ] || die '正式站暂时不能启用旧备份，要先由人审查，见 runbook.md 第 8 节。'
   KEEP=${HRM_DB_NAME}_old$(stamp | tr -d 'TZ')
   OLD_VOLUME=$HRM_MATERIAL_VOLUME OLD_PURGE=$HRM_PURGE_DIR RECORDS=''
   load_receipt

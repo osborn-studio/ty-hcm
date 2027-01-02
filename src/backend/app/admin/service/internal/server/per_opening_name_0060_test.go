@@ -233,7 +233,7 @@ func checkRosterMissing60(t *testing.T, x *formal0037, task *api.NameTask) {
 // supplyMarker60 用原册已核号码模拟有人员标识的旧档，不用 STAFF 号替代。
 func supplyMarker60(t *testing.T, x *formal0037, old *ent.HcmPerEmployment) {
 	t.Helper()
-	marker, err := x.store.Keys.DocumentMarker("OTHER", []byte("000007"))
+	marker, err := x.store.Keys.DocumentMarker("OTHER", []byte("00ZK007"))
 	require.NoError(t, err)
 	x.db.Client.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(old.OriginBookID).SetRevisionID(old.RevisionID).
 		SetPersonID(old.PersonID).SetKind("VERIFIED").SetNamespace("OTHER").SetSourceKey("verify").SetValueKey(marker).

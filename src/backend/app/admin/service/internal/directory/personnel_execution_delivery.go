@@ -63,6 +63,11 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 	if err != nil {
 		return nil, err
 	}
+	return t.sendAttempt(d)
+}
+
+// sendAttempt 页面首次投递和后台接着办走同一条核对，只认已经登记的那次尝试。
+func (t *entryExecution) sendAttempt(d *entryDelivery) (*api.PersonnelApprovalReceipt, error) {
 	t.auto = d.auto
 	if t.current != d.state || d.auto == nil && !t.entryOperator("DISPATCH") {
 		return nil, ErrConflict
@@ -72,7 +77,7 @@ func (x *workSession) sendEntry(d *entryDelivery) (*api.PersonnelApprovalReceipt
 	if t.owners != nil {
 		return t.sendRegistered(d)
 	}
-	if err = t.inspectEntry("DISPATCH"); err != nil {
+	if err := t.inspectEntry("DISPATCH"); err != nil {
 		return nil, err
 	}
 	// 批准后至投递之间任一资格变更均阻止首次发送。

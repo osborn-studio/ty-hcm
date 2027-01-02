@@ -76,3 +76,20 @@ func TestKeyFileNotice(t *testing.T) {
 	t.Setenv("PLAT_PER_KEYS_FILE", "")
 	require.Empty(t, captureLog(t, warnPersonnelKeys))
 }
+
+// TestBusinessFileNotice 登记了业务资料文件却打不开时，启动日志写明是哪一项。没有登记的不提示。
+func TestBusinessFileNotice(t *testing.T) {
+	for _, name := range businessFiles {
+		t.Setenv(name, "")
+	}
+	require.Empty(t, captureLog(t, warnBusinessFiles))
+	// 一份放好，一份没放。
+	ready, lost := filepath.Join(t.TempDir(), "ready.json"), filepath.Join(t.TempDir(), "lost.json")
+	require.NoError(t, os.WriteFile(ready, []byte("[]"), 0o600))
+	t.Setenv("PLAT_GRANT_BASIS_FILE", ready)
+	t.Setenv("PLAT_ORG_APPROVAL_FILE", lost)
+	out := captureLog(t, warnBusinessFiles)
+	require.Contains(t, out, "CONFIG_FILE_MISSING PLAT_ORG_APPROVAL_FILE")
+	require.NotContains(t, out, "PLAT_GRANT_BASIS_FILE")
+	require.NotContains(t, out, lost)
+}

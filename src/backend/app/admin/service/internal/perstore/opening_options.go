@@ -48,13 +48,13 @@ func (q Lookup) storeOptions(rows []*ent.HcmPerPolicy, b payBatch) map[string]Op
 	return options
 }
 
-// openingDays 范围不匹配或有两份有效启用日均不采纳。
+// openingDays 一份启用日期可以写明多家门店。没写到这家门店，或者这家门店有两份有效的，都不采用。
 func (q Lookup) openingDays(rows []*ent.HcmPerPolicy, b payBatch) map[string]OpeningOptions {
 	out := map[string]OpeningOptions{}
 	seen := map[string]bool{}
 	for _, row := range rows {
 		s, err := parseApproval(row.Spec)
-		if err != nil || s.enable == nil || s.enable.Employer != s.Company || !slices.Equal(s.Books, []int64{q.Book}) || !slices.Equal(s.Units, []int64{b.unit}) || !b.usable(row, q.Day) {
+		if err != nil || s.enable == nil || s.enable.Employer != s.Company || !slices.Contains(s.Books, q.Book) || !slices.Contains(s.Units, b.unit) || !b.usable(row, q.Day) {
 			continue
 		}
 		// 一家公司只允许一份生效依据。

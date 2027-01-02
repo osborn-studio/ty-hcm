@@ -5,11 +5,12 @@
 
 # seed_files：放两份虚构附件并在库里登记，让备份核对真正有东西可对。
 seed_files() {
-  local name hash
+  local name hash tenant
+  tenant=$(jq .tenantId "$ROOT/company.json")
   for name in "$@"; do
     hash=$(printf '虚构附件 %s' "$name" | sha256sum | cut -d' ' -f1)
     printf '虚构附件 %s' "$name" | compose exec -T app sh -c "umask 077; cat >/data/material/$name"
-    sql <<<"INSERT INTO files (provider, file_guid, content_hash, size, created_at) VALUES ('LOCAL', '$name', '$hash', octet_length('虚构附件 $name'), now());"
+    sql <<<"INSERT INTO files (tenant_id, provider, file_guid, content_hash, size, created_at) VALUES ($tenant, 'LOCAL', '$name', '$hash', octet_length('虚构附件 $name'), now());"
   done
 }
 
@@ -205,7 +206,9 @@ step_disaster() {
   sql <<<"DELETE FROM files WHERE file_guid = 'check-file-2';"
   # 第一遍：换库后反悔，原来的库和附件都要回来。
   restore_new "$backup"
-  ./restore.sh activate "$RID" --lose-data-after "$TAKEN" --purge-reviewed check-1
+  ./restore.sh activate "$RID" --lose-data-after "$TAKEN" --purge-reviewed check-1 | tee "$ROOT/activate.txt"
+  # 现用库少了一份附件登记，要列出来，不能同时又说没有差别。
+  grep -q '^> hrm.files|1$' "$ROOT/activate.txt" && ! grep -q '内容仍可能改过' "$ROOT/activate.txt" || fail '行数差别没有列对'
   expect_fail '没办完恢复就更新' '还没有办完' bash "$ROOT/up.cmd"
   ./restore.sh undo "$RID"
   wait_outside

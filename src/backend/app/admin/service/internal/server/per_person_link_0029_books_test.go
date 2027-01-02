@@ -235,6 +235,33 @@ func TestPERPersonLinkIdleAdmin(t *testing.T) {
 	})
 }
 
+// TestPERPersonLinkMergedAdmin 第二位管理员的档案并入首任管理员后是同一个人，管着全部账套也不算。
+func TestPERPersonLinkMergedAdmin(t *testing.T) {
+	e := newLinkBooks(t)
+	e.coverAll(t)
+	e.oldPathsClosed(t, e.target, "BIND", "paper-1")
+	e.mergeFiles(t)
+	e.exempt(t)
+}
+
+// mergeFiles 给两位管理员各建一份档案，第二位的已并入首任的。
+func (e *linkBooks) mergeFiles(t *testing.T) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	tx, err := e.db.Client.Tx(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	rev := e.origin(t, tx, "0901")
+	file := func(key string) *ent.HcmPerPersonCreate {
+		return tx.HcmPerPerson.Create().SetTenantID(1).SetOriginBookID(rev.BookID).SetRevisionID(rev.ID).SetPersonKey(key).
+			SetPersonNo("secret-number-" + key).SetDisplayName("合成管理员").SetProofRef("verified")
+	}
+	// 被并入的档案留着旧标识，指向保留的那一份。
+	keep := file("m1").SetState("ACTIVE").SaveX(ctx)
+	file("m2").SetState("MERGED").SetCanonicalID(keep.ID).ExecX(ctx)
+	require.NoError(t, tx.Commit())
+}
+
 // TestPERPersonLinkLaterAdmin 最后一个账套的管理资格还没生效时，第二位管理员此刻不能核对，不算。
 func TestPERPersonLinkLaterAdmin(t *testing.T) {
 	e := newLinkBooks(t)

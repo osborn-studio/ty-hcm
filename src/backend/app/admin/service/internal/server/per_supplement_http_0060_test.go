@@ -206,7 +206,7 @@ func ptrVal60[T any](v *T) T {
 
 // openingRow60 复用已核准表头写出一行，既存共用值和原号逐字保留。
 func openingRow60(spec openingSpec60) []string {
-	return []string{"合成上级", "13800000001", "其他", "000007", spec.number, spec.company, "4001", "4001", spec.position, "全职", "pay2", spec.salary, "合成银行", "000000000001", spec.hired, "正式", "", "是", "是", ""}
+	return []string{"合成上级", "13800000001", "其他", "00ZK007", spec.number, spec.company, "4001", "4001", spec.position, "全职", "pay2", spec.salary, "合成银行", "000000000001", spec.hired, "正式", "", "是", "是", ""}
 }
 
 // supplementFile60 只按已签认启用模板打包，不再次发布模板或启用规则。

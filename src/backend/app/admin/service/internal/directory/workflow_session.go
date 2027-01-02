@@ -122,6 +122,11 @@ func (x *workSession) begin(w Workflow, config bool) error {
 	if err := x.loadWorkTeam(w, config); err != nil {
 		return err
 	}
+	return x.loadFlow()
+}
+
+// loadFlow 名单就绪后依次读取流程树、批准规则和委托，页面办理和后台接着办共用。
+func (x *workSession) loadFlow() error {
 	if err := x.loadTree(); err != nil {
 		return err
 	}

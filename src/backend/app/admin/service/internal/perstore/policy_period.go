@@ -21,6 +21,9 @@ func (x *policyDesk) checkRelease(s policySpec) error {
 		}
 	}
 	// 依赖须在核对当下重读，提前失败时不收口。
+	if s.enable != nil {
+		return x.checkEnable(s)
+	}
 	if s.duty != nil {
 		return x.checkDuty(s.duty)
 	}

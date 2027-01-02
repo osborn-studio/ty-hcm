@@ -16,6 +16,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpergrantbasis"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmpersonbinding"
+	"go-wind-admin/app/admin/service/internal/data/ent/membership"
 	"go-wind-admin/app/admin/service/internal/data/ent/orgunit"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -57,10 +58,11 @@ func (c *holdCase) companies(t *testing.T) {
 func (c *holdCase) origin(t *testing.T, tx *ent.Tx, key string) *ent.HcmRevision {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	book := tx.HcmBook.Query().OnlyX(ctx)
+	// 有几个账套时都记在最早的初始账套。
+	book := tx.HcmBook.Query().Order(ent.Asc("id")).FirstX(ctx)
 	b := tx.HcmPersonBinding.Query().Where(hcmpersonbinding.UserID(int64(c.user)), hcmpersonbinding.EndedAtIsNil()).OnlyX(ctx)
 	row := tx.HcmCase.Create().SetTenantID(1).SetBookID(book.ID).SetObjectKey(key).SetBusinessCode("PER").SetCompanyKey("co1").SaveX(ctx)
-	member := sourceActor(t, c.fixture, c.user).MembershipID
+	member := tx.Membership.Query().Where(membership.UserID(c.user)).OnlyIDX(ctx)
 	return tx.HcmRevision.Create().SetTenantID(1).SetBookID(book.ID).SetCaseID(row.ID).SetRevisionNo(row.CurrentNo).
 		SetOwnerMemberID(int64(member)).SetOwnerBindingID(b.ID).SetFormKey("entry").SetFormVersion("1").SetSubjectKey("4001").
 		SetBusinessDate(workDay(t, 0)).SetPayload([]byte("{}")).SetApprovalState("DRAFT").SaveX(ctx)
@@ -284,7 +286,8 @@ func TestPERGrantHoldJobsBatch(t *testing.T) {
 	c.db.Client.HcmPerPerson.Intercept(countNameQueries28(&people))
 	c.db.Client.HcmPerExitCurrent.Intercept(countNameQueries28(&cuts))
 	require.Len(t, c.open(t), 3)
-	require.Equal(t, []int32{1, 1, 1}, []int32{jobs.Load(), people.Load(), cuts.Load()})
+	// 人员档案另有一次查询，用来核对哪些管理员能核准，次数与申请数无关。
+	require.Equal(t, []int32{1, 2, 1}, []int32{jobs.Load(), people.Load(), cuts.Load()})
 	// 同一位受让人的两份申请各自列出，另一位没有工作。
 	want := map[string]string{fmt.Sprint(job): "合成一公司"}
 	require.Equal(t, []map[string]string{want, want, {}}, []map[string]string{c.jobs(t, 0), c.jobs(t, 1), c.jobs(t, 2)})

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 
+	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data"
 )
 
@@ -17,6 +18,27 @@ func logRoundFailure(code string, err error) {
 		return
 	}
 	log.Printf("%s_FAILED %T", code, err)
+}
+
+// businessFiles 登记后就必须存在的业务资料文件。少了任何一份，用到它的页面会报错、打不开或没有内容。
+var businessFiles = []string{"PLAT_SCOPE_CATALOG_FILE", "PLAT_GRANT_BASIS_FILE", "PLAT_VERIFIED_PEOPLE_FILE", "PLAT_ROLE_TEMPLATE_FILE",
+	"PLAT_BOOK_APPROVAL_FILE", "PLAT_ORG_APPROVAL_FILE", "PLAT_FLOW_SOURCE_FILE", "PLAT_ACCESS_CASE_FILE"}
+
+// warnBusinessFiles 登记了业务资料文件却打不开时，逐项写明。服务照常启动，读文件时的检查不变。
+func warnBusinessFiles() {
+	for _, name := range businessFiles {
+		path := os.Getenv(name)
+		if path == "" {
+			continue
+		}
+		// 只看能不能打开，内容由各处使用时核对。
+		file, err := os.Open(path)
+		if err != nil {
+			log.Printf("CONFIG_FILE_MISSING %s 指定的文件不存在或打不开，用到它的页面会报错或没有内容。暂时没有内容就放一份空清单 []", name)
+			continue
+		}
+		cleanup.Finish(file.Close)
+	}
 }
 
 // warnPersonnelKeys 登记了密钥文件却不能用时提示。服务照常启动，只有需要加密的资料不能办理。

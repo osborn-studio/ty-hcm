@@ -81,7 +81,7 @@ AI 接入默认关闭。设 `PLAT_AGENT_ACCESS=1` 并且库里有 `hcm_agent_tok
 | `LISTEN` | `PLAT_LISTEN_ADDR` 写错，对外监听时没有设置 `PLAT_TRUSTED_PROXY`，或端口被占用 |
 | `SERVER` | 其他服务错误 |
 
-下面这些日志不影响启动，但说明有功能没有开：`PER_KEYS_REJECTED` 表示密钥文件不能用，证件等要加密的资料暂时不能办理。`FEISHU_LOGIN_OFF` 表示飞书登录没有开。`PLAT_AGENT_ACCESS_OFF` 表示 AI 接入填了开启，但库里没有令牌表，或没能查到。
+下面这些日志不影响启动，但说明有功能没有开：`PER_KEYS_REJECTED` 表示密钥文件不能用，证件等要加密的资料暂时不能办理。`CONFIG_FILE_MISSING` 后面写着变量名，表示这一项登记了业务资料文件，但文件不存在或打不开，用到它的页面会报错。暂时没有内容就放一份空清单 `[]`。`FEISHU_LOGIN_OFF` 表示飞书登录没有开。`PLAT_AGENT_ACCESS_OFF` 表示 AI 接入填了开启，但库里没有令牌表，或没能查到。
 
 收到停止信号后，先等在办的请求，最多 12 秒，再等导出和导入，最多 10 秒。容器的停止等待至少设 30 秒，建议 45 秒。没等到时日志写 `PLAT_STOP_JOBS_PENDING`。重启后再查进度，导入和花名册导出会接着办，不用重新提交，但可能要等约 2 分钟才开始。
 

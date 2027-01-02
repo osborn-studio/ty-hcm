@@ -70,3 +70,42 @@ func checkTeamEpoch(t *testing.T, f *fixture) {
 	}
 
 }
+
+// TestSystemTeam 后台读到的名单和授权与本人访问时一致，带登录身份或不是系统视图的一律拒绝。
+func TestSystemTeam(t *testing.T) {
+	f := setup(t)
+	f.catalog("v1")
+	f.key.BookID = f.book
+	g := f.grant(f.role)
+	f.put(f.assignment, g, f.role).SetScopeKind("STORE").SetScopeKey("st1").SetGroupKey("w1").ExecX(f.ctx)
+	want := f.teamMember()
+	k := Key{TenantID: f.key.TenantID, BookID: f.key.BookID, At: f.key.At}
+	out, err := SystemTeamAt(f.ctx, f.db, k)
+	if err != nil || !reflect.DeepEqual(out.Members[f.key.MembershipID], want) {
+		t.Fatal("后台核对与本人访问不一致", err)
+	}
+	// 账号、成员、当前选择任一项带了登录身份都不行。
+	for _, bad := range []Key{f.key, {TenantID: k.TenantID, BookID: k.BookID, At: k.At, UserID: 1}, {TenantID: k.TenantID, BookID: k.BookID, At: k.At, MembershipID: 1}, {TenantID: k.TenantID, At: k.At}} {
+		if _, err = SystemTeamAt(f.ctx, f.db, bad); !errors.Is(err, roles.ErrForbidden) {
+			t.Fatal("带登录身份仍可按后台读取", err)
+		}
+	}
+	if _, err = SystemTeamAt(t.Context(), f.db, k); !errors.Is(err, roles.ErrForbidden) {
+		t.Fatal("不是系统视图仍可读取", err)
+	}
+	checkSystemTeamClosed(t, f, k)
+}
+
+// checkSystemTeamClosed 企业停用或账套停用后，后台也读不到名单。
+func checkSystemTeamClosed(t *testing.T, f *fixture, k Key) {
+	t.Helper()
+	f.db.HcmBook.UpdateOneID(f.book).SetStatus("DISABLED").ExecX(f.ctx)
+	if _, err := SystemTeamAt(f.ctx, f.db, k); err == nil {
+		t.Fatal("账套停用后仍可读取")
+	}
+	f.db.HcmBook.UpdateOneID(f.book).SetStatus("ENABLED").ExecX(f.ctx)
+	f.db.Tenant.UpdateOneID(k.TenantID).SetStatus("OFF").ExecX(f.ctx)
+	if _, err := SystemTeamAt(f.ctx, f.db, k); !errors.Is(err, roles.ErrForbidden) {
+		t.Fatal("企业停用后仍可读取", err)
+	}
+}

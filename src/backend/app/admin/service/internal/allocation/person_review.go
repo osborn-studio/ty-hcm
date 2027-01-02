@@ -78,30 +78,20 @@ func (x *operation) reviewers() ([]reviewer, error) {
 		return nil, err
 	}
 	var out []reviewer
+	var keys []string
 	// 管理员只有几位，逐位使用与本人办理时相同的身份核对。
 	for _, user := range users {
-		key, err := x.fit(user)
+		key, err := x.known(user)
 		if err != nil {
 			return nil, err
 		}
 		if key != "" {
-			out = append(out, reviewer{user, key})
+			out, keys = append(out, reviewer{user, key}), append(keys, key)
 		}
 	}
-	return out, nil
-}
-
-// fit 可以用来核对的身份。合并过或停用的档案要先换成保留的身份，核对接口同样拒绝，这里返回空。
-func (x *operation) fit(user uint32) (string, error) {
-	key, err := x.known(user)
-	if err != nil || key == "" {
-		return "", err
-	}
-	err = x.settled(key)
-	if errors.Is(err, roles.ErrForbidden) {
-		return "", nil
-	}
-	return key, err
+	// 合并过或停用的档案要先换成保留的身份，核对接口同样拒绝。
+	gone, err := x.retired(keys...)
+	return slices.DeleteFunc(out, func(v reviewer) bool { return slices.Contains(gone, v.key) }), err
 }
 
 // Key 办理人本人的人员标识，只供服务端比对，不得返回页面。

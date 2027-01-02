@@ -65,6 +65,7 @@ preflight() {
   check_proxy_ip
   check_front_net
   if [ -n "$(dc ps -q app 2>/dev/null)" ]; then memory=400; fi
+  if [ "$HRM_STAGE" = production ]; then disk=8; fi
   if [ "$MODE" = prepare ]; then disk=$(first_disk); fi
   check_capacity "$disk" "$memory"
   fetch "$NEW_APP"; fetch "$NEW_WEB"

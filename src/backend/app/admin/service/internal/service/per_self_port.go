@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -326,9 +327,12 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 	return *row.Region, nil
 }
 
-// SelfProfileRules 使用账号所在属地的号码规则，未配置证件类型一律拒绝。
+// selfDocuments 居民身份证以外可选的证件类型，和本人填写页一致。
+var selfDocuments = []string{"PASSPORT", "OTHER"}
+
+// SelfProfileRules 使用账号所在属地的号码规则，页面上没有的证件类型一律拒绝。
 type SelfProfileRules struct {
-	Documents func(kind, number string) bool // 经批准的证件种类与号码规则。
+	Documents func(kind, number string) bool // 另行批准的证件规则，没有就按通用文本规则。
 }
 
 // PhoneAllowed 只接受已配置区号的数字号码。
@@ -336,9 +340,12 @@ func (SelfProfileRules) PhoneAllowed(region, local string) bool {
 	return region != "" && per.ProfileDigits(region) && per.ProfileDigits(local) && len(local) >= 4 && len(local) <= 15
 }
 
-// DocumentAllowed 非身份证类型缺少正式规则登记时拒绝保存。
+// DocumentAllowed 护照和其他证件按需求只查长度和字符，真假由 HR 对照照片核验。
 func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
-	return r.Documents != nil && r.Documents(kind, number)
+	if r.Documents != nil {
+		return r.Documents(kind, number)
+	}
+	return slices.Contains(selfDocuments, kind) && profileRules{}.DocumentAllowed(kind, number)
 }
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。

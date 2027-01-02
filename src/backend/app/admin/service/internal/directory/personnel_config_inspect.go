@@ -650,7 +650,11 @@ type configRequirement struct {
 
 // matches 检查政策事实是否满足本项要求且位于当前账套。
 func (r configRequirement) matches(f policyFact, book int64) bool {
-	if f.kind != r.kind || f.desc.Subtype != r.subtype || !slices.Contains(f.desc.Books, book) {
+	if f.kind != r.kind || !slices.Contains(f.desc.Books, book) {
+		return false
+	}
+	// 查重规则不限子类，其他各项都要对上。
+	if r.subtype != "" && f.desc.Subtype != r.subtype {
 		return false
 	}
 	if r.company != "" && f.desc.Company != r.company {

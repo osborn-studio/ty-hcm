@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	a "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrival"
 	c "go-wind-admin/app/admin/service/internal/data/ent/hcmperarrivalcheck"
+	e "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	i "go-wind-admin/app/admin/service/internal/data/ent/hcmperinstruction"
 	"go-wind-admin/app/admin/service/internal/flow"
 	"time"
@@ -177,6 +178,20 @@ func (s *ExecutionRecord) Evidence(ctx context.Context, tx *ent.Tx, cmd *ent.Hcm
 	return tx.HcmPerEvidence.Create().SetTenantID(e.TenantID).SetBookID(e.BookID).SetRevisionID(e.RevisionID).SetCommandID(cmd.ID).
 		SetMemberID(int64(m.MemberID)).SetBindingID(m.BindingID).SetActorKey(m.PersonKey).
 		SetEventKey(key).SetEdition(v.Edition).SetDigest(v.Digest).SetBasis(raw).Save(ctx)
+}
+
+// ReceiptEdition 回执版号沿用命令号。后台按原命令再次核对时，这个号可能已被上一次的未知结果用掉，就接在最后一份后面。
+func (s *ExecutionRecord) ReceiptEdition(ctx context.Context, tx *ent.Tx, cmd int64) (int64, error) {
+	r := s.Row
+	last, err := tx.HcmPerEvidence.Query().Where(e.TenantID(r.TenantID), e.BookID(r.BookID), e.RevisionID(r.RevisionID), e.EventKey(s.event("RECEIPT"))).
+		Order(ent.Desc(e.FieldEdition)).Select(e.FieldEdition).First(ctx)
+	if ent.IsNotFound(err) {
+		return cmd, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return max(cmd, last.Edition+1), nil
 }
 
 // Seal 封住本代并保留曾经的阻碍证据记录。
