@@ -297,3 +297,15 @@ it('切走再回来按原条件重读，不重复套用顶栏带来的姓名', a
   await vi.waitFor(() => expect(port.desk).toHaveBeenCalledTimes(3));
   expect(port.desk.mock.calls[2]?.[0].keyword).toBeUndefined();
 });
+
+// 后台把改入职日期写成「入职改期」，清单要和筛选项同一个叫法。
+it('事项按登记过的名称写，没登记的才用后台文字', async () => {
+  const rows = [
+    { actions: [], caseId: '1', employeeName: '甲', title: '入职改期' },
+    { actions: [], caseId: '2', employeeName: '乙', title: '没登记的事' },
+  ];
+  const view = await show('pending', rows);
+  expect(view.text()).toContain('ENTRY_DATE');
+  expect(view.text()).not.toContain('入职改期');
+  expect(view.text()).toContain('没登记的事');
+});

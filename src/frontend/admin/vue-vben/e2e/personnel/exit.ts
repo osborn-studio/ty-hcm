@@ -116,13 +116,26 @@ export async function approveChange(
   await filterHandled(page, name, title);
 }
 
+// 选项每行较高，一屏放不下，没露出来就往下滚一点再找。
+async function chooseMatter(page: Page, title: string) {
+  await page.locator('.ant-select-selector:visible').first().click();
+  const option = page
+    .locator('.ant-select-item-option:visible')
+    .filter({ hasText: title });
+  const list = page.locator('.ant-select-dropdown:visible');
+  await expect(async () => {
+    if ((await option.count()) === 0)
+      await list
+        .locator('.rc-virtual-list-holder')
+        .evaluate((holder) => holder.scrollBy(0, 120));
+    await expect(option).toHaveCount(1, { timeout: 300 });
+  }).toPass({ timeout: 10_000 });
+  await option.click();
+}
+
 // 选项按后端中文事项筛选，不能把同一人的原离职当作改动的结果。
 async function filterHandled(page: Page, name: string, title: string) {
-  await page.locator('.ant-select-selector:visible').first().click();
-  await page
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: title })
-    .click();
+  await chooseMatter(page, title);
   const [reply] = await Promise.all([
     page.waitForResponse(
       (r) =>

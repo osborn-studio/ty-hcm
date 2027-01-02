@@ -22,7 +22,12 @@ import { $t } from '@vben/locales';
 import { Button } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import { personnelMessage, personnelPaging, usePersonnel } from '#/api';
+import {
+  personnelLabel,
+  personnelMessage,
+  personnelPaging,
+  usePersonnel,
+} from '#/api';
 import { OsRow, OsState, OsStatus } from '#/components/os';
 import { onAsked, takeAsked } from '#/layouts/shell/asked';
 import {
@@ -371,10 +376,12 @@ function progressOf(row: Ticket) {
     : row.progress;
 }
 
-// 事项名称，未登记的事项沿用服务端文字。
+// 事项名称和筛选项同一个叫法，未登记的事项沿用服务端文字。
 function matterOf(row: Ticket) {
   const known = specificMatter(row);
-  return known ? t(known) : row.title;
+  if (known) return t(known);
+  const kind = registration(row)?.key;
+  return kind ? personnelLabel('matter', kind) : row.title;
 }
 
 // 我发起的可以点姓名看详情。没有姓名权限时改点事项。
