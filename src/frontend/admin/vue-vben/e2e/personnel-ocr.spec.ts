@@ -196,7 +196,7 @@ async function review(page: Page, index: number) {
     .locator('tr')
     .filter({ has: page.getByRole('rowheader', { exact: true, name: key }) });
   await expect
-    .poll(() => target.locator('.ant-tag').allTextContents())
+    .poll(() => target.locator('.os-status').allTextContents())
     .toContain(tag);
 }
 
@@ -234,12 +234,14 @@ test('P54 恢复本机识别后重新核对卡号', async ({ page }) => {
   const row = page.locator('tr').filter({
     has: page.getByRole('rowheader', { exact: true, name: '银行卡号' }),
   });
-  await expect(row.locator('.ant-tag')).toHaveText('请人工核对');
+  await expect(row.locator('.os-status')).toHaveText('请人工核对');
   const done = page.waitForResponse((r) => r.url().endsWith('/item/verify'));
   await row.getByRole('button', { name: '重新识别' }).click();
   const receipt = await done;
   expect(receipt.status()).toBe(200);
-  await expect(row.locator('.ant-tag')).toHaveText('一致', { timeout: 30_000 });
+  await expect(row.locator('.os-status')).toHaveText('一致', {
+    timeout: 30_000,
+  });
   await expect(page.locator('tr input[type=radio]:checked')).toHaveCount(0);
   await expect(
     page.getByRole('radio', { exact: true, name: '通过' }),

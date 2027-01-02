@@ -11,7 +11,7 @@ import { target } from '#/views/app/personnel/approval/desk';
 import Fields from '#/views/app/personnel/approval/fields.vue';
 import { PersonnelCompare, PersonnelState } from '#/views/app/personnel/shared';
 
-import { t } from '../arrival/display';
+import { t, unread } from '../arrival/display';
 import { invalid } from '../arrival/guard';
 import { changes } from './change';
 
@@ -43,7 +43,7 @@ onMounted(load);
 <template>
   <PersonnelState
     :state="detail ? 'ready' : error ? 'failed' : 'loading'"
-    :message="error"
+    :message="unread(error)"
     @retry="load"
   >
     <template v-if="detail">
@@ -53,8 +53,8 @@ onMounted(load);
           { label: t('probationEnd'), ...changes(detail, 'probationEnd') },
         ]"
       />
-      <p v-if="detail.reason" class="whitespace-pre-wrap">
-        {{ t('reason') }} {{ detail.reason }}
+      <p v-if="detail.reason" class="change-reason">
+        <strong>{{ t('reason') }}</strong> {{ detail.reason }}
       </p>
       <Fields
         v-for="(post, index) in detail.posts"
@@ -65,3 +65,12 @@ onMounted(load);
     </template>
   </PersonnelState>
 </template>
+
+<style scoped>
+/* 原因可能分段填写，保留换行。 */
+.change-reason {
+  margin: var(--os-s3) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+</style>

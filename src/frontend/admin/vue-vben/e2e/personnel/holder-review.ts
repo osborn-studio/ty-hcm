@@ -96,7 +96,7 @@ async function recheck(ctx: Review) {
   if (!fresh) throw new Error('缺少独立的经办窗口');
   try {
     await ctx.openReview(fresh, ctx.index);
-    await expect(holder(fresh).locator('.ant-tag')).toHaveText('一致');
+    await expect(holder(fresh).locator('.os-status')).toHaveText('一致');
     await expect(fresh.locator('tr input[type=radio]:checked')).toHaveCount(0);
     await holder(fresh)
       .getByRole('radio', { name: '已核实是本人的卡' })

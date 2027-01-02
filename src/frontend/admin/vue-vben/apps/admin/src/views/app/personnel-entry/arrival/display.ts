@@ -34,3 +34,8 @@ export function status(value: string) {
     ['APPLIED', 'BLOCKED', 'CANCELLED'].includes(value) ? value : 'unknown',
   );
 }
+
+// 只是读取失败时不存在结果待确认，改用统一的没有读到说明。
+export function unread(message: string) {
+  return message === $t('personnel.unknown') ? '' : message;
+}

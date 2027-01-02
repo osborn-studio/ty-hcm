@@ -1,25 +1,28 @@
 <script setup lang="ts">
-// 原件、识别、填写三方对照，补交后仅允许核验当前待办项。
+// 原件、识别、填写三方对照。有疑问的排最前，系统比对一致的收进最后一组。
 import type { Decision, Drafts, Evidence, Item, View } from './decision';
+import type { ReviewLine } from './display';
 
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, useId } from 'vue';
 
-import {
-  Modal as AModal,
-  Radio as ARadio,
-  RadioGroup as ARadioGroup,
-} from 'ant-design-vue';
+import { $t } from '@vben/locales';
 
-import { classify, eligible, needsNote, returnEligible } from './decision';
+import { Modal as AModal } from 'ant-design-vue';
+
+import OsCard from '../../../../components/os/os-card.vue';
+import OsFacts from '../../../../components/os/os-facts.vue';
+import OsIcon from '../../../../components/os/os-icon.vue';
+import { classify, eligible } from './decision';
 import {
   advice,
-  comparison,
-  entered,
+  choose,
   field,
   label,
   placeholder,
-  verificationTime,
+  reviewRow,
 } from './display';
+import PassedRows from './passed-rows.vue';
+import ReviewRow from './review-row.vue';
 
 const props = defineProps<{
   busy?: boolean; // 受理期间锁住输入
@@ -29,66 +32,51 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ retry: [row: Item] }>();
 const rows = computed(() => classify(props.view.items));
-// 行内复用本次核验草稿，保留原始编号文字。
-function project(item: Item) {
-  const key = item.item ?? '';
-  return {
-    key,
-    item,
-    data: props.draft[key] ?? {},
-    value: entered(key, props.view),
-    ...comparison(item, props.view),
-  };
-}
-const pending = computed(() => rows.value.pending.map((row) => project(row)));
-const passed = computed(() => rows.value.passed.map((row) => project(row)));
+const pending = computed(() =>
+  rows.value.pending.map((item) => reviewRow(item, props.view, props.draft)),
+);
 
-// 只有返回了上次原因或核验人时才显示相应的列。
+// 只有系统判断为一致的才进分组，没有识别结果的照常排在外面。
+const consistent = (row: ReviewLine) => row.item.recognitionHint === 'MATCH';
+const open = ref(true); // 每项都要人选结论，所以默认展开
+const body = useId(); // 展开按钮指向的那一组
+const matched = computed(() => pending.value.filter((row) => consistent(row)));
+const groups = computed(() => [
+  {
+    key: 'rest',
+    id: undefined,
+    shown: true,
+    rows: pending.value.filter((row) => !consistent(row)),
+  },
+  { key: 'matched', id: body, shown: open.value, rows: matched.value },
+]);
+// 收起后也看得到这一组还差几项结论。
+const undecided = computed(
+  () => matched.value.filter((row) => !row.data.choice).length,
+);
+
+// 补交时列名改为现在的内容，只有退回过的项目才写上次原因。
 const supplement = computed(() =>
   pending.value.some((row) => row.item.previousReason),
 );
-const reviewers = computed(() => passed.value.some((row) => row.item.reviewer));
-const manual = computed(() => Boolean(props.view.recognitionMessage));
-const headers = computed(() => {
-  const normal = props.view.mode === 'PROXY' ? 'proxyEntered' : 'entered';
-  const start = supplement.value ? ['changed', 'after'] : ['item', normal];
-  const reason = supplement.value ? ['previousReason'] : [];
-  const details = manual.value ? ['manualSource'] : [];
-  return [
-    ...start,
-    'recognized',
-    'compare',
-    ...details,
-    ...reason,
-    'decision',
-    'note',
-  ];
+const entered = computed(() => {
+  if (supplement.value) return label('after');
+  return label(props.view.mode === 'PROXY' ? 'proxyEntered' : 'entered');
 });
-// 有整单退回动作且至少一项允许退回时才显示操作列。
-const returnColumn = computed(
-  () =>
-    props.view.actions?.includes('RETURN_FIELDS') &&
-    passed.value.some((row) => row.item.canReturn),
-);
-const passedHeaders = computed(() => [
-  'item',
-  'content',
-  'compare',
-  ...(reviewers.value ? ['reviewer'] : []),
-  'reviewedAt',
-  ...(returnColumn.value ? ['note'] : []),
+// 六列表头，补交时首列改叫改动项。
+const headers = computed(() => [
+  label(supplement.value ? 'changed' : 'item'),
+  entered.value,
+  label('recognized'),
+  label('compare'),
+  label('decision'),
+  $t('osEntry.verify.noteColumn'),
 ]);
 
-// 改为退回时不把内部说明带给员工。
-function choose(data: Decision, value: Decision['choice']) {
-  if (data.choice !== value) data.note = '';
-  data.choice = value;
-}
-
 // 识别有疑问仍通过时，先对照两侧内容并确认人工依据。
-const override = shallowRef<ReturnType<typeof project>>();
+const override = shallowRef<ReviewLine>();
 const note = ref('');
-function select(row: ReturnType<typeof project>, choice: Decision['choice']) {
+function select(row: ReviewLine, choice: Decision['choice']) {
   if (choice === 'pass' && advice(row.item, row.data)) {
     note.value = row.data.choice === 'pass' ? (row.data.note ?? '') : '';
     override.value = row;
@@ -109,141 +97,86 @@ function confirm() {
 }
 
 // 已确认他人卡只可退回。
-function owner(row: ReturnType<typeof project>, value: Decision['owner']) {
+function owner(row: ReviewLine, value: Decision['owner']) {
   const data = row.data;
   data.owner = value;
   if (value === 'other')
     choose(data, row.item.canReturn ? 'return' : undefined);
 }
+
+// 弹窗内并列两侧内容，有效期另写入职日期。
+const facts = computed(() => {
+  const row = override.value;
+  if (!row) return [];
+  // 只有证件有效期要对照入职日。
+  const date = row.key === 'identity.expiry' && props.view.arrangement?.date;
+  return [
+    { key: 'entered', label: entered.value, value: row.value },
+    {
+      key: 'recognized',
+      label: label('recognized'),
+      value: row.recognized || row.text,
+    },
+    ...(date ? [{ key: 'date', label: label('date'), value: date }] : []),
+  ];
+});
 </script>
 <template>
-  <section
+  <OsCard
     v-if="pending.length > 0"
-    class="bg-card overflow-x-auto rounded-md p-5"
+    :title="
+      supplement
+        ? label('supplement', { count: pending.length })
+        : label('verify')
+    "
   >
-    <h3 class="mb-4 font-semibold">
-      {{
-        supplement
-          ? label('supplement', { count: pending.length })
-          : label('verify')
-      }}
-      <small class="text-muted-foreground ml-3 font-normal">{{
-        label('intro')
-      }}</small>
-    </h3>
-    <table class="w-full min-w-[960px] text-left text-sm">
-      <thead class="bg-muted/50">
+    <p class="review-intro">{{ label('intro') }}</p>
+    <table class="review">
+      <thead>
         <tr>
-          <th v-for="header in headers" :key="header" class="p-2">
-            {{ label(header) }}
+          <th v-for="header in headers" :key="header" scope="col">
+            {{ header }}
           </th>
         </tr>
       </thead>
-      <tbody class="divide-border divide-y">
-        <tr v-for="row in pending" :key="row.key" class="[&>td]:p-2">
-          <th scope="row" class="whitespace-nowrap p-2 font-medium">
-            {{ field(row.key) }}
-          </th>
-          <td class="max-w-56 break-all">{{ row.value }}</td>
-          <td
-            class="max-w-56 break-all"
-            :class="{ 'text-destructive': row.color === 'red' }"
-          >
-            {{ manual ? row.recognized || label('noReading') : row.reading }}
-          </td>
-          <td>
-            <a-tag :color="row.color">{{ row.text }}</a-tag>
-            <a-button
-              v-if="
-                view.actions?.includes('RETRY_RECOGNITION') &&
-                ['MANUAL', 'UNAVAILABLE'].includes(
-                  row.item.recognitionHint ?? '',
-                )
-              "
-              type="link"
-              size="small"
-              :disabled="busy"
-              @click="emit('retry', row.item)"
-            >
-              {{ label('retryRecognition') }}
-            </a-button>
-          </td>
-          <td v-if="manual">{{ row.source }}</td>
-          <td v-if="supplement" class="max-w-48 break-words">
-            {{ row.item.previousReason }}
-          </td>
-          <!-- 持卡人以人工判断为准，过期核对以入职日为准。 -->
-          <td class="min-w-44">
-            <ARadioGroup
-              v-if="row.key === 'bank.holder'"
-              :disabled="busy"
-              :value="row.data.owner"
-              @update:value="owner(row, $event)"
-            >
-              <ARadio value="self">
-                {{
-                  label(
-                    row.item.recognitionHint === 'DIFFERENCE'
-                      ? 'ownerMisread'
-                      : 'ownerSelf',
-                  )
-                }}
-              </ARadio>
-              <ARadio value="other">{{ label('ownerOther') }}</ARadio>
-            </ARadioGroup>
-            <div v-if="row.key === 'identity.expiry'">
-              {{ label('onDate') }} {{ view.arrangement?.date }}
-              <ARadioGroup v-model:value="row.data.expired" :disabled="busy">
-                <ARadio :value="false">{{ label('valid') }}</ARadio>
-                <ARadio :value="true">{{ label('expired') }}</ARadio>
-              </ARadioGroup>
-            </div>
-            <ARadioGroup
-              :value="row.data.choice"
-              :disabled="busy"
-              @update:value="select(row, $event)"
-            >
-              <ARadio
-                value="pass"
-                :disabled="busy || !eligible(row.item, row.data, seen)"
+      <template v-for="group in groups" :key="group.key">
+        <!-- 分组只管展开收起，不带任何结论。 -->
+        <tbody v-if="group.id && group.rows.length > 0">
+          <tr class="review-group">
+            <th :colspan="headers.length" scope="rowgroup">
+              <button
+                type="button"
+                :aria-controls="group.id"
+                :aria-expanded="open"
+                @click="open = !open"
               >
-                {{ label('pass') }}
-              </ARadio>
-              <ARadio
-                v-if="row.item.canReturn"
-                value="return"
-                :disabled="busy || !returnEligible(row.item, seen)"
-              >
-                {{ label('return') }}
-              </ARadio>
-            </ARadioGroup>
-            <div
-              v-if="!eligible(row.item, {}, seen)"
-              class="text-xs text-orange-600"
-            >
-              {{ label('photoRequired') }}
-            </div>
-          </td>
-          <td class="min-w-52">
-            <div
-              v-if="advice(row.item, row.data)"
-              class="text-muted-foreground mb-1 text-xs"
-            >
-              {{ advice(row.item, row.data) }}
-            </div>
-            <a-input
-              v-if="row.data.choice && needsNote(row.item, row.data, seen)"
-              v-model:value="row.data.note"
-              :disabled="busy"
-              :maxlength="500"
-              :placeholder="placeholder(row.item, row.data)"
-              :aria-label="placeholder(row.item, row.data)"
-            />
-          </td>
-        </tr>
-      </tbody>
+                <OsIcon name="down" small />
+                {{ $t('osEntry.verify.matched', { count: group.rows.length }) }}
+              </button>
+              <span v-if="undecided">{{
+                $t('osEntry.verify.undecided', { count: undecided })
+              }}</span>
+              <p>{{ $t('osEntry.verify.matchedHint') }}</p>
+            </th>
+          </tr>
+        </tbody>
+        <tbody v-if="group.rows.length > 0" v-show="group.shown" :id="group.id">
+          <ReviewRow
+            v-for="row in group.rows"
+            :key="row.key"
+            :row="row"
+            :view="view"
+            :seen="seen"
+            :busy="busy"
+            :entered="entered"
+            @choose="select(row, $event)"
+            @owner="owner(row, $event)"
+            @retry="emit('retry', row.item)"
+          />
+        </tbody>
+      </template>
     </table>
-  </section>
+  </OsCard>
   <AModal
     v-if="override"
     :open="true"
@@ -255,83 +188,130 @@ function owner(row: ReturnType<typeof project>, value: Decision['owner']) {
     @cancel="override = undefined"
   >
     <p>{{ advice(override.item, override.data) }}</p>
-    <dl class="bg-muted grid grid-cols-[8rem_1fr] gap-2 rounded-md p-3">
-      <template v-if="override.value">
-        <dt>
-          {{ label(view.mode === 'PROXY' ? 'proxyEntered' : 'entered') }}
-        </dt>
-        <dd class="m-0 break-all">{{ override.value }}</dd>
-      </template>
-      <dt>{{ label('recognized') }}</dt>
-      <dd class="m-0 break-all">{{ override.recognized || override.text }}</dd>
-      <template
-        v-if="override.key === 'identity.expiry' && view.arrangement?.date"
-      >
-        <dt>{{ label('date') }}</dt>
-        <dd class="m-0">{{ view.arrangement.date }}</dd>
-      </template>
-    </dl>
-    <div class="my-2">{{ label('reason') }}</div>
+    <OsFacts class="review-facts" :rows="facts" />
+    <div class="review-reason">{{ label('reason') }}</div>
     <a-input
       v-model:value="note"
+      aria-required="true"
       :maxlength="500"
       :aria-label="label('reason')"
       :placeholder="placeholder(override.item, override.data)"
     />
-    <small class="text-muted-foreground">{{ label('kept') }}</small>
+    <p class="review-kept">{{ label('kept') }}</p>
   </AModal>
-  <!-- 已通过项保留原结论和时间，沿用项仅可按授权退回。 -->
-  <section
-    v-if="passed.length > 0"
-    class="bg-card overflow-x-auto rounded-md p-5"
-  >
-    <h3 class="mb-4 font-semibold">{{ label('passed') }}</h3>
-    <table class="w-full text-left">
-      <thead class="bg-muted/50">
-        <tr>
-          <th v-for="header in passedHeaders" :key="header" class="p-2">
-            {{ label(header) }}
-          </th>
-        </tr>
-      </thead>
-      <tbody class="divide-border divide-y">
-        <tr v-for="row in passed" :key="row.key" class="[&>td]:p-2">
-          <th scope="row" class="p-2 font-medium">{{ field(row.key) }}</th>
-          <td>{{ row.value }} {{ row.item.explanation }}</td>
-          <td>{{ row.text }}</td>
-          <td v-if="reviewers">{{ row.item.reviewer }}</td>
-          <td>{{ verificationTime(row.item.decidedAt, view.zone) }}</td>
-          <td v-if="returnColumn" class="min-w-52">
-            <template v-if="row.item.canReturn">
-              <label class="inline-flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  :checked="row.data.choice === 'return'"
-                  :disabled="busy || !returnEligible(row.item, seen)"
-                  @change="
-                    choose(row.data, row.data.choice ? undefined : 'return')
-                  "
-                />
-                {{ label('return') }}
-              </label>
-              <div
-                v-if="!returnEligible(row.item, seen)"
-                class="text-xs text-orange-600"
-              >
-                {{ label('photoRequired') }}
-              </div>
-              <a-input
-                v-if="row.data.choice === 'return'"
-                v-model:value="row.data.note"
-                :disabled="busy"
-                :maxlength="500"
-                :aria-label="label('note')"
-                :placeholder="label('note')"
-              />
-            </template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
+  <PassedRows
+    v-if="rows.passed.length > 0"
+    :items="rows.passed"
+    :view="view"
+    :draft="draft"
+    :seen="seen"
+    :busy="busy"
+  />
 </template>
+<style scoped>
+.review-intro,
+.review-kept {
+  margin: 0 0 var(--os-s2);
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 1024 宽时 18 位证件号码也要排在一行里。 */
+.review {
+  width: 100%;
+  font-size: var(--os-t-md);
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: collapse;
+}
+
+/* 手机上每项排成几行，列名改写在内容上方。 */
+.review,
+.review tbody {
+  @media (width <= 760px) {
+    display: block;
+  }
+}
+
+.review thead {
+  @media (width <= 760px) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.review thead th {
+  padding: 10px var(--os-s3) 10px 0;
+  font-size: var(--os-t-sm);
+  font-weight: var(--os-w-medium);
+  color: var(--os-ink-2);
+  text-align: left;
+  border-bottom: var(--os-bw) solid var(--os-line);
+}
+
+/* 项目名和比对窄一些，把宽度留给两侧内容和结论。 */
+.review thead th:first-child,
+.review thead th:nth-child(4) {
+  width: 12%;
+}
+
+.review-group {
+  @media (width <= 760px) {
+    display: block;
+  }
+}
+
+.review-group th {
+  padding: var(--os-s3) 0 var(--os-s2);
+  font-weight: var(--os-w-normal);
+  text-align: left;
+  border-bottom: var(--os-bw) solid var(--os-line);
+
+  @media (width <= 760px) {
+    display: block;
+  }
+}
+
+.review-group button {
+  display: inline-flex;
+  gap: var(--os-s1);
+  align-items: center;
+  min-height: var(--os-ctl);
+  padding: 0;
+  margin-right: var(--os-s3);
+  font-weight: var(--os-w-bold);
+  color: var(--os-ink);
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+/* 箭头朝右表示收起。 */
+.review-group button[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.review-group p {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.review-facts {
+  padding: var(--os-s3);
+  background: var(--os-sunken);
+  border-radius: var(--os-r-md);
+}
+
+.review-reason {
+  margin: var(--os-s3) 0 var(--os-s1);
+  font-weight: var(--os-w-medium);
+}
+
+.review-kept {
+  margin: var(--os-s2) 0 0;
+}
+</style>
