@@ -46,6 +46,7 @@ import {
   tabsFor,
 } from '../../workbench/pending/blocked/list';
 import { personnelGrid, PersonnelTag } from '../shared';
+import { columnWidth } from '../shared/personnel-grid';
 import { deskPage, deskQuery, deskTime, readDesk, storeChoices } from './desk';
 import DeskDrawer from './desk-drawer.vue';
 import { t } from './labels';
@@ -183,7 +184,7 @@ function column(field: string) {
   const title =
     active.value === 'mine' && field === 'submittedAt' ? 'createdAt' : field;
   const sizes = active.value === 'blocked' ? blockedWidths : widths;
-  const minWidth = sizes[field] ?? 100;
+  const minWidth = columnWidth(sizes[field] ?? 100);
   return {
     field,
     title:
