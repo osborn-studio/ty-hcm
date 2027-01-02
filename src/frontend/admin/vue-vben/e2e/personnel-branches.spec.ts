@@ -142,8 +142,9 @@ test('补图54 资料权限修改记录有明细', async ({ page }) => {
   await expect(page.getByText('修改人', { exact: true }).first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   await shot(page, '54-log');
+  // 修改记录是时间线，一次修改一条。
   const change = page
-    .locator('tbody tr:visible')
+    .locator('ol > li:visible')
     .filter({ hasText: '门店不再查看未入职的原因' });
   await expect(change).toHaveCount(1);
   for (const text of [
@@ -169,19 +170,20 @@ async function wrappedCells(cells: Locator) {
   );
 }
 
-// 已有真实记录时，桌面八列表头和短权限值应像线稿一样横向阅读。
-test('补图54 记录表头和权限值不折行', async ({ page }) => {
+// 已有真实记录时，桌面上修改时间和每一处改动都应一行读完。
+test('补图54 修改时间和改动内容不折行', async ({ page }) => {
   await login(page);
   await openPage(page, 'roles/personnel-fields');
   await button(page, '合成甲公司').click();
   await page.getByText('修改记录', { exact: true }).first().click();
-  const table = page.locator('.ant-table:visible');
-  await expect(table).toContainText('门店不再查看未入职的原因');
-  const cells = table.locator(
-    'thead th, tbody tr:visible td:nth-child(6), tbody tr:visible td:nth-child(7)',
-  );
-  await expect(cells).toHaveCount(10);
-  const wrapped = await wrappedCells(cells);
+  const change = page
+    .locator('ol > li:visible')
+    .filter({ hasText: '门店不再查看未入职的原因' });
+  await expect(change).toHaveCount(1);
+  // 一条记录一个时间，这次只改了一处。
+  const lines = change.locator('time, ul > li');
+  await expect(lines).toHaveCount(2);
+  const wrapped = await wrappedCells(lines);
   await shot(page, '54-columns');
   expect(wrapped).toEqual([]);
 });
