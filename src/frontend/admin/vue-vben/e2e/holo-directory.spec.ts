@@ -3,6 +3,7 @@ import type { Browser, Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
+import { headline } from './directory-row.tools';
 import {
   account,
   capture,
@@ -132,7 +133,7 @@ async function branch(
   expect(result.status()).toBe(200);
   const data = await result.json();
   expect(data.total).toBe(String(expected));
-  await expect(control(page, 'total')).toContainText(String(expected));
+  await expect(headline(page)).toContainText(String(expected));
 }
 
 // 父节点包含直属岗位和部门岗位，子节点只含后者。
@@ -179,7 +180,7 @@ async function roles(page: Page) {
   }
   const listing = await filter(page, 'roles', '');
   expect(Number(listing.total)).toBeGreaterThan(4);
-  await expect(control(page, 'total')).toContainText(String(listing.total));
+  await expect(headline(page)).toContainText(String(listing.total));
   await capture(page, '03-roles');
   return { observer: a, operator: b };
 }
@@ -320,7 +321,7 @@ async function verifyWelcome(page: Page) {
   await expect(control(page, 'no-access')).toBeVisible();
   await expect(page.getByText('组织管理', { exact: true })).toHaveCount(0);
   await expect(entry(page, 'org')).toHaveCount(0);
-  await expect(control(page, 'total')).toHaveCount(0);
+  await expect(headline(page).filter({ hasText: /\d/u })).toHaveCount(0);
   await capture(page, '07-after-revocation');
 }
 

@@ -5,6 +5,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction } from './directory-row.tools';
 import { capture, control, paths, row } from './holo-directory.tools';
 
 const base = 'http://127.0.0.1:5681/#';
@@ -42,7 +43,7 @@ async function grants(page: Page) {
   await page.goto(`${base}/hcm/accounts?action=CREATE`);
   await expect(page).toHaveURL(base + paths.users);
   await page.locator('.ant-pagination-item-2:visible').click();
-  await row(page, 'checker_827b13e5').getByTestId('access-detail').click();
+  await rowAction(row(page, 'checker_827b13e5'), 'access-detail');
   await expect(control(page, 'access-current')).toBeVisible();
   const records = page.getByTestId('direct-record');
   const approval = records.filter({ hasText: '批准组织变更' });

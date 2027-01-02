@@ -10,6 +10,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction, rowWith } from './directory-row.tools';
 import { isolate } from './org01-isolation';
 import { entry, openEntry } from './shell.tools';
 
@@ -320,7 +321,7 @@ async function latest(page: Page) {
 // 旧标签实际打开成员页。
 async function openMembers(page: Page) {
   await openEntry(page, 'role');
-  await page.getByTestId('members').first().click();
+  await rowAction(rowWith(page, 'members'), 'members');
   await expect(page.getByTestId('role-members')).toBeVisible();
 }
 

@@ -6,6 +6,7 @@ import process from 'node:process';
 
 import { expect, test } from '@playwright/test';
 
+import { rowAction, rowWith } from './directory-row.tools';
 import { isolate } from './org01-isolation';
 import { entry, openEntry } from './shell.tools';
 
@@ -682,7 +683,7 @@ async function checkPreview(page: Page, other: Page, independent: Page) {
 // 保留旧链接并从实际成员页面记录切换前画面。
 async function openMembers(page: Page, info: TestInfo) {
   await openEntry(page, 'role');
-  await page.getByTestId('members').first().click();
+  await rowAction(rowWith(page, 'members'), 'members');
   await expect(page.getByTestId('role-members')).toBeVisible();
   await page.screenshot({ path: info.outputPath('members.png') });
   return page.url();

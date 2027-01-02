@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from '@playwright/test';
 
+import { headline } from './directory-row.tools';
 import { isolate, localChrome, loginGroup } from './org01-isolation';
 
 test.use({
@@ -102,7 +103,8 @@ async function retryBranch(page: Page) {
   );
   await page.getByTestId('refresh').click();
   await expect(page.getByTestId('load-error')).toBeVisible();
-  await expect(page.getByTestId('total')).toHaveCount(0);
+  // 没读到时标题只写页面名，不带旧数量。
+  await expect(headline(page)).not.toHaveText(/\d/u);
   await expect(page.getByTestId('org-detail')).toHaveCount(0);
   await page.getByTestId('retry').press('Enter');
   await expect(page.getByTestId('org-browser')).toContainText('滨江店');
@@ -130,9 +132,7 @@ test('01-05 分支无历史资格，隐藏兄弟店、负责人和旧计数', as
   const tree = await readBranch(get);
   const denied = await get('?day=2026-12-19');
   expect(denied.status()).toBe(403);
-  await expect(page.getByTestId('total')).toContainText(
-    String(tree.items.length),
-  );
+  await expect(headline(page)).toContainText(String(tree.items.length));
   await expect(page.getByTestId('org-day')).toHaveCount(0);
   await expect(page.getByTestId('org-browser')).not.toContainText(
     /王欣|西湖店|负责人/u,

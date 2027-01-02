@@ -497,7 +497,7 @@ test('P73 岗位停用列出待到岗影响并保留编辑', async ({ page }) =>
   await button(page, '保存').last().click();
   const result = await saved;
   expect(result.status()).toBe(409);
-  const message = page.locator('.ant-alert-error:visible').last();
+  const message = page.getByTestId('save-error').last();
   await expect(message).toContainText(/待到岗|入职/);
   await expect(message).toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(message).not.toContainText('合成报到员');
