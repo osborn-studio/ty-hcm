@@ -1,0 +1,36 @@
+{
+  "more": "{name}的更多操作",
+  "thisRow": "这一条",
+  "pager": {
+    "label": "翻页",
+    "prev": "上一页",
+    "next": "下一页",
+    "at": "第 {page} 页，共 {last} 页"
+  },
+  "query": {
+    "more": "更多条件",
+    "moreUsed": "更多条件，在用 {count} 个",
+    "less": "收起条件"
+  },
+  "desk": {
+    "label": "审批清单",
+    "pending": "{count} 件等你办",
+    "pendingNone": "没有等你办的单据",
+    "pendingHint": "办完的会移到「我已办理」。",
+    "blocked": "{count} 件单据没人能往下办",
+    "blockedNone": "没有停住的单据",
+    "blockedHint": "先看为什么卡住，再换人或恢复办理。",
+    "mine": "你发起过 {count} 件",
+    "mineNone": "你还没有发起过单据",
+    "mineHint": "点姓名看详情，还没批完的可以撤回。",
+    "handled": "你办理过 {count} 件",
+    "handledNone": "你还没有办理过单据",
+    "handledHint": "这里只列你自己办过的步骤。",
+    "found": "按条件查到 {count} 件",
+    "open": "看{name}的单据详情"
+  },
+  "blocked": {
+    "canApprove": "能审批",
+    "canCheck": "能核对"
+  }
+}

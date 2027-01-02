@@ -1,0 +1,36 @@
+{
+  "more": "More actions for {name}",
+  "thisRow": "this item",
+  "pager": {
+    "label": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "at": "Page {page} of {last}"
+  },
+  "query": {
+    "more": "More filters",
+    "moreUsed": "More filters, {count} in use",
+    "less": "Fewer filters"
+  },
+  "desk": {
+    "label": "Approval list",
+    "pending": "{count} waiting for you",
+    "pendingNone": "Nothing is waiting for you",
+    "pendingHint": "Items you finish move to Processed by me.",
+    "blocked": "{count} requests nobody can move forward",
+    "blockedNone": "No requests are stuck",
+    "blockedHint": "Check why it is stuck, then reassign or resume it.",
+    "mine": "You started {count} requests",
+    "mineNone": "You have not started any requests",
+    "mineHint": "Select a name for details. You can withdraw a request until it is approved.",
+    "handled": "You handled {count} requests",
+    "handledNone": "You have not handled any requests",
+    "handledHint": "Only the steps you handled are listed here.",
+    "found": "{count} found with these filters",
+    "open": "View the request for {name}"
+  },
+  "blocked": {
+    "canApprove": "Can approve",
+    "canCheck": "Can review"
+  }
+}
