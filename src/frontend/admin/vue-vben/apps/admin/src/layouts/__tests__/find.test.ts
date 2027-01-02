@@ -10,9 +10,9 @@ const pages = [
 ];
 
 it('把文字带到员工清单和待办清单', () => {
-  expect(findTargets('张', pages).map((item) => item.to)).toEqual([
-    { path: '/app/personnel', query: { name: '张' } },
-    { path: '/app/workbench/pending', query: { name: '张' } },
+  expect(findTargets('张', pages)).toEqual([
+    { ask: '张', key: 'people', path: '/app/personnel' },
+    { ask: '张', key: 'approve', path: '/app/workbench/pending' },
   ]);
 });
 
@@ -21,7 +21,7 @@ it('页面名称对得上时也列出页面', () => {
   expect(found.at(-1)).toMatchObject({
     key: 'page',
     name: '员工离职',
-    to: { path: '/app/personnel/exit' },
+    path: '/app/personnel/exit',
   });
 });
 
@@ -31,5 +31,5 @@ it('没有权限的去处不出现', () => {
 
 it('空白文字没有去处，前后空格去掉', () => {
   expect(findTargets('  ', pages)).toEqual([]);
-  expect(findTargets(' 张 ', pages)[0]?.to.query).toEqual({ name: '张' });
+  expect(findTargets(' 张 ', pages)[0]?.ask).toBe('张');
 });

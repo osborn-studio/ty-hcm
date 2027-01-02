@@ -1,12 +1,11 @@
 // 新建：本人能发起什么由后端回答，这里只对上页面和地址。
-import type { ShellTarget } from './find';
 
 /** 一件可以发起的事。 */
 export interface StartItem {
   /** 固定代号，名称按它取词条。 */
   key: string;
-  /** 打开的页面和要办的事。 */
-  to: ShellTarget;
+  /** 打开的页面和要办的事，不带任何人的资料。 */
+  to: { path: string; query?: Record<string, string> };
 }
 
 // 每件事对应的页面、地址参数和后端动作。有其中一个动作就能发起。

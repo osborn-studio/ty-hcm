@@ -11,6 +11,7 @@ import { Input, Modal } from 'ant-design-vue';
 import { OsIcon } from '#/components/os';
 import { $t } from '#/locales';
 
+import { ask, takeAsked } from './asked';
 import { findTargets } from './find';
 import { pageName } from './use-shell';
 
@@ -47,11 +48,13 @@ function label(item: FindItem) {
   });
 }
 
-/** 先关掉再跳转，返回时不再弹出来。 */
-function go(item?: FindItem) {
+/** 先关掉再跳转，返回时不再弹出来。没去成就把文字收回。 */
+async function go(item?: FindItem) {
   if (!item) return;
   open.value = false;
-  void router.push(item.to);
+  if (item.ask) ask(item.path, item.ask);
+  const failure = await router.push(item.path);
+  if (failure) takeAsked(item.path);
 }
 </script>
 <template>
@@ -85,7 +88,7 @@ function go(item?: FindItem) {
       />
     </form>
     <ul v-if="found.length > 0" class="shell-found">
-      <li v-for="item in found" :key="`${item.key}:${item.to.path}`">
+      <li v-for="item in found" :key="`${item.key}:${item.path}`">
         <button type="button" @click="go(item)">
           {{ label(item) }}<OsIcon name="right" small />
         </button>
