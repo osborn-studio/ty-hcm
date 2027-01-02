@@ -30,6 +30,15 @@
   font-size: var(--os-t-md);
 }
 
+/* 框架让英文在任意字母处断开。改成先按词换行，一个词都放不下才断，并补上连字符。 */
+.vxe-grid .vxe-header--column,
+.vxe-grid .vxe-body--column,
+.vxe-grid .vxe-cell {
+  hyphens: auto;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 行内动作用黑字加下划线，蓝色只留给当前、选中和主按钮。 */
 .ant-btn-link:not(:disabled, .ant-btn-dangerous) {
   color: var(--os-ink);
