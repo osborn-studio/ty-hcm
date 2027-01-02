@@ -209,10 +209,25 @@ function date(value?: string) {
   return formatScopeTime(value, state.value?.context) || w('unread');
 }
 
-// 账号换了谁、会终止什么，人员标识和姓名都由服务端给出。
+// 停用或重新启用。
+const switching = computed(() =>
+  ['DISABLE', 'ENABLE'].includes(impact.value?.identity?.action ?? ''),
+);
+// 启停只改账号状态，其余动作改关联的人。人员标识和姓名都由服务端给出。
 const person = computed(() => {
   const made = impact.value?.identity;
   if (!made) return [];
+  if (switching.value) {
+    const [before, after] =
+      made.action === 'DISABLE' ? ['on', 'off'] : ['off', 'on'];
+    return [
+      {
+        label: $t('hcm.account.status'),
+        before: w(`value.${before}`),
+        after: w(`value.${after}`),
+      },
+    ];
+  }
   const next = [made.nextName, made.nextPerson].filter(Boolean).join(' ');
   const unbound = $t('hcm.account.unbound');
   return [
@@ -223,6 +238,15 @@ const person = computed(() => {
     },
   ];
 });
+// 启停时关联的人不变，写在变化表最后一行。
+const samePerson = computed(() =>
+  switching.value
+    ? w('user.samePerson', {
+        person:
+          impact.value?.identity?.previousPerson || $t('hcm.account.unbound'),
+      })
+    : undefined,
+);
 // 会终止几份分配和几份委托，数字由服务端核定。
 const ended = computed(() => [
   {
@@ -397,7 +421,7 @@ defineExpose({
         <OsNotice v-if="impact.identity.invalidateSessions" kind="warn">
           {{ $t('hcm.account.invalidateSessions') }}
         </OsNotice>
-        <OsChange :rows="person" />
+        <OsChange :keep="samePerson" :rows="person" />
         <OsFacts :rows="ended" />
         <p v-if="impact.identity.preservesAdmin">
           {{ $t('hcm.admin.preserved') }}

@@ -815,6 +815,13 @@ onActivated(() => {
   padding: var(--os-s1);
   overflow-y: auto;
   overscroll-behavior: contain;
+
+  /* 手机用数字键盘填，加减的小箭头手指点不准，不显示。 */
+  :deep(.ant-input-number-handler-wrap) {
+    @media (width <= 760px) {
+      display: none;
+    }
+  }
 }
 
 .directory-actions {

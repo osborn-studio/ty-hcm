@@ -107,6 +107,7 @@
       "DISABLE": "Disabling blocks sign-in, ends current sessions, and ends existing role assignments and delegations. The linked person is kept. Enabling the account again does not restore access.",
       "UNBIND": "Unlinking ends current sessions and existing role assignments and delegations.",
       "REBIND": "Changing the person ends current sessions and existing role assignments and delegations. They do not pass to the new person."
-    }
+    },
+    "samePerson": "Linked person stays the same: {person}"
   }
 }

@@ -18,6 +18,7 @@ import {
   closeCandidate,
   closeDecision,
   draftChanged,
+  focusFirst,
   useDrawerKeys,
 } from '../../directory/drawer-layer';
 import { useWords } from '../../directory/words';
@@ -172,11 +173,13 @@ function candidateEscape(event: KeyboardEvent) {
 }
 // Ant 的过渡期间容器可能仍隐藏，完成后只补尚未进入表单的首焦点。
 function afterOpen(open: boolean) {
-  if (!open || props.kind !== 'LEADER' || stage.value !== 'edit') return;
+  if (!open || stage.value !== 'edit') return;
   const body = intentBody.value;
   if (!body || confirming.value || body.contains(document.activeElement))
     return;
-  leaderSelect.value?.focus();
+  // 设置负责人先选人，其余从第一项填起。
+  if (props.kind === 'LEADER') leaderSelect.value?.focus();
+  else focusFirst(body);
 }
 
 // 活动层以真实容器为界，确认层有自己的按键处理。

@@ -80,7 +80,7 @@ function saved() {
   emit('reload');
 }
 
-// 负责人关闭后回触发按钮；失权移除按钮时回当前组织标题。
+// 关闭后回触发按钮。按钮因失权或菜单收起看不见时，回当前组织标题。
 function openIntent(kind: IntentKind) {
   intentTrigger = document.activeElement as HTMLElement | null;
   editing.value = kind;
@@ -223,11 +223,11 @@ function value(row: Row, key: string) {
           v-if="current.history?.kind !== 'STALL'"
           type="primary"
           data-testid="org-add"
-          @click="editing = 'CREATE'"
+          @click="openIntent('CREATE')"
         >
           {{ t('intent.CREATE') }}
         </Button>
-        <Button data-testid="org-rename" @click="editing = 'RENAME'">
+        <Button data-testid="org-rename" @click="openIntent('RENAME')">
           {{ t('intent.RENAME') }}
         </Button>
         <Button
@@ -242,13 +242,13 @@ function value(row: Row, key: string) {
           <Button data-testid="org-more">{{ t('intent.more') }} ▾</Button>
           <template #overlay>
             <Menu>
-              <Menu.Item key="move" @click="editing = 'MOVE'">
+              <Menu.Item key="move" @click="openIntent('MOVE')">
                 {{ t('intent.MOVE') }}
               </Menu.Item>
-              <Menu.Item key="merge" @click="editing = 'MERGE'">
+              <Menu.Item key="merge" @click="openIntent('MERGE')">
                 {{ t('intent.MERGE') }}
               </Menu.Item>
-              <Menu.Item key="disable" @click="editing = 'DISABLE'">
+              <Menu.Item key="disable" @click="openIntent('DISABLE')">
                 {{ t('intent.DISABLE') }}
               </Menu.Item>
             </Menu>

@@ -4,7 +4,7 @@ import type { Row } from '../../../directory/model';
 import type { OrgSnapshot, OrgTree } from '#/api/composables/enterprise-org';
 
 import { flushPromises, mount } from '@vue/test-utils';
-import { Select } from 'ant-design-vue';
+import { Drawer, Select } from 'ant-design-vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IntentDrawer from '../intent-drawer.vue';
@@ -254,3 +254,24 @@ it('停用预览逐单说明影响且无提交动作', async () => {
   expect(service.ApplyIntent).not.toHaveBeenCalled();
   view.unmount();
 });
+
+// 侧栏滑入时容器还藏着，进不了焦点。滑完必须补上，否则 Esc 也收不到。
+it.each(['RENAME', 'DISABLE', 'CREATE'] as const)(
+  '%s 侧栏滑完后焦点进入表单，Esc 能关',
+  async (kind) => {
+    const view = drawer(kind);
+    await flushPromises();
+    // 模拟滑入期间焦点仍留在页面上。
+    (document.activeElement as HTMLElement | null)?.blur();
+    const body = view.get('[data-testid="org-intent"]');
+    expect(body.element.contains(document.activeElement)).toBe(false);
+    view.getComponent(Drawer).vm.$emit('afterOpenChange', true);
+    await flushPromises();
+    expect(body.element.contains(document.activeElement)).toBe(true);
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }),
+    );
+    expect(view.emitted('close')).toHaveLength(1);
+    view.unmount();
+  },
+);

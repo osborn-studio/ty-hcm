@@ -469,3 +469,31 @@ it('完全同名同组的候选不能进入确认', async () => {
   expect(api.ApplyEditor).not.toHaveBeenCalled();
   view.unmount();
 });
+
+it('停用预览写状态从启用到停用，关联的人写在不变的一行', async () => {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    identity: {
+      action: 'DISABLE',
+      assignments: '2',
+      delegations: '0',
+      invalidateSessions: true,
+      nextPerson: 'EMP',
+      previousPerson: 'EMP',
+    },
+  });
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-identity="DISABLE"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('离岗');
+  await view.vm.prepare();
+  await flushPromises();
+  // 不能写成人员从甲变成甲。
+  const change = view.get('[data-testid="user-impact"] table');
+  expect(change.findAll('tbody tr')).toHaveLength(1);
+  expect(change.get('tbody tr').text()).toContain('osOrg.value.on');
+  expect(change.get('tbody tr').text()).toContain('osOrg.value.off');
+  expect(change.get('tfoot').text()).toContain('osOrg.user.samePerson');
+  view.unmount();
+});
