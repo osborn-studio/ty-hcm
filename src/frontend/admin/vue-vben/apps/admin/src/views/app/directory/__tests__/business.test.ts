@@ -5,6 +5,7 @@ import {
   businessEntry,
   directoryConflict,
   directoryConflictKey,
+  saveFailure,
   suitableRole,
 } from '../business';
 
@@ -58,4 +59,19 @@ it('按授权显示岗位受影响的单据类型和日期', () => {
   expect(
     directoryConflict('position', { ...blocked, message: '  ' }, label),
   ).toBe('personnelInUse');
+});
+
+// 校验不通过要告诉人哪里不对，服务器出错时不把内部说明给人看。
+it('保存失败时只展示给人看的说明', () => {
+  const label = (key: string) => key;
+  const wrong = { code: 400, message: '编码已停用' };
+  expect(saveFailure('org', wrong, label)).toBe('编码已停用');
+  for (const code of [500, 503])
+    expect(saveFailure('org', { code, message: 'internal' }, label)).toBe(
+      'error',
+    );
+  expect(saveFailure('org', { code: 409, message: 'x' }, label)).toBe(
+    'conflict',
+  );
+  expect(saveFailure('org', undefined, label)).toBe('error');
 });
