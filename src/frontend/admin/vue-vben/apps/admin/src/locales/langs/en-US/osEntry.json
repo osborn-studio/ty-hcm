@@ -84,5 +84,22 @@
     "unpicked": "Not selected",
     "range": "{from} to {until}",
     "expiryHow": "Open the documents below, describe what you checked, then choose a result."
+  },
+  "panel": {
+    "arrive": "Starts {day}",
+    "boss": "The manager comes from the position. Change it if it is wrong.",
+    "denied": "You cannot fill in onboarding for this store. Ask an HR colleague who has permission."
+  },
+  "list": {
+    "more": "More filters",
+    "name": "Enter the full name",
+    "selfFilled": "Filled in by employee",
+    "owner": "Handled by {name}",
+    "nothing": "Nothing to do",
+    "none": "No record",
+    "waitOther": "Another HR",
+    "waitIndependent": "Independent handler",
+    "waitLock": "Authorized HR and onboarding handler",
+    "waitPlan": "HR handler or arrival confirmer"
   }
 }

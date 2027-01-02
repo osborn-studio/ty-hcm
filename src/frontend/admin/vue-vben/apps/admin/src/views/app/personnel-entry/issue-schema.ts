@@ -178,7 +178,11 @@ export function payFields(options: Options) {
   const unit = unitText(groups.find((item) => item.group === values.payGroup));
   fields.push(
     select('payGroup', choices),
-    field('amount', 'Input', { inputmode: 'decimal', addonAfter: unit }),
+    // 还没选工资组时没有单位，不留空的后缀框。
+    field('amount', 'Input', {
+      inputmode: 'decimal',
+      addonAfter: unit || undefined,
+    }),
   );
   return allowed(fields, options);
 }

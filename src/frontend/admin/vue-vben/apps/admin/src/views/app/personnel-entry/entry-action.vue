@@ -12,6 +12,7 @@ import { notification } from 'ant-design-vue';
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
 import { PersonnelReason } from '#/views/app/personnel/shared';
 
+import OsNotice from '../../../components/os/os-notice.vue';
 import {
   approveAction,
   deletePayload,
@@ -232,6 +233,27 @@ const schema = computed(() => {
     },
   ];
 });
+// 先写清办的是谁的哪张单，接口没返回的部分不写。
+const subject = computed(() => {
+  const { employeeName, storeName, positionName, effectiveOn } = props.row;
+  return [employeeName, storeName, positionName, effectiveOn]
+    .filter(Boolean)
+    .join(' · ');
+});
+// 回执不明和版本过期优先说明，其余写这次动作的后果。
+const hint = computed(() => {
+  if (checking.value) return label('checkResult');
+  return label(
+    conflict.value ? 'conflict' : (hints[props.action] ?? 'conflict'),
+  );
+});
+// 接手和撤回直接写动作，其余沿用原按钮文字。
+const confirmText = computed(() => {
+  if (checking.value) return label('recheck');
+  if (conflict.value) return label('close');
+  const named = ['TAKE_OVER', 'WITHDRAW'].includes(props.action);
+  return label(named ? props.action : 'ok');
+});
 onMounted(() => {
   if (props.action === 'TAKE_OVER') void loadMembers();
   if (needsReason) cause.value?.open();
@@ -261,39 +283,40 @@ onMounted(() => {
     "
     :save="cancel"
   />
-  <Modal
-    :title="title"
-    :confirm-loading="busy"
-    :confirm-text="label(checking ? 'recheck' : conflict ? 'close' : 'ok')"
-  >
-    <p class="mb-4">
-      {{
-        label(
-          checking
-            ? 'checkResult'
-            : conflict
-              ? 'conflict'
-              : (hints[action] ?? 'conflict'),
-        )
-      }}
-    </p>
+  <Modal :title="title" :confirm-loading="busy" :confirm-text="confirmText">
+    <p v-if="subject" class="entry-action-who">{{ subject }}</p>
+    <OsNotice
+      class="entry-action-hint"
+      :kind="checking || conflict ? 'warn' : 'note'"
+    >
+      {{ hint }}
+    </OsNotice>
     <div :inert="checking || busy || conflict">
       <EntryFields
         v-if="schema.length > 0"
         ref="fields"
+        single-column
         :schema="schema"
         :values="form"
         @change="Object.assign(form, $event)"
       />
+      <!-- 候选分不清、正在查、还有下一页、没有人可选，四种说法分开。 -->
       <template v-if="action === 'TAKE_OVER' && !conflict">
-        <p v-if="members.items.some((x) => x.disabled)" role="alert">
+        <OsNotice
+          v-if="members.items.some((x) => x.disabled)"
+          class="entry-action-hint"
+          kind="warn"
+          role="alert"
+        >
           {{ label('sameCandidate') }}
+        </OsNotice>
+        <p v-if="members.loading" role="status">
+          {{ label('loadingMembers') }}
         </p>
-        <p v-if="members.loading">{{ label('loadingMembers') }}</p>
         <button
           v-else-if="members.more"
           type="button"
-          class="text-primary"
+          class="entry-action-more"
           @click="loadMembers"
         >
           {{ label('moreMembers') }}
@@ -305,3 +328,28 @@ onMounted(() => {
     </div>
   </Modal>
 </template>
+
+<style scoped>
+/* 人和安排写在最前面，办之前先看一眼 */
+.entry-action-who {
+  margin: 0 0 var(--os-s2);
+  font-weight: var(--os-w-medium);
+  overflow-wrap: anywhere;
+}
+
+.entry-action-hint {
+  margin-bottom: var(--os-s4);
+}
+
+/* 翻下一批候选用黑字下划线，蓝色留给主按钮 */
+.entry-action-more {
+  min-height: var(--os-ctl-s);
+  color: var(--os-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+</style>

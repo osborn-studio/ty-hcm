@@ -84,5 +84,22 @@
     "unpicked": "还没有选",
     "range": "{from} 至 {until}",
     "expiryHow": "先打开下面的证件看过，写清核实情况，再选结论。"
+  },
+  "panel": {
+    "arrive": "{day} 到岗",
+    "boss": "上级已按岗位带出，不对可以改选。",
+    "denied": "你不能填写这家门店的入职资料。请联系有权限的 HR 办理。"
+  },
+  "list": {
+    "more": "更多筛选",
+    "name": "填完整姓名",
+    "selfFilled": "本人填写",
+    "owner": "经办 {name}",
+    "nothing": "没有要办的",
+    "none": "没有记录",
+    "waitOther": "等另一位 HR",
+    "waitIndependent": "等独立处置人",
+    "waitLock": "等获权 HR 和入职处置人",
+    "waitPlan": "等经办 HR 或到岗确认人"
   }
 }
