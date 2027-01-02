@@ -6,7 +6,9 @@ import {
   changeInput,
   fieldsFor,
   materialSlots,
+  numberKey,
   profileIssue,
+  refusedNumber,
 } from '../change';
 
 // 两家公司由服务端一次判定，不按前端所见公司推断。
@@ -104,4 +106,24 @@ it('只区分后台确认的重复证件，无权时不暴露冲突类型', () =
   expect(profileIssue({ code: 409, reason })).toBe('duplicate');
   expect(profileIssue({ code: 409, reason: 'PER_CONFLICT' })).toBe('changed');
   expect(profileIssue({ code: 403, reason })).toBe('transfer');
+});
+
+// 页面只有后四位，新旧号码相同由后台判断，不能说成资料已被别人改过。
+it('后台确认号码没有变化时单独提示，无权时不说明原因', () => {
+  const reason = 'PER_NUMBER_UNCHANGED';
+  expect(profileIssue({ code: 409, reason })).toBe('sameNumber');
+  expect(profileIssue({ code: 403, reason })).toBe('transfer');
+});
+
+// 只差空格的卡号算没改，证件换了种类算改过。
+it('号码改过才放开再次提交', () => {
+  expect(numberKey('CARD', { number: '0000 1234 5678' })).toBe('000012345678');
+  const before = numberKey('ID', { kind: 'CN_ID', value: ' TEST0002 ' });
+  expect(numberKey('ID', { kind: 'CN_ID', value: 'TEST0002' })).toBe(before);
+  expect(numberKey('ID', { kind: 'OTHER', value: 'TEST0002' })).not.toBe(
+    before,
+  );
+  expect(refusedNumber('duplicate')).toBe(true);
+  expect(refusedNumber('sameNumber')).toBe(true);
+  expect(refusedNumber('changed')).toBe(false);
 });

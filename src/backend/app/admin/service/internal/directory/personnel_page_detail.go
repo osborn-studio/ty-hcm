@@ -14,28 +14,42 @@ import (
 	"time"
 )
 
-// selectedDetail 只能切到同一页在职人员的另一个可见公司。
-func (r *dailyRead) selectedDetail(p DailyPage, lines []per.DailyLine, key string, out *api.DailyRosterReply) (*api.DailyRosterReply, error) {
+// selectedWork 行键对应的工作，详情和「查看」共用同一种定位。
+type selectedWork struct {
+	item    *api.DailyRosterLine // 当次响应行
+	work    per.DailyWork        // 选中的工作
+	line    per.DailyLine        // 所在的名册行
+	options []per.DailyWork      // 同一人可切换的各家公司
+}
+
+// findWork 每次请求重建可见集合，隐藏公司不能凭旧键读取。
+func (r *dailyRead) findWork(p DailyPage, lines []per.DailyLine, key string) (selectedWork, bool) {
 	for i, line := range lines {
 		options := r.companyWorks(line)
-		// 每次请求重建可见集合，隐藏公司不能凭旧键读取。
 		for _, w := range options {
-			item := dailyDisplay(p.Items[i], w, p.Snapshot)
-			if item.Key != key {
-				continue
+			if item := dailyDisplay(p.Items[i], w, p.Snapshot); item.Key == key {
+				return selectedWork{item, w, line, options}, true
 			}
-			// 只有被选中的原工作可把返聘动作带入详情。
-			if dailyIdentity(w) == dailyIdentity(line.Work) && r.canRehire(line) {
-				item.Actions = append(item.Actions, "REHIRE")
-			}
-			if err := r.loadSelected(item, w, options, p.Snapshot); err != nil {
-				return nil, err
-			}
-			out.Items = []*api.DailyRosterLine{item}
-			return out, r.openDetail(out, w)
 		}
 	}
-	return nil, roles.ErrForbidden
+	return selectedWork{}, false
+}
+
+// selectedDetail 只能切到同一页在职人员的另一个可见公司。
+func (r *dailyRead) selectedDetail(p DailyPage, lines []per.DailyLine, key string, out *api.DailyRosterReply) (*api.DailyRosterReply, error) {
+	s, ok := r.findWork(p, lines, key)
+	if !ok {
+		return nil, roles.ErrForbidden
+	}
+	// 只有被选中的原工作可把返聘动作带入详情。
+	if dailyIdentity(s.work) == dailyIdentity(s.line.Work) && r.canRehire(s.line) {
+		s.item.Actions = append(s.item.Actions, "REHIRE")
+	}
+	if err := r.loadSelected(s.item, s.work, s.options, p.Snapshot); err != nil {
+		return nil, err
+	}
+	out.Items = []*api.DailyRosterLine{s.item}
+	return out, r.openDetail(out, s.work)
 }
 
 // loadSelected 切换后所有字段取自新工作。
@@ -94,22 +108,27 @@ type pageDetail struct {
 	day        time.Time             // 业务日期
 }
 
+// detailOf 取选中工作的授权来源和当前字段版，待入职没有在职资料可看。
+func (r *dailyRead) detailOf(item *api.DailyRosterLine, w per.DailyWork) (pageDetail, error) {
+	a := r.rows[dailyIdentity(w)]
+	v, ok := r.versions.Resolve(a.Company, a.Org)
+	if !ok || w.Kind == "ENTRY" || r.jobs[w.Segment] == nil {
+		return pageDetail{}, roles.ErrForbidden
+	}
+	// 与当次名册共用查询业务日。
+	day, err := time.Parse(time.DateOnly, r.span.From)
+	return pageDetail{r, r.jobs[w.Segment], a, v.Matrix, item, day}, err
+}
+
 // expandDetail 待入职沿用入职单范围，不按在职办理。
 func (r *dailyRead) expandDetail(item *api.DailyRosterLine, w per.DailyWork) error {
 	if w.Kind == "ENTRY" {
 		return nil
 	}
-	a := r.rows[dailyIdentity(w)]
-	v, ok := r.versions.Resolve(a.Company, a.Org)
-	if !ok || r.jobs[w.Segment] == nil {
-		return roles.ErrForbidden
-	}
-	// 与当次名册共用查询业务日。
-	day, err := time.Parse(time.DateOnly, r.span.From)
+	d, err := r.detailOf(item, w)
 	if err != nil {
 		return err
 	}
-	d := pageDetail{r, r.jobs[w.Segment], a, v.Matrix, item, day}
 	if err = d.workView(w); err != nil {
 		return err
 	}

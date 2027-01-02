@@ -1,0 +1,106 @@
+# 静态页小容器的配置，打进 web 镜像。只在内部端口 8080 提供服务，证书由网关处理。
+# 构建镜像时会用 caddy validate 校验，写错就构建不出来。
+{
+	admin off
+	auto_https off
+	persist_config off
+	# 停止时先等在办的请求，到时再断开。容器的停止等待要比它长。
+	grace_period 12s
+	servers {
+		# 照片先在这里收完，所以收多久由这里管，不设就会一直等。
+		timeouts {
+			# 收完请求头，与后端的 PLAT_READ_HEADER_TIMEOUT 相同。
+			read_header 10s
+			# 从收到请求头算起，包括转给后端和等结果。比后端的 PLAT_READ_BODY_TIMEOUT 多 1 分钟，
+			# 避免照片刚收完就断开。后端那一项调大时，这里也要跟着调。
+			read_body 6m
+		}
+		# 只相信网关写入的来源地址。地址由 compose.env 给出，没有默认值。
+		trusted_proxies static {$GATEWAY_PROXY_IP}
+		client_ip_headers X-Forwarded-For
+	}
+	# 不写访问日志。出错日志也会带网址，里面可能有飞书授权码，所以删掉网址和请求头。
+	log default {
+		output stderr
+		level WARN
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
+}
+
+:8080 {
+	root * /srv
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Content-Security-Policy "frame-ancestors 'self'"
+	}
+
+	# 只给容器自检用，不查数据库。
+	handle /web-health {
+		respond "ok" 200
+	}
+
+	# 后端的自检地址不对外转发。不拦的话，会被当成页面地址返回首页。
+	@private path /healthz /readyz
+	handle @private {
+		respond 404
+	}
+
+	# 六个地址会带整张照片或整份在职名单，名单编码后最大约 28 MB。先在这里收完再转给后端，
+	# 避免手机上传慢时耗尽后端的 10 秒处理时限。三组规则互不重叠，不依赖书写顺序。
+	@identity path /admin/v1/enterprise-personnel-profile/identity
+	handle @identity {
+		request_body {
+			max_size 57MB
+		}
+		reverse_proxy app:7788 {
+			request_buffers 57MB
+		}
+	}
+	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
+	handle @photo {
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy app:7788 {
+			request_buffers 32MB
+		}
+	}
+
+	# 其余接口后端只收 64 KB，这里放宽到 128 KB。/agent/v1/ 留给以后的程序接入。
+	@api {
+		path /admin/v1/* /agent/v1/*
+		not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
+	}
+	handle @api {
+		request_body {
+			max_size 128KB
+		}
+		reverse_proxy app:7788 {
+			flush_interval -1
+		}
+	}
+
+	# 带内容指纹的文件可长期缓存；入口页每次都要重新核对，否则更新后仍是旧页面。
+	handle {
+		@hashed path /js/* /jse/* /css/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@entry not path /js/* /jse/* /css/* /feishu/* /agent-login
+		header @entry Cache-Control "no-cache"
+		# 飞书回来的地址里有一次性登录码，AI 工具登录的地址里有短码，浏览器也不能留存。
+		@once path /feishu/* /agent-login
+		header @once Cache-Control "no-store"
+		encode zstd gzip
+		# 飞书会打开 /feishu/entry 和 /feishu/callback，命令行会给出 /agent-login，都回到入口页。
+		try_files {path} /index.html
+		file_server
+	}
+}

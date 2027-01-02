@@ -146,8 +146,7 @@ func (m *matchEnv) makeReviewer(t *testing.T) *fixture {
 	in["personKey"] = "m2"
 	data := in["directory"].(object)["data"].(object)
 	data["username"] = "independent_checker"
-	m.call(t, editorPath+"/preview", in, 200)
-	id := m.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, m.fixture, in)
 	login := object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 	perDirect(t, m.fixture, id, "pending")
 	reviewer := directLogin(t, m.fixture, login)

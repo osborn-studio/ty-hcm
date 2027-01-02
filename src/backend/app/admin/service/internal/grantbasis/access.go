@@ -11,7 +11,7 @@ import (
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmevent"
 )
 
-// Verified 只有受控安装在正式目录和整企清点都通过后才能写下验收记录。
+// Verified 只有受控安装在正式目录和整企清点都通过后，或者在正式目录上开通全新企业时，才能写下验收记录。
 const Verified = `event_code='PER_GRANTS_VERIFIED' AND object_key='0011' AND actor_key='PER_INSTALL'
  AND book_id IS NULL AND command_id IS NULL AND outcome='COMPLETED'`
 

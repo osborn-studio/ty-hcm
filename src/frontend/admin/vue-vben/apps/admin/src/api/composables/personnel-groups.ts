@@ -183,6 +183,8 @@ export function createPersonnelGroups(c: ApiClient) {
       ...c.personnelActivation,
       ...c.personnelEntry,
       ...c.personnelSelf,
+      // 在职后的本人资料，只读且不带条件。
+      ...c.personnelMyProfile,
     }),
     verify: group(c.personnelVerify),
     arrival: group({ ...c.personnelArrival, ...c.personnelReschedule }),

@@ -37,6 +37,25 @@ func (store SecretRepo) CheckResolutionCards(ctx context.Context, tx *ent.Tx, ca
 	return err
 }
 
+// RestorableCard 拆开时核对合并前原卡的密文仍在本人名下且可验读，已清除或已封存的不恢复。
+func (store SecretRepo) RestorableCard(ctx context.Context, tx *ent.Tx, c ResolutionCard) (bool, error) {
+	if store.Keys == nil {
+		return false, roles.ErrConflict
+	}
+	row, err := tx.HcmPerSecret.Query().Where(s.TenantID(store.Keys.tenant), s.ID(c.Secret), s.PersonID(c.Owner), s.Item("CARD"),
+		s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil()).ForUpdate().Only(ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// 只确认内容完整，不带出卡号。
+	raw, err := store.Keys.verify(row)
+	defer clear(raw)
+	return err == nil, err
+}
+
 // cardRows 锁定全部原卡，缺一份即停止。
 func (store SecretRepo) cardRows(ctx context.Context, tx *ent.Tx, cards []ResolutionCard) ([]*ent.HcmPerSecret, error) {
 	ids := make([]int64, len(cards))

@@ -46,3 +46,17 @@ export function directoryConflict(
     ? message.trim()
     : label(key);
 }
+
+// 保存失败时给人看的话。服务器出错的内部说明不展示，校验说明照后台给的写。
+export function saveFailure(
+  kind: Resource,
+  error: unknown,
+  label: (key: string) => string,
+) {
+  const { code, message } = (error ?? {}) as {
+    code?: number;
+    message?: string;
+  };
+  if (code === 409) return directoryConflict(kind, error, label);
+  return (Number(code) >= 500 ? '' : message) || label('error');
+}

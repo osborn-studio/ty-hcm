@@ -1,7 +1,15 @@
 // 保留真实页面生命周期、选账事务与代次，只替换传输、导航和弹窗。
 import { createApp, nextTick } from 'vue';
 
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { BookEpoch, bookEpoch } from '../../../../stores/book-epoch';
 import { watchBook } from '../../../../stores/book-monitor';
@@ -35,6 +43,7 @@ vi.mock('@vben/stores', () => ({
 }));
 vi.mock('@vben/common-ui', () => ({ Page: 'div' }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key, locale: 'zh-CN' }),
 }));
 vi.mock('ant-design-vue', () => ({
@@ -53,6 +62,7 @@ const reselect = { items: [b], mustReselect: true };
 const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {});
 const root = document.createElement('div');
 let app: ReturnType<typeof createApp>;
+let timers: number[] = []; // 监控的定时检查，测试结束时要停
 
 // 同一文档只注册一次监控，模拟锁仅串行执行当前事务。
 beforeAll(async () => {
@@ -62,7 +72,10 @@ beforeAll(async () => {
     value: { request: (_: string, run: () => unknown) => run() },
   });
   bookEpoch.login();
+  const interval = vi.spyOn(window, 'setInterval');
   await watchBook(api.logout);
+  timers = interval.mock.results.map(({ value }) => value);
+  interval.mockRestore();
 });
 beforeEach(() => {
   vi.clearAllMocks();
@@ -73,6 +86,11 @@ beforeEach(() => {
   app.component('RouterLink', { template: '<a><slot /></a>' });
 });
 afterEach(() => app.unmount());
+// 不停掉的话，页面环境拆掉后它还会去读页面，偶尔让整轮测试报错。
+afterAll(() => {
+  expect(timers).toHaveLength(1);
+  for (const timer of timers) window.clearInterval(timer);
+});
 
 function get(id: string) {
   return root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);

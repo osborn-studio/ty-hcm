@@ -74,7 +74,8 @@ function failed(state: State, error: unknown, writing: boolean) {
     state.conflict.value = true;
     state.preview.value = undefined;
   }
-  state.failure.value = personnelMessage(error);
+  // 没写过就没有结果要核对，只说没读到。
+  state.failure.value = personnelMessage(error, writing ? 'unknown' : 'failed');
 }
 
 // 老窗口返回的结果不得写入新窗口。

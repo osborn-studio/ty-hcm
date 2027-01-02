@@ -20,6 +20,8 @@ type Tx struct {
 	File *FileClient
 	// HcmAccountEpoch is the client for interacting with the HcmAccountEpoch builders.
 	HcmAccountEpoch *HcmAccountEpochClient
+	// HcmAgentToken is the client for interacting with the HcmAgentToken builders.
+	HcmAgentToken *HcmAgentTokenClient
 	// HcmAssignment is the client for interacting with the HcmAssignment builders.
 	HcmAssignment *HcmAssignmentClient
 	// HcmBook is the client for interacting with the HcmBook builders.
@@ -345,6 +347,7 @@ func (tx *Tx) init() {
 	tx.DirectoryChange = NewDirectoryChangeClient(tx.config)
 	tx.File = NewFileClient(tx.config)
 	tx.HcmAccountEpoch = NewHcmAccountEpochClient(tx.config)
+	tx.HcmAgentToken = NewHcmAgentTokenClient(tx.config)
 	tx.HcmAssignment = NewHcmAssignmentClient(tx.config)
 	tx.HcmBook = NewHcmBookClient(tx.config)
 	tx.HcmBookOrg = NewHcmBookOrgClient(tx.config)

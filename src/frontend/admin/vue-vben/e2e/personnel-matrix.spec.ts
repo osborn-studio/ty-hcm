@@ -14,6 +14,7 @@ import {
   nextDay,
   pending,
 } from './personnel/lifecycle';
+import { salaryShown } from './personnel/masked';
 import {
   actionOn,
   checkDetail,
@@ -125,9 +126,7 @@ for (const [person, status] of [
     await expect(source).toContainText(status);
     await shot(page, `41-检查${person}`);
     await detail(page, person);
-    await expect(page.getByRole('dialog').last()).toContainText(
-      '6,300.00 元/月',
-    );
+    await salaryShown(page.getByRole('dialog').last(), '6,300.00 元/月');
   });
 }
 
@@ -185,7 +184,7 @@ if (process.env.PER_CHECK_DAYS === '1') {
       await expect(row).not.toContainText('接收岗位');
       await button(page, '合成异动员').click();
       const detail = page.getByRole('dialog').last();
-      await expect(detail).toContainText('6,300.00 元/月');
+      await salaryShown(detail, '6,300.00 元/月');
       await expect(detail).not.toContainText('7,100.00 元/月');
       await shot(page, previous ? '44-回看原日' : '44-执行以前');
     });
@@ -216,8 +215,9 @@ if (process.env.PER_CHECK_DAYS === '1') {
     await signOut(page);
     await login(page, 'reviewer_second');
     await openPage(page, 'personnel/move');
+    // 一级标题写情况。这个人没有单子，读完后写没有要办的。
     await expect(
-      page.getByText('员工异动', { exact: true }).first(),
+      page.getByRole('heading', { level: 1, name: '没有要办的异动' }),
     ).toBeVisible();
     await expect(button(page, '办理异动')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);

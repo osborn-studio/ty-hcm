@@ -4,10 +4,16 @@ import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
 import type { Employee } from './intent';
 import type { Kind } from './list';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useId,
+} from 'vue';
 
 import {
-  Alert as AAlert,
   DatePicker as ADatePicker,
   Form as AForm,
   FormItem as AFormItem,
@@ -21,6 +27,8 @@ import {
   personnelPaging,
   usePersonnel,
 } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
+import { say } from '#/views/app/workflow/tickets/text';
 
 import { isProbation, selectedDetail } from '../personnel/detail/model';
 import { takeDaily } from '../personnel/roster-context';
@@ -35,14 +43,19 @@ import { kindsFor } from './list';
 import { t } from './presentation';
 import { activePosts } from './rules';
 
+type Source = { query: DailyQuery; version?: string }; // 选人时的定位
 const props = defineProps<{
   initial?: string;
   locked?: boolean;
   regularize?: boolean;
 }>(); // 名册入口
-const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
+// 选中的员工、公司日期，以及查看变动前工资要用的名册定位和权限版本
+const emit = defineEmits<{
+  select: [employee?: DailyRow, day?: string, source?: Source];
+}>();
 const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
 const date = defineModel<string>('date'); // 公司日期原文
+const uid = useId(); // 把标签和控件连起来
 const dates: Partial<Record<Kind, string>> = {
   PROBATION: 'regularDate',
   PART_TIME: 'partStart',
@@ -122,10 +135,13 @@ function request(text: string, page: number) {
 }
 
 // 详情复验后才能设置当前员工。
-function choose(row: DailyRow) {
+function choose(row: DailyRow, version?: string) {
   employee.value = row;
   options.value = option(row);
-  emit('select', row, query.day);
+  emit('select', row, query.day, {
+    query: { ...query, key: row.key },
+    version,
+  });
   if (props.regularize && available.value.includes('PROBATION'))
     kind.value = 'PROBATION';
 }
@@ -165,7 +181,7 @@ async function select(key?: string) {
   try {
     const data = await api.roster.DetailDaily(req);
     if (!valid()) return;
-    choose(selectedDetail(req, data));
+    choose(selectedDetail(req, data), data.accessVersion);
   } catch (error_) {
     if (valid()) error.value = personnelMessage(error_);
   } finally {
@@ -194,15 +210,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <a-card :title="t('select')" size="small">
-    <AForm
-      layout="horizontal"
-      :label-col="{ style: { width: '116px' } }"
-      :disabled="locked"
-    >
-      <div class="grid gap-4 md:grid-cols-3">
-        <AFormItem required :label="t('employee')">
+  <OsCard :title="t('select')">
+    <AForm layout="vertical" :disabled="locked">
+      <div class="grid gap-x-4 md:grid-cols-2">
+        <AFormItem :html-for="`${uid}-who`" required :label="t('employee')">
           <a-select
+            :id="`${uid}-who`"
             show-search
             allow-clear
             :value="selectionKey(employee?.key, options)"
@@ -222,8 +235,13 @@ onBeforeUnmount(() => {
             {{ t('more') }}
           </a-button>
         </AFormItem>
-        <AFormItem required :label="t((kind && dates[kind]) || 'effectiveOn')">
+        <AFormItem
+          :html-for="`${uid}-day`"
+          required
+          :label="t((kind && dates[kind]) || 'effectiveOn')"
+        >
           <ADatePicker
+            :id="`${uid}-day`"
             v-model:value="date"
             class="w-full"
             value-format="YYYY-MM-DD"
@@ -243,12 +261,9 @@ onBeforeUnmount(() => {
           </ARadio>
         </ARadioGroup>
       </AFormItem>
-      <AAlert
-        v-if="error || (employee && available.length === 0)"
-        show-icon
-        type="warning"
-        :message="error || t('noMatch')"
-      />
+      <OsNotice v-if="error || (employee && available.length === 0)" kind="bad">
+        {{ error || say('moveEdit.noKind') }}
+      </OsNotice>
     </AForm>
-  </a-card>
+  </OsCard>
 </template>

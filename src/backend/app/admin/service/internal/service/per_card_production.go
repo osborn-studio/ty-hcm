@@ -36,6 +36,7 @@ type cardProduction struct {
 	tenant     int64                     // 企业
 	expected   string                    // 页面预取的依据版本
 	checkers   []per.ProfileGrant        // 回避筛选待核来源
+	secret     int64                     // 锁内在用整卡的密文，没有在用卡时为零
 	basis      string                    // 本次范围版本
 	reply      *api.CardSubmitReply      // 已脱敏回执
 }
@@ -111,6 +112,7 @@ func (r *cardProduction) cardScope(ctx context.Context, tx *ent.Tx, person *ent.
 	if err != nil {
 		return ProfileContext{}, err
 	}
+	r.secret = f.current.Secret
 	scope := ProfileContext{Tenant: person.TenantID, Book: r.session.Operator().Actor.BookID, Subject: person.PersonKey, Works: f.ids,
 		Submitter: f.submitter, Aliases: f.aliases, EntrySubmitted: f.sent, Basis: profileDigest(person.ID, works, f.grants),
 		Profile: profileDigest(f.current.ProfileID, f.current.Edition, f.current.Secret)}
@@ -200,12 +202,8 @@ type cardSealInput struct {
 
 // SubmitCard 同一事务密封整卡与原因、建立待核修订并按回避下发候选。
 func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis, in CardChange) error {
-	if r.command == nil || len(r.workIDs) == 0 {
-		return roles.ErrConflict
-	}
-	// 在建立修订和密封之前排除局部来源、本人和经办。
-	if !slices.ContainsFunc(r.checkers, func(g per.ProfileGrant) bool { return k.Scope.independent(g, "checkCard") }) {
-		return data.ErrCardChecker
+	if err := r.submittable(ctx, tx, k, in.Number); err != nil {
+		return err
 	}
 	// 先找正式上传的换卡草稿，旧入职原件只走兼容路径。
 	draft, photo, err := r.findDraft(ctx, tx, k)
@@ -216,6 +214,19 @@ func (r *cardProduction) SubmitCard(ctx context.Context, tx *ent.Tx, k CardBasis
 		return r.submitLegacyCard(ctx, tx, k, in)
 	}
 	return r.submitDraftCard(ctx, tx, cardDraftInput{k: k, in: in, draft: *draft, photo: photo})
+}
+
+// submittable 在建立修订和密封之前排除缺少核对人和号码没有变化的申请。
+func (r *cardProduction) submittable(ctx context.Context, tx *ent.Tx, k CardBasis, number string) error {
+	if r.command == nil || len(r.workIDs) == 0 {
+		return roles.ErrConflict
+	}
+	// 局部来源、本人和经办都不能核对这张卡。
+	if !slices.ContainsFunc(r.checkers, func(g per.ProfileGrant) bool { return k.Scope.independent(g, "checkCard") }) {
+		return data.ErrCardChecker
+	}
+	// 页面只有后四位，新卡号和在用卡号相同由这里拦下。
+	return r.storeRepo.RequireNewNumber(ctx, tx, data.NewNumber{Tenant: r.tenant, Secret: r.secret, Number: number})
 }
 
 // findDraft 按当前提交人、依据和原照版本定位已归单草稿。

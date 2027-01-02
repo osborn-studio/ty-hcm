@@ -3,12 +3,13 @@
 import type { Editing } from './detail';
 import type { Row } from './list';
 
-import { ref, shallowRef, watch } from 'vue';
+import { onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { notification } from 'ant-design-vue';
 
 import { personnelMessage, usePersonnel } from '#/api';
+import { routeOwner } from '#/views/app/workflow/tickets/route-owner';
 
 import ActionDialog from './action-dialog.vue';
 import { resume } from './detail';
@@ -20,6 +21,7 @@ import { actionsFor } from './list';
 
 const route = useRoute(); // 名册入口的随机键
 const router = useRouter();
+const ours = routeOwner(route); // 当前地址是否归这一份页面
 const api = usePersonnel(clear);
 const list = ref<InstanceType<typeof ExitList>>();
 const editing = shallowRef<{ initial?: string } & Partial<Editing>>();
@@ -38,7 +40,8 @@ function clear() {
 // 只清掉本业务的临时入口。
 function close() {
   clear();
-  if (route.name === 'PersonnelExit' && route.query.kind === 'exit')
+  const { caseId, kind } = route.query;
+  if (route.name === 'PersonnelExit' && (caseId || kind === 'exit'))
     void router.replace({ name: 'PersonnelExit' });
 }
 
@@ -67,15 +70,32 @@ function done() {
   void reload();
 }
 
-// 从名册进入只传不透明键，查询交由选人组件取一次。
+// 从名册进入只传不透明键，查询交由选人组件取一次。顶栏「新建」不带键，由经办人自己选人。
 watch(
   () => [route.name, route.query.kind, route.query.key],
   ([name, kind, key]) => {
-    if (name !== 'PersonnelExit' || kind !== 'exit') return;
+    if (name !== 'PersonnelExit' || kind !== 'exit' || !ours()) return;
     clear();
-    editing.value = { initial: typeof key === 'string' ? key : '' };
+    editing.value = typeof key === 'string' ? { initial: key } : {};
   },
   { immediate: true },
+);
+
+// 今日页只带单号和动作。必须命中刚读到的清单，没有就停在清单。
+async function locate(id: unknown, action: unknown) {
+  if (route.name !== 'PersonnelExit' || typeof id !== 'string' || !ours())
+    return;
+  const items = await reload();
+  const row = items.find((item) => item.caseId === id);
+  if (!row || route.query.caseId !== id) return;
+  const actions = actionsFor(row);
+  const wanted = String(action ?? 'VIEW');
+  open(actions.includes(wanted) ? wanted : 'VIEW', row);
+}
+onMounted(() => locate(route.query.caseId, route.query.action));
+watch(
+  () => route.query.caseId,
+  (id) => locate(id, route.query.action),
 );
 
 // 先展示原稿，不能依据列表摘要重建离职说明。
@@ -119,8 +139,8 @@ function open(action: string, row?: Row) {
 }
 </script>
 <template>
-  <!-- 路由过渡必须有稳定的元素根，切换查询条件时列表仍保持挂载。 -->
   <div class="h-full">
+    <!-- 路由过渡必须有稳定的元素根。这条注释也要放在根节点里面，放外面会让下一页空白。 -->
     <ExitList v-show="!editing" ref="list" @open="open" @clear="clear" />
     <Editor
       v-if="editing"

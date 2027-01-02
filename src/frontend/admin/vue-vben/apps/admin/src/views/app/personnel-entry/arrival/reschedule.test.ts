@@ -2,7 +2,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { registration } from '../../personnel/approval/registry';
-import { changes, lockPeriods, phase, useChange } from '../reschedule/change';
+import {
+  changes,
+  lockCase,
+  lockPeriods,
+  phase,
+  useChange,
+} from '../reschedule/change';
 
 // 计划和按实只由后端预览判定。
 const api = {
@@ -187,6 +193,16 @@ it('有锁期依据才在原单登记受阻，不产生改期成功提示', asyn
   expect(api.arrival.SubmitReschedule).toHaveBeenCalledOnce();
   expect(model.locked.value).toBe(true);
   expect(model.result.value).toBeUndefined();
+});
+
+// 计划后天、今天报到。锁到今天才叫实际日期被锁，只锁明天是变动期间被锁。
+it.each([
+  ['lock:1:2026-12-22:2026-12-23', 'lockedDay'],
+  ['lock:1:2026-12-22:2026-12-24', 'lockedDay'],
+  ['lock:1:2026-12-23:2026-12-24', 'lockedSpan'],
+  ['私密', 'lockedSpan'],
+])('锁期 %s 按 %s 说明', (block, expected) => {
+  expect(lockCase([block], '2026-12-22')).toBe(expected);
 });
 
 // 审批队列等待处理的改期已经确定提交，不能当作结果未知。

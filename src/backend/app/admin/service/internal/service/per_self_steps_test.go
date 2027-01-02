@@ -32,6 +32,32 @@ func TestPER0035Supplement(t *testing.T) {
 	require.Len(t, f.saved, 1)
 }
 
+// TestPER0035SharedReason 沿用的在用资料按情况说明，没有变化时不能说变了。
+func TestPER0035SharedReason(t *testing.T) {
+	for _, c := range []struct {
+		stage  string            // 本人所在阶段
+		retake bool              // 原工作是否已截止
+		want   map[string]string // 本人看到的原因
+	}{
+		{"FILL", false, map[string]string{}},
+		{"FILL", true, map[string]string{"name": "原工作已截止，请重新核对并确认"}},
+		{"SUPPLEMENT", true, map[string]string{"name": "原工作已截止，请重新核对并确认"}},
+		{"SUPPLEMENT", false, map[string]string{"name": "在用资料已变化，请核对并确认"}},
+	} {
+		f, s, q := sampleSelf()
+		f.facts.Form.Stage = c.stage
+		f.facts.Plan = perstore.EntryPlan{Stage: c.stage, ReadOnly: true, Collect: perstore.IDPhoto}
+		f.facts.Form.Content.Retake = c.retake
+		f.facts.Form.Content.Returns = map[string]data.FormReturn{"name": {Edition: 3, ReadOnly: true}}
+		f.facts.Form.Content.Fields = map[string]data.FormValue{"name": {Ref: 5, Edition: 3, Source: "SHARED"}}
+		view, err := s.Read(t.Context(), &ent.Tx{}, q.Token, q.Target.Case)
+		require.NoError(t, err)
+		// 不写原因时仍要本人逐项确认。
+		require.Equal(t, c.want, view.Reasons, "%s %t", c.stage, c.retake)
+		require.Equal(t, map[string]int64{"name": 3}, view.Confirm)
+	}
+}
+
 // TestPER0035SameCard 改变空格不能冒充已改卡号。
 func TestPER0035SameCard(t *testing.T) {
 	f, s, q := sampleSelf()
@@ -157,6 +183,8 @@ func TestPER58Reasons(t *testing.T) {
 	require.Equal(t, "入职编制不足：2027-01-01、2027-01-03", got.Message)
 	// 同名核实和跨日补记不得落入通用过期处理。
 	require.Equal(t, "PER_NAME_RECHECK", kerr.FromError(approvalError(directory.ErrNameRecheck)).Reason)
+	require.ErrorIs(t, directory.ErrEntryOwnerLapsed, directory.ErrConflict)
+	require.Equal(t, "PER_ENTRY_OWNER_LAPSED", kerr.FromError(approvalError(directory.ErrEntryOwnerLapsed)).Reason)
 	require.Equal(t, "PER_EXIT_RECHECK", kerr.FromError(approvalError(directory.ErrExitRecheck)).Reason)
 	require.Equal(t, "PER_CONFLICT", kerr.FromError(approvalError(directory.ErrConflict)).Reason)
 }

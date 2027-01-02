@@ -42,6 +42,7 @@
   "changed": "The details have changed. Review them before continuing.",
   "continue": "Continue after review",
   "duplicate": "Another employee record uses this ID. For the same person, select Merge duplicate records under More.",
+  "sameNumber": "The new number matches the current one, so no change is needed. Check it and enter it again.",
   "conflict": "Check for a pending request. Ask another HR specialist to change your own details.",
   "failed": "Unable to proceed. Please try again.",
   "unknown": "Result unknown. Check progress.",

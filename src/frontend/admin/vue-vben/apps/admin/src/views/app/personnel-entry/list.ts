@@ -92,6 +92,11 @@ export function visibleFields(rows: EntryRow[]) {
 
 // 同一个查验页涵盖到岗、对不上、按实改期和未入职。
 const arrivals = new Set(['ACTUAL_DATE', 'ARRIVED', 'MISMATCH', 'NO_SHOW']);
+export function actionKey(action: string) {
+  return arrivals.has(action) ? 'ARRIVED' : action;
+}
+
+// 只留接口给出、页面也有入口的动作。
 export function entryActions(row: EntryRow) {
   const actions = new Set<string>();
   for (const action of row.actions ?? []) {
@@ -101,7 +106,7 @@ export function entryActions(row: EntryRow) {
       !['QUERY', 'QUERY_DATE', 'VIEW'].includes(action)
     )
       continue;
-    const key = arrivals.has(action) ? 'ARRIVED' : action;
+    const key = actionKey(action);
     if (/^[A-Z_]+$/.test(key) && Object.hasOwn(zh, key)) actions.add(key);
   }
   return [...actions];
@@ -140,13 +145,32 @@ export function clearedFields(cleared: Record<string, string> = {}) {
   );
 }
 
+interface Retained {
+  field: string; // 资料项
+  item?: string; // 默认遮住的项目，用于点「查看」
+  tail?: string; // 遮住后可以显示的后四位
+  value: string; // 可直接显示的内容
+}
+
+// 证件号和卡号只认遮住的一组，已清除的项目不再显示。
+function retainedFields(row: Partial<Detail>): Retained[] {
+  const keys = ['identity.kind', 'identity.number', 'bank.name', 'bank.number'];
+  return keys.flatMap((field): Retained[] => {
+    if (row.cleared?.[field]) return [];
+    if (field.endsWith('.number')) {
+      const tail = row.masked?.[field];
+      return tail === undefined
+        ? []
+        : [{ field, value: '', item: field, tail }];
+    }
+    const value = row.values?.[field];
+    return value ? [{ field, value }] : [];
+  });
+}
+
 // 详情按原单返回的字段和材料逐个投影，禁止借用核验或当前在职记录。
 export function retainedEntry(row: Partial<Detail>, caseId?: string) {
-  const keys = ['identity.kind', 'identity.number', 'bank.name', 'bank.number'];
-  const fields = keys.flatMap((field) => {
-    const value = row.values?.[field];
-    return value && !row.cleared?.[field] ? [{ field, value }] : [];
-  });
+  const fields = retainedFields(row);
   const photos = (row.originals ?? []).flatMap(
     ({ assetId, edition, category }) => {
       if (!caseId || !assetId || !edition || !category) return [];

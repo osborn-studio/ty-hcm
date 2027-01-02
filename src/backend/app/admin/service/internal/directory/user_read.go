@@ -14,14 +14,15 @@ import (
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiporgunit"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershipposition"
 	"go-wind-admin/app/admin/service/internal/data/ent/membershiprole"
+	"go-wind-admin/app/admin/service/internal/data/ent/predicate"
 	"go-wind-admin/app/admin/service/internal/data/ent/role"
 	"go-wind-admin/app/admin/service/internal/data/ent/user"
 )
 
 // listUsers 使用认证企业、关键词与分支同时限定结果，汇总数与列表使用相同筛选条件。
 func listUsers(ctx context.Context, db *ent.Client, tenant uint32, q *api.DirectoryQuery) (*api.DirectoryList, error) {
-	query := db.User.Query().Where(user.TenantID(tenant), user.DeletedAtIsNil())
-	filterUsers(query, q)
+	s := userSearch{tenant: tenant, query: q, contacts: true}
+	query := s.start(db)
 	if q.OrgUnitId != 0 {
 		ids, err := branchUsers(ctx, db, tenant, q.OrgUnitId)
 		if err != nil {
@@ -29,31 +30,53 @@ func listUsers(ctx context.Context, db *ent.Client, tenant uint32, q *api.Direct
 		}
 		query.Where(user.IDIn(ids...))
 	}
-	// 分页前先确定当前租户的用户集合。
+	return s.page(ctx, db, query)
+}
+
+// userSearch 一次用户查询的企业和筛选条件。
+type userSearch struct {
+	tenant   uint32              // 当前企业
+	query    *api.DirectoryQuery // 页面提交的筛选
+	contacts bool                // 关键词是否也对手机和邮箱
+}
+
+// start 先按状态和关键词筛选，统一匹配用户名和姓名，能看联系方式的人还可以按联系方式查。
+func (s userSearch) start(db *ent.Client) *ent.UserQuery {
+	query := db.User.Query().Where(user.TenantID(s.tenant), user.DeletedAtIsNil())
+	if s.query.Status != "" {
+		query.Where(user.StatusEQ(user.Status(s.query.Status)))
+	}
+	if k := strings.TrimSpace(s.query.Keyword); k != "" {
+		match := []predicate.User{user.UsernameContainsFold(k), user.RealnameContainsFold(k)}
+		if s.contacts {
+			match = append(match, user.MobileContainsFold(k), user.EmailContainsFold(k))
+		}
+		query.Where(user.Or(match...))
+	}
+	return query
+}
+
+// page 分页前先确定用户集合，再补齐当前页的归属。
+func (s userSearch) page(ctx context.Context, db *ent.Client, query *ent.UserQuery) (*api.DirectoryList, error) {
 	rows, err := query.Order(user.ByID()).All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return userPage(ctx, db, tenant, pageRows(userItems(rows), q))
+	return userPage(ctx, db, s.tenant, pageRows(userItems(rows), s.query))
 }
 
-// filterUsers 统一匹配用户名、姓名与联系方式。
-func filterUsers(query *ent.UserQuery, q *api.DirectoryQuery) {
-	if q.Status != "" {
-		query.Where(user.StatusEQ(user.Status(q.Status)))
-	}
-	if k := strings.TrimSpace(q.Keyword); k != "" {
-		query.Where(user.Or(user.UsernameContainsFold(k), user.RealnameContainsFold(k), user.MobileContainsFold(k), user.EmailContainsFold(k)))
-	}
-}
-
-// branchUsers 复用 Holo 先查组织关联，再定位平台成员和账号的顺序。
+// branchUsers 先展开组织分支，再取这些组织里的人。
 func branchUsers(ctx context.Context, db *ent.Client, tenant, org uint32) ([]uint32, error) {
 	branch, err := orgBranchIDs(ctx, db, tenant, org)
 	if err != nil {
 		return nil, err
 	}
-	links, err := memberOrgs(db, tenant).Where(membershiporgunit.OrgUnitIDIn(branch...)).All(ctx)
+	return orgUsers(ctx, db, tenant, branch)
+}
+
+// orgUsers 复用 Holo 先查组织关联，再定位平台成员和账号的顺序。
+func orgUsers(ctx context.Context, db *ent.Client, tenant uint32, orgs []uint32) ([]uint32, error) {
+	links, err := memberOrgs(db, tenant).Where(membershiporgunit.OrgUnitIDIn(orgs...)).All(ctx)
 	if err != nil || len(links) == 0 {
 		return nil, err
 	}

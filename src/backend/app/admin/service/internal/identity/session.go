@@ -35,6 +35,7 @@ type session struct {
 	entryOnly bool         // 只允许本人入职，刷新不得改变用途。
 	choice    *BookContext // 每次登录独立保存所选账套。
 	stamp                  // 令牌绑定签发时的身份版本。
+	link      uint32       // 签发所依据的飞书绑定，口令会话为零。与 stamp 里的人员关联无关。
 	userID    uint32       // 登录账号。
 	tenantID  uint32       // 所属企业。
 	hash      [32]byte     // 凭据变更标识。
@@ -75,8 +76,12 @@ func (m *Manager) Login(ctx context.Context, username, password string) (Tokens,
 	if err != nil {
 		return Tokens{}, err
 	}
-	// BCrypt 期间账号、凭据或人员关联变化时放弃签发。
-	return m.withIdentity(ctx, &s, func(a Actor) (Tokens, error) {
+	return m.publish(ctx, &s)
+}
+
+// publish 口令和飞书共用的签发段。核验身份期间账号、凭据、人员关联或绑定变化时放弃签发。
+func (m *Manager) publish(ctx context.Context, s *session) (Tokens, error) {
+	return m.withIdentity(ctx, s, func(a Actor) (Tokens, error) {
 		s.entryOnly = a.entryOnly
 		s.choice = a.Choice
 		if s.choice != nil {
@@ -85,7 +90,7 @@ func (m *Manager) Login(ctx context.Context, username, password string) (Tokens,
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.prune(m.now())
-		return m.issue(s), nil
+		return m.issue(*s), nil
 	})
 }
 
@@ -143,6 +148,10 @@ func (m *Manager) current(ctx context.Context, s *session) (Actor, error) {
 	// 凭据变动或企业切换后必须重新登录。
 	if a.signature() != s.hash || a.actor.TenantID != s.tenantID {
 		return Actor{}, ErrUnauthenticated
+	}
+	// 放在共用链上，访问、续期、选账和签发都会核对。
+	if err = m.checkLink(ctx, s); err != nil {
+		return Actor{}, err
 	}
 	return m.forMember(ctx, a.actor)
 }

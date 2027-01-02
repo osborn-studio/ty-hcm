@@ -27,6 +27,8 @@ var allowedActions = map[string]struct{}{
 	// 本人目的入口只记静态动作名。
 	"ListMyEntries":     {},
 	"ReadMyEntryStatus": {},
+	// 本人资料只记查看动作和结果，不记姓名、工号和公司。
+	"ReadMyProfile": {},
 	// 资料权限及旧受理的独立 RPC 名，不接收绑定信息或请求号。
 	"ReadStewards":       {},
 	"SetStewards":        {},
@@ -37,6 +39,7 @@ var allowedActions = map[string]struct{}{
 	"FieldNotices":       {},
 	"ListDaily":          {},
 	"DetailDaily":        {},
+	"RevealDaily":        {},
 	"ExportDaily":        {},
 	"TemplateIntake":     {},
 	"BeginIntake":        {},

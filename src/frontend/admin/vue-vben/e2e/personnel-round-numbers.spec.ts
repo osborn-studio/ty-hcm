@@ -21,16 +21,17 @@ test('R2 P118 生效日前锁定', async () => {
 async function send(page: Page, person: string, available: boolean) {
   const row = await entry(page, person);
   await row.getByRole('button', { name: /^核\s*验$/ }).click();
-  await button(page, '核验通过，提交审批').click();
-  const confirm = button(page, '确定提交');
-  const full = page.getByText(/新工号暂无余量/).first();
-  await expect(confirm.or(full).first()).toBeVisible();
-  if (await confirm.isVisible()) await confirm.click();
-  if (available) await expect(button(page, '撤回审批')).toBeVisible();
-  else {
-    await expect(full).toBeVisible();
-    await expect(button(page, '撤回审批')).toHaveCount(0);
+  const submit = button(page, '核验通过，提交审批');
+  if (available) {
+    await submit.click();
+    await button(page, '确定提交').click();
+    await expect(button(page, '撤回审批')).toBeVisible();
+    return;
   }
+  // 末号已留给先受理的人。后一位须看到原因，不能提交，也没有产生审批。
+  await expect(page.getByText(/新工号暂无余量/).first()).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(button(page, '撤回审批')).toHaveCount(0);
 }
 
 // 普通单仅在确认到岗后进入名册。

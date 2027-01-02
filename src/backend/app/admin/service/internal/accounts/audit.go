@@ -20,6 +20,7 @@ type eventDetails struct {
 	Assignments     int64   `json:"assignments"`              // 终止分配数
 	Delegations     int64   `json:"delegations"`              // 终止委托数
 	PreservesAdmin  bool    `json:"preservesAdmin,omitempty"` // 首次核准本人后保留既有管理分配
+	Review          *Review `json:"review,omitempty"`         // 提交人、核对人和申请号，单人办理时没有
 }
 
 // principal 身份代次改变后不再拥有旧请求。
@@ -84,7 +85,7 @@ func (x session) command(c Confirm, r Receipt) (*ent.HcmCommand, error) {
 // auditDetails 只记录办理结果和已核验影响，不写入核准人员资料。
 func (p pending) auditDetails(r Receipt) ([]byte, error) {
 	return json.Marshal(eventDetails{Result: r, Reason: p.Input.Reason, PreviousBinding: p.Binding,
-		Assignments: p.View.Assignments, Delegations: p.View.Delegations, PreservesAdmin: p.View.PreservesAdmin})
+		Assignments: p.View.Assignments, Delegations: p.View.Delegations, PreservesAdmin: p.View.PreservesAdmin, Review: p.Review})
 }
 
 // record 事件使用实际账号主键，供多账套目录追溯无分配的新建账号。

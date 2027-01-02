@@ -1,0 +1,141 @@
+{
+  "title": {
+    "loading": "正在读取今天的事",
+    "failed": "没有读到今天的事",
+    "denied": "没有权限查看今天的事",
+    "none": "现在没有事等你",
+    "nonePart": "读到的部分里没有事等你",
+    "part": "读到 {n} 件事等你",
+    "plain": "{n} 件事等你",
+    "calm": "{n} 件事等你，没有逾期",
+    "late": "{n} 件事等你，{late} 件逾期"
+  },
+  "about": {
+    "day": "{day}，{week}。",
+    "both": "{approve} 件要批准，{todo} 件要处理",
+    "approve": "{approve} 件要批准",
+    "todo": "{todo} 件要处理",
+    "wait": "有 {wait} 件在等别人办"
+  },
+  "all": "今天的事",
+  "first": "先做这件",
+  "why": {
+    "late": "{date}。",
+    "now": "{date}，是手上最急的一件。",
+    "blocks": "你办完，后面的人才能接着办。",
+    "day": "{date}，是你手上最早到期的一件。",
+    "none": "手上没有更急的事，可以先办这件。"
+  },
+  "group": {
+    "approve": "等你批准",
+    "todo": "然后做",
+    "wait": "等别人"
+  },
+  "org": {
+    "go": "有 {n} 件组织变更等你处理，去组织待办",
+    "only": "没有人事的事等你"
+  },
+  "more": "再看 {n} 件",
+  "rest": "还有 {n} 件{name}没有列在这里",
+  "restGo": "去{name}清单看全部",
+  "empty": "要批准或处理的单据会出现在这里。",
+  "partly": "{name}没有读到，上面的件数不含这一块。",
+  "retry": "重新读取{name}",
+  "block": {
+    "desk": "待办",
+    "entry": "入职单",
+    "move": "异动单",
+    "exit": "离职单",
+    "people": "在职人数"
+  },
+  "people": {
+    "title": "人员",
+    "active": "在职",
+    "pending": "待入职",
+    "count": "{n} 人",
+    "go": "看员工清单"
+  },
+  "date": {
+    "entry": "入职日期：{day}",
+    "exit": "最后工作日：{day}",
+    "effective": "生效日期：{day}",
+    "late": "{date}，已过 {n} 天",
+    "soon": "{date}，还有 {n} 天"
+  },
+  "handover": "交接办了 {done}/{total}",
+  "waiting": "等{who}",
+  "who": {
+    "handler": "经办 HR",
+    "employee": "员工本人",
+    "approver": "审批人",
+    "arrival": "到岗确认人",
+    "otherHr": "另一位 HR",
+    "resolver": "负责处理的人",
+    "system": "系统核对",
+    "independent": "独立处置人",
+    "lock": "有权限的 HR 或独立处置人",
+    "plan": "经办 HR 或到岗确认人",
+    "effect": "生效确认人",
+    "exit": "离职确认人",
+    "handover": "交接负责人"
+  },
+  "someone": "一位员工",
+  "matter": {
+    "ENTRY": "入职",
+    "MOVE": "异动",
+    "EXIT": "离职"
+  },
+  "task": {
+    "apply": "确认{name}的{matter}生效",
+    "approve": "审批{name}的{matter}",
+    "arrive": "确认{name}到岗",
+    "cancel": "确认取消{name}的{matter}",
+    "card": "核对{name}的银行卡",
+    "date": "处理{name}没改成的入职日期",
+    "edit": "填完{name}的{matter}单",
+    "enter": "替{name}填写入职资料",
+    "exit": "确认{name}离职",
+    "failed": "处理{name}没办成的{matter}",
+    "handover": "{name}的离职交接",
+    "lock": "核实{name}的到岗日期",
+    "name": "核对和{name}同名的员工",
+    "other": "处理{name}的{matter}",
+    "plan": "给{name}改入职日期",
+    "proxy": "核实代{name}填的资料",
+    "receive": "确认接收{name}",
+    "recheck": "补记{name}离职的核查结果",
+    "staffNo": "核实{name}的原工号",
+    "stuck": "处理{name}卡住的{matter}",
+    "submit": "提交{name}的{matter}审批",
+    "takeover": "接手{name}的{matter}",
+    "verify": "核验{name}的入职资料",
+    "wait": "{name}的{matter}"
+  },
+  "go": {
+    "apply": "去确认生效",
+    "approve": "看并处理",
+    "arrive": "去确认到岗",
+    "cancel": "去确认取消",
+    "card": "去核对",
+    "date": "去处理",
+    "edit": "继续填写",
+    "enter": "去填写",
+    "exit": "去确认离职",
+    "failed": "去处理",
+    "handover": "看交接",
+    "lock": "去核实",
+    "name": "去核对",
+    "other": "去处理",
+    "plan": "去改日期",
+    "proxy": "去核实",
+    "receive": "看并确认",
+    "recheck": "去补记",
+    "staffNo": "去核实",
+    "stuck": "去处理",
+    "submit": "去提交",
+    "takeover": "去接手",
+    "verify": "去核验",
+    "wait": "看进度"
+  },
+  "named": "{go}：{title}"
+}

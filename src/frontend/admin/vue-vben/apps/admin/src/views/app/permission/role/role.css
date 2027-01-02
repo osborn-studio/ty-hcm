@@ -1,0 +1,36 @@
+/* 角色几个抽屉共用：标题和分区。填写项、说明小字沿用授权那一份。 */
+.role-title {
+  margin: 0 0 var(--os-s3);
+  font-size: var(--os-t-lg);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+  overflow-wrap: anywhere;
+}
+
+/* 每个分区用一条线隔开，标题和按钮在同一行。 */
+.role-part {
+  padding-top: var(--os-s4);
+  margin-top: var(--os-s4);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.role-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--os-s2);
+}
+
+.role-part h3 {
+  margin: 0;
+  font-size: var(--os-t-md);
+  font-weight: var(--os-w-bold);
+  line-height: var(--os-lh-tight);
+}
+
+/* 说明小字默认不留外边距，后面紧跟控件时用这个隔开。 */
+.access-hint.role-gap {
+  margin-bottom: var(--os-s3);
+}

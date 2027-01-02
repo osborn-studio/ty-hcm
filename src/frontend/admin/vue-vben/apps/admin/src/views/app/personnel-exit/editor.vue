@@ -8,7 +8,7 @@ import type { Row } from './list';
 import { computed, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Page, useVbenModal } from '@vben/common-ui';
+import { useVbenModal } from '@vben/common-ui';
 
 import { notification } from 'ant-design-vue';
 
@@ -19,7 +19,18 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import {
+  OsCard,
+  OsNotice,
+  OsPage,
+  OsStatus,
+  OsSteps,
+  useSeen,
+} from '#/components/os';
 import { PersonnelCompare, PersonnelTag } from '#/views/app/personnel/shared';
+import ActionBar from '#/views/app/workflow/tickets/action-bar.vue';
+import { say } from '#/views/app/workflow/tickets/text';
+import WideFacts from '#/views/app/workflow/tickets/wide-facts.vue';
 
 import Assignments from './assignments.vue';
 import Checklist from './checklist.vue';
@@ -71,7 +82,22 @@ const busy = ref(false); // 防连点
 const checking = ref(false); // 只查原结果
 const conflict = ref(false); // 旧稿不能覆盖新版
 const error = ref(''); // 失败提示
+const failureNote = useSeen(error); // 失败说明，出现时滚到眼前
 let submitting = false; // 回查原动作
+// 标题写给谁办。没有姓名权限时只写办什么。
+const heading = computed(() => {
+  const name = employee.value?.fields?.name;
+  return name ? say('exitEdit.for', { name }) : t('start');
+});
+const asking = ref(false); // 正在核对后提交
+const steps = computed(() => {
+  const now = asking.value ? 2 : Number(!!employee.value);
+  return ['person', 'fill', 'check'].map((key, i) => {
+    const waiting = i === now ? ('now' as const) : ('wait' as const);
+    const state = i < now ? ('done' as const) : waiting;
+    return { key, state, title: say(`exitEdit.${key}`) };
+  });
+});
 const workflow = draftWorkflow(
   {
     read: api.approval.ReadPersonnelPageCompare,
@@ -92,7 +118,8 @@ const bounds = computed(() =>
 );
 // 分三列填写员工、末日和原因，说明独占一行。
 const [Form, form] = useVbenForm({
-  commonConfig: { labelWidth: 110, componentProps: { class: 'w-full' } },
+  layout: 'vertical',
+  commonConfig: { componentProps: { class: 'w-full' } },
   wrapperClass: 'grid-cols-1 gap-x-6 xl:grid-cols-3',
   showDefaultActions: false,
   handleValuesChange: sync,
@@ -146,10 +173,15 @@ const [Form, form] = useVbenForm({
   ],
 });
 const [Confirm, confirm] = useVbenModal({
+  openAutoFocus: true, // 打开后焦点进到弹窗里
   onConfirm: () => run(true),
+  onOpenChange: (open) => (asking.value = open),
   onBeforeClose: () => !busy.value,
 });
-const [Discard, discard] = useVbenModal({ onConfirm: () => emit('close') });
+const [Discard, discard] = useVbenModal({
+  openAutoFocus: true,
+  onConfirm: () => emit('close'),
+});
 
 // 保留交接事项，单独更新表单字段。
 function sync(values: Record<string, unknown>) {
@@ -300,6 +332,14 @@ async function reviewJob() {
   }
 }
 
+const reviewedFacts = computed(() =>
+  visibleJob(reviewed.value ?? {}).map(({ key, value }) => ({
+    key,
+    label: t(key),
+    value,
+  })),
+);
+
 // 采用最新工作后仍须重新确认日期和交接，不能自动提交。
 function acceptJob() {
   if (!reviewed.value) return;
@@ -310,39 +350,42 @@ function acceptJob() {
 }
 
 // 返回时提醒尚未保存的输入。
-async function close() {
+async function leave() {
+  // 正在提交或结果没查清时先留在原处。
+  if (busy.value || checking.value) return;
   sync(await form.getValues());
   if (dirty.value) discard.open();
   else emit('close');
 }
 </script>
 <template>
-  <Page auto-content-height content-class="flex flex-col gap-3 overflow-auto">
-    <section class="bg-card flex items-center gap-3 rounded-md p-3">
-      <a-button type="link" :disabled="busy || checking" @click="close">
-        ‹ {{ t('return') }}
-      </a-button>
-      <a-divider type="vertical" />
-      <strong>{{ t('start') }}</strong>
-      <PersonnelTag value="DRAFT" />
-    </section>
-    <div :inert="checking || busy || conflict" class="flex flex-col gap-3">
-      <a-card :title="t('info')">
-        <p v-if="bounds?.permanent" class="mb-3" role="status">
-          {{ t('permanentLock') }}
-        </p>
+  <OsPage :back="t('return')" :title="heading" @back="leave">
+    <template #description><PersonnelTag value="DRAFT" /></template>
+    <template #top>
+      <OsSteps
+        class="exit-steps"
+        :label="say('exitEdit.steps')"
+        :steps="steps"
+      />
+    </template>
+    <div :inert="checking || busy || conflict" class="exit-form">
+      <OsCard :title="t('info')">
+        <!-- 选完人才知道日期能填到多早，读屏也要读到。 -->
         <div
-          v-else-if="bounds?.first"
+          v-if="bounds?.permanent || bounds?.first"
+          class="mb-3"
           role="status"
-          class="mb-3 flex flex-wrap gap-4"
         >
-          <span v-if="bounds.change">{{
-            t('changeDate', { day: bounds.change })
-          }}</span>
-          <span v-if="bounds.lock">{{
-            t('lockThrough', { day: bounds.lock })
-          }}</span>
-          <strong>{{ t('earliestDay', { day: bounds.first }) }}</strong>
+          <OsNotice v-if="bounds.permanent">{{ t('permanentLock') }}</OsNotice>
+          <OsNotice v-else>
+            <strong>{{ t('earliestDay', { day: bounds.first ?? '' }) }}</strong>
+            <span v-if="bounds.change" class="ml-3">{{
+              t('changeDate', { day: bounds.change })
+            }}</span>
+            <span v-if="bounds.lock" class="ml-3">{{
+              t('lockThrough', { day: bounds.lock })
+            }}</span>
+          </OsNotice>
         </div>
         <Form>
           <template #employee>
@@ -355,24 +398,20 @@ async function close() {
             />
           </template>
         </Form>
-      </a-card>
+      </OsCard>
       <!-- 只展示当前工作获权字段和受影响的兼职支援。 -->
-      <a-card v-if="job.length > 0" :title="t('current')">
-        <dl class="grid gap-5 md:grid-cols-3">
-          <div v-for="field in job" :key="field.key" class="flex gap-3">
-            <dt class="w-24 text-right font-medium">{{ t(field.key) }}</dt>
+      <OsCard v-if="job.length > 0" :title="t('current')">
+        <dl class="exit-job">
+          <div v-for="field in job" :key="field.key">
+            <dt>{{ t(field.key) }}</dt>
             <dd>{{ field.value }}</dd>
           </div>
         </dl>
-        <p
-          v-if="employee?.exitOptions?.permanentlyLocked"
-          role="alert"
-          class="text-destructive"
-        >
+        <OsNotice v-if="employee?.exitOptions?.permanentlyLocked" kind="bad">
           {{ t('permanentLock') }}
-        </p>
+        </OsNotice>
         <Assignments v-if="employee" :employee="employee" :day="data.lastDay" />
-      </a-card>
+      </OsCard>
       <Checklist
         v-model="data.handovers"
         :owners="responsibleChoices(employee)"
@@ -380,15 +419,11 @@ async function close() {
       />
     </div>
     <!-- 保存失败不清空。冲突或不明状态只有回读入口。 -->
-    <section
-      v-if="error"
-      class="bg-card text-destructive rounded-md p-4"
-      role="alert"
-    >
+    <OsNotice v-if="error" ref="failureNote" kind="bad">
       {{ error }}
-      <template v-if="conflict">
-        <p>{{ t('submitFailed') }}</p>
-        <a-button type="link" @click="latest">{{ t('latest') }}</a-button>
+      <p v-if="conflict">{{ t('submitFailed') }}</p>
+      <template v-if="conflict" #action>
+        <a-button @click="latest">{{ t('latest') }}</a-button>
         <a-button
           v-if="router.hasRoute('PersonnelMove')"
           type="link"
@@ -397,22 +432,23 @@ async function close() {
           {{ t('goMove') }}
         </a-button>
       </template>
-    </section>
-    <section v-if="reviewed" class="bg-card space-y-2 p-4">
-      <strong>{{ employeeLabel(reviewed) }}</strong>
-      <p v-for="field in visibleJob(reviewed)" :key="field.key">
-        {{ t(field.key) }} {{ field.value }}
-      </p>
+    </OsNotice>
+    <!-- 冲突时先看最新工作或最新稿，由经办人决定接着填哪一份。 -->
+    <OsCard v-if="reviewed" :title="employeeLabel(reviewed)">
+      <WideFacts :rows="reviewedFacts" />
       <Assignments :employee="reviewed" :day="data.lastDay" />
-      <a-button @click="acceptJob">{{ t('useJob') }}</a-button>
-    </section>
-    <section v-if="fresh" class="bg-card p-4">
+      <a-button class="mt-3" @click="acceptJob">{{ t('useJob') }}</a-button>
+    </OsCard>
+    <OsCard v-if="fresh" :title="t('latest')">
       <PersonnelCompare conflict :rows="comparison" />
       <a-button class="mt-3" @click="emit('reopen', fresh)">
         {{ t('useLatest') }}
       </a-button>
-    </section>
-    <a-space v-if="!conflict">
+    </OsCard>
+    <ActionBar v-if="!conflict">
+      <template v-if="dirty && !checking" #hint>
+        <OsStatus kind="note">{{ t('unsaved') }}</OsStatus>
+      </template>
       <a-button v-if="checking" :loading="busy" @click="run(false)">
         {{ t('QUERY') }}
       </a-button>
@@ -428,9 +464,8 @@ async function close() {
         >
           {{ t('SUBMIT') }}
         </a-button>
-        <span v-if="dirty" class="text-orange-600">{{ t('unsaved') }}</span>
       </template>
-    </a-space>
+    </ActionBar>
     <!-- 确认弹窗同时说明交接未完并不阻止送审。 -->
     <Confirm
       :title="t('submitAsk')"
@@ -446,6 +481,41 @@ async function close() {
       <p>{{ t('withdrawFirst') }}</p>
       <Assignments v-if="employee" :employee="employee" :day="data.lastDay" />
     </Confirm>
-    <Discard :title="t('return')">{{ t('discard') }}</Discard>
-  </Page>
+    <Discard
+      :cancel-text="say('leave.stay')"
+      :confirm-text="say('leave.go')"
+      :title="t('discard')"
+    >
+      {{ say('leave.dirty') }}
+    </Discard>
+  </OsPage>
 </template>
+<style scoped>
+.exit-steps {
+  margin-bottom: var(--os-s5);
+}
+
+.exit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+}
+
+/* 现在的情况：电脑三列，手机一列，项目名在上、内容在下。 */
+.exit-job {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--os-s3) var(--os-s5);
+  margin: 0;
+}
+
+.exit-job dt {
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.exit-job dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+</style>

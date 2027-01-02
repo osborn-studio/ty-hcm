@@ -9,7 +9,9 @@ import '@vben/styles/antd';
 import { useTitle } from '@vueuse/core';
 
 import { logout } from '#/api/composables/auth';
-import { $t, setupI18n } from '#/locales';
+import { bindBack } from '#/layouts/back';
+import { pageName } from '#/layouts/shell/use-shell';
+import { setupI18n } from '#/locales';
 import { setupVueQuery } from '#/plugins/vue-query';
 import { RequestClient } from '#/transport/rest';
 
@@ -20,6 +22,12 @@ import { registerGlobComp } from './registerGlobComp';
 import { router } from './router';
 import { useAuthStore } from './stores';
 import { watchBook } from './stores/book-monitor';
+import { barTitle, isFeishuPhone } from './stores/feishu/phone';
+
+import '#/theme/tokens.css';
+import '#/theme/bridge.css';
+import '#/theme/controls.css';
+import '#/theme/lists.css';
 
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
@@ -59,13 +67,19 @@ async function bootstrap(namespace: string) {
   // 配置路由及路由守卫
   app.use(router);
 
+  // 飞书手机里，返回键先关掉打开着的那一层
+  bindBack(router, isFeishuPhone);
+
   // 动态更新标题
   watchEffect(() => {
     if (preferences.app.dynamicTitle) {
-      const routeTitle = router.currentRoute.value.meta?.title;
-      const pageTitle =
-        (routeTitle ? `${$t(routeTitle)} - ` : '') + preferences.app.name;
-      useTitle(pageTitle);
+      const { meta, path } = router.currentRoute.value;
+      const name = meta?.title ? pageName({ name: meta.title, path }) : '';
+      // 飞书标题栏直接显示网页标题，那里只写页面名称。
+      if (isFeishuPhone()) barTitle.value = name || preferences.app.name;
+      useTitle(
+        barTitle.value || (name ? `${name} - ` : '') + preferences.app.name,
+      );
     }
   });
 

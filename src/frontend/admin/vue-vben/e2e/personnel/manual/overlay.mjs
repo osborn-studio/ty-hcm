@@ -25,6 +25,11 @@ Replace[join(base, 'internal/server/manual_seed_test.go')] = join(
   folder,
   'seed_test.go',
 );
+// 补充样本只随人工环境编译，不进入自动用例。
+Replace[join(base, 'internal/server/manual_samples_test.go')] = join(
+  folder,
+  'samples_test.go',
+);
 overlay(
   'internal/server/per_grant_proof_test.go',
   'func directApproval(t *testing.T, f *fixture, q object) object {',

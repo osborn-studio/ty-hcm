@@ -227,6 +227,100 @@ it('结果未知时只能按本人请求查事实，不重复报到', async () =
   expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
 });
 
+// 已受理但办理中断，回执带有最新的执行版本。
+function interrupted() {
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    ...reported,
+    state: 'INSPECTED',
+  });
+  api.approval.ChangePersonnelApproval.mockResolvedValueOnce({
+    execution: 'CHECKING',
+    executionVersion: '10',
+  });
+}
+
+// 后端确认没办成后，本人该次请求读到受阻。
+function stuck() {
+  const read = api.arrival.ReadPersonnelArrival;
+  read.mockResolvedValueOnce({ executionState: 'CHECKING' });
+  read.mockResolvedValue({ executionState: 'BLOCKED' });
+}
+
+// 只按原单核实有没有生效，不再发第二次到岗。
+it('已受理却没有结果的，查询时按原单核实一次', async () => {
+  const flow = await open();
+  interrupted();
+  await flow.confirm();
+  expect(flow.guard.pending.value).toBe(true);
+  stuck();
+  await flow.guard.query();
+  const submit = api.approval.ChangePersonnelApproval;
+  expect(submit).toHaveBeenCalledTimes(2);
+  const [sent, check] = submit.mock.calls.map(([body]) => body);
+  expect(check).toMatchObject({ action: 'CHECK', executionVersion: '10' });
+  expect(check.requestId).not.toBe(sent.requestId);
+  // 预览带请求号会被后端拒绝。
+  const previews = api.approval.PreviewPersonnelApproval.mock.calls;
+  expect(previews).toHaveLength(2);
+  for (const [body] of previews) expect(body).not.toHaveProperty('requestId');
+  expect(flow.result.value).toBe('BLOCKED');
+  expect(flow.guard.pending.value).toBe(false);
+});
+
+// 没有回执就不知道办理是否还在进行，只能读结果。
+it('到岗回执没收到时只读结果，不核实也不重发', async () => {
+  const flow = await open();
+  interrupted();
+  api.approval.ChangePersonnelApproval.mockReset().mockRejectedValue(
+    new Error('响应中断'),
+  );
+  await flow.confirm();
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    executionState: 'CHECKING',
+  });
+  await flow.guard.query();
+  await flow.guard.query();
+  expect(api.approval.ChangePersonnelApproval).toHaveBeenCalledOnce();
+  expect(flow.guard.pending.value).toBe(true);
+});
+
+// 无权核实或核实失败都不改变待核，再次查询沿用同一请求号。
+it('核实没成功时仍待核，再查沿用原核实请求', async () => {
+  const flow = await open();
+  interrupted();
+  await flow.confirm();
+  const submit = api.approval.ChangePersonnelApproval;
+  submit.mockReset().mockRejectedValueOnce({ code: 503 });
+  submit.mockResolvedValue({ execution: 'BLOCKED' });
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    executionState: 'CHECKING',
+  });
+  await flow.guard.query();
+  expect(flow.guard.pending.value).toBe(true);
+  await flow.guard.query();
+  const [first, second] = submit.mock.calls.map(([body]) => body);
+  expect(second.requestId).toBe(first.requestId);
+});
+
+// 超过一分钟才提示下一步，查清后收起。
+it('结果未明超过一分钟后给出下一步，查清后不再提示', async () => {
+  vi.useFakeTimers();
+  try {
+    const flow = await open();
+    interrupted();
+    await flow.confirm();
+    vi.advanceTimersByTime(59_000);
+    expect(flow.guard.stalled.value).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(flow.guard.stalled.value).toBe(true);
+    stuck();
+    await flow.guard.query();
+    expect(flow.guard.stalled.value).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // 页面实际点击未入职后要在本次保存结束时回读已释放的编制。
 it('未入职成功立即按原号读回确认人和编制', async () => {
   const flow = await open();
@@ -273,6 +367,53 @@ it('已查到本次亲验不得重新亲验', async () => {
   await flow.confirm();
   expect(api.arrival.InspectPersonnelArrival).toHaveBeenCalledOnce();
   expect(flow.result.value).toBe('APPLIED');
+});
+
+// 已报到的原单重开窗口，后端拒绝第二次签署。
+async function reopened(facts: object[], checkState?: string) {
+  api.arrival.ReadPersonnelArrival.mockResolvedValue({
+    ...reported,
+    state: 'INSPECTED',
+    checkState,
+    facts: [...reported.facts, ...facts],
+  });
+  api.verify.ReadEntryVerification.mockResolvedValue({
+    stage: 'ARRIVAL',
+    mode: 'SELF',
+    target: {
+      caseId: row.caseId,
+      revisionId: row.revisionId,
+      version: reported.version,
+    },
+  });
+  api.arrival.InspectPersonnelArrival.mockRejectedValue({ code: 409 });
+  const flow = await open();
+  await flow.confirm();
+  return flow;
+}
+
+// 同名判异后另开窗口接着办，本人的亲验仍有效。
+it('重开窗口沿用本人有效亲验，直接执行入职', async () => {
+  const flow = await reopened([
+    { id: '008', kind: 'INSPECT', requestId: 'visit-1' },
+  ]);
+  expect(api.arrival.InspectPersonnelArrival).not.toHaveBeenCalled();
+  expect(flow.result.value).toBe('APPLIED');
+});
+
+// 他人的签署和已作废的签署都不能当作本人本次亲验。
+it.each([
+  ['他人亲验', { id: '008', kind: 'INSPECT' }, undefined],
+  [
+    '已作废亲验',
+    { id: '008', kind: 'INSPECT', requestId: 'visit-1' },
+    'INVALID',
+  ],
+] as const)('%s不能跳过本次查验', async (_, fact, checkState) => {
+  const flow = await reopened([fact], checkState);
+  expect(api.arrival.InspectPersonnelArrival).toHaveBeenCalledOnce();
+  expect(api.approval.ChangePersonnelApproval).not.toHaveBeenCalled();
+  expect(flow.result.value).toBe('');
 });
 
 // 预览证明变化不代表用户换了一次办理。
@@ -409,16 +550,16 @@ it.each([
   expect(flow.options.value.inspect).toBe(false);
 });
 
-// 同名核对属于独立业务前置，即使预览冲突也要写清办理办法。
-it('同名未核显示先核同名，同时锁住旧版操作', async () => {
+// 同名核对和原经办授权失效都要先由别人处理，即使预览冲突也要写清办理办法。
+it.each([
+  ['PER_NAME_RECHECK', 'nameRecheck'],
+  ['PER_ENTRY_OWNER_LAPSED', 'ownerLapsed'],
+])('%s 先说明找谁处理，同时锁住旧版操作', async (reason, text) => {
   const flow = await open();
   await flow.guard.run(async () => {
-    throw Object.assign(new Error('同名待核'), {
-      code: 409,
-      reason: 'PER_NAME_RECHECK',
-    });
+    throw Object.assign(new Error('待他人处理'), { code: 409, reason });
   });
   expect(flow.guard.conflict.value).toBe(true);
-  expect(flow.guard.error.value).toContain('nameRecheck');
+  expect(flow.guard.error.value).toContain(text);
   expect(flow.options.value.inspect).toBe(false);
 });

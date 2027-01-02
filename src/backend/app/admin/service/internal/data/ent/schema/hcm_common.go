@@ -121,5 +121,8 @@ func hcmOptionalText(name, comment string, size int) ent.Field {
 
 // hcmDigest 固定长度的内容摘要。
 func hcmDigest(name, comment string) ent.Field {
-	return field.String(name).MinLen(64).MaxLen(64).SchemaType(map[string]string{dialect.Postgres: "char(64)"}).Comment(comment)
+	return field.String(name).MinLen(64).MaxLen(64).SchemaType(hcmDigestType()).Comment(comment)
 }
+
+// hcmDigestType 各处摘要列共用同一种定长类型。
+func hcmDigestType() map[string]string { return map[string]string{dialect.Postgres: "char(64)"} }

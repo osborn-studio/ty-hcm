@@ -8,9 +8,11 @@ import { releaseBookRequests } from '#/transport/rest';
 import { available } from '../store/book-selection';
 import { depart } from './book-departure';
 import { bookEpoch } from './book-epoch';
+import { holdAuto } from './feishu/auto-login';
 
 let signOut: () => Promise<unknown>;
 let leaving = false; // 离开旧文档后不解除遮蔽
+let reloading = false; // 已为另一窗口的新会话重载，迟到的退出不再重载
 let unverified = false; // 候选与已选菜单矛盾：保持受限直至主动刷新、退出或其他窗口完成选择
 let suspended = false; // 离开或被缓存时不因计时器恢复
 let restoreTicket = 0; // 新一轮恢复使迟到的核验失效
@@ -74,6 +76,9 @@ function showConflict(
   exit.addEventListener('click', async () => {
     exit.disabled = true;
     await exitAction();
+    if (reloading) return;
+    // 新页面回来前计时器和跨窗口通知仍会触发，不能再重载或解除遮蔽。
+    leaving = true;
     window.location.reload();
   });
   container.append(exit);
@@ -112,11 +117,15 @@ function exitButton() {
   exit.textContent = document.documentElement.lang.startsWith('en')
     ? 'Sign out'
     : '退出登录';
+  // 主动退出后停在登录页，不自动再用飞书登录。
+  exit.addEventListener('click', holdAuto);
   return exit;
 }
 
 // 本地访问一旦清空即处于离开途中：能力码消失不能让业务区重新挂载。
+// 旧文档此后也不再解除遮蔽，否则重载完成前会露出已退出的人的业务内容。
 function clearAccess() {
+  leaving = true;
   depart();
   const access = useAccessStore();
   access.$reset();
@@ -152,6 +161,7 @@ function reveal() {
 // 切换后完整销毁旧文档，旧标签不能重写其他页刚持久化的新会话。
 export function leaveBook(path = '/app/workbench') {
   leaving = true;
+  reloading = true;
   shield();
   releaseBookRequests();
   window.history.replaceState(null, '', router.resolve(path).href);

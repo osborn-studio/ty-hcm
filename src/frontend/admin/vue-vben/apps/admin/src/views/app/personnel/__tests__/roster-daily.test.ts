@@ -208,3 +208,26 @@ it('首次和重置查询省略空筛选，保留有效门店', () => {
     store: '03',
   });
 });
+
+// 只有查看权的店长没有任何办理能力，服务端对能力查询返回拒绝，名册本身仍可看。
+it('没有办理权时名册照常显示，只是没有办理按钮', async () => {
+  const { rosterCapabilities } = await import('../roster-daily');
+  const denied = async () => {
+    throw Object.assign(new Error('PER_FORBIDDEN'), { code: 403 });
+  };
+  expect(await rosterCapabilities(denied)).toEqual({});
+  const items = [{ action: 'entry', until: '2099-01-01T00:00:00Z' }];
+  const rosterEntries = [{ until: '2099-01-01T00:00:00Z' }];
+  // 可看范围一并带回，只能查看的人到点也要收起。
+  const reply = { items, rosterEntries };
+  expect(await rosterCapabilities(async () => reply)).toEqual(reply);
+});
+
+// 登录失效、冲突和服务故障仍要让整页停下，不能当成没有按钮。
+it.each([401, 409, 503])('能力查询返回 %s 时不显示名册', async (code) => {
+  const { rosterCapabilities } = await import('../roster-daily');
+  const broken = async () => {
+    throw Object.assign(new Error('PER'), { code });
+  };
+  await expect(rosterCapabilities(broken)).rejects.toMatchObject({ code });
+});

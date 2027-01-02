@@ -7,6 +7,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/data"
 	doc "go-wind-admin/app/admin/service/internal/data/ent/hcmperdocket"
 	"testing"
+	"time"
 )
 
 // TestPERPage0005WaitingName 员工还未填写时，按经办人发起时的姓名匹配。
@@ -76,6 +77,38 @@ func TestPERPage0005CancelledName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
 	x.checkCancelledName(t, q["caseId"])
+}
+
+// TestPERPage0005CancelledDraftName 本人已存姓名，逾期后取消仍按原单显示，不因取消变空。
+func TestPERPage0005CancelledDraftName(t *testing.T) {
+	x := startFormal0037(t)
+	x.prepareApplicant0037(t, formalApplicant0037{})
+	v, self := x.selfOpen0035(t, x.register0037(t))
+	v.selfSave0037(t, self, map[string]string{"name": x.person.Name})
+	// 过计划日再由原经办取消，员工从未声明或送审。
+	extendNoteGrants12(t, x.approvalEnv)
+	x.choose0037(t, v.d.EffectiveOn.AddDate(0, 0, 1).Format("2006-01-02"))
+	require.Equal(t, x.person.Name, pageList1(t, x.reader, "entries", object{"tab": "等员工"})["employeeName"])
+	r := x.db.Client.HcmRevision.GetX(x.ctx, v.d.RevisionID)
+	q := object{"caseId": fmt.Sprint(r.CaseID), "revisionNo": fmt.Sprint(r.RevisionNo), "expectedVersion": fmt.Sprint(r.Version), "action": "CANCEL", "reason": "合成取消"}
+	require.Equal(t, "CANCELLED", approvalConfirm(t, x.reader, q)["state"])
+	x.checkCancelledName(t, q["caseId"])
+	x.expiredPageName(t)
+}
+
+// expiredPageName 取消满三十天只清除证卡，姓名和岗位仍随办理记录显示。
+func (x *formal0037) expiredPageName(t *testing.T) {
+	t.Helper()
+	tx, err := x.db.Client.Tx(x.ctx)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback()) }()
+	d := tx.HcmPerDocket.Query().Where(doc.Kind("ENTRY")).OnlyX(x.ctx)
+	read := &data.PageRead{Doc: d, Name: true, Offer: true, Stage: "CANCELLED"}
+	store := x.platform.Materials(1)
+	store.Uses = data.RetentionRepo{}.At(time.Now().AddDate(0, 0, 40)).Uses()
+	require.NoError(t, store.PageEntries(x.ctx, tx, []*data.PageRead{read}))
+	require.Equal(t, x.person.Name, read.Employee)
+	require.Equal(t, x.position, read.Position)
 }
 
 // checkCancelledName 展示和姓名筛选共用同一可见范围。

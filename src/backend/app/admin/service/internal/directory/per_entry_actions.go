@@ -50,7 +50,26 @@ func (p *pageTicket) canWitness() bool {
 // EntryRowDetail 仅按单据所属门店和实时授权打开行详情。
 func (w Workflow) EntryRowDetail(ctx context.Context, id int64, edit bool) (EntryReviewPage, error) {
 	var page EntryReviewPage
-	err := w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, true, func(x *workSession) error {
+	err := w.entryRow(ctx, id, func(p *pageTicket) (err error) {
+		page, err = p.rowDetails(edit)
+		return err
+	})
+	return page, err
+}
+
+// EntryRowReveal 在办理详情上点「查看」，沿用同一定位和授权，只给这一项并留一条记录。
+func (w Workflow) EntryRowReveal(ctx context.Context, id int64, item string) (EntryReviewPage, error) {
+	var page EntryReviewPage
+	err := w.entryRow(ctx, id, func(p *pageTicket) (err error) {
+		page, err = p.rowReveal(item)
+		return err
+	})
+	return page, err
+}
+
+// entryRow 锁定原单后按当前登录人的列表权限重新定位，提交失败时调用方不得返回内容。
+func (w Workflow) entryRow(ctx context.Context, id int64, run func(*pageTicket) error) error {
+	return w.runPERScope(ctx, &data.PERApprovalScope{Case: id}, true, func(x *workSession) error {
 		rows, err := x.approvalTickets(id)
 		if err != nil {
 			return err
@@ -63,17 +82,36 @@ func (w Workflow) EntryRowDetail(ctx context.Context, id int64, edit bool) (Entr
 		if p == nil || !p.t.matchesDocket(p.doc) {
 			return ErrForbidden
 		}
-		page, err = p.rowDetails(edit)
-		return err
+		return run(p)
 	})
-	return page, err
+}
+
+// rowPage 详情和「查看」使用同一份原单定位。
+func (p *pageTicket) rowPage() EntryReviewPage {
+	d := p.doc
+	state := VerifyState{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch, Stage: d.Stage, Mode: d.FillMode}
+	return EntryReviewPage{State: state, DetailsOnly: true}
+}
+
+// rowReveal 已取消的原单只能看证件号和卡号，仍在办理的只能看工资，其他人一律不能借用。
+func (p *pageTicket) rowReveal(item string) (EntryReviewPage, error) {
+	t := p.t
+	if p.duty != "handle" || !t.currentOwner() || t.archivedOwner(p.doc) == (item == "salary") {
+		return EntryReviewPage{}, ErrForbidden
+	}
+	if item != "salary" {
+		return t.archiveReveal(p.rowPage(), item)
+	}
+	x, err := t.verifyRead()
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	return x.revealSalary(t.capacityStore(), p.rowPage())
 }
 
 // rowDetails 进度查看不自动获得工资、代录或核验权限。
 func (p *pageTicket) rowDetails(edit bool) (EntryReviewPage, error) {
-	d := p.doc
-	state := VerifyState{Case: d.CaseID, Revision: d.RevisionID, Version: d.Version, Epoch: d.FillEpoch, Stage: d.Stage, Mode: d.FillMode}
-	out := EntryReviewPage{State: state, DetailsOnly: true}
+	out := p.rowPage()
 	if edit {
 		return p.jobDetails(out)
 	}

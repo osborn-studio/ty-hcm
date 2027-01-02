@@ -41,7 +41,7 @@ func (k EntryProfileCheck) LockedPlan(ctx context.Context, tx *ent.Tx) (perstore
 	if err != nil {
 		return perstore.EntryPlan{}, err
 	}
-	keys, err := profileKeys(ctx, tx, q)
+	keys, err := profileKeys(ctx, tx, q.Tenant, []int64{q.Person})
 	if err != nil {
 		return perstore.EntryPlan{}, err
 	}
@@ -59,9 +59,10 @@ func (k EntryProfileCheck) LockedPlan(ctx context.Context, tx *ent.Tx) (perstore
 	return k.Profile.Reconcile(), nil
 }
 
-// profileKeys 共享状态按本人和所有已核别名对应的原单计算。
-func profileKeys(ctx context.Context, tx *ent.Tx, q ProfileWorkQuery) ([]string, error) {
-	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(q.Tenant), p.Or(p.ID(q.Person), p.CanonicalID(q.Person))).Select(p.FieldPersonKey).All(ctx)
+// profileKeys 取保留档案和全部已核别名的人员键，按主键顺序返回。
+func profileKeys(ctx context.Context, tx *ent.Tx, tenant int64, roots []int64) ([]string, error) {
+	rows, err := tx.HcmPerPerson.Query().Where(p.TenantID(tenant), p.Or(p.IDIn(roots...), p.CanonicalIDIn(roots...))).
+		Order(ent.Asc(p.FieldID)).Select(p.FieldPersonKey).All(ctx)
 	if err != nil {
 		return nil, err
 	}

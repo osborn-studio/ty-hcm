@@ -1,0 +1,108 @@
+/*
+ * 把统一变量接到框架自己的变量名上，框架源码不改。
+ * 框架按「色相 饱和度 亮度」三段取值，数值由 tokens.css 换算，测试逐项核对两边一致。
+ */
+:root {
+  /* 字体、圆角和基础字号 */
+  --font-family: var(--os-font);
+  --radius: 0.5rem !important;
+
+  /* 页面和面板 */
+  --background: 0 0% 100%;
+  --background-deep: 216 26.3% 96.3%;
+  --foreground: 218.2 21.6% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: 218.2 21.6% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 218.2 21.6% 10%;
+  --sidebar: 0 0% 100%;
+  --sidebar-deep: 0 0% 100%;
+  --header: 0 0% 100%;
+
+  /* 主色由框架写在元素上，要压过它 */
+  --primary: 223.5 77.8% 47.6% !important;
+  --primary-500: 223.5 77.8% 47.6% !important;
+  --primary-600: 223.6 78.6% 38.4% !important;
+  --primary-700: 223.6 78.6% 38.4% !important;
+  --primary-foreground: 0 0% 100%;
+
+  /* 状态色同上 */
+  --destructive: 9.9 83.4% 35.5% !important;
+  --destructive-foreground: 0 0% 100%;
+  --success: 216.5 13.5% 33.5% !important;
+  --success-foreground: 0 0% 100%;
+  --warning: 36.4 100% 23.9% !important;
+  --warning-foreground: 0 0% 100%;
+
+  /* 次要底色和悬停 */
+  --muted: 220 23.1% 97.5%;
+  --muted-foreground: 216.5 13.5% 33.5%;
+  --secondary: 217.5 23.5% 93.3%;
+  --secondary-foreground: 218.2 21.6% 10%;
+  --accent: 217.5 23.5% 93.3%;
+  --accent-dark: 217.5 23.5% 93.3%;
+  --accent-darker: 215 16.7% 85.9%;
+  --accent-lighter: 220 23.1% 97.5%;
+  --accent-hover: 217.5 23.5% 93.3%;
+  --accent-foreground: 218.2 21.6% 10%;
+  --heavy: 217.5 23.5% 93.3%;
+  --heavy-foreground: 218.2 21.6% 10%;
+
+  /* 线、输入框、焦点 */
+  --border: 215 16.7% 85.9%;
+  --input: 216.5 9.7% 46.5%;
+  --input-placeholder: 218.4 12.2% 40.2%;
+  --input-background: 0 0% 100%;
+  --ring: 222.5 88.2% 36.7%;
+}
+
+/* 框架自带的深色样式带着主题名，优先级更高，这里要再高一级。 */
+:root.dark[data-theme] {
+  /* 页面和面板 */
+  --background: 218.2 18.6% 11.6%;
+  --background-deep: 217.5 21.1% 7.5%;
+  --foreground: 214.3 25.9% 94.7%;
+  --card: 218.2 18.6% 11.6%;
+  --card-foreground: 214.3 25.9% 94.7%;
+  --popover: 218.2 18.6% 11.6%;
+  --popover-foreground: 214.3 25.9% 94.7%;
+  --sidebar: 218.2 18.6% 11.6%;
+  --sidebar-deep: 218.2 18.6% 11.6%;
+  --header: 218.2 18.6% 11.6%;
+
+  /* 主色由框架写在元素上，要压过它 */
+  --primary: 222.3 100% 78% !important;
+  --primary-500: 222.3 100% 78% !important;
+  --primary-600: 222.6 100% 85.1% !important;
+  --primary-700: 222.6 100% 85.1% !important;
+  --primary-foreground: 219.1 43.4% 10.4%;
+
+  /* 状态色同上 */
+  --destructive: 10.8 100% 77.1% !important;
+  --destructive-foreground: 219.1 43.4% 10.4%;
+  --success: 216 17.5% 77.6% !important;
+  --success-foreground: 219.1 43.4% 10.4%;
+  --warning: 37.6 81.7% 67.8% !important;
+  --warning-foreground: 219.1 43.4% 10.4%;
+
+  /* 次要底色和悬停 */
+  --muted: 218.6 18.4% 14.9%;
+  --muted-foreground: 216 17.5% 77.6%;
+  --secondary: 218.8 17.5% 19%;
+  --secondary-foreground: 214.3 25.9% 94.7%;
+  --accent: 218.8 17.5% 19%;
+  --accent-dark: 218.8 17.5% 19%;
+  --accent-darker: 217.9 15.4% 24.1%;
+  --accent-lighter: 218.6 18.4% 14.9%;
+  --accent-hover: 218.8 17.5% 19%;
+  --accent-foreground: 214.3 25.9% 94.7%;
+  --heavy: 218.8 17.5% 19%;
+  --heavy-foreground: 214.3 25.9% 94.7%;
+
+  /* 线、输入框、焦点 */
+  --border: 217.9 15.4% 24.1%;
+  --input: 216.9 12.5% 59.2%;
+  --input-placeholder: 216.5 14.3% 68.4%;
+  --input-background: 218.2 18.6% 11.6%;
+  --ring: 222.3 100% 78%;
+}

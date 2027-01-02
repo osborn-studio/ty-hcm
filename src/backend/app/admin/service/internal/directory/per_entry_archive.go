@@ -47,25 +47,69 @@ func (t *approvalTicket) archiveDetails(out EntryReviewPage) (EntryReviewPage, e
 	return out, err
 }
 
-// archiveValues 清除结果优先于旧表单引用，正常查阅须成功留痕。
-func (x *VerifyWork) archiveValues(out *EntryReviewPage, form data.EntryForm) error {
-	t := x.t
-	q := data.EntryUnsealQuery{Docket: x.Doc, Form: form, Fields: []string{"identity.kind", "identity.number", "bank.name", "bank.number"}}
-	for _, k := range q.Fields {
+// archiveQuery 只列出本单本人已交且当前有权查看的字段。
+func (x *VerifyWork) archiveQuery(form data.EntryForm, fields ...string) data.EntryUnsealQuery {
+	q := data.EntryUnsealQuery{Docket: x.Doc, Form: form, Fields: fields}
+	for _, k := range fields {
 		if v := form.Content.Fields[k]; v.Ref > 0 && v.Source != "SHARED" && x.archiveField(k) {
 			q.Allowed = append(q.Allowed, k)
 		}
 	}
+	return q
+}
+
+// archiveUnseal 归档读取固定使用当前登录和原账套的资料仓储。
+func (t *approvalTicket) archiveUnseal() data.EntryUnseal {
+	store := t.capacityStore()
+	store.Session = t.Actor
+	return data.EntryUnseal{Store: store}
+}
+
+// archiveValues 清除结果优先于旧表单引用，证件号和卡号默认只给后四位。
+func (x *VerifyWork) archiveValues(out *EntryReviewPage, form data.EntryForm) error {
+	t := x.t
+	q := x.archiveQuery(form, "identity.kind", "identity.number", "bank.name", "bank.number")
 	var err error
 	// 已清除的字段只留清除标记，不再尝试取值。
 	out.Page.Cleared, err = q.ExcludeCleared(t.ctx, t.Tx)
 	if err != nil {
 		return err
 	}
-	store := t.capacityStore()
-	store.Session = t.Actor
-	out.Values, err = (data.EntryUnseal{Store: store}).ReviewValues(t.ctx, t.Tx, q, x.Actor.BindingID)
+	out.Values, out.Page.Masked, err = t.archiveUnseal().MaskedValues(t.ctx, t.Tx, q, x.Actor.BindingID)
 	return err
+}
+
+// archiveReveal 在已取消的原单上点「查看」，写下记录后只给这一项。已清除的提示重新打开。
+func (t *approvalTicket) archiveReveal(out EntryReviewPage, item string) (EntryReviewPage, error) {
+	x, err := t.reviewWork()
+	if err != nil {
+		return out, err
+	}
+	if len(x.Doc.Form) == 0 {
+		return out, ErrForbidden
+	}
+	// 只按原单当时交的表单取，不借用其他工作的最新资料。
+	form, err := data.EntryFormForDocket(t.ctx, t.Tx, x.Doc, t.Now)
+	if err != nil {
+		return out, err
+	}
+	out.Values, err = x.archiveItem(x.archiveQuery(form, item))
+	return out, err
+}
+
+// archiveItem 没有权限与已经清除分开处理，前者拒绝，后者提示资料已变。
+func (x *VerifyWork) archiveItem(q data.EntryUnsealQuery) (map[string]string, error) {
+	t := x.t
+	if len(q.Allowed) == 0 {
+		return nil, ErrForbidden
+	}
+	if _, err := q.ExcludeCleared(t.ctx, t.Tx); err != nil {
+		return nil, err
+	}
+	if len(q.Allowed) == 0 {
+		return nil, ErrConflict
+	}
+	return t.archiveUnseal().ReviewValues(t.ctx, t.Tx, q, x.Actor.BindingID)
 }
 
 // archiveFiles 仅签发当前原单中仍然存续的证件及工资卡定位。打开和回执再次核验用途与期限。

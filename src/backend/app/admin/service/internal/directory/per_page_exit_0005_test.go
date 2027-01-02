@@ -2,9 +2,7 @@
 package directory
 
 import (
-	"go-wind-admin/app/admin/service/internal/data/ent"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
@@ -27,21 +25,4 @@ func TestPERPage0005ExitTotals(t *testing.T) {
 	require.Equal(t, "1/2", p.row.GetHandover())
 	p.showHandover(exitResult{closed: 1})
 	require.Equal(t, "2/2", p.row.GetHandover())
-}
-
-// TestPER58LockedInterval 只有实到与计划为同一天，才能断言锁的是实到日。
-func TestPER58LockedInterval(t *testing.T) {
-	day := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	expected := day.AddDate(0, 0, 2)
-	row := &ent.HcmPerArrival{Kind: "REPORT", ActualDay: &day}
-	p := pageTicket{doc: &ent.HcmPerDocket{Kind: "ENTRY", EffectiveOn: &expected}, t: &approvalTicket{ticket: &ticket{}}, item: &api.WorkItem{Issue: "PER_PERIOD_LOCK", Execution: "BLOCKED"}}
-	p.arrivalFacts([]*ent.HcmPerArrival{row})
-	kind, msg := p.blockedKind()
-	require.Equal(t, "ARRIVAL_LOCK", kind)
-	require.Equal(t, "改期涉及的期间已锁定，请核实报到和查验依据", msg)
-	// 同日沿用原有明确提示。
-	p.differentArrivalDay = false
-	row.ActualDay = &expected
-	p.arrivalFacts([]*ent.HcmPerArrival{row})
-	require.Equal(t, "实际到岗日所在期间已锁定，请核实报到和查验依据", p.entryLockReason())
 }

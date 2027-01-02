@@ -198,6 +198,18 @@ it('改用工安排读取 EDIT_JOB，使用明确的编制和免试用值', asyn
   expect(editor.values.value.company).toBe('甲');
 });
 
+// 批量导入可以不带上级，送审前要在这里补选，不能因为原来没有就不给这一项。
+it('导入单没有上级时，改用工安排仍给出上级供选择', async () => {
+  const row = { caseId: '导入单定位' };
+  const editor = useIssue({ ...props, row, edit: true }, vi.fn());
+  verify.ReadEntryVerification.mockResolvedValue({
+    arrangement: { company: '甲', store: '0001', position: '岗' },
+  });
+  await editor.read();
+  expect(editor.values.value.supervisor).toBeUndefined();
+  expect(editor.allowed.value).toContain('supervisor');
+});
+
 // 已核登记只可在明确指定且再次核对一致时随单使用。
 it('核对本人并明确选定原账号，发起只交本次获准的登记', async () => {
   const editor = useIssue(props, vi.fn());

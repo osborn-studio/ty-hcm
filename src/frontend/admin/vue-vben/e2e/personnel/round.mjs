@@ -197,6 +197,15 @@ group(
   'round-exit:截止后确认离职',
   'repair:P14 P72',
 );
+// 一项交接都没办就到了清除日，须暂缓并写明原因，不能照常清除。
+group(
+  'retain',
+  exit + repair,
+  'exit:离职发单|离职审批',
+  'round-exit:截止后确认离职',
+  'round-exit:未交接推进到清除日',
+  'repair:P82 ',
+);
 group(
   'cancelled',
   branch + repair,

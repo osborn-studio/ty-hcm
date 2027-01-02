@@ -79,7 +79,7 @@ func (x *openingSession) openingField(a data.ProfileAdoption, item string, plain
 	u := data.SecretUse{Tenant: a.Tenant, Book: x.lookup.Book, Command: a.Command, Case: x.rev.CaseID, Person: a.Person, Company: x.post.EmployerKey, Subject: x.frozen.Subject, Scope: fmt.Sprintf("opening:%d:%s", x.rev.ID, item)}
 	w := data.SecretWrite{Use: u, Item: item, Plain: plain}
 	if item == "ID" {
-		w.Kind = openingDocument(x.row.Values["证件类型"])
+		w.Kind = per.DocumentKind(x.row.Values["证件类型"])
 	}
 	ref, err := x.vault.Write(x.ctx, x.Tx, w)
 	if err != nil {

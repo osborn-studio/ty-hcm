@@ -6,12 +6,13 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import {
+  branch,
   capture,
   control,
   evidence,
   isCall,
   paths,
-  row,
+  under,
 } from './holo-directory.tools';
 
 const base = 'http://127.0.0.1:5678/#';
@@ -46,14 +47,13 @@ async function login(page: Page) {
   await expect(control(page, 'workbench-book')).toBeVisible();
   await page.goto(base + paths['org-units']);
   await expect(control(page, 'org-day')).toBeVisible();
-  await expect(row(page, brand)).toBeVisible();
+  await expect(branch(page, brand)).toBeVisible();
 }
 
 // 同一核准件的两次受理使用本页生成的原请求号。
 async function preview(page: Page, move: boolean) {
-  await row(page, move ? store : brand)
-    .getByTestId('org-review')
-    .click();
+  await branch(page, move ? store : brand).click();
+  await control(page, 'org-review').click();
   await control(page, 'org-approval').click();
   const id = move ? 'qa8-move' : 'qa8-open';
   await page
@@ -88,7 +88,7 @@ async function applyChange(page: Page, move: boolean) {
   expect(data.id).toBeGreaterThan(0);
   const reread = await read;
   expect(reread.status()).toBe(200);
-  await expect(row(page, store)).toContainText(brand);
+  await under(page, store, brand);
   await evidence({ org: data.id });
   await capture(page, move ? '04-original' : '02-store');
 }
@@ -100,11 +100,11 @@ async function history(page: Page) {
   const date = new Date(`${today}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + 1);
   await input.fill(date.toISOString().slice(0, 10));
-  await expect(row(page, store)).toContainText(target);
+  await under(page, store, target);
   await expect(page.getByTestId('org-review')).toHaveCount(0);
   await capture(page, '05-next-day');
   await control(page, 'org-today').click();
-  await expect(row(page, store)).toContainText(brand);
+  await under(page, store, brand);
   await expect(input).toHaveValue(today);
 }
 

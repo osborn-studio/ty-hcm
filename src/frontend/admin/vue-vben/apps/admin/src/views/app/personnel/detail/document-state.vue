@@ -4,6 +4,8 @@ import type { documentStatus } from './model';
 
 import { $t } from '@vben/locales';
 
+import { OsStatus } from '#/components/os';
+
 defineProps<{
   bank?: boolean; // 工资卡与证件分开处理
   complete: boolean; // 可提交对应资料申请
@@ -14,11 +16,9 @@ const t = (key: string) => $t(`personnelDetail.${key}`); // 状态文案
 </script>
 
 <template>
-  <div class="border-border grid grid-cols-[36%_1fr] border-b border-r">
-    <dt class="bg-muted text-muted-foreground px-3 py-2">
-      {{ t(bank ? 'bankNumber' : 'identityNumber') }}
-    </dt>
-    <dd class="m-0 px-3 py-2">
+  <div>
+    <dt>{{ t(bank ? 'bankNumber' : 'identityNumber') }}</dt>
+    <dd>
       <template v-if="state.label === 'clearDate'">
         {{ $t('personnelDetail.clearDate', { day: state.day }) }}
       </template>
@@ -26,7 +26,7 @@ const t = (key: string) => $t(`personnelDetail.${key}`); // 状态文案
         {{ t('cleared') }} · {{ state.day }}
       </template>
       <template v-else>
-        {{ t(state.label) }}
+        <OsStatus>{{ t(state.label) }}</OsStatus>
         <a-button
           v-if="complete"
           type="link"

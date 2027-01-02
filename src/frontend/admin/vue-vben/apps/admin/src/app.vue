@@ -1,32 +1,28 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 
-import { useAntdDesignTokens } from '@vben/hooks';
-import { preferences, usePreferences } from '@vben/preferences';
+import { usePreferences } from '@vben/preferences';
 
-import { App, ConfigProvider, theme } from 'ant-design-vue';
+import { useMediaQuery } from '@vueuse/core';
+import { App, ConfigProvider, notification } from 'ant-design-vue';
 
+import { OsToaster } from '#/components/os';
 import { antdLocale } from '#/locales';
+import { antdTheme } from '#/theme';
 
 defineOptions({ name: 'App' });
 
 const { isDark } = usePreferences();
-const { tokens } = useAntdDesignTokens();
+// 与样式表里的手机宽度用同一个界线。
+const isPhone = useMediaQuery('(max-width: 760px)');
+const tokenTheme = computed(() => antdTheme(isDark.value, isPhone.value));
 
-const tokenTheme = computed(() => {
-  const algorithm = isDark.value
-    ? [theme.darkAlgorithm]
-    : [theme.defaultAlgorithm];
-
-  // antd 紧凑模式算法
-  if (preferences.app.compact) {
-    algorithm.push(theme.compactAlgorithm);
-  }
-
-  return {
-    algorithm,
-    token: tokens,
-  };
+// 通知放在顶栏下面正中，不盖住账套、新建和底部的下一步按钮。手机顶栏多一行账套。
+watchEffect(() => {
+  notification.config({
+    placement: 'top',
+    top: isPhone.value ? '108px' : '64px',
+  });
 });
 </script>
 
@@ -34,6 +30,7 @@ const tokenTheme = computed(() => {
   <ConfigProvider :locale="antdLocale" :theme="tokenTheme">
     <App>
       <RouterView />
+      <OsToaster />
     </App>
   </ConfigProvider>
 </template>

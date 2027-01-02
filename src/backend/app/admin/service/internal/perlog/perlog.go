@@ -16,6 +16,8 @@ var (
 	errAction = errors.New("动作未登记，拒绝开始")
 	// errResult 表示结果码不在许可范围内。
 	errResult = errors.New("结果码未登记，拒绝记录")
+	// errCase 表示原单编号不是有效数字。
+	errCase = errors.New("原单编号无效，拒绝记录")
 	// errNoTrace 表示追踪尚未成功建立。
 	errNoTrace = errors.New("追踪号缺失，拒绝记录")
 	// errSink 表示受控采集器报错、短写或异常，记录未被接收。
@@ -89,6 +91,19 @@ func lookup(ctx context.Context) (trace, bool) {
 // Record 按已建立的追踪写出一条白名单结果记录。
 // 结果码未登记或没有追踪号时拒绝且不写入；失败结果或带异常时记为 error，并附分类原因及安全位置栈。
 func Record(ctx context.Context, result string, cause error) error {
+	return write(ctx, result, 0, cause)
+}
+
+// RecordCase 在白名单结果上只多带一个原单内部编号，供办理中断后找到单据。编号无效时拒绝且不写入。
+func RecordCase(ctx context.Context, result string, id int64, cause error) error {
+	if id <= 0 {
+		return errCase
+	}
+	return write(ctx, result, id, cause)
+}
+
+// write 核对结果码和追踪号后写出一条记录，原单编号为零时不出现。
+func write(ctx context.Context, result string, id int64, cause error) error {
 	// 结果码先过许可表，自由文本即使带着追踪号也不能写入。
 	if !allowedResult(result) {
 		return errResult
@@ -99,5 +114,9 @@ func Record(ctx context.Context, result string, cause error) error {
 		return errNoTrace
 	}
 	// 归类、编码和写入中的任何异常都只收敛为固定安全错误。
-	return guard(func() error { return emit(classify(current, result, cause)) })
+	return guard(func() error {
+		e := classify(current, result, cause)
+		e.Case = id
+		return emit(e)
+	})
 }

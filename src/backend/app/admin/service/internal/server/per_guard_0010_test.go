@@ -96,11 +96,13 @@ func failDirectory0010(calls *atomic.Int32) ent.Hook {
 	}
 }
 
-// TestPER0010EditorRetry 账号和目录审计同事务回滚，重新验证预览后仍只能新建一次。
+// TestPER0010EditorRetry 账号和目录审计同事务回滚，重新验证预览后仍只能办理一次。开户时不能再顺带对人，改用已开的账号核对。
 func TestPER0010EditorRetry(t *testing.T) {
-	f := enterpriseFixture(t)
+	f := templateFixture(t)
 	catalog(t, f, "editor")
-	in := editorInput(t, f)
+	in, _ := soleLinkInput(t, f)
+	d := in["directory"].(object)
+	d["data"], d["updateMask"] = object{"description": "关联备注"}, []string{"description"}
 	f.call(t, editorPath+"/preview", in, 200)
 	var calls atomic.Int32
 	calls.Store(3)
@@ -110,6 +112,10 @@ func TestPER0010EditorRetry(t *testing.T) {
 		t.Fatal("重试未复用原编辑请求")
 	}
 	onlyDirectoryRows(t, f, "users", 2)
+	// 回滚过的几次都不能留下关联。
+	if f.db.Client.HcmPersonBinding.Query().CountX(viewer.NewSystemViewerContext(t.Context())) != 1 {
+		t.Fatal("重试后关联不唯一")
+	}
 }
 
 // TestPER0010DirectoryLost 成功提交后回执丢失，只能核权查主库，不能再次调用写入。

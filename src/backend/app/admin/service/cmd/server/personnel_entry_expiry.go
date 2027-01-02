@@ -67,15 +67,12 @@ func entryExpiryRound(parent context.Context, db *ent.Client) {
 	// 系统视图不受企业范围限制，也不写入经办身份。
 	at, err := data.EntryExpiryNow(viewer.NewSystemViewerContext(ctx), db)
 	if err != nil {
-		// 未安装控制行的空库或启动退出都不算失败。
-		if !errors.Is(err, context.Canceled) && !errors.Is(err, roles.ErrNotFound) {
-			log.Printf("PER_ENTRY_EXPIRY_FAILED %v", err)
+		// 未安装控制行的空库不算失败。
+		if !errors.Is(err, roles.ErrNotFound) {
+			logRoundFailure("PER_ENTRY_EXPIRY", err)
 		}
 		return
 	}
 	_, err = data.RunDueEntryExpiry(viewer.NewSystemViewerContext(ctx), db, at)
-	// 退出触发的取消不算失败，其余失败留待下一轮重试。
-	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("PER_ENTRY_EXPIRY_FAILED %v", err)
-	}
+	logRoundFailure("PER_ENTRY_EXPIRY", err)
 }

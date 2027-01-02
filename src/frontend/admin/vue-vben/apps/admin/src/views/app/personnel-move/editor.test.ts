@@ -1,6 +1,7 @@
 // 图42、44挂载真实办理页，核对保存、送审与失败保留输入。
 import { createApp, nextTick } from 'vue';
 
+import { notification } from 'ant-design-vue';
 import { expect, it, vi } from 'vitest';
 
 import Editor from './editor.vue';
@@ -11,12 +12,14 @@ const calls = vi.hoisted(() => ({
   list: vi.fn(),
   read: vi.fn(), // 原请求回执
   update: vi.fn(), // 修改同一稿
+  reveal: vi.fn(), // 查看变动前工资
 }));
 vi.mock('#/api', async () => ({
   ...(await import('../../../api/composables/personnel-command')),
   ...(await import('../../../api/composables/personnel')),
   usePersonnel: () => ({
     approval: { ReadPersonnelPageCompare: calls.read },
+    roster: { DetailDaily: vi.fn(), RevealDaily: calls.reveal },
     move: {
       CreatePersonnelMove: calls.save,
       ListPersonnelMoves: calls.list,
@@ -54,6 +57,7 @@ vi.mock('./employee.vue', () => ({
           actionObjects: { regularize: 'a' },
         },
         '2026-12-20',
+        { query: { key: 'k', snapshot: 's' }, version: 'v1' },
       );
       this.$emit('update:kind', 'PROBATION');
       this.$emit('update:date', '2027-01-01');
@@ -63,8 +67,9 @@ vi.mock('./employee.vue', () => ({
 }));
 vi.mock('./fields.vue', () => ({
   default: {
-    props: ['modelValue'],
-    template: '<textarea v-model="modelValue.reason"/>',
+    props: ['modelValue', 'reveal'],
+    template:
+      '<textarea v-model="modelValue.reason"/><b @click="reveal.read()"/>',
   },
 }));
 
@@ -123,6 +128,31 @@ it('先存草稿可继续送审，不重复建单', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('review'));
   expect(calls.save).toHaveBeenCalledOnce();
   app.unmount();
+});
+
+// 手机上提示条会盖住核对窗的标题，所以只在停留原页时提示。
+it('直接提交不弹草稿提示，只保存才弹', async () => {
+  const row = {
+    actions: ['SUBMIT'],
+    caseId: '1',
+    generation: '0',
+    revisionId: '11',
+    revisionNo: '1',
+    version: '2',
+  };
+  const receipt = { ...row, generation: 0, state: 'DRAFT' };
+  calls.save.mockReset().mockResolvedValue(receipt);
+  calls.list.mockReset().mockResolvedValue({ items: [row] });
+  const told = vi.mocked(notification.success).mockClear();
+  const direct = await mount();
+  direct.click('.SUBMIT');
+  await vi.waitFor(() => expect(direct.host.textContent).toContain('review'));
+  expect(told).not.toHaveBeenCalled();
+  direct.app.unmount();
+  const stay = await mount();
+  stay.click('.save');
+  await vi.waitFor(() => expect(told).toHaveBeenCalledOnce());
+  stay.app.unmount();
 });
 
 // 首次或改稿查证时都使用受理回执中的精确定位。
@@ -221,5 +251,30 @@ it('修改稿按内层请求号和原修订回查，命中后不重复改稿', a
   });
   expect(calls.update).toHaveBeenCalledOnce();
   expect(host.textContent).not.toContain('personnelMove.QUERY');
+  app.unmount();
+});
+
+it('步骤随填写推进，没保存就返回要先问一句', async () => {
+  const { app, host, click } = await mount();
+  const step = () => host.querySelector('[aria-current=step]')?.textContent;
+  expect(step()).toContain('osMoves.moveEdit.fill');
+  click('personnelMove.back');
+  await nextTick();
+  expect(host.textContent).toContain('osMoves.leave.dirty');
+  // 输入还在，没有直接丢掉。
+  expect(host.querySelector('textarea')?.value).toBe('合成转正说明');
+  app.unmount();
+});
+
+// 表单只拿到「查看」的办法，点了才按选人时的定位取工资这一项。
+it('变动前工资按选人时的定位查看，只问这一项', async () => {
+  calls.reveal.mockResolvedValueOnce({ item: 'salary', value: '6300.00' });
+  const { app, host } = await mount();
+  expect(calls.reveal).not.toHaveBeenCalled();
+  host.querySelector('b')?.click();
+  expect(calls.reveal).toHaveBeenCalledWith({
+    target: { key: 'k', snapshot: 's' },
+    item: 'salary',
+  });
   app.unmount();
 });

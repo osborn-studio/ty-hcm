@@ -42,6 +42,14 @@ func (x *workSession) pageValues(rows []*pageTicket) error {
 	return x.pageNames(rows)
 }
 
+// deskValues 待办摘要只要门店名称，姓名、工号和加密内容在查询里就不读。
+func (x *workSession) deskValues(rows []*pageTicket) error {
+	if x.brief {
+		return x.pageNames(rows)
+	}
+	return x.pageValues(rows)
+}
+
 // pageSubjects 先收集可见的工作以及具有姓名权限的人员。
 func pageSubjects(rows []*pageTicket) (jobs, people []int64) {
 	for _, p := range rows {
@@ -111,16 +119,22 @@ func (x *workSession) pageOffers(rows []*pageTicket) error {
 		queries = append(queries, q)
 		byCase[p.doc.CaseID] = p
 	}
-	// 列表副本绑定本次登录身份，退回说明的保留用途须按当前企业核实。
-	store := x.profileStore
-	store.Session = x.Actor
-	if err := store.PageEntries(x.ctx, x.Tx, queries); err != nil {
+	// 退回说明的保留用途须按当前企业核实。
+	if err := x.listStore().PageEntries(x.ctx, x.Tx, queries); err != nil {
 		return err
 	}
 	for _, q := range queries {
 		byCase[q.Doc.CaseID].applyOffer(q)
 	}
 	return x.entryNotices(byCase)
+}
+
+// listStore 列表副本绑定本次登录身份，留存期限与列表其他内容取同一业务时点。
+func (x *workSession) listStore() data.SecretRepo {
+	store := x.profileStore
+	store.Session = x.Actor
+	store.Uses = store.Uses.At(x.Now)
+	return store
 }
 
 // applyOffer 只填充获准显示的字段。
@@ -359,9 +373,7 @@ func (x *workSession) applyDateNames(rows []*pageTicket, docs []*ent.HcmPerDocke
 		byRevision[doc.RevisionID] = q
 	}
 	// 用发起查询的账号核验姓名读取范围。
-	store := x.profileStore
-	store.Session = x.Actor
-	if err := store.PageEntries(x.ctx, x.Tx, queries); err != nil {
+	if err := x.listStore().PageEntries(x.ctx, x.Tx, queries); err != nil {
 		return err
 	}
 	for _, p := range rows {

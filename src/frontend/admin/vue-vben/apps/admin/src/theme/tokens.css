@@ -1,0 +1,176 @@
+/* 三个系统共用的统一变量，数值以设计定稿为准。页面只引用这里的名字，不另写颜色、字号和间距。 */
+:root {
+  /* 底与面 */
+  --os-bg: #f3f5f8;
+  --os-surface: #fff;
+  --os-sunken: #f7f8fa;
+  --os-hover: #eaedf2;
+  --os-selected: #eef3fe;
+
+  /* 线 */
+  --os-line: #d5dae1;
+  --os-line-control: #6b7482;
+
+  /* 字 */
+  --os-ink: #14181f;
+  --os-ink-2: #4a5361;
+  --os-ink-3: #5a6373;
+
+  /* 当前、选中、主按钮 */
+  --os-action: #1b4fd8;
+  --os-action-hover: #153faf;
+  --os-on-action: #fff;
+
+  /* 「先做这件」蓝块，一页只有一处 */
+  --os-slab: #1b4fd8;
+  --os-on-slab: #fff;
+  --os-on-slab-2: #e3eafc;
+  --os-slab-line: #a9bdf3;
+
+  /* 状态。颜色、图形、文字同时出现 */
+  --os-bad: #a6280f;
+  --os-bad-soft: #fdf0ed;
+  --os-warn: #7a4a00;
+  --os-warn-soft: #fff6e5;
+  --os-good: #4a5361;
+  --os-good-soft: #eaedf2;
+  --os-note: #4a5361;
+  --os-note-soft: #eaedf2;
+  --os-agent: #4a5361;
+  --os-agent-soft: #f7f8fa;
+
+  /* 提示条、焦点框、遮罩 */
+  --os-toast: #14181f;
+  --os-on-toast: #fff;
+  --os-toast-line: #8a94a4;
+  --os-focus: #0b3bb0;
+  --os-scrim: rgb(13 22 18 / 46%);
+
+  /* 系统印章，蓝色只留给当前、选中和主按钮 */
+  --os-sys-pa: #14181f;
+  --os-sys-crm: #14181f;
+  --os-sys-hrm: #14181f;
+  --os-on-sys: #fff;
+
+  /* 字体和字号 */
+  --os-font: system-ui, 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --os-t-xs: 13px;
+  --os-t-sm: 14px;
+  --os-t-md: 15px;
+  --os-t-lg: 18px;
+  --os-t-xl: 24px;
+  --os-t-2xl: 32px;
+  --os-lh-tight: 1.3;
+  --os-lh: 1.55;
+  --os-w-normal: 400;
+  --os-w-medium: 500;
+  --os-w-bold: 700;
+
+  /* 间距 */
+  --os-s1: 4px;
+  --os-s2: 8px;
+  --os-s3: 12px;
+  --os-s4: 16px;
+  --os-s5: 24px;
+  --os-s6: 32px;
+  --os-s7: 48px;
+
+  /* 圆角、边框、层 */
+  --os-r-sm: 4px;
+  --os-r-md: 8px;
+  --os-r-lg: 10px;
+  --os-bw: 1px;
+  --os-shadow: 0 12px 40px rgb(13 22 18 / 20%);
+
+  /* 控件和版面尺寸 */
+  --os-ctl: 44px;
+  --os-ctl-s: 36px;
+  --os-row: 56px;
+  --os-aside: 380px;
+  --os-panel: 480px;
+  --os-dialog: 440px;
+  --os-bar: 56px;
+
+  /* 手机底栏的高度，和它实际占掉的位置。没有底栏时外框写成 0。 */
+  --os-tab: 60px;
+  --os-tabbar: 0px;
+  --os-fast: 120ms;
+  --os-slow: 200ms;
+}
+
+.dark {
+  /* 底与面 */
+  --os-bg: #0f1217;
+  --os-surface: #181c23;
+  --os-sunken: #1f242d;
+  --os-hover: #282e39;
+  --os-selected: #1e2b4d;
+
+  /* 线 */
+  --os-line: #343b47;
+  --os-line-control: #8a94a4;
+
+  /* 字 */
+  --os-ink: #eef1f5;
+  --os-ink-2: #bcc4d0;
+  --os-ink-3: #a3acba;
+
+  /* 当前、选中、主按钮 */
+  --os-action: #8fb0ff;
+  --os-action-hover: #b3c9ff;
+  --os-on-action: #0f1726;
+
+  /* 「先做这件」蓝块，一页只有一处 */
+  --os-slab: #24489f;
+  --os-on-slab: #fff;
+  --os-on-slab-2: #dce5fb;
+  --os-slab-line: #8aa5e6;
+
+  /* 状态。颜色、图形、文字同时出现 */
+  --os-bad: #ff9f8a;
+  --os-bad-soft: #3a1f19;
+  --os-warn: #f0be6a;
+  --os-warn-soft: #352812;
+  --os-good: #bcc4d0;
+  --os-good-soft: #282e39;
+  --os-note: #bcc4d0;
+  --os-note-soft: #282e39;
+  --os-agent: #bcc4d0;
+  --os-agent-soft: #1f242d;
+
+  /* 提示条、焦点框、遮罩 */
+  --os-toast: #eef1f5;
+  --os-on-toast: #14181f;
+  --os-toast-line: #6b7482;
+  --os-focus: #8fb0ff;
+  --os-scrim: rgb(0 0 0 / 62%);
+
+  /* 系统印章，蓝色只留给当前、选中和主按钮 */
+  --os-sys-pa: #eef1f5;
+  --os-sys-crm: #eef1f5;
+  --os-sys-hrm: #eef1f5;
+  --os-on-sys: #14181f;
+
+  /* 圆角、边框、层 */
+  --os-shadow: 0 12px 40px rgb(0 0 0 / 60%);
+}
+
+/* 手机上控件变大，字号只动正文和大标题。 */
+@media (width <= 760px) {
+  :root {
+    --os-ctl-s: 44px;
+    --os-row: 60px;
+    --os-t-md: 16px;
+    --os-t-2xl: 26px;
+    --os-t-xl: 22px;
+  }
+}
+
+/* 系统要求少动画时不做过渡。 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --os-fast: 0ms;
+    --os-slow: 0ms;
+  }
+}

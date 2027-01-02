@@ -41,8 +41,8 @@ func (s *Platform) ReadMyEntry(ctx context.Context, q *api.MyEntryViewQuery) (*a
 			return nil, roles.ErrInvalid
 		}
 		// 读取同样在事务内从专用会话重新定位本人单据。
-		view, err := selfAttempt(ctx, s.Database, func(ctx context.Context, tx *ent.Tx) (SelfView, error) {
-			return svc.Read(ctx, tx, token(ctx), q.CaseId)
+		view, err := selfRetry(ctx, s.Database, func(ctx context.Context, tx *ent.Tx) (SelfView, error) {
+			return s.readSelf(ctx, tx, svc, q.CaseId)
 		})
 		if err != nil {
 			return nil, err
@@ -52,6 +52,18 @@ func (s *Platform) ReadMyEntry(ctx context.Context, q *api.MyEntryViewQuery) (*a
 		}
 		return projectSelfView(view), nil
 	}))
+}
+
+// readSelf 先取企业控制行再锁本单。查看记录要引用账套和绑定，颠倒次序会与办理方互等。
+func (s *Platform) readSelf(ctx context.Context, tx *ent.Tx, svc SelfService, id int64) (SelfView, error) {
+	scope, err := s.auth.EntrySession(ctx, token(ctx), id, "STATUS")
+	if err != nil {
+		return SelfView{}, err
+	}
+	if _, err = roles.LockPersonnel(ctx, tx, selfActor(scope), roles.AccountOperation{}); err != nil {
+		return SelfView{}, err
+	}
+	return svc.Read(ctx, tx, token(ctx), id)
 }
 
 // SaveMyEntry 暂存本人资料，重试只返回已经受理的同一版本。
@@ -736,8 +748,24 @@ func selfAttempt0(ctx context.Context, db *ent.Client, run func(context.Context,
 	return err
 }
 
+// selfRetry 仅供读取使用。确认整笔回滚的死锁或依赖变化最多重取两次，写入和上传不经此处。
+func selfRetry[T any](ctx context.Context, db *ent.Client, run func(context.Context, *ent.Tx) (T, error)) (T, error) {
+	for retry := 0; ; retry++ {
+		out, attempt := selfOnce(ctx, db, run)
+		if attempt.Err == nil || retry >= roles.RetryLimit || !attempt.Retryable() {
+			return out, attempt.Err
+		}
+	}
+}
+
 // selfAttempt 统一事务结果与提交未知。
 func selfAttempt[T any](ctx context.Context, db *ent.Client, run func(context.Context, *ent.Tx) (T, error)) (T, error) {
+	out, attempt := selfOnce(ctx, db, run)
+	return out, attempt.Err
+}
+
+// selfOnce 保留驱动分类和回滚结果，由调用方决定能否重取。
+func selfOnce[T any](ctx context.Context, db *ent.Client, run func(context.Context, *ent.Tx) (T, error)) (T, roles.WorkAttempt) {
 	var out T
 	attempt := roles.AttemptTransaction(ctx, db, func(tx *ent.Tx) error {
 		// 本人入口自带企业、单据和版本定位，读写统一在系统视角下按显式条件过滤。
@@ -745,10 +773,7 @@ func selfAttempt[T any](ctx context.Context, db *ent.Client, run func(context.Co
 		out = v
 		return err
 	})
-	if attempt.Err != nil {
-		return out, attempt.Err
-	}
-	return out, nil
+	return out, attempt
 }
 
 // projectSelfView 只输出白名单字段。

@@ -9,12 +9,26 @@ import "hcm/service/v1/personnel.proto";
 service PersonnelDaily {
   rpc ListDaily(DailyRosterRequest) returns (DailyRosterReply);
   rpc DetailDaily(DailyRosterRequest) returns (DailyRosterReply);
+  rpc RevealDaily(DailyRevealRequest) returns (DailyRevealReply);
   rpc ExportDaily(DailyRosterRequest) returns (PersonnelExportReply);
+}
+
+// 点「查看」时沿用打开详情的定位，一次只看一项。
+message DailyRevealRequest {
+  DailyRosterRequest target = 1; // 打开详情时的原查询、快照和行键
+  string item = 2; // identity.number、bank.number 或 salary
+}
+
+// 查看记录和内容在同一次提交里，记录没有保存就没有内容。
+message DailyRevealReply {
+  string item = 1; // 本次查看的项目
+  string value = 2; // 完整内容
 }
 
 // 没有权限的字段不提供键。
 message DailyRosterLine {
   string key = 1;
+  // 证件号和银行卡号不在这里，见 masked。
   map<string, string> fields = 2;
   string progress = 3;
   bool multiple = 4;
@@ -27,7 +41,7 @@ message DailyRosterLine {
   // 以下只在详情返回。
   repeated DailyPost posts = 9;
   repeated DailyPost events = 10;
-  string salary = 11;
+  string salary = 11; // 始终留空，金额用 RevealDaily 查看
   string salary_unit = 12;
   string currency = 13;
   repeated string photos = 14;
@@ -52,6 +66,8 @@ message DailyRosterLine {
   map<string,string> action_objects = 29; // 授权动作对应门店对象
   repeated DailyRecordDraft record_drafts = 27; // 当前经办可继续核实的未送审原单
   optional ExitOptions exit_options = 30; // 仅限当日可办理离职者
+  // 有权查看且有内容的 identity.number、bank.number、salary。号码给后四位，不足八位和工资给空值。
+  map<string,string> masked = 31;
 }
 
 // 办理离职时获准选择的本账套有效负责人。

@@ -236,8 +236,11 @@ func (t *entryExecution) registeredStep(q *api.PersonnelApprovalAction, block bo
 	if q.Action == "CHECK" && e.State == "CHECKING" && t.facts.Service {
 		return e, nil
 	}
-	if q.Action != "DISPATCH" || e.State != "READY" || t.entryIssue() != "" || t.closing.Cause != "" && !block {
+	if q.Action != "DISPATCH" || e.State != "READY" {
 		return e, ErrConflict
+	}
+	if t.entryIssue() != "" || t.closing.Cause != "" && !block {
+		return e, t.ownerRefusal()
 	}
 	c := flow.Command{Action: q.Action, ExpectedVersion: e.Version, At: t.Now, Authorized: true}
 	// 仅按已核准新代的生效时刻判定能否派发，原执行的冻结时刻不改写。

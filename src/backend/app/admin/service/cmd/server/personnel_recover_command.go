@@ -19,7 +19,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/service"
 )
 
-// errRecleanUnconfigured 表示正式部署尚未接入库外副本和最新进度提供方。
+// errRecleanUnconfigured 没有可用的清除记录目录，无法核对最新进度。
 var errRecleanUnconfigured = errors.New("恢复复清未接入库外副本与进度核验，拒绝执行")
 
 // recleanUse 是清单中的原用途版本，字段只允许既有计期身份。
@@ -54,6 +54,7 @@ type recleanRuntime struct {
 	Journal data.PurgeJournal                              // 库外连续副本
 	Gate    func(context.Context, *localdb.Database) error // 隔离库与停写核验
 	Env     func(string) string                            // 本次命令的环境读取器
+	ledger  *data.PurgeLedger                              // 正式清除记录，用于核对清单和收尾
 }
 
 // recoverPersonnelPurge 正式入口：未接入库外进度或缺少验签配置时拒绝执行。
@@ -67,7 +68,7 @@ func recoverPersonnelPurge(ctx context.Context, db *localdb.Database) error {
 	if err != nil {
 		return err
 	}
-	proof, err := readPersonnelRecleanProof(os.Getenv("PLAT_PER_RECOVERY_FILE"), public)
+	bundle, err := readRecleanBundle(os.Getenv("PLAT_PER_RECOVERY_FILE"), public)
 	if err != nil {
 		return err
 	}
@@ -75,12 +76,17 @@ func recoverPersonnelPurge(ctx context.Context, db *localdb.Database) error {
 	if err != nil {
 		return err
 	}
-	return runPersonnelRecoverProof(ctx, db, runtime.withEnv(os.Getenv), proof)
+	return runRecleanBundle(ctx, db, runtime.withEnv(os.Getenv), bundle)
 }
 
-// installedRecleanRuntime 正式部署在此接入库外副本、最新进度和隔离停写门禁。
+// installedRecleanRuntime 没有设置清除记录目录时拒绝。停写门禁按每份清单另行装配。
 func installedRecleanRuntime() (recleanRuntime, error) {
-	return recleanRuntime{}, errRecleanUnconfigured
+	store, err := openPurgeStore()
+	if err != nil {
+		return recleanRuntime{}, errors.Join(errRecleanUnconfigured, err)
+	}
+	ledger := data.NewRestoredLedger(store, data.InstalledPersonnelKeys())
+	return recleanRuntime{Journal: ledger, ledger: ledger}, nil
 }
 
 // runPersonnelRecover 校验命令开关、部署公钥和签名文件后交给注入的受控运行时。

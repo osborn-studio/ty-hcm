@@ -33,8 +33,9 @@ var (
 
 // 号码域的硬性边界。
 const (
-	maxNumberWidth  = 19 // int64 的十进制最多 19 位
-	maxNumberLength = 64 // 号码同时是业务键，长度上限 64
+	maxNumberWidth   = 19 // int64 的十进制最多 19 位
+	staffNumberWidth = 5  // 公司工号固定五位数字
+	maxNumberLength  = 64 // 号码同时是业务键，长度上限 64
 )
 
 // NumberRule 是已核准的编号规则。

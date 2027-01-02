@@ -9,6 +9,7 @@ import { computed, reactive, ref } from 'vue';
 import { notification } from 'ant-design-vue';
 
 import { personnelFailure, personnelMessage, usePersonnel } from '#/api';
+import OsNotice from '#/components/os/os-notice.vue';
 
 import { PersonnelReason } from '../../../personnel/shared';
 import { actionLabel, allowed, consequence, reasonFor } from './actions';
@@ -165,18 +166,13 @@ async function saveReview(value: string) {
   </a-form>
   <slot></slot>
   <!-- 固定办理栏在长记录下保持可达。 -->
-  <footer
-    class="border-border bg-card sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t py-3"
-  >
+  <footer class="decision-bar">
     <template v-if="unknown">
       <span role="status">{{ message }}</span>
       <a-button :loading="busy" @click="submit">{{ b('lookup') }}</a-button>
     </template>
     <template v-else>
-      <span
-        v-if="options.includes('REASSIGN')"
-        class="text-muted-foreground mr-auto"
-      >
+      <span v-if="options.includes('REASSIGN')" class="decision-hint">
         {{ b('noEnd') }}
       </span>
       <a-button :disabled="busy" @click="emit('close')">
@@ -246,6 +242,27 @@ async function saveReview(value: string) {
       </a-form-item>
     </a-form>
     <p>{{ explanation }}</p>
-    <a-alert v-if="message" type="error" show-icon :message="message" />
+    <OsNotice v-if="message" kind="bad">{{ message }}</OsNotice>
   </a-modal>
 </template>
+<style scoped>
+.decision-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--os-s3) 0;
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.decision-hint {
+  margin-right: auto;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+</style>

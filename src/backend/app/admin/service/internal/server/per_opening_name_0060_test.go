@@ -135,14 +135,14 @@ func grantOpeningName60(t *testing.T, x *formal0037) {
 	perDirect(t, x.fixture, x.maker.User.UserID, "checkName")
 }
 
-// openingNameContent60 把自定义行写入已核准模板，每份名单只办一个自然人组。
-func openingNameContent60(t *testing.T, row []string) string {
+// openingNameContent60 把自定义行按顺序写入已核准模板，第一行数据是第 2 行。
+func openingNameContent60(t *testing.T, rows ...[]string) string {
 	t.Helper()
 	raw, err := perfile.OpeningLayout.Template(nil)
 	require.NoError(t, err)
 	sheets, err := perfile.ReadWorkbook(raw)
 	require.NoError(t, err)
-	sheets[0].Rows = append(sheets[0].Rows, row)
+	sheets[0].Rows = append(sheets[0].Rows, rows...)
 	raw, err = perfile.Workbook(sheets)
 	require.NoError(t, err)
 	return base64.StdEncoding.EncodeToString(raw)
@@ -233,7 +233,7 @@ func checkRosterMissing60(t *testing.T, x *formal0037, task *api.NameTask) {
 // supplyMarker60 用原册已核号码模拟有人员标识的旧档，不用 STAFF 号替代。
 func supplyMarker60(t *testing.T, x *formal0037, old *ent.HcmPerEmployment) {
 	t.Helper()
-	marker, err := x.store.Keys.DocumentMarker("OTHER", []byte("000007"))
+	marker, err := x.store.Keys.DocumentMarker("OTHER", []byte("00ZK007"))
 	require.NoError(t, err)
 	x.db.Client.HcmPerIdentifier.Create().SetTenantID(1).SetOriginBookID(old.OriginBookID).SetRevisionID(old.RevisionID).
 		SetPersonID(old.PersonID).SetKind("VERIFIED").SetNamespace("OTHER").SetSourceKey("verify").SetValueKey(marker).

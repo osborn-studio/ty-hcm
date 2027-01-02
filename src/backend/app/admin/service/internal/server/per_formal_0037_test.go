@@ -51,7 +51,7 @@ func formalCatalog0037(items []object) []object {
 	// 代录原子动作与核验动作分权，字段仍使用同一份资料矩阵。
 	proxy := object{"fields": entryFields0037("write"), "states": []string{"FILL", "SUPPLEMENT", "VERIFY", "RETURNED"}}
 	items = append(items, object{"id": "per.proxyFill", "resource": "personnel", "action": "proxyFill", "name": "代录", "objects": items[0]["objects"], "profile": proxy})
-	return openingCatalog60(policyActions11(laborCatalog0037(items)))
+	return organizationItem(openingCatalog60(policyActions11(laborCatalog0037(items))))
 }
 
 // entryFields0037 给代录目录配置完整资料项，不能跨角色借权。

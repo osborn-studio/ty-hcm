@@ -8,6 +8,7 @@ import (
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmprovision"
+	"go-wind-admin/app/admin/service/internal/grantbasis"
 	"go-wind-admin/app/admin/service/internal/roles"
 	"go-wind-admin/pkg/entgo/viewer"
 )
@@ -102,6 +103,12 @@ func (s *opening) record(ctx context.Context) error {
 	r, in := s.result, s.in
 	if err := s.mapRoot(ctx); err != nil {
 		return err
+	}
+	// 只有全新的企业没有旧授权，已有企业仍要走安装时的清点。
+	if in.TenantID == 0 {
+		if err := grantbasis.VerifyOpened(ctx, s.tx, r.TenantID); err != nil {
+			return err
+		}
 	}
 	// 初次激活与核准资料同时提交。
 	s.result.State = "ACTIVE"

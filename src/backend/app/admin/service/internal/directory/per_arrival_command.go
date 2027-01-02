@@ -4,7 +4,6 @@ package directory
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -987,27 +986,6 @@ func (v *ArrivalWork) blockEvidence() (*ent.HcmPerEvidence, error) {
 		return nil, nil
 	}
 	return proof, err
-}
-
-// arrivalLockBasis 只保留受阻原因、期间、公司和锁期，不投影内部摘要或旧尝试。
-func arrivalLockBasis(raw []byte) (string, error) {
-	var source map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &source); err != nil {
-		return "", ErrConflict
-	}
-	// 按固定允许键筛选锁定依据。
-	keep := map[string]json.RawMessage{}
-	for _, key := range []string{"issue", "state", "from", "until", "companies", "locks", "cancelled"} {
-		if val, ok := source[key]; ok {
-			keep[key] = val
-		}
-	}
-	// 重新编码为稳定 JSON 文本供受权回读。
-	out, err := json.Marshal(keep)
-	if err != nil {
-		return "", ErrConflict
-	}
-	return string(out), nil
 }
 
 // arrivalFactReply 单条事实只投影类别、版本、业务日、受控结果和引用。

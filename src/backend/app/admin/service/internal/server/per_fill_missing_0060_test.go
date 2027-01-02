@@ -311,7 +311,7 @@ func phoneRef60(t *testing.T, x *formal0037) string {
 // markerRef60 名单证件号的受控匹配标记。
 func markerRef60(t *testing.T, x *formal0037) string {
 	t.Helper()
-	ref, err := x.store.Keys.DocumentMarker("OTHER", []byte("000007"))
+	ref, err := x.store.Keys.DocumentMarker("OTHER", []byte("00ZK007"))
 	require.NoError(t, err)
 	return ref
 }

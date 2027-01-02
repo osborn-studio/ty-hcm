@@ -1,7 +1,8 @@
 // 身份与管理员办理在用户抽屉内完成，影响预览和确认复用同一次冻结请求。
 import { flushPromises, mount } from '@vue/test-utils';
-import { Select } from 'ant-design-vue';
 import { beforeEach, expect, it, vi } from 'vitest';
+
+import { sealEditor } from '#/api/composables/enterprise-users';
 
 import { bookUserChange } from '../../../../directory/model';
 import UserBusiness from '../user-business.vue';
@@ -25,7 +26,11 @@ vi.mock('#/api/composables/hcm-accounts', () => ({
   }),
 }));
 vi.mock('@vben/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  // 填进去的名字跟在键名后面，方便核对写的是谁。
+  useI18n: () => ({
+    t: (key: string, values: Record<string, string> = {}) =>
+      [key, ...Object.values(values)].join(' '),
+  }),
   $t: (key: string) => key,
 }));
 
@@ -139,10 +144,36 @@ it('管理员交接须由允许的动作发起，取消不发送确认', async (
   view.unmount();
 });
 
-it('新建并关联只加密一次，确认前不写入，失败重试仍使用原密文', async () => {
+// 选账版开户不能顺带对人，开户后再提交「对应员工」。
+it('开户时不出现选人，说明先开户', async () => {
   api.ReadEditor.mockResolvedValue({ guardVersion: '8' });
+  const view = mount(UserBusiness, { props: { ...props, row: {} } });
+  await flushPromises();
+  expect(view.find('[data-identity]').exists()).toBe(false);
+  expect(view.find('[data-testid="link-open"]').exists()).toBe(false);
+  expect(view.get('[data-testid="link-later"]').text()).toContain('linkLater');
+  expect(view.vm.sensitive).toBe(false);
+  view.unmount();
+});
+
+// 授权目录已经登记、还没有对应过的账号。
+const listed = {
+  ...snapshot,
+  account: { ...row, version: '3' },
+  administrator: {
+    guardVersion: '9',
+    personKey: 'EMP',
+    personName: '登记的人',
+    self: false,
+    userId: 5,
+  },
+  bindings: [],
+};
+
+it('直接对应已登记的人：人固定，确认前不写入，失败重试仍用原请求', async () => {
+  api.ReadEditor.mockResolvedValue(listed);
   api.PreviewEditor.mockResolvedValue({
-    guardVersion: '8',
+    guardVersion: '9',
     identity: {
       action: 'BIND',
       assignments: '0',
@@ -151,50 +182,100 @@ it('新建并关联只加密一次，确认前不写入，失败重试仍使用�
     },
   });
   api.ApplyEditor.mockRejectedValueOnce(new Error('network')).mockResolvedValue(
-    { id: 9, version: '783' },
+    { id: 5, version: '783' },
   );
-  const view = mount(UserBusiness, { props: { ...props, row: {} } });
+  const view = mount(UserBusiness, { props });
   await flushPromises();
   await view.get('[data-identity="BIND"]').trigger('click');
   await flushPromises();
-  view
-    .get('[data-testid="user-person"]')
-    .getComponent(Select)
-    .vm.$emit('update:value', 'EMP');
-  await view.get('[data-testid="user-reason"]').setValue('入职');
+  // 登记的是谁就是谁，不能改选。
+  expect(view.find('[data-testid="user-person"]').exists()).toBe(false);
+  expect(view.get('[data-testid="link-direct"]').text()).toContain('登记的人');
+  await view.get('[data-testid="user-reason"]').setValue('上线准备');
   await view.vm.prepare(
-    bookUserChange(
-      {},
-      {
-        username: 'first',
-        password: 'input',
-        description: '同步备注',
-        primaryPositionId: 7,
-        positionIds: [7],
-      },
-      'new',
-    ),
+    bookUserChange(row, { ...row, description: '同步备注' }, 'new'),
   );
   expect(view.get('[data-testid="user-differences"]').text()).toContain(
     '同步备注',
   );
-  expect(view.text()).not.toContain('cipher');
-  expect(view.text()).not.toContain('input');
-  expect(api.PreviewEditor.mock.calls[0]?.[0].directory.data.password).toBe(
-    'cipher',
-  );
-  expect(encrypt).toHaveBeenCalledOnce();
+  const sent = api.PreviewEditor.mock.calls[0]?.[0];
+  expect(sent).toMatchObject({ identityAction: 'BIND', personKey: 'EMP' });
   expect(api.ApplyEditor).not.toHaveBeenCalled();
   for (let n = 0; n < 2; n++) {
     await view.get('[data-testid="user-confirm"]').trigger('click');
     await flushPromises();
-    expect(api.ApplyEditor).toHaveBeenNthCalledWith(
-      n + 1,
-      api.PreviewEditor.mock.calls[0]?.[0],
-    );
+    expect(api.ApplyEditor).toHaveBeenNthCalledWith(n + 1, sent);
   }
-  expect(encrypt).toHaveBeenCalledOnce();
   expect(view.emitted('saved')).toHaveLength(1);
+  view.unmount();
+});
+
+// 开户的密码仍然只加密一次，失败重试不再加密。
+it('密码只加密一次，页面不显示密文和原文', () => {
+  const sealed = sealEditor({
+    directory: { data: { password: 'input', username: 'first' } },
+  } as never);
+  expect(sealed.directory?.data?.password).toBe('cipher');
+  expect(encrypt).toHaveBeenCalledOnce();
+});
+
+it('已经有第二位管理员时，引导去提交并带上原因', async () => {
+  api.ReadEditor.mockResolvedValue(listed);
+  api.PreviewEditor.mockRejectedValueOnce({
+    code: 409,
+    reason: 'ACCOUNT_LINK_REVIEW',
+  });
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-identity="BIND"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('上线准备');
+  await view.vm.prepare();
+  expect(view.get('[data-testid="user-issue"]').text()).toContain('linkReview');
+  await view.get('[data-testid="link-continue"]').trigger('click');
+  expect(view.emitted('link')).toEqual([['上线准备']]);
+  // 原因已经带走，这里不算还有没保存的内容。
+  expect(view.vm.dirty).toBe(false);
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('没有办成的说明在表单最下面，要滚到看得见的地方', async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  api.ReadEditor.mockResolvedValue(listed);
+  api.PreviewEditor.mockRejectedValueOnce({
+    code: 409,
+    reason: 'ACCOUNT_LINK_REVIEW',
+  });
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-identity="BIND"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('上线准备');
+  // 还没有办理时不滚动。
+  expect(scroll).not.toHaveBeenCalled();
+  await view.vm.prepare();
+  await flushPromises();
+  const notice = view.get('[data-testid="user-issue"]').element;
+  expect(scroll.mock.contexts).toEqual([notice]);
+  view.unmount();
+});
+
+it.each([
+  ['没有对应过', { ...snapshot, account: row, bindings: [] }, 'linkFirst'],
+  ['已经对应', snapshot, 'linkChange'],
+])('%s的账号从这里进入提交', async (_, view_, label) => {
+  const account = { ...view_.account, version: '3' };
+  const administrator = { ...view_.administrator, personKey: undefined };
+  api.ReadEditor.mockResolvedValue({ ...view_, account, administrator });
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  // 直接关联和换绑都不再出现。
+  for (const action of ['BIND', 'REBIND'])
+    expect(view.find(`[data-identity="${action}"]`).exists()).toBe(false);
+  const button = view.get('[data-testid="link-open"]');
+  expect(button.text()).toBe(label);
+  await button.trigger('click');
+  expect(view.emitted('link')).toEqual([['']]);
   view.unmount();
 });
 
@@ -418,6 +499,41 @@ it('用户授权意图和原因独立标脏', async () => {
   view.unmount();
 });
 
+// 用户编辑里办理范围：现有分配只点开不算更改，新选角色是本人的更改。
+it.each([
+  ['调整现有分配但没有改', true, false],
+  ['新选了一个角色', false, true],
+])('关闭前的核对：%s', async (_, assigned, changed) => {
+  const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    assignments: assigned ? [{ roleId: 13 }] : [],
+  });
+  api.GetAllocation.mockResolvedValue({
+    context: snapshot.context,
+    roleId: 13,
+    userId: 5,
+    assigned,
+    guardVersion: '9',
+    sourceVersion: 'b',
+    items: [],
+  });
+  const view = mount(UserBusiness, {
+    props: { ...props, canAssign: true, roles: [role] },
+  });
+  await flushPromises();
+  if (assigned) await view.get('[data-testid="scope-edit"]').trigger('click');
+  else {
+    view.getComponent({ name: 'ASelect' }).vm.$emit('update:value', 13);
+    await flushPromises();
+    await view.get('[data-testid="user-scope-add"]').trigger('click');
+  }
+  await flushPromises();
+  expect(view.findAll('[data-testid="user-scope-until"]')).toHaveLength(1);
+  expect(view.vm.dirty).toBe(changed);
+  view.unmount();
+});
+
 // 在同一事项的核准集合中，只凭获权组别区分同名店。
 async function sameNamePage(group: string) {
   const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
@@ -467,5 +583,115 @@ it('完全同名同组的候选不能进入确认', async () => {
   ).toBe(true);
   expect(api.PreviewEditor).not.toHaveBeenCalled();
   expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('停用预览写状态从启用到停用，关联的人写在不变的一行', async () => {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    identity: {
+      action: 'DISABLE',
+      assignments: '2',
+      delegations: '0',
+      invalidateSessions: true,
+      nextPerson: 'EMP',
+      previousPerson: 'EMP',
+    },
+  });
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-identity="DISABLE"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('离岗');
+  await view.vm.prepare();
+  await flushPromises();
+  // 不能写成人员从甲变成甲。
+  const change = view.get('[data-testid="user-impact"] table');
+  expect(change.findAll('tbody tr')).toHaveLength(1);
+  expect(change.get('tbody tr').text()).toContain('osOrg.value.on');
+  expect(change.get('tbody tr').text()).toContain('osOrg.value.off');
+  expect(change.get('tfoot').text()).toContain('osOrg.user.samePerson');
+  view.unmount();
+});
+
+// 提交管理员交接，等服务端答复。
+async function handover(error: unknown) {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  api.PreviewEditor.mockResolvedValue({
+    guardVersion: '9',
+    administrator: { action: 'HANDOVER', bookName: '甲', personKey: 'EMP' },
+  });
+  api.ApplyEditor.mockRejectedValueOnce(error);
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  await view.get('[data-testid="user-reason"]').setValue('交接');
+  await view.vm.prepare();
+  await view.get('[data-testid="user-confirm"]').trigger('click');
+  await flushPromises();
+  return view;
+}
+
+// 角色成员页和用户编辑共用这张表单。服务端返回待核时，不能提示重读或重试。
+it('范围申请存为待核时清空本次申请，不提示失败也不通知已保存', async () => {
+  const view = await handover({ code: 409, reason: 'GRANT_HELD' });
+  expect(view.get('[data-testid="user-held"]').text()).toContain('held');
+  expect(view.find('[data-testid="user-issue"]').exists()).toBe(false);
+  expect(view.find('[data-testid="user-impact"]').exists()).toBe(false);
+  expect(view.vm.dirty).toBe(false);
+  expect(view.emitted('saved')).toBeUndefined();
+  expect(api.ApplyEditor).toHaveBeenCalledOnce();
+  // 开始下一次办理后不再沿用上一次的提示。
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  await view.vm.prepare();
+  await flushPromises();
+  expect(view.find('[data-testid="user-held"]').exists()).toBe(false);
+  expect(view.get('[data-testid="user-issue"]').text()).toBe('reasonError');
+  view.unmount();
+});
+
+it('其他冲突仍要求关闭后重新读取，不当作待核', async () => {
+  const view = await handover({ code: 409, reason: 'USER_EDITOR_CHANGED' });
+  expect(view.find('[data-testid="user-held"]').exists()).toBe(false);
+  expect(view.get('[data-testid="user-issue"]').text()).toBe('stale');
+  view.unmount();
+});
+
+it('结果没有收到时标明还不能确定，由外层提醒核对', async () => {
+  const view = await handover(new Error('network'));
+  expect(view.get('[data-testid="user-issue"]').text()).toBe('retry');
+  expect(view.vm.unknown).toBe(true);
+  view.unmount();
+});
+
+// 缺核准件时服务端整笔不办。已填内容要留着，改好可以再核对，不能要求关掉重读。
+it('缺核准件被拒绝时说明原因，已填内容还在并能再次预览', async () => {
+  api.ReadEditor.mockResolvedValue(snapshot);
+  const refused = { code: 409, reason: 'GRANT_UNAPPROVED' };
+  api.PreviewEditor.mockRejectedValue(refused);
+  const view = mount(UserBusiness, { props });
+  await flushPromises();
+  await view.get('[data-admin="HANDOVER"]').trigger('click');
+  const reason = view.get<HTMLTextAreaElement>('[data-testid="user-reason"]');
+  await reason.setValue('交接');
+  await view.vm.prepare();
+  await flushPromises();
+  expect(view.get('[data-testid="user-issue"]').text()).toBe('unapproved');
+  expect(view.find('[data-testid="user-impact"]').exists()).toBe(false);
+  expect(view.find('[data-testid="user-held"]').exists()).toBe(false);
+  expect(reason.element.value).toBe('交接');
+  expect(view.vm.dirty).toBe(true);
+  await view.vm.prepare();
+  expect(api.PreviewEditor).toHaveBeenCalledTimes(2);
+  expect(api.ApplyEditor).not.toHaveBeenCalled();
+  view.unmount();
+});
+
+it('确认时才发现缺核准件，回到填写页并保留内容', async () => {
+  const view = await handover({ code: 409, reason: 'GRANT_UNAPPROVED' });
+  expect(view.get('[data-testid="user-issue"]').text()).toBe('unapproved');
+  expect(
+    view.get<HTMLTextAreaElement>('[data-testid="user-reason"]').element.value,
+  ).toBe('交接');
   view.unmount();
 });

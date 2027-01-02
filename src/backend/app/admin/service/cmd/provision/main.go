@@ -1,4 +1,4 @@
-// 受控开通命令只访问本机已准备的开发库。审批比对阶段不打开数据库，绝不从参数接收口令。
+// 受控开通命令只访问本机已准备的开发库或已登记的部署库。审批比对阶段不打开数据库，绝不从参数接收口令。
 package main
 
 import (
@@ -79,7 +79,7 @@ func (c command) prepare(ctx context.Context) error {
 	}
 	defer db.Close()
 	if err = db.Prepare(ctx); err != nil {
-		return errors.New("结构准备失败，请检查本机专用开发库")
+		return errors.New("结构准备失败。有新回执就看里面的 Stage 和 Verified，没有就先查许可、公钥和有效期")
 	}
 	return c.printStatus("PREPARED")
 }

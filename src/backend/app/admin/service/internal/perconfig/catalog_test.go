@@ -28,6 +28,12 @@ func writeScopeCatalog(t *testing.T, cats []scopecatalog.Catalog) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	writeCatalogFile(t, raw)
+}
+
+// writeCatalogFile 把目录原文放进本测试的临时目录，并设为当前部署目录。
+func writeCatalogFile(t *testing.T, raw []byte) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "catalog.json")
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)

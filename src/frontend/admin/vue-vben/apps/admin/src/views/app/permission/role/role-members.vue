@@ -14,16 +14,14 @@ import {
   watch,
 } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 import { useAccessStore } from '@vben/stores';
 
 // 复用平台的抽屉、分页与提示组件。
 import {
-  Alert,
   Button,
   Checkbox,
   Drawer,
-  Empty,
   Input,
   message,
   Pagination,
@@ -31,9 +29,12 @@ import {
 } from 'ant-design-vue';
 
 import { enterpriseUsers } from '#/api/composables/enterprise-users';
+import { OsList, OsNotice, OsRow, OsState, OsStatus } from '#/components/os';
 import { useAuthStore } from '#/stores/authentication.store';
 
 import { vGrantLayer } from '../../access/reason';
+import DrawerDiscard from '../../directory/drawer-discard.vue';
+import { useLeave } from '../../directory/drawer-leave';
 import { editorAllowed, matchesEditor } from '../../opm/user/list/editor';
 import UserBusiness from '../../opm/user/list/user-business.vue';
 import { memberMessages } from './member-messages';
@@ -56,6 +57,13 @@ const auth = useAuthStore();
 const session = reactive(new MemberSession(() => props.access));
 const account = shallowRef<Row>();
 const business = ref<InstanceType<typeof UserBusiness>>();
+// 办理表单填过内容时，返回清单或关闭抽屉都先问一次。
+const { discard, leave, leaving, stay } = useLeave(
+  () => !!account.value && !!business.value?.dirty,
+);
+function back() {
+  account.value = undefined;
+}
 // 实际权限仍从原个人授权页和模拟服务核查，不能按角色目录推断。
 const AccessDrawer = defineAsyncComponent(
   () => import('../../access/access-drawer.vue'),
@@ -163,6 +171,17 @@ function label(row: Row) {
   return [row.realname, row.username].filter(Boolean).join(' · ');
 }
 
+// 这个人除了当前角色还有几个。名称不在本次读取范围内，只写数量。
+function others(row: Row) {
+  return row.roleIds?.filter((id) => id !== session.role?.id).length ?? 0;
+}
+
+// 行内办理按钮的文字：管理员、已有成员和新成员各不相同。
+function manageText(row: Row) {
+  if (session.role?.code === 'platform:admin') return t('admin');
+  return t(session.checked(row) ? 'adjustGrant' : 'newGrant');
+}
+
 // 明确标识不可变更的账号。
 function note(row: Row) {
   if (row.protected) return t('protected');
@@ -227,7 +246,7 @@ onBeforeUnmount(() => session.reset());
   <Drawer
     :open="true"
     :title="t('title')"
-    :width="account ? 600 : 520"
+    :width="account ? 600 : 480"
     :body-style="
       account
         ? { display: 'flex', flexDirection: 'column', overflow: 'hidden' }
@@ -236,23 +255,21 @@ onBeforeUnmount(() => session.reset());
     :mask-closable="false"
     :closable="!business?.busy"
     :keyboard="!business?.busy"
-    @close="emit('close')"
+    @close="leave(() => emit('close'))"
   >
     <!-- 复用用户页原表单，限定当前成员和角色，无需跳转或复制办理逻辑。 -->
     <section
       v-if="account && session.role && canManage"
       v-grant-layer
-      class="flex min-h-0 flex-1 flex-col"
+      class="relative flex min-h-0 flex-1 flex-col"
       data-testid="member-editor"
     >
-      <h3 class="mb-4 break-words text-base font-semibold">
-        {{ session.role.name }} · {{ label(account) }}
-      </h3>
+      <h2 class="role-title">{{ session.role.name }} · {{ label(account) }}</h2>
       <div
         v-if="session.role.code !== 'platform:admin' && !business?.impact"
         class="mb-3 text-sm"
       >
-        <p class="text-muted-foreground">{{ t('inspectNote') }}</p>
+        <p class="access-hint">{{ t('inspectNote') }}</p>
         <Button
           v-if="permissions.accessCodes.includes('hcm:role:manage')"
           type="link"
@@ -284,18 +301,18 @@ onBeforeUnmount(() => session.reset());
           :can-assign="canManage"
           @denied="session.reset('denied')"
           @saved="completed"
-          @cancel="account = undefined"
+          @cancel="back"
         />
       </div>
       <footer
         v-if="!business?.impact"
         data-testid="member-actions"
-        class="bg-card sticky bottom-0 z-10 mt-4 flex shrink-0 justify-end gap-2 border-t py-3"
+        class="member-actions sticky bottom-0 z-10 mt-4 flex shrink-0 flex-wrap justify-end gap-2 py-3"
       >
         <Button
           data-testid="member-back"
           :disabled="business?.busy"
-          @click="account = undefined"
+          @click="leave(back)"
         >
           {{ t('back') }}
         </Button>
@@ -313,21 +330,21 @@ onBeforeUnmount(() => session.reset());
           {{ t('preview') }}
         </Button>
       </footer>
+      <DrawerDiscard
+        :open="!!leaving"
+        :unknown="business?.unknown"
+        @continue="stay"
+        @discard="discard"
+      />
     </section>
     <section v-else data-testid="role-members">
       <!-- 名称与已分配数量来自重新加载的角色。 -->
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <h3 class="truncate text-lg font-medium">
-          {{ session.role?.name ?? role.name }}
-        </h3>
-        <span
-          v-if="session.role"
-          class="text-muted-foreground shrink-0"
-          data-testid="member-total"
-        >
+      <h2 class="role-title">{{ session.role?.name ?? role.name }}</h2>
+      <p v-if="session.role" class="access-hint role-gap">
+        <span data-testid="member-total">
           {{ t('summary', { count: session.role.memberIds?.length ?? 0 }) }}
         </span>
-      </div>
+      </p>
       <!-- 搜索仅作用于已授权候选，不上传人员关键词。 -->
       <div class="mb-3 flex gap-2">
         <Input
@@ -347,33 +364,29 @@ onBeforeUnmount(() => session.reset());
         </Button>
       </div>
       <!-- 版本不一致时停止保存，保留冲突提示并允许重读。 -->
-      <Alert
+      <OsNotice
         v-if="session.issue"
+        class="mb-3"
         data-testid="member-error"
-        type="warning"
-        class="mb-3"
-        show-icon
-        :message="t(session.issue)"
-      />
-      <p v-else-if="session.role" class="text-muted-foreground mb-3 text-sm">
-        {{ t(hint) }}
-      </p>
-      <Alert
+        kind="bad"
+      >
+        {{ t(session.issue) }}
+      </OsNotice>
+      <p v-else-if="session.role" class="access-hint role-gap">{{ t(hint) }}</p>
+      <OsNotice
         v-if="session.projected"
-        data-testid="member-projection"
         class="mb-3"
-        type="info"
-        show-icon
-        :message="
+        data-testid="member-projection"
+        kind="warn"
+      >
+        {{
           t(canManage ? 'managed' : 'restricted', {
             name: label(session.projected),
           })
-        "
-      />
+        }}
+      </OsNotice>
       <Button
         v-if="canManage && writable"
-        type="link"
-        size="small"
         class="mb-2"
         data-testid="member-directory"
         :disabled="!!session.pending || session.busy"
@@ -381,61 +394,62 @@ onBeforeUnmount(() => session.reset());
       >
         {{ t(directoryOnly ? 'directoryExit' : 'directoryCheck') }}
       </Button>
-      <!-- 未取回数据前不显示空结果。 -->
-      <Spin :spinning="session.busy">
-        <Empty
+      <!-- 第一次读取时不显示空结果，之后核对单人时保留清单。 -->
+      <OsState v-if="session.busy && !session.role" kind="loading" />
+      <Spin v-else :spinning="session.busy">
+        <OsState
           v-if="!session.busy && !session.issue && visible.length === 0"
-          :description="t('empty')"
+          kind="empty"
+          :title="t('empty')"
         />
         <!-- 只展示姓名与登录名，不能分配时保持实际勾选状态。 -->
-        <div
-          v-for="row in visible"
-          :key="row.id"
-          class="flex min-h-11 items-center justify-between gap-2 border-b py-2"
-        >
-          <span
-            v-if="canManage && writable && !directoryOnly"
-            class="min-w-0 break-words"
-          >
-            {{ label(row) }}
-            <small
-              v-if="session.checked(row)"
-              class="text-muted-foreground ml-1"
+        <OsList v-if="visible.length > 0" :label="t('title')">
+          <OsRow v-for="row in visible" :key="row.id">
+            <span v-if="canManage && writable && !directoryOnly">
+              {{ label(row) }}
+            </span>
+            <Checkbox
+              v-show="!canManage || !writable || directoryOnly"
+              class="member-check"
+              :data-testid="`member-${row.id}`"
+              :checked="session.checked(row)"
+              :disabled="unavailable(row)"
+              @change="toggle(row)"
             >
-              {{ t('memberHint') }}
-            </small>
-          </span>
-          <Checkbox
-            v-show="!canManage || !writable || directoryOnly"
-            :data-testid="`member-${row.id}`"
-            :checked="session.checked(row)"
-            :disabled="unavailable(row)"
-            @change="toggle(row)"
-          >
-            {{ label(row) }}
-          </Checkbox>
-          <!-- 业务办理不通过目录勾选改变管理员身份。 -->
-          <Button
-            v-if="eligible(row) && !directoryOnly"
-            size="small"
-            type="link"
-            :data-testid="`member-business-${row.id}`"
-            @click="account = row"
-          >
-            {{
-              t(
-                session.role?.code === 'platform:admin'
-                  ? 'admin'
-                  : session.checked(row)
-                    ? 'adjustGrant'
-                    : 'newGrant',
-              )
-            }}
-          </Button>
-          <span v-else class="text-muted-foreground shrink-0 text-xs">{{
-            note(row)
-          }}</span>
-        </div>
+              {{ label(row) }}
+            </Checkbox>
+            <template #meta>
+              <OsStatus
+                v-if="
+                  canManage &&
+                  writable &&
+                  !directoryOnly &&
+                  session.checked(row)
+                "
+                kind="good"
+              >
+                {{ t('memberHint') }}
+              </OsStatus>
+              <span v-if="others(row) > 0">
+                {{ $t('osAccess.role.others', { count: others(row) }) }}
+              </span>
+              <span v-if="!eligible(row) || directoryOnly">{{
+                note(row)
+              }}</span>
+            </template>
+            <!-- 业务办理不通过目录勾选改变管理员身份。 -->
+            <template v-if="eligible(row) && !directoryOnly" #action>
+              <Button
+                size="small"
+                :aria-label="`${manageText(row)} ${label(row)}`"
+                :data-testid="`member-business-${row.id}`"
+                @click="account = row"
+              >
+                {{ manageText(row) }}
+              </Button>
+            </template>
+          </OsRow>
+        </OsList>
       </Spin>
       <!-- 确认前不允许切换到其它页，确保目标可查。 -->
       <Pagination
@@ -451,19 +465,31 @@ onBeforeUnmount(() => session.reset());
     </section>
     <template v-if="!account" #footer>
       <!-- 单次只更新一个账号的角色，不改动组织、岗位或其它角色。 -->
-      <p
+      <OsNotice
         v-if="session.pending"
-        class="mb-2 break-words text-sm"
+        class="mb-3 text-start"
         data-testid="member-review"
+        :kind="session.pending.assign ? 'note' : 'warn'"
       >
-        {{
-          t(session.pending.assign ? 'assign' : 'revoke', {
-            name: label(session.pending.current),
-          })
-        }}
-      </p>
+        <strong>
+          {{
+            t(session.pending.assign ? 'assign' : 'revoke', {
+              name: label(session.pending.current),
+            })
+          }}
+        </strong>
+        <p>
+          {{
+            $t(
+              session.pending.assign
+                ? 'osAccess.role.joinEffect'
+                : 'osAccess.role.leaveEffect',
+            )
+          }}
+        </p>
+      </OsNotice>
       <!-- 放弃未确认的操作直接关闭。 -->
-      <div class="flex justify-end gap-2">
+      <div class="flex flex-wrap justify-end gap-2">
         <Button data-testid="member-close" @click="emit('close')">
           {{ t('close') }}
         </Button>
@@ -486,3 +512,22 @@ onBeforeUnmount(() => session.reset());
     </template>
   </Drawer>
 </template>
+<style scoped src="../../access/access.css"></style>
+<style scoped src="./role.css"></style>
+<style scoped>
+/* 办理按钮和表单之间用一条线隔开。 */
+.member-actions {
+  background: var(--os-surface);
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+/* 不能勾选时名字仍要看得清，整行都能点。 */
+.member-check {
+  align-items: center;
+  min-height: var(--os-ctl);
+}
+
+.member-check :deep(.ant-checkbox-disabled + span) {
+  color: var(--os-ink-2);
+}
+</style>

@@ -188,6 +188,46 @@ var (
 		Columns:    HcmAccountEpochColumns,
 		PrimaryKey: []*schema.Column{HcmAccountEpochColumns[0]},
 	}
+	// HcmAgentTokenColumns holds the columns for the "hcm_agent_token" table.
+	HcmAgentTokenColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
+		{Name: "created_at", Type: field.TypeTime, Comment: "创建时间", Default: schema.Expr("CURRENT_TIMESTAMP")},
+		{Name: "tenant_id", Type: field.TypeInt64, Comment: "企业标识"},
+		{Name: "user_id", Type: field.TypeInt64, Comment: "所属账号"},
+		{Name: "membership_id", Type: field.TypeInt64, Comment: "签发时的企业成员"},
+		{Name: "binding_id", Type: field.TypeInt64, Nullable: true, Comment: "签发时对应的员工，没有关联时为空"},
+		{Name: "account_epoch", Type: field.TypeInt64, Comment: "签发时的账号代次"},
+		{Name: "credential_mark", Type: field.TypeString, Size: 64, Comment: "签发时的口令凭据标记", SchemaType: map[string]string{"postgres": "char(64)"}},
+		{Name: "book_id", Type: field.TypeInt64, Nullable: true, Comment: "选定的账套"},
+		{Name: "token_digest", Type: field.TypeString, Size: 64, Comment: "令牌摘要", SchemaType: map[string]string{"postgres": "char(64)"}},
+		{Name: "device_name", Type: field.TypeString, Size: 64, Comment: "电脑名字", SchemaType: map[string]string{"postgres": "varchar(64)"}},
+		{Name: "channel", Type: field.TypeString, Size: 8, Comment: "自报来源", SchemaType: map[string]string{"postgres": "varchar(8)"}},
+		{Name: "scopes", Type: field.TypeJSON, Comment: "能读的项目"},
+		{Name: "expires_at", Type: field.TypeTime, Comment: "到期时刻"},
+		{Name: "last_used_at", Type: field.TypeTime, Nullable: true, Comment: "最近使用时刻，最多每十分钟写一次"},
+		{Name: "revoked_at", Type: field.TypeTime, Nullable: true, Comment: "撤销时刻"},
+		{Name: "revoked_by", Type: field.TypeInt64, Nullable: true, Comment: "撤销人账号"},
+		{Name: "revoke_reason", Type: field.TypeString, Nullable: true, Size: 500, Comment: "撤销原因", SchemaType: map[string]string{"postgres": "varchar(500)"}},
+	}
+	// HcmAgentTokenTable holds the schema information for the "hcm_agent_token" table.
+	HcmAgentTokenTable = &schema.Table{
+		Name:       "hcm_agent_token",
+		Comment:    "AI 工具的个人令牌",
+		Columns:    HcmAgentTokenColumns,
+		PrimaryKey: []*schema.Column{HcmAgentTokenColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "ux_hcm_agent_token_digest",
+				Unique:  true,
+				Columns: []*schema.Column{HcmAgentTokenColumns[9]},
+			},
+			{
+				Name:    "ix_hcm_agent_token_owner",
+				Unique:  false,
+				Columns: []*schema.Column{HcmAgentTokenColumns[2], HcmAgentTokenColumns[3], HcmAgentTokenColumns[0]},
+			},
+		},
+	}
 	// HcmAssignmentColumns holds the columns for the "hcm_assignment" table.
 	HcmAssignmentColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true, Comment: "业务记录标识"},
@@ -6894,6 +6934,7 @@ var (
 		DirectoryChangesTable,
 		FilesTable,
 		HcmAccountEpochTable,
+		HcmAgentTokenTable,
 		HcmAssignmentTable,
 		HcmBookTable,
 		HcmBookOrgTable,
@@ -7005,6 +7046,9 @@ func init() {
 	}
 	HcmAccountEpochTable.Annotation = &entsql.Annotation{
 		Table: "hcm_account_epoch",
+	}
+	HcmAgentTokenTable.Annotation = &entsql.Annotation{
+		Table: "hcm_agent_token",
 	}
 	HcmAssignmentTable.Annotation = &entsql.Annotation{
 		Table: "hcm_assignment",

@@ -31,6 +31,7 @@ vi.mock('ant-design-vue', () => ({ notification: { info: port.notice } }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('./entry-action.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./entry-detail.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./entry-filters.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('./issue-drawer.vue', () => ({
   default: {
     props: ['former'],
@@ -48,7 +49,10 @@ vi.mock('#/adapter/vxe-table', () => ({
   useVbenVxeGrid: (options: object) => {
     port.grid(options);
     return [
-      { template: '<div><slot name="toolbar-tools" /></div>' },
+      {
+        template:
+          '<div><slot name="toolbar-tools" /><slot name="empty" /></div>',
+      },
       {
         setGridOptions: port.columns,
         reload: port.reload,
@@ -62,19 +66,21 @@ vi.mock('#/adapter/vxe-table', () => ({
 }));
 vi.mock('#/api', () => ({
   onPersonnelClear: vi.fn(),
+  personnelApi: { PersonnelCapabilities: port.caps },
   usePersonnel: (clear: () => void) => {
     port.clear(clear);
     return {
       entry: { ListPersonnelEntries: port.query, ListEntryPosts: port.scopes },
       roster: {
-        PersonnelCapabilities: port.caps,
         DetailDaily: port.detail,
         ListDaily: port.daily,
       },
     };
   },
   personnelFailure: (error: { code: number }) => error.code,
-  personnelMessage: () => '读取未成功',
+  // 读取要直说没读到，只有提交才叫人先核对。
+  personnelMessage: (_: unknown, silent?: string) =>
+    silent === 'failed' ? '读取未成功' : '先核对',
   personnelPaging: (page: object) => page,
 }));
 // 分页由 Vxe 代理传入，不使用全局缓存。
@@ -82,12 +88,13 @@ vi.mock('#/views/app/personnel/shared', () => ({
   personnelGrid: (_columns: unknown, load: unknown) => ({ load }),
   PersonnelList: {
     template:
-      '<section><slot name="query"/><slot/><slot name="overlays"/></section>',
+      '<section><slot name="actions"/><slot name="query"/><slot/></section>',
   },
-  PersonnelQuery: { template: '<div />' },
-  PersonnelState: { template: '<div />' },
+  PersonnelState: {
+    props: ['message', 'state'],
+    template: '<p class="blank">{{ state }} {{ message }}</p>',
+  },
   PersonnelTag: { template: '<div />' },
-  PersonnelSteps: { template: '<div />' },
 }));
 
 beforeEach(() => {
@@ -232,5 +239,44 @@ it('核验失权清空原行时同步清除旧页码和总数', async () => {
   Object.assign(port.pager, { total: 24, currentPage: 2 });
   port.clear.mock.calls[0]?.[0]();
   expect(port.pager).toEqual({ total: 0, currentPage: 1 });
+  page.app.unmount();
+});
+
+// 失权时清场会先于失败处理，空白处要写没有权限，不能写成没有符合条件。
+it('失权清场后写明没有权限，重新读到后恢复', async () => {
+  const page = mount();
+  port.clear.mock.calls[0]?.[0]();
+  await nextTick();
+  expect(page.host.querySelector('.blank')?.textContent).toBe(
+    'failed personnel.denied',
+  );
+  port.query.mockResolvedValueOnce({ items: [], total: '0' });
+  await page.load(1);
+  await nextTick();
+  expect(page.host.querySelector('.blank')?.textContent?.trim()).toBe('empty');
+  page.app.unmount();
+});
+
+// 只管到岗确认的人没有任何发起能力，待到岗的单据仍要能看到并办理。
+it('没有发起权时照常显示列表，只是没有发起按钮', async () => {
+  port.caps.mockRejectedValueOnce({ code: 403 });
+  port.query.mockResolvedValueOnce({
+    items: [{ caseId: '0001', actions: ['ARRIVE'] }],
+    total: 1,
+  });
+  const page = mount();
+  expect(await page.load(1)).toMatchObject({ total: 1 });
+  await nextTick();
+  expect(page.host.querySelectorAll('button')).toHaveLength(0);
+  expect(port.scopes).not.toHaveBeenCalled();
+  page.app.unmount();
+});
+
+// 列表自身被拒或能力查询故障，都不能留下资料。
+it.each([401, 503])('能力查询返回 %s 时整页停下', async (code) => {
+  port.caps.mockRejectedValueOnce({ code });
+  port.query.mockResolvedValueOnce({ items: [{ caseId: '0001' }], total: 1 });
+  const page = mount();
+  expect(await page.load(1)).toEqual({ items: [], total: 0 });
   page.app.unmount();
 });

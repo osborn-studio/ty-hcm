@@ -14,6 +14,7 @@ import {
   openPage,
 } from './personnel/browser';
 import { exitRow } from './personnel/exit';
+import { reveal } from './personnel/masked';
 import { stopChange } from './personnel/moves';
 import { sample, syntheticOriginal } from './personnel/ocr';
 import { fresh } from './personnel/retest';
@@ -104,22 +105,17 @@ async function cardInUse(page: Page, changed: boolean, original?: string) {
   await page.reload();
   await button(page, cardOwner).first().click();
   const drawer = page.getByRole('dialog').last();
-  const number = drawer
-    .locator('dt')
-    .filter({ hasText: '银行卡号' })
-    .locator('..')
-    .locator('dd');
-  await expect(number).toBeVisible();
-  const current = await number.innerText();
-  const old = original ?? current.trim();
-  expect(/^\d{12,19}$/.test(old) && old !== sample(8).number).toBe(true);
+  let old = original;
   for (const company of dualCard
     ? ['合成甲公司', '合成乙公司']
     : ['合成甲公司']) {
+    // 切换公司后会重新遮住，每家都要点一次「查看」。
     if (dualCard) await page.getByRole('tab', { name: company }).click();
     await expect(drawer).toContainText(company);
-    const value = await number.innerText();
-    expect(value.trim() === (changed ? sample(8).number : old)).toBe(true);
+    const value = await reveal(drawer, '银行卡号');
+    old ??= value;
+    expect(/^\d{12,19}$/.test(old) && old !== sample(8).number).toBe(true);
+    expect(value === (changed ? sample(8).number : old)).toBe(true);
     const text = await drawer.innerText();
     expect(text.includes('合成新银行')).toBe(changed);
   }
@@ -238,11 +234,10 @@ test('P76 本人点选有误并提交', async ({ page }) => {
 async function saveDraft(page: Page) {
   await login(page);
   await openPage(page, 'personnel');
-  const today = await page
-    .locator('.ant-picker-input input:visible')
-    .first()
-    .inputValue();
-  expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  // 花名册日期由账套读回后才填上，先等到完整日期再取。
+  const shown = page.locator('.ant-picker-input input:visible').first();
+  await expect(shown).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const today = await shown.inputValue();
   await openPage(page, 'personnel/entry');
   await button(page, '发起入职').click();
   await page.locator('#entry-name').fill('合成清除员');
@@ -256,7 +251,8 @@ async function saveDraft(page: Page) {
   await choose(page, 'store');
   const saved = page.waitForResponse(
     (r) =>
-      r.url().endsWith('/drafts/create') && r.request().method() === 'POST',
+      r.url().endsWith('/drafts/entry/create') &&
+      r.request().method() === 'POST',
   );
   await button(page, '保存草稿').click();
   const savedResponse = await saved;
@@ -300,15 +296,19 @@ async function cancelled(page: Page) {
     .filter({ hasText: '已取消' });
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: /^查\s*看$/ }).click();
-  const drawer = page.getByRole('dialog').last();
-  await expect(drawer).toContainText('已取消');
-  return drawer;
+  const detail = page.getByRole('region', { exact: true, name: '入职单' });
+  await expect(detail).toContainText('已取消');
+  return detail;
 }
 
 // 第 30 天实际开图并取得回执，不能只看见按钮就认定仍有原件。
 test('P81 第30日按原单查看证卡', async ({ page }) => {
   const drawer = await cancelled(page);
-  for (const label of [/^身份证两面\s*1$/, /^银行卡照片\s*1$/]) {
+  // 每类只有一份，按钮只写类别，不带序号。
+  for (const label of ['身份证两面', '银行卡照片']) {
+    await expect(
+      drawer.getByRole('button', { name: new RegExp(label) }),
+    ).toHaveCount(1);
     const shown = page.waitForResponse((r) =>
       r.url().endsWith('/material/shown'),
     );
@@ -367,7 +367,13 @@ test('P73 组织预览列出待到岗影响', async ({ page }) => {
   await page.getByTestId('intent-reason').fill('一店申请停用，核对待到岗原单');
   await page.getByTestId('intent-preview').click();
   const issues = page.getByTestId('intent-blocked');
-  await expect(issues.locator('li').first()).toContainText(/待到岗|入职/);
+  // 名单里可能还有别的在办单，入职单要写明种类和计划日期。
+  await expect(
+    issues
+      .locator('li')
+      .filter({ hasText: /入职单 \d+ · 计划日期 \d{4}-\d{2}-\d{2}/ })
+      .first(),
+  ).toBeVisible();
   await expect(page.getByTestId('intent-confirm')).toHaveCount(0);
   await expect(issues).not.toContainText('合成报到员');
 });
@@ -460,8 +466,12 @@ async function correctSettlement(page: Page) {
 // 由原单当日判断暂缓，不用异步清理行数推测。
 test('P82 到期未结清时原离职单展示暂缓依据', async ({ page }) => {
   const record = await exitRow(page, '合成离职员');
-  await expect(record).toContainText(/暂缓清除\s*\S+/);
-  await expect(record).toContainText(/工资|争议|交接/);
+  // 七项系统核查加发单时填的“归还工作服”，一项都没办。写“还没核对”，不能写成已结清，也不能照常给预计清除日。
+  await expect(record.getByText(/^暂缓清除/)).toHaveText(
+    /^暂缓清除\s+还没核对$/,
+  );
+  await expect(record).toContainText(/0\s*\/\s*8/);
+  await expect(record).not.toContainText('预计清除日');
 });
 
 // 同一待到岗员工关联的岗位走独立保存请求，受阻后保留表单并提示影响。
@@ -497,7 +507,7 @@ test('P73 岗位停用列出待到岗影响并保留编辑', async ({ page }) =>
   await button(page, '保存').last().click();
   const result = await saved;
   expect(result.status()).toBe(409);
-  const message = page.locator('.ant-alert-error:visible').last();
+  const message = page.getByTestId('save-error').last();
   await expect(message).toContainText(/待到岗|入职/);
   await expect(message).toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(message).not.toContainText('合成报到员');

@@ -80,7 +80,7 @@ func (x session) inspect(p *pending) error {
 	return x.protect(p)
 }
 
-// protect 先核对首次关联能否保留本人原管理分配，其余变更再检查移除后的管理时段。
+// protect 先核对首次关联能否保留本人原管理分配，其余变更再检查移除后的管理时段，最后核对是否须由另一人核对。
 func (x session) protect(p *pending) error {
 	windows, err := adminscope.Timeline(x.ctx, x.tx.Client(), x.actor.TenantID, x.snapshot.Now)
 	// 管理时段不可用时不允许跳过最后管理人检查。
@@ -91,7 +91,10 @@ func (x session) protect(p *pending) error {
 	if err = x.firstLink(p, windows); err != nil || p.View.PreservesAdmin {
 		return err
 	}
-	return coverage(windows, x.actor.TenantID, p.Input.ID, x.snapshot.Now)
+	if err = coverage(windows, x.actor.TenantID, p.Input.ID, x.snapshot.Now); err != nil {
+		return err
+	}
+	return x.reviewLink(p)
 }
 
 // uniqueLogin 身份入口按全局用户名查找，不能允许跨企业登录名歧义。

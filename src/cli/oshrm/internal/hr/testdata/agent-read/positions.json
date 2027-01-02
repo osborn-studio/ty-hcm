@@ -1,0 +1,1 @@
+{"ok":true,"status":"ok","data":[{"name":"合成店员","code":"P001","org":"一店","enabled":true},{"name":"合成领班","code":"P002","org":"二[31m店 分部","enabled":false}],"meta":{"requestId":"req-0025","asOf":"2027-01-01T09:30:00+08:00","page":1,"pageSize":20,"total":2,"hasMore":false}}

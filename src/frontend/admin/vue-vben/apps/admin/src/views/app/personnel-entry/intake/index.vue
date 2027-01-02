@@ -5,6 +5,7 @@ import type { Batch, Option } from './transfer';
 import { computed, onMounted, ref, shallowRef } from 'vue';
 
 import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
+import { $t } from '@vben/locales';
 
 import { notification } from 'ant-design-vue';
 
@@ -18,6 +19,9 @@ import {
 } from '#/api';
 import { PersonnelState, PersonnelSteps } from '#/views/app/personnel/shared';
 
+import OsList from '../../../../components/os/os-list.vue';
+import OsNotice from '../../../../components/os/os-notice.vue';
+import OsRow from '../../../../components/os/os-row.vue';
 import { sendOnce } from '../session';
 import CheckResult from './check-result.vue';
 import Chooser from './chooser.vue';
@@ -45,11 +49,25 @@ const busy = ref(false); // 防止连点
 const conflict = ref(false); // 需重查
 const message = ref(''); // 业务错误
 const loading = ref<'empty' | 'failed' | 'loading' | 'ready'>('loading');
+// 下载模板和上传都算选文件，界面上只说三步。
 const steps = computed(() =>
-  ['template', 'upload', 'check', 'confirm'].map((key) => t(key)),
+  ['stepPick', 'stepCheck', 'stepConfirm'].map((key) =>
+    $t(`osEntry.intake.${key}`),
+  ),
+);
+const stage = computed(() => Math.max(step.value - 1, 0));
+// 有结果、没过期、没变化时才有人可以导入。
+const importable = computed(
+  () =>
+    step.value === 2 &&
+    groups.value.ready.length > 0 &&
+    !conflict.value &&
+    !expired(state.value?.deadline) &&
+    !!result.value?.snapshot,
 );
 const requestTemplate = sendOnce(entry.TemplateIntake);
 const [Form, form] = useVbenForm({
+  layout: 'vertical',
   showDefaultActions: false,
   wrapperClass: 'grid-cols-1',
   schema: [
@@ -116,7 +134,7 @@ async function read() {
     if (options.value.length === 1) choice.value = options.value[0];
     loading.value = options.value.length > 0 ? 'ready' : 'empty';
   } catch (error) {
-    message.value = personnelMessage(error);
+    message.value = personnelMessage(error, 'failed');
     loading.value = 'failed';
   }
 }
@@ -224,6 +242,12 @@ function submit() {
   });
 }
 
+// 确认前停在第三步，返回修改时回到检查结果。
+function ask() {
+  step.value = 3;
+  confirm.open();
+}
+
 // 调用原批次返回的安全清单。
 async function report() {
   if (result.value) downloadReport(result.value, t('report'));
@@ -241,164 +265,281 @@ onMounted(() => {
       :empty-text="t('none')"
       @retry="read"
     >
-      <PersonnelSteps :current="step" :steps="steps" />
-      <section class="px-2 leading-6" :inert="busy">
+      <div class="intake" :inert="busy">
+        <PersonnelSteps :current="stage" :steps="steps" />
         <Chooser v-model="choice" :options="options" :disabled="step !== 0" />
-        <div v-if="step === 0">
-          <div
-            v-for="batch in resumes"
-            :key="batch.requestId"
-            class="mb-3 rounded-md border p-3"
-          >
-            {{ t('file') }} ·
-            {{ t('expires', { date: batchTime(batch.deadline, zone) }) }}
-            <a-button type="link" @click="run(() => resume(batch))">
-              {{ t('resume') }}
-            </a-button>
-          </div>
-          <h3 class="mb-2 font-semibold">{{ t('intro') }}</h3>
-          <p>{{ t('required') }}</p>
-          <p>{{ t('login') }}</p>
-          <Form class="mt-3" />
-          <a-space>
+        <!-- 没办完的名单放在最前，接着办不用重新上传。 -->
+        <template v-if="step === 0">
+          <section v-if="resumes.length > 0">
+            <h3>{{ $t('osEntry.intake.unfinished') }}</h3>
+            <OsList :label="$t('osEntry.intake.unfinished')">
+              <OsRow v-for="batch in resumes" :key="batch.requestId">
+                {{ t('file') }}
+                <template #meta>
+                  {{ t('expires', { date: batchTime(batch.deadline, zone) }) }}
+                </template>
+                <template #action>
+                  <a-button type="link" @click="run(() => resume(batch))">
+                    {{ t('resume') }}
+                  </a-button>
+                </template>
+              </OsRow>
+            </OsList>
+          </section>
+          <!-- 模板怎么填先说清，再填人数下载 -->
+          <section>
+            <h3>{{ t('intro') }}</h3>
+            <ul class="intake-rules">
+              <li>{{ t('required') }}</li>
+              <li>{{ t('login') }}</li>
+            </ul>
+          </section>
+          <Form />
+          <!-- 下载模板是主按钮，已经有模板的直接上传 -->
+          <div class="intake-actions">
             <a-button type="primary" :disabled="!choice" @click="run(template)">
               {{ t('template') }}
             </a-button>
             <a-button :disabled="!choice" @click="changeFile">
               {{ t('other') }}
             </a-button>
-          </a-space>
-          <p class="text-muted-foreground mt-5">{{ t('notice') }}</p>
-        </div>
-        <div v-if="step > 0">
-          <div v-if="state?.firstAt" class="flex items-center gap-2">
-            {{ t('file') }} ·
-            {{ t('firstAt', { date: batchTime(state.firstAt, zone) }) }}
+          </div>
+          <p class="intake-note">{{ t('notice') }}</p>
+        </template>
+        <template v-else>
+          <!-- 文件什么时候上传、什么时候到期，一直看得到。 -->
+          <div class="intake-file">
+            <span v-if="state?.firstAt">
+              {{ t('file') }} ·
+              {{ t('firstAt', { date: batchTime(state.firstAt, zone) }) }}
+            </span>
             <a-button
-              v-if="step === 2 && !state.unknown"
+              v-if="step === 2 && !state?.unknown"
               type="link"
               @click="changeFile"
             >
               {{ t('again') }}
             </a-button>
+            <p class="intake-note">
+              {{
+                state?.deadline
+                  ? t('expires', { date: batchTime(state.deadline, zone) })
+                  : t('deadlineRule')
+              }}
+            </p>
           </div>
-          <p class="text-muted-foreground mt-2">
-            {{
-              state?.deadline
-                ? t('expires', { date: batchTime(state.deadline, zone) })
-                : t('deadlineRule')
-            }}
-          </p>
+          <!-- 上传中断可以接着传，也能回去下载模板 -->
           <template v-if="step === 1">
             <SheetUpload @file="(value) => run(() => upload(value))" />
-            <a-button v-if="file" @click="run(() => upload(file!))">
-              {{ t('retry') }}
-            </a-button>
-            <a-button type="link" @click="step = 0">
-              {{ t('template') }}
-            </a-button>
-          </template>
-          <template v-else-if="state?.unknown">
-            <p>{{ t('pending') }}</p>
-          </template>
-          <template v-else>
-            <a-button v-if="!state?.firstAt" type="link" @click="changeFile">
-              {{ t('again') }}
-            </a-button>
-            <p v-if="expired(state?.deadline)" role="alert">
-              {{ t('expired') }}
-            </p>
-            <div v-else-if="conflict">
-              {{ t('changed')
-              }}<a-button @click="run(refresh)">{{ t('read') }}</a-button>
+            <div class="intake-actions">
+              <a-button v-if="file" @click="run(() => upload(file!))">
+                {{ t('retry') }}
+              </a-button>
+              <a-button type="link" @click="step = 0">
+                {{ t('template') }}
+              </a-button>
             </div>
-            <CheckResult
-              v-else-if="result"
-              :result="result"
-              @report="run(report)"
-              @verify="(id) => run(() => task!.verify(id))"
-            />
           </template>
-        </div>
-        <p v-if="message" class="text-destructive" role="alert">
-          {{ message }}
-        </p>
-      </section>
+          <OsNotice v-else-if="state?.unknown">{{ t('pending') }}</OsNotice>
+          <OsNotice v-else-if="expired(state?.deadline)" kind="bad">
+            {{ t('expired') }}
+          </OsNotice>
+          <OsNotice v-else-if="conflict">
+            {{ t('changed') }}
+            <template #action>
+              <a-button @click="run(refresh)">{{ t('read') }}</a-button>
+            </template>
+          </OsNotice>
+          <!-- 能导入几人、不能导入几人和原因 -->
+          <CheckResult
+            v-else-if="result"
+            :result="result"
+            @report="run(report)"
+            @verify="(id) => run(() => task!.verify(id))"
+          />
+        </template>
+        <OsNotice v-if="message" kind="bad">{{ message }}</OsNotice>
+      </div>
+      <!-- 上传和检查要等一会儿，读屏也要听得到。 -->
+      <p role="status" class="intake-busy">
+        {{ busy ? $t('osEntry.intake.working') : '' }}
+      </p>
     </PersonnelState>
     <template #footer>
-      <a-button :disabled="busy" @click="drawer.close()">
-        {{ t('cancel') }}
-      </a-button>
-      <a-button
-        v-if="state?.unknown"
-        type="primary"
-        :loading="busy"
-        @click="submit"
-      >
-        {{ t('query') }}
-      </a-button>
-      <a-button
-        v-else-if="
-          step === 2 &&
-          groups.ready.length > 0 &&
-          !conflict &&
-          !expired(state?.deadline) &&
-          result?.snapshot
-        "
-        type="primary"
-        :loading="busy"
-        @click="
-          step = 3;
-          confirm.open();
-        "
-      >
-        {{
-          groups.problems.length > 0
-            ? t('first', { n: groups.ready.length })
-            : t('confirm')
-        }}
-      </a-button>
+      <!-- 结果没查清时只能查，不能再导一次 -->
+      <div class="intake-footer">
+        <a-button :disabled="busy" @click="drawer.close()">
+          {{ t('cancel') }}
+        </a-button>
+        <a-button
+          v-if="state?.unknown"
+          type="primary"
+          :loading="busy"
+          @click="submit"
+        >
+          {{ t('query') }}
+        </a-button>
+        <a-button
+          v-else-if="importable"
+          type="primary"
+          :loading="busy"
+          @click="ask"
+        >
+          {{
+            groups.problems.length > 0
+              ? t('first', { n: groups.ready.length })
+              : t('confirm')
+          }}
+        </a-button>
+      </div>
     </template>
     <Confirm
       :title="t('question', { n: groups.ready.length })"
       :confirm-text="t('accept')"
     >
-      <p>{{ t('explain', { n: groups.ready.length }) }}</p>
-      <p v-if="groups.problems.length > 0">
-        {{ t('skip', { n: groups.problems.length }) }}
-      </p>
-      <p v-if="state?.deadline">
-        {{ t('expires', { date: batchTime(state.deadline, zone) }) }}
-      </p>
+      <!-- 导入几人、跳过几人、什么时候到期，确认前一次说完。 -->
+      <div class="intake-words">
+        <p>{{ t('explain', { n: groups.ready.length }) }}</p>
+        <p v-if="groups.problems.length > 0">
+          {{ t('skip', { n: groups.problems.length }) }}
+        </p>
+        <p v-if="state?.deadline">
+          {{ t('expires', { date: batchTime(state.deadline, zone) }) }}
+        </p>
+      </div>
     </Confirm>
+    <!-- 文件不合格时说明没有导入任何人 -->
     <Invalid :title="t('rejected')">
-      <p class="leading-6">{{ rejected }}</p>
-      <p class="mt-2">{{ t('notImported') }}</p>
+      <div class="intake-words">
+        <p>{{ rejected }}</p>
+        <p>{{ t('notImported') }}</p>
+      </div>
       <template #footer>
-        <a-button
-          @click="
-            step = 0;
-            invalid.close();
-          "
-        >
-          {{ t('template') }}
-        </a-button>
-        <a-button type="primary" @click="invalid.close()">
-          {{ t('again') }}
-        </a-button>
+        <div class="intake-footer">
+          <a-button
+            @click="
+              step = 0;
+              invalid.close();
+            "
+          >
+            {{ t('template') }}
+          </a-button>
+          <a-button type="primary" @click="invalid.close()">
+            {{ t('again') }}
+          </a-button>
+        </div>
       </template>
     </Invalid>
+    <!-- 导入后直接去看等员工填写的单子 -->
     <Success :title="t('success', { n: state?.confirmed ?? 0 })">
-      <p>{{ t('sent') }}</p>
-      <p v-if="groups.ready.some((line) => line.shortage)">
-        {{ t('shortage') }}
-      </p>
+      <div class="intake-words">
+        <p>{{ t('sent') }}</p>
+        <p v-if="groups.ready.some((line) => line.shortage)">
+          {{ t('shortage') }}
+        </p>
+      </div>
       <template #footer>
-        <a-button @click="finish(false)">{{ t('close') }}</a-button>
-        <a-button type="primary" @click="finish(true)">
-          {{ t('waiting') }}
-        </a-button>
+        <div class="intake-footer">
+          <a-button @click="finish(false)">{{ t('close') }}</a-button>
+          <a-button type="primary" @click="finish(true)">
+            {{ t('waiting') }}
+          </a-button>
+        </div>
       </template>
     </Success>
   </Drawer>
 </template>
+<style scoped>
+/* 各块上下排开，间距一致 */
+.intake {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+  min-width: 0;
+  padding: 0 var(--os-s1);
+  line-height: var(--os-lh);
+}
+
+.intake h3 {
+  margin: 0 0 var(--os-s2);
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+}
+
+/* 填写要求逐条列出 */
+.intake-rules {
+  padding-left: 1.2em;
+  margin: 0;
+  list-style: disc;
+}
+
+.intake-rules li + li {
+  margin-top: var(--os-s2);
+}
+
+/* 补充说明用次要颜色 */
+.intake-note {
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 说明占整行，重新上传跟在上传时间后面。 */
+.intake-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--os-s2);
+  align-items: center;
+}
+
+.intake-file p {
+  flex-basis: 100%;
+}
+
+.intake-actions,
+/* 底部按钮靠右 */
+.intake-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+}
+
+.intake-footer {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+/* 手机上按钮加高并撑满，放不下就换行。 */
+.intake-actions > *,
+.intake-footer > *,
+.intake-file > .ant-btn {
+  @media (width <= 760px) {
+    min-height: var(--os-ctl);
+  }
+}
+
+.intake-actions > *,
+.intake-footer > * {
+  @media (width <= 760px) {
+    flex: 1 1 auto;
+  }
+}
+
+/* 处理中的提示不占固定位置 */
+.intake-busy {
+  margin: var(--os-s2) var(--os-s1) 0;
+  color: var(--os-ink-2);
+}
+
+.intake-words {
+  line-height: var(--os-lh);
+}
+
+.intake-words p {
+  margin: 0;
+}
+
+.intake-words p + p {
+  margin-top: var(--os-s2);
+}
+</style>

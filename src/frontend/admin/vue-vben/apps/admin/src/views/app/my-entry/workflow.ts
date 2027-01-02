@@ -7,6 +7,7 @@ import type { Ref } from 'vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 
 import { $t } from '@vben/locales';
+import { useAccessStore } from '@vben/stores';
 
 import {
   personnelCommand,
@@ -16,6 +17,7 @@ import {
   personnelPatch,
   usePersonnel,
 } from '#/api';
+import { showToast } from '#/components/os/toast';
 
 import {
   materialSources,
@@ -25,7 +27,9 @@ import {
   uploadedSlots,
   waitingForHints,
 } from './material-view';
+import { sameEntry } from './same';
 import { entryFields, entryMaterials, missingEntry } from './shared/fields';
+import { text } from './words';
 
 type Self = PersonnelGroups['self'];
 export type Entry = PersonnelResult<Self['ReadMyEntry']>;
@@ -122,6 +126,9 @@ function changes(draft: Draft) {
 function operationState() {
   const busy = ref(false); // 保存与加载防连点
   const pending = ref(false); // 未查清时只允许查询
+  const sent = shallowRef<Command>(); // 还没有结果的那次办理
+  const unsent = shallowRef<Command>(); // 已查明没有送到，可以原样再送
+  const invalid = ref(false); // 填写内容没有通过核对
   const failure = ref(''); // 可公开的错误提示
   const inaccessible = ref(false); // 失权后只能明确返回本人入口
   const serial = ref(0); // 取消迟到的读操作
@@ -132,6 +139,9 @@ function operationState() {
   return {
     busy,
     pending,
+    sent,
+    unsent,
+    invalid,
     failure,
     serial,
     ids,
@@ -239,6 +249,13 @@ async function readSelected(
   if (current()) replace(state, row);
 }
 
+// 登录过期后本人会被带到登录页，提示跟着过去，照实说没存的要再填。
+function signedOut() {
+  const message = text('expired');
+  showToast(message);
+  return message;
+}
+
 // 失权直接清空；只展示业务文案，不透传后端错误内容。
 function readError(state: State, error: unknown) {
   const code = personnelFailure(error);
@@ -248,7 +265,7 @@ function readError(state: State, error: unknown) {
     state.ids.value = [];
     state.selected.value = undefined;
     state.inaccessible.value = true;
-    state.failure.value = $t('myEntry.denied');
+    state.failure.value = code === 401 ? signedOut() : $t('myEntry.denied');
   } else state.failure.value = $t('myEntry.loadError');
 }
 
@@ -322,14 +339,17 @@ function refresh(state: State, self: Self) {
     const patch = reason === 'saved' ? {} : changes(state).values;
     replace(state, latest, patch);
     state.pending.value = false;
+    state.unsent.value = undefined;
     state.failure.value = '';
-    if (reason === 'lookup' || reason === 'conflict') compare(state);
+    if (reason === 'conflict') compare(state);
+    if (reason === 'lookup') verify(state, old);
     return true;
   };
 }
 
 // 不再允许修改的项不进入冲突对照。
 function compare(state: State) {
+  adopt(state);
   state.conflict.value = changes(state).mask.map((key) => ({
     key,
     before: state.view.value?.values?.[key],
@@ -337,6 +357,44 @@ function compare(state: State) {
   }));
   if (state.conflict.value.length === 0)
     state.failure.value = $t('myEntry.submitAgain');
+}
+
+// 只是写法不同的换成已存的写法，不当成两边不一样。
+function adopt(state: State) {
+  const saved = state.view.value?.values ?? {};
+  for (const key of changes(state).mask) {
+    const value = saved[key];
+    if (value && sameEntry(key, value, state.values.value[key]))
+      state.values.value[key] = value;
+  }
+}
+
+// 查到新版本时，先看上次的事办成没有，办成了就不再要求核对。
+function verify(state: State, old: Entry) {
+  const command = state.sent.value;
+  compare(state);
+  // 查的是照片时，没保存的文字不算别处改过，只列后台真的变了的。
+  if (!command)
+    state.conflict.value = state.conflict.value.filter(
+      ({ key, before }) => before !== old.values?.[key],
+    );
+  if (state.conflict.value.length === 0 && landed(state, command))
+    state.failure.value = '';
+  state.sent.value = undefined;
+}
+
+// 保存看内容是否一致，提交和答复看这一步是否已经过去。
+function landed(state: State, command?: Command) {
+  if (command?.method === 'DeclareMyEntry')
+    return !state.can('SUBMIT') && !state.can('SUPPLEMENT');
+  if (command?.method === 'AnswerMyEntry')
+    return !state.can(command.body.action ?? 'CONFIRM');
+  return true;
+}
+
+// 没有回执的可能是办理，也可能是某一份照片，说法不同。
+function noReply(state: State) {
+  return text(state.sent.value ? 'noReply' : 'uploadNoReply');
 }
 
 // 写入失败时保留输入并按故障类型限制下一步。
@@ -348,8 +406,11 @@ async function writeError(
   const code = personnelFailure(error);
   if (code === 401 || code === 403 || code === 404)
     return readError(state, error);
-  state.failure.value = personnelMessage(error);
-  state.pending.value = code === 'network' || code === 503 || code === 409;
+  // 没有回执时说清内容还在，由本人查明结果后再决定。
+  const lost = code === 'network' || code === 503;
+  state.failure.value = lost ? noReply(state) : personnelMessage(error);
+  state.invalid.value = code === 400;
+  state.pending.value = lost || code === 409;
   if (code !== 409) return;
   try {
     await reload('conflict');
@@ -358,13 +419,25 @@ async function writeError(
   }
 }
 
+// 一张单据的办理。没有回执时用原请求号和原内容再送，后台只受理一次。
+function commandFor(self: Self) {
+  let last: Command; // 没有回执的那次内容
+  const send = personnelCommand<Command, unknown>(
+    ({ method, body, requestId }) => self[method]({ ...body, requestId }),
+    async (requestId) => ({
+      done: true,
+      value: await self[last.method]({ ...last.body, requestId }),
+    }),
+  );
+  return (command: Command) => {
+    last = command;
+    return send(command);
+  };
+}
+
 // 为同一投影保留原请求号，切换单据后旧资料可直接回收。
 function requestFor(self: Self) {
-  const create = () =>
-    personnelCommand<Command, unknown>(
-      ({ method, body, requestId }) => self[method]({ ...body, requestId }),
-      async () => ({ done: false }),
-    );
+  const create = () => commandFor(self);
   const requests = new WeakMap<Entry, ReturnType<typeof create>>();
   return (row: Entry) => {
     const send = requests.get(row) ?? create();
@@ -379,7 +452,7 @@ function writer(state: State, self: Self, reload: ReturnType<typeof refresh>) {
   return async (command: Command) => {
     const row = state.view.value;
     if (!row || state.blocked.value) return false;
-    state.busy.value = true;
+    begin(state, command);
     try {
       await request(row)(command);
       if (state.view.value !== row) return false;
@@ -390,7 +463,26 @@ function writer(state: State, self: Self, reload: ReturnType<typeof refresh>) {
       return false;
     } finally {
       state.busy.value = false;
+      if (!state.pending.value) state.sent.value = undefined;
     }
+  };
+}
+
+// 每次办理先撤下上一次的错误提示。
+function begin(state: State, command: Command) {
+  state.busy.value = true;
+  state.invalid.value = false;
+  state.unsent.value = undefined;
+  state.sent.value = command;
+}
+
+// 只有查明没有送到，才能把原内容再送一次。
+function resendCommand(state: State, write: ReturnType<typeof writer>) {
+  return async () => {
+    const command = state.unsent.value;
+    if (!command || state.busy.value) return false;
+    state.pending.value = false;
+    return write(command);
   };
 }
 
@@ -440,13 +532,30 @@ function lookupResult(state: State, reload: ReturnType<typeof refresh>) {
     if (state.busy.value || !state.pending.value) return;
     state.busy.value = true;
     try {
-      await reload('lookup');
+      const settled = await reload('lookup');
+      if (!settled && state.pending.value) notReceived(state);
     } catch (error) {
-      readError(state, error);
+      lookupError(state, error);
     } finally {
       state.busy.value = false;
     }
   };
+}
+
+// 单据还是原来那一版，说明没有送到。办理可以再送，照片由那一份自己重传。
+function notReceived(state: State) {
+  const command = state.sent.value;
+  state.unsent.value = command;
+  state.pending.value = Boolean(command);
+  state.failure.value = text(command ? 'notReceived' : 'uploadNotReceived');
+}
+
+// 查询时仍连不上，内容和待查状态都留着。
+function lookupError(state: State, error: unknown) {
+  const code = personnelFailure(error);
+  if (code === 'network' || code === 503)
+    state.failure.value = text('stillOffline');
+  else readError(state, error);
 }
 
 // 分块必须使用首块的目标，禁止将未完成传输续到其他单据。
@@ -454,12 +563,19 @@ function uploadContext() {
   const slots = new WeakMap<Entry, Map<string, string>>();
   return (state: State, category: string, part: MaterialPart) => {
     const row = state.view.value;
-    if (!row || state.blocked.value) denied();
+    if (!row) denied();
+    const requests = slots.get(row) ?? new Map<string, string>();
+    // 最后一步没有回执时，同一份按原请求号再问一次，不算新的办理。
+    const again =
+      part.phase === 'ATTACH' &&
+      state.pending.value &&
+      !state.busy.value &&
+      requests.get(category) === part.requestId;
+    if (state.blocked.value && !again) denied();
     const allowed = entryMaterials(state.data.value).some(
       (item) => item.category === category && item.editable,
     );
     if (!allowed) denied();
-    const requests = slots.get(row) ?? new Map<string, string>();
     if (part.phase === 'BEGIN') requests.set(category, part.requestId);
     if (part.phase === 'PART' && requests.get(category) !== part.requestId)
       denied();
@@ -572,6 +688,16 @@ function clearEntry(state: State) {
   state.busy.value = false;
   state.failure.value = '';
   state.pending.value = false;
+  state.sent.value = undefined;
+  state.unsent.value = undefined;
+  state.invalid.value = false;
+}
+
+// 会话失效时公共层先清场。还有没存的内容就提示一句，其他清场不提示。
+function expire(state: State) {
+  const typed = state.dirty.value || state.busy.value;
+  clearEntry(state);
+  if (typed && !useAccessStore().accessToken) signedOut();
 }
 
 // 本人答复结果和原件入口随原单失效。
@@ -588,7 +714,7 @@ function selfReview(state: State, self: Self) {
 export function useMyEntry() {
   const state = entryState();
   const clear = () => clearEntry(state);
-  const { self } = usePersonnel(clear);
+  const { self } = usePersonnel(() => expire(state));
   const reload = refresh(state, self);
   const write = writer(state, self, reload);
   const load = readers(state, self, clear); // 选择和重试走同一授权列表
@@ -604,6 +730,7 @@ export function useMyEntry() {
     retry: () => load(state.selected.value),
     change: changeField(state),
     answer: response(state, write),
+    resend: resendCommand(state, write),
     lookup: lookupResult(state, reload),
     upload: uploader(state, self, reload),
   };

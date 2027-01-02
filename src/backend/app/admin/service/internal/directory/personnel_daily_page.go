@@ -25,21 +25,30 @@ func (s SelfAccess) Daily(ctx context.Context, in *api.DailyRosterRequest, vault
 	})
 }
 
-// pageFor 对代表行生成只在当前登录、快照内有效的标记。
-func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply, error) {
+// currentPage 按当前权限重算这一页。带行键时名册必须和打开详情时相同，否则提示重新打开。
+func (r *dailyRead) currentPage(q per.DailyQuery, key string) (DailyPage, per.DailyList, error) {
 	page, err := r.basis.Page(q)
 	if err != nil {
-		return nil, err
+		return DailyPage{}, per.DailyList{}, err
 	}
 	if key != "" && q.Snapshot != page.Snapshot {
-		return nil, roles.ErrConflict
+		return DailyPage{}, per.DailyList{}, roles.ErrConflict
 	}
 	// 依同一快照还原当前页代表工作。
 	list, _, err := r.basis.currentList(q)
 	if err != nil {
-		return nil, err
+		return DailyPage{}, per.DailyList{}, err
 	}
 	r.active = list.Active
+	return page, list, nil
+}
+
+// pageFor 对代表行生成只在当前登录、快照内有效的标记。
+func (r *dailyRead) pageFor(q per.DailyQuery, key string) (*api.DailyRosterReply, error) {
+	page, list, err := r.currentPage(q, key)
+	if err != nil {
+		return nil, err
+	}
 	out, err := r.pageItems(page, list, q, key)
 	// 离职原因只供已离职页签，本人详情和导出不沿用本次权限。
 	if err == nil && key == "" && q.Tab == "EXITED" {

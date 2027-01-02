@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // 办理顺序由单据接口决定，业务页传入按公司时区显示的时间。
+import { computed } from 'vue';
+
 import { $t } from '@vben/locales';
 
-import PersonnelTag from './personnel-tag.vue';
+import { personnelLabel } from '../../../../api';
+import OsTimeline from '../../../../components/os/os-timeline.vue';
 
 interface RecordRow {
   at?: string; // 时间
@@ -10,33 +13,50 @@ interface RecordRow {
   actor?: string; // 办理人
   opinion?: string; // 有权查看的意见
 }
-defineProps<{ rows: RecordRow[]; title?: string }>();
+const props = defineProps<{ rows: RecordRow[]; title?: string }>();
+
+// 动作未返回时不查名称，时间未返回时留空位，不另行推算。
+const records = computed(() =>
+  props.rows.map((row, key) => ({
+    key,
+    text: row.action ? personnelLabel('action', row.action) : '',
+    time: row.at ?? '',
+  })),
+);
+// 办理人和意见从原记录取，顺序与时间线一致。
+const source = (key: number | string) => props.rows[Number(key)];
 </script>
 
 <template>
   <section v-if="rows.length > 0">
-    <h3 class="mb-3 font-semibold">{{ title ?? $t('personnel.history') }}</h3>
-    <ol class="m-0 pl-1">
-      <li
-        v-for="(row, i) in rows"
-        :key="i"
-        class="border-border relative border-l-2 pb-[18px] pl-5 last:border-transparent last:pb-0"
-      >
-        <span
-          class="border-primary bg-card absolute -left-1.5 top-1.5 size-2.5 rounded-full border-[3px]"
-        ></span>
-        <time
-          v-if="row.at"
-          class="text-muted-foreground inline-block min-w-24 pr-2"
-        >
-          {{ row.at }}
-        </time>
-        <PersonnelTag group="action" :value="row.action" />
-        <div class="mt-1 whitespace-pre-wrap break-words sm:ml-24">
-          <span v-if="row.actor" class="mr-4">{{ row.actor }}</span>
-          <span v-if="row.opinion">{{ row.opinion }}</span>
+    <h3 class="personnel-history-title">
+      {{ title ?? $t('personnel.history') }}
+    </h3>
+    <OsTimeline :label="title ?? $t('personnel.history')" :rows="records">
+      <template #default="{ row }">
+        <div v-if="row.text">{{ row.text }}</div>
+        <div v-if="source(row.key)?.actor" class="personnel-history-note">
+          {{ source(row.key)?.actor }}
         </div>
-      </li>
-    </ol>
+        <div v-if="source(row.key)?.opinion" class="personnel-history-note">
+          {{ source(row.key)?.opinion }}
+        </div>
+      </template>
+    </OsTimeline>
   </section>
 </template>
+
+<style scoped>
+.personnel-history-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--os-w-bold);
+}
+
+/* 意见可能分段填写，保留换行。 */
+.personnel-history-note {
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+  white-space: pre-line;
+}
+</style>

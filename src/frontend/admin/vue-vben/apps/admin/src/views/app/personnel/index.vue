@@ -14,6 +14,8 @@ import { useRouter } from 'vue-router';
 import { $t } from '@vben/locales';
 import { useAccessStore } from '@vben/stores';
 
+import { OsState } from '#/components/os';
+
 import { personnelApi } from '../../../api/personnel';
 import { hasRosterRoutes, isDailyMenu, withoutRoster } from './roster-access';
 import { forgetRoster, openRosterRow } from './roster-context';
@@ -90,5 +92,5 @@ onBeforeUnmount(() => model.dispose());
 <template>
   <DailyTable v-if="active && enabled && isDailyMenu(access.accessRoutes)" />
   <RosterPanel v-else-if="active && enabled" :model="model" @open="open" />
-  <p v-else role="status">{{ $t('personnel.denied') }}</p>
+  <OsState v-else kind="denied" role="status" :title="$t('personnel.denied')" />
 </template>

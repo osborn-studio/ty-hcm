@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// 只识别系统目录中由大写枚举字面量组成的完整数组，不改表达式、函数体或任意类型转换。
-const perCheckElement = "'[A-Z0-9_]+'::character varying::text"
-const perIndexElement = "\\('[A-Z0-9_]+'::character varying\\)::text"
+// 只识别系统目录中由枚举字面量组成的完整数组，大小写都认，不改表达式、函数体或任意类型转换。
+const perCheckElement = "'[A-Za-z0-9_]+'::character varying::text"
+const perIndexElement = "\\('[A-Za-z0-9_]+'::character varying\\)::text"
 
 // 两种反解格式分别来自约束和索引的系统目录函数。
 var perCheckArray = regexp.MustCompile("ARRAY\\[" + perCheckElement + "(, " + perCheckElement + ")*\\]")

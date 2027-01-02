@@ -75,15 +75,15 @@ func (a *termEnv) handover94(t *testing.T, next *fixture, d *ent.HcmPerDocket, f
 	sample := &registeredExecution{takeoverSample: &takeoverSample{approvalEnv: a.approvalEnv, before: old}}
 	sample.endedJob16(t, person.ID, a.day)
 	if d.Kind == "MOVE" {
-		checkMoveOfficer56(t, next)
+		checkOfficer56(t, next, "moves")
 	}
 	return approvalConfirm(t, next, q)
 }
 
-// checkMoveOfficer56 同一授权也应从列表找到接手入口，指定的候选应与执行一致。
-func checkMoveOfficer56(t *testing.T, next *fixture) {
+// checkOfficer56 异动和离职的接手人从各自列表进入，候选名单须与随后的接手命令一致。
+func checkOfficer56(t *testing.T, next *fixture, list string) {
 	t.Helper()
-	row := pageList1(t, next, "moves", object{})
+	row := pageList1(t, next, list, object{})
 	require.Contains(t, row["actions"], "TAKE_OVER")
 	request := object{"action": "TAKEOVER", "caseId": row["caseId"], "revisionNo": row["revisionNo"], "expectedVersion": row["version"]}
 	reply := next.call(t, approvalPath+"candidates", request, 200)

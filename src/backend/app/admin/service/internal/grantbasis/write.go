@@ -30,6 +30,7 @@ type Grant struct {
 	Intent       string    // 原请求摘要
 	From         string    // 当次生效时刻，空值表示即时
 	At           time.Time // 锁内登记时刻，预约另受原表有效期限制
+	Deny         bool      // 明确拒绝立即生效，不需要正面核准
 }
 
 // basis 来源从核准登记时起可查，原授权的有效窗口仍独立生效。
@@ -51,15 +52,20 @@ func Record(ctx context.Context, tx *ent.Tx, grants []Grant) error {
 	batch := registration{tx: tx, target: grants[0]}
 	// 每条分配有独立的意图，不把同批另一项的工作作为依据。
 	for _, g := range grants {
-		a := list[g.Intent]
-		if a.Tenant != g.Tenant || a.Book != g.Book || a.Person != g.Person || a.Kind != g.Kind {
-			a = Approval{}
-		}
-		if err = batch.add(g, a.Evidence); err != nil {
+		if err = batch.add(g, matched(list, g)); err != nil {
 			return err
 		}
 	}
 	return batch.save(ctx)
+}
+
+// matched 核准件须与企业、账套、受让人和授权类别全部相符，否则视为没有核准。
+func matched(list map[string]Approval, g Grant) Evidence {
+	a := list[g.Intent]
+	if a.Tenant != g.Tenant || a.Book != g.Book || a.Person != g.Person || a.Kind != g.Kind {
+		return Evidence{}
+	}
+	return a.Evidence
 }
 
 // Approved 接收平台已双核的事后补件或已批准的委托事实，不接受用户提交的说明。
@@ -88,8 +94,8 @@ func (b *registration) add(g Grant, e Evidence) error {
 	}
 	switch {
 	case e.Proof == "" && len(e.Jobs) == 0 && !e.Independent:
-		// 待核只记录受理号，不把经办人填写的理由作为核准证据。
-		b.pending = true
+		// 待核只记录受理号，不把经办人填写的理由作为核准证据。明确拒绝只收紧权限，缺核准件也照常登记。
+		b.pending = b.pending || !g.Deny
 		b.bases = append(b.bases, g.basis(b.tx, "PENDING", fmt.Sprintf("command:%d", g.Command)))
 	case !e.Valid():
 		return ErrSource

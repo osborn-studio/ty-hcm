@@ -20,6 +20,7 @@ vi.mock('#/api/composables/enterprise-access', () => ({
 vi.mock('@vben/locales', async () => {
   const { messages: labels } = await import('../messages');
   return {
+    $t: (key: string) => key,
     useI18n: () => ({
       locale: 'zh-CN',
       t: (key: string) =>

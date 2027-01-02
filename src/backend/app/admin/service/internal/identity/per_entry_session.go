@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
@@ -16,6 +17,9 @@ import (
 
 // ErrEntryHidden 隐藏不可见目标。
 var ErrEntryHidden = errors.New("PER_ENTRY_HIDDEN")
+
+// ErrEntryClosed 本人自己的单已经取消，写入时如实提示状态已变化。它仍属于不可见，读取不会因此放宽。
+var ErrEntryClosed = fmt.Errorf("%w: 本人单据已取消", ErrEntryHidden)
 
 // EntryScope 仅供本人入口在业务锁内复核身份、单据、附件归属和修订。
 type EntryScope struct {
@@ -100,11 +104,21 @@ func (m *Manager) entryAccess(ctx context.Context, k EntryScope, action string) 
 	if err != nil {
 		return EntryScope{}, entryError(err)
 	}
-	if !entryAction(row, action) {
+	closed := entryClosed(row, action)
+	if !closed && !entryAction(row, action) {
 		return EntryScope{}, ErrEntryHidden
 	}
-	// 校验真实所属原单。正文和附件还须按本单当前进度及归属二次复核。
 	k.Book, k.Access, k.Version, k.State = row.BookID, row.ID, row.Version, row.State
+	k, err = m.ownedEntry(ctx, k)
+	// 归属和在职范围都核过，才说明本人的单已取消。
+	if err == nil && closed {
+		return EntryScope{}, ErrEntryClosed
+	}
+	return k, err
+}
+
+// ownedEntry 校验真实所属原单。正文和附件还须按本单当前进度及归属二次复核。
+func (m *Manager) ownedEntry(ctx context.Context, k EntryScope) (EntryScope, error) {
 	hidden, err := (EntryCut{Tenant: int64(k.Tenant), At: m.now()}).Ended(ctx, m.db, []int64{k.Case})
 	if err != nil {
 		return EntryScope{}, queryError(err)
@@ -148,9 +162,22 @@ func entryAction(r *ent.HcmPerEntryAccess, action string) bool {
 	switch action {
 	case "STATUS", "DETAIL", "DOWNLOAD":
 		return true
+	default:
+		return r.State == "WRITABLE" && entryWrite(action)
+	}
+}
+
+// entryWrite 员工在本人入口能做的写入，未列明的动作一律不算。
+func entryWrite(action string) bool {
+	switch action {
 	case "SAVE", "SUBMIT", "SUPPLEMENT", "CONFIRM", "DISPUTE", "UPLOAD":
-		return r.State == "WRITABLE"
+		return true
 	default:
 		return false
 	}
+}
+
+// entryClosed 取消与本人写入前后脚到达时，后到的写入得到冲突提示。正文和附件的读取仍按不可见处理。
+func entryClosed(r *ent.HcmPerEntryAccess, action string) bool {
+	return r.State == "CANCELLED" && r.ExpiresAt != nil && entryWrite(action)
 }

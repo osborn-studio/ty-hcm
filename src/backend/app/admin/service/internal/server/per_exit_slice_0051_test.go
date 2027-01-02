@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	fr "go-wind-admin/app/admin/service/internal/data/ent/hcmflowrule"
 	d "go-wind-admin/app/admin/service/internal/data/ent/hcmperdelivery"
 	ev "go-wind-admin/app/admin/service/internal/data/ent/hcmperevidence"
 	"os"
@@ -174,10 +175,31 @@ func guardSlices51(t *testing.T, f *fixture) {
 	ensure(t, err)
 }
 
-// nextExitRule51 用第二个不重叠的实际审批窗口覆盖跨日申请。
+// nextExitRule51 第二条审批规则从第一条的结束时刻接上，跨日申请在任何钟点都有规则可用。
 func (a *closing0017) nextExitRule51(t *testing.T) {
+	t.Helper()
 	q := approvalRule(t, a.matchEnv, object{"mode": "PERSON", "personKey": "m2"})
 	r := q["change"].(object)["rule"].(object)
-	r["from"], r["until"] = time.Now().Add(2*time.Hour).Format(time.RFC3339), time.Now().AddDate(0, 0, 10).Format(time.RFC3339)
+	r["from"], r["until"] = a.exitRuleEnd51(t).Format(time.RFC3339), time.Now().AddDate(0, 0, 10).Format(time.RFC3339)
 	a.call(t, exitPath+"publish", q, 200)
+	a.joinedRules51(t)
+}
+
+// exitRuleEnd51 取当前最后一条离职规则的结束时刻，不按钟点另算。
+func (a *closing0017) exitRuleEnd51(t *testing.T) time.Time {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	return a.db.Client.HcmFlowRule.Query().Where(fr.FormKey("exit")).Order(ent.Desc(fr.FieldValidUntil)).FirstX(ctx).ValidUntil
+}
+
+// joinedRules51 两条规则之间不能有空档。核权时刻落在空档里会被正确拒绝，用例就会只在某个钟点失败。
+func (a *closing0017) joinedRules51(t *testing.T) {
+	t.Helper()
+	ctx := viewer.NewSystemViewerContext(t.Context())
+	rows := a.db.Client.HcmFlowRule.Query().Where(fr.FormKey("exit")).Order(ent.Asc(fr.FieldValidFrom)).AllX(ctx)
+	for i := 1; i < len(rows); i++ {
+		if !rows[i].ValidFrom.Equal(rows[i-1].ValidUntil) {
+			t.Fatal("前后两条离职审批规则没有接上", rows[i-1].ValidUntil, rows[i].ValidFrom)
+		}
+	}
 }

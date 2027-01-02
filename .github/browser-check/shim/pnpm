@@ -1,0 +1,4 @@
+#!/bin/bash
+# 检查机上只用来启动浏览器测试工具，不再装一遍包管理器。工具由编译任务打包带过来。
+[[ ${1:-} == exec && -n ${CHECK_FRONTEND:-} ]] || { echo '检查机上只支持 pnpm exec' >&2; exit 2; }
+exec "$CHECK_FRONTEND/node_modules/.bin/$2" "${@:3}"

@@ -2,7 +2,6 @@
 package directory
 
 import (
-	"encoding/json"
 	"errors"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/data"
@@ -33,34 +32,30 @@ func (r *dailyRead) detailBank(item *api.DailyRosterLine, j *ent.HcmPerEmploymen
 	if len(keys) == 0 {
 		return nil
 	}
-	raw, err := r.vault.DailyCard(r.ctx, r.Tx, j)
-	defer clear(raw)
+	card, err := r.vault.DailyMask(r.ctx, r.Tx, j, "CARD")
 	if err != nil {
 		return err
 	}
-	return showDailyCard(item, keys, raw)
+	showDailyCard(item, keys, card)
+	return nil
 }
 
-// showDailyCard 已获权但未登记时保留空值，受损的密文不能伪装成空值。
-func showDailyCard(item *api.DailyRosterLine, keys []string, raw []byte) error {
-	var card struct {
-		Name   string `json:"name"`
-		Number string `json:"number"`
-	}
-	if len(raw) > 0 && (json.Unmarshal(raw, &card) != nil || card.Name == "" || card.Number == "") {
-		return roles.ErrConflict
-	}
-	values := map[string]string{"bank.name": card.Name, "bank.number": card.Number}
+// showDailyCard 开户行和持卡人照旧显示，卡号只列出遮住后的样子。未登记时标示待补。
+func showDailyCard(item *api.DailyRosterLine, keys []string, card data.DailyMask) {
+	values := map[string]string{"bank.name": card.Bank}
 	// 已核工资卡持卡人为员工本人。
-	if len(raw) > 0 {
+	if card.Found {
 		values["bank.holder"] = item.Fields["name"]
 	} else {
 		item.Fields["bank.missing"] = "true"
 	}
 	for _, k := range keys {
-		item.Fields[k] = values[k]
+		if k != "bank.number" {
+			item.Fields[k] = values[k]
+		} else if card.Found {
+			maskItem(item, k, card.Tail)
+		}
 	}
-	return nil
 }
 
 // bankFields 每一列均须由本工作同一份完整授权放行。
@@ -85,16 +80,14 @@ func (a DailyAssignment) detailReadable(root string, m per.FieldMatrix, key stri
 	return (per.FieldAccess{Subject: root}).AllowsVersion(q, a.Grants, m)
 }
 
-// detailNumber 回读本工作可用的现行证件号，详情事务提交前须先成功登记查阅。
+// detailNumber 本工作可用的现行证件号只列出遮住后的样子，完整号码由「查看」另取。
 func (r *dailyRead) detailNumber(item *api.DailyRosterLine, j *ent.HcmPerEmployment) error {
-	q := data.DailyDocumentRead{Job: j, Binding: r.binding, Scope: orgDigest(r.basis.Scope, r.basis.Epoch, item.Key, "identity.number")}
-	raw, err := r.vault.DailyDocument(r.ctx, r.Tx, q)
-	defer clear(raw)
+	mask, err := r.vault.DailyMask(r.ctx, r.Tx, j, "ID")
 	if err != nil {
 		return err
 	}
-	if len(raw) > 0 {
-		item.Fields["identity.number"] = string(raw)
+	if mask.Found {
+		maskItem(item, "identity.number", mask.Tail)
 	} else {
 		item.Fields["identity.missing"] = "true"
 	}

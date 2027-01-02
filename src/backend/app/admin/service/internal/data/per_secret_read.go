@@ -10,6 +10,7 @@ import (
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	"go-wind-admin/app/admin/service/internal/data/ent/hcmcase"
 
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -160,17 +161,35 @@ func (k *SecretKeys) verify(row *ent.HcmPerSecret) ([]byte, error) {
 	return k.open(sealedValue{ref, *row.Cipher})
 }
 
-// entry 资料查阅、识别与逐件核看共用操作者、授权范围和密文依据。
+// entry 资料查阅、识别与逐件核看共用操作者、授权范围和密文依据。原单由各入口按自己的账套填写。
 func (d delivery) entry(ctx context.Context, tx *ent.Tx) *ent.HcmPerViewLogCreate {
 	q := d.request
 	return tx.HcmPerViewLog.Create().SetTenantID(q.Ref.Tenant).SetBookID(q.Book).SetUserID(q.User).
-		SetBindingID(q.Binding).SetPurpose(q.Purpose).SetNillableCaseID(d.row.CaseID).SetNillablePersonID(d.row.PersonID).
+		SetBindingID(q.Binding).SetPurpose(q.Purpose).SetNillablePersonID(d.row.PersonID).
 		SetFieldCode(q.Ref.Item).SetSecretID(q.Ref.ID).SetTraceKey(perlog.Trace(ctx)).SetScopeDigest(d.scope)
+}
+
+// ownCase 原单和这次查看在同一个账套才记原单号。同一人可在两个账套的公司任职，资料只登记一份，另一账套的单号不能写进本账套的记录。
+func (d delivery) ownCase(ctx context.Context, tx *ent.Tx) (*int64, error) {
+	id := d.row.CaseID
+	if id == nil {
+		return nil, nil
+	}
+	// 查不出结果时不能当作没有原单，由调用方停止交付。
+	own, err := tx.HcmCase.Query().Where(hcmcase.TenantID(d.request.Ref.Tenant), hcmcase.BookID(d.request.Book), hcmcase.ID(*id)).Exist(ctx)
+	if err != nil || !own {
+		return nil, err
+	}
+	return id, nil
 }
 
 // grant 普通查看只记授准，不提供审批所需的展示凭据。
 func (d delivery) grant(ctx context.Context, tx *ent.Tx) error {
-	row := d.entry(ctx, tx)
+	id, err := d.ownCase(ctx, tx)
+	if err != nil {
+		return err
+	}
+	row := d.entry(ctx, tx).SetNillableCaseID(id)
 	key := rand.Text()
 	// 识别查阅额外绑定原件、字段和领取版，不混入审批任务。
 	if l := d.lease; l != nil {

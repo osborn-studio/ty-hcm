@@ -10,9 +10,9 @@ vi.mock('ant-design-vue', () => ({
   Modal: { template: '<section role="dialog"><slot/></section>' },
 }));
 vi.mock('../entry-review.vue', () => ({ default: { template: '<div/>' } }));
-vi.mock('#/views/app/personnel/shared', () => ({
-  PersonnelReason: { methods: { open: vi.fn() }, template: '<aside/>' },
-}));
+// 共用资料组件会带上传输层，这里不需要。
+vi.mock('#/views/app/personnel/shared', () => ({}));
+vi.mock('#/api', () => ({}));
 
 // 用页面现有选项模拟只选一项，异议提交仍走实际组件。
 function render() {

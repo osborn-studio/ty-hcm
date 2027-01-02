@@ -30,6 +30,7 @@ const coreRoutes: RouteRecordRaw[] = [
     redirect: DEFAULT_HOME_PATH,
   },
   {
+    // 登录前的页面都用同一个外框。
     component: AuthPageLayout,
     meta: {
       hideInTab: true,
@@ -40,9 +41,20 @@ const coreRoutes: RouteRecordRaw[] = [
     redirect: LOGIN_PATH,
     children: [
       {
+        // 口令登录页，飞书登录按钮也在这里。
         name: 'Login',
         path: 'login',
         component: Login,
+        meta: {
+          title: $t('page.auth.login'),
+        },
+      },
+      {
+        // 在飞书里打开、浏览器授权回来，都在启动时转到这里。
+        name: 'FeishuEntry',
+        path: 'feishu',
+        component: () =>
+          import('#/views/_core/authentication/feishu-entry.vue'),
         meta: {
           title: $t('page.auth.login'),
         },

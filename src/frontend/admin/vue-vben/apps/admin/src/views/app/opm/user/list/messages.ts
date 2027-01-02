@@ -17,6 +17,13 @@ export const messages = {
     disabled: '停用',
     roles: '角色',
     organizations: '所属组织',
+    orgRequired: '请至少选一个所属组织',
+    contactHidden: '联系电话和电子邮箱只有本人和系统管理员能看。',
+    hiddenOrgs: '还有 {n} 个所属组织不在你的查看范围，保存时原样保留。',
+    hiddenPositions:
+      '还有 {n} 个岗位不在你的查看范围或已停用，保存时原样保留。',
+    hiddenPrimary: '现在的主岗不在你的查看范围或已停用。',
+    primaryAdmin: '要换主岗，请找系统管理员。',
     positions: '岗位',
     primary: '主岗',
     secondary: '兼岗',
@@ -55,6 +62,15 @@ export const messages = {
     disabled: 'Disabled',
     roles: 'Roles',
     organizations: 'Organizations',
+    orgRequired: 'Select at least one organization.',
+    contactHidden:
+      'Only this person and system administrators can see the phone and email.',
+    hiddenOrgs:
+      'Organizations outside your view: {n}. They stay unchanged when you save.',
+    hiddenPositions:
+      'Positions outside your view or inactive: {n}. They stay unchanged when you save.',
+    hiddenPrimary: 'The primary position is outside your view or inactive.',
+    primaryAdmin: 'Ask a system administrator to change it.',
     positions: 'Positions',
     primary: 'Primary position',
     secondary: 'Additional positions',

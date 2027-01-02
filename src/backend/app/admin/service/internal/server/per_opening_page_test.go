@@ -102,7 +102,7 @@ func checkOpeningDetail(t *testing.T, x *formal0037, item, sent object) {
 	require.Len(t, rows, 2)
 	fields := rows[0].(map[string]any)["fields"].(map[string]any)
 	require.Equal(t, "0008", fields["staffNo"])
-	require.Equal(t, "000007", fields["identity.number"])
+	require.Equal(t, "00ZK007", fields["identity.number"])
 	require.NotContains(t, fields, "salary")
 	require.Equal(t, "合成银行", fields["bank.name"])
 	require.Equal(t, "000000000001", fields["bank.number"])

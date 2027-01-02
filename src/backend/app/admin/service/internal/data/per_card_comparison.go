@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"go-wind-admin/app/admin/service/internal/cleanup"
 	"go-wind-admin/app/admin/service/internal/data/ent"
 	j "go-wind-admin/app/admin/service/internal/data/ent/hcmperemployment"
+	rt "go-wind-admin/app/admin/service/internal/data/ent/hcmperretention"
 	sc "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	rv "go-wind-admin/app/admin/service/internal/data/ent/hcmrevision"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -16,13 +18,13 @@ import (
 
 // CardEntryRef 本代核看的整卡和照片必须来自同一修订。
 type CardEntryRef struct {
-	work     int64  // 冻结范围内第一份工作
-	Photo    int64  // 原照
-	Edition  int64  // 原照版
-	Card     string // 不变密文编号
-	version  int64  // 录入所在修订版
-	revision int64  // 换卡修订
-	command  int64  // 原提交命令
+	works    []int64 // 冻结范围内全部工作
+	Photo    int64   // 原照
+	Edition  int64   // 原照版
+	Card     string  // 不变密文编号
+	version  int64   // 录入所在修订版
+	revision int64   // 换卡修订
+	command  int64   // 原提交命令
 }
 
 // CardEntry 仅读当前修订的定位，不解封任何录入。
@@ -40,7 +42,7 @@ func CardEntry(ctx context.Context, db *ent.Client, row *ent.HcmPerReview) (Card
 	if json.Unmarshal(rev.Payload, &scope) != nil || len(scope.Works) == 0 {
 		return CardEntryRef{}, errSecret
 	}
-	ref.work = scope.Works[0]
+	ref.works = scope.Works
 	ref.revision, ref.version, ref.command = rev.ID, rev.Version, row.CommandID
 	return ref, nil
 }
@@ -121,12 +123,11 @@ func (c *CardTransfer) openEntry(ctx context.Context, f *viewFrame) ([]byte, err
 // previous 原卡随当代新照一起交付，原卡用途和本次查阅必须仍有效。
 func (c *CardTransfer) previous(ctx context.Context, f *viewFrame) error {
 	route := f.grant.Route
-	job, err := f.HcmPerEmployment.Query().Where(j.TenantID(route.Tenant), j.ID(c.Entry.work)).Only(ctx)
+	job, err := c.previousWork(ctx, f)
 	if err != nil {
 		return errSecret
 	}
-	// 已归并工作的在用资料属于本次已核准的根，原档不能回退取卡。
-	job.PersonID = c.Person
+	// 工作属于哪份档案就从哪份取，合并后主档已换版时由同一入口改取主档。
 	d, use, err := c.Store.dailyProfile(ctx, f.Tx, job, "CARD")
 	if err != nil || d.row == nil {
 		return err
@@ -139,6 +140,25 @@ func (c *CardTransfer) previous(ctx context.Context, f *viewFrame) error {
 	raw, err := c.Store.rosterValue(ctx, f.Tx, d, use)
 	defer clear(raw)
 	return c.decodeBefore(raw, err)
+}
+
+// previousWork 原卡可能只用于其中一份工作，取冻结范围内仍有用途的第一份。都没有时按第一份核对，由读取环节拒绝或按无卡处理。
+func (c *CardTransfer) previousWork(ctx context.Context, f *viewFrame) (*ent.HcmPerEmployment, error) {
+	tenant, id := f.grant.Route.Tenant, c.Entry.works[0]
+	keys := make([]string, 0, len(c.Entry.works))
+	for _, work := range c.Entry.works {
+		keys = append(keys, fmt.Sprintf("profile:%d:CARD", work))
+	}
+	use, err := f.HcmPerRetention.Query().Where(rt.TenantID(tenant), rt.ScopeKeyIn(keys...), rt.State("OPEN"), rt.EmploymentIDNotNil(),
+		rt.Or(rt.UseUntilIsNil(), rt.UseUntilGT(time.Now()))).Order(ent.Asc(rt.FieldEmploymentID)).First(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return nil, err
+	}
+	// 选中的只是工作，用途是否仍有效由读取环节逐项核对。
+	if err == nil {
+		id = *use.EmploymentID
+	}
+	return f.HcmPerEmployment.Query().Where(j.TenantID(tenant), j.ID(id)).Only(ctx)
 }
 
 // decodeBefore 缺少原卡任一必需项时拒绝交付。

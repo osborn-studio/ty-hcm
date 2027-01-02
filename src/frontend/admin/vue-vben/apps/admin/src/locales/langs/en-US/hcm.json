@@ -170,6 +170,7 @@
     "timeZone": "The book time zone cannot be verified. Please retry."
   },
   "scope": {
+    "held": "Saved for review. It takes effect only after another system administrator approves it.",
     "accepted": "Change accepted. Refresh to verify the result without submitting again.",
     "limit": "Data limits",
     "assign": "Roles and data scope",

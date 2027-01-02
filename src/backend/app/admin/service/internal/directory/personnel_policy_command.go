@@ -153,7 +153,7 @@ func (x *workSession) writePolicy(s perstore.PolicySession, q PolicyCommand, req
 	if err != nil {
 		return nil, err
 	}
-	if err = x.staffPublication(v, cmd, q.Decision); err != nil {
+	if err = x.linkPolicy(v, cmd, q.Decision); err != nil {
 		return nil, err
 	}
 	out.ID = v.ID

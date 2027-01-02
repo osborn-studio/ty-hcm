@@ -3,9 +3,41 @@ import type { MaterialPart } from '#/api';
 
 import { computed, ref, shallowRef } from 'vue';
 
-import { materialUpload, personnelMessage } from '#/api';
+import {
+  materialUpload,
+  personnelFailure,
+  personnelMessage,
+  slowNetwork,
+} from '#/api';
+
+import { readyPhoto, UnreadablePhoto } from './photo-file';
+import { text } from './words';
 
 type Send = (category: string, part: MaterialPart) => Promise<unknown>;
+
+// 这几种失败要说清原因和下一步，其余沿用公共提示。
+const reasons: Record<string, string> = {
+  400: 'wrongFile',
+  403: 'uploadChanged',
+  404: 'uploadChanged',
+  413: 'largeFile',
+  503: 'uploadBroken',
+  network: 'uploadBroken',
+};
+
+// 提示不含文件名。
+function explain(error: unknown) {
+  if (error instanceof UnreadablePhoto) return text('appleFile');
+  if (slowNetwork(error)) return text('uploadSlow');
+  const reason = reasons[personnelFailure(error)];
+  return reason ? text(reason) : personnelMessage(error);
+}
+
+// 文件本身不合适时重试没有用，要换一份。
+function unfit(error: unknown) {
+  if (error instanceof UnreadablePhoto) return true;
+  return [400, 413].includes(Number(personnelFailure(error)));
+}
 
 // 文件只保存在本次拖放的内存中。
 function selection() {
@@ -46,6 +78,30 @@ function transfer(state: Drop, send: Send, category: string) {
   });
 }
 
+// 文件不合适就放掉，断网或网络太慢时留着等重试。
+function fail(state: Drop, error: unknown) {
+  if (unfit(error)) state.clear();
+  state.busy.value = false;
+  state.failure.value = explain(error);
+}
+
+// 先整理手机给的文件，再建传输。整理时换了一份或取消了，就不往下走。
+async function prepare(state: Drop, send: Send, category: string) {
+  const file = state.file.value;
+  if (!file) return false;
+  state.busy.value = true;
+  try {
+    const ready = await readyPhoto(file);
+    if (state.file.value !== file) return false;
+    state.file.value = ready;
+    state.task.value = transfer(state, send, category);
+    return true;
+  } catch (error) {
+    if (state.file.value === file) fail(state, error);
+    return false;
+  }
+}
+
 // 同类中断后可沿用原任务续传，不能用另一类别继续上次传输。
 async function resume(state: Drop) {
   const task = state.task.value;
@@ -57,9 +113,7 @@ async function resume(state: Drop) {
     state.clear();
     return receipt;
   } catch (error) {
-    if (state.task.value !== task) return;
-    state.busy.value = false;
-    state.failure.value = personnelMessage(error);
+    if (state.task.value === task) fail(state, error);
   }
 }
 
@@ -72,16 +126,20 @@ export function useEntryDrop(send: Send, allowed: () => string[]) {
     state.file.value = file;
   }
   // 不能从拖入文件名推断材料类别。
-  function upload(category: string) {
+  async function upload(category: string) {
     if (state.busy.value || !state.file.value || !allowed().includes(category))
       return;
     if (!state.task.value || last !== category) {
       state.task.value?.cancel();
       last = category;
-      state.task.value = transfer(state, send, category);
+      if (!(await prepare(state, send, category))) return;
     }
     return resume(state);
   }
+  // 单据换了新版本，原来传了一半的不能接着传，下次从头传同一份文件。
+  function renew() {
+    if (!state.busy.value) last = '';
+  }
   const { selected, busy, percent, failure, clear } = state;
-  return { selected, busy, percent, failure, clear, select, upload };
+  return { selected, busy, percent, failure, clear, renew, select, upload };
 }

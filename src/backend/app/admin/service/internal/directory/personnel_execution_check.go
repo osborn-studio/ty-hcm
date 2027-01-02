@@ -3,6 +3,7 @@ package directory
 
 import (
 	"encoding/json"
+	"fmt"
 	"go-wind-admin/app/admin/service/internal/data"
 	"go-wind-admin/app/admin/service/internal/data/ent/hcmperclaim"
 	"go-wind-admin/app/admin/service/internal/per"
@@ -142,6 +143,17 @@ func (t *entryExecution) entryIssue() string {
 	return ""
 }
 
+// ErrEntryOwnerLapsed 原经办人的入职授权已过期或被收回，只说明原因和处理办法，不带任何人的信息。
+var ErrEntryOwnerLapsed = fmt.Errorf("原经办人的入职办理授权已过期或被收回: %w", ErrConflict)
+
+// ownerRefusal 仅核实为原经办人失去授权时说明原因。换绑续授权也不能恢复，和其他变化一样要求重新核对。
+func (t *entryExecution) ownerRefusal() error {
+	if t.entryIssue() == "PER_INITIATOR" && t.gate.OwnerCause == "SCOPE_LOST" {
+		return ErrEntryOwnerLapsed
+	}
+	return ErrConflict
+}
+
 // confirmEntry 由实际确认人和本代原单共同约束派发，回查已发尝试不要求重新确认。
 func (t *entryExecution) confirmEntry(action string) error {
 	v := t.registered
@@ -206,7 +218,7 @@ func (t *entryExecution) confirmInspector() error {
 // noShowOwner 原人失范围、换绑或冻结内容变化时不能凭一句未到岗关闭原单。
 func (t *entryExecution) noShowOwner() error {
 	if !t.gate.InitiatorReady(t.current.Identity.HandlerCode) || !t.gate.Frozen {
-		return ErrConflict
+		return t.ownerRefusal()
 	}
 	if err := t.namesReady(); err != nil {
 		return err

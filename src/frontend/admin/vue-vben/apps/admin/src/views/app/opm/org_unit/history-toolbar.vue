@@ -6,15 +6,11 @@ import { computed, onDeactivated, ref, watch } from 'vue';
 
 import { useI18n } from '@vben/locales';
 
-import {
-  Alert,
-  Button,
-  Descriptions,
-  Drawer,
-  Input,
-  Tag,
-} from 'ant-design-vue';
+import { Button, Drawer, Input } from 'ant-design-vue';
 
+import { OsFacts, OsNotice, OsStatus } from '#/components/os';
+
+import { useWords } from '../../directory/words';
 import { zoneLabel } from '../../presentation';
 import { effectivePeriod } from './history';
 import { historyLabels } from './history-labels';
@@ -22,9 +18,25 @@ import { historyLabels } from './history-labels';
 const props = defineProps<{ loading?: boolean; tree: OrgTree }>();
 const emit = defineEmits<{ observe: [day: string] }>();
 const { t, locale } = useI18n({ messages: historyLabels, useScope: 'local' });
+const w = useWords();
 const opened = ref(false);
 let requestedDay = props.tree.day;
 const facts = computed(() => props.tree.facts);
+// 有完整资料时才显示人数，这时省略的数字就是 0。
+const counts = computed(() => {
+  const made = facts.value;
+  return [
+    { key: 'people', label: t('orgPeople'), value: made?.people ?? 0 },
+    {
+      key: 'employments',
+      label: t('orgEmployments'),
+      value: made?.employments ?? 0,
+    },
+    { key: 'segments', label: t('orgSegments'), value: made?.segments ?? 0 },
+    { key: 'costs', label: t('orgCosts'), value: made?.costs ?? 0 },
+    { key: 'postings', label: t('orgPostings'), value: made?.postings ?? 0 },
+  ];
+});
 // 责任关系按稳定编号关联同日路径，缺少可见组织时不推断名称。
 const paths = computed(
   () =>
@@ -62,22 +74,23 @@ function change(event: Event) {
 </script>
 
 <template>
-  <label class="flex items-center gap-2">
-    {{ t('orgDay') }}
+  <!-- 看哪一天的组织。时区写在旁边，不让人猜。 -->
+  <label class="toolbar-day">
+    <span>{{ t('orgDay') }}</span>
     <Input
       data-testid="org-day"
-      class="w-40"
       type="date"
       :value="tree.day"
       :disabled="loading"
       @change="change"
     />
-    <span class="text-muted-foreground text-sm">{{
+    <span class="toolbar-zone">{{
       zoneLabel(tree.timeZone ?? '', locale || 'zh-CN', tree.day)
     }}</span>
   </label>
+  <!-- 看的不是今天时只能看，给一个回到今天的按钮。 -->
   <template v-if="tree.day !== tree.today">
-    <Tag class="self-center">{{ t('orgReadonly') }}</Tag>
+    <OsStatus kind="note">{{ t('orgReadonly') }}</OsStatus>
     <Button
       data-testid="org-today"
       :disabled="loading"
@@ -93,78 +106,107 @@ function change(event: Event) {
   <Drawer
     v-if="opened"
     :open="true"
-    :width="650"
+    width="min(480px, 100vw)"
     :title="t('orgSummary')"
     @close="close"
   >
-    <div class="space-y-4">
+    <div class="toolbar-summary">
       <p>
         {{ t('orgDay') }} {{ tree.day }} ·
         {{ zoneLabel(tree.timeZone ?? '', locale || 'zh-CN', tree.day) }}
       </p>
-      <Alert
-        v-if="issue"
-        data-testid="org-issue"
-        type="warning"
-        show-icon
-        :message="t(issue)"
-      />
-      <Descriptions
-        v-else-if="facts"
-        data-testid="org-counts"
-        :column="2"
-        size="small"
-        bordered
-      >
-        <Descriptions.Item :label="t('orgPeople')">
-          {{ facts.people ?? 0 }}
-        </Descriptions.Item>
-        <Descriptions.Item :label="t('orgEmployments')">
-          {{ facts.employments ?? 0 }}
-        </Descriptions.Item>
-        <Descriptions.Item :label="t('orgSegments')">
-          {{ facts.segments ?? 0 }}
-        </Descriptions.Item>
-        <Descriptions.Item :label="t('orgCosts')">
-          {{ facts.costs ?? 0 }}
-        </Descriptions.Item>
-        <Descriptions.Item :label="t('orgPostings')">
-          {{ facts.postings ?? 0 }}
-        </Descriptions.Item>
-      </Descriptions>
+      <OsNotice v-if="issue" data-testid="org-issue" kind="warn">
+        {{ t(issue) }}
+      </OsNotice>
+      <OsFacts v-else-if="facts" data-testid="org-counts" :rows="counts" />
       <!-- 责任主体仅按当前返回的有效期间展示。 -->
       <section data-testid="org-parties">
-        <h3 class="mb-2 font-semibold">{{ t('orgParties') }}</h3>
+        <h3>{{ t('orgParties') }}</h3>
         <p v-if="!facts?.parties?.length">{{ t('orgNone') }}</p>
-        <div
-          v-for="(party, index) in facts?.parties"
-          :key="index"
-          class="border-b py-2"
-        >
-          <p>{{ paths.get(party.orgId) || t('orgUnreadable') }}</p>
-          <p class="font-semibold">
-            {{ t(`orgDuties.${party.duty}`) }} · {{ party.party }}
-          </p>
-          <p class="text-muted-foreground text-sm">
-            {{ effectivePeriod(party.from, party.until, locale) }}
-          </p>
-        </div>
+        <ul v-else>
+          <li v-for="(party, index) in facts?.parties" :key="index">
+            <strong>
+              {{ t(`orgDuties.${party.duty}`) }} · {{ party.party }}
+            </strong>
+            <p>{{ paths.get(party.orgId) || t('orgUnreadable') }}</p>
+            <p>{{ effectivePeriod(party.from, party.until, locale) }}</p>
+          </li>
+        </ul>
       </section>
       <!-- 新旧候选差异不能被解释为自动新增授权。 -->
       <section data-testid="org-differences">
-        <h3 class="mb-2 font-semibold">{{ t('orgDifferences') }}</h3>
+        <h3>{{ t('orgDifferences') }}</h3>
         <p v-if="!tree.differences?.length">{{ t('orgNone') }}</p>
-        <p
-          v-for="(changeRow, index) in tree.differences"
-          :key="index"
-          class="break-words border-b py-2"
-        >
-          <Tag>{{ t(`orgChanges.${changeRow.kind}`) }}</Tag>
-          {{ paths.get(changeRow.orgId) || t('orgUnreadable') }} ·
-          {{ changeRow.before || '—' }} →
-          {{ changeRow.after || '—' }}
-        </p>
+        <ul v-else>
+          <li v-for="(changeRow, index) in tree.differences" :key="index">
+            <OsStatus kind="note">
+              {{ t(`orgChanges.${changeRow.kind}`) }}
+            </OsStatus>
+            <p>{{ paths.get(changeRow.orgId) || t('orgUnreadable') }}</p>
+            <p>
+              {{ changeRow.before || w('none') }} →
+              {{ changeRow.after || w('none') }}
+            </p>
+          </li>
+        </ul>
       </section>
     </div>
   </Drawer>
 </template>
+<style scoped>
+.toolbar-day {
+  display: flex;
+  gap: var(--os-s2);
+  align-items: center;
+
+  @media (width <= 760px) {
+    width: 100%;
+  }
+
+  & > span {
+    flex: none;
+  }
+
+  & > :deep(.ant-input) {
+    width: 160px;
+
+    @media (width <= 760px) {
+      flex: 1;
+      width: auto;
+    }
+  }
+}
+
+.toolbar-zone {
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+/* 人数、责任主体和差异从上往下排。 */
+.toolbar-summary {
+  display: grid;
+  gap: var(--os-s5);
+
+  p {
+    margin: 0;
+    color: var(--os-ink-2);
+  }
+
+  h3 {
+    margin: 0 0 var(--os-s1);
+    font-weight: var(--os-w-bold);
+  }
+
+  ul {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  li {
+    padding: var(--os-s2) 0;
+    overflow-wrap: anywhere;
+    border-bottom: var(--os-bw) solid var(--os-line);
+  }
+}
+</style>

@@ -1,0 +1,126 @@
+# 浏览器全量检查。只在检查分支上触发，不用任何密钥，不发布任何东西。
+name: browser-check
+on:
+  push:
+    branches: [codex/hrm-browser-check]
+permissions:
+  contents: read
+concurrency:
+  group: browser-check
+  cancel-in-progress: true
+env:
+  # 编译产物的存放目录，各任务相同。
+  CHECK_TOOLS: /tmp/check-tools
+jobs:
+  server:
+    name: 编译后端
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.5"
+          cache-dependency-path: src/backend/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.1"
+      - run: bash .github/browser-check/build.sh server "$CHECK_TOOLS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tools-server
+          path: ${{ env.CHECK_TOOLS }}/server.tar
+          retention-days: 1
+          compression-level: 3
+  page:
+    name: 编译页面并分组
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.1"
+      # 版本取自前端 package.json 的 packageManager，与部署时相同。
+      - run: npm install --global --no-audit --no-fund pnpm@10.19.0
+      - id: plan
+        run: |
+          shards=$(node .github/browser-check/plan.mjs)
+          echo "$shards"
+          echo "shards=$shards" >>"$GITHUB_OUTPUT"
+      - run: bash .github/browser-check/build.sh page "$CHECK_TOOLS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tools-page
+          path: |
+            ${{ env.CHECK_TOOLS }}/page.tar
+            ${{ env.CHECK_TOOLS }}/browser.tar
+          retention-days: 1
+          compression-level: 3
+  check:
+    name: ${{ matrix.shard.id }} ${{ matrix.shard.groups }}
+    needs: [server, page]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(needs.page.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.1"
+      # 账套切换那组会在浏览器里直接引用源文件，只有开发服务能给，所以单独装依赖。
+      - if: matrix.shard.dev
+        working-directory: src/frontend/admin/vue-vben
+        run: |
+          npm install --global --no-audit --no-fund pnpm@10.19.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r run stub --if-present
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: tools-*
+          path: ${{ env.CHECK_TOOLS }}
+          merge-multiple: true
+      - name: 装数据库和中文字体
+        run: bash .github/browser-check/setup.sh
+      - name: 跑浏览器测试
+        run: bash .github/browser-check/shard.sh result ${{ matrix.shard.groups }}
+      # 结果表、日志和失败截图，全部是虚构资料。
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-${{ matrix.shard.id }}
+          path: result
+          retention-days: 7
+          # 单独重跑某一台时换掉上一次的结果。
+          overwrite: true
+  report:
+    name: 汇总
+    needs: [page, check]
+    if: always() && needs.page.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.23.1"
+      - run: mkdir -p result
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: result-*
+          path: result
+      - run: node .github/browser-check/sum.mjs result

@@ -1,0 +1,28 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/person_links.proto";
+
+// 账号和员工档案对应，一位管理员提交，另一位核对后才生效。
+service PersonLinkReview {
+  rpc FindPersonLinkCandidates(hcm.service.v1.PersonLinkCandidateQuery) returns (hcm.service.v1.PersonLinkCandidates) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/links/candidates" body: "*" };
+  }
+  rpc SubmitPersonLink(hcm.service.v1.PersonLinkSubmit) returns (hcm.service.v1.PersonLinkReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/links/submit" body: "*" };
+  }
+  rpc ListPersonLinks(hcm.service.v1.PersonLinkQuery) returns (hcm.service.v1.PersonLinks) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-users/links" };
+  }
+  rpc ApprovePersonLink(hcm.service.v1.PersonLinkApproval) returns (hcm.service.v1.PersonLinkReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/links/approve" body: "*" };
+  }
+  rpc ReturnPersonLink(hcm.service.v1.PersonLinkReturn) returns (hcm.service.v1.PersonLinkReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/links/return" body: "*" };
+  }
+  rpc WithdrawPersonLink(hcm.service.v1.PersonLinkWithdrawal) returns (hcm.service.v1.PersonLinkReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-users/links/withdraw" body: "*" };
+  }
+}

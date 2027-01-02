@@ -4,6 +4,7 @@ import (
 	"context"
 	api "go-wind-admin/api/gen/go/hcm/service/v1"
 	"go-wind-admin/app/admin/service/internal/directory"
+	"go-wind-admin/app/admin/service/internal/identity"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -13,9 +14,14 @@ func (s *Platform) workflow(ctx context.Context, endpoint string) (directory.Wor
 	if err != nil {
 		return directory.Workflow{}, workflowFailure(endpoint, err)
 	}
+	return s.workflowFor(a, endpoint, token(ctx)), nil
+}
+
+// workflowFor 已核过身份以后的装配，网页和 AI 只读接口共用。只读接口没有网页令牌，传空值。
+func (s *Platform) workflowFor(a identity.Actor, endpoint, credential string) directory.Workflow {
 	actor := roles.Actor{TenantID: a.TenantID, UserID: a.UserID, MembershipID: a.MembershipID, Admin: a.Admin, Epoch: a.Epoch,
 		BookID: a.BookID, Choice: a.Choice, SelectionEnabled: a.SelectionEnabled, RequireShared: true}
-	editor := directory.UserEditor{Store: s.directory, Access: s.roles, Actor: actor, Token: token(ctx)}
+	editor := directory.UserEditor{Store: s.directory, Access: s.roles, Actor: actor, Token: credential}
 	w := directory.Workflow{User: a, Editor: editor, Endpoint: endpoint, ApprovalViews: s.ApprovalViews}
 	// 资料采用的密钥与原件共用同一企业目录，批准事务内只读。
 	if s.Materials != nil {
@@ -24,7 +30,7 @@ func (s *Platform) workflow(ctx context.Context, endpoint string) (directory.Wor
 	if w.ApprovalViews == nil && s.Materials != nil {
 		w.ApprovalViews = directory.OriginalAccess{Workflow: w, Store: s.Materials(int64(a.TenantID))}
 	}
-	return w, nil
+	return w
 }
 
 // workflowFailure 人事审批沿用平台原因码，但由受控 HTTP 层统一记录异常。

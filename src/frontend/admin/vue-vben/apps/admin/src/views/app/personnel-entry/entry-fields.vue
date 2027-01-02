@@ -78,5 +78,24 @@ defineExpose({
 </script>
 
 <template>
-  <Form />
+  <Form class="entry-fields" />
 </template>
+
+<style scoped>
+/* 手机放不下左名称右输入，名称改到输入上面，靠左对齐。 */
+.entry-fields :deep(.flex-row.items-center:has(> label)) {
+  @media (width <= 760px) {
+    flex-direction: column;
+    gap: var(--os-s1);
+    align-items: stretch;
+  }
+}
+
+/* 名称宽度由表单写在行内，只能在这里盖过去。 */
+.entry-fields :deep(.flex-row.items-center > label) {
+  @media (width <= 760px) {
+    justify-content: flex-start;
+    width: auto !important;
+  }
+}
+</style>

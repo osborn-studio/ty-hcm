@@ -8,13 +8,14 @@ import (
 	"log"
 	"os"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/transport/http"
 	admin "go-wind-admin/api/gen/go/admin/service/v1"
+	"go-wind-admin/app/admin/service/internal/agenttoken"
 	"go-wind-admin/app/admin/service/internal/service"
+	"go-wind-admin/app/admin/service/internal/throttle"
 	stdhttp "net/http"
 )
 
@@ -46,32 +47,65 @@ func encodeCapabilities(w stdhttp.ResponseWriter, r *stdhttp.Request, v any) err
 
 // NewHTTP 只注册由 Protobuf 导出的接口。
 func NewHTTP(svc *service.Platform) *http.Server {
-	return newHTTP(svc)
+	return newHTTP(svc, site{addr: localAddress(os.Getenv, svc.Directory() != nil), limits: defaultLimits()})
 }
 
-// newHTTP 由受控装配选择额外设施，复用原路由与限流。
-func newHTTP(svc *service.Platform, filters ...http.FilterFunc) *http.Server {
-	addr := "127.0.0.1:7788"
-	filter := limit
-	if svc.Directory() != nil {
-		if port, e := strconv.ParseUint(os.Getenv("PLAT_DIRECTORY_PORT"), 10, 16); e == nil && port > 0 {
-			addr = "127.0.0.1:" + strconv.FormatUint(port, 10)
-		}
-		if !svc.Workspace() {
-			filter = directoryOnly
-		}
-	}
-	// 先选择恢复策略，再按运行模式装配业务路由。
-	s := http.NewServer(http.Address(addr), http.Timeout(10*time.Second),
-		http.Middleware(personnelRecovery()), http.Filter(append([]http.FilterFunc{filter}, filters...)...), http.ResponseEncoder(encodeCapabilities))
+// newHTTP 由受控装配选择监听地址和额外设施，复用原路由与限流。
+func newHTTP(svc *service.Platform, at site, filters ...http.FilterFunc) *http.Server {
+	// 时限在最外层，先选择恢复策略，再按运行模式装配业务路由。
+	outer := []http.FilterFunc{at.limits.guard, agentAccess(svc), modeFilter(svc), trackSource(svc)}
+	s := http.NewServer(http.Address(at.addr), http.Timeout(10*time.Second),
+		http.Middleware(personnelRecovery()), http.Filter(append(outer, filters...)...), http.ResponseEncoder(encodeCapabilities))
+	at.limits.apply(s.Server)
 	registerDirectory(s, svc)
 	admin.RegisterHcmPlatformHTTPServer(s, svc)
+	// 飞书登录始终注册，是否可用由启动配置决定，没有开启时各接口自行拒绝。
+	admin.RegisterFeishuLoginHTTPServer(s, svc)
+	// AI 接入的网页接口同样始终注册，没有开启时看短码和允许自行拒绝。
+	admin.RegisterAgentAccessHTTPServer(s, svc)
+	// 本人改密码和用凭据设新密码与登录一样始终可用，不看有没有选账。
+	admin.RegisterSelfPasswordHTTPServer(s, svc)
 	registerPersonnel(s, svc)
 	// 本人表单入口按设计 15.4 单独按装配条件注册，不进入免登录名单也不走普通选账。
 	if svc.Database != nil {
 		admin.RegisterPersonnelSelfHTTPServer(s, svc)
 	}
 	return s
+}
+
+// modeFilter 纯目录模式只开放通用管理和基础登录，其余模式只限制正文。
+func modeFilter(svc *service.Platform) http.FilterFunc {
+	if svc.Directory() != nil && !svc.Workspace() {
+		return directoryOnly
+	}
+	return limit
+}
+
+// agentAccess 接管 /agent/v1/，放在最外层，令牌不会进入网页接口的路由和日志。开关在启动装配时才定，每次请求再读。
+func agentAccess(svc *service.Platform) http.FilterFunc {
+	own := trackSource(svc)(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) { svc.Agent.Serve(w, r, svc.AgentReads) }))
+	return func(next stdhttp.Handler) stdhttp.Handler {
+		return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+			if agenttoken.Owns(r) {
+				own.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// trackSource 判定来源地址供次数限制使用，不拒绝请求，也不写日志。
+func trackSource(svc *service.Platform) http.FilterFunc {
+	return func(next stdhttp.Handler) stdhttp.Handler {
+		return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+			// 取不到来源时原样放行，由各入口只按账号或票据号限制。
+			if addr, ok := throttle.Identify(r, svc.TrustedProxies); ok {
+				r = r.WithContext(throttle.With(r.Context(), addr))
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // registerPersonnel 仅在启用选账的整合服务上注册人员入口。
@@ -115,6 +149,7 @@ func registerOpening(s *http.Server, svc *service.Platform) {
 func registerEntryServices(s *http.Server, svc *service.Platform) {
 	// 本人入口只核登录令牌与单据，不从当前选择的账套推断本人。
 	admin.RegisterPersonnelEntryHTTPServer(s, svc)
+	admin.RegisterPersonnelMyProfileHTTPServer(s, svc)
 	admin.RegisterPersonnelReissueHTTPServer(s, svc)
 	// 当面激活的三个入口共用同一登录会话和命令事务。
 	admin.RegisterPersonnelActivationHTTPServer(s, svc)
@@ -137,8 +172,15 @@ func registerDirectory(s *http.Server, svc *service.Platform) {
 			admin.RegisterEnterpriseBooksHTTPServer(s, svc)
 			admin.RegisterEnterpriseRolesHTTPServer(s, svc)
 			admin.RegisterEnterpriseUsersHTTPServer(s, svc)
+			// 账号和员工档案对应，一人提交，另一人核对。
+			admin.RegisterPersonLinkReviewHTTPServer(s, svc)
+			admin.RegisterEnterpriseFeishuHTTPServer(s, svc)
+			admin.RegisterEnterprisePasswordHTTPServer(s, svc)
+			// 管理员查看和撤销别人的 AI 接入，与用户管理同一个范围。
+			admin.RegisterEnterpriseAgentAccessHTTPServer(s, svc)
 			admin.RegisterEnterpriseOrgHTTPServer(s, svc)
 			admin.RegisterEnterpriseAccessHTTPServer(s, svc)
+			admin.RegisterGrantHoldReviewHTTPServer(s, svc)
 			admin.RegisterEnterpriseWorkflowHTTPServer(s, svc)
 		}
 	}
@@ -174,7 +216,10 @@ func limit(next stdhttp.Handler) stdhttp.Handler {
 		if !limitPersonnelBody(w, r) {
 			return
 		}
-		log.Printf("PLAT %s bytes=%d", r.Method, r.ContentLength)
+		// 健康检查每隔几秒一次，不写访问日志。
+		if !isHealthRequest(r) {
+			log.Printf("PLAT %s bytes=%d", r.Method, r.ContentLength)
+		}
 		next.ServeHTTP(w, r)
 	})
 }

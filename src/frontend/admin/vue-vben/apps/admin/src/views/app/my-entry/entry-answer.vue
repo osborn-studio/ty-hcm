@@ -61,20 +61,24 @@ async function confirm() {
     :footer="null"
     :mask-closable="false"
   >
-    <div v-if="explaining && actions.includes('DISPUTE')" class="space-y-4">
+    <div v-if="explaining && actions.includes('DISPUTE')" class="entry-answer">
       <p>{{ $t('myEntry.proxyNote') }}</p>
-      <p>{{ selected.map((key) => entryLabel(key)).join('、') }}</p>
-      <label class="block">
+      <strong>
+        {{
+          selected.map((key) => entryLabel(key)).join($t('myEntry.separator'))
+        }}
+      </strong>
+      <!-- 哪里不对由本人写，最多 500 字。 -->
+      <label class="entry-answer-reason">
         <span>{{ $t('myEntry.disputeReason') }}</span>
         <textarea
           v-model="reason"
           :disabled="busy"
-          class="bg-background w-full rounded border p-2"
           rows="4"
           maxlength="500"
         ></textarea>
       </label>
-      <div class="flex justify-end gap-2">
+      <div class="entry-answer-actions">
         <a-button :disabled="busy" @click="explaining = false">
           {{ $t('myEntry.cancel') }}
         </a-button>
@@ -88,16 +92,18 @@ async function confirm() {
         </a-button>
       </div>
     </div>
-    <template v-else>
+    <!-- 先核对再答复，有误要先选出是哪几项。 -->
+    <div v-else class="entry-answer">
       <slot></slot>
       <EntryReview :data="data" :sources="sources" />
       <p>{{ $t('myEntry.proxyNote') }}</p>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="entry-answer-actions">
         <template v-if="actions.includes('DISPUTE')">
           <a-select
             v-model:value="selected"
+            :aria-label="$t('myEntry.disputeFields')"
             mode="multiple"
-            class="min-w-52"
+            class="entry-answer-pick"
             :placeholder="$t('myEntry.disputeFields')"
             :options="options"
           />
@@ -108,6 +114,7 @@ async function confirm() {
             {{ $t('myEntry.dispute') }}
           </a-button>
         </template>
+        <!-- 都对就确认，是这里的主要操作。 -->
         <a-button
           v-if="actions.includes('CONFIRM')"
           type="primary"
@@ -117,6 +124,50 @@ async function confirm() {
           {{ $t('myEntry.confirm') }}
         </a-button>
       </div>
-    </template>
+    </div>
   </AModal>
 </template>
+
+<style scoped>
+.entry-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+}
+
+.entry-answer p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+/* 输入框跟其他输入框一个样式，手机上字号 16。 */
+.entry-answer-reason textarea {
+  display: block;
+  width: 100%;
+  padding: var(--os-s2);
+  margin-top: var(--os-s1);
+  font-size: var(--os-t-md);
+  color: var(--os-ink);
+  background: var(--os-surface);
+  border: var(--os-bw) solid var(--os-line-control);
+  border-radius: var(--os-r-sm);
+}
+
+.entry-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s2);
+  justify-content: flex-end;
+}
+
+.entry-answer-pick {
+  min-width: 208px;
+}
+
+/* 手机上一行一个，按钮不挤在一起。 */
+.entry-answer-actions > :deep(*) {
+  @media (width <= 760px) {
+    flex: 1 1 100%;
+  }
+}
+</style>

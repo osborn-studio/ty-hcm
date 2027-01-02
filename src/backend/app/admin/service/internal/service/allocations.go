@@ -17,6 +17,9 @@ func scopeError(err error) error {
 		return kerr.Forbidden("SCOPE_FORBIDDEN", "请核对转授权资格、人员绑定和同人限制")
 	case errors.Is(err, roles.ErrInvalid):
 		return kerr.BadRequest("SCOPE_INVALID", "请核对角色上限、成员范围、期限和原因")
+	// 申请已经存下但没有生效，不能按成功返回，也不能让经办人误以为申请丢失。
+	case errors.Is(err, grantbasis.ErrHeld):
+		return kerr.Conflict("GRANT_HELD", grantbasis.ErrHeld.Error())
 	case errors.Is(err, grantbasis.ErrSource):
 		return kerr.Conflict("SCOPE_CONFLICT", grantbasis.ErrSource.Error())
 	case errors.Is(err, roles.ErrConflict):

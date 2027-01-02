@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import RoleWorkspace from '../role-workspace.vue';
 
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 // 模板回显只依赖角色及目录。独立负责人面板由专门的用例核对。

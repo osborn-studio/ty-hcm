@@ -56,8 +56,7 @@ func approvalChecker(t *testing.T, m *matchEnv) *approvalEnv {
 	in := editorInput(t, f)
 	data := in["directory"].(object)["data"].(object)
 	data["username"], in["personKey"] = "independent_checker", "m2"
-	f.call(t, editorPath+"/preview", in, 200)
-	id := f.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, f, in)
 	// 独立审批人没有上传或入职经办权限。
 	grant := perDirect(t, f, id, "approve")
 	perDirect(t, f, id, "return")

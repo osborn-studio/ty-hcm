@@ -1,15 +1,25 @@
-import type { Router } from 'vue-router';
+import type { RouteLocationNormalized, Router } from 'vue-router';
 
 import { DEFAULT_HOME_PATH, LOGIN_PATH } from '@vben/constants';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { findMenuByPath, startProgress, stopProgress } from '@vben/utils';
 
+import { deskPage, leafPages, navAreas } from '#/layouts/shell/nav';
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/stores';
+import {
+  AGENT_LOGIN_PATH,
+  holdVisit,
+  visitWaiting,
+} from '#/stores/agent/visit';
+import { isFeishuPhone } from '#/stores/feishu/phone';
+import { enterPending } from '#/stores/linked-case';
 
 import { generateAccess } from './access';
+import { entryTarget, selfPages } from './access-policy';
 import { bookRoute } from './book-route';
+import { loginPages } from './login-pages';
 import { workspaceRedirect } from './workspace-redirect';
 
 // 新菜单建立后才能迁移收藏地址；没有对应动作时不展示旧目录。
@@ -37,6 +47,31 @@ function migrate(path: string) {
     return { path: '/app/workbench', replace: true };
   const target = workspaceRedirect(path, access.accessCodes, paths);
   if (target) return { path: target, replace: true };
+}
+
+/**
+ * 飞书手机里的首页取底栏第一个入口：经理是今日，普通员工是我的入职或我的资料。
+ * 没有人事待办的人（例如只管平台的人）和还要先选账套的人，仍去服务器给的首页。
+ */
+function landPhone() {
+  const user = useUserStore();
+  const info = user.userInfo;
+  if (!isFeishuPhone() || !info || info.homePath === '/app/books') return;
+  const pages = leafPages(useAccessStore().accessMenus);
+  const homePath = navAreas(pages.map((page) => page.path))[0]?.pages[0];
+  if (homePath && homePath !== deskPage)
+    user.setUserInfo({ ...info, homePath });
+}
+
+/** 打开短码允许页。地址里带了内容时先取走短码，再换成干净的地址。 */
+function enterAgent(to: RouteLocationNormalized) {
+  if (to.name !== 'AgentLogin') return;
+  if (to.fullPath !== AGENT_LOGIN_PATH) {
+    holdVisit(to.query.code);
+    return { path: AGENT_LOGIN_PATH, replace: true };
+  }
+  // 还没登录时也要记住，登录后不论用哪种方式都回到这一页。
+  if (!useAccessStore().accessToken && !visitWaiting()) holdVisit('');
 }
 
 /**
@@ -79,6 +114,10 @@ function setupAccessGuard(router: Router) {
     const userStore = useUserStore();
     const authStore = useAuthStore();
 
+    // 短码不能带进登录页的地址，要在其他判断之前处理。
+    const agent = enterAgent(to);
+    if (agent) return agent;
+
     // 基本路由，这些路由不需要进入权限拦截
     if (coreRouteNames.includes(to.name as string)) {
       if (to.path === LOGIN_PATH && accessStore.accessToken) {
@@ -116,7 +155,8 @@ function setupAccessGuard(router: Router) {
 
     // 是否已经生成过动态路由
     if (accessStore.isAccessChecked) {
-      return migrate(to.path) ?? true;
+      // 先按原来的规则核对能不能进，能进才取走待办网址里的编号。
+      return migrate(to.path) ?? enterPending(to) ?? true;
     }
 
     // 生成路由表
@@ -139,10 +179,19 @@ function setupAccessGuard(router: Router) {
     accessStore.setAccessMenus(accessibleMenus);
     accessStore.setAccessRoutes(accessibleRoutes);
     accessStore.setIsAccessChecked(true);
+    landPhone();
+
+    // 从短码网址来的，登录后先回到允许页。短码由页面取走，只回来一次。
+    if (visitWaiting()) return { path: AGENT_LOGIN_PATH, replace: true };
 
     // 专号不会取得成员资料，不沿用登录前收藏的管理页面。
     if (userStore.userInfo === null) {
-      return { path: '/app/my-entry', replace: true };
+      // AI 工具和修改密码只核对登录身份，专号也能打开。
+      if (loginPages.includes(to.path)) return { path: to.path, replace: true };
+      const granted = selfPages.filter((path) =>
+        findMenuByPath(accessibleMenus, path),
+      );
+      return { path: entryTarget(to.path, granted), replace: true };
     }
 
     const redirectPath = (from.query.redirect ??

@@ -46,8 +46,8 @@ func (k ResolutionReview) traceable(card int64) bool {
 	if !k.complete(old, next) {
 		return false
 	}
-	// 当前在用卡必须有未封闭的原版记录。
-	present := card == 0
+	// 当前在用卡必须有未封闭的原版记录。合并后换的新卡没有原版，已另按核准的换卡单核对。
+	present := card == 0 || k.Changed
 	for key, r := range next {
 		if r.Owner != k.From.ID && r.Owner != k.To.ID {
 			return false

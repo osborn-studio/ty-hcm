@@ -1,0 +1,20 @@
+syntax = "proto3";
+package admin.service.v1;
+option go_package = "go-wind-admin/api/gen/go/admin/service/v1;adminv1";
+
+import "google/api/annotations.proto";
+import "hcm/service/v1/platform.proto";
+import "hcm/service/v1/grant_holds.proto";
+
+// 待核授权只由当前账套的系统管理员查看、核准或放弃，发起人和受让人不能核准。
+service GrantHoldReview {
+  rpc ListGrantHolds(hcm.service.v1.Empty) returns (hcm.service.v1.GrantHoldList) {
+    option (google.api.http) = { get: "/admin/v1/enterprise-access/holds" };
+  }
+  rpc ApproveGrantHold(hcm.service.v1.GrantHoldDecision) returns (hcm.service.v1.GrantHoldReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/holds/approve" body: "*" };
+  }
+  rpc DropGrantHold(hcm.service.v1.GrantHoldDrop) returns (hcm.service.v1.GrantHoldReceipt) {
+    option (google.api.http) = { post: "/admin/v1/enterprise-access/holds/drop" body: "*" };
+  }
+}

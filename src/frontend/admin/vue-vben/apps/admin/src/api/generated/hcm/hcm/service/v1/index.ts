@@ -32,6 +32,80 @@ export interface DuplexStream<TIn, TOut> extends ServerStream<TOut> {
   send(data: TIn): void;
 }
 
+// 网页上「AI 工具」需要的内容。命令行用的 /agent/v1/ 不走这里。
+// 按短码查看是哪台电脑发起的登录。
+export type AgentLoginQuery = {
+  userCode: string | undefined;
+};
+
+// 本人可以选的账套。能读哪几项按本人现在的权限给出。
+export type AgentBookChoice = {
+  bookId: string | undefined;
+  name: string | undefined;
+  scopes: string[] | undefined;
+};
+
+// 允许之前给本人核对的内容。
+export type AgentLoginView = {
+  books: AgentBookChoice[] | undefined;
+  channel: string | undefined;
+  deviceName: string | undefined;
+  expiresAt: string | undefined;
+  profile: boolean | undefined;
+  startedAt: string | undefined;
+};
+
+// 本人允许或拒绝。账号取自当前登录，不接受页面指定。
+export type AgentLoginDecision = {
+  bookId: string | undefined;
+  days: number | undefined;
+  decision: string | undefined;
+  requestKey: string | undefined;
+  scopes: string[] | undefined;
+  userCode: string | undefined;
+};
+
+export type AgentLoginOutcome = {
+  decision: string | undefined;
+};
+
+// 一台已登录的电脑。不含令牌和摘要。
+export type AgentTokenItem = {
+  book: string | undefined;
+  channel: string | undefined;
+  createdAt: string | undefined;
+  deviceName: string | undefined;
+  expiresAt: string | undefined;
+  id: string | undefined;
+  lastUsedAt: string | undefined;
+  scopes: string[] | undefined;
+  status: string | undefined;
+};
+
+export type AgentTokenList = {
+  enabled: boolean | undefined;
+  items: AgentTokenItem[] | undefined;
+};
+
+// 本人撤销。
+export type AgentTokenRemoval = {
+  id: string | undefined;
+  requestKey: string | undefined;
+};
+
+// 管理员按账号查看。
+export type AgentTokenOwner = {
+  userId: number | undefined;
+};
+
+// 管理员撤销，不能替人签发。
+export type AgentTokenRevocation = {
+  id: string | undefined;
+  reason: string | undefined;
+  requestKey: string | undefined;
+  userId: number | undefined;
+};
+
 // 无参数的登录态请求与空响应。
 export type Empty = {
 };
@@ -700,6 +774,8 @@ export type DirectImpact = {
   from: string | undefined;
   itemName: string | undefined;
   objectName: string | undefined;
+  // 为真表示缺核准件，确认后只存为待核，由另一位系统管理员核准后才生效。
+  pending: boolean | undefined;
   tasks: string | undefined;
   until: string | undefined;
 };
@@ -2057,6 +2133,280 @@ export type UserEditImpact = {
   identity: AccountImpact | undefined;
 };
 
+// 飞书登录是否可用。关闭或配置不全时只返回未开启，不说明缺哪一项。
+export type FeishuStatusReply = {
+  appId: string | undefined;
+  enabled: boolean | undefined;
+};
+
+// 开始一次飞书登录。
+export type FeishuBeginRequest = {
+  codeChallenge: string | undefined;
+  mode: string | undefined;
+};
+
+export type FeishuBeginReply = {
+  authorizeUrl: string | undefined;
+  expiresIn: string | undefined;
+  state: string | undefined;
+};
+
+// 提交飞书给的登录码。
+export type FeishuLoginRequest = {
+  code: string | undefined;
+  codeVerifier: string | undefined;
+  state: string | undefined;
+};
+
+export type FeishuLoginReply = {
+  bindPage: FeishuBindPage | undefined;
+  outcome: string | undefined;
+  tokens: TokenReply | undefined;
+};
+
+// 绑定页需要的内容。没有账号和没有绑定返回相同，不提示系统里有没有这个人。
+export type FeishuBindPage = {
+  attempts: number | undefined;
+  displayName: string | undefined;
+  expiresIn: string | undefined;
+  ticket: string | undefined;
+};
+
+// 首次绑定。口令加密方式与账号口令登录相同，成功后返回内容与飞书登录相同。
+export type FeishuBindRequest = {
+  password: string | undefined;
+  ticket: string | undefined;
+  username: string | undefined;
+};
+
+// 本人解绑。账号取自当前登录，不接受页面指定。
+export type FeishuUnbindRequest = {
+  password: string | undefined;
+};
+
+export type FeishuUnbindReply = {
+  signedOut: boolean | undefined;
+};
+
+// 管理员按账号查看绑定。
+export type FeishuLinkQuery = {
+  userId: number | undefined;
+};
+
+// 绑定状态。不返回飞书编号和飞书姓名。
+export type FeishuLinkView = {
+  linkId: number | undefined;
+  linked: boolean | undefined;
+  linkedAt: string | undefined;
+};
+
+// 管理员解绑。不能替人绑定。
+export type FeishuLinkRemoval = {
+  linkId: number | undefined;
+  reason: string | undefined;
+  userId: number | undefined;
+};
+
+// 受让人此刻可以作为依据的一份在职工作，只有雇佣编号和公司名称，公司没有可显示的名称时留空。
+export type GrantHoldJob = {
+  company: string | undefined;
+  id: string | undefined;
+};
+
+// 一份尚未处理的待核授权。scope 与 direct 只有一项有值，日期为申请时核定的业务日期。
+export type GrantHold = {
+  createdAt: string | undefined;
+  direct: DirectChange | undefined;
+  id: string | undefined;
+  initiator: number | undefined;
+  // 核准时可以选作依据的在职工作，没有可用工作时为空。
+  jobs: GrantHoldJob[] | undefined;
+  kind: string | undefined;
+  // 除发起人和受让人外，此刻没有管理员能核准，判断与核准接口一致。
+  lone: boolean | undefined;
+  scope: AllocationInput | undefined;
+  userId: number | undefined;
+};
+
+// 只列当前账套未处理的申请，按申请先后排列。
+export type GrantHoldList = {
+  items: GrantHold[] | undefined;
+};
+
+// 核准只能指明依据，不能改动范围和期限。independent 与 jobs 必须且只能填写一项。
+export type GrantHoldDecision = {
+  id: string | undefined;
+  independent: boolean | undefined;
+  jobs: string[] | undefined;
+  proof: string | undefined;
+  userId: number | undefined;
+};
+
+// 放弃申请不产生也不收回任何授权。
+export type GrantHoldDrop = {
+  id: string | undefined;
+};
+
+// 核准后返回新授权编号，放弃时编号为零。
+export type GrantHoldReceipt = {
+  grantId: string | undefined;
+  id: string | undefined;
+};
+
+// 本人改密码。账号取自当前登录，不接受页面指定。两项的加密方式与账号密码登录相同。
+export type PasswordChangeRequest = {
+  newPassword: string | undefined;
+  oldPassword: string | undefined;
+};
+
+// 管理员当面核对本人后发重置凭据。只指明账号，不能替人定密码。
+export type PasswordResetTarget = {
+  userId: number | undefined;
+};
+
+// 能不能给这个账号重置。
+export type PasswordResetState = {
+  allowed: boolean | undefined;
+  reason: string | undefined;
+};
+
+// 重置凭据只在这一次返回里出现，之后查不到。
+export type PasswordResetTicket = {
+  credential: string | undefined;
+  expiresAt: string | undefined;
+  username: string | undefined;
+};
+
+// 本人用重置凭据设新密码，不用登录。
+export type PasswordResetUse = {
+  credential: string | undefined;
+  newPassword: string | undefined;
+  username: string | undefined;
+};
+
+// 找员工的条件。用正文提交，姓名和工号不进入地址和访问日志。
+export type PersonLinkCandidateQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+  // 姓名或工号的一部分，空值列出全部。
+  query: string | undefined;
+  // ROSTER 为花名册，LIST 为没有档案时的核准名单，空值按 ROSTER。
+  source: string | undefined;
+};
+
+// 一名可以辨认的员工。没有人员标识、证件、银行卡、工资和手机号。
+export type PersonLinkCandidate = {
+  // 不能选的固定原因：LINKED、LINKED_DISABLED、PENDING、NAME_HIDDEN。
+  blocked: string | undefined;
+  name: string | undefined;
+  position: string | undefined;
+  // 选中后原样交回，只对本人有效，服务重启后失效。
+  ref: string | undefined;
+  selectable: boolean | undefined;
+  staffNo: string | undefined;
+  store: string | undefined;
+};
+
+// 总数为本人花名册范围内符合条件的人数。
+export type PersonLinkCandidates = {
+  items: PersonLinkCandidate[] | undefined;
+  total: string | undefined;
+};
+
+// 提交一份对应申请。账号版本取自用户编辑页，期间有变化就拒绝。
+export type PersonLinkSubmit = {
+  accountVersion: string | undefined;
+  reason: string | undefined;
+  ref: string | undefined;
+  requestKey: string | undefined;
+  source: string | undefined;
+  userId: number | undefined;
+};
+
+// OPEN 为待核，DONE 为已处理，空值按 OPEN。
+export type PersonLinkQuery = {
+  page: number | undefined;
+  pageSize: number | undefined;
+  view: string | undefined;
+};
+
+// 当前现查的员工资料，超出本人花名册范围时不返回。
+export type PersonLinkEmployee = {
+  name: string | undefined;
+  position: string | undefined;
+  staffNo: string | undefined;
+  store: string | undefined;
+};
+
+// 一份对应申请。
+export type PersonLink = {
+  // BIND 为首次对应，REBIND 为换成另一名员工。
+  action: string | undefined;
+  // 通过时会收回的现有授权和委托数量。
+  assignments: string | undefined;
+  // 不能通过的固定原因，与接口失败原因相同。
+  blocked: string | undefined;
+  // 本人此刻可以做的动作。
+  canApprove: boolean | undefined;
+  canReturn: boolean | undefined;
+  canWithdraw: boolean | undefined;
+  delegations: string | undefined;
+  // 没有值表示不在本人花名册范围，或者已不在职。
+  employee: PersonLinkEmployee | undefined;
+  id: string | undefined;
+  // 账号显示名与员工姓名不同，页面须明显提示。
+  nameDiffers: boolean | undefined;
+  // 换人时原来对应的员工姓名，看不到时为空。
+  previousName: string | undefined;
+  realname: string | undefined;
+  reason: string | undefined;
+  reviewReason: string | undefined;
+  reviewedAt: string | undefined;
+  reviewer: string | undefined;
+  // 处理人、时间和退回原因，待核时为空。
+  reviewerId: number | undefined;
+  // 当前显示内容的版本，通过时原样交回。
+  revision: string | undefined;
+  source: string | undefined;
+  // OPEN、APPROVED、RETURNED、WITHDRAWN。
+  state: string | undefined;
+  submittedAt: string | undefined;
+  submitter: string | undefined;
+  submitterId: number | undefined;
+  userId: number | undefined;
+  username: string | undefined;
+};
+
+// 总数为本账套该状态下的全部申请。
+export type PersonLinks = {
+  items: PersonLink[] | undefined;
+  total: string | undefined;
+};
+
+// 姓名不一致时，须由核对人明确确认仍是同一个人。
+export type PersonLinkApproval = {
+  acceptNameDifference: boolean | undefined;
+  id: string | undefined;
+  revision: string | undefined;
+};
+
+// 退回必须写原因。
+export type PersonLinkReturn = {
+  id: string | undefined;
+  reason: string | undefined;
+};
+
+// 只有提交人可以撤回。
+export type PersonLinkWithdrawal = {
+  id: string | undefined;
+};
+
+// 办理后的申请号和状态。
+export type PersonLinkReceipt = {
+  id: string | undefined;
+  state: string | undefined;
+};
+
 // 用户管理当面核对本人后发行一次性激活凭据，本人再按原密码协议设密。
 export type ActivationIssueRequest = {
   requestId: string | undefined;
@@ -2309,6 +2659,18 @@ export function createPersonnelReassignmentClient(
   return {
   };
 }
+// 点「查看」时沿用打开详情的定位，一次只看一项。
+export type DailyRevealRequest = {
+  item: string | undefined;
+  target: DailyRosterRequest | undefined;
+};
+
+// 查看记录和内容在同一次提交里，记录没有保存就没有内容。
+export type DailyRevealReply = {
+  item: string | undefined;
+  value: string | undefined;
+};
+
 // 没有权限的字段不提供键。
 export type DailyRosterLine = {
   actionObjects: { [key: string]: string } | undefined;
@@ -2322,8 +2684,11 @@ export type DailyRosterLine = {
   employmentVersion?: string;
   events: DailyPost[] | undefined;
   exitOptions?: ExitOptions;
+  // 证件号和银行卡号不在这里，见 masked。
   fields: { [key: string]: string } | undefined;
   key: string | undefined;
+  // 有权查看且有内容的 identity.number、bank.number、salary。号码给后四位，不足八位和工资给空值。
+  masked: { [key: string]: string } | undefined;
   multiple: boolean | undefined;
   // 仅有权字段有显示名称，筛选仍使用 fields 的编号。
   names: { [key: string]: string } | undefined;
@@ -3156,6 +3521,38 @@ export function createPersonnelMoveClient(
   return {
   };
 }
+// 本人资料只读返回，字段即对外白名单；工资、证件、银行卡、照片和手机号不得加入。
+export type MyProfileReply = {
+  // 今天有效的各份工作，按入职日期排序。
+  jobs: MyProfileJob[] | undefined;
+  // 登录账号是否已关联员工档案，未关联时其余字段为空。
+  linked: boolean | undefined;
+  // 本人姓名。
+  name: string | undefined;
+};
+
+// 一家公司的一份工作，只含今天已生效的主岗。
+export type MyProfileJob = {
+  // 公司名称。
+  company: string | undefined;
+  // 部门名称，历史任职没有登记部门时为空。
+  department: string | undefined;
+  // 入职日期，格式为年-月-日。
+  hiredOn: string | undefined;
+  // 岗位名称。
+  position: string | undefined;
+  // 用工关系名称。
+  relation: string | undefined;
+  // 本公司的工号，没有登记时为空。
+  staffNo: string | undefined;
+  // 在职状态名称。
+  status: string | undefined;
+  // 门店名称。
+  store: string | undefined;
+  // 直属上级姓名，没有设置时为空。
+  supervisor: string | undefined;
+};
+
 // 启用名单原件仅送预检与提交，核对只传原组标识和核对决定。
 export type OpeningRequest = {
   content: string | undefined;
@@ -3610,6 +4007,8 @@ export type EntryVerifyReadRequest = {
   caseId: string | undefined;
   // 空值仅回读状态。DETAIL 经办详情，VERIFY 核验，PROXY 代录，WITNESS 当面核对，APPROVAL 审批必看，ARRIVAL 待到岗查验。
   purpose: string | undefined;
+  // 仅 DETAIL 可用，点「查看」时填 salary、identity.number 或 bank.number，只返回这一项并留一条查看记录。
+  reveal: string | undefined;
 };
 
 // 本次获准核看的在用原件，仅供向查看入口定位，不能代替本人展示凭据。
@@ -3660,6 +4059,8 @@ export type EntryVerificationView = {
   identityKind?: string;
   identityNumber?: string;
   items: EntryVerifyItemView[] | undefined;
+  // 仅 DETAIL 返回，有权查看且有内容的遮住项。号码给后四位，不足八位和工资给空值。
+  masked: { [key: string]: string } | undefined;
   mode: string | undefined;
   names: { [key: string]: string } | undefined;
   numberStatus?: string;

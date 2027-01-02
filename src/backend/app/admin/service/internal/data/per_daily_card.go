@@ -2,21 +2,25 @@
 package data
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"go-wind-admin/app/admin/service/internal/data/ent"
+	person "go-wind-admin/app/admin/service/internal/data/ent/hcmperperson"
 	p "go-wind-admin/app/admin/service/internal/data/ent/hcmperprofile"
 	s "go-wind-admin/app/admin/service/internal/data/ent/hcmpersecret"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
-// DailyCard 限定本企业、本人员和获准工作的现行工资卡。
-func (r SecretRepo) DailyCard(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment) ([]byte, error) {
-	d, _, err := r.dailyProfile(ctx, tx, j, "CARD")
-	if err != nil || d.row == nil {
-		return nil, err
+// DailyCard 先写查看记录，再交出获准工作现行工资卡的完整卡号。未登记时返回空值。
+func (r SecretRepo) DailyCard(ctx context.Context, tx *ent.Tx, q DailyDocumentRead) (string, error) {
+	raw, err := r.dailyValue(ctx, tx, q, "CARD")
+	defer clear(raw)
+	if err != nil || len(raw) == 0 {
+		return "", err
 	}
-	return r.Keys.verify(d.row)
+	card, err := openCard(raw)
+	return card.Number, err
 }
 
 // DailyDocumentRead 受控详情按本工作、本人绑定和字段权限留痕。
@@ -53,12 +57,9 @@ func (r SecretRepo) dailyValue(ctx context.Context, tx *ent.Tx, q DailyDocumentR
 
 // dailyProfile 按真实工作及现行资料版定位密文，不跨公司拼接用途。
 func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment, field string) (delivery, *ent.HcmPerRetention, error) {
-	v, err := tx.HcmPerProfile.Query().Where(p.TenantID(j.TenantID), p.PersonID(j.PersonID), p.FieldCode(field), p.ActiveUntilIsNil()).ForShare().Only(ctx)
-	if ent.IsNotFound(err) {
-		return delivery{}, nil, nil
-	}
-	if err != nil || v.SecretID == nil {
-		return delivery{}, nil, roles.ErrConflict
+	v, err := dailyVersion(ctx, tx, j, field)
+	if err != nil || v == nil {
+		return delivery{}, nil, err
 	}
 	row, err := dailySecret(ctx, tx, v)
 	if err != nil || row == nil {
@@ -73,21 +74,60 @@ func (r SecretRepo) dailyProfile(ctx context.Context, tx *ent.Tx, j *ent.HcmPerE
 	return delivery{request: q, row: row}, use, nil
 }
 
+// dailyVersion 先取工作所属档案的在用版。该档案已并入主档、自己又没有在用版时，才取主档的在用版。
+func dailyVersion(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment, field string) (*ent.HcmPerProfile, error) {
+	v, err := activeVersion(ctx, tx, j, field)
+	if err != nil || v != nil {
+		return v, err
+	}
+	// 拆开后不再指向主档，不能沿用主档的资料。
+	owner, err := tx.HcmPerPerson.Query().Where(person.TenantID(j.TenantID), person.ID(j.PersonID)).Only(ctx)
+	if err != nil || owner.State != "MERGED" || owner.CanonicalID == nil {
+		return nil, err
+	}
+	root := *j
+	root.PersonID = *owner.CanonicalID
+	return activeVersion(ctx, tx, &root, field)
+}
+
+// activeVersion 一份档案每项资料至多一个在用版，缺少密文定位不能当作未登记。
+func activeVersion(ctx context.Context, tx *ent.Tx, j *ent.HcmPerEmployment, field string) (*ent.HcmPerProfile, error) {
+	v, err := tx.HcmPerProfile.Query().Where(p.TenantID(j.TenantID), p.PersonID(j.PersonID), p.FieldCode(field), p.ActiveUntilIsNil()).ForShare().Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil || v.SecretID == nil {
+		return nil, roles.ErrConflict
+	}
+	return v, nil
+}
+
 // dailySecret 恢复在职后仅已完整清除的证件、工资卡按待补处理，缺行、封存或载体异常仍拒绝读取。
 func dailySecret(ctx context.Context, tx *ent.Tx, v *ent.HcmPerProfile) (*ent.HcmPerSecret, error) {
 	active := s.And(s.EraseState("OPEN"), s.PurgedAtIsNil(), s.CipherNotNil())
 	if v.FieldCode == "CARD" || v.FieldCode == "ID" {
 		active = s.Or(active, s.And(s.EraseState("PURGED"), purgeCarrier()))
 	}
-	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(v.TenantID),
-		s.PersonID(v.PersonID), s.Item(v.FieldCode), active).ForShare().Only(ctx)
+	row, err := tx.HcmPerSecret.Query().Where(s.ID(*v.SecretID), s.TenantID(v.TenantID), s.Item(v.FieldCode), active).ForShare().Only(ctx)
 	if err != nil {
 		return nil, roles.ErrConflict
+	}
+	// 除合并转入的整卡外，密文必须记在同一份档案名下。
+	if ok, err := secretHolder(ctx, tx, v, row); err != nil || !ok {
+		return nil, cmp.Or(err, roles.ErrConflict)
 	}
 	if row.EraseState == "PURGED" {
 		return nil, nil
 	}
 	return row, nil
+}
+
+// secretHolder 证件、手机号不允许跨档引用，整卡只认合并转入的原主。
+func secretHolder(ctx context.Context, tx *ent.Tx, v *ent.HcmPerProfile, row *ent.HcmPerSecret) (bool, error) {
+	if v.FieldCode != "CARD" {
+		return row.PersonID != nil && *row.PersonID == v.PersonID, nil
+	}
+	return profileOwner{tenant: v.TenantID, person: v.PersonID}.holdsCard(ctx, tx.Client(), row.PersonID)
 }
 
 // DailyKind 启用录入可能没有单独标识行，只在该工作获准的原件上核实已登记的类型。

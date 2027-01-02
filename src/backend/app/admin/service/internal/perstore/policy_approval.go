@@ -98,6 +98,10 @@ func (s policySpec) parseLinked(raw []byte) (policySpec, error) {
 	if s.Subtype == "APPROVAL" {
 		return s.parseRoute(raw)
 	}
+	// 暂存清理作业只有登记和停用两种内容。
+	if s.Subtype == "SWEEP" {
+		return s.parseSweep(raw)
+	}
 	return s.parseRegister(raw)
 }
 

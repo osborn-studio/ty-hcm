@@ -151,6 +151,35 @@ func (p *EntryReviewPage) approvalDetails(t *approvalTicket, store data.SecretRe
 	return err
 }
 
+// arrivalInfo 到岗只读必看安排，日期按已落实的改期对照。
+func (x *VerifyWork) arrivalInfo(store data.SecretRepo) (EntryPage, error) {
+	var page EntryPage
+	err := (reviewPageAccess{x.t, x.Doc, x.Fields, "arrivalView"}).arrangement(&page, store)
+	if err == nil {
+		err = x.currentPlan(&page)
+	}
+	return page, err
+}
+
+// currentPlan 到岗按已落实的改期安排对照，密封的原安排不改写。未改期时沿用原日期。
+func (x *VerifyWork) currentPlan(page *EntryPage) error {
+	plan, day := page.Arrangement, x.t.entryPlanDay
+	// 没有日期读权时两项都不出现，也不去读改期单。
+	if day == "" || plan["date"] == "" {
+		return nil
+	}
+	plan["date"] = day
+	if plan["probationEnd"] == "" {
+		return nil
+	}
+	// 改期时没有改试用期的，改期单里仍是原批准日。
+	last, err := data.EntryPlanTrial(x.t.ctx, x.t.Tx.Client(), x.Doc)
+	if err == nil && last != "" {
+		plan["probationEnd"] = last
+	}
+	return err
+}
+
 // reviewInfo 见证人只看本次核对资料，不查办理记录。
 func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.EntryUnsealQuery) (EntryPage, error) {
 	var page EntryPage
@@ -158,7 +187,7 @@ func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.E
 	// 到岗不取经办记录，其他用途仍分别核权。
 	switch purpose {
 	case "ARRIVAL":
-		err = (reviewPageAccess{x.t, x.Doc, x.Fields, "arrivalView"}).arrangement(&page, store)
+		page, err = x.arrivalInfo(store)
 	case "VERIFY":
 		page, err = (reviewPageAccess{x.t, x.Doc, x.Fields, "verify"}).details(store)
 	case "PROXY":
@@ -174,25 +203,58 @@ func (x *VerifyWork) reviewInfo(store data.SecretRepo, purpose string, q *data.E
 	return page, err
 }
 
-// entryDetails 沿用当前办理动作授权，仅原单经办人可查退回说明。
-func (x *VerifyWork) entryDetails(store data.SecretRepo, page EntryReviewPage) (EntryReviewPage, error) {
+// detailAccess 办理详情只对原单经办人开放，按其当前能办的动作核权。
+func (x *VerifyWork) detailAccess() (reviewPageAccess, error) {
 	d := x.Doc
 	if d.OwnerMember != int64(x.Actor.MemberID) || d.OwnerBindingID != x.Actor.BindingID {
-		return EntryReviewPage{}, ErrForbidden
+		return reviewPageAccess{}, ErrForbidden
 	}
 	action := "proxyFill"
 	if x.pageAllowed("VERIFY") {
 		action = "verify"
 	} else if !x.t.handlerPermit(x.t.me, action, d.Stage) {
+		return reviewPageAccess{}, ErrForbidden
+	}
+	return reviewPageAccess{x.t, d, x.Fields, action}, nil
+}
+
+// revealSalary 点「查看」后只给原单工资，权限与办理详情相同。
+func (x *VerifyWork) revealSalary(store data.SecretRepo, page EntryReviewPage) (EntryReviewPage, error) {
+	a, err := x.detailAccess()
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
+	if !a.permitted("salary") || x.t.body.Issued == nil {
 		return EntryReviewPage{}, ErrForbidden
 	}
+	store.Session = x.t.Actor
+	pay, err := (data.SelfEntry{Row: x.Doc}).ReviewSalary(x.t.ctx, x.t.Tx, store, x.t.me.BindingID)
+	page.Page.Arrangement = map[string]string{"salary": pay}
+	return page, err
+}
+
+// maskSalary 办理详情默认不带金额，只标示有这一项，计薪单位和币种照旧。核验和审批不经过这里。
+func (p *EntryPage) maskSalary() {
+	if p.Arrangement["salary"] == "" {
+		return
+	}
+	delete(p.Arrangement, "salary")
+	p.Masked = map[string]string{"salary": ""}
+}
+
+// entryDetails 沿用当前办理动作授权，仅原单经办人可查退回说明。
+func (x *VerifyWork) entryDetails(store data.SecretRepo, page EntryReviewPage) (EntryReviewPage, error) {
+	a, err := x.detailAccess()
+	if err != nil {
+		return EntryReviewPage{}, err
+	}
 	// 详情用途不签发原件定位或核验读数。
-	a := reviewPageAccess{x.t, d, x.Fields, action}
 	store.Session = x.Account
 	info, err := a.details(store)
 	if err != nil {
 		return EntryReviewPage{}, err
 	}
+	info.maskSalary()
 	info.Reasons, err = a.returnNotes(store)
 	page.Page, page.DetailsOnly = info, true
 	return page, err

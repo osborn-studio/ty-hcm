@@ -95,9 +95,11 @@ describe('范围差异与影响复核', () => {
     expect(text).toContain('hcm.scope.after');
     expect(text).toContain(baseImpact.after?.[0]);
     expect(text).toContain('hcm.scope.start');
-    expect(text).toContain(baseImpact.from);
     expect(text).toContain('hcm.scope.end');
-    expect(text).toContain(baseImpact.until);
+    // 界面写本地时间和时区，原始时刻留在标签里。
+    expect(
+      view.findAll('time').map((time) => time.attributes('datetime')),
+    ).toEqual([baseImpact.from, baseImpact.until]);
     expect(view.findAll('[data-scope-date]')).toHaveLength(1);
     expect(text).toContain('hcm.scope.dates');
     expect(text).toContain('2027-01-01');
@@ -150,11 +152,14 @@ describe('范围差异与影响复核', () => {
       subject,
     });
 
-    expect(view.text()).not.toContain('hcm.scope.member');
+    // 「涉及成员」的键名含有「成员」的键名，所以按项目名逐个比较。
+    const labels = view.findAll('dt').map((item) => item.text());
+    expect(labels).not.toContain('hcm.scope.member');
+    expect(labels).toContain('hcm.scope.members');
     expect(view.text()).toContain('hcm.scope.now');
   });
 
-  // 没有显式业务日期时不显示日期区，撤销没有期限时使用占位符。
+  // 没有显式业务日期时不显示日期区，撤销没有期限时写没有记录。
   it('无业务日期与撤销期限时不制造日期内容', () => {
     const view = mountReview({
       impact: { ...baseImpact, after: [], from: '', until: '' },
@@ -171,7 +176,7 @@ describe('范围差异与影响复核', () => {
     expect(view.text()).not.toContain('hcm.scope.dates');
     expect(view.text()).toContain('hcm.scope.start');
     expect(view.text()).toContain('hcm.scope.end');
-    expect(view.text()).toContain('—');
+    expect(view.text()).toContain('os.none');
   });
 });
 

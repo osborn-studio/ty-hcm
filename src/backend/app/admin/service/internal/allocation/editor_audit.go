@@ -78,5 +78,24 @@ func (b *editorChanges) recordSources(rows []*ent.HcmCommand, assigned map[int64
 			grants = append(grants, b.source(in, byObject[key], assigned[int64(in.RoleId)]))
 		}
 	}
-	return grantbasis.Record(b.ctx, b.tx, grants)
+	if err := grantbasis.Record(b.ctx, b.tx, grants); err != nil {
+		return err
+	}
+	return b.openScoped(grants)
+}
+
+// openScoped 整批只解除一次入职专用，以第一条带范围的分配为依据。只分配角色时不解除。
+func (b *editorChanges) openScoped(grants []grantbasis.Grant) error {
+	next := 0
+	for i, in := range b.inputs {
+		if in.Action != "ASSIGN" {
+			continue
+		}
+		// 撤回不产生授权，所以授权序号与请求序号分开数。
+		if n := len(b.updates[i].Scopes); n > 0 {
+			return b.openEntry(grants[next], n)
+		}
+		next++
+	}
+	return nil
 }

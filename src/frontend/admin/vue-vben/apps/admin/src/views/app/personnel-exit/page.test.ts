@@ -11,10 +11,11 @@ const port = vi.hoisted(() => ({
   replace: vi.fn(),
   reload: vi.fn(), // 列表刷新后的最新授权行
 }));
-const route = reactive<{ name: string; query: Record<string, string> }>({
-  name: 'PersonnelExit',
-  query: {},
-});
+const route = reactive<{
+  fullPath: string;
+  name: string;
+  query: Record<string, string>;
+}>({ fullPath: '/app/personnel/exit', name: 'PersonnelExit', query: {} });
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ replace: port.replace }),
@@ -49,7 +50,8 @@ vi.mock('./exit-list.vue', () => ({
 vi.mock('./editor.vue', () => ({
   default: {
     props: ['initial', 'original'],
-    template: '<p>办理{{initial}}{{original?.explanation}}</p>',
+    template:
+      '<p @click="$emit(\'close\')">办理{{initial}}{{original?.explanation}}<b v-if="initial === undefined && !original">自己选人</b></p>',
   },
 }));
 vi.mock('./action-dialog.vue', () => ({ default: { template: '<div />' } }));
@@ -113,6 +115,26 @@ it('从名册进入离职编辑及退出时保持同一个可过渡根节点', a
   app.unmount();
 });
 
+// 按外壳的过渡和缓存方式切页。只数元素看不出并列注释，必须走完一次离场。
+it('同窗离开离职页后名册正文能显示', async () => {
+  route.query = {};
+  const current = reactive({ page: 'ExitPage' });
+  const host = document.createElement('div');
+  const app = createApp({
+    components: { ExitPage, Roster: { template: '<div>名册正文</div>' } },
+    setup: () => ({ current }),
+    template:
+      '<Transition appear mode="out-in" name="fade-slide"><KeepAlive><component :is="current.page" :key="current.page" /></KeepAlive></Transition>',
+  });
+  app.mount(host);
+  await nextTick();
+  expect(host.textContent).toContain('列表');
+  // 离场未收尾时外壳一直显示占位，名册不会出现。
+  current.page = 'Roster';
+  await vi.waitFor(() => expect(host.textContent).toContain('名册正文'));
+  app.unmount();
+});
+
 // 详情与列表使用同一已授权回包，不能只更新抽屉下方的七项。
 it('交接最后一项办结后当前抽屉总数回读，原行不再可见时关闭', async () => {
   route.query = {};
@@ -131,5 +153,58 @@ it('交接最后一项办结后当前抽屉总数回读，原行不再可见时�
   await vi.waitFor(() => expect(host.textContent).toContain('7/7'));
   host.querySelector<HTMLButtonElement>('.refresh')?.click();
   await vi.waitFor(() => expect(host.querySelector('.refresh')).toBeNull());
+  app.unmount();
+});
+
+// 顶栏「新建」不带行键，直接选人。带了键但已失效时仍提示回花名册。
+it('顶栏新建直接打开选人办理，关闭后去掉参数，再点还能打开', async () => {
+  route.query = { kind: 'exit' };
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  await nextTick();
+  expect(host.textContent).toContain('自己选人');
+  host.querySelector('p')?.click();
+  await nextTick();
+  expect(host.textContent).not.toContain('自己选人');
+  expect(port.replace).toHaveBeenLastCalledWith({ name: 'PersonnelExit' });
+  // 已经停在清单时再点一次。
+  route.query = {};
+  await nextTick();
+  route.query = { kind: 'exit' };
+  await nextTick();
+  expect(host.textContent).toContain('自己选人');
+  app.unmount();
+});
+
+// 今日页带单号进来，只打开清单里读到的那张，动作没有了就只看详情。
+it('带单号进来直接打开那张单，清单里没有就停在清单', async () => {
+  const row = { caseId: '1', actions: ['FOLLOWUP'], handover: '6/7' };
+  port.reload.mockClear().mockResolvedValue([row]);
+  route.query = { action: 'FOLLOWUP', caseId: '1' };
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  await vi.waitFor(() =>
+    expect(host.querySelector('.refresh')?.textContent).toBe('6/7'),
+  );
+  app.unmount();
+  route.query = { action: 'FOLLOWUP', caseId: '2' };
+  const other = createApp(ExitPage);
+  other.mount(host);
+  await vi.waitFor(() => expect(port.reload).toHaveBeenCalledTimes(2));
+  await nextTick();
+  expect(host.querySelector('.refresh')).toBeNull();
+  other.unmount();
+  route.query = {};
+});
+
+// 根节点前有注释时页面变成片段，离开后下一页会空白。
+it('页面只有一个根节点，连注释也不放在外面', async () => {
+  route.query = {};
+  const host = document.createElement('div');
+  const app = createApp(ExitPage);
+  app.mount(host);
+  expect(host.childNodes).toHaveLength(1);
   app.unmount();
 });

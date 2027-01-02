@@ -14,7 +14,7 @@
 
 合成请求的状态码只针对表内身份和前置。空集合不能当作具备办理资格，冲突不能当作已经办成。授权后成功回读、单项撤权和成功写入重放分别见下文用例与[分组实测记录](../../../plans/756044/tasks/0070-756044-task.md)。
 
-入口协商涉及两个 GET 请求，路径分别为 `/admin/v1/routes` 和 `/admin/v1/enterprise-personnel/capabilities`。新版服务仅在无查询参数且收到唯一的 `X-Hcm-Personnel-Entry: 1` 声明时识别该版本。权限、选账和有效期仍由服务端独立校验。`/admin/v1/routes` 另在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回人事页面分组，见[单据列表、工作台与审批对照](#pages)。联调前先阅读移交清单中的前端缺口。
+入口协商涉及两个 GET 请求，路径分别为 `/admin/v1/routes` 和 `/admin/v1/enterprise-personnel/capabilities`。新版服务仅在无查询参数且收到唯一的 `X-Hcm-Personnel-Entry: 1` 声明时识别该版本。权限、选账和有效期仍由服务端独立校验。`/admin/v1/routes` 另在唯一请求头 `X-Hcm-Personnel-Entry: 3` 下返回人事页面分组，见[单据列表、工作台与审批对照](#pages)。管理端两处都已声明版本。只有名册查看权、没有任何办理动作的人，`capabilities` 在版本 1 下返回空 `items` 和可看的 `rosterEntries`，不带请求头仍返回 403。`rosterEntries.until` 最晚到当天结束，到点由页面清空后重新读取。
 
 ## 1. 会话与请求约定
 
@@ -37,11 +37,12 @@
 
 ### 日名册、详情与导出
 
-日名册的三个 POST 请求共用 [PersonnelDaily 绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_daily.proto) 和 [DailyRosterRequest](../../../src/backend/api/protos/hcm/service/v1/personnel_daily.proto)。
+日名册的四个 POST 请求共用 [PersonnelDaily 绑定](../../../src/backend/api/protos/admin/service/v1/i_personnel_daily.proto) 和 [DailyRosterRequest](../../../src/backend/api/protos/hcm/service/v1/personnel_daily.proto)。
 
 1. 调用 `/admin/v1/enterprise-personnel-daily/list`，按业务日 `day` 和页签 `tab` 查询。例如在职用 `ACTIVE`，可传完整姓名 `search`。先按工作范围筛选，再按人归并。分开显示人数 `total`、工作数 `jobs` 和段数 `segments`。快照失效时按 `reset` 回到首页。
-2. 调用 `/admin/v1/enterprise-personnel-daily/detail` 时保留原查询，带上列表的 `snapshot` 和行 `key`。换卡待核时，获权经办 HR 仍见原卡。独立核准后重新查列表和详情，按同一版本展示 `fields` 中的 `bank.name` 和 `bank.number`，保留前导零。列表不含卡号。撤销经办权后重用旧详情请求返回 403，此时清除旧详情。
-3. 调用 `/admin/v1/enterprise-personnel-daily/export` 时传原查询、快照、独立的 `requestId` 和不重复的 `fields`。新旧名册导出只收 `name`、`staffNo`、`company`、`department`、`store`、`position`、`relation`、`status`、`date`、`payGroup`、`phone`。完整手机号逐行验权，混合范围先去掉该列或缩小范围。生成与下载再次验权，下载另需下载资格。每人每账套滚动一分钟内文件上限 10 次、预览上限 60 次，收到 429 按返回时间重试。
+2. 调用 `/admin/v1/enterprise-personnel-daily/detail` 时保留原查询，带上列表的 `snapshot` 和行 `key`。换卡待核时，获权经办 HR 仍见原卡。独立核准后重新查列表和详情，按同一版本展示 `fields` 中的 `bank.name` 和 `masked` 中 `bank.number` 的后四位。列表不含卡号。撤销经办权后重用旧详情请求返回 403，此时清除旧详情。
+3. 点「查看」时调用 `/admin/v1/enterprise-personnel-daily/reveal`，`target` 沿用打开详情的整组查询，`item` 只传 `identity.number`、`bank.number`、`salary` 中的一项。每次成功留下一条查看记录，卡号保留前导零。关页、换人、切换公司、换账套、切到后台、`accessVersion` 变化或显示满一分钟时，清除已显示的内容。
+4. 调用 `/admin/v1/enterprise-personnel-daily/export` 时传原查询、快照、独立的 `requestId` 和不重复的 `fields`。新旧名册导出只收 `name`、`staffNo`、`company`、`department`、`store`、`position`、`relation`、`status`、`date`、`payGroup`、`phone`。完整手机号逐行验权，混合范围先去掉该列或缩小范围。生成与下载再次验权，下载另需下载资格。每人每账套滚动一分钟内文件上限 10 次、预览上限 60 次，收到 429 按返回时间重试。
 
 名册内身份证与银行卡内容限获权 HR。审批人、到岗确认人仅能在自己经手的入职单上核看身份证，不能查看银行卡。登记表和其他材料原件仅经办 HR 可打开。
 
@@ -96,7 +97,7 @@
 - `EXIT_REPLACE` 要求独立的 `exit_replace` 及离职办理授权，命令域为 `PER_EXIT_REPLACE`。由未参与核实的另一位 HR 在原单上预览，签名绑定核实证据。两个动作均不带 `reason` 或 `exitChange`。服务器按同一员工、内容和现行截止另单送审，退回或撤回保留原安排，终审通过才封存原执行并切换提交人。
 - `RESCHEDULE_EXIT` 要求独立的 `reschedule_exit` 授权，命令域为 `PER_RESCHEDULE_EXIT`。在 `exitChange.lastDay` 填新的当地最后工作日，格式为 YYYY-MM-DD，不能同时撤销。
 - `CANCEL_EXIT` 要求独立的 `cancel_exit` 授权，命令域为 `PER_CANCEL_EXIT`。禁止传入 `exitChange`，包括空对象。生效后旧截止意图失效，已撤销的授权不会自动恢复。
-- `RECHECK_EXIT` 由关联改动单的当前经办在审批前补核，命令域为 `PER_RECHECK_EXIT`。带关联单版本、修订和代次，不带执行版本、原因或日期。原办理动作授权和受影响范围须仍完整。核查日、现卡或在职范围变化时暂停同意，仍可退回或撤回。补记后必须重新预览批准，补核不改申请内容。
+- `RECHECK_EXIT` 由关联改动单的当前经办在审批前补核，命令域为 `PER_RECHECK_EXIT`。带关联单版本、修订和代次，不带执行版本、原因或日期。原办理动作授权和受影响范围须仍完整。核查日、现卡或在职范围变化时暂停同意，仍可退回或撤回。离职清单按同一份依据比对，只有跨日、换卡、资料或任职再改后，才在 `linked[].actions` 给出 `RECHECK_EXIT`，`situation` 同时写「请补核」。刚送审或补记完两处都不再给出。原离职日未过时，改资料不算。能否批准仍以审批预览为准。补记后必须重新预览批准，补核不改申请内容。
 - `CONFIRM_EXIT` 要求独立的 `confirm_exit` 授权，命令域为 `PER_CONFIRM_EXIT`。在实际截止和收权后凭原单版本预览、确认，不带 `reason` 或 `exitChange`。回执按有效安排显示末日及每项交接，结果不明保留原号回查。
 - `RESTORE_EXIT` 在已确认的离职上凭 `restore_exit` 授权提交，命令域为 `PER_RESTORE_EXIT`。仅允许填更晚的 `exitChange.lastDay` 或单独设 `exitChange.revoke` 为真，必须一步独立审批，批准人另验 `restore_exit_approve`。延至今天及以后还需双方对应的离职办理和批准权。更正生效后，历史延后不再发起确认，未来安排则使用新受理号、修订和执行版本继续办理。
 
@@ -144,13 +145,13 @@
 
 | 顺序 | 前端动作 | 预期响应和下一步 |
 | --- | --- | --- |
-| 1 | 登录后以唯一请求头 `X-Hcm-Personnel-Entry: 3` 请求 `GET /admin/v1/routes` | 按返回分组显示工作台三页、员工关系四页和资料权限，有在办或可查的入职单时追加“我的入职”。菜单不授予办理权，办理前仍以 `capabilities` 和各行 `actions` 为准 |
+| 1 | 登录后以唯一请求头 `X-Hcm-Personnel-Entry: 3` 请求 `GET /admin/v1/routes` | 按返回分组显示工作台三页、员工关系四页和资料权限，有在办或可查的入职单时追加“我的入职”，同时能办理组织变更的人追加“组织待办”。菜单不授予办理权，办理前仍以 `capabilities` 和各行 `actions` 为准 |
 | 2 | 进入员工入职、员工异动、员工离职时分别调用 `entries/list`、`moves/list`、`exits/list`，传 `tab`、`page`、`pageSize` 及筛选 `keyword`、`from`、`to`、`companyKey`、`storeId`、`waiting`、`moveType` | `tab` 省略为全部，页签取 `counts` 的键。每行按 `tab`、`progress`、`waiting` 显示进度，按 `actions` 显示按钮。`total` 和 `counts` 为十进制文本，工号保留前导零，`from`、`to` 为含首尾的 YYYY-MM-DD |
 | 3 | 翻页时原样回送首页的 `snapshot` | 收到 409 `PER_CONFLICT`“名单已更新，请回到第一页”时清空旧快照从第一页重查。待发起行用 `draftTarget` 进入[草稿](#entry-draft)，异动、离调用 `caseId`、`revisionId`、`revisionNo`、`version` 进入办理 |
 | 4 | 工作台调用 `approvals/desk`，`tab` 取 pending、mine、handled 或 blocked，可按 `keyword`、`matter`、`storeId`、`from`、`to` 过滤 | 以 `caseId` 定位单据，按 `actions` 提供操作，提交时再次验权，受阻按 `blockedSince` 计算时长 |
 | 5 | 打开待办时调用 `approvals/compare`，传 `caseId`、`revisionNo`、`expectedVersion` | 接收步骤只返回 `name`、`staffNo`、`date`、`position`；终审另返回 `comparison`，含前后安排 `before/after`、逐岗 `posts`、审批 `records`、离职 `handovers` 等。金额对照另走 `moves/pay`。提交仍走 `approvals/preview`、`approvals/change`，非当前待办人 403 `PER_FORBIDDEN`，版本失效 409 `PER_CONFLICT` 时刷新待办 |
 
-员工详情从花名册右侧打开，用 `enterprise-personnel-daily/detail`；入职单详情员工用 `my-entry/read`，经办用 `enterprise-personnel-verify/read` 并指定 `purpose`。返回字段见[读取扩展](PER-entry-contract.md#reads)。
+员工详情从花名册右侧打开，用 `enterprise-personnel-daily/detail`；入职单详情员工用 `my-entry/read`，经办用 `enterprise-personnel-verify/read` 并指定 `purpose`。详情里的证件号码、银行卡号和工资默认遮住，完整内容分别用 `enterprise-personnel-daily/reveal` 和 `enterprise-personnel-verify/read` 的 `reveal` 取。返回字段见[读取扩展](PER-entry-contract.md#reads)。
 
 ### 已登记入职的预留与到岗
 
@@ -161,7 +162,7 @@
 | `SUBMIT` | 受控资料先核证件齐套、卡照仍可用及七项人工核实。缺一项、改期后有效期核验过版或卡照已撤用，预览返回 409。同修订两份预览并发确认，分别收到 HTTP 200 和 409。按原受理号回查，只有一份号额和一组按期预留的编制。免预占时仍查号额。 |
 | `APPROVE` | 审批人只能看本版证件原件，下载后未登记展示时预览返回 400，审批人失去核看权限时返回 403。退回重送后须按新修订重新核看。 |
 | `RETURN`、`WITHDRAW` | 退本次号额和预留，保留入职在办。改用回执的新修订、版本及代次重新预览。 |
-| `DISPATCH` | 缺执行权时预览返回 403，已有执行权但尚未亲验时返回 409。批准后新增同名仍须核清。实际生效才登记正式工号并转实全部预留。相同请求重放不重复发号。 |
+| `DISPATCH` | 缺执行权时预览返回 403，已有执行权但尚未亲验时返回 409。批准后新增同名仍须核清。实际生效才登记正式工号并转实全部预留。相同请求重放不重复发号。回执 `execution=CHECKING` 表示已受理但没有办完，后端已记日志。到岗页点“查询结果”时，先按原请求号读 `arrival/detail`，仍是 `CHECKING` 再用回执里的 `executionVersion` 预览并提交一次 `CHECK`。没有生效的转受阻，已生效的补回执，不会再派发。没有收到回执时办理可能还在进行，只读结果。超过一分钟仍未明的，页面写明单据编号和下一步，并允许关窗。满一分钟后后台也会按同一条命令接着办，办不了的转受阻，规则见[到岗第 4 步](../../dataflow/modules/PER-db-and-flow.md#c-arrival)。这时再提交 `CHECK` 会返回 409，按原请求号重读就有结果 |
 
 已登记入职送审、批准缺本企业原件密钥或用途判定时返回 HTTP 503（`PER_UNAVAILABLE`）。不生成新的待办、号额或预留。已核验的经办记录不能代替独立审批人的展示凭据。
 
@@ -200,12 +201,12 @@
 
 1. `template` 申请已核准的模板。合成请求为 `{"objectId":"a","requestId":"hire-1","templateKey":"rule-ENTRY","count":2}`。使用返回工作簿的逐行登记号，保留原始文本。相同请求重送不能再分配一批登记号。
 2. `begin` 传办理对象、独立上传请求号、模板、原文件字节数 `size`（字符串）和摘要 `digest`。`part` 沿用上传号，传 `objectId`、从 1 开始的整数 `ordinal`、摘要和 Base64 `content`。按原件和原块续传。
-3. `preview` 按 `objectId`、上传 `requestId` 回查。逐行处理 `lines`。一组同名样本中，经办只核实第一人时，第一行为 `ELIGIBLE`，第二行为 `VERIFY`。仅把逐人核实为新人的本批登记号放进 `verifiedNewRegistrations`，不得填已有账号或重复号。改核实集合后重新预检。
+3. `preview` 按 `objectId`、上传 `requestId` 回查。逐行处理 `lines`。一组同名样本中，经办只核实第一人时，第一行为 `ELIGIBLE`，第二行为 `VERIFY`。仅把逐人核实为新人的本批登记号放进 `verifiedNewRegistrations`，不得填已有账号或重复号。改核实集合后重新预检。`issues` 逐项给出 `row`、`column`、`problem`、`fix`，与下载的问题清单同一位置。公司或门店与所选模板不一致时，分别指向第 4、5 列。登记号不能用于这份模板时指向第 1 列，号码不存在和属于别处的提示相同，也不回显填写的公司、门店和号码。同一行有几处不一致就分别列出。需要核实本人、登记号已经办理过、要按返聘办理时也指向第 1 列，只写该怎么办，不带出别人的单据或其他账套。
 4. `confirm` 传同一核实集合、上传号及最后一次 `snapshot`。勾选时用 `keys` 传 `lines[].key`。合成用例先确认一组，再省略 `keys` 继续全批。重复确认回读原回执。完成发单后仍要本人填写、核验、审批和到岗。
 
 ### 启用与补缺
 
-使用 `/admin/v1/enterprise-personnel-opening/` 下的三个 POST。合成用例 `TestPER0060ReturnGroup` 用模板 `rule-HISTORY`，在 `preview` 传 `objectId`、`templateKey`、`requestId`、`content`，在 `submit` 原样附上预检的 `snapshot`。交给另一位有整组权限的核对人。用提交回执里的 `groupId` 和 `snapshot` 调 `review`，另传核对人的新请求号、`objectId` 和 `decision`。
+使用 `/admin/v1/enterprise-personnel-opening/` 下的三个 POST。合成用例 `TestPER0060ReturnGroup` 用模板 `rule-HISTORY`，在 `preview` 传 `objectId`、`templateKey`、`requestId`、`content`，在 `submit` 原样附上预检的 `snapshot`。`preview` 和 `submit` 带整份文件，上限与材料原件相同，都是 20 MiB。交给另一位有整组权限的核对人。用提交回执里的 `groupId` 和 `snapshot` 调 `review`，另传核对人的新请求号、`objectId` 和 `decision`。
 
 `PASS` 用于核准。整组退回用 `RETURN`，必须填写 `returnReason`，例如“原号需重新核实”。漏填为 400，原提交人自行核对为 403。核对人提交成功回 `state=RETURNED`，同一请求重放回原结果，再尝试批准为 409。保留原组回执，退回后不要修改旧快照。
 
@@ -242,10 +243,14 @@
 | 401 / SESSION_INVALID | 仅对发起请求时的当前会话处理。失效会话重新登录并选账。丢弃来自旧会话的迟到响应，避免覆盖新会话 |
 | 403 / PER_FORBIDDEN | 移除失权内容、入口、下载和相关缓存，提示重新核对权限。不显示旧姓名、计数或金额 |
 | 404 / PER_NOT_FOUND | 当前范围无可访问记录，返回原列表重查，不推断隐藏对象是否存在 |
-| 409 / PER_CONFLICT | 停止使用旧证明、快照或版本。重查原单和当前权限，核对差异后再预览。对未核清的写入不要换号重发 |
-| 413 / PER_FILE_TOO_LARGE | 原件超限时提示核对文件大小。其他入口沿用普通正文限制 |
+| 408 / REQUEST_TIMEOUT | 没有在时限内收完，没有办理。保留已选的照片，提示换个网络再试。时限见[后端部署配置](../../../src/backend/BASELINE.md#部署配置) |
+| 409 / PER_CONFLICT | 已有人先办或版本已变，本次没有写入，原样重试不会成功。停止使用旧证明、快照或版本。重查原单和当前权限，核对差异后再预览。对未核清的写入不要换号重发 |
+| 409 / PER_NUMBER_UNCHANGED | 换卡或改证件时，新号码和现在用的一样。保留已填内容，改了号码才能再提交 |
+| 413 / PER_FILE_TOO_LARGE | 原件或在职名单超限时提示核对文件大小。其他入口沿用普通正文限制 |
 | 429 / PER_BUSY | 有 `Retry-After` 时按秒等待。当前同一账号同一账套滚动一分钟允许 60 次工资预览和 10 个新导出批次。人员服务并发名额耗尽时也会立即拒绝 |
-| 503 / PER_UNAVAILABLE 或网络中断 | 保留可见故障提示，避免使用缓存代替实时判断。先查原请求、审批单或文件进度，核实后再重试 |
+| 503 / PER_UNAVAILABLE 或网络中断 | 数据库繁忙、断线或依赖缺失，结果可能未知。保留可见故障提示，避免使用缓存代替实时判断。先查原请求、审批单或文件进度，核实后再重试 |
+
+审批、改期、到岗等预览和查看也要排队等锁。等到时办理依据刚被别人改变，服务端整笔放弃，按最新状态从头再取，最多再取两次。仍不稳定才返回 409 `PER_CONFLICT`，不报 503。见 `TestPER0069PreviewRace`。
 
 ## 7. 原服务 40 个入口与增量服务对照
 
@@ -343,7 +348,7 @@
 | 查询配置能力 | `GET /admin/v1/enterprise-personnel/capabilities` 分别列出可见门店的 `config_load` 和 `config_confirm`。有核对入口时，提交仍核对本版准备人和当前身份。撤去唯一相关授权后收到 403，重新读取能力。 | `TestPER0012ConfigCapabilities`、`TestPER0012ConfigProjection` |
 | 本人及归并别名 | 只持 `handle` 或 `storeView` 时，本人不出现在列表和计数中。另获 `roster` 时，本人行、筛选和详情均只用该项授予的列。对本人或并入本人的旧档写备注返回 404，即使另有备注资格也一样。 | `TestPER0012SelfDuties`、`TestPER0012SelfRoster`、`TestPER0012Alias`、`TestPER0012RetainedSelf` |
 | 同店与跨店 | 调动或兼岗只在跨店时先由接收店确认，跨店支援也要确认。同店换公司只办终审，仍核两家公司的权限、资料和锁期。同店同公司只核一侧。办理时使用修订冻结的步骤。 | `TestPER0015ActualSteps`、`TestPER0015OneRule`、`TestPER0015CompanyChange`、`TestPER0017PeriodSides` |
-| 两步办理 | 每一步都按当前待办重新预览并提交 `APPROVE`。接收后状态仍为 `PENDING`，终审通过才为 `APPROVED` 并有执行。接收时只展示本次工号、生效日和目标岗位。接收失权重派后仍先接收。 | `TestPER0015CrossStore`、`TestPER0015ReceiverFields`、`TestPER0015ReassignReceive` |
+| 两步办理 | 每一步都按当前待办重新预览并提交 `APPROVE`。接收后状态仍为 `PENDING`，终审通过才为 `APPROVED` 并有执行。接收时只展示本次工号、生效日和目标岗位。等接收期间，经办人在工作台的 `mine` 里照常看到自己这张单的门店、内容、进度和等谁。接收失权重派后仍先接收。 | `TestPER0015CrossStore`、`TestPER0015ReceiverFields`、`TestPER0015ReassignReceive`、`TestPERPage0003DeskReceiveOwner` |
 | 规则不合用 | 跨店单缺少接收步骤或新单仍用旧版 `review`，送审预览均返回 409 `PER_CONFLICT`。显示服务端的重新发布提示，不创建待办。已在途的旧复核按原步骤走完。 | `TestPER0015ReceiveRequired`、`TestPER0015LegacyReview` |
 
 ### 到岗与受阻处理
@@ -364,7 +369,7 @@
 | `/admin/v1/enterprise-personnel-arrival/objection` | 登记本人异议（`kind=OBJECTION`）或查验对不上（`kind=MISMATCH`），须写明 `reason`；单据仍待到岗并通知经办 | `kind=OBJECTION/MISMATCH`、`state=OBJECTION/MISMATCH`、`actualDay` 为空 |
 | `/admin/v1/enterprise-personnel-arrival/verify` | 对原消息或原异议追加核实（`VERIFY`）或失效（`INVALID`）事实，不改原事实行 | `kind=VERIFY/INVALID`、`result`、`arrivalId` 为新增事实，原事实保留。核实属实仍挡未入职，属实异议仍挡确认到岗，独立终止须另核受阻、处置权和出勤交接 |
 | `/admin/v1/enterprise-personnel-arrival/notices` | 按 `caseId` 查询当前经办绑定收到的到岗异议提示，非现经办或失权返回 403 | 仅 `caseId` 和最近 100 条提示的 `changedAt[]`，UTC 倒序，无说明原文 |
-| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `version`（原单当前办理版本，每次写入前回读并传给 `expectedVersion`）、`state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（仅允许键 JSON）、`blockDigest` |
+| `/admin/v1/enterprise-personnel-arrival/detail` | 回读本原单已登记事实及受阻锁定依据 | `version`（原单当前办理版本，每次写入前回读并传给 `expectedVersion`）、`state`（NONE/MESSAGE/REPORTED/INSPECTED）、`actualDay`、`checkState`、`facts[]`（含 `reportedDay`、`result`、`reason`、`actor`、`recordedAt`、`reference`）、`executionState`、`issue`、`lockBasis`（JSON 文本，见下方说明）、`blockDigest` |
 
 - 五类事实共用一个原单和一个办理版本。`expectedVersion` 取当前办理稿版本；版本过期返回 409 `PER_CONFLICT`。写入口先按当前身份重验权限，再按当前身份和请求号查原受理；同一请求重放只回原回执，不检查已推进版本或关窗状态，只有新请求才检查单据是否仍开放。多条消息可并存，消息只记消息所指业务日和受控来源，不写实际到岗日。
 - 核实/失效只在原消息或原异议所在当前修订上追加一行并指向原事实，原事实行不可修改；记录核实人或处置人、服务端时间、结果、依据摘要和按现有 `DECISION_REASON` 方式密封的说明原文。重复核实返回 409；亲验覆盖此前登记的消息和后来补报的同日消息，不再重复追加。亲验后新收到且所指日不同的消息，须先核实才能确认到岗或独立终止。
@@ -374,6 +379,7 @@
 - 已有实到时不能再报第二条；亲验只能引用本修订已保存的实到，引用不存在或不属于本修订返回 409。
 - 报到成功时，当天 `ATTENDANCE` 按日跟进与原事实在同一事务登记；跟进失败则实到、命令和跟进全部回滚，返回 503 `PER_UNAVAILABLE`，可用原请求号重试。
 - 原单生效后到岗窗口关闭，迟到消息、追加核实与再次亲验返回 409，不增写报到事实或按日跟进。
+- `lockBasis` 只给 `issue`、`state`、`from`、`until`、`companies`、`cancelled` 和 `locks[]`。`from` 是本次改写的首日，`until` 是首个不改写的日期，入职没有上界时不返回。`locks[]` 每项是 `business`、`from`、`until`，已按本次改写裁剪，止日不含当天，一直锁定的不返回 `until`。日期都是 `YYYY-MM-DD`。核准凭据、配置编号和摘要不返回。页面按每把锁写明是某天当天、从某天起，还是起止两天。
 - 权限沿用配置的本店到岗资格和原单范围；待到岗的核实允许到岗办理人或当前经办 HR，受阻后允许当前核实经办或独立处置人回读本单报到、查验结论与锁定依据（`issue`、`lockBasis`、`blockDigest`）；普通到岗确认人仍按原到岗读取规则关闭。复核时核对 `codex/per-756044-b45` 的 0043 处置入口只有内部 `EntryStop` 读取、没有可直接复用的明细读接口，因此复用既有执行权限判定并新增到岗回读投影，未改表。未取得相应资格返回 403 `PER_FORBIDDEN`。`hcm_per_arrival_check` 的 `CONFIRMED` 仍只由正式 `DISPATCH` 写入，亲验入口不改写它。
 - 见 `TestPER0042ArrivalEntries`、`TestPER0042ArrivalReplay`、`TestPER0042ArrivalReject`、`TestPER0042ArrivalRace`、`TestPER0042ArrivalClosedWindow`、`TestPER0042ArrivalMessageSources`、`TestPER0042ArrivalMessageBlocksClose`、`TestPER0042ArrivalReportInspectVerifiesMessage`、`TestPER0042ArrivalVerifyValidStillBlocksClose`、`TestPER0042ArrivalVerifyGuards`、`TestPER0042ArrivalInspectMismatch`、`TestPER0042ArrivalSelfObjection`、`TestPER0042ArrivalIssueGuards`、`TestPER0042ArrivalBlockedRead`、`TestPER0042ArrivalControlledSource`、`TestPER0042ArrivalReplayClosedWindow`、`TestPER0042ArrivalReplayRevalidatesIdentity`、`TestPER0042ApprovedVisit`、`TestPER0042Reinspect`、`TestPER0040ArrivalRollback` 和 `TestPER0043FormalEndAttendance`。
 
@@ -419,9 +425,21 @@
 
 缺登录令牌或绑定失效返回 401。专号调用普通人事能力入口返回 401。状态只说明本单的访问方式，不能据此推断审批结果、入职是否生效或恢复任职。0024 已隔离验收通过。[当面激活及本人填写](PER-entry-contract.md#flow-1)已用合成资料验证，不发送短信。
 
+### 本人基本资料
+
+[我的资料](../../../src/backend/api/protos/admin/service/v1/i_personnel_my_profile.proto)独立声明 PersonnelMyProfile，只有 `GET /admin/v1/hcm/my-profile` 一个只读入口。
+
+1. 页面不传任何参数。带查询参数或正文返回 400，不能借此指定他人。
+2. 服务端由访问令牌取得本人，再核对企业、主成员、账号代次和本人绑定。失效返回 401。
+3. 专号没有在职工作时返回 403，已正式入职的可以读取。普通会话不检查账套。
+4. 按绑定找到档案，已归并的取保留的一份。没有关联或关系核不清时返回 `linked=false`。
+5. 读取当前在职的各份工作，逐项写出约定字段。未生效的调动和离职不出现。数据库出错返回 503，不当作没有关联。
+
+没有账套可选、也没有待开账套的人，`GET /admin/v1/me` 的 `homePath` 为 `/app/my-profile`。账套被收回的人仍回到 `/app/books` 查看说明。菜单和业务权限不因此改变。
+
 ### 入职与调动共用的算薪责任资料
 
-依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
+依据 PRD 4.8、6.7 和设计 Q3、15.6。系统配置人员通过现有政策命令准备 APPROVAL，另一人核对。DUTY 用 `duty-<责任资料编号>`，正文共用 `schemaVersion=1`、`subtype=DUTY`、`companyKey`、单账套 `bookScope`、单门店 `orgScope`、`zone`、`business=PER` 和 `basis`。另登记 `group`、`payor`、`currency`、`operator`、`legal`、`declarant`、`calendar`、`worksite`、`status`、`center` 和十进制字符串 `ratio`。现有任职原件使用单成本中心，比例须精确为 1。PAYROLL 的 `orgScope` 可以写明多家门店，发起入职和在职名单预检时，写到的每家门店都能选这个工资组。PAYROLL 的 `responsibilityVersion` 对应同公司、账套、门店和工资组下的 DUTY 修订号，发薪方、币种须一致。按生效业务日及半开期间核对，换版使用原业务键。资料不齐允许保留草稿，提交前由系统配置人员补齐并交另一人核对。HR 不填这些配置字段。
 
 ### 正式离职建稿
 
@@ -436,6 +454,11 @@
 | `handovers` | 可选的人工事项清单，每项填写 title、owner（本企业有效负责人自然人键）、completed 和 note。系统七类核查另由服务端生成，缺结果时保留待核。 |
 
 受理命令为 `PER_EXIT_ISSUE`。返回 `PersonnelApprovalReceipt`，按回执的原单号、修订号和版本走共同审批预览及确认。建稿与经办登记同事务，送审冻结依据，批准才登记截止与停权意图。有可追溯的成功回执后使用 `CONFIRM_EXIT`。不能通用派发。未知字段、伪造批准号、流程参与人或状态返回 400，未授权返回 403，版本、同号异义、锁期或在办冲突返回 409，密封设施不可用时停办。
+
+在职名单采用的员工可以照常办异动和离职。名单原单的步骤一直停在核对，是否办完以核对结果为准。同一员工还有名单在等核对时，送审返回 409，提示里不说明有这份名单。见 `TestPER0052OpeningExit`、`TestPER0052OpeningPendingExit`。
+
+最后一份工作截止后，本人旧登录再调用任何接口都返回 401，续期也返回 401。重新登录后只能办仍有效的本人入职单。逾期才批准的，批准当时生效。还有另一份在职工作的，登录不受影响。
+
 ### 配置命令（命令行入口，不新增 HTTP）
 
 规则和算薪资料没有 HTTP 接口或页面，统一用服务端命令 `personnel-config` 办理；操作步骤、文件字段和业务口径见[规则和资料配置操作说明](PER-config-operations.md)。
@@ -463,7 +486,7 @@
 
 ## 在职共用资料 · 换工资卡
 
-以下入口同样独立绑定到 `PersonnelProfile`，仅在选账整合服务注册，目录与无选账整合模式为 404。换卡不进审批，由另一位 HR 独立核对；确认前沿用原卡，退回不改原卡。
+以下入口同样独立绑定到 `PersonnelProfile`，仅在选账整合服务注册，目录与无选账整合模式为 404。换卡不进审批，由另一位 HR 独立核对；确认前沿用原卡，退回不改原卡。已合并的档案在主档提交，核准后被并档案的旧卡同时停用，各公司名册一起换新。
 
 | 方法 | 路径 | 请求要点 | 实测结果 |
 | --- | --- | --- | --- |
@@ -501,6 +524,7 @@
 - 应答 `PersonnelIssueReply`：`caseId`、`revisionId`、`docketId`、`state`（首次为 `FILL`）、`registration`、`login`；编号均为十进制字符串。同一 `requestId` 重放只回读原命令，不产生第二个账号、原单或办理稿。
 - 校验与失败：未确认、请求号含空白或超过 128 字符、模式未知、登记号或公司不匹配、上级无效、无权账号等 400/403/409 拒绝且整笔回滚；登录名重复返回 409 `PER_LOGIN_CONFLICT`；开户失败不改变待发起稿。响应不返回密码，账号为待激活且凭据未验证。真实业务写入总开关保持关闭。
 - 同一主体在同一公司已有在办入职单时，另一份登记发单返回 409 `PER_CONFLICT`。仅同账套、同店、同一当前经办和绑定能收到原单号。范围外只提示“请联系有权限的 HR 办理”。第二次发单整笔回滚，原受理号重放仍回读原结果。见 `TestPER0033DuplicateIssueHTTP`。
+- 该员工还在待核对的在职名单里时，发单同样返回 409 `PER_CONFLICT`。名单由同账套、同店、同一当前经办和绑定送交的，提示“该员工在你送交的在职名单里，还在等另一位 HR 核对。核对有结果后再发起入职。”，不给单号。其他情况仍只提示“请联系有权限的 HR 办理”，不说明有这份名单。见 `TestPER0060OpeningBeforeIssue`。
 - 已核登记绑定：请求的 `login`、`name` 必须与登记的规范正文摘要（`directory.NewEntryRegistrationDigests`）一致，不一致返回 409 `PER_CONFLICT` 且整笔回滚；合并旧档按已核准企业归并链归到 `ACTIVE` 保留人并复用唯一有效绑定账号，断链、停用、缺失绑定或不唯一均返回 409，不能改为新开账号；直接发起无外部来源时使用 `manual:<digest>` 受控标记而非空来源字符串。
 - 锁内重算与重放：正式入口不在锁外提交计划，计划、账号归属、登录名和锁键在命令事务内重算，锁集合变化经 `ErrWorkSetChanged` 回滚重试；同一原单仅有一份当前办理稿（`ux_per_docket_case`），重放按原单回读当前办理稿而不依赖旧修订号。
 - 对应测试：`TestPER0023FormalIssue`、`TestPER0023DirectTakenLogin`、`TestPER0023OpeningFailure`、`TestPER0034FormalIssue`、`TestPER0034WrongSupervisor`、`TestPER0034ExemptLabor`、`TestPER0034IssueGuard`、`TestPER0034IssueLockedPlan`、`TestPER0034IssueDigestBinding`、`TestPER0034ManualSourceMarker`、`TestPER0034MergedIssueOwner`、`TestPER0034ProxyNormal`，及 `TestPER0037FormalCycle`/`FormalTeam`/`FormalTypes`/`FormalShared`、`TestPER0036FormalProxy`、`TestPER0043*`、`TestPER0029Formal*` 等正式链路。

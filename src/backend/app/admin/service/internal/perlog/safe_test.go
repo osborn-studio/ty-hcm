@@ -143,3 +143,33 @@ func TestPER0002Allowlist(t *testing.T) {
 		t.Fatal("未拒绝自由文本结果码")
 	}
 }
+
+// TestPER0016CaseRecord 只有失败记录可带原单编号，编号必须是有效数字，仍不带异常原文。
+func TestPER0016CaseRecord(t *testing.T) {
+	var buf bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(old)
+	// 没有追踪号或编号无效时拒绝，不写半条记录。
+	const marker = "synthetic-delivery-private"
+	if RecordCase(t.Context(), "FAILED", 7, nil) == nil || buf.Len() != 0 {
+		t.Fatal("无追踪号仍可采集")
+	}
+	ctx, err := Begin(t.Context(), "APPROVAL")
+	if err != nil {
+		t.Fatal("受控采集器未接收首行")
+	}
+	buf.Reset()
+	if RecordCase(ctx, "FAILED", 0, nil) == nil || RecordCase(ctx, marker, 7, nil) == nil || buf.Len() != 0 {
+		t.Fatal("未拒绝无效编号或自由文本结果")
+	}
+	if RecordCase(ctx, "FAILED", 7, errors.New(marker)) != nil {
+		t.Fatal("未记录失败")
+	}
+	// 原单编号按数字保存，原因仍取固定类别。
+	var e map[string]any
+	if json.Unmarshal(buf.Bytes(), &e) != nil || e["case"] != float64(7) || strings.Contains(buf.String(), marker) {
+		t.Fatal("原单编号缺失或泄露原文")
+	}
+	checkReason(t, e, "FAILED")
+}

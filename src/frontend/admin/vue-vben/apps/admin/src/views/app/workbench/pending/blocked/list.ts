@@ -23,10 +23,15 @@ export function duration(since?: string, now = Date.now()) {
 }
 
 // 链接不能指定任意人员或单据，必须命中服务端已授权的列表项。
-function selection(tab: Tab, data: DeskResponse, caseId: unknown) {
-  return tab === 'blocked' && typeof caseId === 'string'
-    ? data.items?.find((item) => item.caseId === caseId)
-    : undefined;
+function selection(
+  tab: Tab,
+  data: DeskResponse,
+  link: { caseId?: unknown; tab?: unknown },
+) {
+  // 要看受阻单据却没有处置资格时，不拿普通待办里同号的顶替。
+  const wanted = link.tab === 'blocked' ? 'blocked' : 'pending';
+  if (tab !== wanted || typeof link.caseId !== 'string') return;
+  return data.items?.find((item) => item.caseId === link.caseId);
 }
 
 // 入口参数只用于定位。先查普通待办，获得当前授权后再查询受阻单据。
@@ -47,7 +52,43 @@ export async function linkedDesk(
     tab = 'pending';
     data = await read(tab);
   }
-  return { ...data, tab, selected: selection(tab, data, link.caseId) };
+  return { ...data, tab, selected: selection(tab, data, link) };
+}
+
+const LARGEST = 100; // 服务器一页最多给这么多
+
+// 按页找完本人的全部待办。找不到就返回空，不问是什么原因。
+export async function findPending(
+  caseId: string,
+  read: (
+    paging: { page: number; pageSize: number },
+    snapshot?: string,
+  ) => Promise<DeskResponse>,
+) {
+  let seen = 0;
+  let snapshot: string | undefined; // 后面几页沿用第一页的快照
+  for (let page = 1; ; page++) {
+    const data = await read({ page, pageSize: LARGEST }, snapshot);
+    const items = data.items ?? [];
+    const found = items.find((item) => item.caseId === caseId);
+    if (found) return found;
+    // 查完了，或服务器没有更多内容。
+    seen += items.length;
+    if (items.length === 0 || seen >= Number(data.total ?? 0)) return;
+    snapshot = data.snapshot;
+  }
+}
+
+// 待办网址带了单据编号。先看当前页，没有再找其余的，都没有就说明。
+export async function linkedCase(
+  data: DeskResponse,
+  caseId: string | undefined,
+  read: Parameters<typeof findPending>[1],
+): Promise<DeskResponse> {
+  if (!caseId) return data;
+  const here = data.items?.find((item) => item.caseId === caseId);
+  const selected = here ?? (await findPending(caseId, read));
+  return { ...data, missing: !selected, selected };
 }
 
 // 公用标签已有的办理动作沿用原词典。受阻专属事件在记录正文补齐。

@@ -93,33 +93,47 @@ func matchTab(tab string, sheets []Sheet) ([]Sheet, error) {
 	return sheets, nil
 }
 
-// 修正说明只能来自服务器枚举。
-var hints = map[string]string{
-	"HEADER":      "重新下载当前模板，按原顺序保留全部表头",
-	"FORMULA":     "删除公式，按模板要求填写原始值",
-	"CAPACITY":    "请先核实并调整本岗位可用编制",
-	"SALARY":      "填写 0.01 至 999999999.99 的十进制金额，最多两位小数",
-	"TRIAL":       "试用期结束日不早于入职日，全职须在结束日和没有试用期之间二选一",
-	"SEAT":        "只有获准劳务可免占，免占须填写原因，占用时留空",
-	"MOBILE":      "按文字填写含区号共 6 至 15 位的电话号码",
-	"CARD":        "按文字填写 12 至 19 位银行卡号，保留前导零",
-	"VERIFY":      "核实本人和登记归属后重新检查",
-	"ORIGINAL":    "请查原单，在原单内核对或修改，不要重复发单",
-	"REHIRE":      "返聘请办理重新入职，不使用新人模板开户",
-	"TEXT_ID":     "使用文本编号，保留前导零，禁止科学计数法",
-	"REQUIRED":    "补齐必填列和对应值",
-	"DATE":        "按年-月-日填写并核对起止顺序和允许期间",
-	"NUMBER":      "核对全职当量范围与小数位数",
-	"CLEAR":       "仅允许更新时逐项清除未同时赋值的可选字段",
-	"VALUE":       "核对字段格式和允许长度",
-	"GROUP_LIMIT": "同一入职只允许一名人员、一份雇佣和一个首次岗位，历史请单独复核",
+// hint 一个检查原因的两段文字，都不带表里的原值，也不说明别处的单据或账套。
+type hint struct {
+	reason string // 接在列名后面，说明有什么问题
+	fix    string // 怎么改
+}
+
+// hints 检查原因的唯一文字表。新增代号必须在这里写全两段，测试会逐个核对。
+var hints = map[string]hint{
+	"HEADER":   {"的表头和模板不一致", "重新下载当前模板，按原顺序保留全部表头"},
+	"FORMULA":  {"填的是公式", "删除公式，按模板要求填写原始值"},
+	"CAPACITY": {"选了占用，但岗位编制不足", "请先核实并调整本岗位可用编制"},
+	"SALARY":   {"格式有误", "填写 0.01 至 999999999.99 的十进制金额，最多两位小数"},
+	"TRIAL":    {"与试用期不符", "试用期结束日不早于入职日，全职须在结束日和没有试用期之间二选一"},
+	"SEAT":     {"与编制选择不符", "只有获准劳务可免占，免占须填写原因，占用时留空"},
+	"MOBILE":   {"格式有误", "按文字填写含区号共 6 至 15 位的电话号码"},
+	"CARD":     {"格式有误", "按文字填写 12 至 19 位银行卡号，保留前导零"},
+	"DOCUMENT": {"不是可选的类型", "填写居民身份证、护照或其他"},
+	// 格式没错，要先找人核实或改到别处办理。
+	"VERIFY":   {"需要先核实本人", "核实本人和登记归属后重新检查"},
+	"ORIGINAL": {"已经办理过", "请查原单，在原单内核对或修改，不要重复发单"},
+	"REHIRE":   {"对应的人要按返聘办理", "返聘请办理重新入职，不使用新人模板开户"},
+	// 填写方式和允许范围。
+	"TEXT_ID":     {"应按文本填写", "使用文本编号，保留前导零，禁止科学计数法"},
+	"DOCUMENT_NO": {"不是证件上的完整号码", "照证件原件填写完整号码，不能带星号或圆点，最多 64 位"},
+	"RESIDENT_ID": {"不是有效的居民身份证号码", "照证件原件填写完整的 18 位号码，核对出生日期和最后一位"},
+	"REQUIRED":    {"未填写", "补齐必填列和对应值"},
+	"DATE":        {"格式有误", "按年-月-日填写并核对起止顺序和允许期间"},
+	"NUMBER":      {"超出范围或小数位过多", "核对全职当量范围与小数位数"},
+	"CLEAR":       {"不能这样清除", "仅允许更新时逐项清除未同时赋值的可选字段"},
+	"VALUE":       {"格式有误", "核对字段格式和允许长度"},
+	"GROUP_LIMIT": {"所在的一组资料过多", "同一入职只允许一名人员、一份雇佣和一个首次岗位，历史请单独复核"},
 	// 关联错误同样只给安全的修正建议。
-	"MISSING_JOB":    "请补齐同批次的雇佣资料",
-	"MISSING_PERSON": "请补齐同批次的人员资料",
-	"CROSS_PERSON":   "请核对同一雇佣号的人员归属",
-	"DUPLICATE":      "请移除重复的来源记录",
-	"VERSION":        "请核对来源记录版本",
-	"SCOPE":          "核对获准范围与资料归属",
+	"MISSING_JOB":    {"缺少对应的雇佣资料", "请补齐同批次的雇佣资料"},
+	"MISSING_PERSON": {"缺少对应的人员资料", "请补齐同批次的人员资料"},
+	"CROSS_PERSON":   {"对应的雇佣号用在了不同的人上", "请核对同一雇佣号的人员归属"},
+	"DUPLICATE":      {"在同一公司重复", "请移除重复的来源记录"},
+	"VERSION":        {"的来源版本前后不一致", "请核对来源记录版本"},
+	"SCOPE":          {"不在可办范围内", "核对获准范围与资料归属"},
+	// 只对照本次所选模板，不说明号码或公司在别处的情况。
+	"TEMPLATE":     {"和所选模板不一致", "改成下载模板时所选的公司和门店。要办其他公司或门店，请另选后下载对应模板"},
+	"REGISTRATION": {"不能用于这份模板", "使用本人下载的这份模板里的入职登记号，不要改动或自行填写"},
 }
 
 // Report 每项错误均有独立行，只返回固定表名、位置及修正建议。
@@ -130,11 +144,11 @@ func Report(rows []Row) ([]byte, error) {
 			return nil, ErrFormat
 		}
 		for _, x := range r.Issues {
-			if hints[x.Code] == "" {
+			if hints[x.Code].fix == "" {
 				// 错误文案取自受控字典。
 				return nil, ErrFormat
 			}
-			table.Rows = append(table.Rows, []string{r.Tab, strconv.Itoa(r.Line), strconv.Itoa(x.Column), x.Code, hints[x.Code], "R" + strconv.Itoa(i+1)})
+			table.Rows = append(table.Rows, []string{r.Tab, strconv.Itoa(r.Line), strconv.Itoa(x.Column), x.Code, hints[x.Code].fix, "R" + strconv.Itoa(i+1)})
 		}
 	}
 	return Workbook([]Sheet{table})
@@ -212,7 +226,7 @@ func (l ImportLayout) Report(rows []Row) ([]byte, error) {
 // addIssues 错误原因只从服务端枚举读取。
 func (s *Sheet) addIssues(row Row, width int) bool {
 	for _, issue := range row.Issues {
-		fix := hints[issue.Code]
+		fix := hints[issue.Code].fix
 		if issue.Column < 1 || issue.Column > width || fix == "" {
 			return false
 		}
@@ -228,15 +242,10 @@ func OpeningHint(issue Issue) (string, string) {
 
 // IssueHint 列名和修正说明均来自核准模板，原表输入不能成为前端文案。
 func (l ImportLayout) IssueHint(issue Issue) (string, string) {
-	cols := l.columns()
-	// 非法列不得读取工作簿里的任意标题。
-	if issue.Column < 1 || issue.Column > len(cols) || hints[issue.Code] == "" {
+	cols, text := l.columns(), hints[issue.Code]
+	// 非法列不得读取工作簿里的任意标题，没有文字的代号也不冒充格式问题。
+	if issue.Column < 1 || issue.Column > len(cols) || text.reason == "" || text.fix == "" {
 		return "资料有误", "请对照核准模板修正"
 	}
-	reason := map[string]string{"DUPLICATE": "在同一公司重复", "REQUIRED": "未填写", "TRIAL": "与试用期不符", "SEAT": "与编制选择不符", "TEXT_ID": "应按文本填写"}
-	// 对其他字段保留对应的详细修正说明。
-	if reason[issue.Code] == "" {
-		return cols[issue.Column-1] + "格式有误", hints[issue.Code]
-	}
-	return cols[issue.Column-1] + reason[issue.Code], hints[issue.Code]
+	return cols[issue.Column-1] + text.reason, text.fix
 }

@@ -282,3 +282,32 @@ it('撤销送审超时仅用原号回查，动作不匹配时继续等待', asyn
   expect(review).toHaveBeenCalledTimes(2);
   app.unmount();
 });
+
+// 两边各用哪张必须在送审前看到，送审后继续提示核对。
+it('换过工资卡再拆开时，先说明两边各用哪张，送审后提醒核对', async () => {
+  const card = { category: 'CARD', reference: 'NEW', recipient: 'P1' };
+  const items = [card, { ...card, reference: 'ORIGINAL', recipient: 'P2' }];
+  const use = { fromUse: 'AVAILABLE', toUse: 'AVAILABLE' };
+  inspect.mockResolvedValueOnce({ ...inventory, ...use, items });
+  review
+    .mockClear()
+    .mockResolvedValueOnce({ proof: 'fresh' })
+    .mockResolvedValueOnce({ state: 'PENDING' });
+  const { host, app } = mount([draft]);
+  host.querySelector<HTMLButtonElement>('button')?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('0011 personnelMerge.cardNEW'),
+  );
+  expect(host.textContent).toContain('0012 personnelMerge.cardORIGINAL');
+  expect(host.textContent).not.toContain('personnelMerge.cardHint');
+  verifyBoth(host);
+  await vi.waitFor(() =>
+    expect(host.querySelector('main > button:last-child:disabled')).toBeNull(),
+  );
+  host.querySelector<HTMLButtonElement>('main > button:last-child')?.click();
+  await vi.waitFor(() =>
+    expect(host.textContent).toContain('personnelMerge.submitted'),
+  );
+  expect(host.textContent).toContain('personnelMerge.cardCheck');
+  app.unmount();
+});

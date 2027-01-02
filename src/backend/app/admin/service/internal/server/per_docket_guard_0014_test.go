@@ -26,7 +26,8 @@ import (
 func guardDB14(t *testing.T, f *fixture) (*sql.DB, string) {
 	t.Helper()
 	ctx := viewer.NewSystemViewerContext(t.Context())
-	schema, err := f.db.Client.HcmBook.Query().Aggregate(func(*entsql.Selector) string { return "current_schema()" }).String(ctx)
+	// 有几个账套时也只取一行。
+	schema, err := f.db.Client.HcmBook.Query().Limit(1).Aggregate(func(*entsql.Selector) string { return "current_schema()" }).String(ctx)
 	ensure(t, err)
 	u, err := url.Parse(os.Getenv("PLAT_TEST_DSN"))
 	ensure(t, err)

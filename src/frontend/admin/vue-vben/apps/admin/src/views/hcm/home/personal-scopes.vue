@@ -15,9 +15,8 @@ import {
 
 import { $t } from '@vben/locales';
 
-import { Empty } from 'ant-design-vue';
-
 import { useHcmAllocations } from '#/api';
+import { OsCard, OsNotice } from '#/components/os';
 import {
   contextIssue,
   formatScopeTime,
@@ -32,6 +31,8 @@ type ScopeRow = NonNullable<HcmPersonalScopes['items']>[number];
 defineOptions({ name: 'HcmPersonalScopes' });
 const props = defineProps<{
   bookId?: string;
+  /** 卡片标题。单独成页时写账套名，不和页面标题重复。 */
+  heading?: string;
   rechecking?: boolean;
   timeZone?: string;
 }>();
@@ -292,7 +293,10 @@ function displayName(
 
 /** 当前有效截止只按同次账套上下文显示。 */
 function untilLabel(row: ScopeRow): string {
-  return row.until ? formatScopeTime(row.until, context.value) || '—' : '—';
+  if (!row.until) return $t('os.none');
+  return (
+    formatScopeTime(row.until, context.value) || $t('hcm.personal.pending')
+  );
 }
 
 /** 为每行生成稳定且唯一的数据层渲染键。 */
@@ -344,82 +348,62 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="bg-card rounded-lg border p-4" aria-live="polite">
-    <header class="mb-2 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-semibold">{{ $t('hcm.personal.title') }}</h2>
-        <p
-          v-if="!loading && !failed"
-          class="text-muted-foreground mt-1 text-sm"
-          data-personal="count"
-        >
-          {{ $t('hcm.personal.count') }}
-          <span class="ml-2 font-medium tabular-nums">{{ total }}</span>
-        </p>
-      </div>
+  <OsCard aria-live="polite" :title="heading || $t('hcm.personal.title')">
+    <template #extra>
       <a-button
         :loading="loading"
         data-personal="refresh"
         data-testid="personal-refresh"
+        size="small"
         @click="refresh"
       >
         {{ $t('hcm.personal.refresh') }}
       </a-button>
-    </header>
-
-    <p class="text-muted-foreground mb-4 text-sm">
-      {{ $t('hcm.personal.note') }}
+    </template>
+    <p v-if="!loading && !failed" class="scope-note" data-personal="count">
+      {{ $t('hcm.personal.count') }}
+      <span class="scope-total">{{ total }}</span>
     </p>
-    <p v-if="timeZoneIssue" role="alert">{{ $t('hcm.personal.timeZone') }}</p>
-    <p v-if="loading" class="text-muted-foreground" role="status">
+    <p class="scope-note">{{ $t('hcm.personal.note') }}</p>
+    <OsNotice v-if="timeZoneIssue" class="scope-issue" kind="bad">
+      {{ $t('hcm.personal.timeZone') }}
+    </OsNotice>
+    <!-- 读取中、没读到、没有范围是三种说法。 -->
+    <p v-if="loading" class="scope-note" role="status">
       {{ $t('hcm.personal.loading') }}
     </p>
-    <p v-else-if="failed" role="alert">
+    <OsNotice v-else-if="failed" class="scope-issue" kind="bad">
       {{ $t(changed ? 'hcm.personal.changed' : 'hcm.personal.failed') }}
+    </OsNotice>
+    <p v-else-if="rows.length === 0" class="scope-empty">
+      {{ $t('hcm.personal.empty') }}
     </p>
-    <Empty
-      v-else-if="rows.length === 0"
-      :description="$t('hcm.personal.empty')"
-    />
 
-    <ul v-else class="grid gap-3">
+    <ul v-else class="scope-list">
       <li
         v-for="(row, index) in expanded ? rows : rows.slice(0, 1)"
         :key="rowKey(row, index)"
-        class="rounded-md border p-4"
         data-personal="row"
       >
-        <div class="grid gap-4 md:grid-cols-3">
-          <section>
-            <h3 class="font-medium">{{ displayName(row, 'roleName') }}</h3>
-          </section>
-          <section>
-            <h3 class="font-medium">{{ displayName(row, 'itemName') }}</h3>
-          </section>
-          <section>
-            <h3 class="font-medium">{{ displayName(row, 'objectName') }}</h3>
-          </section>
-        </div>
-        <dl class="mt-2 grid gap-3 text-sm md:grid-cols-3">
+        <!-- 角色、事项、对象各一行，窄栏里不挤在一起。 -->
+        <h3>{{ displayName(row, 'roleName') }}</h3>
+        <p>{{ displayName(row, 'itemName') }}</p>
+        <p>{{ displayName(row, 'objectName') }}</p>
+        <dl>
           <div v-if="row.group">
-            <dt class="text-muted-foreground">
-              {{ $t('hcm.personal.group') }}
-            </dt>
-            <dd class="break-all">{{ row.group }}</dd>
+            <dt>{{ $t('hcm.personal.group') }}</dt>
+            <dd>{{ row.group }}</dd>
           </div>
           <div v-if="row.dateFrom || row.dateTo">
-            <dt class="text-muted-foreground">
-              {{ $t('hcm.personal.dates') }}
-            </dt>
-            <dd>{{ row.dateFrom || '—' }} – {{ row.dateTo || '—' }}</dd>
+            <dt>{{ $t('hcm.personal.dates') }}</dt>
+            <dd>
+              {{ row.dateFrom || $t('os.none') }} –
+              {{ row.dateTo || $t('os.none') }}
+            </dd>
           </div>
           <div>
-            <dt class="text-muted-foreground">
-              {{ $t('hcm.personal.until') }}
-            </dt>
-            <dd class="break-all" data-personal="until">
-              {{ untilLabel(row) }}
-            </dd>
+            <dt>{{ $t('hcm.personal.until') }}</dt>
+            <dd data-personal="until">{{ untilLabel(row) }}</dd>
           </div>
         </dl>
       </li>
@@ -432,5 +416,65 @@ onBeforeUnmount(() => {
     >
       {{ $t(expanded ? 'hcm.personal.fold' : 'hcm.personal.expand') }}
     </a-button>
-  </section>
+  </OsCard>
 </template>
+<style scoped>
+.scope-note {
+  margin: 0 0 var(--os-s2);
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.scope-total {
+  margin-left: var(--os-s2);
+  font-variant-numeric: tabular-nums;
+  color: var(--os-ink);
+}
+
+.scope-issue {
+  margin-bottom: var(--os-s2);
+}
+
+.scope-empty {
+  margin: var(--os-s2) 0;
+}
+
+.scope-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.scope-list li {
+  padding: var(--os-s3) 0;
+  border-top: var(--os-bw) solid var(--os-line);
+}
+
+.scope-list h3 {
+  margin: 0;
+  font-weight: var(--os-w-medium);
+}
+
+.scope-list p {
+  margin: 0;
+  color: var(--os-ink-2);
+}
+
+/* 宽的时候几项并排，窄栏里自动换行。 */
+.scope-list dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--os-s2) var(--os-s4);
+  margin: var(--os-s2) 0 0;
+  font-size: var(--os-t-sm);
+}
+
+.scope-list dt {
+  color: var(--os-ink-2);
+}
+
+.scope-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+</style>

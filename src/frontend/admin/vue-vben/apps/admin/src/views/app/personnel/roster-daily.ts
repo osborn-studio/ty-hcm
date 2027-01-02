@@ -1,6 +1,8 @@
 // 日名册只使用服务端已筛选、去重的代表工作。
 import type { PersonnelGroups, PersonnelResult } from '#/api';
 
+import { personnelFailure } from '#/api/composables/personnel';
+
 import { rosterTarget } from './roster-routes';
 
 type List = PersonnelGroups['roster']['ListDaily'];
@@ -8,6 +10,11 @@ export type DailyQuery = Parameters<List>[0];
 export type DailyResult = Partial<PersonnelResult<List>>;
 export type DailyRow = Partial<NonNullable<DailyResult['items']>[number]>;
 export type DailyForm = Record<string, unknown>;
+/** 后端给出的办理动作，以及只能查看时的名册范围。 */
+export interface RosterAccess {
+  items?: { action?: string; until?: string }[]; // 可办动作和截止时刻
+  rosterEntries?: { until?: string }[]; // 只能查看的人可看的门店
+}
 
 // 页签决定顺序，实际字段由本页授权投影决定。
 export const dailyTabs = ['ACTIVE', 'PENDING', 'EXITED', 'ALL'];
@@ -243,4 +250,16 @@ export function rosterExpiry(clear: () => void) {
     if (ends.length > 0) wait(Math.min(...ends));
   }
   return { arm, stop };
+}
+
+// 能不能看名册由名册接口决定。只有查看权的人没有办理能力，查询被拒时只收起按钮。
+export async function rosterCapabilities(
+  read: () => Promise<RosterAccess>,
+): Promise<RosterAccess> {
+  try {
+    return await read();
+  } catch (error) {
+    if (personnelFailure(error) === 403) return {};
+    throw error;
+  }
 }

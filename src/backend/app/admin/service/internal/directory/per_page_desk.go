@@ -23,6 +23,9 @@ func (x *workSession) deskPages(w Workflow, q *api.DeskQuery, out *api.WorkDesk)
 		return err
 	}
 	rows := w.deskTickets(all, q, out, history)
+	if err = x.cardReminders(rows); err != nil {
+		return err
+	}
 	if err = x.addDeskRows(rows, q, out); err != nil {
 		return err
 	}
@@ -45,13 +48,13 @@ func (x *workSession) finishDesk(out *api.WorkDesk, q *api.DeskQuery, all []*app
 	return nil
 }
 
-// deskRow 仅在当前待办中使用审批或接收资格，经办和执行分列核权。
+// deskRow 仅在当前待办中使用审批或接收资格，经办和执行分列核权。等接收时只限定接收人看四项，经办仍按经办资格看自己的单。
 func (t *approvalTicket) deskRow(i *api.WorkItem) *pageTicket {
 	p := &pageTicket{t: t, item: i, doc: t.owners.docket, duty: "approvalView", home: true}
 	if i.Mine {
 		p.duty = "handle"
 	}
-	if t.pool != nil && t.pool.task != nil && t.pool.task.NodeCode == "receive" {
+	if !i.Mine && t.pool != nil && t.pool.task != nil && t.pool.task.NodeCode == "receive" {
 		p.duty, p.other, p.home = "receive", true, false
 		i.RequiredAction = proto.String("确认接收")
 	}
@@ -75,7 +78,7 @@ func (x *workSession) addDeskRows(rows []*pageTicket, q *api.DeskQuery, out *api
 	if err := x.pageFacts(rows); err != nil {
 		return err
 	}
-	if err := x.pageValues(rows); err != nil {
+	if err := x.deskValues(rows); err != nil {
 		return err
 	}
 	for _, p := range rows {

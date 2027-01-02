@@ -19,23 +19,30 @@ type planDateFlow struct {
 	intake      *intake0035       // 经办与核验
 	doc         *ent.HcmPerDocket // 批准前的原始安排
 	self        *fixture          // 本人入口
+	approved    object            // 终审回执，派发时据此定位原单
 }
 
-// newPlanDateFlow 发起指定业务日入职的登记，完成本人填写、证件核验和独立批准。
+// newPlanDateFlow 发起指定业务日入职的登记，不设试用期。
 func newPlanDateFlow(t *testing.T, offset int) *planDateFlow {
+	t.Helper()
+	return newPlanTrialFlow(t, offset, 0)
+}
+
+// newPlanTrialFlow 按业务日和试用天数发起登记，完成本人填写、证件核验和独立批准。
+func newPlanTrialFlow(t *testing.T, offset, trial int) *planDateFlow {
 	t.Helper()
 	x := startFormalWith0037(t, formalOptions0037{Extend: dailyCatalog61})
 	perDirect(t, x.fixture, x.maker.User.UserID, "handle")
 	perDirect(t, x.fixture, x.maker.User.UserID, "execute")
 	today, err := time.Parse(time.DateOnly, x.firstDay)
 	require.NoError(t, err)
-	x.prepareApplicant0037(t, formalApplicant0037{Entry: today.AddDate(0, 0, offset).Format(time.DateOnly)})
+	x.prepareApplicant0037(t, formalApplicant0037{Entry: today.AddDate(0, 0, offset).Format(time.DateOnly), TrialDays: trial})
 	doc := x.register0037(t)
-	v, _ := approveCurrent0037(t, x, doc)
+	v, approved := approveCurrent0037(t, x, doc)
 	// 用本人账号重新登录，不复用经办人会话。
 	entry := x.db.Client.HcmPerEntryAccess.Query().Where(access.CaseID(doc.CaseID), access.StateNEQ("INVALID")).OnlyX(x.ctx)
 	self := x.selfLogin0037(t, v, identity.EntryScope{User: uint32(entry.UserID)})
-	return &planDateFlow{x, v, doc, self}
+	return &planDateFlow{x, v, doc, self, approved}
 }
 
 // TestPEREntryPlanDate 提前和延后分别核对新日及原日的可见范围。
@@ -137,6 +144,14 @@ func (f *planDateFlow) checkArrival(t *testing.T, due bool) {
 			require.NotContains(t, src["actions"], "ARRIVED")
 		}
 	}
+	f.checkArrivalView(t, row["effectiveOn"])
+}
+
+// checkArrivalView 查验页的已批日期须与列表相同，按原日对照会使到店当天不能确认。
+func (f *planDateFlow) checkArrivalView(t *testing.T, day any) {
+	t.Helper()
+	view := f.reader.call(t, verifyPath+"read", object{"caseId": fmt.Sprint(f.doc.CaseID), "purpose": "ARRIVAL"}, 200)
+	require.Equal(t, day, view["arrangement"].(object)["date"])
 }
 
 // TestPEREntryPlanDateUnchanged 未批准的改期不覆盖原计划，也不使待入职人员消失。

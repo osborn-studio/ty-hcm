@@ -143,8 +143,9 @@ func (x *matterScope) appendMatters(docs []*ent.HcmPerDocket, revs []*ent.HcmRev
 
 // appendDocket 普通原单按办理阶段，换卡按当前修订的独立核对进度。
 func (x *matterScope) appendDocket(row *ent.HcmPerDocket, rev *ent.HcmRevision, cards cardStages) error {
-	if x.next.Kind == "ENTRY" && row.Kind == "REVIEW" {
-		return checkOpeningReview(row, rev)
+	// 名单原单不在冲突矩阵里，一律按独立核对结果判断，不能当作无法识别的单据。
+	if row.Kind == "REVIEW" {
+		return x.checkOpeningReview(row, rev)
 	}
 	m, err := readMatter(row, rev)
 	if err != nil {
@@ -178,8 +179,8 @@ func (x *matterScope) appendCard(row *ent.HcmPerDocket, rev *ent.HcmRevision, ca
 	return nil
 }
 
-// checkOpeningReview 名单原单保留 REVIEW 阶段，入职按实际独立核对结果判断占用。
-func checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevision) error {
+// checkOpeningReview 名单原单采用后仍保留 REVIEW 阶段，入职、异动和离职都按实际独立核对结果判断占用。
+func (x *matterScope) checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevision) error {
 	if rev == nil || rev.FormKey != "review" || rev.BookID != row.BookID || rev.CaseID != row.CaseID || rev.ID != row.RevisionID || rev.SubjectKey == nil || *rev.SubjectKey != row.SubjectKey {
 		return flow.ErrConflict
 	}
@@ -187,7 +188,17 @@ func checkOpeningReview(row *ent.HcmPerDocket, rev *ent.HcmRevision) error {
 	if rev.ApprovalState == "APPROVED" {
 		return nil
 	}
-	return EntryConflict{}
+	// 名单说明写的是发起入职，别的单据只给通用提示。
+	if x.next.Kind != "ENTRY" {
+		return flow.ErrConflict
+	}
+	return EntryConflict{opening: rev.ApprovalState == "PENDING" && x.ownOpening(row)}
+}
+
+// ownOpening 仅当名单由本次发单人在同一账套、同一门店亲自送交时，才可说明冲突来自名单。
+func (x *matterScope) ownOpening(row *ent.HcmPerDocket) bool {
+	o := x.owner
+	return row.BookID == o.BookID && row.OrgID == o.OrgID && row.OwnerMember == o.OwnerMember && row.OwnerBindingID == o.OwnerBindingID
 }
 
 // jobs 工作按实际生效与失效日查重。只看当前在职会漏掉追溯期冲突。

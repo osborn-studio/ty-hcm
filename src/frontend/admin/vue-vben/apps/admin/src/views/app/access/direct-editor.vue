@@ -6,13 +6,14 @@ import type {
   DirectRecord,
 } from '#/api/composables/enterprise-access';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
-import { useI18n } from '@vben/locales';
+import { $t, useI18n } from '@vben/locales';
 
-import { Alert, Button, Input, Select, Tag } from 'ant-design-vue';
+import { Button, Input, Select } from 'ant-design-vue';
 
 import { enterpriseAccess } from '#/api/composables/enterprise-access';
+import { OsFacts, OsNotice, useSeen } from '#/components/os';
 
 import { useReview } from '../permission/role/review';
 import { compareInstant } from '../permission/role/scope-time';
@@ -26,8 +27,11 @@ import {
   directTarget,
   initialGrant,
   revocable,
-  timeLabel,
 } from './direct';
+import DirectRecords from './direct-records.vue';
+import DirectWarning from './direct-warning.vue';
+import { timeText } from './display';
+import GrantFacts from './grant-facts.vue';
 import { messages } from './messages';
 import { focusReason, trimReason } from './reason';
 
@@ -42,13 +46,20 @@ const emit = defineEmits<{
 
 // 直授与成员抽屉可以嵌套，只操作本层。
 const reasonLabel = ref<HTMLElement>();
+// 表单标题，开始撤销或取消撤销时焦点回到这里。
+const formTitle = ref<HTMLElement>();
 
 const { t, locale } = useI18n({ messages, useScope: 'local' });
+const language = computed(() => locale?.value ?? 'zh-CN');
 // 使用已核验的账套时区，按当前界面语言解释。
 const inputZone = computed(() =>
-  zoneLabel(props.panel.timeZone ?? '', locale?.value ?? 'zh-CN'),
+  zoneLabel(props.panel.timeZone ?? '', language.value),
 );
 const form = ref(initialGrant());
+// 上一份申请只存为待核，还没有生效。开始下一份办理时撤下提示。
+const held = ref(false);
+// 表单清空后变长，把提示移到眼前。
+const heldNotice = useSeen(held);
 
 // 事项与申请共用核对结果。选项保留稳定键，不能用原子动作替代业务名称。
 const choices = computed(() => directItems(props.panel));
@@ -166,6 +177,10 @@ const { busy, clear, confirm, impact, issue, preview } = useReview({
   apply: enterpriseAccess.ApplyDirect,
   valid: (result) => result.checked && result.current === generation,
   denied: () => emit('denied'),
+  held: () => {
+    form.value = initialGrant();
+    held.value = true;
+  },
   saved: () => emit('saved'),
 });
 // 目录恢复原样也必须重新预览。已提交的请求只按原单核对，不重新选动作。
@@ -182,6 +197,63 @@ const canConfirm = computed(
   () => impact.value?.checked && issue.value !== 'blocked',
 );
 
+/** 按账套时区写时间，前面带上这个时间的意思。 */
+function named(label: string, value?: string, blank = '') {
+  const text = timeText(value, language.value, props.panel.timeZone) || blank;
+  return text && `${t(label)} · ${text}`;
+}
+
+// 要撤销的原记录，填写撤销理由前先看清是哪一条。
+const original = computed(() => ({
+  can: `${t(record.value?.effect || 'unknown')} · ${record.value?.itemName}`,
+  reason: record.value?.reason ?? '',
+  until: named('originalUntil', record.value?.until),
+  who: record.value?.objectName,
+}));
+
+// 正在拒绝的事项和范围。没选全时不列来源，避免说成没有其他来源。
+const blocking = computed(() => {
+  const target = directTarget(props.panel, form.value);
+  return {
+    itemId: target && form.value.itemId,
+    itemName: target?.itemName,
+    objectId: target && form.value.objectId,
+    objectName: target?.objectName,
+  };
+});
+
+// 确认前的完整内容。起点没填表示确认后立即生效，撤销写原定截止。
+const review = computed(() => {
+  const value = impact.value;
+  const revoking = form.value.action === 'REVOKE';
+  const { dateFrom, dateTo, reason } = form.value;
+  return {
+    can: `${t(value?.effect || 'unknown')} · ${value?.itemName}`,
+    days: revoking ? undefined : `${dateFrom} – ${dateTo} · ${inputZone.value}`,
+    from: named(
+      revoking ? 'revokeTime' : 'from',
+      value?.from,
+      value?.from ? '' : t('immediately'),
+    ),
+    reason,
+    until: named(revoking ? 'originalUntil' : 'until', value?.until),
+    who: [value?.objectName, value?.group].filter(Boolean).join(' · '),
+  };
+});
+
+// 影响的人数和在途事项。后端没给就写「没有记录」，不当成 0。
+const counts = computed(() => [
+  { key: 'affected', label: t('affected'), value: impact.value?.affected },
+  { key: 'tasks', label: t('tasks'), value: impact.value?.tasks },
+]);
+
+// 确认按钮写清正在确认什么。
+const confirmText = computed(() => {
+  if (form.value.action === 'REVOKE') return 'osAccess.access.confirmRevoke';
+  if (form.value.action === 'DENY') return 'osAccess.access.confirmDeny';
+  return 'osAccess.access.confirmGrant';
+});
+
 // 仅暴露草稿意图和原单待核状态，不向外传递请求内容。
 defineExpose({
   closing: () => closeIntent(form.value, busy.value),
@@ -195,16 +267,26 @@ function choose(target?: DirectRecord) {
   if (busy.value || impact.value || !props.writable || issue.value === 'stale')
     return;
   clear();
+  held.value = false;
   form.value = initialGrant();
   if (target?.id && revocable(target)) {
     form.value.action = 'REVOKE';
     form.value.recordId = target.id;
   }
+  void showForm();
+}
+
+// 记录多的时候表单在很下面，把它移到眼前，键盘也从这里继续。
+async function showForm() {
+  await nextTick();
+  formTitle.value?.focus({ preventScroll: true });
+  formTitle.value?.scrollIntoView?.({ block: 'start' });
 }
 
 // 核准事项和对象由只读目录校验，预览后冻结全部字段。
 function next() {
   if (!props.writable || busy.value || impact.value) return;
+  held.value = false;
   const request = directChange(props.panel, form.value);
   if (!request) {
     issue.value = 'invalid';
@@ -218,84 +300,51 @@ function next() {
 </script>
 
 <template>
-  <section class="space-y-3">
-    <h3 class="font-semibold">{{ t('record') }}</h3>
-    <p v-if="!panel.direct?.length" class="text-muted-foreground">
-      {{ t('noRows') }}
-    </p>
-    <article
-      v-for="entry in panel.direct"
-      :key="entry.id"
-      class="space-y-1 border-b pb-2 text-sm"
-      data-testid="direct-record"
-    >
-      <div class="flex flex-wrap items-center gap-1">
-        <Tag :color="entry.effect === 'DENY' ? 'red' : 'blue'">
-          {{ t(entry.effect || 'unknown') }}
-        </Tag>
-        {{ entry.itemName }} · {{ entry.objectName }} ·
-        {{ t(entry.status || 'unknown') }}
-        <Button
-          v-if="writable && revocable(entry) && !impact"
-          type="link"
-          size="small"
-          danger
-          data-testid="direct-revoke"
-          :disabled="busy || issue === 'stale'"
-          @click="choose(entry)"
-        >
-          {{ t('REVOKE') }}
-        </Button>
-      </div>
-      <p>
-        {{ t('from') }} · {{ timeLabel(entry.from, locale, panel.timeZone) }}
-      </p>
-      <p>
-        {{ t('originalUntil') }} ·
-        {{ timeLabel(entry.until, locale, panel.timeZone) }}
-      </p>
-      <p>
-        {{ t('dates') }} · {{ entry.dateFrom || '—' }} –
-        {{ entry.dateTo || '—' }} ·
-        {{ zoneLabel(panel.timeZone ?? '', locale ?? 'zh-CN') }}
-      </p>
-      <p class="break-words">{{ t('reason') }} · {{ entry.reason }}</p>
-      <p v-if="entry.revokedAt">
-        {{ t(entry.status === 'REVOKED' ? 'REVOKED' : 'scheduled') }} ·
-        {{ timeLabel(entry.revokedAt, locale, panel.timeZone) }} ·
-        {{ entry.revokeReason }}
-      </p>
-    </article>
-    <Alert v-if="!writable" :message="t('self')" type="info" />
-    <template v-else>
-      <!-- 个人允许与明确拒绝均只能选择一条核准事项、一个对象。 -->
-      <fieldset
-        v-if="!impact"
-        class="space-y-3"
+  <div class="space-y-6">
+    <section class="access-block">
+      <h3>{{ t('record') }}</h3>
+      <DirectRecords
         :disabled="busy || issue === 'stale'"
-      >
-        <h3 class="font-semibold">{{ t('direct') }}</h3>
-        <div v-if="record" class="space-y-2">
-          <p>
-            {{ t('REVOKE') }} · {{ record.itemName }} ·
-            {{ record.objectName }}
-          </p>
-          <Alert show-icon type="warning" :message="t('revokeNote')" />
-          <label class="block">
-            <span>{{ t('revokeTime') }} · {{ inputZone }}</span>
-            <Input
-              v-model:value="form.revokeAt"
-              type="datetime-local"
-              data-testid="direct-revoke-at"
+        :panel="panel"
+        :writable="writable && !impact"
+        @revoke="choose"
+      />
+    </section>
+    <section class="access-block">
+      <OsNotice v-if="!writable">{{ t('self') }}</OsNotice>
+      <template v-else>
+        <!-- 个人允许与明确拒绝均只能选择一条核准事项、一个对象。 -->
+        <fieldset
+          v-if="!impact"
+          class="space-y-4"
+          :disabled="busy || issue === 'stale'"
+        >
+          <h3 ref="formTitle" tabindex="-1">
+            {{ record ? $t('osAccess.access.target') : t('direct') }}
+          </h3>
+          <div v-if="record" class="space-y-4">
+            <GrantFacts v-bind="original" />
+            <DirectWarning
+              :later="!!form.revokeAt"
+              :panel="panel"
+              :target="record"
+              action="REVOKE"
             />
-          </label>
-          <Button data-testid="direct-cancel" @click="choose()">
-            {{ t('cancel') }}
-          </Button>
-        </div>
-        <template v-else>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <label>
+            <p class="access-hint">{{ t('revokeNote') }}</p>
+            <label class="access-field">
+              <span>{{ t('revokeTime') }} · {{ inputZone }}</span>
+              <Input
+                v-model:value="form.revokeAt"
+                type="datetime-local"
+                data-testid="direct-revoke-at"
+              />
+            </label>
+            <Button data-testid="direct-cancel" @click="choose()">
+              {{ t('cancel') }}
+            </Button>
+          </div>
+          <template v-else>
+            <label class="access-field">
               <span>{{ t('mode') }}</span>
               <Select
                 v-model:value="form.action"
@@ -307,7 +356,7 @@ function next() {
                 "
               />
             </label>
-            <label>
+            <label class="access-field">
               <span>{{ t('item') }}</span>
               <Select
                 v-model:value="visibleItem"
@@ -317,7 +366,7 @@ function next() {
                 :options="itemOptions"
               />
             </label>
-            <label>
+            <label class="access-field">
               <span>{{ t('object') }}</span>
               <Select
                 v-model:value="visibleObject"
@@ -329,17 +378,16 @@ function next() {
                 :options="options"
               />
             </label>
-          </div>
-          <Dimensions :item="item" :ids="[form.objectId]" />
-          <Alert
-            v-if="form.action === 'DENY'"
-            :message="t('denyNote')"
-            type="warning"
-            show-icon
-          />
-          <!-- 时刻和按账套日历核验的业务日分别输入。 -->
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label>
+            <Dimensions :item="item" :ids="[form.objectId]" />
+            <!-- 拒绝会压过其他来源，填写时就写清。 -->
+            <DirectWarning
+              v-if="form.action === 'DENY'"
+              :panel="panel"
+              :target="blocking"
+              action="DENY"
+            />
+            <!-- 时刻和按账套日历核验的业务日分别输入。 -->
+            <label class="access-field">
               <span>{{ t('from') }} · {{ inputZone }}</span>
               <Input
                 v-model:value="form.from"
@@ -347,11 +395,9 @@ function next() {
                 type="datetime-local"
                 step="1"
               />
-              <span class="text-muted-foreground text-xs">{{
-                t('today')
-              }}</span>
+              <span class="access-hint">{{ t('today') }}</span>
             </label>
-            <label>
+            <label class="access-field">
               <span>{{ t('until') }} · {{ inputZone }}</span>
               <Input
                 v-model:value="form.until"
@@ -361,133 +407,128 @@ function next() {
                 step="1"
               />
             </label>
-          </div>
-          <p>
-            {{ t('dates') }} ·
-            {{ zoneLabel(panel.timeZone ?? '', locale ?? 'zh-CN') }}
-          </p>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label>
-              <span>{{ t('dateFrom') }}</span>
-              <Input
-                v-model:value="form.dateFrom"
-                data-testid="direct-date-from"
-                type="date"
-                required
-            /></label>
-            <label>
-              <span>{{ t('dateTo') }}</span>
-              <Input
-                v-model:value="form.dateTo"
-                data-testid="direct-date-to"
-                type="date"
-                required
-            /></label>
-          </div>
-        </template>
-        <label ref="reasonLabel" class="block">
-          <span>{{ t('reason') }}</span>
-          <Input.TextArea
-            :rows="2"
-            v-model:value="form.reason"
-            class="scroll-mb-24"
-            data-testid="direct-reason"
-            @focus="focusReason(reasonLabel)"
-            required
-        /></label>
-      </fieldset>
-      <!-- 预览和模拟独立展示，确认仍发送原文。 -->
-      <section
-        v-else-if="canConfirm"
-        data-testid="direct-impact"
-        class="space-y-2 rounded-md border p-3"
-      >
-        <h3 class="font-semibold">{{ t('impact') }} · {{ t(form.action) }}</h3>
-        <p>
-          {{ impact.itemName }} · {{ impact.objectName }} ·
-          <span v-if="impact.group">{{ impact.group }} · </span>
-          {{ t(impact.effect || 'unknown') }}
-        </p>
-        <p v-if="record">
-          {{ t('revokeTime') }} ·
-          {{
-            impact.from
-              ? timeLabel(impact.from, locale, panel.timeZone)
-              : t('immediately')
-          }}
-        </p>
-        <!-- 新增与拒绝分列起点和申请截止：即时写确认后生效，预约写实际起点，截止不含端点。 -->
-        <p v-else>
-          {{ t('from') }} ·
-          {{
-            impact.from
-              ? timeLabel(impact.from, locale, panel.timeZone)
-              : t('immediately')
-          }}
-        </p>
-        <p v-if="!record">
-          {{ t('until') }} ·
-          {{ timeLabel(impact.until, locale, panel.timeZone) }}
-        </p>
-        <p v-if="!record">
-          {{ t('dates') }} · {{ form.dateFrom }} – {{ form.dateTo }} ·
-          {{ zoneLabel(panel.timeZone ?? '', locale ?? 'zh-CN') }}
-        </p>
-        <p>
-          {{ t('affected') }} {{ impact.affected ?? '0' }} · {{ t('tasks') }}
-          {{ impact.tasks ?? '0' }}
-        </p>
-        <p>{{ t('reason') }} · {{ form.reason }}</p>
-      </section>
-      <Alert
-        v-if="issue"
-        data-testid="direct-issue"
-        class="scroll-mb-24"
-        show-icon
-        type="error"
-        :message="t(issue)"
-      />
-      <div
-        data-testid="direct-actions"
-        class="bg-card sticky bottom-0 z-10 flex shrink-0 justify-end gap-2 border-t py-3"
-      >
-        <Button
-          v-if="!impact"
-          data-testid="direct-dismiss"
-          :disabled="busy"
-          @click="emit('cancel')"
+            <p class="m-0">{{ t('dates') }} · {{ inputZone }}</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="access-field">
+                <span>{{ t('dateFrom') }}</span>
+                <Input
+                  v-model:value="form.dateFrom"
+                  data-testid="direct-date-from"
+                  type="date"
+                  required
+              /></label>
+              <label class="access-field">
+                <span>{{ t('dateTo') }}</span>
+                <Input
+                  v-model:value="form.dateTo"
+                  data-testid="direct-date-to"
+                  type="date"
+                  required
+              /></label>
+            </div>
+          </template>
+          <label ref="reasonLabel" class="access-field">
+            <span>{{ t('reason') }}</span>
+            <Input.TextArea
+              :rows="2"
+              v-model:value="form.reason"
+              class="scroll-mb-24"
+              data-testid="direct-reason"
+              @focus="focusReason(reasonLabel)"
+              required
+          /></label>
+        </fieldset>
+        <!-- 预览和模拟独立展示，确认仍发送原文。 -->
+        <section
+          v-else-if="canConfirm"
+          data-testid="direct-impact"
+          class="access-box space-y-3"
         >
-          {{ t('cancel') }}
-        </Button>
-        <Button
-          v-if="!impact"
-          data-testid="direct-preview"
-          type="primary"
-          :loading="busy"
-          :disabled="issue === 'stale'"
-          @click="next"
+          <h3>{{ t('impact') }} · {{ t(form.action) }}</h3>
+          <!-- 确认以前就说清还缺一位核准人。 -->
+          <OsNotice
+            v-if="impact?.pending"
+            data-testid="direct-pending"
+            kind="warn"
+          >
+            {{ $t('osAccess.hold.pending') }}
+          </OsNotice>
+          <!-- 新增与拒绝分列起点和申请截止：即时写确认后生效，预约写实际起点，截止不含端点。 -->
+          <GrantFacts v-bind="review" />
+          <OsFacts :rows="counts" />
+          <DirectWarning
+            v-if="record"
+            :later="!!form.revokeAt"
+            :panel="panel"
+            :target="record"
+            action="REVOKE"
+          />
+          <DirectWarning
+            v-else-if="form.action === 'DENY'"
+            :panel="panel"
+            :target="blocking"
+            action="DENY"
+          />
+        </section>
+        <!-- 待核不是失败也不是已授权，单独说明。 -->
+        <OsNotice
+          v-if="held"
+          ref="heldNotice"
+          data-testid="direct-held"
+          class="mt-4 scroll-mb-24"
+          kind="warn"
+          role="status"
         >
-          {{ t('preview') }}
-        </Button>
-        <!-- 核对不通过可退回原草稿，已提交但结果未知时只能按原请求重试。 -->
-        <Button
-          v-if="impact && (!issue || issue === 'blocked')"
-          :disabled="busy"
-          data-testid="direct-back"
-          @click="clear()"
+          {{ t('held') }}
+        </OsNotice>
+        <OsNotice
+          v-if="issue"
+          data-testid="direct-issue"
+          class="mt-4 scroll-mb-24"
+          kind="bad"
         >
-          {{ t('back') }}
-        </Button>
-        <Button
-          v-if="canConfirm"
-          data-testid="direct-confirm"
-          :loading="busy"
-          type="primary"
-          @click="canConfirm && confirm()"
-        >
-          {{ t('confirm') }}
-        </Button>
-      </div>
-    </template>
-  </section>
+          {{ t(issue) }}
+        </OsNotice>
+        <div data-testid="direct-actions" class="access-actions">
+          <Button
+            v-if="!impact"
+            data-testid="direct-dismiss"
+            :disabled="busy"
+            @click="emit('cancel')"
+          >
+            {{ $t('osAccess.access.dismiss') }}
+          </Button>
+          <Button
+            v-if="!impact"
+            data-testid="direct-preview"
+            type="primary"
+            :loading="busy"
+            :disabled="issue === 'stale'"
+            @click="next"
+          >
+            {{ t('preview') }}
+          </Button>
+          <!-- 核对不通过可退回原草稿，已提交但结果未知时只能按原请求重试。 -->
+          <Button
+            v-if="impact && (!issue || issue === 'blocked')"
+            :disabled="busy"
+            data-testid="direct-back"
+            @click="clear()"
+          >
+            {{ t('back') }}
+          </Button>
+          <Button
+            v-if="canConfirm"
+            data-testid="direct-confirm"
+            :loading="busy"
+            type="primary"
+            @click="canConfirm && confirm()"
+          >
+            {{ $t(confirmText) }}
+          </Button>
+        </div>
+      </template>
+    </section>
+  </div>
 </template>
+<style scoped src="./access.css"></style>

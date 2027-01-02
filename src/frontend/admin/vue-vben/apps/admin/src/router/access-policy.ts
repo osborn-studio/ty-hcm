@@ -21,18 +21,35 @@ export function permissionCodes(grant: { codes?: string[] }): string[] {
   return grant.codes ?? [];
 }
 
-/** 专用会话的唯一入口由服务端菜单确定，在职人员兼有本人入口时仍按普通成员登录。 */
+// 只核对登录身份的本人页面，顺序与服务端下发的菜单一致。
+const selfMenus: Record<string, string> = {
+  MyEntry: '/app/my-entry',
+  MyProfile: '/app/my-profile',
+};
+export const selfPages = Object.values(selfMenus);
+
+/** 专用会话只含本人入口，由服务端菜单确定。在职人员兼有其他入口时仍按普通成员登录。 */
 export function entryHome(routes: RouteRecordStringComponent[]) {
   const root = routes[0];
-  const child = root?.children?.[0];
+  const children = root?.children ?? [];
+  const first = children[0];
   if (
-    routes.length === 1 &&
-    root?.name === 'EntryHome' &&
-    root.path === '/app' &&
-    root.children?.length === 1 &&
-    child?.name === 'MyEntry' &&
-    child.path === '/app/my-entry' &&
-    root.redirect === child.path
+    routes.length !== 1 ||
+    root?.name !== 'EntryHome' ||
+    root.path !== '/app' ||
+    !first ||
+    root.redirect !== first.path
   )
-    return child.path;
+    return;
+  // 名称和地址必须逐一对应，且不能重复。
+  const known = children.every(
+    (row) => selfMenus[String(row.name)] === row.path,
+  );
+  const unique = new Set(children.map((row) => row.path)).size;
+  if (known && unique === children.length) return first.path;
+}
+
+/** 专用会话打开其他地址时回到第一个已下发的本人页面。 */
+export function entryTarget(path: string, granted: string[]) {
+  return granted.includes(path) ? path : (granted[0] ?? '/app/my-entry');
 }

@@ -3,7 +3,10 @@ package directory
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"testing"
@@ -70,4 +73,21 @@ func jobRecord(t *testing.T, raw, action string) map[string]any {
 		}
 	}
 	return event
+}
+
+// TestPER0016DeliveryOutcome 复核没通过、超时和其他故障要分得开，才知道该找人处理还是查服务。
+func TestPER0016DeliveryOutcome(t *testing.T) {
+	for want, err := range map[string]error{
+		"REFUSED": fmt.Errorf("synthetic: %w", ErrConflict),
+		"TIMEOUT": context.DeadlineExceeded,
+		"FAILED":  errors.New("synthetic-driver"),
+	} {
+		if got := deliveryOutcome(err); got != want {
+			t.Fatal("投递结果分类不符", want, got)
+		}
+	}
+	// 越权同样属于复核没通过。
+	if deliveryOutcome(ErrForbidden) != "REFUSED" {
+		t.Fatal("越权未归为拒绝")
+	}
 }

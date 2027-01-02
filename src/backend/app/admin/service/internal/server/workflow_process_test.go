@@ -25,15 +25,21 @@ func workSetup(t *testing.T) *workPair {
 	t.Helper()
 	x := workScenario(t)
 	catalog(t, x.fixture, "work")
-	path := filepath.Join(t.TempDir(), "proof.json")
-	data := []byte(`[{"tenant":1,"book":1,"id":117,"object":"brand","version":"1","business":"CREATE","title":"合成材料","text":"合成门店开业证明"}]`)
-	ensure(t, os.WriteFile(path, data, 0600))
-	t.Setenv("PLAT_FLOW_SOURCE_FILE", path)
+	workProof(t)
 	first, a := workAccount(t, x, "m1", "create", "submit", "withdraw", "download")
 	second, b := workAccount(t, x, "m2", "approve", "return", "audit", "recover")
 	target := object{"mode": "PERSON", "personKey": "m2"}
 	x.call(t, workflowRoot+"save-rule", workRuleRequest(t, x, target), 200)
 	return &workPair{orgFixture: x, owner: a, checker: b, makerID: first, handlerID: second}
+}
+
+// workProof 登记一份新增门店的合成核准材料，编号 117。
+func workProof(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "proof.json")
+	data := []byte(`[{"tenant":1,"book":1,"id":117,"object":"brand","version":"1","business":"CREATE","title":"合成材料","text":"合成门店开业证明"}]`)
+	ensure(t, os.WriteFile(path, data, 0600))
+	t.Setenv("PLAT_FLOW_SOURCE_FILE", path)
 }
 
 // workConfirm 预览后原样提交。

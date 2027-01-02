@@ -179,7 +179,7 @@ func c39Position(t *testing.T, f *fixture, org uint32, code string) any {
 	return nil
 }
 
-// c39Open 在用户页开立并绑定本人账号：两个组织、主兼岗、预设角色与自定义角色。
+// c39Open 开立账号、按核对结果对上本人，再在用户页办理分工：两个组织、主兼岗、预设角色与自定义角色。
 func c39Open(t *testing.T, e *c39Env) {
 	t.Helper()
 	f, db, ctx := e.a.fixture, e.a.db.Client, viewer.NewSystemViewerContext(t.Context())
@@ -192,8 +192,7 @@ func c39Open(t *testing.T, e *c39Env) {
 	data["positionIds"], data["primaryPositionId"], data["roleIds"] = []any{e.post, e.manager}, e.post, []any{e.first}
 	in["personKey"] = e.key
 	in["allocations"] = []object{c39Allocation(e)}
-	f.call(t, editorPath+"/preview", in, 200)
-	e.id = f.call(t, editorPath+"/apply", in, 200)["id"]
+	e.id = hireLinked(t, f, in)
 	e.login = object{"username": data["username"], "password": data["password"], "grant_type": "password"}
 }
 

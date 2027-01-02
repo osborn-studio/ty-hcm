@@ -26,7 +26,7 @@ func (w Workflow) runPERScope(ctx context.Context, scope *data.PERApprovalScope,
 	if write {
 		cmd = &perstore.Command{}
 	}
-	work := commandWork{cmd: cmd, op: roles.AccountOperation{Write: true, Related: approvalSubjects(scope), Run: w.perActionWork(scope, cmd, fn)}}
+	work := commandWork{cmd: cmd, preview: !write, op: roles.AccountOperation{Write: true, Related: approvalSubjects(scope), Run: w.perActionWork(scope, cmd, fn)}}
 	err := workError(work.execute(ctx, SelfAccess{User: w.User, Store: w.Editor.Access}, a))
 	// 无办理绑定时不暴露另一账套是否有此原单。
 	if errors.Is(err, roles.ErrWorkBinding) {

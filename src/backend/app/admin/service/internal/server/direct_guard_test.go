@@ -68,8 +68,7 @@ func TestDirectRace(t *testing.T) {
 	in := editorInput(t, f)
 	in["personKey"] = "m2"
 	in["directory"].(object)["data"].(object)["username"] = "direct_worker"
-	f.call(t, editorPath+"/preview", in, 200)
-	id := f.call(t, editorPath+"/apply", in, 200)["id"]
+	id := hireLinked(t, f, in)
 	// 同核准版本的两笔请求共用起跑信号。
 	start := make(chan struct{})
 	one := submitGrant(t, f, id, start)

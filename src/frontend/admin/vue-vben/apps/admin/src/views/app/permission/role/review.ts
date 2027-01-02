@@ -9,7 +9,15 @@ interface Callbacks<Input, Impact, Result> {
   apply: (input: Input) => Promise<Result>; // 经二次确认才允许提交
   valid: (impact: Impact) => boolean; // 统计和版本是否齐备
   denied: () => void; // 清理失权页面
+  explain?: (reason: string) => string | undefined; // 可以改完再办的拒绝，返回提示键
+  held?: () => void; // 申请已存为待核，授权尚未生效
   saved: (result: Result) => void; // 回读服务端
+}
+
+// 待核、缺核准件与版本冲突的状态码相同，只能按原因码区分。
+function conflictReason(error: unknown) {
+  const rejected = error as { code?: number; reason?: string } | null;
+  return Number(rejected?.code) === 409 ? (rejected?.reason ?? '') : '';
 }
 
 // 一个抽屉同一时刻最多存在一份预览。重新预览、关闭或失权后废弃旧响应。
@@ -41,6 +49,15 @@ export function useReview<
       clear();
       return actions.denied();
     }
+    // 待核既不是失败也不是授权成功，原请求作废，由页面清空表单并说明结果。
+    const reason = conflictReason(error);
+    if (actions.held && reason === 'GRANT_HELD') {
+      clear();
+      return actions.held();
+    }
+    // 服务端整笔没有办，也不是内容过期。回到填写页，改好后可以再预览。
+    const known = reason && actions.explain?.(reason);
+    if (known) return clear(known);
     if (code === 409 || code === 404 || code === 410) return clear('stale');
     if (code === 400 || code === 422) return clear('invalid');
     issue.value = command ? 'retry' : 'failed';

@@ -23,8 +23,7 @@ export interface Target {
   basis?: string; // 版本依据
   name?: string; // 本人姓名
   phone?: string; // 原手机号
-  number?: string; // 在用卡号
-  identity?: string; // 在用证件
+  tail?: string; // 在用卡号或证件号的后四位，只用来对照，不进申请
   kind?: string; // 原证件类别
   missing?: boolean; // 待补
   today?: string; // 企业业务日
@@ -63,6 +62,23 @@ export function materialSlots(field: Field, missing?: boolean, kind?: string) {
     : ['ID_INFO', 'PROOF'];
 }
 
+// 号码被退回的两种原因：已有别人的档案，或和在用号码相同。
+const refusals = new Map<unknown, string>([
+  ['PER_DOCUMENT_DUPLICATE', 'duplicate'],
+  ['PER_NUMBER_UNCHANGED', 'sameNumber'],
+]);
+
+// 只用来比对改过没有。证件换了种类也算改过，卡号不看空格。
+export function numberKey(field: Field, draft: Draft) {
+  if (field === 'CARD') return cardDigits(draft.number) ?? '';
+  return `${draft.kind ?? ''}/${draft.value?.trim() ?? ''}`;
+}
+
+// 被退回的是号码本身，要保留草稿让人改号码。
+export function refusedNumber(issue: string) {
+  return [...refusals.values()].includes(issue);
+}
+
 // 所有失败只映射安全文案。
 export function profileIssue(error: {
   code?: number;
@@ -70,9 +86,8 @@ export function profileIssue(error: {
   reason?: unknown;
 }) {
   if ([401, 403, 404].includes(error.code ?? 0)) return 'transfer';
-  if (error.code === 409 && error.reason === 'PER_DOCUMENT_DUPLICATE')
-    return 'duplicate';
-  return error.code === 409 ? 'changed' : 'failed';
+  if (error.code !== 409) return 'failed';
+  return refusals.get(error.reason) ?? 'changed';
 }
 
 // 经办不能改持卡人。
@@ -80,14 +95,7 @@ function card(target: Target, draft: Draft, assets: Assets) {
   const number = cardDigits(draft.number);
   const bank = draft.bank?.trim();
   const holder = target.name;
-  if (
-    !number ||
-    number === cardDigits(target.number) ||
-    !bank ||
-    !holder ||
-    [...bank].length > 60
-  )
-    return;
+  if (!number || !bank || !holder || [...bank].length > 60) return;
   return {
     number,
     bank,
@@ -109,8 +117,6 @@ function identity(field: Field, target: Target, draft: Draft, assets: Assets) {
   // 不可用的旧原件不能作为新值。
   const { kind, expiry } = draft;
   if (!kind || !expiry || (target.missing && !draft.verified)) return;
-  if (!target.missing && kind === target.kind && value === target.identity)
-    return;
   const expired = target.today && expiry < target.today;
   const expiryNote = expired ? draft.expiryNote?.trim() : undefined;
   if (expired && !expiryNote) return;
