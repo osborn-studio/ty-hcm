@@ -52,8 +52,8 @@ func (e SelfEntry) renewAccess(ctx context.Context, tx *ent.Tx, at time.Time) er
 	if err := tx.HcmAccountEpoch.UpdateOneID(a.UserID).Where(epoch.Version(a.Epoch)).SetInvalidatedAt(at).AddVersion(1).Exec(ctx); err != nil {
 		return err
 	}
-	n, err := tx.HcmPerEntryAccess.Update().Where(access.TenantID(a.TenantID), access.UserID(a.UserID), access.MemberID(a.MemberID),
-		access.BindingID(e.binding()), access.Epoch(a.Epoch), access.StateNEQ("INVALID")).AddEpoch(1).AddVersion(1).Save(ctx)
+	n, err := RenewEntries(ctx, tx, access.TenantID(a.TenantID), access.UserID(a.UserID), access.MemberID(a.MemberID),
+		access.BindingID(e.binding()), access.Epoch(a.Epoch))
 	if err == nil && n == 0 {
 		return roles.ErrConflict
 	}
