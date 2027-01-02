@@ -150,6 +150,17 @@ export function input(page: Page, id: string) {
   return page.locator(`input${key}, ${key} input:visible`).first();
 }
 
+// 组织页左边是树，按名称找节点。
+export function branch(page: Page, name: string) {
+  return page.getByRole('treeitem', { exact: true, name });
+}
+
+// 点开树上的组织，核对详情里写的上级。
+export async function under(page: Page, name: string, parent: string) {
+  await branch(page, name).click();
+  await expect(control(page, 'org-path')).toContainText(parent);
+}
+
 // 名称和编码均为随机合成样本，按表格行定位。
 export function row(page: Page, label: string) {
   return panel(page)
@@ -212,9 +223,9 @@ export async function pick(page: Page, field: string, label: string) {
   }
   const option = matchingOption(menu, label);
   await option.click();
-  // 单选收起时浮层尚有动画。多选用 Tab 离开，避免 Escape 关闭整个抽屉。
+  // 单选自己会收起。多选按 Esc 只收菜单，不关抽屉，Tab 按规定留在菜单里。
   if ((await combo.getAttribute('aria-expanded')) === 'true') {
-    await combo.press('Tab');
+    await combo.press('Escape');
   }
   await expect(menu).toBeHidden();
 }

@@ -225,6 +225,10 @@ func browserAccounts(t *testing.T, x *formal0037) {
 	if x.db.Client.UserCredential.Update().Where(credential.IdentifierIn(users...)).SetCredential(hash).SaveX(x.ctx) != len(users) {
 		t.Fatal("验收账号未配齐")
 	}
+	// 上面给管理员换了口令，原会话随之失效，重新登录后才能发放激活凭据。
+	if os.Getenv("PER_REPAIR") == "1" {
+		x.token = e2eLogin(t, x.fixture, "operator", os.Getenv("PER_PASSWORD"))
+	}
 }
 
 // browserStewards 核准管理资格后设置两名负责人。

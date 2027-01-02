@@ -6,7 +6,14 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { rowAction } from './directory-row.tools';
-import { capture, control, paths, row } from './holo-directory.tools';
+import {
+  branch,
+  capture,
+  control,
+  paths,
+  row,
+  under,
+} from './holo-directory.tools';
 
 const base = 'http://127.0.0.1:5681/#';
 test.use({
@@ -70,14 +77,14 @@ async function roles(page: Page) {
 async function history(page: Page) {
   await page.goto(base + paths['org-units']);
   const date = control(page, 'org-day');
-  await expect(row(page, '集团培训部-827b13e5')).toBeVisible();
+  await expect(branch(page, '集团培训部-827b13e5')).toBeVisible();
   await date.fill('2026-12-19');
-  await expect(row(page, '滨江店')).toContainText('云松品牌');
+  await under(page, '滨江店', '云松品牌');
   await expect(page.getByTestId('org-review')).toHaveCount(0);
   await capture(page, 'history');
   await date.fill('2026-12-20');
-  await expect(row(page, '滨江店')).toContainText('云溪品牌');
-  await expect(row(page, '集团培训部-827b13e5')).toBeVisible();
+  await under(page, '滨江店', '云溪品牌');
+  await expect(branch(page, '集团培训部-827b13e5')).toBeVisible();
   await capture(page, 'current');
 }
 

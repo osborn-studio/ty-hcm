@@ -84,16 +84,17 @@ async function review(
   code: string,
 ) {
   await control(page, 'book-open').click();
-  await pick(page, 'bookApproval', `${approval.orgName} #${approval.orgId}`);
+  // 页面只写名称，编号在提交时逐项核对。
+  const label = `${approval.orgName} · ${approval.adminName}`;
+  await pick(page, 'bookApproval', label);
   await input(page, 'book-code').fill(code);
   await input(page, 'book-name').fill(name);
   await control(page, 'book-prepare').click();
   await expect(control(page, 'book-review')).toContainText(name);
   // 核对的是本次组织对应的首管和截止时间。
   const terms = control(page, 'book-terms');
-  await expect(terms).toContainText(
-    `${approval.adminName} #${approval.adminId}`,
-  );
+  await expect(terms).toContainText(String(approval.orgName));
+  await expect(terms).toContainText(String(approval.adminName));
   await expect(terms).toContainText(String(approval.until));
 }
 
@@ -150,13 +151,15 @@ async function pendingSelection(page: Page) {
 }
 
 // 选择后必须重新读取个人会话和账套，不能沿用旧页或仅改选择标签。
-async function select(page: Page, row: BookOption) {
+async function select(page: Page, row: BookOption, top = false) {
   const selected = page.waitForResponse((r) =>
     isCall(r, 'POST', 'books/select'),
   );
   const profile = page.waitForResponse((r) => isCall(r, 'GET', 'me'));
   const loaded = listed(page);
-  await control(page, `book-${row.id}`).click();
+  await (top
+    ? control(page, 'switch-confirm').click()
+    : control(page, `book-${row.id}`).click());
   const changed = await selected;
   expect(changed.status()).toBe(200);
   expect(changed.request().postDataJSON()).toEqual({ bookId: row.id });
@@ -178,10 +181,11 @@ async function independent(browser: Browser, a: BookOption, b: BookOption) {
   try {
     await pendingSelection(page);
     await select(page, a);
-    // 从个人工作台进入切换入口。
-    await control(page, 'shortcut-books').click();
-    await expect(control(page, 'book-current')).toBeVisible();
-    await select(page, b);
+    // 品牌账套的人没有系统设置入口，从顶栏切换。
+    await expect(control(page, 'shortcut-books')).toHaveCount(0);
+    await control(page, 'book-switcher').click();
+    await page.getByTestId(`switch-to-${b.id}`).click();
+    await select(page, b, true);
     await capture(page, 'books-04-switched');
   } finally {
     await page.context().close();

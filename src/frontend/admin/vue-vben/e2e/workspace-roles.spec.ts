@@ -11,6 +11,7 @@ import {
   capture,
   control,
   fill,
+  input,
   isCall,
   paths,
   pick,
@@ -118,6 +119,9 @@ async function assign(page: Page) {
 // 角色成员页验证分配与停用后的状态。复启不得自动恢复旧关系。
 async function checkMember(page: Page, present: boolean) {
   await rowAction(row(page, title), 'members');
+  // 平时显示办理按钮，点核对目录关系才有勾选框。清单分页，再按姓名查。
+  await control(page, 'member-directory').click();
+  await input(page, 'member-search').fill(member);
   const box = page.getByRole('checkbox', { name: new RegExp(member, 'u') });
   await expect(box).toBeVisible();
   await expect(box).toBeChecked({ checked: present });

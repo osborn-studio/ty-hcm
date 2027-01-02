@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 
 import { pageName, rowAction } from './directory-row.tools';
 import {
+  branch,
   capture,
   control,
   create,
@@ -63,7 +64,7 @@ async function login(page: Page, original = true) {
     await expect(page).toHaveURL(host + paths['org-units'], {
       timeout: 25_000,
     });
-    await expect(row(page, '云松品牌')).toBeVisible();
+    await expect(branch(page, '云松品牌')).toBeVisible();
     await page.goto(`${host}/app/workbench`);
   }
   await expect(control(page, 'workbench-book')).toBeVisible({
@@ -107,7 +108,7 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 

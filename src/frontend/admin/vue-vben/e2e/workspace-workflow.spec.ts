@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 
 import { pageName, rowAction } from './directory-row.tools';
 import {
+  branch,
   capture,
   control,
   evidence,
@@ -18,6 +19,7 @@ import {
   paths,
   row,
   sample,
+  under,
 } from './holo-directory.tools';
 
 const host = 'http://127.0.0.1:5680/#';
@@ -91,7 +93,7 @@ async function choose(page: Page, field: string, text: string) {
     .click();
   const combo = box.locator('input[role=combobox]');
   if ((await combo.getAttribute('aria-expanded')) === 'true')
-    await combo.press('Tab');
+    await combo.press('Escape'); // 只收菜单，Tab 按规定留在菜单里
   await expect(menu).toBeHidden();
 }
 
@@ -262,7 +264,7 @@ async function verifyTree(page: Page, orgId: number) {
   );
   expect(visible).toHaveLength(1);
   expect(Number(visible[0].node.id)).toBe(orgId);
-  await expect(row(page, title)).toContainText('天沐餐饮集团');
+  await under(page, title, '天沐餐饮集团');
   await capture(page, 'org');
   await verifyPrevious(page, title);
 }
@@ -279,10 +281,10 @@ async function verifyPrevious(page: Page, title: string) {
   await input.fill(date.toISOString().slice(0, 10));
   const response = await next;
   expect(response.status()).toBe(200);
-  await expect(row(page, title)).toHaveCount(0);
+  await expect(branch(page, title)).toHaveCount(0);
   await capture(page, 'previous');
   await control(page, 'org-today').click();
-  await expect(row(page, title)).toBeVisible();
+  await expect(branch(page, title)).toBeVisible();
 }
 
 test('三方独立登录，组织原单经审批执行并核对附件和原树', async ({

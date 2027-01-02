@@ -216,8 +216,9 @@ if (process.env.PER_CHECK_DAYS === '1') {
     await signOut(page);
     await login(page, 'reviewer_second');
     await openPage(page, 'personnel/move');
+    // 一级标题写情况。这个人没有单子，读完后写没有要办的。
     await expect(
-      page.getByText('员工异动', { exact: true }).first(),
+      page.getByRole('heading', { level: 1, name: '没有要办的异动' }),
     ).toBeVisible();
     await expect(button(page, '办理异动')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);

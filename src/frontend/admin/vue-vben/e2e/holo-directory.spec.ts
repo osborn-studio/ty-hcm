@@ -57,12 +57,18 @@ interface Objects {
   service: number; // 部门岗位
 }
 
+// 填过内容再取消会先问一句，点放弃才关。
+async function abandon(page: Page) {
+  await control(page, 'cancel').click();
+  await control(page, 'drawer-discard-confirm').click();
+  await expect(control(page, 'save')).toBeHidden();
+}
+
 // 取消后重新加载并确认服务器未新增记录。
 async function cancellation(page: Page) {
   const name = `撤销新建${sample}`;
   await create(page, name, `cancel${sample}`);
-  await control(page, 'cancel').click();
-  await expect(control(page, 'save')).toBeHidden();
+  await abandon(page);
   await page.reload();
   const data = await filter(page, 'org-units', name);
   expect(Number(data.total ?? 0)).toBe(0);
@@ -252,8 +258,7 @@ async function leader(page: Page, all: Objects) {
   await expect(control(page, 'field-parentId')).toContainText(company);
   await capture(page, '01-organization-parent');
   await fill(page, 'sortOrder', '18');
-  await control(page, 'cancel').click();
-  await expect(control(page, 'save')).toBeHidden();
+  await abandon(page);
   await page.reload();
   const unchanged = await find(page, 'org-units', office);
   expect(unchanged.version).toBe(updated.version);

@@ -115,6 +115,8 @@ export function button(page: Page, name: string) {
 export async function choose(page: Page, field: string, label?: string) {
   // 点整个下拉框。已经选过时，里层的输入框被选中的文字盖着，点不到。
   const input = page.locator(`[id="entry-${field}"]`);
+  // 外层框不可选时点了没反应，先等它可选。
+  await expect(input).toBeEnabled();
   await page.locator('.ant-select').filter({ has: input }).click();
   const list = page.locator('.ant-select-item-option:visible');
   const option = label ? list.filter({ hasText: label }) : list.first();
