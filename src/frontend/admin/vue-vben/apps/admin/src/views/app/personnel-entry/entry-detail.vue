@@ -101,7 +101,7 @@ const description = computed(() => {
   const { effectiveOn: day, positionName, storeName } = props.row;
   const place = [storeName, positionName].filter(Boolean).join(' · ');
   const arrive = day ? $t('osEntry.detail.arrive', { day }) : '';
-  return [place, arrive].filter(Boolean).join('，');
+  return [place, arrive].filter(Boolean).join($t('osEntry.detail.join'));
 });
 
 // 原单状态变化后仍须重新按权读取，失败时不留旧内容。

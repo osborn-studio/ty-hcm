@@ -137,6 +137,7 @@
     "stuck": "现在卡在哪",
     "finished": "已经办完，没有要办的。",
     "info": "入职信息",
-    "filled": "{name}，{status}"
+    "filled": "{name}，{status}",
+    "join": "，"
   }
 }

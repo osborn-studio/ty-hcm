@@ -128,7 +128,7 @@
     "given": "Submitted",
     "missing": "Not submitted",
     "again": "Needs resubmitting",
-    "comma": ",",
+    "comma": ", ",
     "reason": "{name} ({reason})",
     "notSent": "Details are collected after this is sent to the employee.",
     "unlisted": "Items not listed are complete, or you do not have access to them.",
@@ -137,6 +137,7 @@
     "stuck": "What is holding this up",
     "finished": "Finished. Nothing left to do.",
     "info": "Onboarding information",
-    "filled": "{name}, {status}"
+    "filled": "{name}, {status}",
+    "join": ", "
   }
 }
