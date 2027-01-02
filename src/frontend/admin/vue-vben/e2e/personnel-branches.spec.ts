@@ -517,7 +517,7 @@ test('分支回读乙公司 重新发单后核对新公司', async ({ page }) =>
   await login(page);
   await openPage(page, 'personnel/entry');
   await page
-    .getByText(/^等员工\s*\d+$/)
+    .getByRole('button', { name: /^等员工\s*\d+$/ })
     .first()
     .click();
   const row = page

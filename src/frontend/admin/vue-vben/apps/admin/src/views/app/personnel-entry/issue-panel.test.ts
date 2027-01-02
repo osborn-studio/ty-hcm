@@ -188,7 +188,7 @@ it('改用工安排时写单据上的姓名，不显示发起步骤', () => {
   const head = host.querySelector('.issue-head');
   expect(head?.textContent).toContain('合成待岗员');
   expect(head?.textContent).toContain('待核验');
-  expect(host.textContent).not.toContain('HR 发起');
+  expect(host.textContent).not.toContain('本人补资料');
   expect(host.textContent).toContain('公司选错时');
   expect(button('确认修改')?.classList.contains('main')).toBe(true);
 });

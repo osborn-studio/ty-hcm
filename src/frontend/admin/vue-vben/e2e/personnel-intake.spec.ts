@@ -190,7 +190,7 @@ async function selectEntry(page: Page, name: string) {
     page.getByText('合成审批员', { exact: true }).first(),
   ).toBeVisible();
   await page
-    .getByText(/^等员工\s*\d+$/)
+    .getByRole('button', { name: /^等员工\s*\d+$/ })
     .first()
     .click();
   await page.locator('input.ant-input').first().fill(name);
