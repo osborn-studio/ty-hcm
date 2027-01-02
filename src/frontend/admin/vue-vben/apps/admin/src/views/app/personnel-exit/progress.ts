@@ -60,3 +60,14 @@ export function handoverSummary<T extends { state: string }>(
   const left = current.filter((row) => !finished.has(row.state));
   return { done: current.length - left.length, left };
 }
+
+// 没有权限时所有行都不带负责人，这时不写，不能说成没有负责人。
+export function ownerText(
+  rows: readonly { owner?: string }[],
+  row: { owner?: string },
+) {
+  if (rows.every(({ owner }) => owner === undefined)) return '';
+  return row.owner
+    ? say('exitEdit.owner', { name: row.owner })
+    : say('exitEdit.noOwner');
+}

@@ -3,7 +3,7 @@
 import type { Draft, Position } from './intent';
 import type { Group } from './rules';
 
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
 
 import { FormItem as AFormItem } from 'ant-design-vue';
 
@@ -20,6 +20,7 @@ import { directory, eligible, selectionKey } from './directory';
 import { t } from './presentation';
 import { recover } from './revision';
 
+const uid = useId(); // 把标签和控件连起来
 const d = defineModel<Draft>({ required: true }); // 本次办理
 let saved = d.value.restored ? { ...d.value } : undefined; // 初次回填只匹配同一目标
 const api = usePersonnel(); // 父页负责统一清场
@@ -181,8 +182,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AFormItem v-if="changing" required :label="t('afterType')">
+  <AFormItem
+    :html-for="`${uid}-type`"
+    v-if="changing"
+    required
+    :label="t('afterType')"
+  >
     <a-select
+      :id="`${uid}-type`"
       v-model:value="d.relation"
       :options="
         types
@@ -192,8 +199,9 @@ onBeforeUnmount(() => {
     />
   </AFormItem>
   <template v-if="transfer">
-    <AFormItem required :label="t('company')">
+    <AFormItem :html-for="`${uid}-company`" required :label="t('company')">
       <a-select
+        :id="`${uid}-company`"
         :value="selectionKey(d.company, scopes.companies)"
         :options="scopes.companies"
         @change="changeCompany"
@@ -201,11 +209,13 @@ onBeforeUnmount(() => {
     </AFormItem>
   </template>
   <AFormItem
+    :html-for="`${uid}-dept`"
     v-if="transfer || d.kind === 'PART_TIME'"
     required
     :label="t('department')"
   >
     <a-select
+      :id="`${uid}-dept`"
       v-model:value="department"
       :options="departments"
       :disabled="!d.store"
@@ -214,11 +224,13 @@ onBeforeUnmount(() => {
   </AFormItem>
   <!-- 晋升和类型变更沿用当前门店。 -->
   <AFormItem
+    :html-for="`${uid}-store`"
     v-if="!changing && d.kind !== 'GRADE'"
     required
     :label="t(storeLabel)"
   >
     <a-select
+      :id="`${uid}-store`"
       :value="selectionKey(d.store, stores)"
       @change="(value: string) => (d.store = value)"
       :options="stores"
@@ -226,8 +238,14 @@ onBeforeUnmount(() => {
       option-filter-prop="label"
     />
   </AFormItem>
-  <AFormItem v-if="!changing" required :label="t(postLabel)">
+  <AFormItem
+    :html-for="`${uid}-post`"
+    v-if="!changing"
+    required
+    :label="t(postLabel)"
+  >
     <a-select
+      :id="`${uid}-post`"
       :value="d.post?.positionName"
       :loading="busy"
       show-search
@@ -243,8 +261,14 @@ onBeforeUnmount(() => {
       @change="selectPost"
     />
   </AFormItem>
-  <AFormItem v-if="changing || transfer" required :label="t('payGroup')">
+  <AFormItem
+    :html-for="`${uid}-group`"
+    v-if="changing || transfer"
+    required
+    :label="t('payGroup')"
+  >
     <a-select
+      :id="`${uid}-group`"
       :value="d.group?.group"
       :loading="busy"
       :options="groups.map((g) => ({ label: g.name, value: g.group }))"

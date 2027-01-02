@@ -3,7 +3,7 @@
 import type { Draft } from './intent';
 import type { Kind } from './list';
 
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 
 import {
   DatePicker as ADatePicker,
@@ -22,6 +22,7 @@ import { activePosts, payRule } from './rules';
 import Seats from './seats.vue';
 import Targets from './targets.vue';
 
+const uid = useId(); // 把标签和控件连起来
 const d = defineModel<Draft>({ required: true }); // 按员工、类型重新建立
 const pay = computed(() =>
   payRule(d.value.kind, d.value.employee, d.value.group),
@@ -124,24 +125,37 @@ function unit(after = false) {
         />
         <AFormItem
           v-if="d.kind.startsWith('END_')"
+          :html-for="`${uid}-end`"
           required
           :label="t(d.kind === 'END_PART' ? 'endPart' : 'endSupport')"
         >
-          <a-select v-model:value="d.segmentNo" :options="endings" />
+          <a-select
+            :id="`${uid}-end`"
+            v-model:value="d.segmentNo"
+            :options="endings"
+          />
         </AFormItem>
         <AFormItem
           v-if="['PART_TIME', 'SECONDMENT'].includes(d.kind)"
+          :html-for="`${uid}-last`"
           :required="d.kind === 'SECONDMENT'"
           :label="t(d.kind === 'SECONDMENT' ? 'supportEnd' : 'partEnd')"
         >
           <ADatePicker
+            :id="`${uid}-last`"
             v-model:value="d.lastDay"
             value-format="YYYY-MM-DD"
             class="w-full"
           />
         </AFormItem>
-        <AFormItem v-if="pay.visible" required :label="t('newSalary')">
+        <AFormItem
+          v-if="pay.visible"
+          :html-for="`${uid}-pay`"
+          required
+          :label="t('newSalary')"
+        >
           <a-input
+            :id="`${uid}-pay`"
             v-model:value="d.amount"
             inputmode="decimal"
             :suffix="unit(true)"
@@ -153,8 +167,17 @@ function unit(after = false) {
     <OsCard :title="t(seatKinds.includes(d.kind) ? 'seatReason' : 'reason')">
       <div class="move-sides">
         <Seats v-if="seatKinds.includes(d.kind)" v-model="d" />
-        <AFormItem required :label="t(notes[d.kind] ?? 'changeNote')">
-          <a-textarea v-model:value="d.reason" :rows="3" :maxlength="500" />
+        <AFormItem
+          :html-for="`${uid}-why`"
+          required
+          :label="t(notes[d.kind] ?? 'changeNote')"
+        >
+          <a-textarea
+            :id="`${uid}-why`"
+            v-model:value="d.reason"
+            :maxlength="500"
+            :rows="3"
+          />
         </AFormItem>
       </div>
     </OsCard>

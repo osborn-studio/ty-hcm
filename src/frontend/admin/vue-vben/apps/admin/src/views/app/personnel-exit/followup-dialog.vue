@@ -42,6 +42,7 @@ const send = sendOnce<Submit, Awaited<ReturnType<typeof sendFollowup>>>(
   },
 );
 const [Modal, modal] = useVbenModal({
+  openAutoFocus: true, // 打开后焦点进到弹窗里
   onConfirm: save,
   onBeforeClose: () => !busy.value && !checking.value,
   onOpenChange(open) {

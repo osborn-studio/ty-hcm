@@ -1,7 +1,7 @@
 // 离职步骤和交接进度：走到哪一步、办了什么、还差谁的。
 import { expect, it } from 'vitest';
 
-import { exitSteps, handoverSummary } from './progress';
+import { exitSteps, handoverSummary, ownerText } from './progress';
 
 // 只取每一步的状态。
 function states(row: Parameters<typeof exitSteps>[0]) {
@@ -48,4 +48,12 @@ it('交接分成办完的和还差的，还差的写出负责人，更正前的�
     done: 2,
     left: [rows[2], rows[3]],
   });
+});
+
+it('没有权限看负责人时不写，有权限但没填时才说没有写', () => {
+  expect(ownerText([{}, {}], {})).toBe('');
+  const [named, blank] = [{ owner: '合成乙' }, {}];
+  const rows = [named, blank];
+  expect(ownerText(rows, named)).toBe('osMoves.exitEdit.owner');
+  expect(ownerText(rows, blank)).toBe('osMoves.exitEdit.noOwner');
 });

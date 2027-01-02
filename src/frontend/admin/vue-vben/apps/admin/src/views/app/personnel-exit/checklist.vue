@@ -3,7 +3,7 @@
 import type { Choice } from '../personnel-entry/presentation';
 import type { Draft, Handover } from './issue';
 
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 
 import { RadioGroup as ARadioGroup } from 'ant-design-vue';
 
@@ -14,6 +14,7 @@ import { protectedItem } from './draft';
 import { t } from './presentation';
 
 const props = defineProps<{ owners: Choice[]; saved: Draft }>(); // 责任人和保存稿
+const uid = useId(); // 把标签和控件连起来
 const items = defineModel<Handover[]>({ required: true }); // 当前填写
 // 无姓名授权时不显示负责人列，过期的负责人也不回显编号。
 const headers = computed(() =>
@@ -72,11 +73,14 @@ function add() {
             />
           </td>
           <td v-if="owners.length > 0" :data-label="t('responsible')">
+            <label class="sr-only" :for="`${uid}-${i}`">
+              {{ t('responsible') }}
+            </label>
             <a-select
+              :id="`${uid}-${i}`"
               :value="visibleOwner(item.owner)"
               @update:value="item.owner = $event"
               class="w-full"
-              :aria-label="t('responsible')"
               show-search
               option-filter-prop="label"
               :options="owners"

@@ -64,6 +64,7 @@ const remove = voidOnce(
   api.approval.ReadPersonnelPageCompare,
 );
 const [Modal, modal] = useVbenModal({
+  openAutoFocus: true, // 打开后焦点进到弹窗里
   onConfirm: confirm,
   onBeforeClose: () => !busy.value && !checking.value,
   onOpenChange(open) {

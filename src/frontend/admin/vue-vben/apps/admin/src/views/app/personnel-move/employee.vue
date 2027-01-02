@@ -4,7 +4,14 @@ import type { DailyQuery, DailyRow } from '../personnel/roster-daily';
 import type { Employee } from './intent';
 import type { Kind } from './list';
 
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useId,
+} from 'vue';
 
 import {
   DatePicker as ADatePicker,
@@ -42,6 +49,7 @@ const props = defineProps<{
   regularize?: boolean;
 }>(); // 名册入口
 const emit = defineEmits<{ select: [employee?: DailyRow, day?: string] }>();
+const uid = useId(); // 把标签和控件连起来
 const kind = defineModel<Kind>('kind'); // 当前唯一业务类型
 const date = defineModel<string>('date'); // 公司日期原文
 const dates: Partial<Record<Kind, string>> = {
@@ -198,8 +206,9 @@ onBeforeUnmount(() => {
   <OsCard :title="t('select')">
     <AForm layout="vertical" :disabled="locked">
       <div class="grid gap-x-4 md:grid-cols-2">
-        <AFormItem required :label="t('employee')">
+        <AFormItem :html-for="`${uid}-who`" required :label="t('employee')">
           <a-select
+            :id="`${uid}-who`"
             show-search
             allow-clear
             :value="selectionKey(employee?.key, options)"
@@ -219,8 +228,13 @@ onBeforeUnmount(() => {
             {{ t('more') }}
           </a-button>
         </AFormItem>
-        <AFormItem required :label="t((kind && dates[kind]) || 'effectiveOn')">
+        <AFormItem
+          :html-for="`${uid}-day`"
+          required
+          :label="t((kind && dates[kind]) || 'effectiveOn')"
+        >
           <ADatePicker
+            :id="`${uid}-day`"
             v-model:value="date"
             class="w-full"
             value-format="YYYY-MM-DD"

@@ -16,7 +16,7 @@ import { say } from '#/views/app/workflow/tickets/text';
 import { checklist, entries, followupActions } from './followup';
 import FollowupDialog from './followup-dialog.vue';
 import { t } from './presentation';
-import { handoverSummary } from './progress';
+import { handoverSummary, ownerText } from './progress';
 
 interface Note {
   followupId?: string; // 原事项
@@ -47,10 +47,7 @@ const rows = computed(() =>
 const summary = computed(() => handoverSummary(rows.value, items.value));
 function pending(row: (typeof rows.value)[number]) {
   const name = row.title || personnelLabel('item', row.kind ?? '');
-  const owner = row.owner
-    ? say('exitEdit.owner', { name: row.owner })
-    : say('exitEdit.noOwner');
-  return `${name} · ${owner}`;
+  return [name, ownerText(rows.value, row)].filter(Boolean).join(' · ');
 }
 
 // 刷新以最新返回为准，不根据提交动作改写完成情况。

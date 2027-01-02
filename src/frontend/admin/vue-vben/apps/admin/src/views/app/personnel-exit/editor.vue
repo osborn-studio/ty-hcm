@@ -19,17 +19,11 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
-import {
-  OsCard,
-  OsFacts,
-  OsNotice,
-  OsPage,
-  OsStatus,
-  OsSteps,
-} from '#/components/os';
+import { OsCard, OsNotice, OsPage, OsStatus, OsSteps } from '#/components/os';
 import { PersonnelCompare, PersonnelTag } from '#/views/app/personnel/shared';
 import ActionBar from '#/views/app/workflow/tickets/action-bar.vue';
 import { say } from '#/views/app/workflow/tickets/text';
+import WideFacts from '#/views/app/workflow/tickets/wide-facts.vue';
 
 import Assignments from './assignments.vue';
 import Checklist from './checklist.vue';
@@ -171,11 +165,15 @@ const [Form, form] = useVbenForm({
   ],
 });
 const [Confirm, confirm] = useVbenModal({
+  openAutoFocus: true, // 打开后焦点进到弹窗里
   onConfirm: () => run(true),
   onOpenChange: (open) => (asking.value = open),
   onBeforeClose: () => !busy.value,
 });
-const [Discard, discard] = useVbenModal({ onConfirm: () => emit('close') });
+const [Discard, discard] = useVbenModal({
+  openAutoFocus: true,
+  onConfirm: () => emit('close'),
+});
 
 // 保留交接事项，单独更新表单字段。
 function sync(values: Record<string, unknown>) {
@@ -429,7 +427,7 @@ async function leave() {
     </OsNotice>
     <!-- 冲突时先看最新工作或最新稿，由经办人决定接着填哪一份。 -->
     <OsCard v-if="reviewed" :title="employeeLabel(reviewed)">
-      <OsFacts :rows="reviewedFacts" />
+      <WideFacts :rows="reviewedFacts" />
       <Assignments :employee="reviewed" :day="data.lastDay" />
       <a-button class="mt-3" @click="acceptJob">{{ t('useJob') }}</a-button>
     </OsCard>

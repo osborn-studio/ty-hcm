@@ -7,9 +7,9 @@ import { computed, onMounted } from 'vue';
 import { useVbenDrawer } from '@vben/common-ui';
 
 import { personnelLabel } from '#/api';
-import { OsFacts, OsSteps } from '#/components/os';
+import { OsSteps } from '#/components/os';
 import { PersonnelTag } from '#/views/app/personnel/shared';
-import { DueMark, say } from '#/views/app/workflow/tickets';
+import { DueMark, say, WideFacts } from '#/views/app/workflow/tickets';
 
 import Followups from './followups.vue';
 import { actionsFor, fieldsFor } from './list';
@@ -20,6 +20,7 @@ import Situation from './situation.vue';
 const props = defineProps<{ row: Row }>(); // 本次获权原单
 const emit = defineEmits<{ close: []; refresh: [] }>();
 const [Drawer, drawer] = useVbenDrawer({
+  openAutoFocus: true, // 打开后焦点进到侧栏里
   showConfirmButton: false,
   cancelText: t('close'),
   onOpenChange(open) {
@@ -47,7 +48,7 @@ onMounted(() => drawer.open());
 </script>
 <template>
   <Drawer class="w-[840px] max-w-full" :title="t('detail')">
-    <div class="space-y-5">
+    <div class="space-y-5 text-sm">
       <OsSteps
         v-if="steps.length > 0"
         :label="say('exitSteps.label')"
@@ -57,7 +58,7 @@ onMounted(() => drawer.open());
         <PersonnelTag :value="row.progress" />
         <DueMark :day="dueDay(row)" :today="row.today" />
       </p>
-      <OsFacts :rows="facts" />
+      <WideFacts :rows="facts" />
       <!-- 只在后端开放本单交接时读取。 -->
       <Situation :row="row" full />
       <p v-if="row.effectiveOn" class="text-muted-foreground">
