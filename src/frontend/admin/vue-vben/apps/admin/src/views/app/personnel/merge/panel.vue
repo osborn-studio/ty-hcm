@@ -12,6 +12,7 @@ import { Radio as ARadio, notification } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
 import { personnelFailure, usePersonnel } from '#/api';
+import { OsNotice } from '#/components/os';
 
 import { PersonnelTag } from '../shared';
 import Comparison from './comparison.vue';
@@ -36,6 +37,8 @@ import {
 import { inspect, review } from './review';
 import Search from './search.vue';
 import Verify from './verify.vue';
+
+import '../roster-look.css';
 
 const props = defineProps<{ row: RecordLine; split: boolean }>();
 const emit = defineEmits<{ close: []; refresh: [] }>();
@@ -85,6 +88,7 @@ const ready = computed(() => {
 
 // 修改原因在开单时固定，保留草稿时不另发提交。
 const [Form, form] = useVbenForm({
+  layout: 'vertical', // 名称写在输入框上面，手机上不挤
   showDefaultActions: false,
   wrapperClass: 'grid-cols-1',
   schema: [
@@ -98,6 +102,7 @@ const [Form, form] = useVbenForm({
   ],
 });
 const options = {
+  openAutoFocus: true, // 打开后键盘从窗口里开始走
   onBeforeClose: () => !busy.value,
   onOpenChange(open: boolean) {
     if (open) return;
@@ -267,14 +272,15 @@ onMounted(() => panel.open());
     :class="split ? 'w-[1092px] max-w-full' : 'w-[720px] max-w-full'"
     :title="title"
   >
-    <div class="space-y-5 p-2" :inert="busy">
-      <p v-if="submitted" role="status">
+    <div class="roster-look merge-body" :inert="busy">
+      <!-- 结果、等待和出错都用提醒条，图形加文字。 -->
+      <OsNotice v-if="submitted" kind="good" role="status">
         <PersonnelTag :value="submitted" /> {{ t('submitted') }}
-      </p>
-      <p v-else-if="unknown" role="status">
+      </OsNotice>
+      <OsNotice v-else-if="unknown" kind="warn" role="status">
         {{ t(receipt ? 'unknown' : 'draftUnknown') }}
-      </p>
-      <p v-else-if="waiting">{{ t('waitHint') }}</p>
+      </OsNotice>
+      <OsNotice v-else-if="waiting">{{ t('waitHint') }}</OsNotice>
       <template v-else>
         <!-- 只有在原方向尚未冻结前允许换档。 -->
         <a-button
@@ -288,7 +294,7 @@ onMounted(() => panel.open());
         <Search v-if="!split && !receipt" :here="row" @select="select" />
         <template v-if="other && !split">
           <Comparison :here="row" :other="other" :context="context" />
-          <div class="flex flex-wrap gap-3">
+          <div class="merge-choice">
             <strong>{{ t('keep') }}</strong>
             <ARadio
               v-for="side in ['keepHere', 'keepOther'] as const"
@@ -317,19 +323,19 @@ onMounted(() => panel.open());
           <strong>{{ split ? $t('personnel.reason') : t('reason') }}</strong>
           {{ reason }}
         </p>
-        <p v-if="blocked" role="alert" class="text-red-600">{{ t(blocked) }}</p>
+        <OsNotice v-if="blocked" kind="bad">{{ t(blocked) }}</OsNotice>
         <template v-else-if="context">
           <Verify v-model="choice" :context="context" />
           <template v-if="!split">
-            <h3 class="text-base font-semibold">{{ t('after') }}</h3>
-            <table class="w-full text-left">
-              <thead class="bg-muted">
+            <h3>{{ t('after') }}</h3>
+            <table class="roster-grid merge-effects">
+              <thead>
                 <tr>
-                  <th>{{ t('content') }}</th>
-                  <th>{{ t('effect') }}</th>
+                  <th scope="col">{{ t('content') }}</th>
+                  <th scope="col">{{ t('effect') }}</th>
                 </tr>
               </thead>
-              <tbody class="divide-y">
+              <tbody>
                 <tr v-for="item in context.pair.companies" :key="item.company">
                   <td>
                     {{ companyName(item.company, row, other) }}
@@ -361,11 +367,7 @@ onMounted(() => panel.open());
           </template>
           <p>{{ t('cardHint') }}</p>
         </template>
-        <p
-          v-if="error"
-          class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800"
-          role="alert"
-        >
+        <OsNotice v-if="error" kind="bad">
           {{
             error === 'transfer' ? $t('personnelProfile.transfer') : t(error)
           }}
@@ -378,7 +380,7 @@ onMounted(() => panel.open());
           <span v-if="!split && error === 'blocked'" class="block">
             {{ t('numbersHint') }}
           </span>
-        </p>
+        </OsNotice>
       </template>
     </div>
     <template #footer>
@@ -448,13 +450,39 @@ onMounted(() => panel.open());
   </component>
 </template>
 <style scoped>
-/* 影响表首列与图 38 一致。 */
-td,
-th {
-  padding: 10px 8px;
+/* 查找、对照、核实和结果上下排，间距一致。 */
+.merge-body {
+  display: grid;
+  gap: var(--os-s4);
+  justify-items: start;
+  padding: var(--os-s3);
+  line-height: var(--os-lh);
+
+  @media (width <= 760px) {
+    padding: 0;
+  }
 }
 
-td:first-child {
+.merge-body > :not(.ant-btn) {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 影响表首列与图 38 一致。 */
+.merge-effects td:first-child {
   width: 130px;
+}
+
+/* 保留哪份在手机上可以换行，每项够手指点。 */
+.merge-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--os-s1) var(--os-s3);
+  align-items: center;
+}
+
+.merge-choice :deep(.ant-radio-wrapper) {
+  align-items: center;
+  min-height: var(--os-ctl-s);
 }
 </style>

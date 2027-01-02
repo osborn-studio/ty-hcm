@@ -168,3 +168,18 @@ it('从过期记录重新导出前确认当前条件，历史页签按回执显�
   );
   app.unmount();
 });
+
+// 没有的时间和人数写成文字，手机上每格带着列名。
+it('历史记录没有人数和到期时间时写没有记录', async () => {
+  expiredHistory();
+  const { app, host } = mount();
+  await vi.waitFor(() =>
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(2),
+  );
+  const cells = host.querySelectorAll('tbody tr:first-child td');
+  expect(cells[2]?.textContent?.trim()).toBe('os.none');
+  expect(cells[4]?.textContent?.trim()).toBe('os.none');
+  expect((cells[2] as HTMLElement).dataset.label).toBe('personnelRoster.count');
+  expect(host.textContent).not.toContain('—');
+  app.unmount();
+});

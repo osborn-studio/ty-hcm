@@ -89,11 +89,13 @@ function fail(ticket: number, cause: unknown) {
 </script>
 
 <template>
-  <h3 class="mb-3 text-base font-semibold">{{ t('choose') }}</h3>
-  <div class="flex items-center gap-3">
-    <strong class="min-w-24 text-right">{{ t('other') }}</strong>
+  <h3>{{ t('choose') }}</h3>
+  <!-- 名称写在输入框上面，和下面的原因一致。 -->
+  <div class="grid gap-1">
+    <span>{{ t('other') }}</span>
     <a-input-search
       v-model:value="input"
+      :aria-label="t('other')"
       :placeholder="t('search')"
       autocomplete="off"
       @search="search()"

@@ -24,14 +24,9 @@ function group(bank: boolean) {
 
 <template>
   <template v-for="bank in [true, false]" :key="String(bank)">
-    <div
-      v-if="group(bank).length > 0"
-      class="border-border grid grid-cols-[36%_1fr] border-b border-r"
-    >
-      <dt class="bg-muted text-muted-foreground px-3 py-2">
-        {{ t(bank ? 'bankPhoto' : 'identityPhoto') }}
-      </dt>
-      <dd class="m-0 flex flex-wrap items-center px-3">
+    <div v-if="group(bank).length > 0">
+      <dt>{{ t(bank ? 'bankPhoto' : 'identityPhoto') }}</dt>
+      <dd class="flex flex-wrap items-center justify-end">
         <PersonnelPhoto
           v-for="{ category, input } in group(bank)"
           :key="input.assetId"

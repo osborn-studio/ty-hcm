@@ -6,12 +6,14 @@ import { computed } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { PersonnelTag } from '../shared';
+import RosterBadge from '../roster-badge.vue';
+import { statusMark } from '../roster-mark';
 import { payUnit } from './pay-unit';
 
 const props = defineProps<{
   cells: { label: string; value: string }[]; // 获权资料
   row: DailyRow; // 只读原始金额单位
+  wide?: boolean; // 左边宽的那一栏，几项并排
 }>();
 const t = (key: string) => $t(`personnelDetail.${key}`); // 字段标题
 
@@ -28,20 +30,13 @@ const fee = computed(() => payUnit(props.row.currency, props.row.salaryUnit));
 </script>
 
 <template>
-  <dl class="border-border grid grid-cols-1 border-l border-t sm:grid-cols-2">
-    <div
-      v-for="item in cells"
-      :key="item.label"
-      class="border-border grid grid-cols-[36%_1fr] border-b border-r"
-    >
-      <dt class="bg-muted text-muted-foreground px-3 py-2">
-        {{ t(item.label) }}
-      </dt>
-      <dd class="m-0 break-all px-3 py-2">
-        <PersonnelTag
+  <dl class="detail-facts" :class="{ 'detail-facts-wide': wide }">
+    <div v-for="item in cells" :key="item.label">
+      <dt>{{ t(item.label) }}</dt>
+      <dd>
+        <RosterBadge
           v-if="item.label === 'status'"
-          group="status"
-          :value="item.value"
+          :mark="statusMark(item.value)"
         />
         <template v-else-if="item.label === 'salary'">
           {{ item.value }} {{ fee }}

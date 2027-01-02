@@ -68,6 +68,9 @@ test.describe('名册与补交', () => {
     await expect(
       page.getByText('工资、银行卡和照片', { exact: true }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { exact: true, name: '敏感资料' }),
+    ).toHaveCount(0);
   });
 
   // 专号本人先提交，保留同一份原单供两项补交。

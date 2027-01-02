@@ -16,6 +16,7 @@ import {
   personnelMessage,
   usePersonnel,
 } from '#/api';
+import { OsCard, OsFacts, OsNotice, OsStatus } from '#/components/os';
 
 import { dailyTabs } from './roster-daily';
 import {
@@ -27,6 +28,8 @@ import {
   readExport,
 } from './roster-export';
 import { PersonnelState } from './shared';
+
+import './roster-look.css';
 
 type RecordRow = { createdAt?: string; tab?: string } & ExportReply; // 历史记录的名单类型
 const props = defineProps<{
@@ -51,18 +54,45 @@ const busy = ref(false); // 防止重复操作
 const unknown = ref(false); // 只可回查
 const timeZone = ref<string>(); // 账套时区由本人历史记录下发
 const now = ref(Date.now()); // 仅用于文件有效期
-const tones = {
-  ready: 'green',
-  generating: 'blue',
-  denied: 'red',
-  failed: 'red',
-  expired: 'default',
-}; // 文件状态颜色
+// 文件状态用图形加文字，只有失败和不能下载用红色。
+const kinds = {
+  ready: 'good',
+  generating: 'note',
+  denied: 'bad',
+  failed: 'bad',
+  expired: 'note',
+} as const;
+// 这次导出什么：名单、日期、条件和人数。
+const facts = computed(() => {
+  const { day, tab } = props.query;
+  return [
+    {
+      key: 'list',
+      label: t('list'),
+      value: `${t('title')} · ${t(tab || 'ACTIVE')}`,
+    },
+    { key: 'day', label: t('day'), value: day || t('today') },
+    {
+      key: 'conditions',
+      label: t('conditions'),
+      value: props.conditions || t('none'),
+    },
+    {
+      key: 'count',
+      label: t('count'),
+      value: $t('personnelRoster.people', { total: props.total }),
+    },
+  ];
+});
 let historyId = 0; // 仅接受最后一次历史读取
 let generation = 0; // 关闭后废弃迟到预览
 let timer: ReturnType<typeof setInterval> | undefined; // 抽屉关闭即停止
 const { roster } = usePersonnel(clear);
-const [Drawer, drawer] = useVbenDrawer({ onOpenChange: toggle });
+const [Drawer, drawer] = useVbenDrawer({
+  contentClass: 'bg-background-deep p-0',
+  onOpenChange: toggle,
+  openAutoFocus: true, // 打开后键盘从侧栏里开始走
+});
 let command: ReturnType<typeof newCommand> | undefined; // 未知结果保留请求号
 
 // 导出失败重试沿用原号，结果未知只向进度接口查证。
@@ -236,6 +266,12 @@ function state(row: RecordRow) {
   return exportState(row, props.download, now.value);
 }
 
+// 没有时间或时间认不出时写成文字。
+function timeText(value?: string) {
+  const text = exportTime(value, timeZone.value);
+  return /\d/.test(text) ? text : $t('os.none');
+}
+
 // 回查原申请，不发起新导出。
 async function check(row: RecordRow) {
   busy.value = true;
@@ -327,34 +363,19 @@ function downloadBytes(content: string) {
 
 <template>
   <Drawer class="w-[720px] max-w-full" :title="t('exportTitle')">
-    <div class="space-y-6 p-2">
-      <section>
-        <h3>{{ t('summary') }}</h3>
-        <dl class="summary grid grid-cols-[auto_1fr_auto_1fr]">
-          <dt>{{ t('list') }}</dt>
-          <dd>{{ t('title') }} · {{ t(query.tab || 'ACTIVE') }}</dd>
-          <dt>{{ t('day') }}</dt>
-          <dd>{{ query.day || t('today') }}</dd>
-          <dt>{{ t('conditions') }}</dt>
-          <dd>{{ conditions || t('none') }}</dd>
-          <dt>{{ t('count') }}</dt>
-          <dd>{{ $t('personnelRoster.people', { total }) }}</dd>
-        </dl>
-      </section>
+    <div class="export-body roster-look">
+      <OsCard :title="t('summary')">
+        <OsFacts :rows="facts" />
+      </OsCard>
       <!-- 不提供未经授权或禁止导出的字段。 -->
-      <section>
-        <div class="flex items-baseline justify-between">
-          <h3>{{ t('select') }}</h3>
+      <OsCard :title="t('select')">
+        <template #extra>
           <a-button type="link" @click="selected = [...fields]">
             {{ t('selectAll') }}
           </a-button>
-        </div>
-        <div class="grid grid-cols-2 gap-y-4 sm:grid-cols-4">
-          <label
-            v-for="field in fields"
-            :key="field"
-            class="flex items-center gap-2"
-          >
+        </template>
+        <div class="export-fields">
+          <label v-for="field in fields" :key="field">
             <input
               v-model="selected"
               class="accent-primary size-4"
@@ -370,111 +391,107 @@ function downloadBytes(content: string) {
           :message="previewFailure"
           @retry="prepare"
         />
-        <p
-          v-if="preview?.partial.length"
-          role="alert"
-          class="text-destructive mt-3"
-        >
+        <OsNotice v-if="preview?.partial.length" class="mt-3" kind="bad">
           {{ t('partial') }}
-        </p>
+        </OsNotice>
         <details v-if="preview?.rows.length" class="mt-3">
-          <summary class="cursor-pointer">{{ t('preview') }}</summary>
-          <div class="mt-2 max-h-36 overflow-auto">
+          <summary class="export-more">{{ t('preview') }}</summary>
+          <div class="max-h-36 overflow-auto">
             <p v-for="(item, i) in preview.rows" :key="i">
               {{ item.company }} {{ item.staffNo }}
             </p>
           </div>
         </details>
-      </section>
+      </OsCard>
       <!-- 记录只按原申请人的请求查进度，不保存文件内容。 -->
-      <section>
-        <h3>{{ t('history') }}</h3>
+      <OsCard :title="t('history')">
         <PersonnelState
           v-if="historyFailed"
           state="failed"
           :message="t('loadingError')"
           @retry="records"
         />
-        <div class="overflow-auto">
-          <table class="w-full whitespace-nowrap text-left text-[13px]">
-            <thead class="bg-muted">
-              <tr>
-                <th
-                  v-for="key in [
-                    'time',
-                    'content',
-                    'count',
-                    'state',
-                    'expires',
-                    'actions',
-                  ]"
-                  :key="key"
+        <p v-else-if="history.length === 0" class="roster-hint">
+          {{ $t('os.none') }}
+        </p>
+        <table
+          v-if="history.length > 0"
+          :aria-label="t('history')"
+          class="roster-grid roster-grid-stack"
+        >
+          <thead>
+            <tr>
+              <th
+                v-for="key in [
+                  'time',
+                  'content',
+                  'count',
+                  'state',
+                  'expires',
+                  'actions',
+                ]"
+                :key="key"
+                scope="col"
+              >
+                {{ t(key) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in history" :key="row.requestId">
+              <td :data-label="t('time')">
+                {{ timeText(row.createdAt || row.generatedAt) }}
+              </td>
+              <td :data-label="t('content')">
+                {{ t('title')
+                }}<template v-if="row.tab"> · {{ t(row.tab) }}</template>
+              </td>
+              <td :data-label="t('count')">{{ row.rows ?? $t('os.none') }}</td>
+              <td :data-label="t('state')">
+                <OsStatus :kind="kinds[state(row)]">
+                  {{ t(state(row) === 'failed' ? 'failure' : state(row)) }}
+                </OsStatus>
+              </td>
+              <td :data-label="t('expires')">
+                {{
+                  state(row) === 'ready'
+                    ? timeText(row.expiresAt)
+                    : $t('os.none')
+                }}
+              </td>
+              <td :data-label="t('actions')">
+                <a-button
+                  v-if="state(row) === 'ready'"
+                  type="link"
+                  :disabled="busy"
+                  @click="downloadFile(row)"
                 >
-                  {{ t(key) }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in history" :key="row.requestId">
-                <td>
-                  {{ exportTime(row.createdAt || row.generatedAt, timeZone) }}
-                </td>
-                <td>
-                  {{ t('title')
-                  }}<template v-if="row.tab"> · {{ t(row.tab) }}</template>
-                </td>
-                <td>{{ row.rows ?? '—' }}</td>
-                <td>
-                  <a-tag :color="tones[state(row)]">
-                    {{ t(state(row) === 'failed' ? 'failure' : state(row)) }}
-                  </a-tag>
-                </td>
-                <td>
+                  {{ t('download') }}
+                </a-button>
+                <a-button
+                  v-else-if="state(row) === 'generating'"
+                  type="link"
+                  :disabled="busy"
+                  @click="check(row)"
+                >
+                  {{ t('check') }}
+                </a-button>
+                <a-button
+                  v-else
+                  type="link"
+                  :disabled="busy || unknown || !preview || blocked"
+                  @click="again(row)"
+                >
                   {{
-                    state(row) === 'ready'
-                      ? exportTime(row.expiresAt, timeZone)
-                      : '—'
+                    state(row) === 'failed' ? $t('personnel.retry') : t('again')
                   }}
-                </td>
-                <td>
-                  <a-button
-                    v-if="state(row) === 'ready'"
-                    type="link"
-                    class="px-0"
-                    :disabled="busy"
-                    @click="downloadFile(row)"
-                  >
-                    {{ t('download') }}
-                  </a-button>
-                  <a-button
-                    v-else-if="state(row) === 'generating'"
-                    type="link"
-                    class="px-0"
-                    :disabled="busy"
-                    @click="check(row)"
-                  >
-                    {{ t('check') }}
-                  </a-button>
-                  <a-button
-                    v-else
-                    type="link"
-                    class="px-0"
-                    :disabled="busy || unknown || !preview || blocked"
-                    @click="again(row)"
-                  >
-                    {{
-                      state(row) === 'failed'
-                        ? $t('personnel.retry')
-                        : t('again')
-                    }}
-                  </a-button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="text-muted-foreground mt-2 text-sm">{{ t('retention') }}</p>
-      </section>
+                </a-button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="roster-hint mt-2">{{ t('retention') }}</p>
+      </OsCard>
     </div>
     <template #footer>
       <a-space>
@@ -493,35 +510,41 @@ function downloadBytes(content: string) {
 </template>
 
 <style scoped>
-/* 预览摘要按两组名称和值排列。 */
-h3 {
-  margin-bottom: 14px;
-  font-size: 16px;
-  font-weight: 600;
+/* 三块内容上下排，和详情侧栏同一种层次。 */
+.export-body {
+  display: grid;
+  gap: var(--os-s4);
+  padding: var(--os-s5);
+  line-height: var(--os-lh);
+
+  @media (width <= 760px) {
+    padding: var(--os-s4);
+  }
 }
 
-.summary {
-  border-top: 1px solid hsl(var(--border));
-  border-left: 1px solid hsl(var(--border));
+/* 勾选项整行都能点，手机上每项不矮于 44。 */
+.export-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: var(--os-s3);
+
+  @media (width <= 760px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-dt,
-dd {
-  padding: 9px 12px;
-  margin: 0;
-  overflow-wrap: anywhere;
-  border-right: 1px solid hsl(var(--border));
-  border-bottom: 1px solid hsl(var(--border));
+.export-fields label {
+  display: flex;
+  gap: var(--os-s2);
+  align-items: center;
+  min-height: var(--os-ctl-s);
+  cursor: pointer;
 }
 
-dt,
-th {
-  background: hsl(var(--muted));
-}
-
-th,
-td {
-  padding: 8px;
-  border-bottom: 1px solid hsl(var(--border));
+.export-more {
+  display: list-item;
+  align-content: center;
+  min-height: var(--os-ctl-s);
+  cursor: pointer;
 }
 </style>
