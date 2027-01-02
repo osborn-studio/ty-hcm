@@ -28,6 +28,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('#/api/client', () => ({ hcmApiClient: { enterpriseAccess: api } }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
