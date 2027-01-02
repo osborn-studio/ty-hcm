@@ -1,13 +1,20 @@
 <script setup lang="ts">
-// 线稿 54 的修改记录查询，只读展示，没有修改和删除入口。
-import type { FieldHistoryFilters, FieldHistoryRow } from './field-history';
+// 线稿 54 的修改记录查询，按时间线只读展示，没有修改和删除入口。
+import type {
+  FieldHistoryFilters,
+  FieldHistoryPage,
+  FieldHistoryRow,
+} from './field-history';
 
 import { computed, ref, watch } from 'vue';
 
 import { $t } from '@vben/locales';
 
-import { usePersonnel } from '#/api';
-import { PersonnelQuery, PersonnelState } from '#/views/app/personnel/shared';
+import { Pagination } from 'ant-design-vue';
+
+import { personnelFailure, usePersonnel } from '#/api';
+import { OsCard, OsState, OsTimeline } from '#/components/os';
+import { PersonnelQuery } from '#/views/app/personnel/shared';
 
 import { flattenFieldHistory, makeHistoryQuery } from './field-history';
 import { cellLabel, fieldLabel } from './field-label';
@@ -20,18 +27,17 @@ const props = defineProps<{
 }>();
 const api = usePersonnel();
 const busy = ref(false);
-const failed = ref(false);
+const failed = ref<'' | 'denied' | 'failed'>('');
 const filters = ref<FieldHistoryFilters>({});
 const page = ref(1);
-const rows = ref<FieldHistoryRow[]>([]);
+const records = ref<NonNullable<FieldHistoryPage['items']>>([]);
 const total = ref('0');
 let sequence = 0;
 
 // 修改人选项只从已返回历史记录提取，不读取通用用户目录。
 const memberOptions = computed(() => {
   const people = new Map<number, string>();
-  for (const row of rows.value) {
-    const { memberId, memberName } = row.record;
+  for (const { memberId, memberName } of records.value) {
     if (memberId && memberName) people.set(memberId, memberName);
   }
   return [...people].map(([value, label]) => ({ value, label }));
@@ -102,15 +108,17 @@ function queryValues(values: Record<string, any>): FieldHistoryFilters {
 async function load() {
   const current = ++sequence;
   busy.value = true;
-  failed.value = false;
+  failed.value = '';
   try {
     const query = makeHistoryQuery(props.scope, filters.value, page.value);
     const result = await api.fields.FieldHistory(query);
     if (current !== sequence) return;
-    rows.value = flattenFieldHistory(result);
+    records.value = result.items ?? [];
     total.value = result.total ?? '0';
-  } catch {
-    if (current === sequence) failed.value = true;
+  } catch (error) {
+    // 没权限和没读到是两回事，说法要分开。
+    if (current === sequence)
+      failed.value = personnelFailure(error) === 403 ? 'denied' : 'failed';
   } finally {
     if (current === sequence) busy.value = false;
   }
@@ -134,101 +142,182 @@ const pageTotal = computed(() =>
 );
 const state = computed(() => {
   if (busy.value) return 'loading';
-  if (failed.value) return 'failed';
-  return rows.value.length > 0 ? 'ready' : 'empty';
+  if (failed.value) return failed.value;
+  return records.value.length > 0 ? 'ready' : 'empty';
 });
-const columns = computed(() =>
-  [
-    ['changedAt', 'historyTime'],
-    ['memberId', 'historyMember'],
-    ['scope', 'historyWhere'],
-    ['duty', 'historyDuty'],
-    ['field', 'historyField'],
-    ['before', 'before'],
-    ['after', 'after'],
-    ['reason', 'historyReason'],
-  ].map(([dataIndex, key]) => ({
-    dataIndex,
-    key: dataIndex,
-    title: $t(`personnelFields.${key}`),
-  })),
+
+// 一处变化写成一句话，改前改后都在里面。
+function changeText(row: FieldHistoryRow) {
+  return $t('osAccess.fields.change', {
+    after: cellLabel(row.after),
+    before: cellLabel(row.before),
+    duty: fieldLabel('duties', row.duty),
+    field: fieldLabel('fields', row.field),
+  });
+}
+
+// 没有逐项变化的是整体改设置方式，写明改成了哪一种。
+function summary(name: string, count: number, mode?: string) {
+  if (count === 0) {
+    const key = mode === 'INDEPENDENT' ? 'independent' : 'inheritCompany';
+    return $t('osAccess.fields.modeOnly', {
+      mode: $t(`personnelFields.${key}`),
+    });
+  }
+  return name
+    ? $t('osAccess.fields.changedBy', { count, name })
+    : $t('osAccess.fields.changedCount', { count });
+}
+
+// 一次保存是一条记录，时间用接口原值。
+const timeline = computed(() =>
+  records.value.map((record, index) => {
+    const changes = flattenFieldHistory({ items: [record], total: '1' });
+    const name = record.memberName ?? '';
+    return {
+      changes: changes.map((row) => changeText(row)),
+      key: record.commandId || index,
+      member: name || $t('os.none'),
+      reason: record.reason || $t('os.none'),
+      text: summary(name, changes.length, record.mode),
+      time: timeText(record.changedAt) || $t('os.none'),
+    };
+  }),
 );
+
+// 时间线组件只认时间和文字，其余内容在这里取回。
+function details(row: unknown) {
+  return row as (typeof timeline.value)[number];
+}
+
+// 翻页保留筛选条件，按页码重新读取。
+function turn(next: number) {
+  page.value = next;
+  void load();
+}
 watch(() => props.scope, load, { deep: true, immediate: true });
 </script>
 
 <template>
-  <section>
+  <div class="field-history">
     <PersonnelQuery :schema="schema" @search="search" />
-    <div class="bg-card mt-4 rounded-md p-4">
-      <h3 class="mb-4 font-semibold">
-        {{ $t('personnelFields.history') }}
-        <span class="text-muted-foreground font-normal">
-          {{ $t('personnelFields.total', { count: total }) }}
-        </span>
-      </h3>
-      <PersonnelState
-        :state="state"
-        :empty-text="$t('personnelFields.empty')"
-        :message="$t('personnelFields.historyFailed')"
+    <!-- 只有读到了才写总数，失败时不让人以为没有记录。 -->
+    <OsCard
+      :count="
+        state === 'ready'
+          ? $t('personnelFields.total', { count: total })
+          : undefined
+      "
+      :title="$t('personnelFields.history')"
+    >
+      <OsState
+        v-if="state !== 'ready'"
+        :kind="state"
+        :title="
+          {
+            denied: undefined,
+            empty: $t('personnelFields.empty'),
+            failed: $t('personnelFields.history'),
+            loading: undefined,
+          }[state]
+        "
         @retry="load"
-      >
-        <!-- 与设置区同屏时缩小内边距，短权限值和表头保持完整。 -->
-        <a-table
-          size="small"
-          class="permission-history"
-          :columns="columns"
-          :data-source="rows"
-          :pagination="{
-            current: page,
-            pageSize: 20,
-            total: pageTotal,
-            showSizeChanger: false,
-          }"
-          row-key="commandId"
-          @change="
-            (pager: any) => {
-              page = pager.current;
-              load();
-            }
-          "
+      />
+      <template v-else>
+        <OsTimeline
+          v-slot="{ row }"
+          :label="$t('personnelFields.history')"
+          :rows="timeline"
         >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.dataIndex === 'changedAt'">
-              {{ timeText(record.record.changedAt) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'memberId'">
-              {{ record.record.memberName }}
-            </template>
-            <template v-else-if="column.dataIndex === 'scope'">
-              {{ scopeName }}
-            </template>
-            <template v-else-if="column.dataIndex === 'duty'">
-              {{ fieldLabel('duties', record.duty) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'field'">
-              {{ fieldLabel('fields', record.field) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'before'">
-              {{ cellLabel(record.before) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'after'">
-              {{ cellLabel(record.after) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'reason'">
-              {{ record.record.reason }}
-            </template>
-          </template>
-        </a-table>
-      </PersonnelState>
-    </div>
-  </section>
+          <!-- 先写谁改了几处，再逐处写从什么改成什么。 -->
+          <strong>{{ row.text }}</strong>
+          <ul v-if="details(row).changes.length > 0">
+            <li v-for="text in details(row).changes" :key="text">
+              {{ text }}
+            </li>
+          </ul>
+          <dl>
+            <div>
+              <dt>{{ $t('personnelFields.historyWhere') }}</dt>
+              <dd>{{ scopeName }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('personnelFields.historyMember') }}</dt>
+              <dd>{{ details(row).member }}</dd>
+            </div>
+            <div>
+              <dt>{{ $t('personnelFields.historyReason') }}</dt>
+              <dd>{{ details(row).reason }}</dd>
+            </div>
+          </dl>
+        </OsTimeline>
+        <!-- 不满一页不显示翻页。 -->
+        <Pagination
+          v-if="pageTotal > 20"
+          class="field-history-pages"
+          :current="page"
+          :page-size="20"
+          :show-size-changer="false"
+          :total="pageTotal"
+          data-testid="history-pages"
+          @change="turn"
+        />
+      </template>
+    </OsCard>
+  </div>
 </template>
 
 <style scoped>
-/* 保持表头和原、新权限横排，原因等长文本可换行。 */
-.permission-history :deep(th),
-.permission-history :deep(td:nth-child(6)),
-.permission-history :deep(td:nth-child(7)) {
-  white-space: nowrap;
+.field-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--os-s4);
+}
+
+.field-history ul {
+  padding: 0;
+  margin: var(--os-s1) 0;
+  list-style: none;
+}
+
+/* 数字等宽，各条的时间才对得齐。 */
+.field-history :deep(time) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 三项说明排成一行，放不下就换行。 */
+.field-history dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--os-s4);
+  margin: 0;
+  font-size: var(--os-t-sm);
+  color: var(--os-ink-2);
+}
+
+.field-history dl > div {
+  display: flex;
+  gap: var(--os-s1);
+  min-width: 0;
+}
+
+.field-history dt {
+  flex: none;
+}
+
+.field-history dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--os-ink);
+  overflow-wrap: anywhere;
+}
+
+/* 手机上页码也要够得着。 */
+.field-history-pages :deep(li) {
+  @media (width <= 760px) {
+    min-width: 44px;
+    height: 44px;
+    line-height: 42px;
+  }
 }
 </style>

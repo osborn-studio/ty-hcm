@@ -35,6 +35,7 @@ vi.mock('@vben/stores', () => ({
 }));
 vi.mock('@vben/common-ui', () => ({ Page: 'div' }));
 vi.mock('@vben/locales', () => ({
+  $t: (key: string) => key,
   useI18n: () => ({ t: (key: string) => key, locale: 'zh-CN' }),
 }));
 vi.mock('ant-design-vue', () => ({
