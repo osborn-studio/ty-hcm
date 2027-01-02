@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"go-wind-admin/app/admin/service/internal/per"
+	"go-wind-admin/app/admin/service/internal/perfile"
 	"io"
 	"net/http"
 )
@@ -29,8 +30,16 @@ func bodyCap(r *http.Request) int {
 		return 2*photo + 4096
 	case exact && r.URL.Path == materialRoute:
 		return photo + 4096
+	case rosterRequest(r):
+		return base64.StdEncoding.EncodedLen(perfile.MaxFile) + 4096
 	}
 	return plainBody
+}
+
+// rosterRequest 在职名单的检查和提交一次发来整本工作簿，核对和翻页都不带文件。
+func rosterRequest(r *http.Request) bool {
+	const path = "/admin/v1/enterprise-personnel-opening/"
+	return r.Method == "POST" && r.URL.RawQuery == "" && (r.URL.Path == path+"preview" || r.URL.Path == path+"submit")
 }
 
 // limitPersonnelBody 文件原始上限独立于 JSON 传输开销，业务层还须校验解码长度。
@@ -40,7 +49,7 @@ func limitPersonnelBody(w http.ResponseWriter, r *http.Request) bool {
 	}
 	size := bodyCap(r)
 	// 已知超限时在解析正文前拒绝。
-	if r.URL.Path == materialRoute && size > plainBody && r.ContentLength > int64(size) {
+	if (r.URL.Path == materialRoute || rosterRequest(r)) && size > plainBody && r.ContentLength > int64(size) {
 		rejectLarge(w)
 		return false
 	}

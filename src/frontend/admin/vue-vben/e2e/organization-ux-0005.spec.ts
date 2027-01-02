@@ -52,9 +52,14 @@ test('单账直接进入，工作台不误报管理资格且旧路由可达', as
   await page.goto(`${origin}/app/books`);
   await expect(page.getByTestId('book-current')).toBeVisible();
 });
-test('没有候选时强制停留在原选择路由，无管理入口', async ({ page }) => {
+test('没有候选时先看我的资料，业务页面仍回选账页，无管理入口', async ({
+  page,
+}) => {
   await loginUX(page, 'zhang');
-  await expect(page.getByTestId('book-limited')).toBeVisible();
+  await expect(page).toHaveURL(/#\/app\/my-profile$/u);
+  await expect(page.locator('body')).toContainText(
+    '这个账号还没有对应的员工档案',
+  );
   await page.goto(`${origin}/app/workbench`);
   await expect(page.getByTestId('book-limited')).toBeVisible();
   await expect(page.getByTestId('book-switcher')).toHaveCount(0);

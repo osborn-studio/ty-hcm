@@ -12,11 +12,11 @@ __HRM_DOMAIN__ {
 	request_body @identity {
 		max_size 57MB
 	}
-	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
 	request_body @photo {
 		max_size 32MB
 	}
-	@small not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+	@small not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
 	request_body @small {
 		max_size 128KB
 	}

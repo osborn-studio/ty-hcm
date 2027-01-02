@@ -10,6 +10,8 @@ import (
 	book "go-wind-admin/app/admin/service/internal/data/ent/hcmbook"
 	link "go-wind-admin/app/admin/service/internal/data/ent/hcmbookorg"
 	org "go-wind-admin/app/admin/service/internal/data/ent/hcmorgversion"
+	"go-wind-admin/app/admin/service/internal/orgactivation"
+	"go-wind-admin/app/admin/service/internal/orgperiod"
 	"go-wind-admin/app/admin/service/internal/roles"
 )
 
@@ -64,6 +66,10 @@ func parsePolicy(kind string, raw []byte) (policySpec, error) {
 	if spec.Subtype != "PERSON" && spec.Subtype != "STAFF" || spec.Start < 0 || spec.Width < 1 || spec.Width > maxNumberWidth || !uppercasePrefix(spec.Prefix) {
 		return policySpec{}, roles.ErrInvalid
 	}
+	// 工号固定为字母加五位数字，提交时就拒绝，不留到核对。
+	if spec.Subtype == "STAFF" && spec.Width != staffNumberWidth {
+		return policySpec{}, roles.ErrInvalid
+	}
 	return spec, nil
 }
 
@@ -115,19 +121,69 @@ func (x policyContext) units(a policyArea, day, at time.Time) error {
 	if len(rows) != len(a.Units) {
 		return roles.ErrConflict
 	}
-	return x.primaryBooks(a, at)
+	return x.primaryBooks(a, day, at)
 }
 
-// primaryBooks 每个组织在生效日均须有范围内的主账。
-func (x policyContext) primaryBooks(a policyArea, at time.Time) error {
-	links, err := x.tx.HcmBookOrg.Query().Where(link.TenantID(x.Tenant), link.BookIDIn(a.Books...), link.OrgIDIn(a.Units...),
-		link.Business("HR"), link.Purpose("PRIMARY"), link.ValidFromLTE(at), link.Or(link.ValidUntilIsNil(), link.ValidUntilGT(at))).
-		Order(ent.Asc(link.FieldID)).ForShare().All(x.ctx)
+// primaryBooks 每个组织在生效日只能归一个主账，而且要在范围内。映射登记在上级并包含下级时同样算数。
+func (x policyContext) primaryBooks(a policyArea, day, at time.Time) error {
+	tree, err := x.tree(day)
 	if err != nil {
 		return err
 	}
-	if len(links) != len(a.Units) {
-		return roles.ErrConflict
+	links, err := x.mainLinks(at)
+	if err != nil {
+		return err
+	}
+	// 归属不明、归两个账套或归范围外的账套都拒绝。
+	for _, id := range a.Units {
+		path, err := orgperiod.Path(tree, uint32(id))
+		if err != nil {
+			return roles.ErrConflict
+		}
+		owners := covering(links, path)
+		if len(owners) != 1 || !slices.Contains(a.Books, owners[0]) {
+			return roles.ErrConflict
+		}
 	}
 	return nil
+}
+
+// tree 当日启用的组织及上下级。上级停用时路径会断开，不能再沿用它的映射。
+func (x policyContext) tree(day time.Time) (map[uint32]orgperiod.Node, error) {
+	rows, err := x.tx.HcmOrgVersion.Query().Where(org.TenantID(x.Tenant), org.Status("ON"), org.ValidFromLTE(day),
+		org.Or(org.ValidUntilIsNil(), org.ValidUntilGT(day))).Order(ent.Asc(org.FieldID)).ForShare().All(x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	tree := map[uint32]orgperiod.Node{}
+	for _, r := range rows {
+		tree[uint32(r.OrgID)] = orgactivation.Node(r)
+	}
+	return tree, nil
+}
+
+// mainLinks 取全企业启用账套的人事主账映射，才能发现同一门店被两个账套认领。
+func (x policyContext) mainLinks(at time.Time) ([]*ent.HcmBookOrg, error) {
+	ids, err := x.tx.HcmBook.Query().Where(book.TenantID(x.Tenant), book.Status("ENABLED")).IDs(x.ctx)
+	if err != nil {
+		return nil, err
+	}
+	return x.tx.HcmBookOrg.Query().Where(link.TenantID(x.Tenant), link.BookIDIn(ids...), link.Business("HR"), link.Purpose("PRIMARY"),
+		link.ValidFromLTE(at), link.Or(link.ValidUntilIsNil(), link.ValidUntilGT(at))).Order(ent.Asc(link.FieldID)).ForShare().All(x.ctx)
+}
+
+// covering 列出覆盖这条组织路径的账套。映射在本组织，或者在上级而且写明包含下级。上级和本组织都登记到同一账套时只算一个。
+func covering(links []*ent.HcmBookOrg, path []uint32) []int64 {
+	var books []int64
+	self := path[len(path)-1]
+	for _, r := range links {
+		id := uint32(r.OrgID)
+		if slices.Contains(books, r.BookID) {
+			continue
+		}
+		if id == self || r.IncludeChildren && slices.Contains(path, id) {
+			books = append(books, r.BookID)
+		}
+	}
+	return books
 }

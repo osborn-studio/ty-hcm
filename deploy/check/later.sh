@@ -97,30 +97,78 @@ usage() {
   done
 }
 
-# heavy_uploads 令牌：三份约 50 MB 的正文同时传到身份资料地址。内容不合格，应当被拒绝，但容器不能垮。
-heavy_uploads() {
+# peak 说明 服务：容器这次启动以后用过的最大内存，和因内存不足被系统结束的次数。
+peak() {
+  local top killed
+  top=$(compose exec -T "$2" cat /sys/fs/cgroup/memory.peak | numfmt --to=iec)
+  killed=$(compose exec -T "$2" awk '$1 == "oom_kill" { print $2 }' /sys/fs/cgroup/memory.events)
+  printf '%s|%s|峰值 %s，内存不足 %s 次\n' "$1" "$2" "$top" "$killed" | tee -a "$ROOT/memory.txt"
+}
+
+# big_body 文件 前段 字符数：造一份大正文，内容是同一个字母，只用来占大小。
+big_body() { { printf '%s' "$2"; head -c "$3" /dev/zero | tr '\0' A; printf '"}'; } >"$ROOT/$1"; }
+
+# send_big 令牌 正文 地址 [附加参数]：经网关发一份大正文，输出状态码，答复存进 <正文>.out。
+send_big() {
+  local pass=$1 body=$2 path=$3
+  shift 3
+  curl -sS -o "$ROOT/$body.out" -w '%{http_code}\n' -H "Authorization: Bearer $pass" -H 'Content-Type: application/json' \
+    "$@" --data-binary "@$ROOT/$body" "https://$DOMAIN/admin/v1/$path" || echo 断开
+}
+
+# rush 令牌：一份 20 MB 名单，加上三个人同时各传一张 20 MB 照片。限速让四份同时留在容器里。
+rush() {
   local n
-  jq -cn '{photo: ("A" * 52000000)}' >"$ROOT/big.json"
+  rm -f -- "$ROOT"/rush.*
+  send_big "$1" roster.json enterprise-personnel-opening/preview --limit-rate 5M >"$ROOT/rush.0" &
   for n in 1 2 3; do
-    curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $1" -H 'Content-Type: application/json' \
-      --data-binary "@$ROOT/big.json" "https://$DOMAIN/admin/v1/enterprise-personnel-profile/identity" >"$ROOT/upload.$n" &
+    cp -- "$ROOT/photo.json" "$ROOT/photo$n.json"
+    send_big "$1" "photo$n.json" enterprise-personnel/drafts/upload --limit-rate 5M >"$ROOT/rush.$n" &
   done
   wait
-  say "同时传三份大文件的结果：$(cat "$ROOT"/upload.? | xargs)"
+  say "名单和三张照片的答复：$(cat "$ROOT"/rush.? | xargs)"
+}
+
+# check_rush：首位管理员没有人事权限，四份都该被后端拒绝。不能是超限、断开或服务器错误。
+check_rush() { ! cat "$ROOT"/rush.? | grep -Evq '^40[0134]$' || fail '大正文没有完整送到后端'; }
+
+# check_large 令牌：名单超过后端上限时，后端写的原因要原样送到浏览器。再大的由代理直接拒绝，也要是 413。
+check_large() {
+  big_body over.json '{"objectId":"a","content":"' 30000000
+  same '名单超过 20 MB' 413 "$(send_big "$1" over.json enterprise-personnel-opening/preview)"
+  same '超限的原因没有被换掉' PER_FILE_TOO_LARGE "$(jq -r .reason "$ROOT/over.json.out")"
+  big_body over.json '{"objectId":"a","content":"' 40000000
+  same '名单超过代理上限' 413 "$(send_big "$1" over.json enterprise-personnel-opening/preview)"
+  ! grep -qi '<html\|<!doctype' "$ROOT/over.json.out" || fail '超限时返回了页面'
+  big_body over.json '{"content":"' 300000
+  same '普通接口传 300 KB' 413 "$(send_big "$1" over.json hcm/accounts)"
+}
+
+# try_small 令牌：把网页容器降到 256 MB 再来一遍，只记录结果，不算演练失败，最后换回正式设置。
+try_small() {
+  compose -f compose.yaml -f "$CHECK_DIR/small.yaml" up -d --no-deps web >/dev/null 2>&1
+  wait_web; wait_outside
+  rush "$1"
+  peak '网页容器只给 256 MB，名单加三张照片' web
+  compose up -d --no-deps web >/dev/null 2>&1
+  wait_web; wait_outside
 }
 
 step_memory() {
   cd "$SITE"
   local pass service
-  sleep 30; usage 空闲
+  sleep 20; usage 空闲
   sign_in "https://$DOMAIN" "$ADMIN" "$(secret admin)" >/dev/null; pass=$(token); mask "$pass"
-  # 超过上限的正文在网关就被挡下。
-  head -c 300000 /dev/zero >"$ROOT/small.bin"
-  same '普通接口传 300 KB' 413 "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary "@$ROOT/small.bin" "https://$DOMAIN/admin/v1/login")"
-  heavy_uploads "$pass"; usage 传三份大文件后
+  check_large "$pass"
+  # 20 MB 文件编码后约 28 MB。
+  big_body roster.json '{"objectId":"a","content":"' 27900000
+  big_body photo.json '{"content":"' 27900000
+  try_small "$pass"
+  rush "$pass"; check_rush; usage 名单加三张照片后
   seq 400 | xargs -P 20 -I{} curl -sS -o /dev/null -H "Authorization: Bearer $pass" "https://$DOMAIN/admin/v1/hcm/accounts?page=1&pageSize=20"
   usage 请求四百次后
   for service in db app web; do
+    peak 整个演练 "$service"
     same "$service 没有因内存不足重启" 'false 0' "$(docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' "$(compose ps -q "$service")")"
   done
 }

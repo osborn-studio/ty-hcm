@@ -54,7 +54,7 @@
 		respond 404
 	}
 
-	# 四个地址会带整张照片。先在这里收完再转给后端，
+	# 六个地址会带整张照片或整份在职名单，名单编码后最大约 28 MB。先在这里收完再转给后端，
 	# 避免手机上传慢时耗尽后端的 10 秒处理时限。三组规则互不重叠，不依赖书写顺序。
 	@identity path /admin/v1/enterprise-personnel-profile/identity
 	handle @identity {
@@ -65,7 +65,7 @@
 			request_buffers 57MB
 		}
 	}
-	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+	@photo path /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
 	handle @photo {
 		request_body {
 			max_size 32MB
@@ -78,7 +78,7 @@
 	# 其余接口后端只收 64 KB，这里放宽到 128 KB。/agent/v1/ 留给以后的程序接入。
 	@api {
 		path /admin/v1/* /agent/v1/*
-		not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change
+		not path /admin/v1/enterprise-personnel-profile/identity /admin/v1/enterprise-personnel/drafts/upload /admin/v1/enterprise-personnel/approvals/preview /admin/v1/enterprise-personnel/approvals/change /admin/v1/enterprise-personnel-opening/preview /admin/v1/enterprise-personnel-opening/submit
 	}
 	handle @api {
 		request_body {

@@ -268,10 +268,19 @@ func servePersonnelHTTP(w http.ResponseWriter, r *http.Request, next http.Handle
 		out.finish(perlog.Trace(ctx))
 		out.record(ctx, recovered != nil)
 	}()
-	if !limitPersonnelBody(out, r) {
+	serveReceived(out, r, next)
+}
+
+// serveReceived 名单的大文件先排队再收，同时展开几份会占满内存。正文收完才进入真实路由。
+func serveReceived(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	leave, ok := openingFiles.enter(w, r)
+	if !ok {
 		return
 	}
-	next.ServeHTTP(out, r)
+	defer leave()
+	if limitPersonnelBody(w, r) {
+		next.ServeHTTP(w, r)
+	}
 }
 
 // writePersonnelUnavailable 在追踪未启动时固定拒绝，禁止无日志放行。

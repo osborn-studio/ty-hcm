@@ -23,21 +23,21 @@ import (
 	"oshrm/internal/vault"
 )
 
-// readText 读出一份文字，没有时停下。
+// readText 读出一份文字，没有时停下。Windows 取出代码时会换成另一种换行，先统一。
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(raw)
+	return strings.ReplaceAll(string(raw), "\r\n", "\n")
 }
 
 // TestSkillFile 文件夹里只有一份文字，没有脚本、网址和令牌。
 func TestSkillFile(t *testing.T) {
 	text := readText(t, "skill/os-hrm/SKILL.md")
 	_ = filepath.WalkDir("skill", func(path string, d fs.DirEntry, _ error) error {
-		if !d.IsDir() && path != "skill/os-hrm/SKILL.md" {
+		if !d.IsDir() && filepath.ToSlash(path) != "skill/os-hrm/SKILL.md" {
 			t.Errorf("多出文件：%s", path)
 		}
 		return nil
@@ -49,7 +49,7 @@ func TestSkillFile(t *testing.T) {
 	}
 }
 
-// TestSkillTrigger 开头的说明写法合格，并且不和 CRM、PA 抢。
+// TestSkillTrigger 开头的说明写法合格，并且不和 CRM、OS TEAM 抢。
 func TestSkillTrigger(t *testing.T) {
 	// 名字要和文件夹相同，说明不能超过产品规定的长度。
 	head := strings.SplitN(readText(t, "skill/os-hrm/SKILL.md"), "---\n", 3)
@@ -57,8 +57,8 @@ func TestSkillTrigger(t *testing.T) {
 	if !strings.Contains(head[1], "name: os-hrm\n") || about == nil || len([]rune(about[1])) > 1024 {
 		t.Fatalf("开头的说明不合格：%s", head[1])
 	}
-	// 触发说明要写明不抢 CRM 和 PA 的事。
-	for _, want := range []string{"HRM", "oshrm", "本人资料", "待办", "组织", "岗位", "不适用于", "CRM", "PA 团队版"} {
+	// 触发说明要写明不抢 CRM 和 OS TEAM 的事，旧名字也要写。
+	for _, want := range []string{"HRM", "oshrm", "本人资料", "待办", "组织", "岗位", "不适用于", "CRM", "OS TEAM", "PA 团队版"} {
 		if !strings.Contains(about[1], want) {
 			t.Errorf("触发说明少了 %q", want)
 		}

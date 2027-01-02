@@ -1,6 +1,6 @@
 ---
 name: os-hrm
-description: 当用户提到 HRM、人事系统或 oshrm，或要查自己在人事系统里的本人资料（公司、部门、门店、岗位、直属上级、入职日期）、人事待办（入职、调动、离职等要自己处理的单据）、组织（公司、门店、部门的上下级）、岗位时使用。只能查，不能改。Use when the user asks about their own HR profile, HR approvals waiting for them, the company org structure or positions in the HRM system (the oshrm command); read-only. 不适用于客户、商机、回款、销售任务和跟进（用 CRM），也不适用于日程、目标、项目、OKR、个人任务和同事空闲（用 PA 团队版），不适用于修改 HRM 的源代码。
+description: 当用户提到 HRM、人事系统或 oshrm，或要查自己在人事系统里的本人资料（公司、部门、门店、岗位、直属上级、入职日期）、人事待办（入职、调动、离职等要自己处理的单据）、组织（公司、门店、部门的上下级）、岗位时使用。只能查，不能改。Use when the user asks about their own HR profile, HR approvals waiting for them, the company org structure or positions in the HRM system (the oshrm command); read-only. 不适用于客户、商机、回款、销售任务和跟进（用 CRM），也不适用于日程、目标、项目、OKR、个人任务和同事空闲（用 OS TEAM，原名 PA 团队版），不适用于修改 HRM 的源代码。
 license: Proprietary
 compatibility: 需要能运行本机命令，已安装 oshrm，并能连上公司的 HRM。
 ---
@@ -20,7 +20,7 @@ compatibility: 需要能运行本机命令，已安装 oshrm，并能连上公�
 | 公司、门店、部门有哪些，谁属于谁 | `oshrm org list` |
 | 有哪些岗位 | `oshrm position list` |
 | 客户、商机、回款、销售任务 | 不用本工具，用 CRM |
-| 日程、目标、项目、OKR、同事有没有空 | 不用本工具，用 PA 团队版 |
+| 日程、目标、项目、OKR、同事有没有空 | 不用本工具，用 OS TEAM（原名 PA 团队版） |
 
 用户只说「我的待办」或「我的任务」，没说是哪个系统时，先问一句是人事、销售还是个人任务，不要三个都查。
 

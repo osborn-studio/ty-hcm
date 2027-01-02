@@ -134,10 +134,10 @@ signer_desk() {
 rehearse() {
   make_secret rehearse
   POSTGRES_PASSWORD=$(secret rehearse) docker run -d --name check-rehearse -e POSTGRES_PASSWORD -e POSTGRES_DB=plat_test \
-    -p 127.0.0.1:55432:5432 "$(site_image db)" >/dev/null
+    -p 127.0.0.1:15432:5432 "$(site_image db)" >/dev/null
   # 首次初始化会重启一次，要等到对外端口能连。
   timeout 90 bash -c 'until docker exec check-rehearse pg_isready -q -h 127.0.0.1 -U postgres -d plat_test; do sleep 1; done'
-  PLAT_TEST_DSN="postgres://postgres:$(secret rehearse)@127.0.0.1:55432/plat_test?sslmode=disable" \
+  PLAT_TEST_DSN="postgres://postgres:$(secret rehearse)@127.0.0.1:15432/plat_test?sslmode=disable" \
     "$ROOT/permit" rehearse >"$ROOT/rehearsal.json"
   docker rm -f -v check-rehearse >/dev/null
 }

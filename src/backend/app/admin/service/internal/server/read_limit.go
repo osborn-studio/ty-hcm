@@ -91,8 +91,7 @@ func receiveBody(w http.ResponseWriter, r *http.Request, size int) bool {
 		return true
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(size)))
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		rejectSlow(w)
+	if refuseBody(w, r, err) {
 		return false
 	}
 	// 收不完时保留时限，标准库清理剩余内容时也不会一直等。
@@ -101,6 +100,21 @@ func receiveBody(w http.ResponseWriter, r *http.Request, size int) bool {
 	}
 	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(raw), failedRead{err}))
 	return true
+}
+
+// refuseBody 到时没收完和名单太大当场说明原因，其他错误留给业务读取时给出。
+func refuseBody(w http.ResponseWriter, r *http.Request, err error) bool {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		rejectSlow(w)
+		return true
+	}
+	// 名单没有先说明长度时，收到上限才知道太大。
+	var large *http.MaxBytesError
+	if rosterRequest(r) && errors.As(err, &large) {
+		rejectLarge(w)
+		return true
+	}
+	return false
 }
 
 // failedRead 把超过大小、中途断开等错误留到业务读取时再给出，原来的答复不变。

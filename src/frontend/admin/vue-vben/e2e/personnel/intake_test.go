@@ -65,6 +65,10 @@ func browserTemplates(t *testing.T, x *formal0037) {
 	opening, err := base64.StdEncoding.DecodeString(openingNameContent60(t, row))
 	ensure(t, err)
 	ensure(t, os.WriteFile(filepath.Join(root, "opening.xlsx"), opening, 0600))
+	// 人多的名单超过普通请求的上限，只用来检查，不送核。
+	many, err := base64.StdEncoding.DecodeString(openingCrowd(t, row, 1000))
+	ensure(t, err)
+	ensure(t, os.WriteFile(filepath.Join(root, "opening-many.xlsx"), many, 0600))
 }
 
 // browserSuspend 暂停原审批池，再恢复合格人供重派。

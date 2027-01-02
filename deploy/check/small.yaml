@@ -1,0 +1,6 @@
+# 只在演练时用：把网页容器的内存上限降到 256 MB，看同样的上传会不会撑垮它。
+services:
+  web:
+    mem_limit: 256m
+    environment:
+      GOMEMLIMIT: 210MiB
