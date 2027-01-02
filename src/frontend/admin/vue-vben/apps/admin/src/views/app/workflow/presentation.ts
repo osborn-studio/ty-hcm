@@ -13,9 +13,10 @@ export function fact(say: Say, key: string, value?: null | number | string) {
   return { key, label: say(key), value: empty ? say('none') : value };
 }
 
-// 办理时间没有返回时同样写清楚。
+// 办理时间没有返回时同样写清楚。写到秒就够，不写后面的小数。
 export function timeText(say: Say, value?: string, locale?: string) {
-  return value ? timeLabel(value, locale) : say('none');
+  const text = value ? timeLabel(value, locale) : say('none');
+  return text.replace(/(:\d{2})\.\d+/u, '$1');
 }
 
 // 受阻才用红色，办成用对勾，其余只作说明。

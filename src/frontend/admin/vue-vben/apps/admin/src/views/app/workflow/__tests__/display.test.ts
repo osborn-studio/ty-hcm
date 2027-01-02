@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { messages } from '../messages';
+import { timeText } from '../presentation';
 import WorkDetail from '../work-detail.vue';
 import WorkEditor from '../work-editor.vue';
 import WorkRules from '../work-rules.vue';
@@ -128,4 +129,11 @@ it('中英文词条一一对应', () => {
   expect(Object.keys(messages['en-US'])).toEqual(
     Object.keys(messages['zh-CN']),
   );
+});
+
+it('办理时间只写到秒，没有时间写没有记录', () => {
+  const say = (key: string) => key;
+  const text = timeText(say, '2027-01-02T08:03:26.791428Z', 'zh-CN');
+  expect(text).toMatch(/^2027-01-\d\d \d\d:03:26（.+）$/u);
+  expect(timeText(say)).toBe('none');
 });

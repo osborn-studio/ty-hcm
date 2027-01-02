@@ -73,8 +73,14 @@ it('核对页写全名称、编码、组织、管理员、期限，并说明不�
   expect(text).toContain('东方');
   expect(text).toContain('A_01');
   const terms = view.get('[data-testid="book-terms"]').text();
-  for (const part of ['合成组织', '合成管理员', approval.until])
-    expect(terms).toContain(part);
+  for (const part of ['合成组织', '合成管理员']) expect(terms).toContain(part);
+  // 期限写当地时间，原始时刻留在标签里，不把 T 和 Z 写给人看。
+  const times = view.findAll('[data-testid="book-terms"] time');
+  expect(times.map((time) => time.attributes('datetime'))).toEqual([
+    approval.from,
+    approval.until,
+  ]);
+  expect(terms).not.toMatch(/\dT\d/u);
   expect(view.text()).toContain('osAccess.books.final');
   expect(view.findAll('.ant-btn-primary')).toHaveLength(1);
   await view.get('[data-testid="book-confirm"]').trigger('click');

@@ -95,7 +95,9 @@ async function review(
   const terms = control(page, 'book-terms');
   await expect(terms).toContainText(String(approval.orgName));
   await expect(terms).toContainText(String(approval.adminName));
-  await expect(terms).toContainText(String(approval.until));
+  // 页面写当地时间，原始时刻留在标签里。
+  const until = terms.locator(`time[datetime="${approval.until}"]`);
+  await expect(until).toBeVisible();
 }
 
 // 确认使用审批原值，回执带真实编号。

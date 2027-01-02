@@ -10,6 +10,7 @@ import { Button } from 'ant-design-vue';
 
 import { OsCard, OsNotice, OsState } from '#/components/os';
 
+import { zoneLabel } from '../presentation';
 import { messages } from './messages';
 import { legacyBusiness } from './requests';
 import { useWork } from './use-work';
@@ -27,7 +28,7 @@ const emit = defineEmits<{
   lost: [reason: 'changed' | 'lost', id?: string];
   zone: [timeZone: string | undefined];
 }>();
-const { t } = useI18n({ messages, useScope: 'local' });
+const { t, locale } = useI18n({ messages, useScope: 'local' });
 const {
   desk,
   busy,
@@ -67,6 +68,10 @@ const tabs = computed(() =>
     key: name,
     label: t(name),
   })),
+);
+// 时区写名称，不写技术码。
+const zoneName = computed(() =>
+  zoneLabel(desk.value?.zone ?? '', locale?.value ?? 'zh-CN'),
 );
 const expanded = computed(() =>
   Boolean(detail.value || editing.value || rules.value),
@@ -258,7 +263,7 @@ function retry() {
           >
             {{ t('back') }}
           </Button>
-          <span class="work-note">{{ desk.zone }}</span>
+          <span class="work-note">{{ zoneName }}</span>
         </div>
         <fieldset :disabled="restricted">
           <WorkRules

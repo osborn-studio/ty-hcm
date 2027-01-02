@@ -15,6 +15,7 @@ import { Button } from 'ant-design-vue';
 
 import { OsChange, OsNotice } from '#/components/os';
 
+import { zoneLabel } from '../presentation';
 import { messages } from './messages';
 import { changeRows } from './presentation';
 import { draft, legacyBusiness } from './requests';
@@ -26,9 +27,13 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ cancel: []; latest: [WorkItem]; save: [] }>();
 const form = defineModel<WorkForm>({ required: true });
-const { t } = useI18n({ messages, useScope: 'local' });
+const { t, locale } = useI18n({ messages, useScope: 'local' });
 const org = computed(() => form.value.organization);
 const move = computed(() => form.value.business === 'MOVE');
+// 时区写名称，不写技术码。
+const zoneName = computed(() =>
+  zoneLabel(props.desk.zone ?? '', locale?.value ?? 'zh-CN'),
+);
 const scopes = computed(
   () =>
     props.desk.forms?.filter((choice) => legacyBusiness(choice.business)) ?? [],
@@ -143,7 +148,7 @@ function destination() {
         />
       </label>
       <label>
-        <span>{{ t('effective') }} · {{ desk.zone }}</span>
+        <span>{{ t('effective') }} · {{ zoneName }}</span>
         <input v-model="org.effectiveOn" data-testid="work-date" type="date" />
       </label>
       <label>

@@ -10,6 +10,8 @@ import { $t, useI18n } from '@vben/locales';
 import { Button, Form, Input, Select } from 'ant-design-vue';
 
 import { OsCard, OsFacts, OsNotice } from '#/components/os';
+import MomentText from '#/views/hcm/allocations/moment-text.vue';
+import { momentText } from '#/views/hcm/allocations/show';
 
 import { bookMessages } from './messages';
 
@@ -25,7 +27,7 @@ const checking = ref<HTMLElement>(); // 核对区，换步后把焦点带过来
 // 用核准组合和开始时间区分同名安排。
 const choices = computed(() =>
   props.session.openings.map((row) => ({
-    label: `${row.orgName} · ${row.adminName} · ${t(row.purpose === 'SUMMARY' ? 'summary' : 'primary')} · ${row.from}`,
+    label: `${row.orgName} · ${row.adminName} · ${t(row.purpose === 'SUMMARY' ? 'summary' : 'primary')} · ${momentText(row.from)}`,
     value: row.approvalId,
   })),
 );
@@ -48,7 +50,7 @@ const terms = computed(() => {
   return [
     { key: 'org', label: t('org'), value: `${row.orgName} · ${scope}` },
     { key: 'adminName', label: t('adminName'), value: row.adminName },
-    { key: 'period', label: t('period'), value: `${row.from} – ${row.until}` },
+    { key: 'period', label: t('period') },
     { key: 'purpose', label: t('purpose'), value: purpose },
     { key: 'business', label: t('business'), value: t('humanResources') },
   ];
@@ -149,7 +151,12 @@ function back() {
         class="booking-terms"
         data-testid="book-terms"
         :rows="terms"
-      />
+      >
+        <template #period>
+          <MomentText :value="selected.from" /> –
+          <MomentText :value="selected.until" />
+        </template>
+      </OsFacts>
       <!-- 确认后禁止自动继承原账套权限，也不能在这里撤回。 -->
       <OsNotice v-if="session.review" kind="warn">
         <div>{{ t('warning') }}</div>
