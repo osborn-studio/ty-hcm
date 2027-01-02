@@ -16,3 +16,15 @@ export async function openEntry(page: Page, key: Entry, sub?: string) {
     .getByRole('link', { exact: true, name: sub })
     .click();
 }
+
+/** 浅色和深色收在头像菜单里，已经是要的那种就不动。 */
+export async function setTheme(page: Page, theme: 'dark' | 'light') {
+  const dark = await page
+    .locator('html')
+    .evaluate((el) => el.classList.contains('dark'));
+  if (dark === (theme === 'dark')) return;
+  await page.getByRole('button', { name: /^本人菜单 / }).click();
+  await page
+    .getByRole('menuitem', { name: theme === 'dark' ? '换成深色' : '换成浅色' })
+    .click();
+}

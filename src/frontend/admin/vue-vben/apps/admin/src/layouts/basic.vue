@@ -186,8 +186,10 @@ function handleLogout() {
   min-width: 0;
 }
 
-/* 框架外层原来会裁成自己的滚动区，页面底部的办理栏就贴不住。只裁切，不另起滚动。 */
+/* 框架外层原来会裁成自己的滚动区，页面底部的办理栏就贴不住。只裁切，不另起滚动。
+   改成只裁切后宽度会被内容撑开，所以要写明可以收窄。 */
 .shell-body :deep(> div > .overflow-hidden) {
+  min-width: 0;
   overflow: clip;
 }
 

@@ -15,6 +15,7 @@ import {
   openPage,
   shot,
 } from './personnel/browser';
+import { setTheme } from './shell.tools';
 
 desktop();
 // 两种账套均使用正式任职岗位，收权组会先取消唯一待填单。
@@ -161,11 +162,10 @@ test.describe('名册与补交', () => {
   });
 
   // 固定列和底栏须在桌面宽度内，页内可滚动的表格不扩大整页。
-  async function layout(page: Page, width: number, theme: string) {
+  async function layout(page: Page, width: number, theme: 'dark' | 'light') {
     await page.setViewportSize({ height: 960, width });
     const html = page.locator('html');
-    if (await page.locator(`.theme-toggle[aria-label="${theme}"]`).isVisible())
-      await page.locator('.theme-toggle').click();
+    await setTheme(page, theme);
     await expect
       .poll(() => html.evaluate((el) => el.classList.contains('dark')))
       .toBe(theme === 'dark');
@@ -182,7 +182,7 @@ test.describe('名册与补交', () => {
   test('浅深外观和两种桌面宽度下原页原行', async ({ page }) => {
     await roster(page);
     for (const width of [1440, 1280]) {
-      for (const theme of ['light', 'dark']) {
+      for (const theme of ['light', 'dark'] as const) {
         await layout(page, width, theme);
         await sameRow(page, theme + width);
       }
