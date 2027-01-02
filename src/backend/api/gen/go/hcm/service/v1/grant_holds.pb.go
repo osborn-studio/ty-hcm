@@ -80,7 +80,7 @@ type GrantHold struct {
 	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Initiator uint32                 `protobuf:"varint,2,opt,name=initiator,proto3" json:"initiator,omitempty"`
 	CreatedAt string                 `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// 目录内没有发起人和受让人以外的管理员，暂时无人可以核准。
+	// 除发起人和受让人外，此刻没有管理员能核准，判断与核准接口一致。
 	Lone   bool             `protobuf:"varint,4,opt,name=lone,proto3" json:"lone,omitempty"`
 	Kind   string           `protobuf:"bytes,5,opt,name=kind,proto3" json:"kind,omitempty"`
 	UserId uint32           `protobuf:"varint,6,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`

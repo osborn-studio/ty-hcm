@@ -143,7 +143,12 @@ func (x *operation) distinct(one, two string) error {
 	if one == "" || two == "" || one == two {
 		return roles.ErrForbidden
 	}
-	merged, err := x.tx.HcmPerPerson.Query().Where(p.TenantID(int64(x.actor.TenantID)), p.PersonKeyIn(one, two),
+	return x.settled(one, two)
+}
+
+// settled 人员档案没有归并也没有停用，还没建档的人员不受影响。
+func (x *operation) settled(keys ...string) error {
+	merged, err := x.tx.HcmPerPerson.Query().Where(p.TenantID(int64(x.actor.TenantID)), p.PersonKeyIn(keys...),
 		p.Or(p.CanonicalIDNotNil(), p.StateNEQ("ACTIVE"))).Exist(x.ctx)
 	if err != nil {
 		return err

@@ -169,7 +169,6 @@ apply() {
 
 # start_change：动手前的共同检查，顺序不能变。
 start_change() {
-  require_consent
   acquire_lock
   check_drift
   peer_codes >"$WORK/before"
@@ -200,6 +199,7 @@ check() {
 }
 
 publish() {
+  require_consent
   check_web_ip
   check_proxy_ip
   check_domain
@@ -214,6 +214,7 @@ publish() {
 }
 
 withdraw() {
+  require_consent
   [ -e "$SITE" ] || die 'HRM 站点文件本来就不在。'
   start_change
   PENDING=1

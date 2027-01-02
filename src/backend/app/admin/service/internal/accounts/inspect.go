@@ -94,7 +94,7 @@ func (x session) protect(p *pending) error {
 	if err = coverage(windows, x.actor.TenantID, p.Input.ID, x.snapshot.Now); err != nil {
 		return err
 	}
-	return x.reviewLink(p, windows)
+	return x.reviewLink(p)
 }
 
 // uniqueLogin 身份入口按全局用户名查找，不能允许跨企业登录名歧义。

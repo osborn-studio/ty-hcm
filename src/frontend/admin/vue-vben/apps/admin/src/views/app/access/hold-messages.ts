@@ -28,7 +28,7 @@ export const messages = {
     replaces:
       '这个人已有这个角色。核准后以本次申请的范围为准，原来的范围不再保留。',
     // 不能核准的原因
-    lone: '只有一位系统管理员，暂时无人可以核准。',
+    lone: '现在没有另一位系统管理员能核准这份申请。',
     selfInitiator: '这份申请是你提交的，要由另一位系统管理员核准。',
     selfRecipient: '这份授权是给你的，要由另一位系统管理员核准。',
     actorUnknown: '暂时无法确认你的账号，不能核准。请刷新页面。',
@@ -101,7 +101,7 @@ export const messages = {
     replaces:
       'This person already has this role. Approval replaces the existing scope with the one requested here.',
     // 不能核准的原因
-    lone: 'There is only one system administrator, so nobody can approve this yet.',
+    lone: 'No other system administrator can approve this request right now.',
     selfInitiator:
       'You submitted this request. Another system administrator must approve it.',
     selfRecipient:

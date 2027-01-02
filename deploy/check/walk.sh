@@ -69,12 +69,12 @@ make_site() {
   chmod 600 compose.env app.env db.env; chmod 755 db-init.sh
 }
 
-# backup_recipient：正式站必须加密备份。试用站不加密，两条路都要走到。
-backup_recipient() {
-  if [ "$STAGE" = trial ]; then echo none; return 0; fi
+# make_backup_key：正式站必须加密备份。试用站不加密，两条路都要走到。
+make_backup_key() {
+  if [ "$STAGE" = trial ]; then echo none >"$ROOT/backup.pub"; return 0; fi
   age-keygen -o "$SECRET/backup.key" 2>/dev/null
   mask "$(grep '^AGE-SECRET-KEY' "$SECRET/backup.key")"
-  age-keygen -y "$SECRET/backup.key"
+  age-keygen -y "$SECRET/backup.key" >"$ROOT/backup.pub"
 }
 
 # fill_names：名称、网段和网关这几项，实际部署时由人填写。
@@ -86,14 +86,14 @@ fill_names() {
     FRONT_SUBNET=172.31.241.0/28 FRONT_WEB_IP=172.31.241.10 "HRM_DOMAIN=$DOMAIN" \
     GATEWAY_CONTAINER=check-gateway GATEWAY_NETWORK=check-shared "GATEWAY_PROXY_IP=$proxy" "GATEWAY_WEB_IP=$WEB_IP" \
     "GATEWAY_SITES_DIR=$GATEWAY/sites" GATEWAY_CONFIG=/etc/caddy/Caddyfile "GATEWAY_PEER_URLS=$OTHER" \
-    "BACKUP_AGE_RECIPIENT=$(backup_recipient)"; do
+    "BACKUP_AGE_RECIPIENT=$(cat "$ROOT/backup.pub")"; do
     set_line compose.env "${pair%%=*}" "${pair#*=}"
   done
 }
 
 step_config() {
   make_site
-  make_secret super; make_secret app; make_secret admin
+  make_secret super; make_secret app; make_secret admin; make_backup_key
   fill_names
   set_line db.env POSTGRES_PASSWORD "$(secret super)"
   set_line db.env HRM_DB_PASSWORD "$(secret app)"
@@ -260,6 +260,11 @@ step_purge() {
 # inside：不经过网关，直接访问网页容器。
 inside() { printf 'http://%s:8080' "$WEB_IP"; }
 
+# wait_web：等网页容器的自检变成健康，最多 2 分钟。
+wait_web() {
+  timeout 120 bash -c "until [ \"\$(docker inspect --format '{{.State.Health.Status}}' $(compose ps -q web))\" = healthy ]; do sleep 2; done"
+}
+
 step_up() {
   cd "$SITE"
   bash "$ROOT/up.cmd"
@@ -270,7 +275,7 @@ step_up() {
   compose stop web app >/dev/null 2>&1
   same '正常停止的退出码' '0 0' "$(docker inspect --format '{{.State.ExitCode}}' "$(compose ps -a -q app)" "$(compose ps -a -q web)" | xargs)"
   compose start app web >/dev/null 2>&1
-  timeout 120 bash -c "until curl -fsS -o /dev/null $(inside)/web-health; do sleep 1; done"
+  wait_web
   check_login "$(inside)"
 }
 

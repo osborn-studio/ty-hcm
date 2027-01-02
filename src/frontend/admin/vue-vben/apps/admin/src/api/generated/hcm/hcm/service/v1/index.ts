@@ -2222,7 +2222,7 @@ export type GrantHold = {
   // 核准时可以选作依据的在职工作，没有可用工作时为空。
   jobs: GrantHoldJob[] | undefined;
   kind: string | undefined;
-  // 目录内没有发起人和受让人以外的管理员，暂时无人可以核准。
+  // 除发起人和受让人外，此刻没有管理员能核准，判断与核准接口一致。
   lone: boolean | undefined;
   scope: AllocationInput | undefined;
   userId: number | undefined;
