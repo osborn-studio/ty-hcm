@@ -1,5 +1,6 @@
 // 框架的弹窗和侧栏关掉后不把键盘焦点还回去，图标按钮也没有读屏名称。
 // 在外框统一补上，各页面不用各写一遍，也不改框架源码。
+import { keepFocus } from './keep-focus';
 
 /** 图标按钮的读屏名称，跟着当前语言走。 */
 export interface DialogNames {
@@ -35,6 +36,7 @@ function giveBack(from?: HTMLElement) {
 
 /** 看着页面上的弹层，返回停止方法。 */
 export function watchDialogs(names: () => DialogNames) {
+  const keeper = keepFocus();
   const openers = new Map<Element, HTMLElement | undefined>(); // 每个弹层是从哪打开的
   let last: HTMLElement | undefined; // 最近一次的焦点
 
@@ -51,7 +53,9 @@ export function watchDialogs(names: () => DialogNames) {
     for (const node of records.flatMap((record) => [...record.addedNodes])) {
       if (!(node instanceof Element)) continue;
       const panel = node.matches(box) ? node : node.querySelector(box);
-      if (panel) nameButtons(panel, names());
+      if (!panel) continue;
+      nameButtons(panel, names());
+      keeper.enter(panel);
     }
     // 后打开的先还，套着的弹层才能回到上一层。
     for (const [panel, from] of [...openers].reverse()) {
@@ -65,6 +69,7 @@ export function watchDialogs(names: () => DialogNames) {
   observer.observe(document.body, { childList: true });
   return () => {
     document.removeEventListener('focusin', onFocus);
+    keeper.stop();
     observer.disconnect();
   };
 }
