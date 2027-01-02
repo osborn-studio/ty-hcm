@@ -6,6 +6,7 @@ import process from 'node:process';
 import { expect } from '@playwright/test';
 
 import { isolate } from './org01-isolation';
+import { writePath } from './read-posts.tools';
 import { type Entry, openEntry } from './shell.tools';
 
 // 从首页登录指定合成身份，账套只通过现有页面选择。
@@ -37,12 +38,12 @@ export async function openOrg01Menu(page: Page, key: Entry) {
   await openEntry(page, key);
 }
 
-// 仅记录路径和方法，不保存请求体、凭据或个人正文。
+// 仅记录写入的路径和方法，只读查询不算。不保存请求体、凭据或个人正文。
 export function org01Requests(page: Page) {
   const writes: string[] = [];
   page.on('request', (request) => {
-    if (request.method() !== 'GET')
-      writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    const path = writePath(request);
+    if (path) writes.push(`${request.method()} ${path}`);
   });
   return writes;
 }

@@ -223,12 +223,15 @@ make_material() {
   jq -n --arg u "$ADMIN" --arg b "$book" '{operation: "init-key", username: $u, bookId: $b}' >"$ROOT/init-key.json"
 }
 
-# make_keys：每种资料一把加密密钥，共用一把查重密钥。校验值先空着，由 init-key 补。
+# 资料加密密钥的全部用途，和手册 7.1.1 列的相同。
+KEY_ITEMS='TEMP ASSET PHONE ID NAME CARD REASON READING PROFILE OFFER EXEMPT_REASON SALARY DECISION_REASON REPORT NOTE FIELD_REASON PAY'
+
+# make_keys：每种用途一把加密密钥，共用一把查重密钥。校验值先空着，由 init-key 补。
 make_keys() {
   local item empty match tenant
   tenant=$(jq .tenantId "$ROOT/company.json")
   empty=$(head -c 32 /dev/zero | base64); match=$(openssl rand -base64 32); mask "$match"
-  for item in ID ASSET FIELD_REASON; do
+  for item in $KEY_ITEMS; do
     jq -n --arg i "$item" --argjson t "$tenant" --arg s "$(openssl rand -base64 32)" --arg m "$match" --arg e "$empty" \
       '{Item: $i, Tenant: $t, Version: 1, SealKey: $s, MatchKey: $m, SealCheck: $e, MatchCheck: $e}'
   done | jq -s . >"$SECRET/personnel-keys.json"
@@ -244,7 +247,7 @@ step_material() {
   # 登记密钥校验值，命令要用 /app/server，口令从管道给。
   printf '%s\n' "$(secret admin)" | compose run --rm --no-deps -T -e PLAT_PER_CONFIG_FILE=/etc/hrm/init-key.json \
     --entrypoint /app/server ops personnel-config >"$ROOT/init-key.out"
-  same '登记密钥校验值' 3 "$(jq .initialized "$ROOT/init-key.out")"
+  same '登记密钥校验值' "$(wc -w <<<"$KEY_ITEMS")" "$(jq .initialized "$ROOT/init-key.out")"
   sudo rm -- config/init-key.json
 }
 
@@ -271,8 +274,9 @@ start_site() { bash "$ROOT/up.cmd"; }
 # check_sdk：飞书脚本地址要真的写进了页面脚本，清单里也要写明。少了它，员工在飞书里只能用口令登录。
 check_sdk() {
   same '清单里的飞书脚本' yes "$(sed -n 's/^feishu_sdk=//p' "$RELEASE/release.txt")"
-  docker run --rm --network none --entrypoint grep "$(site_image web)" -rlF -- "${FEISHU_SDK_URL:?}" /srv | grep -q '[.]js$' ||
-    fail '页面脚本里没有飞书脚本地址'
+  local found
+  found=$(docker run --rm --network none --entrypoint grep "$(site_image web)" -rlF -- "${FEISHU_SDK_URL:?}" /srv) || true
+  case "$found" in *.js*) ;; *) fail '页面脚本里没有飞书脚本地址' ;; esac
   say "页面脚本里有飞书脚本地址：$FEISHU_SDK_URL"
 }
 
@@ -327,7 +331,7 @@ check_outside() {
   same '打开登录页' 200 "$(status "https://$DOMAIN/")"
   for path in /readyz /healthz /web-health; do same "外面访问 $path" 404 "$(status "https://$DOMAIN$path")"; done
   same '网页容器也不转发 /readyz' 404 "$(status "$(inside)/readyz")"
-  curl -fsS "https://$DOMAIN/" | grep -q '<title>' || fail '登录页内容不对'
+  curl -fsS "https://$DOMAIN/" | grep '<title>' >/dev/null || fail '登录页内容不对'
   check_login "https://$DOMAIN"
 }
 

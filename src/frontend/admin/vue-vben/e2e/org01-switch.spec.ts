@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test';
 
 import { rowAction, rowWith } from './directory-row.tools';
 import { isolate } from './org01-isolation';
+import { writePath } from './read-posts.tools';
 import { entry, openEntry } from './shell.tools';
 
 // 只启动无头浏览器，禁用敏感跟踪。
@@ -351,7 +352,7 @@ test('01-01c 漏通知、旧成员页及历史恢复不能带回名单', async (
   await checkHistory(page, old);
   // 回到工作台后检查旧页没有提交。
   await auditCounts(page);
-  expect(writes()).toBe(0);
+  expect(writes()).toEqual([]);
   expect(
     await page.evaluate(() => Number(sessionStorage.getItem('org01-flash'))),
   ).toBe(0);
@@ -688,11 +689,12 @@ async function openMembers(page: Page, info: TestInfo) {
   await page.screenshot({ path: info.outputPath('members.png') });
   return page.url();
 }
-// 仅阻止本窗口接收选账通知，不阻止业务请求。
+// 仅阻止本窗口接收选账通知，不阻止业务请求。记下写入地址，只读查询不算。
 async function missStorage(page: Page) {
-  let writes = 0;
+  const writes: string[] = [];
   page.on('request', (r) => {
-    if (r.method() !== 'GET' && r.url().includes('/admin/v1/')) writes++;
+    const path = writePath(r);
+    if (path?.includes('/admin/v1/')) writes.push(path);
   });
   await observeSwitch(page);
   // 仅屏蔽通知，保留监视器核对。

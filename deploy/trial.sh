@@ -24,6 +24,8 @@
 SECRET=$HRM_DIR/secret RELEASE=$HRM_DIR/release STATE=$HRM_DIR/trial
 # 首位管理员的登录名，虚构。
 ADMIN=trial_admin
+# 资料加密密钥按用途分开，少一把，那类资料就存不进去。
+KEY_ITEMS='TEMP ASSET PHONE ID NAME CARD REASON READING PROFILE OFFER EXEMPT_REASON SALARY DECISION_REASON REPORT NOTE FIELD_REASON PAY'
 # 由人给出的配置名称，其余各项由脚本写死或读取。
 CONFIG_NAMES='HRM_DOMAIN FRONT_SUBNET FRONT_WEB_IP GATEWAY_CONTAINER GATEWAY_NETWORK GATEWAY_WEB_IP GATEWAY_SITES_DIR GATEWAY_CONFIG GATEWAY_PEER_URLS'
 
@@ -161,7 +163,7 @@ make_dirs() {
   new_secret db-super 24; new_secret db-app 24; new_secret admin 16
 }
 
-# write_secrets：数据库口令写进两份配置。值不经过命令行参数，别的账号看不到。
+# write_secrets：数据库口令写进两份配置。值不经过命令行参数，别的账号看不到。业务资料的几项全部打开。
 write_secrets() {
   local app
   app=$(cat "$SECRET/db-app")
@@ -171,7 +173,8 @@ write_secrets() {
   fi
   if [ ! -e app.env ]; then
     DSN="postgres://hrm_app:$app@db:5432/hrm_trial?sslmode=disable" \
-      awk 'index($0, "PLAT_DSN=") == 1 { print "PLAT_DSN=" ENVIRON["DSN"]; next } { print }' app.env.example >app.env.new
+      awk 'index($0, "PLAT_DSN=") == 1 { print "PLAT_DSN=" ENVIRON["DSN"]; next }
+        /^# PLAT_[A-Z_]+_(FILE|DIR)=\/etc\/hrm\// { sub(/^# /, "") } { print }' app.env.example >app.env.new
     mv -- app.env.new app.env
   fi
   chmod 600 db.env app.env
@@ -341,17 +344,27 @@ make_people() {
   jq -n --arg u "$ADMIN" --arg b "$book" '{operation: "init-key", username: $u, bookId: $b}' >"$STATE/init-key.json"
 }
 
-# make_keys：每种资料一把加密密钥，共用一把查重密钥。直接写进文件，不经过命令行。校验值先空着，由下一步补。
+# blank_files：app.env 里登记了、暂时没有内容的业务资料先放空清单。已经有的不动。
+blank_files() {
+  local f
+  awk -F= '/^PLAT_[A-Z_]+_FILE=\/etc\/hrm\// { sub(/.*\//, "", $2); print $2 }' app.env | while IFS= read -r f; do
+    [ ! -e "config/$f" ] || continue
+    printf '[]\n' >"$STATE/$f"
+    put_config "$f"
+  done
+}
+
+# make_keys：每种用途一把加密密钥，共用一把查重密钥。直接写进文件，不经过命令行。校验值先空着，由下一步补。
 make_keys() {
   [ ! -s keys/personnel-keys.json ] || return 0
   python3 -I -c '
 import base64, json, secrets, sys
 new = lambda: base64.b64encode(secrets.token_bytes(32)).decode()
 match, empty = new(), base64.b64encode(bytes(32)).decode()
-# 三种资料：证件、资产和字段理由。
+# 每个用途一行，用途清单由脚本给。
 rows = [{"Item": item, "Tenant": int(sys.argv[1]), "Version": 1, "SealKey": new(), "MatchKey": match, "SealCheck": empty, "MatchCheck": empty}
-        for item in ("ID", "ASSET", "FIELD_REASON")]
-json.dump(rows, open(sys.argv[2], "w", encoding="utf-8"))' "$(jq .tenantId "$STATE/company.json")" "$SECRET/personnel-keys.new"
+        for item in sys.argv[3].split()]
+json.dump(rows, open(sys.argv[2], "w", encoding="utf-8"))' "$(jq .tenantId "$STATE/company.json")" "$SECRET/personnel-keys.new" "$KEY_ITEMS"
   install -o 10001 -g 10001 -m 600 "$SECRET/personnel-keys.new" keys/personnel-keys.new
   mv -- keys/personnel-keys.new keys/personnel-keys.json
   rm -f -- "$SECRET/personnel-keys.new"
@@ -363,13 +376,14 @@ material() {
   if is_done material; then say '资料和密钥已经放好，跳过。'; return 0; fi
   make_people; make_keys
   put_config scope-catalog.json; put_config verified-people.json; put_config init-key.json
+  blank_files
   # 登记密钥校验值。口令从管道给，不进参数和环境变量。
   dc run --rm --no-deps -T -e PLAT_PER_CONFIG_FILE=/etc/hrm/init-key.json --entrypoint /app/server ops personnel-config \
     <"$SECRET/admin" >"$STATE/init-key.out" || die '密钥没有登记成功，看上面的原因。'
-  [ "$(jq .initialized "$STATE/init-key.out")" = 3 ] || die '登记的密钥数量不对。'
+  [ "$(jq .initialized "$STATE/init-key.out")" = "$(wc -w <<<"$KEY_ITEMS")" ] || die '登记的密钥数量不对。'
   rm -f -- config/init-key.json
   set_done material
-  say '虚构资料已放好，三把加密密钥已登记。'
+  say '虚构资料已放好，加密密钥已登记。'
 }
 
 # ---- 8. 到期清除、启动、停用 ----

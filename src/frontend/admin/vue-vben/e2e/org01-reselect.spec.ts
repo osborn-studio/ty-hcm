@@ -79,16 +79,19 @@ function projected(stage: string) {
   return stage === 'empty' ? [] : ['2'];
 }
 
-// 成功空集和暂时无法读取均须清空旧候选。
+// 成功空集和暂时无法读取均须清空旧候选，两种情况分开提示。
 async function interrupt(page: Page, kind: string, info: TestInfo) {
   await page.getByTestId('book-refresh').click();
   const empty = kind === 'empty';
   const warning = page.getByTestId(empty ? 'book-limited' : 'book-error');
-  await ready(warning).toContainText(empty ? '暂无可用账套' : '暂时无法核实');
+  await ready(warning).toContainText(
+    empty ? '暂无可用账套' : '暂时无法读取，请重试',
+  );
   await expect(
     page.getByTestId(empty ? 'book-error' : 'book-limited'),
   ).toHaveCount(0);
   await expect(page.getByTestId('book-2')).toHaveCount(0);
+  await expect(page.getByTestId('book-refresh')).toBeEnabled();
   await expect(page.getByTestId('book-logout')).toBeVisible();
   await page.screenshot({ path: info.outputPath('restricted.png') });
 }

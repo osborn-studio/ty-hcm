@@ -63,6 +63,8 @@ fetch_all() {
   rm -f -- "$ROOT"/disk.*; watch_disk & local watcher=$!
   cut_off 6 fetch "$FILES" "$sum"
   trial fetch "$FILES" "$sum"
+  # 压缩包刚删掉，等最后一次采样记下来。
+  sleep 1
   touch "$ROOT/disk.stop"; wait "$watcher"
   low=$(sort -n "$ROOT/disk.low" | head -n 1)
   printf '导入时最多占用|%sM\n导入后占用|%sM\n' "$((before - low))" "$((before - $(tail -n 1 "$ROOT/disk.low")))" >"$ROOT/disk.txt"
@@ -112,8 +114,11 @@ step_prepare() {
   expect_fail '没装第一轮就清点第二轮' '第一轮还没有装完' trial inventory 2
 }
 
-# take_inventory 第几次：从屏幕输出里取出清单，和人复制粘贴的内容一样。
-take_inventory() { trial inventory "$1" | sed -n '/^-----$/,/^-----$/p' | sed '1d;$d' >"$ROOT/inventory-$1.json"; }
+# take_inventory 第几次：从屏幕输出里取出清单，和人复制粘贴的内容一样。清单不是机密，照样显示出来。
+take_inventory() {
+  trial inventory "$1" | sed -n '/^-----$/,/^-----$/p' | sed '1d;$d' >"$ROOT/inventory-$1.json"
+  cat "$ROOT/inventory-$1.json"
+}
 
 step_install() {
   cd "$SITE"
@@ -162,7 +167,7 @@ step_material() {
   cd "$SITE"
   trial material
   again '放资料' '跳过' material
-  same '登记密钥校验值' 3 "$(jq .initialized trial/init-key.out)"
+  same '登记密钥校验值' "$(wc -w <<<"$KEY_ITEMS")" "$(jq .initialized trial/init-key.out)"
   cp keys/personnel-keys.json "$SECRET/personnel-keys.json"
   check_password
 }
