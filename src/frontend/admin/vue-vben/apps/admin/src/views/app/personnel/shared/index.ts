@@ -1,6 +1,6 @@
 // 人事页面共用视图入口。
 export { default as PersonnelCompare } from './personnel-compare.vue';
-export { personnelGrid } from './personnel-grid';
+export { columnWidth, personnelGrid } from './personnel-grid';
 export { default as PersonnelHandover } from './personnel-handover.vue';
 
 export { default as PersonnelHistory } from './personnel-history.vue';

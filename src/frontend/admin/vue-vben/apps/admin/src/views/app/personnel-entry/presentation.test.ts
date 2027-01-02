@@ -12,6 +12,16 @@ import {
   waitingText,
 } from './presentation';
 
+const port = vi.hoisted(() => ({ locale: 'zh-CN' })); // 当前界面语言
+vi.mock('@vben/preferences', () => ({
+  preferences: {
+    app: {
+      get locale() {
+        return port.locale;
+      },
+    },
+  },
+}));
 vi.mock('@vben/locales', () => ({
   $t: (key: string, params?: { n?: number }) => `${key}${params?.n ?? ''}`,
 }));
@@ -55,6 +65,16 @@ it('全部列加起来不超过 1024 屏幕的内容宽度', () => {
   ]).map((item) => item.minWidth);
   expect(widths).toHaveLength(7);
   expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThan(960);
+});
+
+// 英文列名比中文长，列要宽一些，单词才不会断开。
+it('英文界面的列宽放大四分之一', () => {
+  const rows = [{ effectiveOn: '2027-01-02' }];
+  const [chinese] = columns(rows);
+  port.locale = 'en-US';
+  const [english] = columns(rows);
+  port.locale = 'zh-CN';
+  expect(english?.minWidth).toBe(Math.round((chinese?.minWidth ?? 0) * 1.25));
 });
 
 // 不用一条横线代替说明。

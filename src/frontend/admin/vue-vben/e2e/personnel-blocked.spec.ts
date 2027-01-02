@@ -148,7 +148,9 @@ async function original(page: Page, name: string) {
   await button(page, '查看').click();
   const response = await detail;
   expect(response.status()).toBe(200);
-  await expect(page.getByText('入职单', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { exact: true, level: 1, name: `${name}入职` }),
+  ).toBeVisible();
   return response.json();
 }
 

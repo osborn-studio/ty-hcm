@@ -300,9 +300,9 @@ async function cancelled(page: Page) {
     .filter({ hasText: '已取消' });
   await expect(row).toHaveCount(1);
   await row.getByRole('button', { name: /^查\s*看$/ }).click();
-  const drawer = page.getByRole('dialog').last();
-  await expect(drawer).toContainText('已取消');
-  return drawer;
+  const detail = page.getByRole('region', { exact: true, name: '入职单' });
+  await expect(detail).toContainText('已取消');
+  return detail;
 }
 
 // 第 30 天实际开图并取得回执，不能只看见按钮就认定仍有原件。

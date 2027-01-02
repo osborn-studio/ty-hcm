@@ -15,6 +15,8 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 
+import { $t } from '@vben/locales';
+
 import { notification } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -32,6 +34,7 @@ import {
 } from '#/views/app/personnel/shared';
 
 import OsSegment from '../../../components/os/os-segment.vue';
+import OsState from '../../../components/os/os-state.vue';
 import OsStatus from '../../../components/os/os-status.vue';
 import { companion, verificationAction } from './companion';
 import EntryAction from './entry-action.vue';
@@ -144,6 +147,8 @@ function clear() {
   const pager = grid.grid.getProxyInfo?.()?.pager;
   if (pager) Object.assign(pager, { currentPage: 1, total: 0 });
   void grid.grid.remove?.();
+  // 没有权限时会先到这里，原因写明，不显示成没有符合条件。
+  failure.value = $t('personnel.denied');
 }
 
 // 根据最新一页数据重建有效列。
@@ -320,8 +325,8 @@ function completed(id?: string) {
 </script>
 
 <template>
-  <!-- 详情和清单是同一个页面的两种样子，路由过渡需要一个稳定的根。 -->
   <div ref="root" class="h-full">
+    <!-- 详情和清单是同一个页面的两种样子，路由过渡只认一个根，根外面不放注释。 -->
     <PersonnelList v-show="!detail || detail.drawer" :title="label('title')">
       <!-- 发起是这一页唯一的主按钮。 -->
       <template #actions>
@@ -353,6 +358,7 @@ function completed(id?: string) {
             @update:model-value="switchTab"
           />
         </template>
+        <template #loading><OsState kind="loading" /></template>
         <template #empty>
           <PersonnelState
             :state="failure ? 'failed' : 'empty'"

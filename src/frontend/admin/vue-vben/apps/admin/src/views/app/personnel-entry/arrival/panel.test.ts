@@ -146,7 +146,7 @@ it('证件照片排在勾选核对之前，手机上先看照片再勾选', asyn
 
 // 没有权限和服务不可用要分开说。
 it.each([
-  [404, 'personnel.denied'],
+  [404, 'os.state.denied'],
   [503, 'personnel.failed'],
 ])('读取失败 %s 时写明原因并能再试，不说成结果待确认', async (code, text) => {
   api.arrival.ReadPersonnelArrival.mockRejectedValue(

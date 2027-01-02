@@ -1,6 +1,8 @@
 // Vxe 代理沿用平台的 items、total 回包和分页栏。
 import type { VxeGridProps } from '../../../../adapter/vxe-table';
 
+import { preferences } from '@vben/preferences';
+
 import { PaginationQuery } from '../../../../transport/rest/pagination';
 
 type Loader<T> = (
@@ -20,6 +22,11 @@ function proxy<T>(load: Loader<T>) {
         }),
       ),
   };
+}
+
+// 英文列名更长，列宽放大四分之一，单词不会从中间断开。
+export function columnWidth(width: number) {
+  return preferences.app.locale === 'en-US' ? Math.round(width * 1.25) : width;
 }
 
 // 页面通过 table-title、toolbar-tools 插槽提供标题和获权操作。

@@ -7,6 +7,7 @@ import { $t } from '@vben/locales';
 
 import { personnelLabel } from '#/api';
 
+import { columnWidth } from '../personnel/shared/personnel-grid';
 import { visibleFields } from './list';
 
 export interface Choice {
@@ -158,7 +159,7 @@ export function columns(rows: EntryRow[]) {
     return [
       {
         field: title,
-        minWidth: width,
+        minWidth: columnWidth(width),
         showOverflow: false,
         slots: { default: fields[0] },
         title: label(title),

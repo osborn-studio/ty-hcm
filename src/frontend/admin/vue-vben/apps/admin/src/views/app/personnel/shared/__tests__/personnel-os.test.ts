@@ -76,13 +76,29 @@ it('读取中、没有内容、读取失败三种说法不同', async () => {
   expect(loading.get('[aria-busy=true]').text()).toContain('os.state.loading');
   // 已转译的原因原样显示，并能重新读取。
   const failed = mount(PersonnelState, {
-    props: { state: 'failed', message: '当前没有权限，请重新核对' },
+    props: { state: 'failed', message: '网络中断，请重试' },
     global,
   });
-  expect(failed.get('[role=alert]').text()).toContain('当前没有权限');
+  expect(failed.get('[role=alert]').text()).toContain('网络中断');
   expect(failed.text()).not.toContain('os.state.failedHint');
   await failed.get('button').trigger('click');
   expect(failed.emitted('retry')).toHaveLength(1);
+});
+
+// 收回权限和没有内容是两回事，不能写成没有符合条件。
+it('没有权限时写明没有权限查看，仍可重新读取', async () => {
+  const denied = mount(PersonnelState, {
+    props: {
+      emptyText: '没有符合条件的入职单',
+      message: zh.denied,
+      state: 'failed',
+    },
+    global,
+  });
+  expect(denied.text()).toContain('os.state.denied');
+  expect(denied.text()).not.toContain('没有符合条件');
+  await denied.get('button').trigger('click');
+  expect(denied.emitted('retry')).toHaveLength(1);
 });
 
 // 读取成功后只显示业务内容。
