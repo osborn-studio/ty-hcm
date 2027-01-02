@@ -356,7 +356,7 @@ useDrawerKeys(intentBody, confirming, requestClose);
           <p v-else-if="stage === 'drafted'">
             {{ checked?.missing?.join('、') || checked?.issue }} {{ t('info') }}
           </p>
-          <RouterLink class="intent-link" to="/app/workbench">
+          <RouterLink class="os-link" to="/app/workbench">
             {{ t('go') }}
           </RouterLink>
         </template>
@@ -463,13 +463,6 @@ useDrawerKeys(intentBody, confirming, requestClose);
   padding-left: 20px;
   margin: var(--os-s3) 0 0;
   list-style: disc;
-}
-
-.intent-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--os-ctl);
-  color: var(--os-action);
 }
 
 /* 按钮留在侧栏底部，内容再长也看得见。 */

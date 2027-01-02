@@ -271,7 +271,7 @@ function value(row: Row, key: string) {
             <button
               v-if="parent"
               type="button"
-              class="org-link"
+              class="os-link"
               @click="choose(parent.id)"
             >
               {{ parent.name }}
@@ -318,7 +318,7 @@ function value(row: Row, key: string) {
         <div class="org-links">
           <RouterLink
             v-if="positionAccess"
-            class="org-link"
+            class="os-link"
             data-testid="org-positions"
             :to="linked('/app/opm/position')"
           >
@@ -326,7 +326,7 @@ function value(row: Row, key: string) {
           </RouterLink>
           <RouterLink
             v-if="accountAccess"
-            class="org-link"
+            class="os-link"
             data-testid="org-accounts"
             :to="linked('/app/opm/user/list')"
           >
@@ -334,7 +334,7 @@ function value(row: Row, key: string) {
           </RouterLink>
           <RouterLink
             v-if="roleAccess"
-            class="org-link"
+            class="os-link"
             data-testid="org-grants"
             :to="linked('/app/permission/role')"
           >
@@ -448,26 +448,11 @@ function value(row: Row, key: string) {
   white-space: normal;
 }
 
-/* 关联页面的链接，手机上加高到够手指点。 */
+/* 关联页面的链接排成一行，放不下就换行。 */
 .org-links {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--os-s5);
-}
-
-.org-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  color: var(--os-action);
-
-  @media (width <= 760px) {
-    min-height: 44px;
-  }
-
-  &:hover {
-    text-decoration: underline;
-  }
 }
 
 .org-help {

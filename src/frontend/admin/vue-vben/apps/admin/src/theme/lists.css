@@ -88,3 +88,22 @@
 .ant-btn-link:not(:disabled, .ant-btn-dangerous):hover > span {
   text-decoration-color: currentcolor;
 }
+
+/* 文字里的跳转链接和行内动作同一个样子，手机上加高到够手指点。 */
+.os-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--os-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--os-line-control);
+  text-underline-offset: 3px;
+
+  @media (width <= 760px) {
+    min-height: 44px;
+  }
+
+  &:hover {
+    text-decoration-color: currentcolor;
+  }
+}

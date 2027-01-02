@@ -476,7 +476,7 @@ onActivated(() => {
         <!-- 从组织页过来的，留一条回去的路。 -->
         <RouterLink
           v-if="originId && kind !== 'org' && !failure && !loading && related"
-          class="directory-return"
+          class="directory-return os-link"
           data-testid="org-return"
           :to="{
             path: '/app/opm/org_unit',
@@ -740,16 +740,9 @@ onActivated(() => {
   </div>
 </template>
 <style scoped>
+/* 跟在说明文字后面，留一点空。 */
 .directory-return {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
   margin-left: var(--os-s2);
-  color: var(--os-action);
-
-  @media (width <= 760px) {
-    min-height: 44px;
-  }
 }
 
 .directory-retry {
