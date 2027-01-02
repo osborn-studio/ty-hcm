@@ -35,7 +35,7 @@ func (entryProfileRules) PhoneAllowed(region, local string) bool {
 
 // DocumentAllowed 和本人填写的判断一致，页面上没有的证件类型照旧拒绝。
 func (entryProfileRules) DocumentAllowed(kind, number string) bool {
-	return entryDocumentAllowed(kind, number)
+	return per.EntryDocumentAllowed(kind, number)
 }
 
 // LockProxy 从主库装出代录判定所需的全部事实，不采信页面自报差异。

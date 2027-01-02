@@ -28,7 +28,12 @@ import { zoneLabel } from '../../../presentation';
 import { needsPerson } from './editor';
 import { messages } from './editor-messages';
 import { endLimit, periodState, prefill } from './member-scope';
-import { availableRoles, scopeDraft, scopeTarget } from './user-scope';
+import {
+  availableRoles,
+  markOpened,
+  scopeDraft,
+  scopeTarget,
+} from './user-scope';
 
 const props = defineProps<{
   focusRole?: Row;
@@ -131,6 +136,9 @@ async function add(action: 'ASSIGN' | 'REVOKE', roleId = selected.value) {
     }
     const draft = scopeDraft(view, action);
     prefilled.value = !!props.focusRole && prefill(draft, props.origin);
+    // 现有分配和成员入口带出的表单，没改过就不算更改。撤回和新选角色都算。
+    if (action === 'ASSIGN' && (props.focusRole || view.assigned))
+      markOpened(draft);
     model.value.allocations.push(draft);
     selected.value = props.focusRole?.id;
   } catch (error) {

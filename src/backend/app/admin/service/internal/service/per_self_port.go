@@ -4,7 +4,6 @@ package service
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"time"
 
@@ -327,14 +326,6 @@ func selfRegion(ctx context.Context, tx *ent.Tx, id uint32) (string, error) {
 	return *row.Region, nil
 }
 
-// entryDocuments 居民身份证以外可选的证件类型，和入职填写页一致。
-var entryDocuments = []string{"PASSPORT", "OTHER"}
-
-// entryDocumentAllowed 本人填写和 HR 代录共用。护照和其他证件按需求只查长度和字符，真假由 HR 对照照片核验。
-func entryDocumentAllowed(kind, number string) bool {
-	return slices.Contains(entryDocuments, kind) && profileRules{}.DocumentAllowed(kind, number)
-}
-
 // SelfProfileRules 使用账号所在属地的号码规则，页面上没有的证件类型一律拒绝。
 type SelfProfileRules struct {
 	Documents func(kind, number string) bool // 另行批准的证件规则，没有就按通用文本规则。
@@ -350,7 +341,7 @@ func (r SelfProfileRules) DocumentAllowed(kind, number string) bool {
 	if r.Documents != nil {
 		return r.Documents(kind, number)
 	}
-	return entryDocumentAllowed(kind, number)
+	return per.EntryDocumentAllowed(kind, number)
 }
 
 // SelfResponsePort 本人确认或报错复用同一命令事务和代录证据。

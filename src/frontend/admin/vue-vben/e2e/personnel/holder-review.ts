@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 import { expect } from '@playwright/test';
 
-import { button, login, openPage } from './browser';
+import { button, confirmReturn, login, openPage } from './browser';
 import { sample, syntheticOriginal } from './ocr';
 
 interface Review {
@@ -60,10 +60,8 @@ async function sendBack(hr: Page) {
     .locator('input.ant-input')
     .fill('卡上不是本人，请更换本人银行卡照片');
   await button(hr, '退回本人补交 1 项').click();
-  await button(hr, '确定退回').click();
-  await expect(
-    hr.locator('tr[rowid]').filter({ hasText: sample(6).name }),
-  ).toContainText('补交');
+  const source = hr.locator('tr[rowid]').filter({ hasText: sample(6).name });
+  await confirmReturn(hr, source);
 }
 
 // 同一申请只换图，填报的卡号不动，等待银行、卡号、持卡人三项重新比对。

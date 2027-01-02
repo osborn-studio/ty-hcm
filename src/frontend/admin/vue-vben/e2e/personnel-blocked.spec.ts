@@ -8,7 +8,14 @@ import process from 'node:process';
 import { expect, test } from '@playwright/test';
 
 import { input } from './personnel/applicant';
-import { button, desktop, login, openPage, shot } from './personnel/browser';
+import {
+  button,
+  confirmReturn,
+  desktop,
+  login,
+  openPage,
+  shot,
+} from './personnel/browser';
 import { review, verifyAgain } from './personnel/rehire';
 
 desktop();
@@ -374,8 +381,7 @@ async function returnPhone(page: Page) {
   await phone.getByRole('checkbox', { name: '退回' }).check();
   await phone.locator('input.ant-input').fill('请核对本人联系电话');
   await button(page, '退回本人补交 1 项').click();
-  await button(page, '确定退回').click();
-  await expect(source).toContainText('补交');
+  await confirmReturn(page, source);
 }
 
 // 本人专号只修改退回项，其他已通过资料不重填。

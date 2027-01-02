@@ -10,6 +10,7 @@ import { enterProfile, input, upload } from './personnel/applicant';
 import {
   applicant,
   button,
+  confirmReturn,
   desktop,
   login,
   openPage,
@@ -108,8 +109,7 @@ test.describe('名册与补交', () => {
     await askAgain(page, '手机号', '请再核对手机号');
     await askAgain(page, '银行卡号', '卡号照片反光，请核实卡号');
     await button(page, '退回本人补交 2 项').click();
-    await button(page, '确定退回').click();
-    await expect(row).toContainText('补交');
+    await confirmReturn(page, row);
   });
 
   // 本人只可改退回的两项，已上传材料不重复提交。

@@ -9,10 +9,13 @@
 #   ./trial.sh inventory <1|2>                     清点数据库，输出交给签发人的清单
 #   ./trial.sh install <1|2> <许可> <签发公钥>     装结构。许可写 - 时从标准输入读
 #   ./trial.sh company [核准摘要]                  不带摘要时只列出申请和摘要，带摘要才开通虚构公司
-#   ./trial.sh material                            放虚构的权限目录和人员名单，生成资料加密密钥
+#   ./trial.sh material                            放启动要用的权限目录和人员名单，生成资料加密密钥
+#   ./trial-seed/data.sh prepare                   换成写全了的业务资料
 #   ./trial.sh purge                               启用到期清除
 #   ./trial.sh up                                  启动或更新后端和网页
+#   ./trial-seed/data.sh seed                      建门店、员工和入职单。退出码 75 表示到时间了，再执行同一条
 #   ./trial.sh password <RSA 公钥>                 用给定的公钥加密后输出首位管理员的口令
+#   ./trial.sh accounts <RSA 公钥>                 用给定的公钥加密后输出全部虚构账号和口令
 #   ./trial.sh stop | start                        停用和重新启动，数据保留
 #
 # 要用 root 执行。屏幕输出可能留在云控制台，所以口令和密钥只写进 600 的文件，任何一步都不显示明文。
@@ -80,6 +83,13 @@ disk_free() { df -Pk "$(docker info --format '{{.DockerRootDir}}')" | awk 'NR ==
 is_done() { [ -e "$STATE/$1.done" ]; }
 set_done() { stamp >"$STATE/$1.done"; }
 
+# seeded 步骤：放虚构资料的两步由 data.sh 自己记录，这里只读它的记录。
+seeded() {
+  local want
+  case "$1" in data-prepare) want='.done["init-key"] == true' ;; data-seed) want='.finished == true' ;; *) return 1 ;; esac
+  jq -e "$want" "$STATE/seed/state.json" >/dev/null 2>&1
+}
+
 # run_release prepare|up：照抄导入镜像时给出的整行命令。
 run_release() {
   local -a words
@@ -109,8 +119,8 @@ check() {
     say '网关网络里已登记的地址：'
     used_addresses "$(need GATEWAY_NETWORK)" | awk -F'|' 'NF > 1 { print "  " ($2 != "" ? $2 : $1) " " $5 }'
   fi
-  for step in prepare install-1 install-2 company material; do
-    if is_done "$step"; then say "已办完：$step"; else say "还没办：$step"; fi
+  for step in prepare install-1 install-2 company material data-prepare data-seed; do
+    if is_done "$step" || seeded "$step"; then say "已办完：$step"; else say "还没办：$step"; fi
   done
   say '只做了检查，没有改动。'
 }
@@ -344,10 +354,13 @@ install_step() {
 
 # ---- 6. 开通虚构公司 ----
 
-# make_request：申请只生成一次。重新执行时用同一份，不会开出第二家公司。
+# day_start：中国时间今天零时。账套从这一刻起算，写晚了当天录不了规则。
+day_start() { date -u -d "$(TZ=Asia/Shanghai date +%F) 00:00 +0800" +%FT%TZ; }
+
+# make_request：申请只生成一次。重新执行时用同一份，不会开出第二家公司，过了零点接着办也用它。
 make_request() {
   [ ! -s "$STATE/request.json" ] || return 0
-  jq -n --arg user "$ADMIN" --arg key "trial-$(openssl rand -hex 6)" --arg from "$(date -u -d '-1 hour' +%FT%TZ)" \
+  jq -n --arg user "$ADMIN" --arg key "trial-$(openssl rand -hex 6)" --arg from "$(day_start)" \
     --arg until "$(date -u -d '+300 days' +%FT%TZ)" '{customerKey: "trial-corp", name: "示例企业", kind: "SINGLE",
     timeZone: "Asia/Shanghai", bookCode: "main", bookName: "示例账套", username: $user, adminName: "示例管理员",
     personKey: "trial-admin", from: $from, until: $until, operator: "trial-operator", evidence: "trial-approval", requestKey: $key}' \
@@ -449,6 +462,7 @@ purge() {
 up() {
   begin
   is_done material || die '还没有放资料。'
+  seeded data-prepare || warn '业务资料还没有换成写全的一份，启动后设不了各角色的权限。应先执行 ./trial-seed/data.sh prepare。'
   run_release up
 }
 
@@ -469,18 +483,38 @@ start() {
 
 # ---- 9. 安全取回口令 ----
 
-# password 公钥：公钥是 DER 格式再做 base64，写成一行。只输出密文，私钥不在服务器上。
-password() {
+# take_key 公钥：公钥是 DER 格式再做 base64，写成一行。核对后存成 pub.der。私钥不在服务器上。
+take_key() {
   only_trial
   WORK=$(mktemp -d "$HRM_DIR/.work.XXXXXX")
   base64 -d <<<"$1" >"$WORK/pub.der" 2>/dev/null || die '公钥格式不对。'
   # 太短的密钥不安全，也装不下内容。
   openssl rsa -pubin -inform DER -in "$WORK/pub.der" -noout -text 2>/dev/null | grep -Eq 'Public-Key: \((3072|4096) bit\)' ||
     die '只接受 3072 或 4096 位的 RSA 公钥。'
+}
+
+# password 公钥：只输出密文。
+password() {
+  take_key "$1"
   printf '{"username":"%s","password":"%s"}' "$ADMIN" "$(cat "$SECRET/admin")" |
     openssl pkeyutl -encrypt -pubin -keyform DER -inkey "$WORK/pub.der" -pkeyopt rsa_padding_mode:oaep \
       -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256 | base64 -w 0 >"$WORK/cipher" || die '加密没有成功。'
   say "密文：$(cat "$WORK/cipher")"
+}
+
+# accounts 公钥：账号清单比 RSA 一次能装的长，所以用随机密钥做 AES-256 加密，再用公钥加密这把随机密钥，合成一份 CMS。
+accounts() {
+  local list=$STATE/seed/accounts.txt
+  take_key "$1"
+  seeded data-seed && [ -s "$list" ] || die '虚构资料还没有放完，先执行 ./trial-seed/data.sh seed，直到退出码是 0。'
+  # CMS 只认证书，所以给这把公钥现做一张一天有效的。签名用的临时密钥随临时目录删掉，解密用不到它。
+  openssl genrsa -out "$WORK/once.pem" 2048 2>/dev/null
+  openssl rsa -pubin -inform DER -in "$WORK/pub.der" -out "$WORK/pub.pem" 2>/dev/null
+  openssl x509 -new -force_pubkey "$WORK/pub.pem" -key "$WORK/once.pem" -subj /CN=trial-accounts -days 1 -out "$WORK/pick.crt" 2>/dev/null &&
+    openssl cms -encrypt -binary -aes-256-cbc -in "$list" -recip "$WORK/pick.crt" -keyopt rsa_padding_mode:oaep \
+      -keyopt rsa_oaep_md:sha256 -keyopt rsa_mgf1_md:sha256 -outform DER -out "$WORK/accounts.cms" || die '加密没有成功。'
+  say "共 $(($(wc -l <"$list") - 1)) 个账号。"
+  say "密文：$(base64 -w 0 "$WORK/accounts.cms")"
 }
 
 need_cmd docker curl python3 jq openssl awk stat sha256sum tar base64
@@ -488,7 +522,7 @@ need_cmd docker curl python3 jq openssl awk stat sha256sum tar base64
 cd "$HRM_DIR"
 MODE=${1:-}; [ $# = 0 ] || shift
 case "$MODE/$#" in
-  check/0 | prepare/0 | material/0 | purge/0 | up/0 | stop/0 | start/0 | company/[01] | inventory/1 | password/1 | fetch/2) "$MODE" "$@" ;;
+  check/0 | prepare/0 | material/0 | purge/0 | up/0 | stop/0 | start/0 | company/[01] | inventory/1 | password/1 | accounts/1 | fetch/2) "$MODE" "$@" ;;
   config/*) config "$@" ;;
   install/3) install_step "$@" ;;
   *) die '命令或参数不对，用法写在 trial.sh 开头。' ;;

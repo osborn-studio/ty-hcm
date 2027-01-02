@@ -499,6 +499,41 @@ it('用户授权意图和原因独立标脏', async () => {
   view.unmount();
 });
 
+// 用户编辑里办理范围：现有分配只点开不算更改，新选角色是本人的更改。
+it.each([
+  ['调整现有分配但没有改', true, false],
+  ['新选了一个角色', false, true],
+])('关闭前的核对：%s', async (_, assigned, changed) => {
+  const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };
+  api.ReadEditor.mockResolvedValue({
+    ...snapshot,
+    assignments: assigned ? [{ roleId: 13 }] : [],
+  });
+  api.GetAllocation.mockResolvedValue({
+    context: snapshot.context,
+    roleId: 13,
+    userId: 5,
+    assigned,
+    guardVersion: '9',
+    sourceVersion: 'b',
+    items: [],
+  });
+  const view = mount(UserBusiness, {
+    props: { ...props, canAssign: true, roles: [role] },
+  });
+  await flushPromises();
+  if (assigned) await view.get('[data-testid="scope-edit"]').trigger('click');
+  else {
+    view.getComponent({ name: 'ASelect' }).vm.$emit('update:value', 13);
+    await flushPromises();
+    await view.get('[data-testid="user-scope-add"]').trigger('click');
+  }
+  await flushPromises();
+  expect(view.findAll('[data-testid="user-scope-until"]')).toHaveLength(1);
+  expect(view.vm.dirty).toBe(changed);
+  view.unmount();
+});
+
 // 在同一事项的核准集合中，只凭获权组别区分同名店。
 async function sameNamePage(group: string) {
   const role = { id: 13, code: 'hcm:hr', status: 'ON', name: 'HR 专员' };

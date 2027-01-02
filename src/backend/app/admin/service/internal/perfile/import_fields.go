@@ -33,6 +33,7 @@ func (r *Row) inspectImport(s Sheet, line []string) {
 	}
 	// 先读齐整行，再做组合判断。
 	r.conditions(s.Rows[0])
+	r.document(s.Rows[0])
 }
 
 // importCode 可留空项由组合规则补验，文本编号绝不从数值恢复。
@@ -114,6 +115,19 @@ func (r *Row) conditions(cols []string) {
 	}
 	if exempt != (v["不占用的原因"] != "") {
 		r.add(slices.Index(cols, "不占用的原因")+1, "SEAT")
+	}
+}
+
+// document 护照和其他证件的号码和入职填写用同一份规则。居民身份证和没认出的类型不在这里判断。
+func (r *Row) document(cols []string) {
+	kind, number := per.DocumentKind(r.Values["证件类型"]), r.Values["证件号码"]
+	if !per.OtherDocument(kind) || per.EntryDocumentAllowed(kind, number) {
+		return
+	}
+	col := slices.Index(cols, "证件号码") + 1
+	// 没填或格式已经提示过的，同一格不重复提示。
+	if !slices.ContainsFunc(r.Issues, func(x Issue) bool { return x.Column == col }) {
+		r.add(col, "DOCUMENT_NO")
 	}
 }
 

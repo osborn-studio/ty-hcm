@@ -33,6 +33,7 @@ import {
   rememberPopup,
   retainPopup,
 } from '../../../access/reason';
+import { draftChanged } from '../../../directory/drawer-layer';
 import { useWords } from '../../../directory/words';
 import { useReview } from '../../../permission/role/review';
 import { resolveMemberReview } from '../../../permission/role/scope-label';
@@ -55,6 +56,7 @@ import IdentityFields from './identity-fields.vue';
 import { hasScope } from './member-scope';
 import UserDifferences from './user-differences.vue';
 import { linkOptions } from './user-fields';
+import { draftEdited } from './user-scope';
 import UserScopes from './user-scopes.vue';
 
 const props = defineProps<{
@@ -77,8 +79,12 @@ const w = useWords();
 const state = shallowRef<UserEditor>();
 const intent = ref(initialIntent());
 // 原目录草稿不含身份、分配和事由，关闭保护需同时核对该部分。
-const dirty = computed(
-  () => JSON.stringify(intent.value) !== JSON.stringify(initialIntent()),
+// 只是打开、没有改过的范围草稿不算更改。
+const dirty = computed(() =>
+  draftChanged(initialIntent(), {
+    ...intent.value,
+    allocations: intent.value.allocations.filter((item) => draftEdited(item)),
+  }),
 );
 const loading = ref(true);
 const loadingScope = ref(false);

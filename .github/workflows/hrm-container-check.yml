@@ -105,11 +105,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/extra"
           # 试用站的权限目录从示例改出来，直接取源代码里的那一份，免得两处不一致。
           install -m 644 src/backend/app/admin/service/internal/uxisolation/testdata/personnel-catalog.example.json "$RUNNER_TEMP/extra/trial-catalog.json"
+          # 放虚构资料的程序也直接取那一份，只去掉它自己的测试。
+          cp -Rp plans/203216/trial "$RUNNER_TEMP/extra/trial-seed"
+          rm -- "$RUNNER_TEMP/extra/trial-seed/test_data.py"
+          test -x "$RUNNER_TEMP/extra/trial-seed/data.sh"
           docker save -o "$RUNNER_TEMP/images.tar" "hrm-app:$SHORT" "hrm-web:$SHORT" "hrm-db:$SHORT"
           zstd -q -T0 -10 "$RUNNER_TEMP/images.tar" -o "$RUNNER_TEMP/release/hrm-images.tar.zst"
           # 服务器只需要编排、脚本和样例，构建文件和演练脚本不带。
           tar -czf "$RUNNER_TEMP/release/hrm-deploy.tar.gz" --owner=0 --group=0 --exclude=check --exclude='Dockerfile*' \
-            --exclude=Caddyfile.web --exclude=README.md -C deploy . -C "$RUNNER_TEMP/extra" ./trial-catalog.json
+            --exclude=Caddyfile.web --exclude=./README.md -C deploy . -C "$RUNNER_TEMP/extra" ./trial-catalog.json ./trial-seed
           python3 -I deploy/check/release.py "$RUNNER_TEMP/release" "$RUNNER_TEMP/images.tar"
           cat "$RUNNER_TEMP/release/release.txt"
           ls -l "$RUNNER_TEMP/release"
@@ -128,7 +132,7 @@ jobs:
     name: 安装演练（${{ matrix.stage }}）
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -187,6 +191,8 @@ jobs:
         run: $WALK purge
       - name: 启动后端和网页，登录并读接口
         run: $WALK up
+      - name: 试用站放虚构资料，正式站核对会拒绝
+        run: $WALK seed
       - name: 网关检查、放置、撤下
         run: $WALK gateway
       - name: 填写飞书设置

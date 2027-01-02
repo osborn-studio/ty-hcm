@@ -190,10 +190,13 @@ step_install() {
 
 # ---- 5. 开通企业（手册命令丙） ----
 
+# day_start：中国时间今天零时，按手册的写法。
+day_start() { date -u -d "$(TZ=Asia/Shanghai date +%F) 00:00 +0800" +%FT%TZ; }
+
 step_company() {
   cd "$SITE"
   local digest
-  jq -n --arg user "$ADMIN" --arg key "check-$(openssl rand -hex 6)" --arg from "$(date -u -d '-1 hour' +%FT%TZ)" \
+  jq -n --arg user "$ADMIN" --arg key "check-$(openssl rand -hex 6)" --arg from "$(day_start)" \
     --arg until "$(date -u -d '+300 days' +%FT%TZ)" '{customerKey: "check-corp", name: "示例企业", kind: "SINGLE", timeZone: "Asia/Shanghai",
     bookCode: "main", bookName: "示例账套", username: $user, adminName: "示例管理员", personKey: "check-admin",
     from: $from, until: $until, operator: "check-operator", evidence: "check-approval", requestKey: $key}' >"$ROOT/request.json"
@@ -294,6 +297,19 @@ step_up() {
   wait_web
   check_login "$(inside)"
 }
+
+# ---- 7a. 虚构资料只能进试用站 ----
+
+# step_seed：正式站两条命令都要拒绝，也不能留下任何文件。
+step_seed() {
+  cd "$SITE"
+  local mode
+  for mode in prepare seed; do expect_fail "正式站放虚构资料 $mode" '这是正式站，不能放虚构资料' sudo ./trial-seed/data.sh "$mode"; done
+  [ ! -e trial ] || fail '被拒绝后留下了文件'
+}
+
+# check_seeded：更新、恢复以后，虚构资料要还能看。正式站没有这些资料。
+check_seeded() { :; }
 
 # ---- 8. 对外开放：只动自己的一个站点文件 ----
 

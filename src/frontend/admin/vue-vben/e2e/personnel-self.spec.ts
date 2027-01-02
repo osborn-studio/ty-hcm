@@ -17,6 +17,7 @@ import {
 import {
   applicant,
   button,
+  confirmReturn,
   desktop,
   login,
   openPage,
@@ -273,8 +274,7 @@ async function sendBack(browser: Browser) {
   await item.getByRole('radio', { name: '退回' }).check();
   await item.locator('input.ant-input').fill('请再核对手机号');
   await button(hr, '退回本人补交 1 项').click();
-  await button(hr, '确定退回').click();
-  await expect(row).toContainText('补交');
+  await confirmReturn(hr, row);
   await context.close();
 }
 

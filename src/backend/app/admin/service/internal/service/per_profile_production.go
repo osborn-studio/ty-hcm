@@ -308,11 +308,7 @@ func (profileRules) PhoneAllowed(region, local string) bool {
 	return region == "86" && len(local) == 11 && local[0] == '1' && per.ProfileDigits(local)
 }
 
-// maskMarks 遮住号码时常用的符号，出现在新号码里说明抄的是遮住后的样子。
-const maskMarks = "*＊•●"
-
 // DocumentAllowed 非居民身份证按通用文本长度校验，不扩展支持的类别，也不接受遮住后的样子。
 func (profileRules) DocumentAllowed(kind, number string) bool {
-	_, err := per.BusinessKey(number)
-	return kind != "" && kind != "CN_ID" && err == nil && len(number) <= 64 && !strings.ContainsAny(number, maskMarks)
+	return per.PlainDocument(kind, number)
 }

@@ -475,6 +475,105 @@ it.each(['返回', '关闭'])(
   },
 );
 
+// 已有分配的成员点「调整范围」，表单按现有内容回填，还没有改。
+async function adjusting() {
+  bookChange(true);
+  const ready = await api.readHcmAllocations();
+  api.readHcmAllocations.mockResolvedValue({
+    ...ready,
+    until: '2098-01-01T02:00:00Z',
+    items: [{ ...ready.items[0], selected: ['one'] }],
+  });
+  const view = await open(
+    { ...custom, memberIds: [5] },
+    { ...staff, roleIds: [7, 8] },
+  );
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-testid="scope-edit"]').trigger('click');
+  await flushPromises();
+  return view;
+}
+
+it('点了调整范围但没有改，返回和关闭都不询问', async () => {
+  const view = await adjusting();
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(asking(view)).toBe(false);
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(false);
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-testid="scope-edit"]').trigger('click');
+  await flushPromises();
+  view.getComponent({ name: 'ADrawer' }).vm.$emit('close');
+  await flushPromises();
+  expect(asking(view)).toBe(false);
+  expect(view.emitted('close')).toHaveLength(1);
+  view.unmount();
+});
+
+const until = '[data-testid="user-scope-until"]';
+// 现有截止是 2098-01-01 10:00:00（上海时间）。
+it.each([
+  ['截止', until, '2098-01-01T09:00'],
+  ['开始', '[data-testid="user-scope-from"]', '2097-01-01T10:00'],
+  ['业务开始日', 'input[aria-label="hcm.scope.dateFrom"]', '2097-12-30'],
+  ['业务结束日', 'input[aria-label="hcm.scope.dateTo"]', '2097-12-31'],
+  ['原因', reason, '调整'],
+  ['范围', 'input[data-object="one"],[data-object="one"] input', false],
+])('调整范围时改了%s，返回照样询问', async (_, field, value) => {
+  const view = await adjusting();
+  await view.get(field).setValue(value);
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(asking(view)).toBe(true);
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(true);
+  view.unmount();
+});
+
+it('改完又改回原样，返回不询问', async () => {
+  const view = await adjusting();
+  // 浏览器会省掉为零的秒，时刻没有变。
+  await view.get(until).setValue('2098-01-01T09:00');
+  await view.get(until).setValue('2098-01-01T10:00');
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(asking(view)).toBe(false);
+  expect(view.find('[data-testid="member-editor"]').exists()).toBe(false);
+  view.unmount();
+});
+
+it('点了撤回，还没写原因，返回也要询问', async () => {
+  bookChange(true);
+  const view = await open(
+    { ...custom, memberIds: [5] },
+    { ...staff, roleIds: [7, 8] },
+  );
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-testid="scope-revoke"]').trigger('click');
+  await flushPromises();
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(asking(view)).toBe(true);
+  view.unmount();
+});
+
+// 首次分配时表单自动打开，不是本人填的。勾了范围才算更改。
+it.each([false, true])('首次分配，勾过范围：%s', async (picked) => {
+  bookChange(false);
+  const view = await open(
+    { ...custom, memberIds: [] },
+    { ...staff, roleIds: [8] },
+  );
+  await view.get('[data-testid="member-business-5"]').trigger('click');
+  await flushPromises();
+  expect(view.findAll(until)).toHaveLength(1);
+  if (picked)
+    await view
+      .get('input[data-object="one"],[data-object="one"] input')
+      .setValue(true);
+  await view.get('[data-testid="member-back"]').trigger('click');
+  expect(asking(view)).toBe(picked);
+  view.unmount();
+});
+
 it('没有填写时返回和关闭都不询问', async () => {
   const view = await open();
   await view.get('[data-testid="member-business-5"]').trigger('click');

@@ -82,6 +82,7 @@ step_update() {
   same '回滚后运行的版本' "${old:0:8} ${old:0:8}" "$(running)"
   check_outside
   same '附件登记还在' 2 "$(sql <<<"SELECT count(*) FROM files WHERE file_guid LIKE 'check-file-%';")"
+  check_seeded
   check_other '更新和回滚'
 }
 
@@ -197,18 +198,19 @@ restore_new() {
 
 step_disaster() {
   cd "$SITE"
-  local backup list
+  local backup now
   if [ "$STAGE" = production ]; then
     expect_fail '正式站启用旧备份' '暂时不能启用旧备份' ./restore.sh activate 20270101T000000Z --lose-data-after x --purge-reviewed y
     return 0
   fi
   backup=$(latest manual)
   sql <<<"DELETE FROM files WHERE file_guid = 'check-file-2';"
+  now=$(sql <<<"SELECT count(*) FROM files;")
   # 第一遍：换库后反悔，原来的库和附件都要回来。
   restore_new "$backup"
   ./restore.sh activate "$RID" --lose-data-after "$TAKEN" --purge-reviewed check-1 | tee "$ROOT/activate.txt"
   # 现用库少了一份附件登记，要列出来，不能同时又说没有差别。
-  grep -q '^> hrm.files|1$' "$ROOT/activate.txt" && ! grep -q '内容仍可能改过' "$ROOT/activate.txt" || fail '行数差别没有列对'
+  grep -q "^> hrm.files|$now\$" "$ROOT/activate.txt" && ! grep -q '内容仍可能改过' "$ROOT/activate.txt" || fail '行数差别没有列对'
   expect_fail '没办完恢复就更新' '还没有办完' bash "$ROOT/up.cmd"
   ./restore.sh undo "$RID"
   wait_outside
@@ -231,7 +233,7 @@ finish_disaster() {
   ./purge.sh on
   compose up -d web
   wait_outside
-  check_outside
+  check_outside; check_seeded
   check_other '启用旧备份'
 }
 
@@ -254,6 +256,9 @@ step_stop() {
   check_other '停用'
 }
 
+# no_private 文件…：虚构账号的口令、证件号和银行卡号都不能出现。正式站没有这些资料。
+no_private() { :; }
+
 # step_leaks：容器日志、脚本留下的文字记录里都不能出现口令、连接串和密钥。
 step_leaks() {
   cd "$SITE"
@@ -270,6 +275,7 @@ step_leaks() {
   jq -r '.[] | .SealKey, .MatchKey' "$SECRET/personnel-keys.json" | sort -u >"$ROOT/keys.txt"
   if grep -qFf "$ROOT/keys.txt" "$ROOT/logs.txt" "$ROOT/gateway-logs.txt" "$ROOT/trial.txt"; then fail '日志里出现了资料加密密钥'; fi
   say "核对了 $n 项口令和许可，以及全部加密密钥，日志里都没有"
+  no_private "$ROOT/logs.txt" "$ROOT/gateway-logs.txt" "$ROOT/trial.txt" releases.log
 }
 
 # step_sizes：镜像、卷和备份实际占多少，供手册写磁盘要求。

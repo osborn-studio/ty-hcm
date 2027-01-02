@@ -206,6 +206,88 @@ step_material() {
   same '登记密钥校验值' "$(wc -w <<<"$KEY_ITEMS")" "$(jq '.initialized + .unchanged' trial/init-key.out)"
   cp keys/personnel-keys.json "$SECRET/personnel-keys.json"
   check_password
+  # 换成写全了的业务资料，断在半路一次，再接着办。
+  cut_data 2 prepare; run_data prepare
+  same '密钥没有被换掉' "$(sha256sum <"$SECRET/personnel-keys.json")" "$(sha256sum <keys/personnel-keys.json)" >/dev/null
+  same '检查时说明已办完' 1 "$(trial check | grep -c '已办完：data-prepare')"
+}
+
+# ---- 7a. 放虚构资料，照上线时的两条命令走 ----
+
+# data 步骤：按云控制台的样子执行，没有终端，也没有输入。输出先存下来，核对过没有口令才显示。
+data() {
+  env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root setsid -w ./trial-seed/data.sh "$1" </dev/null >"$ROOT/data.out" 2>&1
+}
+
+# show_data：把虚构账号的口令登记遮挡，核对输出里没有，再显示。
+show_data() {
+  local word
+  if [ -e trial/seed/passwords.json ]; then while IFS= read -r word; do mask "$word"; done < <(jq -r '.[]' trial/seed/passwords.json); fi
+  no_private "$ROOT/data.out" >/dev/null
+  tee -a "$ROOT/trial.txt" <"$ROOT/data.out"
+}
+
+# cut_data 秒数 步骤：执行到一半强行结束。
+cut_data() {
+  timeout -s KILL "$1" ./trial-seed/data.sh "$2" </dev/null >"$ROOT/data.out" 2>&1 || true
+  show_data
+  say "执行 data.sh $2 到第 $1 秒时强行结束"
+}
+
+# run_data 步骤：退出码 75 就再执行同一条，直到 0。其他代码算失败。执行了几次记在 RUNS 里。
+run_data() {
+  local code
+  for RUNS in $(seq 1 15); do
+    code=0; data "$1" || code=$?
+    show_data
+    case "$code" in 0) return 0 ;; 75) say '到时间先停下，再执行一次' ;; *) fail "data.sh $1 没有办成，退出码 $code" ;; esac
+  done
+  fail "data.sh $1 执行了 $RUNS 次还没有做完"
+}
+
+# no_private 文件…：虚构账号的口令、证件号和银行卡号都不能出现。
+no_private() {
+  if [ -e trial/seed/passwords.json ]; then
+    jq -r '.[]' trial/seed/passwords.json >"$SECRET/words.txt"
+    ! grep -qFf "$SECRET/words.txt" "$@" || fail '输出或日志里出现了虚构账号的口令'
+  fi
+  # 虚构证件号是 TEST 加八位数，银行卡号是十六位数，前面都是零。
+  ! grep -Eq 'TEST0000[0-9]{4}|(^|[^0-9A-Za-z])0000000000000[0-9]{3}([^0-9A-Za-z]|$)' "$@" || fail '输出或日志里出现了虚构证件号或银行卡号'
+  say '输出和日志里没有虚构账号的口令、证件号和银行卡号'
+}
+
+# check_seeded：用两个虚构账号从网页容器登录，各看各该看的。
+check_seeded() {
+  SEED_DIR=$SITE/trial-seed SEED_URL=$(inside) SEED_KEY=$(sed -n 's/^HRM_LOGIN_KEY=//p' compose.env) SEED_LIST=$SITE/trial/seed/accounts.txt \
+    SEED_BOOK=$(jq -r .initialBookId trial/company.json) python3 -B "$CHECK_DIR/seeded.py"
+}
+
+# check_accounts：账号清单加密取回，和服务器上的一字不差。没放完时不能取。
+check_accounts() {
+  local pub
+  pub=$(openssl rsa -in "$SECRET/pick.pem" -pubout -outform DER 2>/dev/null | base64 -w 0)
+  trial accounts "$pub" | sed -n 's/^密文：//p' | base64 -d >"$ROOT/accounts.cms"
+  openssl cms -decrypt -inform DER -in "$ROOT/accounts.cms" -inkey "$SECRET/pick.pem" -out "$SECRET/accounts.txt"
+  cmp -s "$SECRET/accounts.txt" trial/seed/accounts.txt || fail '取回的账号清单和服务器上的不同'
+  say "账号清单能加密取回，密文 $(stat -c %s "$ROOT/accounts.cms") 字节"
+}
+
+step_seed() {
+  cd "$SITE"
+  local began=$SECONDS second
+  expect_fail '没放完就取账号清单' '虚构资料还没有放完' trial accounts "$(openssl rsa -in "$SECRET/pick.pem" -pubout -outform DER 2>/dev/null | base64 -w 0)"
+  # 断在三个时刻，再执行到做完。
+  for second in 10 25 45; do cut_data "$second" seed; done
+  run_data seed
+  say "虚构资料放完，前后 $((SECONDS - began)) 秒，强行结束 3 次后又执行了 $RUNS 次"
+  printf '放虚构资料|%s 秒，强行结束 3 次后又执行 %s 次\n' "$((SECONDS - began))" "$RUNS" >>"$ROOT/disk.txt"
+  data seed; show_data
+  same '做完后再执行没有改动' 1 "$(grep -c '这次没有改动' "$ROOT/data.out")"
+  same '检查时说明已办完' 1 "$(trial check | grep -c '已办完：data-seed')"
+  check_seeded
+  check_accounts
+  compose logs --no-color >"$ROOT/logs.txt" 2>&1
+  no_private "$ROOT/logs.txt"
 }
 
 step_purge() {

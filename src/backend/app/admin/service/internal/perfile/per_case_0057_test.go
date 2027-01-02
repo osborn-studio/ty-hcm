@@ -143,7 +143,7 @@ func TestPER0057HireIssues(t *testing.T) {
 // TestPER0057OpeningIssues 初验卡证号码文本和免占原因，属地规则由上游业务复核。
 func TestPER0057OpeningIssues(t *testing.T) {
 	for col, values := range map[int][]string{
-		2: {"12345", "1234567890123456", "1234x2"}, 3: {"驾驶证", "passport", ""}, 4: {"1e7", ""}, 5: {"1e7", ""}, 7: {" "},
+		2: {"12345", "1234567890123456", "1234x2"}, 3: {"驾驶证", "passport", ""}, 4: {"1e7", "", "E12****78", "•••• 5678"}, 5: {"1e7", ""}, 7: {" "},
 		13: {strings.Repeat("行", 61)}, 14: {"00000000000", "00000000000000000000", "12345678912a"}, 16: {"已离职"},
 		17: {"2026-01-01"}, 20: {"", strings.Repeat("因", 501)},
 	} {
@@ -331,5 +331,33 @@ func TestPER0057ExpandedBytes(t *testing.T) {
 	parts["docProps/app.xml"] = append(parts["docProps/app.xml"], ' ')
 	if _, err = HireLayout.Check(packTest(t, parts)); err == nil {
 		t.Fatal("超一字节未拒绝")
+	}
+}
+
+// TestOpeningDocumentNumber 护照和其他证件的号码同一格只提示一次，居民身份证的判断不变。
+func TestOpeningDocumentNumber(t *testing.T) {
+	for _, v := range []struct {
+		kind, number, code string // 证件类型、号码和应有的提示，空表示通过
+	}{
+		{"护照", "E0123456", ""}, {"护照", "E12****78", "DOCUMENT_NO"}, {"其他", "＊＊＊＊5678", "DOCUMENT_NO"},
+		// 没填和科学计数法已有各自的提示。
+		{"护照", "", "REQUIRED"}, {"其他", "1e7", "TEXT_ID"},
+		{"其他", strings.Repeat("号", 22), "DOCUMENT_NO"},
+		{"居民身份证", "000007", ""},
+	} {
+		row := openingExample()
+		row[2], row[3] = v.kind, v.number
+		got, err := OpeningLayout.Check(importBook(t, Sheet{Name: string(OpeningLayout), Rows: [][]string{openingColumns, row}}))
+		if err != nil || len(got) != 1 {
+			t.Fatal("没有逐行返回", err)
+		}
+		// 每种情况最多一条，并且落在证件号码这一列。
+		want := []Issue{}
+		if v.code != "" {
+			want = append(want, Issue{Column: 4, Code: v.code, Fix: v.code})
+		}
+		if !slices.Equal(got[0].Issues, want) {
+			t.Errorf("%s %q 提示 %v，应为 %v", v.kind, v.number, got[0].Issues, want)
+		}
 	}
 }
