@@ -3,6 +3,10 @@
   "skip": "Skip to content",
   "home": "Back to Today",
   "systems": "Switch system",
+  "dialog": {
+    "close": "Close",
+    "size": "Maximize or restore"
+  },
   "nav": {
     "today": "Today",
     "people": "People",

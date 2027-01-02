@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 // 外框：一条顶栏，手机再加一条底栏。菜单由后端按权限下发，这里只管摆放。
-import { computed, ref, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, ref, watchEffect } from 'vue';
 
 import { Languages, MoonStar, Sun } from '@vben/icons';
 import { BasicLayout, UserDropdown } from '@vben/layouts';
@@ -12,6 +12,7 @@ import { $t } from '#/locales';
 import { useAuthStore } from '#/stores';
 import BookSwitch from '#/views/app/books/book-switch.vue';
 
+import { watchDialogs } from './shell/dialogs';
 import ShellBrand from './shell/shell-brand.vue';
 import ShellFind from './shell/shell-find.vue';
 import ShellNav from './shell/shell-nav.vue';
@@ -68,6 +69,14 @@ watchEffect(
       ?.querySelector('button')
       ?.setAttribute('aria-label', `${$t('osShell.me.open')} ${person.value}`),
   { flush: 'post' },
+);
+
+// 所有页面的弹窗和侧栏共用一套焦点规则。
+onBeforeUnmount(
+  watchDialogs(() => ({
+    close: $t('osShell.dialog.close'),
+    size: $t('osShell.dialog.size'),
+  })),
 );
 
 /** 键盘使用者可以跳过顶栏。 */

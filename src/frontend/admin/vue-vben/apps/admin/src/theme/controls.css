@@ -33,6 +33,26 @@
   color: var(--os-on-action) !important;
 }
 
+/* 弹窗和侧栏标题栏里的图标按钮只有 32，手机上放大到点得准。 */
+@media (width <= 760px) {
+  [role='dialog'] button:has(> .lucide:only-child) {
+    min-width: var(--os-ctl);
+    min-height: var(--os-ctl);
+  }
+
+  /* 底部按钮一行放不下时换行，英文比中文长，不能切掉。 */
+  [role='dialog'] .ant-space-horizontal {
+    flex-wrap: wrap;
+  }
+
+  /* 弹层里的页签只有一行字高，上下补到点得准。 */
+  [role='dialog'] .ant-tabs-tab-btn {
+    display: flex;
+    align-items: center;
+    min-height: var(--os-ctl);
+  }
+}
+
 /* 侧栏在手机上占满整屏。 */
 @media (width <= 760px) {
   .ant-drawer-content-wrapper {

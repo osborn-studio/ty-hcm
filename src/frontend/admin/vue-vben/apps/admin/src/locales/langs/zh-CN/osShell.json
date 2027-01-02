@@ -3,6 +3,10 @@
   "skip": "跳到内容",
   "home": "回到今日",
   "systems": "切换系统",
+  "dialog": {
+    "close": "关闭",
+    "size": "放大或还原"
+  },
   "nav": {
     "today": "今日",
     "people": "员工",
